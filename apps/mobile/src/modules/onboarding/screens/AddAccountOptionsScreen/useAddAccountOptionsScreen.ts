@@ -26,6 +26,7 @@ import { useCapableChainId } from '@hooks/useCapableChainIds'
 import { useModalState } from '@hooks/useModalState'
 import { useMultisigCreationStore } from '@modules/multisig'
 import type { AccountOption } from '@modules/onboarding/types'
+import { accountFunnel } from '@utils/accountFunnel'
 import { useRunCreateAccount } from '../../hooks/useRunCreateAccount'
 import { useLocalKeyCreateOptions } from '../../hooks/useLocalKeyCreateOptions'
 import type { AddAccountStackParamList } from '../../routes/types'
@@ -99,6 +100,7 @@ export const useAddAccountOptionsScreen =
         const handleContinueMultisigIntroduction = useCallback(() => {
             closeMultisigIntroduction()
             resetMultisigCreation()
+            accountFunnel.started('create_shared')
             // The first multisig chain until a picker covers several.
             navigation.navigate('Multisig', {
                 screen: 'CreateMultisig',

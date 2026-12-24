@@ -12,11 +12,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
-import {
-    trackEvent,
-    AccountOptionsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { useAccountOptions } from '../useAccountOptions'
 import {
     useAccountChainStateStore,
@@ -219,12 +214,6 @@ vi.mock('@modules/bottom-sheet', () => ({
         dismiss: vi.fn(),
         dismissAll: vi.fn(),
     }),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    ...(await vi.importActual<object>('@analytics/events/metadata-keys')),
-    trackEvent: vi.fn(),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
@@ -536,34 +525,6 @@ describe('useAccountOptions', () => {
 
         it('offers View private key', () => {
             expect(idsFor(privateKeyAccount)).toContain('view-private-key')
-        })
-
-        it('reports actions on the account record and its address on its own chain', async () => {
-            const { result } = renderHook(() =>
-                useAccountOptions({
-                    account: privateKeyAccount,
-                    onClose: mockOnClose,
-                    onShowAddress: mockOnShowAddress,
-                }),
-            )
-
-            await act(async () => {
-                await sheetOptionsOf(result.current)
-                    .find(o => o.id === 'rename-account')
-                    ?.onPress()
-            })
-            act(() => {
-                result.current.networks.handleCopyAddress(ETHEREUM_CHAIN_ID)
-            })
-
-            expect(trackEvent).toHaveBeenCalledWith(
-                AccountOptionsEvent.Rename,
-                { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-            )
-            expect(trackEvent).toHaveBeenCalledWith(
-                AccountOptionsEvent.CopyAddress,
-                { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-            )
         })
 
         it('warns about losing the private key, never a passphrase or Auth Account', () => {
@@ -1517,10 +1478,6 @@ describe('useAccountOptions', () => {
                 await result.current.handleDeleteFromBackup()
             })
 
-            expect(trackEvent).toHaveBeenCalledWith(
-                AccountOptionsEvent.DeleteFromCloudBackup,
-                { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-            )
             expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
                 'ALGO25ADDRESS',
             )
@@ -1577,10 +1534,6 @@ describe('useAccountOptions', () => {
                 await result.current.handleKeepInBackup()
             })
 
-            expect(trackEvent).toHaveBeenCalledWith(
-                AccountOptionsEvent.KeepInCloudBackup,
-                { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-            )
             expect(mockKeepAccountInBackup).toHaveBeenCalledWith(
                 'ALGO25ADDRESS',
             )

@@ -83,7 +83,17 @@ vi.mock('@hooks/useAppNavigation', () => ({
     })),
 }))
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    getAllAccounts: () => [],
     DuplicateAccountError: class DuplicateAccountError extends Error {},
     useImportAccount: vi.fn(),
     useFindAlternateImportKinds: vi.fn(),

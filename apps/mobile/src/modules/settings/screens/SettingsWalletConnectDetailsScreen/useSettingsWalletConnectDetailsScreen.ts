@@ -15,7 +15,6 @@ import { useNavigation } from '@react-navigation/native'
 import {
     findAccountByAddressOn,
     useAllAccounts,
-    useRegisteredChainIds,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -30,12 +29,6 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import {
-    trackEvent,
-    WalletConnectEvent,
-    AnalyticsMetadataKey,
-    type WalletConnectVersion,
-} from '@analytics'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
@@ -54,15 +47,6 @@ import {
     isSiteConnectionKind,
     type ConnectionKindCopy,
 } from '@modules/settings/utils/connectionKindCopy'
-
-// The analytics dimension is a string enum; the row carries the badge number.
-const wcVersionFor = (
-    protocolVersion: Optional<number>,
-): Optional<WalletConnectVersion> => {
-    if (protocolVersion === 1) return '1'
-    if (protocolVersion === 2) return '2'
-    return undefined
-}
 
 export type ConnectedNetworkLabel = {
     key: string
@@ -170,8 +154,6 @@ export const useSettingsWalletConnectDetailsScreen = (
     const { pushWebView } = useWebView()
     const navigation = useNavigation()
     const accounts = useAllAccounts()
-    // A session listing no network still logs its disconnect once.
-    const fallbackChainId = useRegisteredChainIds()[0]
 
     const connectedAccounts = useMemo(
         () =>
@@ -193,26 +175,6 @@ export const useSettingsWalletConnectDetailsScreen = (
 
     const handleDelete = () => {
         setIsLoading(true)
-        // Firebase params are scalars, so a session spanning chains logs once per chain.
-        // The event is WalletConnect's disconnect metric, so a site is not logged under it.
-        const chainIds = isSite
-            ? []
-            : uniqueChainIds(
-                  connection.networks.map(network => network.chainId),
-                  fallbackChainId,
-              )
-        for (const chainId of chainIds) {
-            trackEvent(WalletConnectEvent.SessionDisconnected, {
-                [AnalyticsMetadataKey.DappName]: connection.peer.name,
-                [AnalyticsMetadataKey.DappUrl]: connection.peer.url ?? '',
-                // Not the session topic: `WcSessionTopic` would identify one
-                // user's live session in the analytics pipeline.
-                [AnalyticsMetadataKey.WcVersion]: wcVersionFor(
-                    connection.protocolVersion,
-                ),
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
-        }
         void revoke(connection.id)
             .then(() => {
                 // Only leave the screen once the session is genuinely gone —

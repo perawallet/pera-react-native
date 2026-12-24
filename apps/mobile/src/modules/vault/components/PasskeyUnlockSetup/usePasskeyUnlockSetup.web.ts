@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
     enablePasskeyUnlock,
     enablePasskeyUnlockWithSession,
@@ -24,12 +24,6 @@ import {
     type Optional,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import {
-    AnalyticsMetadataKey as Key,
-    trackEvent,
-    VaultEvent,
-    type PasskeySetupScreen,
-} from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useRequireVaultPassword } from '../../hooks/useRequireVaultPassword'
@@ -88,7 +82,6 @@ const describeError = (
 }
 
 export type UsePasskeyUnlockSetupParams = {
-    screen: PasskeySetupScreen
     onEnabled?: () => void
     /**
      * Runs before the password sheet is requested, for a surface that holds
@@ -103,11 +96,9 @@ export type UsePasskeyUnlockSetupResult = {
     enableWithSession: () => Promise<void>
     /** Rethrows InvalidPasswordError; every other failure lands in `status`. */
     enableWithPassword: (password: string) => Promise<void>
-    recordSkip: () => void
 }
 
 export const usePasskeyUnlockSetup = ({
-    screen,
     onEnabled,
     onBeforeReauth,
 }: UsePasskeyUnlockSetupParams): UsePasskeyUnlockSetupResult => {
@@ -115,7 +106,6 @@ export const usePasskeyUnlockSetup = ({
     // The latest status, so a second tap during the ceremony is refused even
     // before React re-renders with 'pending'.
     const statusRef = useRef<PasskeyUnlockSetupStatus>('idle')
-    const hasTrackedViewRef = useRef(false)
     const { requireVaultPassword } = useRequireVaultPassword()
     const { t } = useLanguage()
     const { successToast, errorToast } = useToast()
@@ -124,12 +114,6 @@ export const usePasskeyUnlockSetup = ({
         statusRef.current = next
         setStatusState(next)
     }, [])
-
-    useEffect(() => {
-        if (screen === 'settings' || hasTrackedViewRef.current) return
-        hasTrackedViewRef.current = true
-        trackEvent(VaultEvent.PasskeyOfferView, { [Key.ScreenName]: screen })
-    }, [screen])
 
     // The warn log is what tells, on a store build, which DOMException each
     // passkey provider (1Password, iCloud Keychain) produces when it refuses.
@@ -145,23 +129,16 @@ export const usePasskeyUnlockSetup = ({
             if (next === 'unexpected') {
                 logger.error('Enable passkey unlock failed', { error })
             }
-            trackEvent(VaultEvent.PasskeyEnableFail, {
-                [Key.ScreenName]: screen,
-                [Key.ErrorCause]: name ? `${next}:${name}` : next,
-            })
             setStatus(next)
             return next
         },
-        [screen, setStatus],
+        [setStatus],
     )
 
     const succeed = useCallback((): void => {
         setStatus('enabled')
-        trackEvent(VaultEvent.PasskeyEnableSuccess, {
-            [Key.ScreenName]: screen,
-        })
         onEnabled?.()
-    }, [screen, setStatus, onEnabled])
+    }, [setStatus, onEnabled])
 
     // Renders an already classified outcome with the inline block's own copy,
     // not a raw exception, so useErrorToast's generic resolution would lose
@@ -243,9 +220,5 @@ export const usePasskeyUnlockSetup = ({
         [setStatus, fail, succeed],
     )
 
-    const recordSkip = useCallback((): void => {
-        trackEvent(VaultEvent.PasskeyOfferSkip, { [Key.ScreenName]: screen })
-    }, [screen])
-
-    return { status, enableWithSession, enableWithPassword, recordSkip }
+    return { status, enableWithSession, enableWithPassword }
 }

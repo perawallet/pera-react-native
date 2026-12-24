@@ -14,9 +14,10 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type {
-    ChainDescriptor,
-    ChainId,
+import {
+    addressMatchIndex,
+    type ChainDescriptor,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type { AccountSearchResult } from '../models'
@@ -24,8 +25,9 @@ import type { AccountSearchResult } from '../models'
 export type SearchableChain = Pick<ChainDescriptor, 'id'>
 
 /**
- * `query` is lowercased and `chains` are in registry order, so an address
- * that matches on several chains resolves to the earliest registered one.
+ * `query` is as typed: whether its letter case counts is up to each address.
+ * `chains` are in registry order, so an address that matches on several chains
+ * resolves to the earliest registered one.
  * A `filterChainId` drops every other chain from consideration.
  */
 export const matchAccount = (
@@ -41,14 +43,16 @@ export const matchAccount = (
     )
     if (filterChainId !== undefined && held.length === 0) return undefined
 
-    const addressChain = held.find(chain =>
-        chainAccountOf(account, chain.id)
-            ?.address.toLowerCase()
-            .includes(query),
-    )
+    const addressChain = held.find(chain => {
+        const address = chainAccountOf(account, chain.id)?.address
+        return (
+            address !== undefined &&
+            addressMatchIndex(chain.id, address, query) !== -1
+        )
+    })
     if (addressChain) return { account, chainId: addressChain.id }
 
-    if (account.name?.toLowerCase().includes(query)) {
+    if (account.name?.toLowerCase().includes(query.toLowerCase())) {
         return { account, chainId: filterChainId }
     }
     return undefined

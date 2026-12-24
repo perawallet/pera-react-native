@@ -43,7 +43,7 @@ import {
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
 import { upsertAssetPrices } from '@perawallet/wallet-core-assets'
 import {
@@ -243,7 +243,7 @@ describe('Flow: suspected address poisoning in Algorand history', () => {
 
         const from = await screen.findByTestId('transaction_detail_from')
         const sender = closestPressable(
-            within(from).getByText(truncateAlgorandAddress(LOOK_ALIKE)),
+            within(from).getByText(truncateMiddle(LOOK_ALIKE)),
         )
         if (!sender) throw new Error('Sender address is not copyable')
         await longPress(sender)
@@ -391,9 +391,7 @@ describe('Flow: suspected address poisoning in Algorand history', () => {
 
             const from = await screen.findByTestId('transaction_detail_from')
             const sender = closestPressable(
-                within(from).getByText(
-                    truncateAlgorandAddress(NEAR_MISS_LOOK_ALIKE),
-                ),
+                within(from).getByText(truncateMiddle(NEAR_MISS_LOOK_ALIKE)),
             )
             if (!sender) throw new Error('Sender address is not copyable')
             await longPress(sender)

@@ -46,6 +46,7 @@ import {
     useNetworkSwitchPrompt,
     useWatchAssetPrompt,
 } from '@modules/connections/web'
+import { useReportSigningOutcome } from '@modules/signing'
 import { useDappRequest } from '../../hooks/useDappRequest.web'
 
 type UseSignRequestApprovalScreenResult = {
@@ -72,6 +73,8 @@ const describeSignError = (e: unknown, t: (key: string) => string): string => {
 export const useSignRequestApprovalScreen =
     (): UseSignRequestApprovalScreenResult => {
         const { requestId, approval, isLoading } = useDappRequest()
+        // Ahead of the effect that queues the request, to see it start.
+        const { reportAnswer } = useReportSigningOutcome()
         const { t } = useLanguage()
         // The approval's own `chainId` still goes on the message below.
         const transactionSigning = useChainTransactionSigning(ALGORAND_CHAIN_ID)
@@ -131,10 +134,16 @@ export const useSignRequestApprovalScreen =
                 verifiedOrigin: approval.verifiedOrigin,
                 operation: decodeWalletOperation(approval.operation),
                 respond: async result => {
-                    await resolveConnectionRequest(
-                        requestId,
-                        encodeWalletOperationResult(result),
-                    )
+                    try {
+                        await resolveConnectionRequest(
+                            requestId,
+                            encodeWalletOperationResult(result),
+                        )
+                    } catch (deliveryError) {
+                        reportAnswer(approval.connectionId, 'failed')
+                        throw deliveryError
+                    }
+                    reportAnswer(approval.connectionId, 'approved')
                     // Awaited so the pipeline holds the review, and with it
                     // the confirmed control, until the window closes.
                     await showConfirmedThenClose()
@@ -165,6 +174,10 @@ export const useSignRequestApprovalScreen =
                         requestId,
                         signed,
                     )
+                    reportAnswer(
+                        approval.connectionId,
+                        outcome.ok ? 'approved' : 'failed',
+                    )
                     if (!outcome.ok) {
                         return {
                             status: 'failed',
@@ -179,6 +192,7 @@ export const useSignRequestApprovalScreen =
             requestId,
             approval,
             transactionSigning,
+            reportAnswer,
             addSignRequest,
             removeSignRequest,
             allAccounts,

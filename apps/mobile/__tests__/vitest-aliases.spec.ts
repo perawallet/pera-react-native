@@ -175,8 +175,8 @@ describe('tsconfigPathAliases', () => {
                 "paths": {
                   // comment
                   "@components/*": ["./src/components/*"],
-                  "@analytics": ["./src/analytics"],
-                  "@analytics/*": ["./src/analytics/*"],
+                  "@config": ["./src/config"],
+                  "@config/*": ["./src/config/*"],
                   "@perawallet/pkg/test-handlers": ["../pkg/src/test-handlers.ts"],
                 },
               },
@@ -193,8 +193,8 @@ describe('tsconfigPathAliases', () => {
                 replacement: path.join(fixtureRoot, 'app/src/components'),
             },
             {
-                find: '@analytics',
-                replacement: path.join(fixtureRoot, 'app/src/analytics'),
+                find: '@config',
+                replacement: path.join(fixtureRoot, 'app/src/config'),
             },
         ])
     })

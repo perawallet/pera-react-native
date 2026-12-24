@@ -113,7 +113,6 @@ describe('useRevealPrivateKey', () => {
                 })),
                 address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
             }),
-            discover: vi.fn(),
         })
         registerChain('privateKey')
         useAccountsStore.getState().resetState()
@@ -143,6 +142,49 @@ describe('useRevealPrivateKey', () => {
             KEY_ID,
             BACKUP_ACCESS_DOMAIN,
         )
+    })
+
+    test('reveals the one key of an account enabled on several chains', async () => {
+        const imported = await importAccount()
+        const entry = imported.chains[FAKE_CHAIN_ID]!
+        const account = {
+            ...imported,
+            chains: { [FAKE_CHAIN_ID]: entry, base: entry, polygon: entry },
+        }
+        useAccountsStore.getState().setAccounts([account])
+        authenticate.mockResolvedValue(true)
+        const { result } = renderHook(() => useRevealPrivateKey())
+
+        const revealed = await result.current.revealPrivateKey(
+            account.id,
+            authenticate,
+        )
+
+        expect(revealed).toEqual(ORIGINAL_KEY)
+        expect(authenticate).toHaveBeenCalledTimes(1)
+        expect(fakeKms.exportSecp256k1Key).toHaveBeenCalledExactlyOnceWith(
+            KEY_ID,
+            BACKUP_ACCESS_DOMAIN,
+        )
+    })
+
+    test('refuses an account whose chains hold different keys', async () => {
+        const imported = await importAccount()
+        const entry = imported.chains[FAKE_CHAIN_ID]!
+        const account = {
+            ...imported,
+            chains: {
+                [FAKE_CHAIN_ID]: entry,
+                base: { ...entry, keyPairId: 'raw-other' },
+            },
+        }
+        useAccountsStore.getState().setAccounts([account])
+        const { result } = renderHook(() => useRevealPrivateKey())
+
+        await expect(
+            result.current.revealPrivateKey(account.id, authenticate),
+        ).rejects.toBeInstanceOf(PrivateKeyRevealUnsupportedError)
+        expect(authenticate).not.toHaveBeenCalled()
     })
 
     test('returns null and exports nothing when authentication is declined', async () => {

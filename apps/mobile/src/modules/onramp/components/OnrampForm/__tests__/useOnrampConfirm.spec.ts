@@ -19,6 +19,8 @@ import {
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
 import {
+    RampAttestationRequiredError,
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
     type RampQuote,
 } from '@perawallet/wallet-core-onramp'
@@ -42,10 +44,16 @@ const mockErrorToast = vi.fn()
 const mockInfoToast = vi.fn()
 const mockRefreshQuotes = vi.fn()
 let mockIsQuoteOrdered = false
+let mockIsTermsAccepted = true
 
-const { mockRequestBottomSheet } = vi.hoisted(() => ({
-    mockRequestBottomSheet: vi.fn(),
-}))
+const { mockRequestBottomSheet, mockRun, mockSubmitted } = vi.hoisted(() => {
+    const run = { blocked: vi.fn(), handedOff: vi.fn(), failed: vi.fn() }
+    return {
+        mockRequestBottomSheet: vi.fn(),
+        mockRun: run,
+        mockSubmitted: vi.fn(() => run),
+    }
+})
 
 let mockSelectedAccountAddress: string | null = 'ACCOUNT_ADDRESS'
 let mockStoredAccountAddress: string | null | undefined = undefined
@@ -59,6 +67,7 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
     >('@perawallet/wallet-core-onramp')
     return {
         ...actual,
+        fundFunnel: { submitted: mockSubmitted },
         isRampQuoteOrdered: () => mockIsQuoteOrdered,
         useEnsureRampDestination: () => ({
             ensureCanReceive: mockEnsureOptIn,
@@ -117,10 +126,6 @@ vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
                 : { chainId: 'algorand', networkId: mockNetwork },
         address: mockSelectedAccountAddress,
     }),
-}))
-
-vi.mock('@modules/onramp/hooks/useTrackOnrampEvent', () => ({
-    useTrackOnrampEvent: () => vi.fn(),
 }))
 
 // The order-review sheet (imported transitively by the confirm hook) pulls in
@@ -199,7 +204,7 @@ vi.mock('@hooks/useLanguage', () => ({
 
 vi.mock('../useOnrampTerms', () => ({
     useOnrampTerms: () => ({
-        isTermsAccepted: true,
+        isTermsAccepted: mockIsTermsAccepted,
         markTermsAccepted: vi.fn(),
     }),
 }))
@@ -244,6 +249,7 @@ describe('useOnrampConfirm', () => {
         mockStoredAccountAddress = undefined
         mockNetwork = 'mainnet'
         mockIsQuoteOrdered = false
+        mockIsTermsAccepted = true
         mockEnsureOptIn.mockResolvedValue(true)
         mockCancelRampOrder.mockResolvedValue(undefined)
         mockRequestBottomSheet.mockResolvedValue(undefined)
@@ -278,6 +284,24 @@ describe('useOnrampConfirm', () => {
             'errors.fee_delegation.unavailable.body',
         )
         expect(mockCreateRampOrder).not.toHaveBeenCalled()
+    })
+
+    it('asks for funds when a shared account cannot pay for its opt-in, and places no order', async () => {
+        mockEnsureOptIn.mockRejectedValueOnce(
+            new RampSharedAccountUnfundedError(),
+        )
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'errors.fee_delegation.shared_account.title',
+            'errors.fee_delegation.shared_account.body',
+        )
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(result.current.isConfirming).toBe(false)
     })
 
     it('re-quotes before preparing the account when the quote already expired', async () => {
@@ -572,6 +596,178 @@ describe('useOnrampConfirm', () => {
         const { contents } = mockRequestBottomSheet.mock.calls[0][0]
         expect(contents.props.item.sourceAmount).toEqual(new Decimal(1))
     })
+
+    describe('the fund funnel', () => {
+        const MELD_ORDER = {
+            kind: 'meld',
+            orderId: 'order-1',
+            checkoutUrl: 'https://widget.example.com/session',
+            optIn: null,
+        }
+
+        const confirm = async (
+            props: Partial<Parameters<typeof useOnrampConfirm>[0]> = {},
+        ) => {
+            const { result } = renderHook(() =>
+                useOnrampConfirm({ ...defaultProps, ...props }),
+            )
+            await act(async () => {
+                await result.current.handleConfirm()
+            })
+        }
+
+        const ended = () => ({
+            blocked: mockRun.blocked.mock.calls.flat(),
+            handedOff: mockRun.handedOff.mock.calls.flat(),
+            failed: mockRun.failed.mock.calls.length,
+        })
+
+        it('starts at the tap and ends when the checkout opens', async () => {
+            mockCreateRampOrder.mockResolvedValueOnce(MELD_ORDER)
+            await confirm()
+
+            expect(mockSubmitted).toHaveBeenCalledExactlyOnceWith(
+                'algorand',
+                meldQuote,
+            )
+            expect(ended()).toEqual({
+                blocked: [],
+                handedOff: ['order-1'],
+                failed: 0,
+            })
+        })
+
+        it('ends when the deposit details are shown, not when they close', async () => {
+            mockCreateRampOrder.mockResolvedValueOnce({
+                kind: 'xo',
+                orderId: 'order-2',
+                deposit: { address: 'PAYIN', memo: null },
+                expiresAt: null,
+                optIn: null,
+            })
+            mockRequestBottomSheet.mockImplementationOnce(async () => {
+                expect(mockRun.handedOff).toHaveBeenCalledWith('order-2')
+            })
+            await confirm({
+                selectedPair: depositPair,
+                selectedQuote: xoQuote,
+                isMeld: false,
+            })
+
+            expect(ended().handedOff).toEqual(['order-2'])
+        })
+
+        it('does not start without a valid amount', async () => {
+            await confirm({ sourceAmount: null })
+
+            expect(mockSubmitted).not.toHaveBeenCalled()
+        })
+
+        it.each<[string, () => void, Parameters<typeof confirm>[0]]>([
+            [
+                'cancelled',
+                () => {
+                    mockIsTermsAccepted = false
+                },
+                { selectedPair: depositPair, isMeld: false },
+            ],
+            [
+                'unknown',
+                () => {
+                    mockStoredAccountAddress = 'STORED_ADDRESS'
+                },
+                {},
+            ],
+            [
+                'quote_expired',
+                () => {
+                    mockIsQuoteOrdered = true
+                },
+                {},
+            ],
+            [
+                'unavailable',
+                () => {
+                    mockNetwork = 'betanet'
+                },
+                { selectedPair: usdcPair },
+            ],
+            [
+                'cancelled',
+                () => mockEnsureOptIn.mockResolvedValueOnce(false),
+                {},
+            ],
+            [
+                'opt_in_failed',
+                () => mockEnsureOptIn.mockRejectedValueOnce(new Error('x')),
+                {},
+            ],
+            [
+                'sponsor_unavailable',
+                () =>
+                    mockEnsureOptIn.mockRejectedValueOnce(
+                        new RampSponsorUnavailableError(),
+                    ),
+                {},
+            ],
+            [
+                'shared_account_unfunded',
+                () =>
+                    mockEnsureOptIn.mockRejectedValueOnce(
+                        new RampSharedAccountUnfundedError(),
+                    ),
+                {},
+            ],
+            [
+                'attestation',
+                () =>
+                    mockEnsureOptIn.mockRejectedValueOnce(
+                        new RampAttestationRequiredError(),
+                    ),
+                {},
+            ],
+            [
+                'quote_expired',
+                () =>
+                    mockCreateRampOrder.mockRejectedValueOnce(
+                        new PeraNetworkError('client', {
+                            status: 404,
+                            backendCode: 'quote_not_found',
+                        }),
+                    ),
+                {},
+            ],
+            [
+                'unavailable',
+                () =>
+                    mockCreateRampOrder.mockResolvedValueOnce({
+                        ...MELD_ORDER,
+                        checkoutUrl: 'algorand://ATTACKER',
+                    }),
+                {},
+            ],
+        ])(
+            'names a stop before the checkout: %s',
+            async (reason, arrange, props) => {
+                arrange()
+                await confirm(props)
+
+                expect(ended()).toEqual({
+                    blocked: [reason],
+                    handedOff: [],
+                    failed: 0,
+                })
+            },
+        )
+
+        it('reports an order the router did not create as failed', async () => {
+            mockCreateRampOrder.mockRejectedValueOnce(new Error('server'))
+            await confirm()
+
+            expect(ended()).toEqual({ blocked: [], handedOff: [], failed: 1 })
+        })
+    })
+
     describe('an order that still asks for an opt-in', () => {
         const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
         const optIn = {

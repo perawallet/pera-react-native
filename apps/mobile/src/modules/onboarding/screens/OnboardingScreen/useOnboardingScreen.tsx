@@ -19,10 +19,10 @@ import { config } from '@perawallet/wallet-core-config'
 import { useModalState } from '@hooks/useModalState'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useIsOnboarding } from '@modules/onboarding/hooks'
+import { accountFunnel } from '@utils/accountFunnel'
 import { useTermsAcceptance } from '../../hooks/useTermsAcceptance'
 import { TermsAndConditionsSheet } from '../../components/TermsAndConditionsSheet'
 import { useCreateAccount } from '@perawallet/wallet-core-accounts'
-import { trackEvent, OnboardingEvent } from '@analytics'
 import { deferToNextCycle } from '@perawallet/wallet-core-shared'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -132,7 +132,7 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
                 isStartingRef.current = false
                 return
             }
-            trackEvent(OnboardingEvent.CreateNewWallet)
+            accountFunnel.started('create')
             setIsOnboarding(true)
             openCreatingAccount()
             await deferToNextCycle(async () => {
@@ -144,6 +144,7 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
                     if (!isMounted()) return
                     navigation.push('NameAccount', { account: newAccount })
                 } catch (error) {
+                    accountFunnel.failed('create', error)
                     if (!isMounted()) return
                     showError(error, t('onboarding.create_account.error_title'))
                     setIsOnboarding(false)
@@ -178,7 +179,6 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
                 isStartingRef.current = false
                 return
             }
-            trackEvent(OnboardingEvent.ImportAccount)
             setIsOnboarding(true)
             navigation.push('ImportAccountOptions')
         })()

@@ -83,7 +83,7 @@ export const useSwapFromAssetSelectionList = (
                 : sourceChainIds,
         [sourceChainIds, scope.chainId],
     )
-    const filter = useSwapChainFilter({ chainIds, scope, variant: 'from' })
+    const filter = useSwapChainFilter({ chainIds, variant: 'from' })
 
     const [searchFilter, setSearchFilter] = useState('')
     const debouncedSearchFilter = useDebouncedValue(searchFilter)

@@ -26,7 +26,10 @@ import {
     invalidateAccountQueriesForAddresses,
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
-import { useMinimumFeeCalculator } from '@perawallet/wallet-core-signing'
+import {
+    subscribeToSubmissionLedger,
+    useMinimumFeeCalculator,
+} from '@perawallet/wallet-core-signing'
 import {
     assertOnline,
     toError,
@@ -35,7 +38,10 @@ import {
     displayUnitsToBaseUnits,
 } from '@perawallet/wallet-core-shared'
 import { useQueryClient } from '@tanstack/react-query'
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import {
+    i18nKey,
+    type UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import { useLanguage } from '@hooks/useLanguage'
 import { useCardScope } from './useCardScope'
 import { USDC_FALLBACK_DECIMALS } from '../utils/usdc'
@@ -147,6 +153,22 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
             : Math.max(0, Math.ceil((readyAtMs - now) / 1000))
     const isReady = readyAtMs !== null && secondsUntilReady === 0
 
+    // An unconfirmed transaction can land after the hook gave up on it.
+    useEffect(
+        () =>
+            subscribeToSubmissionLedger(() => {
+                void invalidatePending()
+                if (escrowCardAddress === null) return
+                void queryClient.invalidateQueries({
+                    queryKey: getOnChainAccountStateQueryKey(
+                        escrowCardAddress,
+                        scope,
+                    ),
+                })
+            }),
+        [invalidatePending, escrowCardAddress, queryClient, scope],
+    )
+
     const [isRequesting, setIsRequesting] = useState(false)
     const [isCompleting, setIsCompleting] = useState(false)
     const [isCancelling, setIsCancelling] = useState(false)
@@ -160,33 +182,46 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
         return { ownerAddress, escrowCardAddress }
     }, [owner, escrowCardAddress, scope])
 
+    const withFees = useCallback(
+        async (build: () => Promise<UnsignedTransaction[]>) => {
+            assertOnline()
+            const { transactions } = await assignFeeToGroup({
+                transactions: await build(),
+            })
+            return transactions
+        },
+        [assignFeeToGroup],
+    )
+
     const request = useCallback<UseCardWithdrawResult['request']>(
         async amount => {
             const card = requireCard()
             setIsRequesting(true)
             try {
-                assertOnline()
-                const transactions = await buildRequest({
-                    sender: card.ownerAddress,
-                    cardAddress: card.escrowCardAddress,
-                    amount: BigInt(
-                        displayUnitsToBaseUnits(amount, decimals).toFixed(0),
-                    ),
-                })
-                const { transactions: unsignedTxs } = await assignFeeToGroup({
-                    transactions,
-                })
+                const baseUnits = BigInt(
+                    displayUnitsToBaseUnits(amount, decimals).toFixed(0),
+                )
                 await submit({
-                    unsignedTxs,
+                    sender: card.ownerAddress,
+                    action: 'withdraw-request',
+                    amount: baseUnits,
+                    buildTransactions: () =>
+                        withFees(() =>
+                            buildRequest({
+                                sender: card.ownerAddress,
+                                cardAddress: card.escrowCardAddress,
+                                amount: baseUnits,
+                            }),
+                        ),
                     source: {
                         name: SOURCES.request.name,
                         description: t(SOURCES.request.descriptionKey),
                     },
                 })
-                await invalidatePending()
             } catch (error) {
                 throw toError(error)
             } finally {
+                await invalidatePending()
                 setIsRequesting(false)
             }
         },
@@ -194,7 +229,7 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
             requireCard,
             buildRequest,
             decimals,
-            assignFeeToGroup,
+            withFees,
             submit,
             invalidatePending,
             t,
@@ -208,34 +243,38 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
         if (pending === null) throw new CardEscrowUnavailableError()
         setIsCompleting(true)
         try {
-            assertOnline()
-            const transactions = await buildWithdraw({
-                sender: card.ownerAddress,
-                cardAddress: card.escrowCardAddress,
-                amount: pending.amount,
-            })
-            const { transactions: unsignedTxs } = await assignFeeToGroup({
-                transactions,
-            })
-            await submit({
-                unsignedTxs,
-                source: {
-                    name: SOURCES.complete.name,
-                    description: t(SOURCES.complete.descriptionKey),
-                },
-            })
-            await Promise.all([
-                invalidatePending(),
-                queryClient.invalidateQueries({
-                    queryKey: getOnChainAccountStateQueryKey(
-                        card.escrowCardAddress,
-                        scope,
-                    ),
-                }),
-            ])
-            invalidateAccountQueriesForAddresses(queryClient, [
-                card.ownerAddress,
-            ])
+            try {
+                await submit({
+                    sender: card.ownerAddress,
+                    action: 'withdraw-complete',
+                    amount: pending.amount,
+                    buildTransactions: () =>
+                        withFees(() =>
+                            buildWithdraw({
+                                sender: card.ownerAddress,
+                                cardAddress: card.escrowCardAddress,
+                                amount: pending.amount,
+                            }),
+                        ),
+                    source: {
+                        name: SOURCES.complete.name,
+                        description: t(SOURCES.complete.descriptionKey),
+                    },
+                })
+            } finally {
+                await Promise.all([
+                    invalidatePending(),
+                    queryClient.invalidateQueries({
+                        queryKey: getOnChainAccountStateQueryKey(
+                            card.escrowCardAddress,
+                            scope,
+                        ),
+                    }),
+                ])
+                invalidateAccountQueriesForAddresses(queryClient, [
+                    card.ownerAddress,
+                ])
+            }
         } catch (error) {
             throw toError(error)
         } finally {
@@ -245,7 +284,7 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
         requireCard,
         pending,
         buildWithdraw,
-        assignFeeToGroup,
+        withFees,
         submit,
         invalidatePending,
         queryClient,
@@ -257,35 +296,28 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
         const card = requireCard()
         setIsCancelling(true)
         try {
-            assertOnline()
-            const transactions = await buildCancel({
-                sender: card.ownerAddress,
-                cardAddress: card.escrowCardAddress,
-            })
-            const { transactions: unsignedTxs } = await assignFeeToGroup({
-                transactions,
-            })
             await submit({
-                unsignedTxs,
+                sender: card.ownerAddress,
+                action: 'withdraw-cancel',
+                buildTransactions: () =>
+                    withFees(() =>
+                        buildCancel({
+                            sender: card.ownerAddress,
+                            cardAddress: card.escrowCardAddress,
+                        }),
+                    ),
                 source: {
                     name: SOURCES.cancel.name,
                     description: t(SOURCES.cancel.descriptionKey),
                 },
             })
-            await invalidatePending()
         } catch (error) {
             throw toError(error)
         } finally {
+            await invalidatePending()
             setIsCancelling(false)
         }
-    }, [
-        requireCard,
-        buildCancel,
-        assignFeeToGroup,
-        submit,
-        invalidatePending,
-        t,
-    ])
+    }, [requireCard, buildCancel, withFees, submit, invalidatePending, t])
 
     return {
         pending,

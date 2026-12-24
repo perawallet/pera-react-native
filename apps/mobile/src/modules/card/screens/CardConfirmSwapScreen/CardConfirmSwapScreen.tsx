@@ -46,9 +46,12 @@ export const CardConfirmSwapScreen = () => {
         steps,
         handleConfirm,
         handleRetryDeposit,
+        noteKey,
+        retryButtonKey,
         chainId,
     } = useCardConfirmSwapScreen()
-    const isDepositFailed = step === 'deposit-failed'
+    const canRetryDeposit =
+        step === 'deposit-failed' || step === 'deposit-unconfirmed'
     const detailRows = [
         [
             i18nKey('peraCard.confirm_swap.price'),
@@ -90,12 +93,10 @@ export const CardConfirmSwapScreen = () => {
         <PWScreen
             testID='card-confirm-swap'
             footer={
-                isDepositFailed ? (
+                canRetryDeposit ? (
                     <PWButton
                         variant='primary'
-                        title={t(
-                            'peraCard.add_funds.swap_deposit_retry_button',
-                        )}
+                        title={t(retryButtonKey)}
                         onPress={handleRetryDeposit}
                         isLoading={isConfirming}
                         testID='card_confirm_swap_retry_deposit_button'
@@ -180,13 +181,7 @@ export const CardConfirmSwapScreen = () => {
                     style={styles.note}
                     testID='card_confirm_swap_note'
                 >
-                    {t(
-                        isDepositFailed
-                            ? i18nKey(
-                                  'peraCard.add_funds.swap_deposit_failed_body',
-                              )
-                            : i18nKey('peraCard.add_funds.confirm_note'),
-                    )}
+                    {t(noteKey)}
                 </PWText>
             </PWView>
 

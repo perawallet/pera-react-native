@@ -136,6 +136,7 @@ export type IntentKey =
     | { kind: typeof DELEGATION_SUBMISSION_FLOW; address: string }
     | { kind: 'swap'; swapId: string }
     | { kind: 'cosign'; signRequestId: string; swapId?: string }
+    | { kind: 'card'; action: string; baseUnits?: string }
 
 export type SubmissionAttempt = {
     id: string

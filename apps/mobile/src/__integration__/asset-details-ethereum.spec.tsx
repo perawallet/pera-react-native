@@ -39,6 +39,7 @@ import {
 import { useDeviceStore } from '@perawallet/wallet-core-device'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { UserPreferences } from '@constants/user-preferences'
@@ -432,5 +433,21 @@ describe('Flow: Asset details on its own network', () => {
         expect(
             screen.getByText('asset_details.main_screen.markets_tab'),
         ).toBeTruthy()
+    })
+
+    it('Given a network with no pricing, when an ASA opens, then the holdings show and there is no Markets tab', async () => {
+        // Rehydrate first or late hydration clobbers the override.
+        await useRemoteConfigStore.persist.rehydrate()
+        setCapabilityOverrides({ pricing: false })
+        selectAccount(ALGORAND_ACCOUNT)
+        renderDetails({
+            assetId: USDC_TEST_ASSET.assetId,
+            chainId: 'algorand',
+        })
+
+        expect(await screen.findByTestId('asset_holdings_header')).toBeTruthy()
+        expect(
+            screen.queryByText('asset_details.main_screen.markets_tab'),
+        ).toBeNull()
     })
 })

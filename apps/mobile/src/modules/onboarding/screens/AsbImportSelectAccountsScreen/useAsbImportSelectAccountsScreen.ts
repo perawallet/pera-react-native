@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import {
+    getAllAccounts,
     DuplicateAccountError,
     useAllAccounts,
 } from '@perawallet/wallet-core-accounts'
@@ -28,6 +29,7 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useAsbImportFlowStore } from '@modules/onboarding/hooks'
+import { accountFunnel } from '@utils/accountFunnel'
 
 export type AsbAccountListItem = SecureBackupAccount & {
     isAlreadyImported: boolean
@@ -150,6 +152,8 @@ export const useAsbImportSelectAccountsScreen =
 
             setIsProcessing(true)
             try {
+                const before = getAllAccounts()
+                let firstError: unknown
                 let importedCount = 0
                 let skippedDuplicateCount = 0
                 let failedCount = 0
@@ -161,7 +165,14 @@ export const useAsbImportSelectAccountsScreen =
                 )
 
                 for (const account of toImport) {
-                    if (cancelledRef.current) return
+                    if (cancelledRef.current) {
+                        accountFunnel.added(
+                            'import_backup',
+                            ALGORAND_CHAIN_ID,
+                            before,
+                        )
+                        return
+                    }
                     try {
                         await importAccount(account)
                         importedCount += 1
@@ -174,6 +185,7 @@ export const useAsbImportSelectAccountsScreen =
                             continue
                         }
                         failedCount += 1
+                        firstError ??= e
                         logger.error('ASB account import failed', {
                             error: e,
                             address: account.address,
@@ -187,6 +199,11 @@ export const useAsbImportSelectAccountsScreen =
                         zeroBytes(account.privateKey)
                         account.privateKey = null
                     }
+                }
+
+                accountFunnel.added('import_backup', ALGORAND_CHAIN_ID, before)
+                if (importedCount === 0 && failedCount > 0) {
+                    accountFunnel.failed('import_backup', firstError)
                 }
 
                 if (cancelledRef.current) return

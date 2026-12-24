@@ -17,7 +17,7 @@ import {
 } from '@perawallet/wallet-core-signing'
 import {
     LONG_ADDRESS_LENGTH,
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
@@ -43,10 +43,7 @@ export const useTransactionReviewLayout = (
             {
                 id: 'signing_replaces_notice',
                 message: t('transactions.replacement.review_notice', {
-                    txId: truncateAlgorandAddress(
-                        replacesTxId,
-                        LONG_ADDRESS_LENGTH,
-                    ),
+                    txId: truncateMiddle(replacesTxId, LONG_ADDRESS_LENGTH),
                 }),
                 isHighRisk: false,
             },

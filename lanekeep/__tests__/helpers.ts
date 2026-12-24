@@ -13,6 +13,8 @@ const execFileAsync = promisify(execFile)
 export const REPO_ROOT = resolve(import.meta.dirname, '../..')
 const BIN = join(REPO_ROOT, 'node_modules/.bin/lanekeep')
 
+export const COMMENTS = /\/\*[\s\S]*?\*\/|(?<![:\\])\/\/.*$/gm
+
 export interface Violation {
     ruleId: string
     file: string

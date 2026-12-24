@@ -14,6 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform } from 'react-native'
 import { Decimal } from 'decimal.js'
 import {
+    fundFunnel,
+    type FundBlockReason,
     useCreateRampQuoteMutation,
     toOnrampUserMessage,
     filterQuotesByPaymentMethod,
@@ -81,6 +83,18 @@ type UseOnrampQuotesResult = {
     resolveQuoteLimit: (bound: 'min' | 'max') => Promise<Nullable<Decimal>>
     /** Re-fetches quotes for the unchanged inputs (expired-quote recovery). */
     refreshQuotes: () => void
+}
+
+const quoteBlockReasonOf = (
+    error: unknown,
+    limits: Nullable<RampQuoteLimits>,
+): FundBlockReason => {
+    if (isConnectivityError(error)) return 'unavailable'
+    if (isSourceAmountTooHighError(error)) return 'amount_too_high'
+    if (limits?.min || isSourceAmountTooLowError(error)) {
+        return 'amount_too_low'
+    }
+    return isTransientRampError(error) ? 'unavailable' : 'unknown'
 }
 
 /**
@@ -221,6 +235,8 @@ export const useOnrampQuotes = ({
 
         const timeoutId = setTimeout(() => {
             void (async () => {
+                const requestedAt = Date.now()
+                const { chainId } = request.scope
                 try {
                     const result = await createQuote(request)
                     if (requestId !== requestIdRef.current) return
@@ -245,6 +261,11 @@ export const useOnrampQuotes = ({
                     }
                     setRefreshFailures(0)
                     setQuotes(filtered)
+                    if (filtered.length === 0) {
+                        fundFunnel.quoteBlocked(chainId, 'no_quotes')
+                    } else if (!isRefresh) {
+                        fundFunnel.quoted(chainId, requestedAt)
+                    }
                     setQuotesError(
                         filtered.length === 0
                             ? t('onramp.form.no_payment_methods')
@@ -262,6 +283,10 @@ export const useOnrampQuotes = ({
                     setQuotes([])
                     const limits = resolveRampQuoteLimits(error)
                     setQuoteLimits(limits)
+                    fundFunnel.quoteBlocked(
+                        chainId,
+                        quoteBlockReasonOf(error, limits),
+                    )
                     const quoteErrorMessageOf = () => {
                         if (isConnectivityError(error)) {
                             return t('errors.network.no_connection.body')

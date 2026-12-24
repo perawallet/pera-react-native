@@ -15,7 +15,10 @@ import {
     createWalletAlgorandClient,
     getAlgorandClient,
 } from '../blockchain'
-import type { BroadcasterChainAdapter } from '@perawallet/wallet-core-signing'
+import {
+    SubmissionError,
+    type BroadcasterChainAdapter,
+} from '@perawallet/wallet-core-signing'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
 import { createAlgodTransport } from './transports/createAlgodTransport'
@@ -72,9 +75,14 @@ export const algorandBroadcasterAdapter: BroadcasterChainAdapter = {
     setOnConfirmedHandler,
     setSubmissionSettledHandler,
     submitTimeoutError: timeoutMs =>
-        new AlgodError(
-            'network_unavailable',
-            {},
-            new Error(`Transaction submit timed out after ${timeoutMs}ms`),
+        new SubmissionError(
+            [],
+            'unknown-outcome',
+            new AlgodError(
+                'network_unavailable',
+                {},
+                new Error(`Transaction submit timed out after ${timeoutMs}ms`),
+            ),
+            { isUnanswered: true },
         ),
 }

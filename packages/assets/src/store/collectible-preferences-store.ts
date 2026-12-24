@@ -29,7 +29,6 @@ const initialState = {
     collectibleSortMode: 'titleAsc' as CollectibleSortMode,
     galleryLayout: 'grid' as GalleryLayout,
     showOptedIn: true,
-    showWatchAccounts: false,
     showSuspicious: false,
     showHidden: false,
 }
@@ -48,9 +47,6 @@ export const useCollectiblePreferencesStore: UseBoundStore<
             },
             setShowOptedIn: (show: boolean) => {
                 set({ showOptedIn: show })
-            },
-            setShowWatchAccounts: (show: boolean) => {
-                set({ showWatchAccounts: show })
             },
             setShowSuspicious: (show: boolean) => {
                 set({ showSuspicious: show })

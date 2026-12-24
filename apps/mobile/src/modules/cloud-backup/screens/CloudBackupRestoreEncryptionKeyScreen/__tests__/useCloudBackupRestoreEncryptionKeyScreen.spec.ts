@@ -17,6 +17,8 @@ import {
     buildBackupCredentialsFile,
 } from '@perawallet/wallet-core-backup'
 
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: { failed: vi.fn() } }))
+
 const prepare = vi.fn()
 const navigate = vi.fn()
 const requirePinVerification = vi.fn()
@@ -64,12 +66,6 @@ vi.mock('@perawallet/wallet-core-backup', async importOriginal => ({
     },
 }))
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
-
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useCloudBackupRestoreEncryptionKeyScreen } from '../useCloudBackupRestoreEncryptionKeyScreen'
 
 const IMPORTED_KEY = {
@@ -108,9 +104,6 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
         act(() => result.current.handleKeyChange(TYPED_KEY))
         await pressRestore(result)
 
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.RestoreEncryptionKeyProceed,
-        )
         expect(requirePinVerification).toHaveBeenCalledTimes(1)
         expect(prepare).toHaveBeenCalledWith({
             salt: TYPED_KEY,
@@ -171,7 +164,6 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
                 'cloud_backup.restore.error_invalid_encryption_key',
             )
             expect(haptics.error).toHaveBeenCalledTimes(1)
-            expect(trackEvent).not.toHaveBeenCalled()
             expect(requirePinVerification).not.toHaveBeenCalled()
             expect(prepare).not.toHaveBeenCalled()
         },
@@ -255,7 +247,6 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
         act(() => result.current.handleKeyChange(TYPED_KEY))
         await pressRestore(result)
 
-        expect(trackEvent).not.toHaveBeenCalled()
         expect(requirePinVerification).not.toHaveBeenCalled()
         expect(prepare).not.toHaveBeenCalled()
     })

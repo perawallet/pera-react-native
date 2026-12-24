@@ -12,7 +12,7 @@
 
 import {
     LONG_ADDRESS_LENGTH,
-    truncateAlgorandAddress,
+    truncateMiddle,
 } from '@perawallet/wallet-core-shared'
 import {
     addressCodecs,
@@ -56,7 +56,7 @@ export const useResolvedAddress = (
     const truncate = (): string =>
         format === 'short' && chainId && addressCodecs.has(chainId)
             ? addressCodecs.get(chainId).truncate(address)
-            : truncateAlgorandAddress(
+            : truncateMiddle(
                   address,
                   format === 'long' ? LONG_ADDRESS_LENGTH : undefined,
               )

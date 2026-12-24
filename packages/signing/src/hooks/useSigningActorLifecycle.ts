@@ -243,6 +243,17 @@ const isNonInteractiveFailure = (
     return !isInteractiveSource(snapshot.context.request.sourceType)
 }
 
+/**
+ * Once a fee review's submit fails, its caller has the error and offers the next
+ * step. A sheet left open could resubmit with nobody listening for the outcome.
+ */
+const isFeeReviewDeliveryFailure = (
+    snapshot: SnapshotFrom<typeof signingMachine>,
+): boolean =>
+    snapshot.matches('failed') &&
+    snapshot.context.request.sourceType === 'local-fee-review' &&
+    snapshot.context.failedDuringState === 'transporting'
+
 type UseSigningActorLifecycleResult = {
     /** Returns the running actor ref for a request ID, if any */
     getActorRef: (requestId: string) => Optional<AnyActorRef>
@@ -401,8 +412,10 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                     })
                 }
 
+                const isReviewOver = isFeeReviewDeliveryFailure(snapshot)
                 const isTerminal =
                     snapshot.status === 'done' ||
+                    isReviewOver ||
                     isNonRetryableFailure(snapshot) ||
                     isNonInteractiveFailure(snapshot)
 
@@ -414,7 +427,7 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                 // and the inline error view takes over until the user
                 // dismisses.
                 const keepForInlineError =
-                    snapshot.matches('failed') && isInteractive
+                    snapshot.matches('failed') && isInteractive && !isReviewOver
 
                 if (snapshot.matches('completed')) {
                     // Published regardless of source: headless flows still need
@@ -455,6 +468,7 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                     signingEventBus.publish({
                         type: 'rejected',
                         request: req,
+                        error: snapshot.context.error ?? undefined,
                     })
                     void (req as { reject?: () => Promise<void> }).reject?.()
                 }

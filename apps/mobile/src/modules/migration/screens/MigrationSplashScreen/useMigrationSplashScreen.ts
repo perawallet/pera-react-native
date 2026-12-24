@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     logger,
     timeoutErrorOf,
-    truncateAlgorandAddress,
+    truncateMiddle,
     withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
@@ -159,8 +159,7 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
             (result.accounts?.failed ?? []).map(failure => ({
                 address: failure.address,
                 displayName:
-                    failure.name.trim() ||
-                    truncateAlgorandAddress(failure.address),
+                    failure.name.trim() || truncateMiddle(failure.address),
             })),
         )
         setStatus('failure')

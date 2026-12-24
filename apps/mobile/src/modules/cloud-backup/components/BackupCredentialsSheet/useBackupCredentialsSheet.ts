@@ -19,7 +19,6 @@ import {
 } from '@perawallet/wallet-core-backup'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 
 /**
@@ -112,7 +111,6 @@ export const useBackupCredentialsSheet =
         }, [clearIndices])
 
         const handleStore = useCallback(() => {
-            trackEvent(CloudBackupEvent.CredentialsStore)
             resolve('store')
         }, [resolve])
 

@@ -103,7 +103,7 @@ describe('createEthereumAccountStateOps', () => {
                     amount: state.nativeBalanceBaseUnits,
                 },
             ])
-            expect(state.observedRound).toBe(16)
+            expect(state.observedCursor).toBe(16)
         })
 
         it('keeps wei precision past 2^53', async () => {

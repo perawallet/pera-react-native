@@ -476,6 +476,7 @@
             "status_sending": "Wird gesendet",
             "status_claimed": "Beansprucht",
             "status_rejected": "Abgelehnt",
+            "status_proposed": "An Mitsignierer gesendet",
             "status_failed": "Fehlgeschlagen",
             "status_cancelled": "Abgebrochen",
             "failed_title_one": "{{count}} Anfrage konnte nicht abgeschlossen werden",
@@ -652,8 +653,6 @@
             "filter": "Filter",
             "filter_opted_in": "Angemeldete NFTs anzeigen",
             "filter_opted_in_description": "Du kannst NFTs ein- oder ausblenden, für die du angemeldet bist, die du aber nicht besitzt",
-            "filter_watch_accounts": "NFTs von Beobachtungs\u00ADkonten anzeigen",
-            "filter_watch_accounts_description": "Dadurch werden NFTs aus deinen Beobachtungs\u00ADkonten sowie aus deinen eigenen Konten angezeigt",
             "filter_suspicious": "Verdächtige NFTs anzeigen",
             "filter_suspicious_description": "Dadurch werden auch NFTs angezeigt, die Pera als wahrscheinlichen Spam oder Betrug markiert hat",
             "filter_hidden": "Ausgeblendete NFTs anzeigen",
@@ -1625,6 +1624,10 @@
             "unavailable": {
                 "title": "Gebührenübernahme nicht verfügbar",
                 "body": "Pera kann die Netzwerkgebühr für diese Transaktion gerade nicht übernehmen. Versuche es später erneut."
+            },
+            "shared_account": {
+                "title": "Nicht genügend ALGO",
+                "body": "Pera kann die Kosten für das Hinzufügen eines Assets bei einem Gemeinschafts\u00ADkonto nicht übernehmen. Lade ALGO auf dieses Konto und versuche es dann erneut."
             }
         },
         "api": {
@@ -1763,6 +1766,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Noch nicht gesendet",
+            "body": "Eine frühere Transaktion wird noch bestätigt. Diese wurde nicht gesendet."
+        },
+        "confirmation_pending": {
+            "title": "Wird noch bestätigt",
+            "body": "Deine Transaktion wurde gesendet und wird noch bestätigt. Du musst sie nicht erneut senden.",
+            "check_button": "Erneut prüfen"
+        },
         "service_unavailable": {
             "title": "Pera Card ist vorübergehend nicht verfügbar",
             "body": "Bitte versuche es in ein paar Minuten erneut.",
@@ -3061,7 +3073,8 @@
             "pin_title": "Erhöhe deine Sicherheit mit einer PIN",
             "pin_description": "Diese 6-stellige PIN wird zur Nutzung von Pera Wallet benötigt. Wir empfehlen dringend, eine PIN zu erstellen, um die Wallet-Sicherheit zu erhöhen, falls dein Telefon gestohlen wird.",
             "pin_setpin": "PIN festlegen",
-            "pin_notnow": "Nicht jetzt"
+            "pin_notnow": "Nicht jetzt",
+            "pin_required_title": "Deine PIN aus Pera 6 konnte nicht wiederhergestellt werden. Lege eine neue PIN fest"
         }
     },
     "quantum": {

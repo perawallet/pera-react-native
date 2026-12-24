@@ -25,6 +25,7 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCountdown } from '@hooks/useCountdown'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import { CARD_VERIFICATION_CODE_LENGTH } from '../cardVerificationConstants'
 
@@ -182,6 +183,7 @@ export const useCardOnboardingPhoneVerifyScreen =
                             contactVerificationId,
                             verificationCode: value,
                         })
+                        cardFunnel.step('phone_verify')
                         goToNextStep({
                             localStep: OnboardingStep.PersonalDetails,
                         })
@@ -191,6 +193,7 @@ export const useCardOnboardingPhoneVerifyScreen =
                         // the code's fault, so show the generic toast rather
                         // than mislabeling it as a bad code.
                         const apiError = await getCardApiError(error)
+                        cardFunnel.failed('phone_verify', error, apiError)
                         if (isInvalidInputError(apiError)) {
                             setCodeVerificationError('phone')
                         } else {

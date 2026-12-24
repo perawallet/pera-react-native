@@ -45,6 +45,7 @@ import {
     withLedgerConfirmationTimeout,
     withLedgerConnectionTimeout,
     LedgerAddressMismatchError,
+    LedgerUserRejectedError,
     classifyLedgerError,
     type LedgerHolderClaim,
 } from '@perawallet/wallet-core-ledger'
@@ -82,6 +83,7 @@ import {
     useLedgerExpandedTabHandoff,
     useLedgerFlowChainId,
 } from '@modules/ledger/hooks'
+import { accountFunnel } from '@utils/accountFunnel'
 
 type LedgerVerifyRouteProp = RouteProp<AddAccountStackParamList, 'LedgerVerify'>
 
@@ -225,6 +227,13 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     )
     const [error, setError] = useState<Nullable<AppError>>(null)
     const hasStartedRef = useRef(false)
+    const hasLeftRef = useRef(false)
+    useEffect(() => {
+        hasLeftRef.current = false
+        return () => {
+            hasLeftRef.current = true
+        }
+    }, [])
 
     const verify = useCallback(async () => {
         let transport: Nullable<HardwareWalletTransport> = null
@@ -282,6 +291,15 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             setVerificationState('complete')
         } catch (err) {
             const verifyError = classifyLedgerError(err)
+            // Going back cuts the connection, which is no failure to report.
+            if (!hasLeftRef.current)
+                accountFunnel.failed(
+                    'hardware',
+                    verifyError,
+                    verifyError instanceof LedgerUserRejectedError
+                        ? 'rejected'
+                        : undefined,
+                )
             setError(verifyError)
             setVerificationState('error')
         } finally {
@@ -532,6 +550,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         const joinIdOf = ({ metId, claims }: JoinProof) =>
             metId ?? claims.find(claim => proven.has(claim.holderId))?.holderId
 
+        const before = getAllAccounts()
         upgrades.forEach((upgrade, i) => {
             upgradeWatchAccountToHardware(
                 upgrade.id,
@@ -567,6 +586,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             }
             setAccounts([...getAllAccounts(), ...batch])
         }
+        accountFunnel.added('hardware', chainId, before)
 
         if (
             hardwareEntries.length === 0 &&

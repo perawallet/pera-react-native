@@ -13,11 +13,18 @@
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import {
     CardAccountLinkedElsewhereError,
     FundingType,
 } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+
+const mockFunnel = vi.hoisted(() => ({
+    created: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
 
 const PROOF = {
     signData: { data: 'd', authenticatorData: 'a' },
@@ -117,6 +124,7 @@ const proceed = async (result: {
 
 describe('useCardCreateSigningScreen', () => {
     beforeEach(() => {
+        setLateResultsAllowed(true)
         vi.clearAllMocks()
         cardStoreState.connectedFundingSourceAddress = 'ADDR1'
         accountsState.accounts = [CONNECTED_ACCOUNT]
@@ -147,6 +155,7 @@ describe('useCardCreateSigningScreen', () => {
             PROOF,
         )
         expect(mockFinish).toHaveBeenCalledWith(FundingType.Manual, false)
+        expect(mockFunnel.created.mock.calls).toEqual([[FundingType.Manual]])
         expect(stepStatus(result.current.steps, 'signCreate')).toBe('done')
         expect(result.current.isComplete).toBe(true)
     })
@@ -195,6 +204,18 @@ describe('useCardCreateSigningScreen', () => {
         expect(mockCreateAndApprove).toHaveBeenCalledTimes(1)
     })
 
+    it('reports no card created after consent ended', async () => {
+        mockCreateAndApprove.mockImplementationOnce(async () => {
+            setLateResultsAllowed(false)
+            return { cardAddress: 'CARD1' }
+        })
+        const { result } = renderHook(() => useCardCreateSigningScreen())
+        await proceed(result)
+
+        expect(result.current.isComplete).toBe(true)
+        expect(mockFunnel.created).not.toHaveBeenCalled()
+    })
+
     it('goes back without signing when the PIN is declined', async () => {
         mockRequirePin.mockResolvedValue(false)
         const { result } = renderHook(() => useCardCreateSigningScreen())
@@ -214,6 +235,8 @@ describe('useCardCreateSigningScreen', () => {
         await proceed(result)
 
         expect(mockShowCardError).toHaveBeenCalledWith(error, undefined)
+        expect(mockFunnel.failed.mock.calls).toEqual([['signing', error]])
+        expect(mockFunnel.created).not.toHaveBeenCalled()
         expect(stepStatus(result.current.steps, 'signCreate')).toBe('active')
         expect(result.current.isComplete).toBe(false)
         expect(mockFinish).not.toHaveBeenCalled()

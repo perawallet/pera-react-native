@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const {
     mockSyncBackup,
     mockPullBackupDeltas,
+    mockFetchManifestOrNull,
     mockDeleteFromBackup,
     mockMarkAccountForBackup,
     mockKeepAccountInBackup,
@@ -42,6 +43,7 @@ const {
 } = vi.hoisted(() => ({
     mockSyncBackup: vi.fn(),
     mockPullBackupDeltas: vi.fn(),
+    mockFetchManifestOrNull: vi.fn(),
     mockDeleteFromBackup: vi.fn(({ state }: { state: unknown }) => ({
         state,
         keys: [],
@@ -87,6 +89,9 @@ const {
 vi.mock('../syncBackup', () => ({ syncBackup: mockSyncBackup }))
 vi.mock('../pullBackupDeltas', () => ({
     pullBackupDeltas: mockPullBackupDeltas,
+}))
+vi.mock('../rebuildFromManifest', () => ({
+    fetchManifestOrNull: mockFetchManifestOrNull,
 }))
 // Stubbed like syncBackup above: the real module reaches the API schemas and
 // the item cipher, neither of which this spec stands up.
@@ -895,6 +900,126 @@ describe('BackupSyncManager', () => {
 
             expectKept(onBackupDeleted)
             expect(port.reset).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('when the backup is turned off or replaced', () => {
+        const portOf = (backupId: string | null, stored: unknown = null) => ({
+            getBackupId: vi.fn(() => backupId),
+            getDeviceId: () => 'dev-id',
+            getSyncState: () => stored as SyncState | null,
+            setSyncState: vi.fn(),
+            setIsSyncing: vi.fn(),
+            setBusyItems: vi.fn(),
+            reset: vi.fn(),
+        })
+        const pullNow = (mgr: BackupSyncManager) =>
+            mgr.handleSocketEvent({
+                kind: 'itemsUpdated',
+                fromSeq: 1,
+                toSeq: 2,
+            })
+
+        it.each([
+            ['turned off', null],
+            ['replaced', 'newer-backup'],
+        ])(
+            'writes nothing back when it was %s during the run',
+            async (_label, current) => {
+                const port = portOf('backup-123')
+                const leave = async () => {
+                    port.getBackupId.mockReturnValue(current)
+                    return { backupId: 'backup-123', lastSyncResult: 'SUCCESS' }
+                }
+                const mgr = new BackupSyncManager({
+                    ...makeDeps(),
+                    state: port,
+                })
+
+                mockSyncBackup.mockImplementationOnce(leave)
+                await mgr.syncNow()
+                port.getBackupId.mockReturnValue('backup-123')
+                mockSyncBackup.mockImplementationOnce(async () => {
+                    await leave()
+                    throw new Error('offline')
+                })
+                await mgr.syncNow()
+                port.getBackupId.mockReturnValue('backup-123')
+                mockPullBackupDeltas.mockImplementationOnce(leave)
+                await pullNow(mgr)
+
+                expect(mockSyncBackup).toHaveBeenCalledTimes(2)
+                expect(mockPullBackupDeltas).toHaveBeenCalledTimes(1)
+                expect(port.setSyncState).not.toHaveBeenCalled()
+            },
+        )
+
+        const leftOver = {
+            backupId: 'old-backup',
+            lastSyncedSeq: 90,
+            lastSyncResult: 'SUCCESS',
+            items: {
+                'account-records/old': { knownVer: 4 },
+                'account-records/held': { knownVer: 2, pendingImport: true },
+            },
+        }
+        const repaired = {
+            backupId: 'backup-123',
+            items: {
+                'account-records/held': { knownVer: 2, pendingImport: true },
+            },
+        }
+
+        it.each(['sync', 'pull'])(
+            'starts a %s over from what the current backup holds when the state is of another one',
+            async run => {
+                mockFetchManifestOrNull.mockResolvedValue({
+                    items: { 'account-records/held': {} },
+                })
+                const mgr = new BackupSyncManager({
+                    ...makeDeps(),
+                    state: portOf('backup-123', leftOver),
+                })
+
+                await (run === 'sync' ? mgr.syncNow() : pullNow(mgr))
+
+                const engine =
+                    run === 'sync' ? mockSyncBackup : mockPullBackupDeltas
+                const [, state] = engine.mock.calls[0]!
+                expect(state).toMatchObject(repaired)
+                expect(Object.keys(state.items)).toEqual([
+                    'account-records/held',
+                ])
+                expect(state.lastSyncedSeq).not.toBe(90)
+            },
+        )
+
+        it('starts from nothing when the current backup is still empty', async () => {
+            mockFetchManifestOrNull.mockResolvedValue(null)
+            const mgr = new BackupSyncManager({
+                ...makeDeps(),
+                state: portOf('backup-123', leftOver),
+            })
+
+            await mgr.syncNow()
+
+            const [, state] = mockSyncBackup.mock.calls[0]!
+            expect(state).toMatchObject({ backupId: 'backup-123', items: {} })
+        })
+
+        it('stages a row action on the current backup, not on the state left over', async () => {
+            mockFetchManifestOrNull.mockResolvedValue(null)
+            const mgr = new BackupSyncManager({
+                ...makeDeps(),
+                state: portOf('backup-123', leftOver),
+            })
+
+            await mgr.backUpAccount('A')
+
+            expect(mockMarkAccountForBackup.mock.calls[0]![0]).toMatchObject({
+                backupId: 'backup-123',
+                items: {},
+            })
         })
     })
 

@@ -105,6 +105,22 @@ describe('EIP-55', () => {
     })
 })
 
+describe('normalize', () => {
+    const CHECKSUMMED = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
+
+    it.each([
+        ['lowercase', CHECKSUMMED.toLowerCase()],
+        ['all uppercase, prefix included', CHECKSUMMED.toUpperCase()],
+        ['wrong checksum', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD'],
+    ])('checksums the %s spelling', (_label, spelling) => {
+        expect(codec.normalize(spelling)).toBe(CHECKSUMMED)
+    })
+
+    it('leaves what is no EVM address as typed', () => {
+        expect(codec.normalize('0x5aAeb6053F')).toBe('0x5aAeb6053F')
+    })
+})
+
 describe('fromPublicKey', () => {
     const opts = { scheme: 'secp256k1', networkId: 'mainnet' } as const
 

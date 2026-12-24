@@ -22,6 +22,12 @@ import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { registerLegacyAddressCodec } from '@test-utils/chain-fixtures'
 import { registerDeeplinkAdapters } from '@test-utils/deeplink-adapters'
 
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    track: mockTrack,
+}))
+
 const mockHandleDeepLink = vi.fn()
 const mockParseDeeplink = vi.fn()
 const mockIsDeepLinkAvailable = vi.fn()
@@ -42,6 +48,7 @@ const WC_URI = encodeURIComponent('wc:abc@2?relay-protocol=irn&symKey=x')
 beforeEach(() => {
     registerLegacyAddressCodec()
     registerDeeplinkAdapters()
+    mockTrack.mockReset()
     mockHandleDeepLink.mockReset()
     mockParseDeeplink.mockReset()
     mockParseDeeplink.mockReturnValue(null)
@@ -68,6 +75,10 @@ describe('useBannerLinkRouter', () => {
         act(() => result.current.route({ url: 'https://example.com' }))
         expect(Linking.openURL).toHaveBeenCalledWith('https://example.com')
         expect(mockHandleDeepLink).not.toHaveBeenCalled()
+        expect(mockTrack).toHaveBeenCalledExactlyOnceWith('app_entry', {
+            entry_point: 'banner',
+            target: 'web_link',
+        })
     })
 
     it('dispatches a deeplink the notification policy admits', () => {
@@ -78,6 +89,10 @@ describe('useBannerLinkRouter', () => {
             'pera://staking',
             false,
             'in-app',
+            undefined,
+            undefined,
+            undefined,
+            'banner',
         )
         expect(Linking.openURL).not.toHaveBeenCalled()
     })
@@ -117,6 +132,10 @@ describe('useBannerLinkRouter', () => {
             'https://perawallet.app/qr/perawallet/staking',
             false,
             'in-app',
+            undefined,
+            undefined,
+            undefined,
+            'banner',
         )
         expect(Linking.openURL).not.toHaveBeenCalled()
     })
@@ -156,6 +175,10 @@ describe('useBannerLinkRouter', () => {
                 'HTTPS://perawallet.app/qr/perawallet/asset/opt-in?asset=1',
                 false,
                 'in-app',
+                undefined,
+                undefined,
+                undefined,
+                'banner',
             )
             expect(Linking.openURL).not.toHaveBeenCalled()
         })

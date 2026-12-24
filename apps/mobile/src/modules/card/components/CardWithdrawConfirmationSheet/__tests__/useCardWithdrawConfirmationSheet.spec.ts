@@ -14,7 +14,10 @@ import { renderHook } from '@test-utils/render'
 import { act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SubmissionError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 
 const mocks = vi.hoisted(() => ({
     request: vi.fn(),
@@ -93,6 +96,27 @@ describe('useCardWithdrawConfirmationSheet', () => {
         })
 
         expect(mocks.showError).toHaveBeenCalledTimes(1)
+        expect(mocks.resolve).not.toHaveBeenCalled()
+    })
+
+    it('closes the sheet when the request was sent but not confirmed', async () => {
+        const unknown = new SubmissionError(
+            ['TX1'],
+            'unknown-outcome',
+            Object.assign(new Error('not confirmed'), {
+                code: 'confirmation_unknown',
+            }),
+        )
+        mocks.request.mockRejectedValue(unknown)
+        const { result } = renderHook(() =>
+            useCardWithdrawConfirmationSheet({ amount: new Decimal('1') }),
+        )
+        await act(async () => {
+            result.current.onConfirm()
+        })
+
+        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith(unknown)
+        expect(mocks.dismiss).toHaveBeenCalledTimes(1)
         expect(mocks.resolve).not.toHaveBeenCalled()
     })
 

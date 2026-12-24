@@ -11,8 +11,9 @@
  */
 
 import React from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setEntryPoint, takeEntryPoint } from '@perawallet/wallet-core-device'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { TabBarStackNavigator } from '../tabbar'
@@ -22,8 +23,17 @@ vi.mock('@react-navigation/bottom-tabs', () => ({
         Navigator: ({ children }: { children: React.ReactNode }) => (
             <div>{children}</div>
         ),
-        Screen: ({ name }: { name: string }) => (
-            <div data-testid={`tab_${name}`} />
+        Screen: ({
+            name,
+            listeners,
+        }: {
+            name: string
+            listeners: { tabPress: () => void }
+        }) => (
+            <button
+                data-testid={`tab_${name}`}
+                onClick={listeners.tabPress}
+            />
         ),
     }),
 }))
@@ -48,16 +58,6 @@ vi.mock('@layouts/index', () => ({
 vi.mock('@components/TabLabel', () => ({ TabLabel: () => null }))
 vi.mock('../tab-transitions', () => ({ getTabTransition: () => ({}) }))
 vi.mock('../listeners', () => ({ screenListeners: {} }))
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    TabbarEvent: {
-        Home: 'tabbar_home',
-        Discover: 'tabbar_discover',
-        Swap: 'tabbar_swap',
-        Fund: 'tabbar_fund',
-        Menu: 'tabbar_menu',
-    },
-}))
 
 const renderedTabs = (): string[] =>
     screen
@@ -103,5 +103,21 @@ describe('TabBarStackNavigator', () => {
         render(<TabBarStackNavigator />)
 
         expect(renderedTabs()).toContain('Fund')
+    })
+
+    // The tabs stay mounted, so a press must replace what a button recorded.
+    it('credits a tab press to the tab, not to the last button', () => {
+        render(<TabBarStackNavigator />)
+
+        setEntryPoint('swap', 'home')
+        fireEvent.click(screen.getByTestId('tab_Swap'))
+        expect(takeEntryPoint('swap')).toBe('tab')
+
+        fireEvent.click(screen.getByTestId('tab_Fund'))
+        expect(takeEntryPoint('fund')).toBe('tab')
+
+        setEntryPoint('swap', 'home')
+        fireEvent.click(screen.getByTestId('tab_Menu'))
+        expect(takeEntryPoint('swap')).toBeUndefined()
     })
 })

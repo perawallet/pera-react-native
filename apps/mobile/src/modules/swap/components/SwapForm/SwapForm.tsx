@@ -56,7 +56,6 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
         isMinimumAboveSpendable,
         handleUseMinimum,
         handlePayAmountChange,
-        handlePayAmountFocus,
         handleSwapDirection,
         handleMaxPress,
         handleOpenPayAssetSelection,
@@ -90,7 +89,6 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                     balance={payBalance}
                     amount={payAmount}
                     onAmountChange={handlePayAmountChange}
-                    onAmountFocus={handlePayAmountFocus}
                     onAssetPress={handleOpenPayAssetSelection}
                     isLocalCurrencyInput={isLocalCurrencyInput}
                     localCurrencySymbol={localCurrencySymbol}
@@ -173,7 +171,7 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                 />
             )}
 
-            <SwapPairHistoryWidget scope={scope} />
+            <SwapPairHistoryWidget />
         </PWScrollView>
     )
 }

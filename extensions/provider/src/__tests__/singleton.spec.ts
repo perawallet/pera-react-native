@@ -29,9 +29,11 @@ const resealMocks = vi.hoisted(() => ({
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 const wipeKeystoreStorage = vi.hoisted(() => vi.fn())
+const readSharedKeys = vi.hoisted(() => vi.fn())
 vi.mock('../keystore/maintenance', async importOriginal => ({
     ...(await importOriginal<typeof import('../keystore/maintenance')>()),
     wipeKeystoreStorage,
+    readSharedKeys,
 }))
 
 vi.mock('../keystore/resealLegacyMaterial', () => ({
@@ -91,6 +93,7 @@ import {
     getKeystoreHooks,
     clearKeystore,
     reconcileKeystore,
+    refreshSharedKeys,
     resealLegacyMaterial,
     discardLegacyKey,
 } from '../singleton'
@@ -324,6 +327,39 @@ describe('provider singleton', () => {
             expect(keys).toHaveLength(1)
             expect(keys[0].id).toBe('good')
             expect(result.failedIds).toEqual(['k/bad'])
+        })
+    })
+
+    describe('refreshSharedKeys', () => {
+        test('takes the stored keys, even when another page deleted them all', async () => {
+            getKeystoreStore().setState(state => ({
+                ...state,
+                keys: [{ id: 'a' }] as never,
+            }))
+            readSharedKeys.mockResolvedValueOnce([])
+
+            await refreshSharedKeys()
+
+            expect(getKeystoreStore().state.keys).toEqual([])
+        })
+
+        test('reads again when this page wrote a key during the read', async () => {
+            readSharedKeys
+                .mockImplementationOnce(async () => {
+                    getKeystoreStore().setState(state => ({
+                        ...state,
+                        keys: [{ id: 'own' }] as never,
+                    }))
+                    return [{ id: 'theirs' }]
+                })
+                .mockResolvedValueOnce([{ id: 'own' }, { id: 'theirs' }])
+
+            await refreshSharedKeys()
+
+            expect(getKeystoreStore().state.keys).toEqual([
+                { id: 'own' },
+                { id: 'theirs' },
+            ])
         })
     })
 

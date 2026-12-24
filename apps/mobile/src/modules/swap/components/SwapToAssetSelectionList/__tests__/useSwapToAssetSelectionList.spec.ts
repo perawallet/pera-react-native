@@ -17,7 +17,6 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import { useSwapToAssetSelectionList } from '../useSwapToAssetSelectionList'
 
 const mockUseSwapAccount = vi.hoisted(() => vi.fn())
-const mockTrackEvent = vi.hoisted(() => vi.fn())
 const mockUseAccountHoldingsAcrossChainsQuery = vi.hoisted(() => vi.fn())
 const mockUseSwapPairsInfiniteQuery = vi.hoisted(() => vi.fn())
 const mockGetQueryData = vi.hoisted(() => vi.fn())
@@ -76,11 +75,6 @@ vi.mock('@modules/chain-ui', () => ({
 
 vi.mock('../../../hooks/useSwapSourceChains', () => ({
     useSwapSourceChains: () => mockSourceChains.current,
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
 }))
 
 vi.mock('@tanstack/react-query', () => ({
@@ -343,7 +337,6 @@ describe('useSwapToAssetSelectionList', () => {
             expect(result.current.selectedChainId).toBe('ethereum')
             expect(lastScopes()).toEqual([ETH_SCOPE])
             expect(result.current.isChainShown).toBe(false)
-            expect(mockTrackEvent).toHaveBeenCalledTimes(1)
         })
 
         it('returns to All when the picked chain stops being a destination', () => {

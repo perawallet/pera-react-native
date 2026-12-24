@@ -24,7 +24,6 @@ import {
     PWText,
     PWView,
 } from '@components/core'
-import { DiscoverEvent } from '@analytics'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
@@ -45,12 +44,6 @@ import {
     useDiscoverHomeScreen,
     type DiscoverNewsCardItem,
 } from './useDiscoverHomeScreen'
-
-// Discover's header taps stay out of the Home tab's metrics.
-const DISCOVER_HEADER_EVENTS = {
-    qrScan: DiscoverEvent.QrScan,
-    pasteLink: DiscoverEvent.PasteLink,
-} as const
 
 export const DiscoverHomeScreen = () => {
     const { fontScale } = useWindowDimensions()
@@ -151,10 +144,7 @@ export const DiscoverHomeScreen = () => {
             horizontalPadding='none'
             testID='discover_home_screen'
         >
-            <AccountHeaderToolbar
-                testIDPrefix='discover_home'
-                events={DISCOVER_HEADER_EVENTS}
-            />
+            <AccountHeaderToolbar testIDPrefix='discover_home' />
             <PWScrollView
                 contentContainerStyle={styles.content}
                 refreshControl={

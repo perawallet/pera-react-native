@@ -26,6 +26,7 @@ import {
     type CardChainAdapter,
 } from '@perawallet/wallet-core-card'
 import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 import {
     algorandAddressOf,
     canSignArc60,
@@ -59,6 +60,11 @@ const holdsCardSigningKey = (account: WalletAccount): boolean =>
     (hasCustody(account, 'hardware') ||
         (hasCustody(account, 'local') && !isQuantumAccount(account)))
 
+// algosdk's waitForConfirmation throws a plain Error for a pool error; only the
+// text sets it apart from a failed status read or running out of rounds.
+const isPoolRejection = (error: unknown): boolean =>
+    error instanceof Error && error.message.startsWith('Transaction Rejected:')
+
 const settlementAsset: CardChainAdapter['settlementAsset'] = scope =>
     getKnownAssetId('USDC', scope)
 
@@ -75,11 +81,23 @@ export const algorandCardAdapter: CardChainAdapter = {
         )
         return holding?.amount ?? 0n
     },
-    awaitConfirmation: (scope, txId) =>
-        waitForTransactionConfirmation(
-            cardAlgorandClient(algorandNetworkOf(scope)).client.algod,
-            txId,
-        ),
+    awaitConfirmation: async (scope, txId) => {
+        try {
+            await waitForTransactionConfirmation(
+                cardAlgorandClient(algorandNetworkOf(scope)).client.algod,
+                txId,
+            )
+        } catch (error) {
+            if (isPoolRejection(error)) {
+                throw new SubmissionError(
+                    [txId],
+                    'rejected-by-node',
+                    toAlgodError(error),
+                )
+            }
+            throw error
+        }
+    },
     buildManualDeposit: async (params, scope) => {
         const assetId = settlementAsset(scope)
         if (assetId === null) {

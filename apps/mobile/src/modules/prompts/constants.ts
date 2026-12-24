@@ -23,6 +23,8 @@
 export const PromptPriority = {
     /** Legally mandatory — must be answered before anything else. */
     termsAcceptance: 400,
+    /** The wallet has no app lock although Pera 6 had one; only the terms come first. */
+    pinRequired: 375,
     /**
      * Must be answered for analytics to run at all, and is better asked right
      * after the terms than behind a banner or nudge.

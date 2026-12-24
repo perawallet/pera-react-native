@@ -68,7 +68,7 @@ describe('useSignRequestScope', () => {
         })
     })
 
-    it('uses the first registered chain when there is no request', () => {
+    it('uses the home chain when there is no request', () => {
         const { result } = renderHook(() => useSignRequestScope(undefined))
 
         expect(result.current).toEqual({

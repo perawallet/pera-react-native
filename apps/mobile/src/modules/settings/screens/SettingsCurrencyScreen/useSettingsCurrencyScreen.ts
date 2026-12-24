@@ -27,7 +27,6 @@ import {
     useCurrency,
 } from '@perawallet/wallet-core-currencies'
 import { useNetworkStatus, useNetworkStatusStore } from '@modules/network'
-import { trackEvent, SettingsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 type UseSettingsCurrencyScreenResult = {
@@ -93,9 +92,6 @@ export const useSettingsCurrencyScreen =
         }, [data, search])
 
         const setCurrency = (currency: Currency) => {
-            trackEvent(SettingsEvent.ChangeCurrency, {
-                [AnalyticsMetadataKey.Id]: currency.id,
-            })
             setCurrencyPreference({
                 preferredCurrency: currency.id,
                 fallbackCurrency: ALGO_ASSET_NAME,

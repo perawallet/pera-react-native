@@ -32,7 +32,7 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     },
 }))
 
-import { logEvent, createBaseLogger, resolveEventName } from '../log'
+import { logEvent, resolveEventName } from '../log'
 
 describe('resolveEventName', () => {
     beforeEach(() => {
@@ -100,44 +100,6 @@ describe('logEvent (base)', () => {
             { error: expect.any(Error) },
         )
         expect(providerLogEvent).not.toHaveBeenCalled()
-
-        warnSpy.mockRestore()
-    })
-})
-
-describe('createBaseLogger', () => {
-    beforeEach(() => {
-        currentMode = 'live'
-    })
-
-    it('binds to the provided analytics instance and applies the testnet prefix', () => {
-        const analytics = { initializeAnalytics: vi.fn(), logEvent: vi.fn() }
-        currentMode = 'developer'
-
-        const log = createBaseLogger(analytics)
-        log('bound_event', { a: 1 })
-
-        expect(analytics.logEvent).toHaveBeenCalledWith('t_bound_event', {
-            a: 1,
-        })
-    })
-
-    it('swallows errors from the bound analytics instance', () => {
-        const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {})
-        const analytics = {
-            initializeAnalytics: vi.fn(),
-            logEvent: vi.fn(() => {
-                throw new Error('boom')
-            }),
-        }
-
-        const log = createBaseLogger(analytics)
-
-        expect(() => log('bound_event')).not.toThrow()
-        expect(warnSpy).toHaveBeenCalledWith(
-            '[analytics] Failed to track event',
-            { error: expect.any(Error) },
-        )
 
         warnSpy.mockRestore()
     })

@@ -31,7 +31,6 @@ import {
     type AddressCodec,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
-import { AnalyticsMetadataKey, AnalyticsScreenName } from '@analytics'
 import { registerAlgorandAddressCodec } from '@test-utils/algorandAccountsAdapter'
 import { shareText } from '@utils/shareText'
 import { useReceiveFunds } from '@modules/transactions/hooks'
@@ -47,11 +46,13 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
     unreachableChainsNoteOf: vi.fn(() => null),
 }))
 
-const { mockTrackScreen } = vi.hoisted(() => ({ mockTrackScreen: vi.fn() }))
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
 
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackScreen: mockTrackScreen,
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-device')
+    >()),
+    track: mockTrack,
 }))
 
 vi.mock('@modules/transactions/hooks', () => ({
@@ -393,11 +394,10 @@ describe('useQRViewScreen', () => {
         const { rerender } = renderHook(() => useQRViewScreen())
         rerender()
 
-        expect(mockTrackScreen).toHaveBeenCalledOnce()
-        expect(mockTrackScreen).toHaveBeenCalledWith(
-            AnalyticsScreenName.ShowQr,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
+        expect(mockTrack).toHaveBeenCalledOnce()
+        expect(mockTrack).toHaveBeenCalledWith('receive_open', {
+            chain_id: 'algorand',
+        })
     })
 
     it('tracks the QR screen with the Ethereum chain', () => {
@@ -405,10 +405,9 @@ describe('useQRViewScreen', () => {
 
         renderHook(() => useQRViewScreen())
 
-        expect(mockTrackScreen).toHaveBeenCalledWith(
-            AnalyticsScreenName.ShowQr,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
+        expect(mockTrack).toHaveBeenCalledWith('receive_open', {
+            chain_id: 'ethereum',
+        })
     })
 
     it('does not track the QR screen when there is no account', () => {
@@ -416,7 +415,7 @@ describe('useQRViewScreen', () => {
 
         renderHook(() => useQRViewScreen())
 
-        expect(mockTrackScreen).not.toHaveBeenCalled()
+        expect(mockTrack).not.toHaveBeenCalled()
     })
 
     it('shows toast on share error', async () => {

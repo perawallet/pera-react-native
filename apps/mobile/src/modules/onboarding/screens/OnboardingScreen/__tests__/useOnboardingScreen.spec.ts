@@ -46,15 +46,19 @@ vi.mock('../../../hooks/useTermsAcceptance', () => ({
 }))
 
 const mockBuildHdWalletAccount = vi.fn(async () => ({ address: 'ADDR' }))
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useCreateAccount: () => ({
         buildHdWalletAccount: mockBuildHdWalletAccount,
     }),
-}))
-
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    OnboardingEvent: { CreateNewWallet: 'create', ImportAccount: 'import' },
 }))
 
 // The global setup mock omits `useSettingsStore`, which the (real) config graph

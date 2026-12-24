@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { trackEvent, CardEvent } from '@analytics'
 import { createPWTabNavigator } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { PeraCardOverview } from '../PeraCardOverview'
@@ -27,19 +26,7 @@ export const PeraCardTabNavigator = () => {
     const { t } = useLanguage()
 
     return (
-        <Tab.Navigator
-            screenListeners={({ route, navigation }) => ({
-                tabPress: () => {
-                    // Re-tapping the focused tab is not a switch.
-                    if (navigation.isFocused()) return
-                    trackEvent(
-                        route.name === 'CardDetails'
-                            ? CardEvent.HomeCardDetailsTab
-                            : CardEvent.HomeOverviewTab,
-                    )
-                },
-            })}
-        >
+        <Tab.Navigator>
             <Tab.Screen
                 name='Overview'
                 options={{ title: t('peraCard.account.overview_tab') }}

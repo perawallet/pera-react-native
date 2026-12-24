@@ -104,7 +104,6 @@ import {
     recordAnalyticsEvents,
     type AnalyticsRecorder,
 } from '@test-utils/analytics-recorder'
-import { AnalyticsMetadataKey, TransactionsEvent } from '@analytics'
 import { expectFlowEvents } from './__fixtures__/analytics-flows'
 
 const RPC_URL = 'https://mainnet.rpc.test/'
@@ -305,11 +304,8 @@ describe('Flow: send from an Ethereum account', () => {
             expect(screen.getByTestId('send_confirm_button')).toBeTruthy(),
         )
         expectFlowEvents(analytics, 'sendFailed', 'ethereum')
-        expect(
-            analytics.events([TransactionsEvent.Failed])[0]?.payload,
-        ).toMatchObject({
-            [AnalyticsMetadataKey.ErrorCode]: 'evm.replacement_underpriced',
-            [AnalyticsMetadataKey.IsRetryable]: false,
+        expect(analytics.events(['send_fail'])[0]?.payload).toMatchObject({
+            reason: 'rejected',
         })
     })
 
@@ -389,11 +385,8 @@ describe('Flow: send from an Ethereum account', () => {
         await waitFor(() =>
             expect(screen.getByTestId('send_confirm_button')).toBeTruthy(),
         )
-        expect(
-            analytics.events([TransactionsEvent.Failed])[0]?.payload,
-        ).toMatchObject({
-            [AnalyticsMetadataKey.ErrorCode]: 'evm.network_unreachable',
-            [AnalyticsMetadataKey.IsRetryable]: true,
+        expect(analytics.events(['send_fail'])[0]?.payload).toMatchObject({
+            reason: 'network',
         })
     })
 

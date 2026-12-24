@@ -11,20 +11,9 @@
  */
 
 import { useCallback } from 'react'
-import { trackEvent, type DiscoverEvent, type HomeEvent } from '@analytics'
 import { useModalState } from '@hooks/useModalState'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { PasteLinkContent } from '@modules/menu'
-
-/** The host screen's own events, so each screen's header taps stay apart. */
-export type AccountHeaderToolbarEvents = {
-    qrScan: HomeEvent.QrScan | DiscoverEvent.QrScan
-    pasteLink: HomeEvent.PasteLink | DiscoverEvent.PasteLink
-}
-
-export type UseAccountHeaderToolbarParams = {
-    events: AccountHeaderToolbarEvents
-}
 
 export type UseAccountHeaderToolbarResult = {
     isScannerOpen: boolean
@@ -33,20 +22,16 @@ export type UseAccountHeaderToolbarResult = {
     openPasteLink: () => void
 }
 
-/** The account header's QR scanner and paste-link actions, with their events. */
-export const useAccountHeaderToolbar = ({
-    events,
-}: UseAccountHeaderToolbarParams): UseAccountHeaderToolbarResult => {
+/** The account header's QR scanner and paste-link actions. */
+export const useAccountHeaderToolbar = (): UseAccountHeaderToolbarResult => {
     const scanner = useModalState()
     const { request } = useBottomSheet()
 
     const openScanner = useCallback(() => {
-        trackEvent(events.qrScan)
         scanner.open()
-    }, [scanner, events.qrScan])
+    }, [scanner])
 
     const openPasteLink = useCallback(() => {
-        trackEvent(events.pasteLink)
         void request({
             contents: <PasteLinkContent />,
             options: {
@@ -55,7 +40,7 @@ export const useAccountHeaderToolbar = ({
                 autoCreateContainer: false,
             },
         })
-    }, [request, events.pasteLink])
+    }, [request])
 
     return {
         isScannerOpen: scanner.isOpen,

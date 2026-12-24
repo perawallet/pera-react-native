@@ -81,6 +81,11 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
             : null,
 }))
 
+vi.mock('@perawallet/wallet-core-device', () => ({
+    track: vi.fn(),
+    failureReasonOf: vi.fn(),
+}))
+
 vi.mock('@perawallet/wallet-core-signing', () => ({
     useSigningRequest: () => ({ addSignRequest: vi.fn() }),
 }))

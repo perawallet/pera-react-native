@@ -12,15 +12,9 @@
 
 import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useCredentialsFileReadSources } from '../../../hooks/useCredentialsFileSources'
 import { useRestoreBackupSheet } from '../useRestoreBackupSheet'
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
 
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheetResult: vi.fn(),
@@ -100,24 +94,19 @@ describe('useRestoreBackupSheet', () => {
         expect(result.current.options).toBe(first)
     })
 
-    test.each([
-        ['scan', CloudBackupEvent.RestoreScanQr],
-        ['manual', CloudBackupEvent.RestoreEnterManually],
-    ] as const)('tracks and resolves %s', (option, event) => {
+    test.each(['scan', 'manual'] as const)('resolves %s', option => {
         const { result } = renderHook(() => useRestoreBackupSheet())
 
         pressRow(result.current.options, option)
 
-        expect(trackEvent).toHaveBeenCalledWith(event)
         expect(mockResolve).toHaveBeenCalledWith(option)
     })
 
-    test('resolves a file source without an event of its own', () => {
+    test('resolves a file source', () => {
         const { result } = renderHook(() => useRestoreBackupSheet())
 
         pressRow(result.current.options, 'googleDrive')
 
-        expect(trackEvent).not.toHaveBeenCalled()
         expect(mockResolve).toHaveBeenCalledWith('googleDrive')
     })
 })

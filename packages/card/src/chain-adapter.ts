@@ -132,7 +132,11 @@ export interface CardChainAdapter {
         address: string,
         assetId: string,
     ): Promise<bigint>
-    /** Resolves once the transaction is in a block. */
+    /**
+     * Resolves once the transaction is in a block. Rejects with a
+     * `rejected-by-node` `SubmissionError` when the chain refused it; any
+     * other rejection leaves the outcome unknown.
+     */
     awaitConfirmation(scope: ChainScope, txId: string): Promise<void>
     /**
      * A transfer of the settlement asset to the card's own account.

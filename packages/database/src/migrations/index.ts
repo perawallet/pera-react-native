@@ -41,6 +41,7 @@ import m0025 from './0025_account_added_tokens.sql?raw'
 import m0026 from './0026_name_cache.sql?raw'
 import m0027 from './0027_name_cache_verified_only.sql?raw'
 import m0028 from './0028_asset_prices_usd_change_24h.sql?raw'
+import m0029 from './0029_rewalk_algorand_history.sql?raw'
 
 // Rows cached before the close_amount column heal in place via the chain
 // backfill (chain-algorand's history-cache/close-amount-backfill.ts) — no
@@ -116,4 +117,7 @@ export const migrations: MigrationConfig = {
     '0027_name_cache_verified_only': m0027,
     // Nullable: prices stored before it carry no 24h move until the next price pass.
     '0028_asset_prices_usd_change_24h': m0028,
+    // Older syncs left holes in this history. An untimed link is not listed, so the history is read again from the newest page;
+    // the rows stay, because the recipient checks read them.
+    '0029_rewalk_algorand_history': m0029,
 }

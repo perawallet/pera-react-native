@@ -39,6 +39,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     addressCodecs,
+    addressKeyOf,
     CHAIN_IDS,
     keyDerivations,
     toScopeKey,
@@ -1098,18 +1099,24 @@ export const useAccountsStore: UseBoundStore<
                 const revokedThrough = get().connectionRevokedThrough
                 const now = Date.now()
                 // A cutoff ahead of a clock since corrected backwards would
-                // revoke the re-added account's fresh grants.
-                const clampedConnections = accounts
-                    .flatMap(chainAddressesOf)
-                    .map(({ address }) => address.toLowerCase())
-                    .filter(address => (revokedThrough[address] ?? 0) > now)
-                    .map(address => [address, now] as const)
+                // revoke the re-added account's fresh grants. Keying checks each
+                // address's checksum and every account write lands here, so
+                // accounts are only keyed when some cutoff is ahead.
+                const clampedConnections = Object.values(revokedThrough).some(
+                    cutoff => cutoff > now,
+                )
+                    ? accounts
+                          .flatMap(chainAddressesOf)
+                          .map(({ address }) => addressKeyOf(address))
+                          .filter(key => (revokedThrough[key] ?? 0) > now)
+                          .map(key => [key, now] as const)
+                    : []
                 const revokedConnections =
                     revokedConnectionAddresses?.map(address => {
-                        const normalized = address.toLowerCase()
+                        const key = addressKeyOf(address)
                         return [
-                            normalized,
-                            Math.max(now, revokedThrough[normalized] ?? 0),
+                            key,
+                            Math.max(now, revokedThrough[key] ?? 0),
                         ] as const
                     }) ?? []
                 const connectionChanges = [

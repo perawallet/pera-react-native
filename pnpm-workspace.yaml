@@ -33,7 +33,7 @@ catalog:
   "@ledgerhq/errors": ^6.35.0
   # Exact: each release pins its own axios and @ledgerhq/* dependencies exactly,
   # so a range would drift the Ledger transport copies out from under it.
-  "@ledgerhq/hw-app-eth": 7.12.1
+  "@ledgerhq/hw-app-eth": 7.14.0
   "@ledgerhq/hw-transport-web-ble": ^6.35.0
   "@ledgerhq/hw-transport-webhid": ^6.36.0
   "@ledgerhq/react-native-hid": 6.39.5
@@ -369,9 +369,12 @@ patchedDependencies:
   #   (Android). The held offset is used only until the list resets.
   # Drop once upstream ships a release with both.
   "react-native-draggable-flatlist@4.0.3": patches/react-native-draggable-flatlist@4.0.3.patch
-  # Type-only: 14.0.1 defaults the class's extra-props generic to `undefined`,
+  # Types: 14.0.1 defaults the class's extra-props generic to `undefined`,
   # so `WebViewProps & undefined` is `never` and every JSX prop fails to
   # type-check. 13.x defaulted it to `{}`. Drop once upstream restores it.
+  # Android: a page asking for the camera, microphone or location is refused,
+  # because upstream has no per-site prompt as iOS does. Keep this part when the
+  # type fix above is dropped.
   "react-native-webview@14.0.1": patches/react-native-webview@14.0.1.patch
   # The popup lays out under `html { zoom: 0.85 }`, which `Dimensions` doesn't see:
   # it divides window size by the root's computed zoom (a no-op at 1), in both
@@ -417,6 +420,13 @@ patchedDependencies:
   # reused screens (software-mansion/react-native-screens#3755). Drop once
   # upstream ships the fix.
   "react-native-screens@4.30.0": patches/react-native-screens@4.30.0.patch
+  # Android: SvgView draws every SVG into a mutable bitmap and hands that to the
+  # view's canvas. hwui pins mutable images each frame, and some Android 14
+  # renderers segfault releasing them, so it draws an immutable copy instead.
+  # The copy is ARGB_8888, not HARDWARE, which throws on software canvases
+  # (screenshots, view snapshots). The source bitmap isn't recycled: filters
+  # still read it during toDataURL. Drop once upstream draws an immutable bitmap.
+  "react-native-svg@15.16.2": patches/react-native-svg@15.16.2.patch
   # iOS: upload-symbols hangs local Debug builds for minutes; skip the dSYM upload
   # for Debug. The script is copied into the Xcode project at pod install, so
   # the patch takes effect only after a fresh pod install.
@@ -428,6 +438,10 @@ patchedDependencies:
   # live provider's handling is unchanged. Drop once upstream guards the emit or
   # closes the abandoned socket (still unfixed in core 2.26.0).
   "@walletconnect/jsonrpc-provider@1.0.14": patches/@walletconnect__jsonrpc-provider@1.0.14.patch
+  # A finalized statement keeps its JNI global reference until garbage
+  # collection, and Android aborts at 51,200 of them. The patch releases the
+  # statements the one-shot async helpers create. Drop once upstream does.
+  "expo-sqlite@58.0.18": patches/expo-sqlite@58.0.18.patch
 
 overrides:
   # No `algosdk` override: official 3.7.0 satisfies @algorandfoundation/
@@ -500,12 +514,25 @@ overrides:
   # GHSA-6gmq-8vp8-gcm6 floor (XML fragment injection, patched >=0.8.15).
   # Stay on the 0.8 line — 0.9 changed the package's API surface.
   '@xmldom/xmldom': 0.8.15
+  # GHSA-26pv-57r2-4g6r (a slash-only baseURL lets a request path redirect to
+  # another host). Every Ledger package pins axios exactly, and even the newest
+  # @ledgerhq/hw-app-eth pins 1.21.1. Drop once they pin 1.22.0 or later.
+  axios@>=1.0.0 <1.22.0: 1.22.0
   # GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f (command injection on Windows
   # through batch files and unquoted command names), the last patched in 7.1.1.
   # Only @expo/cli and eslint spawn through it, on macOS and Linux, where the
   # patched code path never runs; pinned to the lowest patched version rather
   # than latest.
   cross-spawn@>=7.0.0 <7.1.1: 7.1.1
+  # Six denial-of-service advisories, all patched in 4.1.0. css-select 5 asks for
+  # ^3 but only loads domutils as its default adapter, and both consumers
+  # (react-native-svg and svgo) pass their own, so none of its functions run.
+  # Drop once both move to css-select 7 and htmlparser2 floors 4.1.0.
+  domutils@<4.1.0: 4.1.0
+  # GHSA-mc5p-3gj7-h877 (code injection through compat `template` options).
+  # @walletconnect/core pins 1.45.1 exactly, its latest included, and imports
+  # only `isEqual`. Drop once it pins 1.53.1 or later.
+  es-toolkit@<1.53.1: 1.53.1
   esbuild@<0.25.0: ">=0.25.0"
   # GHSA-g7r4-m6w7-qqqr (arbitrary file read via the dev server on Windows).
   esbuild@>=0.27.3 <0.28.1: ">=0.28.1"

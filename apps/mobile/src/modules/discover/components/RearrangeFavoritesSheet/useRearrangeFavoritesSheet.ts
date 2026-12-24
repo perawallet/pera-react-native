@@ -11,8 +11,6 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import { DiscoverEvent, trackEvent } from '@analytics'
-import { AnalyticsMetadataKey as Key } from '@analytics/events/metadata-keys'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useDiscoverFavoritesStore } from '../../store/useDiscoverFavoritesStore'
 import type { DiscoverFavorite } from '../../types'
@@ -55,7 +53,7 @@ export const useRearrangeFavoritesSheet =
         const isDropSettling = useRef(false)
         const isApplyPending = useRef(false)
         // The sheet stays mounted through its close animation, so a second
-        // Apply tap must not save and track again.
+        // Apply tap must not save again.
         const hasCommitted = useRef(false)
 
         const update = useCallback((next: RearrangeFavoriteEntry[]) => {
@@ -73,9 +71,6 @@ export const useRearrangeFavoritesSheet =
                     key => !kept.has(key),
                 )
                 applyRearrange(keys, removed)
-                trackEvent(DiscoverEvent.FavoritesRearrange, {
-                    [Key.RemovedCount]: removed.length,
-                })
                 dismiss()
             },
             [applyRearrange, dismiss],

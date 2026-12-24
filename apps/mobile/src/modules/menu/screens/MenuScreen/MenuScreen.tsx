@@ -25,7 +25,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { QRScannerView } from '@components/QRScannerView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsGiftCardsEnabled } from '@hooks/useIsGiftCardsEnabled'
-import { trackEvent, MenuEvent } from '@analytics'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { routeCapabilities } from '@routes/capabilities'
 import { useMenuScreen } from './useMenuScreen'
 
@@ -54,7 +54,7 @@ export const MenuScreen = () => {
     }
 
     const goToStaking = () => {
-        trackEvent(MenuEvent.Stake)
+        setEntryPoint('staking', 'menu')
         navigation.push('Staking')
     }
 

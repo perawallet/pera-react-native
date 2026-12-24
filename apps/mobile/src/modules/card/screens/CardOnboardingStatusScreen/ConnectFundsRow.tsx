@@ -12,7 +12,7 @@
 
 import React from 'react'
 import {
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -28,7 +28,7 @@ type ConnectFundsRowProps = {
     isRegistrationComplete: boolean
     connectedAccount: Optional<WalletAccount>
     connectedAddress: Nullable<string>
-    onConnectAccount: (source: 'connect' | 'change') => void
+    onConnectAccount: () => void
 }
 
 /** Checklist row 3 — "Connect Funds": inactive → active → connected. */
@@ -68,12 +68,12 @@ export const ConnectFundsRow = ({
                             style={styles.connectedAccountInfo}
                             testID='card-onboarding-status-connected-account'
                         >
-                            {truncateAlgorandAddress(connectedAddress ?? '')}
+                            {truncateMiddle(connectedAddress ?? '')}
                         </PWText>
                     )}
                     <PWText
                         variant='linkPositive'
-                        onPress={() => onConnectAccount('change')}
+                        onPress={onConnectAccount}
                         testID='card-onboarding-status-change-account'
                     >
                         {t('peraCard.connect_account.change')}
@@ -95,7 +95,7 @@ export const ConnectFundsRow = ({
                 <PWButton
                     variant='primary'
                     title={t('peraCard.setup_status.connect_funds_button')}
-                    onPress={() => onConnectAccount('connect')}
+                    onPress={onConnectAccount}
                     style={styles.detailsButton}
                     testID='card-onboarding-status-connect-cta'
                 />

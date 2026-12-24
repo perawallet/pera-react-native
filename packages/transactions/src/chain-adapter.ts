@@ -55,7 +55,7 @@ export type InboxClaimTxsParams = {
     scope: ChainScope
     sender: string
     assetId: bigint
-    shouldClaimAlgo: boolean
+    shouldClaimNative: boolean
     /** When null the adapter discovers the group's resources itself. */
     inboxAddress: Nullable<string>
     /** See {@link InboxSendTxsParams.senderMinFee}. */

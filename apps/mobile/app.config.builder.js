@@ -416,8 +416,9 @@ function buildAppConfig(env) {
           },
         },
       ],
-      // Localization
-      'expo-localization',
+      // The app ships no right-to-left language and its gestures assume left to
+      // right; the plugin's default would mirror layouts on an RTL phone.
+      ['expo-localization', { supportsRTL: false }],
 
       // Build properties for native compilation
       [
@@ -534,8 +535,8 @@ function buildAppConfig(env) {
       // (stock Expo template signs release with the debug keystore)
       './plugins/withAndroidReleaseSigning',
 
-      // Emit FULL native debug symbols on release and upload them to Crashlytics
-      // so Android native (.so) crashes are symbolicated (iOS dSYM counterpart)
+      // Prepare the release native symbols the Android lanes upload to
+      // Crashlytics, so native (.so) crashes are symbolicated (iOS dSYM counterpart)
       './plugins/withAndroidNativeSymbolUpload',
 
       // Enable GWP-ASan so native heap memory-safety crashes surface with

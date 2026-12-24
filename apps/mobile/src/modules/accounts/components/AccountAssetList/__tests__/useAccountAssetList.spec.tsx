@@ -14,7 +14,10 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { useAccountAssetList } from '../useAccountAssetList'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import {
     setCapabilityOverrides,
@@ -34,7 +37,6 @@ import {
 import { isCollectible, type AssetGroup } from '@perawallet/wallet-core-assets'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { AnalyticsMetadataKey, AssetDetailsEvent } from '@analytics'
 import { useAssetListViewStore } from '../../../hooks/useAssetListViewStore'
 
 const mockAccount: WalletAccount = {
@@ -46,14 +48,8 @@ const mockAccount: WalletAccount = {
 
 const mockT = (key: string) => key
 
-const { mockNavigate, mockTrackEvent } = vi.hoisted(() => ({
+const { mockNavigate } = vi.hoisted(() => ({
     mockNavigate: vi.fn(),
-    mockTrackEvent: vi.fn(),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
 }))
 
 vi.mock('@react-navigation/native', () => ({
@@ -392,53 +388,6 @@ describe('useAccountAssetList', () => {
             assetId: '0xabc',
             chainId: 'ethereum',
         })
-    })
-
-    it('tracks opening add and manage assets on algorand', () => {
-        const { result } = renderHook(() =>
-            useAccountAssetList({ account: mockAccount, t: mockT }),
-        )
-
-        act(() => {
-            result.current.handleOpenAddAsset()
-            result.current.handleOpenManage()
-        })
-
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AssetDetailsEvent.AddAsset,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AssetDetailsEvent.ManageAsset,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
-    })
-
-    it("tracks opening add and manage assets on an Ethereum account's chain", () => {
-        registerEthereum()
-        const ethAccount: WalletAccount = {
-            id: 'eth',
-            name: '',
-            custody: { kind: 'watch' },
-            chains: { ethereum: { address: ETH_ADDRESS } },
-        }
-        const { result } = renderHook(() =>
-            useAccountAssetList({ account: ethAccount, t: mockT }),
-        )
-
-        act(() => {
-            result.current.handleOpenAddAsset()
-            result.current.handleOpenManage()
-        })
-
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AssetDetailsEvent.AddAsset,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AssetDetailsEvent.ManageAsset,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
     })
 
     describe('collectible routing', () => {
@@ -1094,6 +1043,21 @@ describe('useAccountAssetList', () => {
     it('does not show an error toast when user cancels the signing overlay', async () => {
         mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         mockOptOut.mockRejectedValueOnce(new UserRejectedSigningError())
+
+        const { result } = renderHook(() =>
+            useAccountAssetList({ account: mockAccount, t: mockT }),
+        )
+
+        await act(async () => {
+            result.current.handleSwipeAction(makeHolding('123'), 'optOut')
+        })
+
+        expect(mockShowError).not.toHaveBeenCalled()
+    })
+
+    it('does not show an error toast when the opt-out goes to co-signers', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
+        mockOptOut.mockRejectedValueOnce(new SignRequestProposedError())
 
         const { result } = renderHook(() =>
             useAccountAssetList({ account: mockAccount, t: mockT }),

@@ -21,7 +21,6 @@ import {
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import { shareFile } from '@utils/shareFile'
 import { useCardScope } from '../../hooks/useCardScope'
 import { useCardErrorToast } from '../../hooks'
@@ -111,7 +110,6 @@ export const useCardTransactions = (): UseCardTransactionsResult => {
 
     const onExport = useCallback(() => {
         if (isExporting) return
-        trackEvent(CardEvent.TransactionsExport)
         const run = async () => {
             try {
                 const statement = await exportStatement({
@@ -129,7 +127,6 @@ export const useCardTransactions = (): UseCardTransactionsResult => {
 
     const onPressTransaction = useCallback(
         (id: string) => {
-            trackEvent(CardEvent.TransactionsSelect)
             navigation.navigate('CardTransactionDetail', { id })
         },
         [navigation],

@@ -22,7 +22,10 @@ import type {
     CollectibleMedia,
     PeraAsset,
 } from '@perawallet/wallet-core-assets'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { MediaPermissionDeniedError } from '@utils/mediaErrors'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
@@ -168,7 +171,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const actual = (await importOriginal()) as Record<string, unknown>
     return {
         ...actual,
-        truncateAlgorandAddress: (address: string) =>
+        truncateMiddle: (address: string) =>
             address.length > 11
                 ? `${address.slice(0, 5)}...${address.slice(-5)}`
                 : address,
@@ -386,6 +389,23 @@ describe('useCollectibleDetail', () => {
         })
         mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         mockOptOut.mockRejectedValueOnce(new UserRejectedSigningError())
+
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
+
+        await result.current.handleOptOutPressed()
+
+        expect(mockShowError).not.toHaveBeenCalled()
+        expect(mockGoBack).not.toHaveBeenCalled()
+    })
+
+    it('does not show an error toast when the opt-out goes to co-signers', async () => {
+        mockUseAccountAssetBalanceQuery.mockReturnValue({
+            data: { amount: new Decimal(0), nativeValue: new Decimal(0) },
+        })
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
+        mockOptOut.mockRejectedValueOnce(new SignRequestProposedError())
 
         const { result } = renderHook(() =>
             useCollectibleDetail('12345', 'algorand'),

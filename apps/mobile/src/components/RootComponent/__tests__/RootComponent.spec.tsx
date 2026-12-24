@@ -106,6 +106,8 @@ vi.mock('@perawallet/wallet-core-security', () => ({
     usePinCode: vi.fn(() => ({
         checkPinEnabled: vi.fn().mockResolvedValue(false),
     })),
+    useSecurityStore: (selector: (state: unknown) => unknown) =>
+        selector({ legacyPinImport: null }),
     // Read by the biometrics-disabled prompt candidate; nothing disabled
     // biometrics in these scenarios, so it never becomes due.
     useBiometrics: vi.fn(() => ({

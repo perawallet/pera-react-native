@@ -23,7 +23,7 @@ import {
     useCanSignWithCheck,
 } from '@perawallet/wallet-core-accounts'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
-import { trackEvent, HomeEvent, AnalyticsMetadataKey } from '@analytics'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useSelectedNetworkSource } from '../../hooks/useSelectedNetworkSource'
 import { useAccountOverviewModal } from '../AccountOverview/AccountOverviewModalContext'
@@ -80,9 +80,7 @@ export const useButtonPanel = (): UseButtonPanelResult => {
 
     const handleSwap = useCallback(() => {
         if (!swapChainId) return
-        trackEvent(HomeEvent.Swap, {
-            [AnalyticsMetadataKey.ChainId]: swapChainId,
-        })
+        setEntryPoint('swap', 'home')
         setSwapAccountId(account.id)
         navigation.replace('TabBar', {
             screen: 'Swap',

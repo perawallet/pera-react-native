@@ -25,7 +25,6 @@ import { useLanguage } from '@hooks/useLanguage'
 import { TotalWithSecondaryCrypto } from '@components/TotalWithSecondaryCrypto'
 import { WealthChart } from '@components/WealthChart'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { trackEvent, HomeEvent } from '@analytics'
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import {
     EXPANDABLE_PANEL_ANIMATION_DURATION,
@@ -72,7 +71,6 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
     const isChartShown =
         hasBalanceHistory && !!getPreference(UserPreferences.chartVisible)
     const toggleChartVisible = () => {
-        trackEvent(HomeEvent.Chart)
         setPreference(UserPreferences.chartVisible, !isChartShown)
     }
 

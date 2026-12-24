@@ -117,11 +117,6 @@ vi.mock('@hooks/useCapability', async () =>
     (await import('@test-utils/capability-mock')).capabilityHookMock(),
 )
 
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    PasskeysEvent: { Deleted: 'passkeys_deleted' },
-}))
-
 const flaggedPasskey = {
     id: 'cred-1',
     keyId: 'cred-1',

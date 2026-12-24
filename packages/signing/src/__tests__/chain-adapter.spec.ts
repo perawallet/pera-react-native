@@ -151,7 +151,7 @@ describe('planner chain adapters', () => {
     it("delegates the chain-keyed exports to that chain's adapter", () => {
         const impact = {
             deltas: [],
-            totalFeeMicroAlgos: 7n,
+            totalFeeBaseUnits: 7n,
             hasCloseRemainder: false,
             closedAssetIds: [],
             createdAssets: [],
@@ -213,7 +213,7 @@ describe('planner helpers on a chain that registers no planner', () => {
             computeBalanceImpact(NO_PLANNER_CHAIN, [], new Set(['A'])),
         ).toEqual({
             deltas: [],
-            totalFeeMicroAlgos: 0n,
+            totalFeeBaseUnits: 0n,
             hasCloseRemainder: false,
             closedAssetIds: [],
             createdAssets: [],

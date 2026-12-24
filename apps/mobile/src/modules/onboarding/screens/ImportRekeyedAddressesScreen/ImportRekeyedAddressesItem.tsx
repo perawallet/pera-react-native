@@ -12,7 +12,7 @@
 
 import { useCallback } from 'react'
 import { PWRoundIcon } from '@components/core'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     chainAccountOf,
     type WalletAccount,
@@ -58,7 +58,7 @@ export const ImportRekeyedAddressesItem = ({
 
     return (
         <SelectableAccountCheckboxRow
-            title={truncateAlgorandAddress(address)}
+            title={truncateMiddle(address)}
             titleCopyValue={address}
             subtitle={t(
                 'onboarding.import_rekeyed_addresses.rekeyed_account_subtitle',

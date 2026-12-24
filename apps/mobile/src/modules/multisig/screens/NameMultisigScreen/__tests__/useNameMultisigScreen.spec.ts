@@ -63,6 +63,15 @@ vi.mock('@react-navigation/native', async () => {
     }
 })
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<object>(
         '@perawallet/wallet-core-accounts',
@@ -70,6 +79,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
+        getAllAccounts: () => mockUseAllAccounts(),
         useSelectedAccountId: () => ({
             selectedAccountId: null,
             setSelectedAccountId: mockSetSelectedAccountId,
@@ -118,7 +128,6 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
 
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
-    createBaseLogger: vi.fn(() => vi.fn()),
     useDeploymentDeviceID: () => mockUseDeviceID(),
 }))
 
@@ -302,6 +311,27 @@ describe('useNameMultisigScreen', () => {
         expect(result.current.isFinishDisabled).toBe(true)
     })
 
+    it('keeps an account added while the request was under way', async () => {
+        const added = {
+            chains: { algorand: { address: 'ADDED' } },
+            name: 'Added meanwhile',
+            custody: { kind: 'watch' },
+        } as WalletAccount
+        mockMutateAsync.mockImplementation(async () => {
+            mockUseAllAccounts.mockReturnValue([added])
+        })
+        const { result } = renderHook(() => useNameMultisigScreen())
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockSetAccounts).toHaveBeenCalledWith([
+            added,
+            expect.objectContaining({ custody: { kind: 'multisig' } }),
+        ])
+    })
+
     it('handleFinish calls mutation, updates accounts, selects address, plays confetti, exits', async () => {
         const existing = [
             {
@@ -355,6 +385,11 @@ describe('useNameMultisigScreen', () => {
         )
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockExitAccountFlow).toHaveBeenCalled()
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'create_shared',
+            'algorand',
+            expect.any(Array),
+        )
     })
 
     it('handleFinish shows duplicate-account toast and skips mutation when an account with the generated multisig address already exists', async () => {
@@ -392,6 +427,11 @@ describe('useNameMultisigScreen', () => {
         expect(mockErrorToast).toHaveBeenCalledWith(
             'multisig.name.duplicate_account_title',
             'multisig.name.duplicate_account_body',
+        )
+        expect(mockFunnel.failed).toHaveBeenLastCalledWith(
+            'create_shared',
+            null,
+            'duplicate',
         )
         // The remote create call is skipped — we never reach the mutation
         // for an existing address.
@@ -616,6 +656,11 @@ describe('useNameMultisigScreen', () => {
                 mockSetAccounts.mock.calls[0][0].at(-1).id,
             )
             expect(mockExitAccountFlow).toHaveBeenCalled()
+            expect(mockFunnel.added).toHaveBeenCalledWith(
+                'import_shared',
+                'algorand',
+                expect.any(Array),
+            )
         })
 
         it('handleFinish blocks when the imported address is already in the wallet', async () => {
@@ -670,6 +715,11 @@ describe('useNameMultisigScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'multisig.import.address_mismatch_title',
                 'multisig.import.address_mismatch_body',
+            )
+            expect(mockFunnel.failed).toHaveBeenLastCalledWith(
+                'import_shared',
+                null,
+                'invalid',
             )
             expect(mockMutateAsync).not.toHaveBeenCalled()
             expect(mockSetAccounts).not.toHaveBeenCalled()

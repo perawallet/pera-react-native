@@ -13,17 +13,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { AnalyticsMetadataKey, SwapEvent } from '@analytics'
 import { useSwapChainFilter } from '../useSwapChainFilter'
 
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
-}))
-
-const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 const TWO_CHAINS: ChainId[] = ['algorand', 'ethereum']
 
 describe('useSwapChainFilter', () => {
@@ -35,7 +26,6 @@ describe('useSwapChainFilter', () => {
         const { result } = renderHook(() =>
             useSwapChainFilter({
                 chainIds: ['algorand'],
-                scope: SCOPE,
                 variant: 'from',
             }),
         )
@@ -48,7 +38,6 @@ describe('useSwapChainFilter', () => {
         const { result } = renderHook(() =>
             useSwapChainFilter({
                 chainIds: TWO_CHAINS,
-                scope: SCOPE,
                 variant: 'to',
             }),
         )
@@ -68,7 +57,6 @@ describe('useSwapChainFilter', () => {
             const { result } = renderHook(() =>
                 useSwapChainFilter({
                     chainIds: TWO_CHAINS,
-                    scope: SCOPE,
                     variant,
                 }),
             )
@@ -81,11 +69,10 @@ describe('useSwapChainFilter', () => {
         },
     )
 
-    it('narrows to the picked chain and reports it', () => {
+    it('narrows to the picked chain', () => {
         const { result } = renderHook(() =>
             useSwapChainFilter({
                 chainIds: TWO_CHAINS,
-                scope: SCOPE,
                 variant: 'from',
             }),
         )
@@ -94,33 +81,11 @@ describe('useSwapChainFilter', () => {
 
         expect(result.current.selectedChainId).toBe('ethereum')
         expect(result.current.visibleChainIds).toEqual(['ethereum'])
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            SwapEvent.SelectFromChainFilter,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
-    })
-
-    it('reports the swap chain when All is picked', () => {
-        const { result } = renderHook(() =>
-            useSwapChainFilter({
-                chainIds: TWO_CHAINS,
-                scope: SCOPE,
-                variant: 'to',
-            }),
-        )
-
-        act(() => result.current.handleSelectChain(null))
-
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            SwapEvent.SelectToChainFilter,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
     })
 
     it('falls back to All when the picked chain leaves the list', () => {
         const { result, rerender } = renderHook(
-            ({ chainIds }) =>
-                useSwapChainFilter({ chainIds, scope: SCOPE, variant: 'from' }),
+            ({ chainIds }) => useSwapChainFilter({ chainIds, variant: 'from' }),
             { initialProps: { chainIds: TWO_CHAINS } },
         )
         act(() => result.current.handleSelectChain('ethereum'))

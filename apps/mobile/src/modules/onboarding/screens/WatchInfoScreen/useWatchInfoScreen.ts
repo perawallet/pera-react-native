@@ -15,7 +15,6 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { config } from '@perawallet/wallet-core-config'
-import { trackEvent, OnboardingEvent } from '@analytics'
 
 type UseWatchInfoScreenResult = {
     handleCreateWatchAccount: () => void
@@ -28,7 +27,6 @@ export const useWatchInfoScreen = (): UseWatchInfoScreenResult => {
     const { currentLanguage } = useLanguage()
 
     const handleCreateWatchAccount = useCallback(() => {
-        trackEvent(OnboardingEvent.CreateAccountWatch)
         navigation.push('WatchAccount')
     }, [navigation])
 

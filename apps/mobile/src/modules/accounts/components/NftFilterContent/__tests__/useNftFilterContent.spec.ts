@@ -34,11 +34,9 @@ const ETHEREUM_ACCOUNT = {
 const h = vi.hoisted(() => ({
     state: {
         showOptedIn: false,
-        showWatchAccounts: true,
         showSuspicious: false,
         showHidden: false,
         setShowOptedIn: vi.fn(),
-        setShowWatchAccounts: vi.fn(),
         setShowSuspicious: vi.fn(),
         setShowHidden: vi.fn(),
     },
@@ -53,7 +51,6 @@ describe('useNftFilterContent', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         h.state.showOptedIn = false
-        h.state.showWatchAccounts = true
         h.state.showSuspicious = false
         h.state.showHidden = false
         useRemoteConfigStore.getState().resetState()
@@ -75,22 +72,24 @@ describe('useNftFilterContent', () => {
     })
 
     it('initialises the draft from the stored preferences', () => {
+        h.state.showOptedIn = true
+        h.state.showSuspicious = true
+        h.state.showHidden = true
+
         const { result } = renderHook(() => useNftFilterContent())
 
-        expect(result.current.showOptedIn).toBe(false)
-        expect(result.current.showWatchAccounts).toBe(true)
+        expect(result.current.showOptedIn).toBe(true)
+        expect(result.current.showSuspicious).toBe(true)
+        expect(result.current.showHidden).toBe(true)
     })
 
     it('toggles update the draft without writing to the store', () => {
         const { result } = renderHook(() => useNftFilterContent())
 
         act(() => result.current.handleToggleOptedIn())
-        act(() => result.current.handleToggleWatchAccounts())
 
         expect(result.current.showOptedIn).toBe(true)
-        expect(result.current.showWatchAccounts).toBe(false)
         expect(h.state.setShowOptedIn).not.toHaveBeenCalled()
-        expect(h.state.setShowWatchAccounts).not.toHaveBeenCalled()
     })
 
     it('writes the draft toggles to the store only on commit', () => {
@@ -100,7 +99,6 @@ describe('useNftFilterContent', () => {
         act(() => result.current.commitChanges())
 
         expect(h.state.setShowOptedIn).toHaveBeenCalledWith(true)
-        expect(h.state.setShowWatchAccounts).toHaveBeenCalledWith(true)
     })
 
     it('hides suspicious NFTs until the user commits the toggle', () => {

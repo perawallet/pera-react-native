@@ -164,6 +164,12 @@ Chosen on the setup checklist, and switchable afterwards:
   asset swaps it in the linked account first; the DEX pays the swapper and its
   groups are pre-signed, so the deposit cannot join them. The screen waits for
   the USDC to land and deposits exactly the credited amount.
+  A deposit that was sent but not seen to land is reported as unconfirmed, never
+  as failed. Running it again settles that transaction first, through the
+  submission ledger, and sends a new one only once the first landed as a
+  different amount, was rejected or expired. Until then another amount is
+  refused as not sent. Withdrawals follow the same rule
+  (`useSubmitAndConfirmMutation`).
 - `AUTO` (AutoDraw): a delegated LogicSig lets Baanx draw from the connected
   account, never more than the card debit in the same group. Neither the program
   nor Baanx sets a per-payment maximum; Baanx enforces daily, weekly and lifetime

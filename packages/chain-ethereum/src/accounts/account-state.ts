@@ -278,7 +278,7 @@ const toSnapshot = (
             ...tokenHoldings,
             ...(nfts?.status === 'fulfilled' ? nfts.value.holdings : []),
         ],
-        observedRound: Number(blockNumber),
+        observedCursor: Number(blockNumber),
         ...(unrefreshedHoldings && { unrefreshedHoldings }),
     }
 }
@@ -711,7 +711,7 @@ const readBatch = async (
     }
     // Issued together, so the batching transport sends the nonce reads and
     // the small aggregates as one request. Pinning to one block keeps
-    // balances, nonces and observedRound from straddling a block boundary.
+    // balances, nonces and observedCursor from straddling a block boundary.
     const [wholeListRead, heldListedBalances, offListRead, nonces, nfts] =
         await Promise.all([
             readWholeList(),

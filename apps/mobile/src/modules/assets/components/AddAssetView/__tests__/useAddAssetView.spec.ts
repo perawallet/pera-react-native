@@ -15,7 +15,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ScopedAssetSearchResult } from '@perawallet/wallet-core-assets'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useAddAssetView } from '../useAddAssetView'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import {
     IntegrityRequiredError,
     PeraNetworkError,
@@ -279,6 +282,24 @@ describe('useAddAssetView', () => {
 
     it('does not show an error toast when user cancels the signing overlay', async () => {
         mockOptIn.mockRejectedValueOnce(new UserRejectedSigningError())
+        mockRequestByType.mockResolvedValueOnce(1000n)
+
+        const { result } = renderHook(() =>
+            useAddAssetView({ chainId: 'algorand' }),
+        )
+
+        await act(async () => {
+            await result.current.handleRequestAdd(TEST_ASSET)
+        })
+
+        expect(mockShowError).not.toHaveBeenCalled()
+        expect(mockShowToast).not.toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'error' }),
+        )
+    })
+
+    it('does not show an error toast when the opt-in goes to co-signers', async () => {
+        mockOptIn.mockRejectedValueOnce(new SignRequestProposedError())
         mockRequestByType.mockResolvedValueOnce(1000n)
 
         const { result } = renderHook(() =>

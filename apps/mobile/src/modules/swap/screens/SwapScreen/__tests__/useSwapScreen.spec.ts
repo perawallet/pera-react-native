@@ -13,6 +13,7 @@
 import { renderHook } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
+import { clearEntryPoint, setEntryPoint } from '@perawallet/wallet-core-device'
 import { useSwapScreen } from '../useSwapScreen'
 
 type Account = { id: string }
@@ -22,6 +23,8 @@ const OTHER_SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
 
 const {
     routeParams,
+    mockFunnel,
+    focus,
     mockSetFromAsset,
     mockSetToAsset,
     mockSetSourceChainId,
@@ -33,6 +36,8 @@ const {
     state,
 } = vi.hoisted(() => ({
     routeParams: { current: undefined as Record<string, unknown> | undefined },
+    mockFunnel: { open: vi.fn(), leave: vi.fn() },
+    focus: { effect: undefined as (() => () => void) | undefined },
     mockSetFromAsset: vi.fn(),
     mockSetToAsset: vi.fn(),
     mockSetSourceChainId: vi.fn(),
@@ -54,9 +59,13 @@ const {
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({ params: routeParams.current }),
     useNavigation: () => ({ setParams: mockSetParams }),
+    useFocusEffect: (effect: () => () => void) => {
+        focus.effect = effect
+    },
 }))
 
 vi.mock('@perawallet/wallet-core-swaps', () => ({
+    swapFunnel: mockFunnel,
     useSwapsStore: (
         selector: (store: {
             setFromAsset: typeof mockSetFromAsset
@@ -122,6 +131,49 @@ describe('useSwapScreen', () => {
             state.sourceChainId = chainId
         })
         mockRequestBottomSheet.mockResolvedValue(undefined)
+    })
+
+    it('opens a visit on focus with what opened it, and ends it on blur', () => {
+        clearEntryPoint()
+        renderHook(() => useSwapScreen())
+
+        const blurFirst = focus.effect?.()
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('unknown', 'algorand')
+        blurFirst?.()
+        expect(mockFunnel.leave).toHaveBeenCalledTimes(1)
+
+        setEntryPoint('swap', 'home')
+        focus.effect?.()?.()
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('home', 'algorand')
+
+        // Back from a screen Swap opened itself: nothing new was recorded.
+        focus.effect?.()
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('home', 'algorand')
+    })
+
+    it('does not credit a link opened on Swap itself to a later visit', () => {
+        clearEntryPoint()
+        renderHook(() => useSwapScreen())
+        const blur = focus.effect?.()
+
+        setEntryPoint('swap', 'deeplink')
+        blur?.()
+        focus.effect?.()
+
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('unknown', 'algorand')
+    })
+
+    it('opens the visit on the chain the route asks for', () => {
+        routeParams.current = {
+            assetIn: { chainId: 'ethereum', assetId: 'native' },
+        }
+        renderHook(() => useSwapScreen())
+        focus.effect?.()
+
+        expect(mockFunnel.open).toHaveBeenLastCalledWith(
+            expect.anything(),
+            'ethereum',
+        )
     })
 
     it("swaps on the swap account's chain scope", () => {

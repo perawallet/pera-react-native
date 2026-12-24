@@ -13,6 +13,7 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { applyAppStateToHardwareSessions } from '@perawallet/wallet-core-signing'
+import { useReportSigningOutcome } from '../../hooks/useReportSigningOutcome'
 import { useLedgerSigningDriver } from './useLedgerSigningDriver'
 import { useLedgerConnectionIssueDriver } from './useLedgerConnectionIssueDriver'
 import { useSigningCompletedDriver } from './useSigningCompletedDriver'
@@ -43,6 +44,7 @@ export const SigningOverlays = () => {
     useLedgerSigningDriver()
     useLedgerConnectionIssueDriver()
     useHardwareBackgroundPolicyDriver()
+    useReportSigningOutcome()
 
     return null
 }

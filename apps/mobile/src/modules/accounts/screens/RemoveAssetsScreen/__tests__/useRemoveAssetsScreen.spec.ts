@@ -16,7 +16,10 @@ import { Decimal } from 'decimal.js'
 import { useRemoveAssetsScreen } from '../useRemoveAssetsScreen'
 import type { PWFlatListRef } from '@components/core'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 
 const mockAccount = {
     id: 'test',
@@ -366,6 +369,23 @@ describe('useRemoveAssetsScreen', () => {
             await result.current.handleRemoveSelected()
         })
 
+        expect(mockShowError).not.toHaveBeenCalled()
+    })
+
+    it('clears the selection without an error when the opt-outs go to co-signers', async () => {
+        mockOptOut.mockRejectedValueOnce(new SignRequestProposedError())
+
+        const { result } = renderHook(() => useRemoveAssetsScreen())
+
+        act(() => {
+            result.current.handleToggleSelect('123')
+        })
+
+        await act(async () => {
+            await result.current.handleRemoveSelected()
+        })
+
+        expect(result.current.selectedAssetIds.size).toBe(0)
         expect(mockShowError).not.toHaveBeenCalled()
     })
 })

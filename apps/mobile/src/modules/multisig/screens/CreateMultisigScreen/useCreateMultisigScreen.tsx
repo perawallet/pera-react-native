@@ -17,8 +17,7 @@ import {
     findAccountByAddressOn,
 } from '@perawallet/wallet-core-accounts'
 import { useContacts } from '@perawallet/wallet-core-contacts'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
@@ -97,7 +96,7 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
             // typed/pasted without an NFD falls back to a truncation.
             addContact({
                 addresses: { algorand: address },
-                name: nfdName ?? truncateAlgorandAddress(address),
+                name: nfdName ?? truncateMiddle(address),
                 ...(nfdName ? { nfd: nfdName } : {}),
             })
         },
@@ -105,10 +104,6 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
     )
 
     const handleOpenAddParticipant = useCallback(async () => {
-        trackEvent(MultisigEvent.AddAccount, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
-
         const result = await requestBottomSheet<AddParticipantResult>({
             contents: <AddParticipantContent chainId={chainId} />,
             options: {
@@ -125,31 +120,22 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
         (index: number) => {
             const participant = participants[index]
             if (!participant) return
-            trackEvent(MultisigEvent.EditAccount, {
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
             navigation.push('EditParticipant', {
                 index,
                 address: participant.address,
             })
         },
-        [chainId, navigation, participants],
+        [navigation, participants],
     )
 
     const handleRemoveParticipant = useCallback(
         (index: number) => {
-            trackEvent(MultisigEvent.RemoveAddress, {
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
             removeParticipant(index)
         },
-        [chainId, removeParticipant],
+        [removeParticipant],
     )
 
     const handleContinue = useCallback(() => {
-        trackEvent(MultisigEvent.AddAccountContinue, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
         navigation.push('SetThreshold', { chainId })
     }, [navigation, chainId])
 

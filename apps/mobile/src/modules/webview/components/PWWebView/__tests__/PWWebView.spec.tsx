@@ -11,7 +11,9 @@
  */
 
 import React from 'react'
-import { describe, it, expect, vi } from 'vitest'
+import { Platform } from 'react-native'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { config } from '@perawallet/wallet-core-config'
 import { render, act, screen } from '@test-utils/render'
 import { webViewScript } from '../../../utils/webViewScript'
 import { PWWebView } from '../PWWebView'
@@ -27,9 +29,12 @@ type CapturedWebViewProps = {
     injectedJavaScriptBeforeContentLoaded?: string
     onMessage?: (event: { nativeEvent: { data: string; url?: string } }) => void
     onNavigationStateChange?: (navState: CapturedNavState) => void
+    onLoadStart?: (event: { nativeEvent: CapturedNavState }) => void
+    onLoad?: (event: { nativeEvent: CapturedNavState }) => void
 }
 
 type CapturedGuardOptions = {
+    isTrustedOrigin?: boolean
     externalNavigation?: { onExternalNavigation: (url: string) => void }
 }
 
@@ -105,6 +110,26 @@ const renderWebView = () =>
         />,
     )
 
+// react-native-webview reports a start and a finish through the same
+// onNavigationStateChange, right after the callback that tells them apart.
+const startNavigation = (nativeEvent: CapturedNavState) =>
+    act(() => {
+        capturedWebViewProps.current?.onLoadStart?.({ nativeEvent })
+        capturedWebViewProps.current?.onNavigationStateChange?.(nativeEvent)
+    })
+
+const finishNavigation = (nativeEvent: CapturedNavState) =>
+    act(() => {
+        capturedWebViewProps.current?.onLoad?.({ nativeEvent })
+        capturedWebViewProps.current?.onNavigationStateChange?.(nativeEvent)
+    })
+
+const originalOS = Platform.OS
+
+afterEach(() => {
+    Platform.OS = originalOS
+})
+
 // lanekeep-ignore-next-line pera/no-module-component-specs reason: covers the webview bridge's security behaviour, which has no hook to move to
 describe('PWWebView title bar host', () => {
     it('shows the opened url host before any navigation event', () => {
@@ -113,35 +138,95 @@ describe('PWWebView title bar host', () => {
         expect(screen.getByText('good.xyz')).toBeTruthy()
     })
 
-    it('tracks the live navigated url after a navigation to another origin', () => {
+    it.each(['ios', 'android'] as const)(
+        'tracks the live navigated url after a navigation to another origin on %s',
+        os => {
+            Platform.OS = os
+            renderWebView()
+
+            startNavigation({ url: 'https://evil.xyz/phish', loading: true })
+            finishNavigation({ url: 'https://evil.xyz/phish', loading: false })
+
+            expect(screen.getByText('evil.xyz')).toBeTruthy()
+            expect(screen.queryByText('good.xyz')).toBeNull()
+        },
+    )
+
+    it('follows an Android navigation as soon as it starts, because that start is the commit', () => {
+        Platform.OS = 'android'
         renderWebView()
 
-        act(() => {
-            capturedWebViewProps.current?.onNavigationStateChange?.({
-                url: 'https://evil.xyz/phish',
-                loading: false,
-            })
-        })
+        startNavigation({ url: 'https://evil.xyz/phish', loading: true })
 
         expect(screen.getByText('evil.xyz')).toBeTruthy()
-        expect(screen.queryByText('good.xyz')).toBeNull()
     })
 
-    it('does not move the label to a navigation that has not committed', () => {
-        // A 204 / attachment response leaves the user on the current page. An
-        // eager label would name the target and hand a page the frozen-host
-        // spoof back in mirror image.
+    it('names neither site while an iOS navigation to another host is undecided', () => {
+        // iOS sends the start before the policy decision, so an idle page's own
+        // navigation says loading: false though nothing has loaded.
+        Platform.OS = 'ios'
         renderWebView()
 
-        act(() => {
-            capturedWebViewProps.current?.onNavigationStateChange?.({
-                url: 'https://perawallet.app/looks-legit',
-                loading: true,
-            })
-        })
+        startNavigation({ url: 'https://trusted.example/', loading: false })
+
+        expect(screen.getByText('common.webview.unknown_host')).toBeTruthy()
+        expect(screen.queryByText('trusted.example')).toBeNull()
+    })
+
+    it('ignores a history event that names a navigation still in progress on iOS', () => {
+        Platform.OS = 'ios'
+        renderWebView()
+
+        startNavigation({ url: 'https://trusted.example/', loading: false })
+        finishNavigation({ url: 'https://trusted.example/', loading: true })
+
+        expect(screen.queryByText('trusted.example')).toBeNull()
+    })
+
+    it('does not restore an earlier iOS host until a page has loaded again', () => {
+        Platform.OS = 'ios'
+        renderWebView()
+        finishNavigation({ url: 'https://good.xyz/landing', loading: false })
+
+        startNavigation({ url: 'https://other.example/', loading: false })
+        finishNavigation({ url: 'https://other.example/', loading: true })
+        startNavigation({ url: 'https://good.xyz/', loading: true })
+
+        expect(screen.getByText('common.webview.unknown_host')).toBeTruthy()
+        expect(screen.queryByText('good.xyz')).toBeNull()
+
+        finishNavigation({ url: 'https://good.xyz/', loading: false })
 
         expect(screen.getByText('good.xyz')).toBeTruthy()
-        expect(screen.queryByText('perawallet.app')).toBeNull()
+    })
+
+    it('keeps the Android host when a late finish for another site is followed by its own', () => {
+        Platform.OS = 'android'
+        renderWebView()
+
+        startNavigation({ url: 'https://good.xyz/next', loading: true })
+        finishNavigation({ url: 'https://other.example/', loading: false })
+        finishNavigation({ url: 'https://good.xyz/next', loading: false })
+
+        expect(screen.getByText('good.xyz')).toBeTruthy()
+    })
+
+    it('ignores the finish Android reports for a navigation that never committed', () => {
+        Platform.OS = 'android'
+        renderWebView()
+
+        finishNavigation({ url: 'https://trusted.example/', loading: false })
+
+        expect(screen.queryByText('trusted.example')).toBeNull()
+    })
+
+    it('keeps the host while a page navigates within its own site', () => {
+        Platform.OS = 'ios'
+        renderWebView()
+
+        startNavigation({ url: 'https://good.xyz/next', loading: false })
+
+        expect(screen.getByText('good.xyz')).toBeTruthy()
     })
 
     it('labels an opaque origin explicitly instead of rendering a blank host', () => {
@@ -149,16 +234,76 @@ describe('PWWebView title bar host', () => {
         // the origin line empty reads as "no claim", not "unattributable".
         renderWebView()
 
-        act(() => {
-            capturedWebViewProps.current?.onNavigationStateChange?.({
-                url: 'about:blank',
-                loading: false,
-            })
-        })
+        finishNavigation({ url: 'about:blank', loading: false })
 
         // `t` returns the key under test setup.
         expect(screen.getByText('common.webview.unknown_host')).toBeTruthy()
         expect(screen.queryByText('good.xyz')).toBeNull()
+    })
+})
+
+describe('PWWebView link trust', () => {
+    const discoverUrl = new URL('/discover', config.discoverBaseUrl).href
+
+    const renderAt = (url: string) =>
+        render(
+            <PWWebView
+                url={url}
+                enablePeraConnect={false}
+            />,
+        )
+
+    it('trusts the Discover page it opened', () => {
+        renderAt(discoverUrl)
+
+        expect(capturedGuardOptions.current?.isTrustedOrigin).toBe(true)
+    })
+
+    it('does not trust a page for starting a navigation to Discover', () => {
+        Platform.OS = 'ios'
+        renderAt('https://evil.xyz/')
+
+        startNavigation({ url: discoverUrl, loading: false })
+
+        expect(capturedGuardOptions.current?.isTrustedOrigin).toBe(false)
+    })
+
+    it.each(['ios', 'android'] as const)(
+        'trusts Discover once it has loaded on %s',
+        os => {
+            Platform.OS = os
+            renderAt('https://evil.xyz/')
+
+            startNavigation({ url: discoverUrl, loading: true })
+            finishNavigation({ url: discoverUrl, loading: false })
+
+            expect(capturedGuardOptions.current?.isTrustedOrigin).toBe(true)
+        },
+    )
+
+    it('stops trusting Discover as soon as it starts to navigate away', () => {
+        Platform.OS = 'ios'
+        renderAt(discoverUrl)
+
+        startNavigation({ url: 'https://evil.xyz/', loading: false })
+
+        expect(capturedGuardOptions.current?.isTrustedOrigin).toBe(false)
+    })
+
+    it('does not trust Discover again on iOS until it has loaded again', () => {
+        Platform.OS = 'ios'
+        renderAt(discoverUrl)
+        finishNavigation({ url: discoverUrl, loading: false })
+
+        startNavigation({ url: 'https://other.example/', loading: false })
+        finishNavigation({ url: 'https://other.example/', loading: true })
+        startNavigation({ url: discoverUrl, loading: true })
+
+        expect(capturedGuardOptions.current?.isTrustedOrigin).toBe(false)
+
+        finishNavigation({ url: discoverUrl, loading: false })
+
+        expect(capturedGuardOptions.current?.isTrustedOrigin).toBe(true)
     })
 })
 

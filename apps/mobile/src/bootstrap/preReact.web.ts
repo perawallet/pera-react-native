@@ -11,10 +11,13 @@
  */
 
 import { initDecimalConfig } from '@perawallet/wallet-core-shared'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
+import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
 import { registerChainAdapters } from './chain-adapters'
 import { updateQueryHeaders } from './query-headers'
+import { watchSharedStores } from './watchSharedStores.web'
 
 /**
  * The web shell's counterpart to preReact.ts. Store-bearing, so App.web.tsx
@@ -26,6 +29,8 @@ export const initRuntime = (): void => {
     initDecimalConfig()
     registerAppBottomSheets()
     registerChainAdapters()
+    watchSharedStores()
+    syncAnalyticsConsent(setLateResultsAllowed)
     // Needs getProvider().deviceInfo, which only resolves after hydration.
     updateQueryHeaders()
     // Without this there is no onlineManager binding and every query treats

@@ -11,6 +11,7 @@
  */
 
 import { vi } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 export type RecordedAnalyticsEvent = {
@@ -30,6 +31,8 @@ const TESTNET_PREFIX = 't_'
  * stripped so tables of event names hold in every network mode.
  */
 export const recordAnalyticsEvents = (): AnalyticsRecorder => {
+    // What a stored consent does at startup; without it, results are not sent.
+    setLateResultsAllowed(true)
     const spy = vi.spyOn(getProvider().analytics, 'logEvent')
 
     return {

@@ -20,6 +20,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { isAccountNotOnDeviceError } from '@perawallet/wallet-core-swaps'
 
+import { fundFunnel } from '../analytics'
 import { getRampHistory, type RampHistoryPage } from '../api'
 import type { OnrampStatus, RampHistoryItem } from '../models'
 import { onrampQueryKeys } from './querykeys'
@@ -82,11 +83,16 @@ export const useRampHistoryInfiniteQuery = ({
         queryFn:
             scope === null
                 ? skipToken
-                : ({ pageParam }: { pageParam: Optional<string> }) =>
-                      getRampHistory(
+                : async ({ pageParam }: { pageParam: Optional<string> }) => {
+                      const page = await getRampHistory(
                           { deviceId, accountAddress, cursor: pageParam },
                           scope,
-                      ),
+                      )
+                      for (const { id, status: orderStatus } of page.results) {
+                          fundFunnel.orderStatusRead(id, orderStatus)
+                      }
+                      return page
+                  },
         initialPageParam: undefined as Optional<string>,
         getNextPageParam: (lastPage: RampHistoryPage) =>
             lastPage.cursor ?? undefined,

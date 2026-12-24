@@ -1,0 +1,105 @@
+diff --git a/build/SQLiteDatabase.js b/build/SQLiteDatabase.js
+index 95045b9678438c81ec39df8ad60b0ade385b50fd..abcf23a516c40d248583e5b6a59b897d0df39b74 100644
+--- a/build/SQLiteDatabase.js
++++ b/build/SQLiteDatabase.js
+@@ -50,7 +50,13 @@ import { createDatabasePath } from './pathUtils';
+    * @param source A string containing the SQL query.
+    */ async prepareAsync(source) {
+         const nativeStatement = new ExpoSQLite.NativeStatement();
+-        await this.nativeDatabase.prepareAsync(nativeStatement, source);
++        try {
++            await this.nativeDatabase.prepareAsync(nativeStatement, source);
++        } catch (e) {
++            // Never handed out, so no caller can release it.
++            nativeStatement.release();
++            throw e;
++        }
+         return new SQLiteStatement(this.nativeDatabase, nativeStatement);
+     }
+     /**
+@@ -324,43 +330,59 @@ import { createDatabasePath } from './pathUtils';
+     async runAsync(source, ...params) {
+         const statement = await this.prepareAsync(source);
+         let result;
++        let hasFailed = false;
+         try {
+             result = await statement.executeAsync(...params);
++        } catch (e) {
++            hasFailed = true;
++            throw e;
+         } finally{
+-            await statement.finalizeAsync();
++            await finalizeAndReleaseAsync(statement, hasFailed);
+         }
+         return result;
+     }
+     async getFirstAsync(source, ...params) {
+         const statement = await this.prepareAsync(source);
+         let firstRow;
++        let hasFailed = false;
+         try {
+             const result = await statement.executeAsync(...params);
+             firstRow = await result.getFirstAsync();
++        } catch (e) {
++            hasFailed = true;
++            throw e;
+         } finally{
+-            await statement.finalizeAsync();
++            await finalizeAndReleaseAsync(statement, hasFailed);
+         }
+         return firstRow;
+     }
+     async *getEachAsync(source, ...params) {
+         const statement = await this.prepareAsync(source);
++        let hasFailed = false;
+         try {
+             const result = await statement.executeAsync(...params);
+             for await (const row of result){
+                 yield row;
+             }
++        } catch (e) {
++            hasFailed = true;
++            throw e;
+         } finally{
+-            await statement.finalizeAsync();
++            await finalizeAndReleaseAsync(statement, hasFailed);
+         }
+     }
+     async getAllAsync(source, ...params) {
+         const statement = await this.prepareAsync(source);
+         let allRows;
++        let hasFailed = false;
+         try {
+             const result = await statement.executeAsync(...params);
+             allRows = await result.getAllAsync();
++        } catch (e) {
++            hasFailed = true;
++            throw e;
+         } finally{
+-            await statement.finalizeAsync();
++            await finalizeAndReleaseAsync(statement, hasFailed);
+         }
+         return allRows;
+     }
+@@ -550,6 +572,21 @@ import { createDatabasePath } from './pathUtils';
+         return new Transaction(db.databasePath, options, nativeDatabase);
+     }
+ }
++/**
++ * For statements this module prepared itself. Finalizing keeps the native object, and on Android
++ * its JNI global reference, until garbage collection; only `release()` drops it. SQLite reports a
++ * failed run again from finalize, so after a failure that second error is dropped.
++ */ async function finalizeAndReleaseAsync(statement, hasFailed) {
++    try {
++        await statement.finalizeAsync();
++    } catch (e) {
++        if (!hasFailed) {
++            throw e;
++        }
++    } finally{
++        statement.nativeStatement.release();
++    }
++}
+ /**
+  * The native database hands serialized bytes over as a `Uint8Array` on iOS and as an `ArrayBuffer`
+  * on Android.

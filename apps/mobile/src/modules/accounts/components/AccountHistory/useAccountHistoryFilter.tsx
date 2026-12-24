@@ -11,14 +11,8 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { TransactionHistoryType } from '@perawallet/wallet-core-transactions'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import {
-    trackEvent,
-    AccountDetailsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
     TransactionFilter,
@@ -39,8 +33,8 @@ export type UseAccountHistoryFilterResult = {
     historyType: Nullable<TransactionHistoryType>
     /** Off by default: suspicious rows are left out; on, they show dimmed and badged. */
     isSuspiciousShown: boolean
-    /** `chainId` is the network the analytics event names; `canFilterByType` shows the Type section. */
-    openFilter: (chainId: ChainId, canFilterByType: boolean) => Promise<void>
+    /** `canFilterByType` shows the Type section. */
+    openFilter: (canFilterByType: boolean) => Promise<void>
 }
 
 export const useAccountHistoryFilter = (): UseAccountHistoryFilterResult => {
@@ -59,7 +53,7 @@ export const useAccountHistoryFilter = (): UseAccountHistoryFilterResult => {
     )
 
     const openFilter = useCallback(
-        async (chainId: ChainId, canFilterByType: boolean) => {
+        async (canFilterByType: boolean) => {
             const result = await requestBottomSheet<TransactionsFilterResult>({
                 contents: (
                     <TransactionsFilterContent
@@ -74,14 +68,6 @@ export const useAccountHistoryFilter = (): UseAccountHistoryFilterResult => {
                 options: { size: 'auto', enablePanDownToClose: true },
             })
             if (!result) return
-            // Sent on apply rather than open, so it carries what was picked.
-            trackEvent(AccountDetailsEvent.TransactionFilter, {
-                [AnalyticsMetadataKey.ChainId]: chainId,
-                ...(result.historyType !== undefined && {
-                    [AnalyticsMetadataKey.TransactionType]:
-                        result.historyType ?? 'all',
-                }),
-            })
             setActiveFilter(result.filter)
             if (result.customRange) {
                 setCustomRange(result.customRange)

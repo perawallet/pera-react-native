@@ -177,11 +177,9 @@ export const useAccountHistory = (): UseAccountHistoryResult => {
         ? handleTypeSearchOlder
         : hiddenWalk.resume
 
-    // The event needs one chain, so on All it names the account's own; a
-    // filter there covers every network.
     const handleOpenFilter = useCallback(
-        () => openFilter(scope.chainId, canFilterByType),
-        [openFilter, scope.chainId, canFilterByType],
+        () => openFilter(canFilterByType),
+        [openFilter, canFilterByType],
     )
 
     const { t } = useLanguage()

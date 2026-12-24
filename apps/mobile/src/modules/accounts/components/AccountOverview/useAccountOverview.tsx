@@ -30,12 +30,6 @@ import {
     SEND_FUNDS_SHEET_ID,
 } from '@modules/transactions/routes'
 import { useSyncRefreshAll } from '@hooks/useSyncRefresh'
-import {
-    trackEvent,
-    HomeEvent,
-    AccountDetailsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { AccountOptionsContent } from '../AccountOptionsContent'
 import type { UseAccountOverviewModalResult } from './AccountOverviewModalContext'
 
@@ -66,9 +60,6 @@ export const useAccountOverview = ({
     const { request: requestBottomSheet } = useBottomSheet()
 
     const openSendFunds = useCallback(() => {
-        trackEvent(HomeEvent.Send, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         void requestBottomSheet({
             id: SEND_FUNDS_SHEET_ID,
             contents: <SendFundsContent />,
@@ -79,7 +70,7 @@ export const useAccountOverview = ({
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet, scope.chainId])
+    }, [requestBottomSheet])
 
     const requestReceiveSheet = useCallback(
         (sheetAccount: WalletAccount, chainId?: ChainId) => {
@@ -101,9 +92,6 @@ export const useAccountOverview = ({
     )
 
     const openReceiveFunds = useCallback(() => {
-        trackEvent(HomeEvent.Receive, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         if (selectedAccount) {
             setCanSelectAccount(false)
             setSelectedAccount(selectedAccount)
@@ -112,7 +100,6 @@ export const useAccountOverview = ({
     }, [
         account,
         requestReceiveSheet,
-        scope.chainId,
         selectedAccount,
         setCanSelectAccount,
         setSelectedAccount,
@@ -120,9 +107,6 @@ export const useAccountOverview = ({
 
     const openReceiveFundsOn = useCallback(
         (current: WalletAccount, chainId: ChainId) => {
-            trackEvent(HomeEvent.Receive, {
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
             // The sheet picks its first screen on its first render, before its own effects can write the store.
             setCanSelectAccount(false)
             setSelectedAccount(current)
@@ -138,9 +122,6 @@ export const useAccountOverview = ({
     )
 
     const openAccountOptions = useCallback(() => {
-        trackEvent(AccountDetailsEvent.More, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         void requestBottomSheet({
             contents: (
                 <AccountOptionsContent
@@ -156,7 +137,7 @@ export const useAccountOverview = ({
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet, account, openReceiveFundsOn, scope.chainId])
+    }, [requestBottomSheet, account, openReceiveFundsOn])
 
     // Reveal the header as soon as the (cheap, SQL-aggregate) balance summary
     // resolves. The value-change history is a separate, slower network query —

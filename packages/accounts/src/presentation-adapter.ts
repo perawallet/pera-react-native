@@ -64,8 +64,6 @@ export type LocalKeyCreateOption = LocalKeyEntryOption & {
     progressTitleKey?: I18nKey
     badgeKey?: I18nKey
     learnMore?: { labelKey: I18nKey; url: string }
-    /** Analytics event logged when the user picks the option. */
-    analyticsEvent?: string
 }
 
 /** How the recover-a-wallet chooser offers a key kind; every `*Key` is an i18n key. */
@@ -81,8 +79,6 @@ export type LocalKeyRecoverOption = {
     isSuggested: boolean
     /** Position on the chooser, lowest first; independent of detection order. */
     order: number
-    /** Analytics event logged when the user picks the option. */
-    analyticsEvent?: string
 }
 
 /** How the onboarding screens offer one local key kind; an absent entry leaves that screen without a row for it. */

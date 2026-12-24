@@ -11,7 +11,7 @@
  */
 
 import React from 'react'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { PWResultView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useCardOnOtherAccountScreen } from './useCardOnOtherAccountScreen'
@@ -35,7 +35,7 @@ export const CardOnOtherAccountScreen = () => {
             body={
                 ownerAddress
                     ? t('peraCard.card_on_other_account.body_with_address', {
-                          address: truncateAlgorandAddress(ownerAddress),
+                          address: truncateMiddle(ownerAddress),
                       })
                     : t('peraCard.card_on_other_account.body')
             }

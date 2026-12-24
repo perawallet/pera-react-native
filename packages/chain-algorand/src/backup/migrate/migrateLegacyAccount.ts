@@ -11,7 +11,7 @@
  */
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { logger, truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { logger, truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     describeLegacySecretRead,
     type LegacyAccount,
@@ -120,6 +120,6 @@ const heldNoKeyInPera6 = (account: LegacyAccount): boolean =>
     account.type === 'rekeyed'
 
 const buildKeylessAccountDetail = (account: LegacyAccount): string =>
-    `Migrating ${truncateAlgorandAddress(account.address)}: type=${account.type}, ` +
+    `Migrating ${truncateMiddle(account.address)}: type=${account.type}, ` +
     `secretKey=${describeLegacySecretRead(account.secretKey)}, ` +
     `authAddress=${account.authAddress ? 'set' : 'null'}`

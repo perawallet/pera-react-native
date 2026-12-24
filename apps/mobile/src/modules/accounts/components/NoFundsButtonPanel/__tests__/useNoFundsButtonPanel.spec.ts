@@ -22,14 +22,8 @@ import {
     algorandAccountAt,
     registerAlgorandRampAdapter,
 } from '@test-utils/rampChainAdapter'
-import { AnalyticsMetadataKey, HomeEvent } from '@analytics'
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { useNoFundsButtonPanel } from '../useNoFundsButtonPanel'
-
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
-}))
 
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ navigate: vi.fn() }),
@@ -58,14 +52,12 @@ describe('useNoFundsButtonPanel', () => {
         )
     })
 
-    it("tracks buying on the selected account's chain", () => {
+    it('opens Fund as entered from an empty wallet', () => {
         const { result } = renderHook(() => useNoFundsButtonPanel())
 
         act(() => result.current.handleBuy())
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Fund, {
-            [AnalyticsMetadataKey.ChainId]: 'algorand',
-        })
+        expect(takeEntryPoint('fund')).toBe('no_funds')
     })
 
     it('offers buying at the Algorand defaults', () => {

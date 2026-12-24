@@ -18,7 +18,6 @@ import {
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, OnboardingEvent } from '@analytics'
 import { useIsCloudBackupAvailableFor } from '@hooks/useIsCloudBackupAvailable'
 import { useLanguage } from '@hooks/useLanguage'
 import { usePassphraseAccount, usePassphraseReach } from '../../hooks'
@@ -59,7 +58,6 @@ export const useBackupInfoScreen = (): UseBackupInfoScreenResult => {
 
     const onContinue = useCallback(() => {
         if (address) {
-            trackEvent(OnboardingEvent.BeginPassphrase)
             navigation.navigate('BackupWriteDown', { address, accountId })
         }
     }, [navigation, address, accountId])

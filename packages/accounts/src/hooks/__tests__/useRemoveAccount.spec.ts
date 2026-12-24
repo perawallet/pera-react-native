@@ -29,6 +29,7 @@ import {
     TEST_CUSTODY,
     testAccount,
 } from '../../__tests__/accountFactory'
+import { ETHEREUM, registerChainFamilies } from '../../__tests__/chainFamilies'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const original =
@@ -144,7 +145,7 @@ describe('useRemoveAccount', () => {
         const unsubscribe = useAccountsStore.subscribe(
             ({ accounts, connectionRevokedThrough }) => {
                 if (accounts.length === 0)
-                    removalSnapshots.push(connectionRevokedThrough.removed)
+                    removalSnapshots.push(connectionRevokedThrough.REMOVED)
             },
         )
 
@@ -167,7 +168,7 @@ describe('useRemoveAccount', () => {
         const removed = ledgerAccount('REMOVED', 0)
         const correctedNow = 1_000
         useAccountsStore.setState({
-            connectionRevokedThrough: { removed: 5_000, other: 5_000 },
+            connectionRevokedThrough: { REMOVED: 5_000, other: 5_000 },
         })
         vi.spyOn(Date, 'now').mockReturnValue(correctedNow)
 
@@ -178,8 +179,51 @@ describe('useRemoveAccount', () => {
         }
 
         expect(useAccountsStore.getState().connectionRevokedThrough).toEqual({
-            removed: correctedNow,
+            REMOVED: correctedNow,
             other: 5_000,
+        })
+    })
+
+    test('writes the cutoff for a mixed-case EVM address under its lowercase key', async () => {
+        registerChainFamilies([ETHEREUM])
+        const address = `0x${'aB'.repeat(20)}`
+        const removed = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { [ETHEREUM]: { address } },
+            { id: 'removed' },
+        )
+        useAccountsStore.setState({ accounts: [removed] })
+        const { result } = renderWithClient()
+
+        await act(async () => result.current(removed.id))
+
+        expect(
+            Object.keys(useAccountsStore.getState().connectionRevokedThrough),
+        ).toEqual([address.toLowerCase()])
+    })
+
+    test('finds a stored lowercase cutoff when the address comes back in its canonical spelling', () => {
+        registerChainFamilies([ETHEREUM])
+        const address = `0x${'aB'.repeat(20)}`
+        const key = address.toLowerCase()
+        const returned = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { [ETHEREUM]: { address } },
+            { id: 'returned' },
+        )
+        useAccountsStore.setState({
+            connectionRevokedThrough: { [key]: 5_000 },
+        })
+        vi.spyOn(Date, 'now').mockReturnValue(1_000)
+
+        try {
+            useAccountsStore.getState().setAccounts([returned])
+        } finally {
+            vi.mocked(Date.now).mockRestore()
+        }
+
+        expect(useAccountsStore.getState().connectionRevokedThrough).toEqual({
+            [key]: 1_000,
         })
     })
 

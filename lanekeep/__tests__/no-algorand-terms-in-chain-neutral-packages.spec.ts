@@ -3,11 +3,39 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { locations, runRule } from './helpers.js'
+import { CHAIN_NEUTRAL_PACKAGES } from '../rules/no-algorand-terms-in-chain-neutral-packages.js'
+import { locations, runRule, withScratch } from './helpers.js'
 
 const RULE = 'lanekeep/rules/no-algorand-terms-in-chain-neutral-packages.ts'
 const FIXTURES =
-    'lanekeep/__tests__/fixtures/packages/*/src/**/{algorand-terms.*,wireFormat}.ts'
+    'lanekeep/__tests__/fixtures/packages/*/src/**/{algorand-terms.*,wireFormat,utils}.ts'
+
+const CHECKED = [
+    'accounts',
+    'app-integrity',
+    'assets',
+    'background',
+    'backup',
+    'banners',
+    'chain-shared',
+    'connections',
+    'currencies',
+    'device',
+    'discover',
+    'hardware-wallet',
+    'ledger',
+    'migrate',
+    'names',
+    'projects',
+    'remote-config',
+    'search',
+    'security',
+    'settings',
+    'signing',
+    'staking',
+    'swaps',
+    'transactions',
+]
 
 describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
     it('reports each term in imports, identifiers, comments, strings and templates', async () => {
@@ -73,9 +101,9 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
                 found.filter(v => v.file.endsWith('algorand-terms.code.ts')),
             ),
         ).toEqual(
-            [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(
-                line => `algorand-terms.code.ts:${line}`,
-            ),
+            [
+                2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22,
+            ].map(line => `algorand-terms.code.ts:${line}`),
         )
     })
 
@@ -86,13 +114,39 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
             locations(
                 found.filter(v => v.file.endsWith('algorand-terms.prose.ts')),
             ),
-        ).toEqual(['algorand-terms.prose.ts:2', 'algorand-terms.prose.ts:3'])
+        ).toEqual([2, 5, 6].map(line => `algorand-terms.prose.ts:${line}`))
+    })
+
+    it('excuses a listed file only for the words listed against it', async () => {
+        const found = await runRule(RULE, FIXTURES)
+
+        expect(
+            locations(found.filter(v => v.file.endsWith('utils.ts'))),
+        ).toEqual(['utils.ts:3'])
+    })
+
+    it('checks every chain-neutral package', async () => {
+        expect([...CHAIN_NEUTRAL_PACKAGES].sort()).toEqual(CHECKED)
+
+        const files = Object.fromEntries(
+            CHECKED.map(name => [
+                `packages/${name}/src/bad.ts`,
+                'export const rekeyedTo = null\n',
+            ]),
+        )
+        const found = await withScratch(files, dir =>
+            runRule(RULE, `${dir}/packages/*/src/**/*.ts`),
+        )
+
+        expect(
+            found.map(v => v.file.split('/packages/')[1]?.split('/')[0]).sort(),
+        ).toEqual(CHECKED)
     })
 
     it('finds nothing in the chain-neutral packages', async () => {
         const found = await runRule(
             RULE,
-            'packages/{backup,device,migrate,accounts,assets,chain-shared,connections,signing,swaps,transactions}/src/**/*.{ts,tsx}',
+            `packages/{${CHAIN_NEUTRAL_PACKAGES.join(',')}}/src/**/*.{ts,tsx}`,
         )
 
         expect(found).toEqual([])

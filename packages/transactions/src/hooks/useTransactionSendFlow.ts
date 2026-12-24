@@ -80,7 +80,7 @@ type SendTransactionParams = BaseSendParams & {
 
 type SendClaimParams = BaseSendParams & {
     sendMode: 'claimAssetInbox' | 'rejectAssetInbox'
-    shouldClaimAlgo: boolean
+    shouldClaimNative: boolean
     /**
      * Base units. When set on a `claimAssetInbox` send, the flow credits it locally
      * right after submission. Omit to rely on the post-confirmation refresh.
@@ -174,9 +174,9 @@ export const useTransactionSendFlow = (
             // opt-in tx fee is paid from the receiver's balance at the
             // receiver's own (PQ-aware) rate, so reserve exactly that
             // instead of the flat network minimum.
-            const reserveAfterOptIn =
+            const reserveAfterNewHolding =
                 currentReserve + toBigInt(holdingReserveOf(scope))
-            const balanceNeeded = reserveAfterOptIn + receiverFee
+            const balanceNeeded = reserveAfterNewHolding + receiverFee
             const funding =
                 balanceNeeded > currentBalance
                     ? balanceNeeded - currentBalance
@@ -416,7 +416,7 @@ export const useTransactionSendFlow = (
                     scope: scope,
                     sender: senderAddress,
                     assetId: BigInt(params.asset.assetId),
-                    shouldClaimAlgo: params.shouldClaimAlgo,
+                    shouldClaimNative: params.shouldClaimNative,
                     inboxAddress: params.inboxAddress ?? null,
                     senderMinFee,
                 })
@@ -457,7 +457,7 @@ export const useTransactionSendFlow = (
                     scope: scope,
                     sender: senderAddress,
                     assetId: BigInt(params.asset.assetId),
-                    shouldClaimAlgo: params.shouldClaimAlgo,
+                    shouldClaimNative: params.shouldClaimNative,
                     inboxAddress: params.inboxAddress ?? null,
                     assetCreator: params.asset.creator.address,
                     senderMinFee,

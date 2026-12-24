@@ -26,16 +26,20 @@ import {
     type Maybe,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import { getCardSettlementAssetId } from '@perawallet/wallet-core-card'
+import {
+    getCardSettlementAssetId,
+    isCardOutcomeUnknown,
+} from '@perawallet/wallet-core-card'
+import { watchConsent } from '@perawallet/wallet-core-device'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useTranslation } from 'react-i18next'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { trackEvent, CardEvent, AnalyticsMetadataKey } from '@analytics'
 import { useNumberPadAmount } from '@components/NumberPad'
 import { useToast } from '@hooks/useToast'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import { CardSelectAssetContent } from '../../components/CardSelectAssetContent'
 import {
@@ -153,9 +157,6 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
             },
         })
         if (!assetId) return
-        trackEvent(CardEvent.AddFundsCurrency, {
-            [AnalyticsMetadataKey.AssetId]: assetId,
-        })
         setPickedAssetId(assetId)
         setAmount(null)
     }, [requestBottomSheet, setAmount])
@@ -185,13 +186,15 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
     })
 
     const handleDeposit = useCallback(() => {
-        trackEvent(CardEvent.AddFundsDeposit)
         // USDC → transfer straight to the card's escrow account.
         if (isUsdc) {
             if (!fundingAccount) return
 
+            const hasConsentHeld = watchConsent()
+            cardFunnel.depositStarted('direct', amountDecimal)
             void deposit({ account: fundingAccount, amount: amountDecimal })
                 .then(() => {
+                    if (hasConsentHeld()) cardFunnel.depositCompleted('direct')
                     successToast(
                         t('peraCard.add_funds.deposit_success_title'),
                         t('peraCard.add_funds.deposit_success_body'),
@@ -199,11 +202,15 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
                     navigation.goBack()
                 })
                 .catch(async error => {
+                    if (hasConsentHeld())
+                        cardFunnel.depositFailed('direct', error)
                     // Backing out of the signing review is a normal action, not
                     // a failure worth logging or toasting.
                     if (error instanceof UserRejectedSigningError) return
                     logger.error('Card manual deposit failed', { error })
                     await showDepositError(error)
+                    // Left open, the same amount would count as a retry of this one.
+                    if (isCardOutcomeUnknown(error)) navigation.goBack()
                 })
             return
         }
@@ -212,6 +219,7 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         // No known asset id to fund from (e.g. no USDC on this network and
         // nothing else picked) — nothing to confirm.
         if (sourceAssetId === null) return
+        cardFunnel.depositStarted('swap', swap.usdcOut)
 
         navigation.navigate('CardConfirmSwap', {
             sourceAssetId,
@@ -222,6 +230,7 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         deposit,
         fundingAccount,
         amountDecimal,
+        swap.usdcOut,
         showDepositError,
         successToast,
         t,

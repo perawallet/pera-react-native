@@ -16,6 +16,7 @@ import {
 } from '@react-navigation/native-stack'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { PWIcon } from '@components/core'
 import { CardOnboardingEmailScreen } from '../../screens/CardOnboardingEmailScreen'
 import { CardOnboardingEmailVerifyScreen } from '../../screens/CardOnboardingEmailVerifyScreen'
@@ -38,6 +39,7 @@ const Stack = createNativeStackNavigator<CardOnboardingStackParamList>()
 export const CardOnboardingStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             initialRouteName='CardOnboardingEmail'
             screenOptions={{
                 headerShown: true,

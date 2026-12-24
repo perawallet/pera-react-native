@@ -26,6 +26,7 @@ import {
     withPasskeyAutofillPaused,
 } from '@perawallet/wallet-core-passkeys'
 import { usePinCode } from '@perawallet/wallet-core-security'
+import { denyAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import {
     clearAllStores,
     logger,
@@ -41,7 +42,7 @@ import {
     clearKeystore,
 } from '@perawallet/wallet-extension-provider'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 
@@ -100,6 +101,8 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
     // Non-throwing: `AutoLockGuard`'s duress path runs above
     // `ConnectionsProvider`; step 5 falls back to the published registry.
     const contextRegistry = useOptionalConnectionRegistry()
+
+    const wipeKindRef = useRef<WipeKind>('delete-all')
 
     const runWipe = useCallback(async () => {
         // Only steps whose leftovers could reopen the wallet fail the wipe and
@@ -239,6 +242,10 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             })
         }
 
+        // Before the cleared answer can render: asking again would show the
+        // coercer that something was wiped.
+        if (wipeKindRef.current === 'duress') denyAnalyticsConsent()
+
         // 11. Drop the React Query cache last. With the active account gone,
         // address-gated queries are disabled, so removing them can't make
         // React Query recreate and refetch against the now-deleted database.
@@ -282,6 +289,10 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
 
     const wipeAllUserData = useCallback(
         async (kind: WipeKind = 'delete-all') => {
+            // Stored rather than only switched off, and before the marker, so a
+            // relaunch into the rest of the wipe sends nothing either.
+            denyAnalyticsConsent()
+            wipeKindRef.current = kind
             // Before anything is destroyed, so a kill at any later step
             // relaunches into the rest of the wipe (see `readPendingWipe`).
             getProvider().keyValueStorage.setItem(WIPE_IN_PROGRESS_KEY, kind)

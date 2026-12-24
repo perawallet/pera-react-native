@@ -116,7 +116,7 @@ export const computeBalanceImpact = (
 
     return {
         deltas,
-        totalFeeMicroAlgos,
+        totalFeeBaseUnits: totalFeeMicroAlgos,
         hasCloseRemainder: closedAssets.size > 0,
         closedAssetIds: [...closedAssets],
         createdAssets,

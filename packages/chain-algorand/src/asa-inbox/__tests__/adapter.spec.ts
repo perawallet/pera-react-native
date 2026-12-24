@@ -267,6 +267,13 @@ describe('algorandAssetInbox', () => {
         const claim = {
             sender: 'SENDER',
             assetId: 7n,
+            shouldClaimNative: true,
+            inboxAddress: 'INBOX',
+            senderMinFee: 1000n,
+        }
+        const built = {
+            sender: 'SENDER',
+            assetId: 7n,
             shouldClaimAlgo: true,
             inboxAddress: 'INBOX',
             senderMinFee: 1000n,
@@ -285,11 +292,11 @@ describe('algorandAssetInbox', () => {
 
         expect(mocks.buildArc59ClaimTxs).toHaveBeenCalledWith(
             { algokit: CLIENT, network: 'mainnet' },
-            claim,
+            built,
         )
         expect(mocks.buildArc59RejectTxs).toHaveBeenCalledWith(
             { algokit: CLIENT, network: 'mainnet' },
-            { ...claim, assetCreator: 'CREATOR' },
+            { ...built, assetCreator: 'CREATOR' },
         )
     })
 })

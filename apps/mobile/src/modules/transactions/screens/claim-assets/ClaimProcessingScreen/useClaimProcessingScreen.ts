@@ -25,7 +25,10 @@ import {
     useAssetInboxInvalidator,
     useTransactionSendFlow,
 } from '@perawallet/wallet-core-transactions'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import type { MessagesStackParamList } from '@modules/messages'
 import {
     useAccountBalancesInvalidator,
@@ -42,7 +45,7 @@ export const useClaimProcessingScreen = () => {
     const appNavigation = useAppNavigation()
     const route =
         useRoute<RouteProp<MessagesStackParamList, 'ClaimProcessing'>>()
-    const { mode, assetIndex, shouldClaimAlgo, scope } = route.params
+    const { mode, assetIndex, shouldClaimNative, scope } = route.params
     const { assetRequests, accountAddress, setOnFinished } = useClaimAssets()
     const account = useFindAccountByAddress(accountAddress ?? '', scope)
     const { showError } = useErrorToast()
@@ -75,7 +78,7 @@ export const useClaimProcessingScreen = () => {
             sendMode: mode === 'claim' ? 'claimAssetInbox' : 'rejectAssetInbox',
             sender: account,
             asset: asset.asset,
-            shouldClaimAlgo,
+            shouldClaimNative,
             // Claimed amount in base units — lets the send flow credit the
             // balance optimistically right after submission.
             amount: asset.totalAmount,
@@ -102,6 +105,10 @@ export const useClaimProcessingScreen = () => {
                 })
             })
             .catch(error => {
+                if (error instanceof SignRequestProposedError) {
+                    appNavigation.replace('TabBar', { screen: 'Home' })
+                    return
+                }
                 if (error instanceof UserRejectedSigningError) {
                     // Silent navigation back — user already saw the overlay's cancel button.
                     navigation.goBack()

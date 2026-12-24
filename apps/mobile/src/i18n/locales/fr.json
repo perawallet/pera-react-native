@@ -476,6 +476,7 @@
             "status_sending": "Envoi",
             "status_claimed": "Réclamé",
             "status_rejected": "Refusé",
+            "status_proposed": "Envoyé aux cosignataires",
             "status_failed": "Échec",
             "status_cancelled": "Annulé",
             "failed_title_one": "{{count}} demande n’a pas pu aboutir",
@@ -652,8 +653,6 @@
             "filter": "Filtrer",
             "filter_opted_in": "Afficher les NFT en opt-in",
             "filter_opted_in_description": "Vous pouvez afficher ou masquer les NFT en opt-in que vous ne possédez pas",
-            "filter_watch_accounts": "Afficher les NFT des comptes de suivi",
-            "filter_watch_accounts_description": "Cela affichera les NFT de vos comptes de suivi en plus de ceux de vos propres comptes",
             "filter_suspicious": "Afficher les NFT suspects",
             "filter_suspicious_description": "Cela affichera les NFT que Pera a signalés comme du spam ou une arnaque probable",
             "filter_hidden": "Afficher les NFT masqués",
@@ -1633,6 +1632,10 @@
             "unavailable": {
                 "title": "Prise en charge des frais indisponible",
                 "body": "Pera ne peut pas prendre en charge les frais de réseau de cette transaction pour le moment. Réessayez plus tard."
+            },
+            "shared_account": {
+                "title": "ALGO insuffisant",
+                "body": "Pera ne peut pas prendre en charge le coût de l’ajout d’un actif à un compte partagé. Ajoutez des ALGO à ce compte, puis réessayez."
             }
         },
         "api": {
@@ -1771,6 +1774,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Pas encore envoyée",
+            "body": "Une transaction précédente est encore en cours de confirmation. Celle-ci n’a pas été envoyée."
+        },
+        "confirmation_pending": {
+            "title": "Confirmation en cours",
+            "body": "Votre transaction a été envoyée et est en cours de confirmation. Vous n’avez pas besoin de la renvoyer.",
+            "check_button": "Vérifier à nouveau"
+        },
         "service_unavailable": {
             "title": "Pera Card est temporairement indisponible",
             "body": "Veuillez réessayer dans quelques minutes.",
@@ -3069,7 +3081,8 @@
             "pin_title": "Renforcez votre sécurité avec un code PIN",
             "pin_description": "Ce code PIN à 6 chiffres sera nécessaire pour utiliser Pera Wallet. Nous vous recommandons vivement de créer un code PIN afin de renforcer la sécurité de votre wallet en cas de vol de votre téléphone.",
             "pin_setpin": "Définir le code PIN",
-            "pin_notnow": "Pas maintenant"
+            "pin_notnow": "Pas maintenant",
+            "pin_required_title": "Votre code PIN de Pera 6 n’a pas pu être restauré. Définissez un nouveau code PIN"
         }
     },
     "quantum": {

@@ -63,7 +63,6 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
 
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
-    createBaseLogger: vi.fn(() => vi.fn()),
     useDeploymentDeviceID: () => 'device-id',
 }))
 

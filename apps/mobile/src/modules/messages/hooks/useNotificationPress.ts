@@ -18,11 +18,6 @@ import {
     isTerminalMultisigNotification,
     useHandleMultisigNotification,
 } from './useHandleMultisigNotification'
-import {
-    trackEvent,
-    NotificationsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 
 // Re-exported so the in-app resolution helper keeps its established import path.
 export { findInboxItemForNotification } from './useHandleMultisigNotification'
@@ -37,10 +32,6 @@ export const useNotificationPress = (): UseNotificationPressResult => {
 
     const handleNotificationPress = useCallback(
         (notification: PeraNotification) => {
-            trackEvent(NotificationsEvent.Open, {
-                [AnalyticsMetadataKey.NotificationUrl]:
-                    notification.url ?? undefined,
-            })
             const intentKind = getMultisigIntentKind(notification.type)
             if (intentKind) {
                 handleMultisigNotification(

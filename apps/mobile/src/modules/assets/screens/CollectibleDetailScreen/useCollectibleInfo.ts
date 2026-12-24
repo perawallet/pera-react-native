@@ -21,7 +21,7 @@ import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import {
     abbreviateLargeAmount,
     LONG_ADDRESS_LENGTH,
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -118,7 +118,7 @@ export const useCollectibleInfo = (
             : '',
         onCreatorPressed: creatorUrl ? creatorPressed : undefined,
         onCreatorLongPressed,
-        identityDisplay: truncateAlgorandAddress(identity, LONG_ADDRESS_LENGTH),
+        identityDisplay: truncateMiddle(identity, LONG_ADDRESS_LENGTH),
         onAssetIdPressed: display.isIdentityLinked
             ? onAssetIdPressed
             : undefined,

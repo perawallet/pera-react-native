@@ -22,6 +22,15 @@ import { usePeraWebImportLoadingScreen } from '../usePeraWebImportLoadingScreen'
 const mockGoBack = vi.fn()
 const mockReplace = vi.fn()
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({
         goBack: mockGoBack,
@@ -163,6 +172,11 @@ describe('usePeraWebImportLoadingScreen', () => {
             })
         })
         expect(mockImportAccount).toHaveBeenCalledTimes(1)
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'import_web',
+            ALGORAND_CHAIN_ID,
+            expect.any(Array),
+        )
     })
 
     it('leaves without importing and wipes the staged key on Cancel', async () => {

@@ -20,7 +20,6 @@ import { useSpotBannersQuery } from '@perawallet/wallet-core-banners'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { type ParamListBase, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { trackEvent, HomeEvent } from '@analytics'
 import { useCapabilityCheck } from '@hooks/useCapability'
 import { MESSAGES_REQUIREMENTS } from '@hooks/capabilityRequirements'
 import { useAccountAssetInboxes } from '../../hooks/useAccountAssetInboxes'
@@ -70,7 +69,6 @@ export const useNotificationsIcon = (): UseNotificationsIconResult => {
     const hasSpotBanners = spotBanners.length > 0
 
     const goToNotifications = () => {
-        trackEvent(HomeEvent.Notification)
         navigation.navigate('Messages')
     }
 

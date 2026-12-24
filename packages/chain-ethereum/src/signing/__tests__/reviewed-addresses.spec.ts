@@ -12,6 +12,16 @@
 
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
+import {
+    encodeFunctionData,
+    erc1155Abi,
+    erc20Abi,
+    erc721Abi,
+    maxUint160,
+} from 'viem'
+import type { Hex } from 'viem'
+import { PERMIT2_FUNCTIONS } from '../contract-actions'
+import { PERMIT2_ADDRESS } from '../known-contracts'
 import { ethereumReviewedAddresses } from '../reviewed-addresses'
 import type { EvmStandardCall } from '../standard-call-types'
 import {
@@ -158,6 +168,134 @@ describe('ethereumReviewedAddresses', () => {
                 kind: 'contract-call',
                 to: TOKEN,
                 data: '0xdeadbeef',
+            }),
+        ).toEqual([{ address: TOKEN, role: 'target' }])
+    })
+
+    const withDirtyAddress = (data: Hex, index: number): Hex => {
+        const start = 10 + index * 64
+        return `${data.slice(0, start)}${'ff'.repeat(12)}${data.slice(start + 24)}` as Hex
+    }
+
+    describe.each([
+        [
+            'transfer',
+            encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'transfer',
+                args: [RECIPIENT, 5n],
+            }),
+            0,
+        ],
+        [
+            'transferFrom',
+            encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'transferFrom',
+                args: [SENDER, RECIPIENT, 5n],
+            }),
+            1,
+        ],
+        [
+            'ERC-721 safeTransferFrom',
+            encodeFunctionData({
+                abi: erc721Abi,
+                functionName: 'safeTransferFrom',
+                args: [SENDER, RECIPIENT, 5n],
+            }),
+            1,
+        ],
+        [
+            'ERC-721 safeTransferFrom with data',
+            encodeFunctionData({
+                abi: erc721Abi,
+                functionName: 'safeTransferFrom',
+                args: [SENDER, RECIPIENT, 5n, '0xdead'],
+            }),
+            1,
+        ],
+        [
+            'ERC-1155 safeTransferFrom',
+            encodeFunctionData({
+                abi: erc1155Abi,
+                functionName: 'safeTransferFrom',
+                args: [SENDER, RECIPIENT, 5n, 1n, '0x'],
+            }),
+            1,
+        ],
+        [
+            'safeBatchTransferFrom',
+            encodeFunctionData({
+                abi: erc1155Abi,
+                functionName: 'safeBatchTransferFrom',
+                args: [SENDER, RECIPIENT, [5n], [1n], '0x'],
+            }),
+            1,
+        ],
+    ] as [string, Hex, number][])('%s', (_, data, index) => {
+        it.each([
+            ['trailing bytes', `${data}00` as Hex],
+            ['non-zero upper address bytes', withDirtyAddress(data, index)],
+        ])('names its recipient with %s', (_encoding, encoded) => {
+            expect(
+                reviewedOf({ kind: 'contract-call', to: TOKEN, data: encoded }),
+            ).toEqual([
+                { address: RECIPIENT, role: 'token-recipient' },
+                { address: TOKEN, role: 'target' },
+            ])
+        })
+    })
+
+    describe('a Permit2 approve', () => {
+        const permit2Data = (amount: bigint) =>
+            encodeFunctionData({
+                abi: PERMIT2_FUNCTIONS,
+                functionName: 'approve',
+                args: [TOKEN, SPENDER, amount, 0],
+            })
+        const permit2View = {
+            kind: 'contract-call',
+            to: PERMIT2_ADDRESS,
+            value: new Decimal(0),
+            knownContract: { kind: 'uniswap-permit2', name: 'Permit2' },
+        } as const
+
+        it.each([
+            ['an amount', { data: permit2Data(maxUint160) }],
+            ['a trailing byte', { data: `${permit2Data(5n)}00` as Hex }],
+            [
+                'non-zero upper address bytes',
+                { data: withDirtyAddress(permit2Data(5n), 1) },
+            ],
+            ['ether', { data: permit2Data(0n), value: new Decimal(1) }],
+        ])('names its spender with %s', (_, fields) => {
+            expect(reviewedOf({ ...permit2View, ...fields })).toEqual([
+                { address: SPENDER, role: 'spender' },
+                { address: PERMIT2_ADDRESS, role: 'target' },
+            ])
+        })
+
+        it('names only the contract when it isn’t Permit2', () => {
+            expect(
+                reviewedOf({
+                    kind: 'contract-call',
+                    to: TOKEN,
+                    data: permit2Data(5n),
+                }),
+            ).toEqual([{ address: TOKEN, role: 'target' }])
+        })
+    })
+
+    it('names only the target of a swap call the wallet built', () => {
+        expect(
+            reviewedOf({
+                kind: 'swap-call',
+                to: TOKEN,
+                data: encodeFunctionData({
+                    abi: erc20Abi,
+                    functionName: 'approve',
+                    args: [SPENDER, 5n],
+                }),
             }),
         ).toEqual([{ address: TOKEN, role: 'target' }])
     })

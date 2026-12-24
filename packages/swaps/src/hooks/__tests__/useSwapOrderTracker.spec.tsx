@@ -35,6 +35,10 @@ import {
 } from '../../utils/swapOrderSettlement'
 import { useSwapOrderTracker } from '../useSwapOrderTracker'
 
+const { orderStatusRead } = vi.hoisted(() => ({ orderStatusRead: vi.fn() }))
+
+vi.mock('../../analytics', () => ({ swapFunnel: { orderStatusRead } }))
+
 vi.mock('../../api', async importOriginal => ({
     ...(await importOriginal<typeof import('../../api')>()),
     fetchSwapOrder: vi.fn(),
@@ -115,7 +119,7 @@ describe('swaps/useSwapOrderTracker', () => {
         vi.mocked(fetchAndPersistAccount).mockReset().mockResolvedValue({
             changed: true,
             holdingsChanged: true,
-            observedRound: 1,
+            observedCursor: 1,
         })
         useSwapTrackingStore.getState().resetState()
         useAccountsStore.setState({ accounts: [PAYING_ACCOUNT] })
@@ -137,6 +141,10 @@ describe('swaps/useSwapOrderTracker', () => {
         await nextPoll()
 
         expect(statusOf()).toBe('completed')
+        expect(orderStatusRead).toHaveBeenCalledExactlyOnceWith(
+            'order-1',
+            'completed',
+        )
         expect(fetchSwapOrder).toHaveBeenCalledWith('order-1', SOURCE_SCOPE)
         expect(fetchAndPersistAccount).toHaveBeenCalledWith(
             '0xETH',

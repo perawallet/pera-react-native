@@ -116,7 +116,7 @@ describe('evm account state', () => {
         })
         // No whitelist means no tokens to ask Multicall3 about.
         expect(state.holdings).toHaveLength(1)
-        expect(state.observedRound).toBe(Number(await blockNumber(env)))
+        expect(state.observedCursor).toBe(Number(await blockNumber(env)))
     })
 
     it('reads native and listed ERC-20 balances above 2^53 at one block', async () => {
@@ -157,7 +157,7 @@ describe('evm account state', () => {
         expect(amountOf(token)?.toFixed()).toBe(bigAmount.toString())
         expect(amountOf(six)?.toFixed()).toBe(sixAmount.toString())
         expect(amountOf(empty)).toBeUndefined()
-        expect(state.observedRound).toBe(Number(await blockNumber(env)))
+        expect(state.observedCursor).toBe(Number(await blockNumber(env)))
     })
 
     it('reads balances and nonces at the block it announced even when the head moves mid-read', async () => {
@@ -214,7 +214,7 @@ describe('evm account state', () => {
             await proxy.close()
         }
 
-        const round = `0x${state.observedRound!.toString(16)}`
+        const round = `0x${state.observedCursor!.toString(16)}`
         const balanceOfData = await castCalldata('balanceOf(address)', [
             holder.address,
         ])

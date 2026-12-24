@@ -11,20 +11,14 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import type {
-    ChainId,
-    ChainScope,
-} from '@perawallet/wallet-core-chain-contract'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { AnalyticsMetadataKey, SwapEvent, trackEvent } from '@analytics'
 import type { FilterOption } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
 import { toChainFilterOptions } from '@modules/assets'
 
 export type UseSwapChainFilterParams = {
     chainIds: readonly ChainId[]
-    /** The swap's own scope, reported when the All chip is picked. */
-    scope: ChainScope
     variant: 'from' | 'to'
 }
 
@@ -39,7 +33,6 @@ export type UseSwapChainFilterResult = {
 
 export const useSwapChainFilter = ({
     chainIds,
-    scope,
     variant,
 }: UseSwapChainFilterParams): UseSwapChainFilterResult => {
     const { t } = useLanguage()
@@ -64,20 +57,9 @@ export const useSwapChainFilter = ({
         [selectedChainId, chainIds],
     )
 
-    const handleSelectChain = useCallback(
-        (chainId: Nullable<ChainId>) => {
-            setPickedChainId(chainId)
-            trackEvent(
-                variant === 'from'
-                    ? SwapEvent.SelectFromChainFilter
-                    : SwapEvent.SelectToChainFilter,
-                {
-                    [AnalyticsMetadataKey.ChainId]: chainId ?? scope.chainId,
-                },
-            )
-        },
-        [scope.chainId, variant],
-    )
+    const handleSelectChain = useCallback((chainId: Nullable<ChainId>) => {
+        setPickedChainId(chainId)
+    }, [])
 
     return { chainOptions, selectedChainId, visibleChainIds, handleSelectChain }
 }

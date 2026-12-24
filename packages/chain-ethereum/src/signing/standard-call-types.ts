@@ -17,10 +17,12 @@ import type { Address } from 'viem'
 export type EvmNftItem = { tokenId: string; amount: Decimal }
 
 /**
- * A call to a standard token function, read from calldata that re-encodes to
- * exactly itself. Every `value` is a raw uint256 in base units. `approve` and
- * `transfer-from` share their selector between ERC-20 and ERC-721, so their
- * `value` may be an amount or a token id: only the token itself can say which.
+ * A call to a standard token function. `decodeEvmStandardCall` reads it only
+ * from calldata that re-encodes to exactly itself; `readEvmApprovalCall` reads
+ * an approval from any calldata a token contract may accept. Every `value` is a
+ * raw uint256 in base units. `approve` and `transfer-from` share their selector
+ * between ERC-20 and ERC-721, so their `value` may be an amount or a token id:
+ * only the token itself can say which.
  */
 export type EvmStandardCall =
     | {

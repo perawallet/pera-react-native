@@ -21,8 +21,12 @@ import { usePromptStore } from '@modules/prompts/store'
 import { UserPreferences } from '@constants/user-preferences'
 import { LONG_PROMPT_DISPLAY_DELAY } from '@constants/ui'
 
-const { mockUseAnalyticsConsent } = vi.hoisted(() => ({
+const { mockUseAnalyticsConsent, mockSecurityState } = vi.hoisted(() => ({
     mockUseAnalyticsConsent: vi.fn(),
+    mockSecurityState: {
+        legacyPinImport: null as string | null,
+        disabledReason: null as string | null,
+    },
 }))
 
 vi.mock('@perawallet/wallet-core-settings', () => ({
@@ -36,10 +40,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 
 vi.mock('@perawallet/wallet-core-security', () => ({
     usePinCode: vi.fn(),
+    useSecurityStore: (selector: (state: unknown) => unknown) =>
+        selector(mockSecurityState),
     // Feeds the biometrics-disabled candidate. Null keeps it off the queue, so
     // the ordering cases below stay about the prompts they name.
     useBiometrics: vi.fn(() => ({
-        disabledReason: null,
+        disabledReason: mockSecurityState.disabledReason,
         acknowledgeBiometricsDisabled: vi.fn(),
         enableBiometrics: vi.fn(),
     })),
@@ -53,6 +59,30 @@ vi.mock('@hooks/useIsLockOverlayVisible', () => ({
     useIsLockOverlayVisible: () => mockIsLockOverlayVisible(),
 }))
 
+const { mockUseNeedsMigration } = vi.hoisted(() => ({
+    mockUseNeedsMigration: vi.fn(() => ({
+        isChecking: false,
+        needsMigration: false,
+    })),
+}))
+
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useNeedsMigration: () => mockUseNeedsMigration(),
+}))
+
+const { mockReadPendingWipe } = vi.hoisted(() => ({
+    mockReadPendingWipe: vi.fn((): unknown => null),
+}))
+
+vi.mock('@hooks/useDeleteAllData', () => ({
+    readPendingWipe: () => mockReadPendingWipe(),
+}))
+
+vi.mock('@modules/prompts/components/PinRequiredPrompt', () => ({
+    PinRequiredPrompt: () => null,
+    PIN_REQUIRED_PROMPT_ID: 'pin_required_prompt',
+}))
+
 vi.mock('../../PinSecurityPrompt/PinSecurityPrompt', () => ({
     PinSecurityPrompt: () => null,
 }))
@@ -60,7 +90,6 @@ vi.mock('../../PinSecurityPrompt/PinSecurityPrompt', () => ({
 const { mockRouteCapabilities } = vi.hoisted(() => ({
     mockRouteCapabilities: {
         pin: true,
-        analyticsConsent: true,
         vaultSecuritySettings: true,
     },
 }))
@@ -160,8 +189,14 @@ describe('usePromptContainer', () => {
             shouldUseDependentAwareCopy: false,
         })
         mockIsLockOverlayVisible.mockReturnValue(false)
+        mockReadPendingWipe.mockReturnValue(null)
+        mockSecurityState.legacyPinImport = null
+        mockSecurityState.disabledReason = null
+        mockUseNeedsMigration.mockReturnValue({
+            isChecking: false,
+            needsMigration: false,
+        })
         mockRouteCapabilities.pin = true
-        mockRouteCapabilities.analyticsConsent = true
         mockRouteCapabilities.vaultSecuritySettings = true
         mockUsePasskeyUnlockOfferPrompt.mockReturnValue({ isDue: false })
     })
@@ -178,6 +213,80 @@ describe('usePromptContainer', () => {
     })
 
     describe('ordering', () => {
+        it('gates on PIN setup while a Pera 6 PIN is owed, even with the nudge dismissed', async () => {
+            mockSecurityState.legacyPinImport = 'owed'
+            mockGetPreference.mockReturnValue(true)
+
+            const { result } = renderHook(() => usePromptContainer())
+            await act(async () => {})
+
+            expect(result.current.nextPrompt).toMatchObject({
+                id: 'pin_required_prompt',
+                isGate: true,
+            })
+        })
+
+        it('keeps the PIN gate off the import splash and raises it as the splash closes', async () => {
+            mockSecurityState.legacyPinImport = 'owed'
+            mockUseNeedsMigration.mockReturnValue({
+                isChecking: false,
+                needsMigration: true,
+            })
+            mockGetPreference.mockReturnValue(true)
+
+            const { result, rerender } = renderHook(() => usePromptContainer())
+            await act(async () => {})
+            expect(result.current.nextPrompt).toBeUndefined()
+
+            mockUseNeedsMigration.mockReturnValue({
+                isChecking: false,
+                needsMigration: false,
+            })
+            rerender()
+            await act(async () => {})
+            expect(result.current.nextPrompt?.id).toBe('pin_required_prompt')
+        })
+
+        it('keeps the PIN gate down while the import check is undecided', async () => {
+            mockSecurityState.legacyPinImport = 'owed'
+            mockUseNeedsMigration.mockReturnValue({
+                isChecking: true,
+                needsMigration: false,
+            })
+            mockGetPreference.mockReturnValue(true)
+
+            const { result } = renderHook(() => usePromptContainer())
+            await act(async () => {})
+
+            expect(result.current.nextPrompt).toBeUndefined()
+        })
+
+        it('offers biometrics only once the owed PIN is set, never over the import splash', async () => {
+            mockSecurityState.legacyPinImport = 'owed'
+            mockSecurityState.disabledReason = 'rebind-required'
+            mockUseNeedsMigration.mockReturnValue({
+                isChecking: false,
+                needsMigration: true,
+            })
+            mockGetPreference.mockReturnValue(true)
+            usePromptStore.getState().markEntryDelayPaid()
+
+            const { result, rerender } = renderHook(() => usePromptContainer())
+            await act(async () => {})
+            expect(result.current.nextPrompt).toBeUndefined()
+
+            mockSecurityState.legacyPinImport = 'settled'
+            mockUseNeedsMigration.mockReturnValue({
+                isChecking: false,
+                needsMigration: false,
+            })
+            rerender()
+            await act(async () => {})
+            expect(result.current.nextPrompt?.id).toBe(
+                'biometrics-disabled-prompt',
+            )
+        })
+
         it('ranks the passkey unlock offer below the PIN nudge', async () => {
             mockUsePasskeyUnlockOfferPrompt.mockReturnValue({ isDue: true })
             mockGetPreference.mockReturnValue(false)
@@ -582,18 +691,100 @@ describe('usePromptContainer', () => {
         })
     })
 
-    it('does not ask for analytics consent where the platform cannot honour it', () => {
-        mockGetPreference.mockReturnValue(true)
+    it('asks for analytics consent before the first account, and nothing else', async () => {
+        ;(useHasAccounts as Mock).mockReturnValue(false)
+        mockGetPreference.mockReturnValue(false)
+        mockUseTermsAcceptance.mockReturnValue({ needsAcceptance: true })
         mockUseAnalyticsConsent.mockReturnValue({ consent: null })
-        mockRouteCapabilities.analyticsConsent = false
 
-        const { result } = renderHook(() => usePromptContainer())
+        const { result, rerender } = renderHook(() => usePromptContainer())
+        await act(async () => {})
+        expect(result.current.nextPrompt?.id).toBe('analytics-consent-prompt')
 
-        act(() => {
+        mockUseAnalyticsConsent.mockReturnValue({ consent: 'denied' })
+        rerender()
+        await act(async () => {
             vi.advanceTimersByTime(LONG_PROMPT_DISPLAY_DELAY)
         })
-
         expect(result.current.nextPrompt).toBeUndefined()
+    })
+
+    it('still waits before the first nudge once an account exists', async () => {
+        ;(useHasAccounts as Mock).mockReturnValue(false)
+        mockGetPreference.mockReturnValue(false)
+        mockUseAnalyticsConsent.mockReturnValue({ consent: null })
+        const { result, rerender } = renderHook(() => usePromptContainer())
+        await act(async () => {})
+
+        mockUseAnalyticsConsent.mockReturnValue({ consent: 'denied' })
+        rerender()
+        ;(useHasAccounts as Mock).mockReturnValue(true)
+        rerender()
+        await act(async () => {})
+        expect(result.current.nextPrompt).toBeUndefined()
+
+        await act(async () => {
+            vi.advanceTimersByTime(LONG_PROMPT_DISPLAY_DELAY)
+        })
+        expect(result.current.nextPrompt?.id).toBe(
+            UserPreferences._securityPinSetupPrompt,
+        )
+    })
+
+    it.each([
+        { isChecking: true, needsMigration: false },
+        { isChecking: false, needsMigration: true },
+    ])(
+        'does not ask for analytics consent over an import: %o',
+        async migration => {
+            ;(useHasAccounts as Mock).mockReturnValue(false)
+            mockUseNeedsMigration.mockReturnValue(migration)
+            mockUseAnalyticsConsent.mockReturnValue({ consent: null })
+
+            const { result } = renderHook(() => usePromptContainer())
+            await act(async () => {})
+
+            expect(result.current.nextPrompt).toBeUndefined()
+        },
+    )
+
+    it('waits for a wipe and its success sheet before asking for analytics consent', async () => {
+        ;(useHasAccounts as Mock).mockReturnValue(false)
+        mockUseAnalyticsConsent.mockReturnValue({ consent: null })
+        mockReadPendingWipe.mockReturnValue('delete-all')
+
+        const { result } = renderHook(() => usePromptContainer())
+        await act(async () => {})
+        expect(result.current.nextPrompt).toBeUndefined()
+
+        mockReadPendingWipe.mockReturnValue(null)
+        await act(async () => {
+            useBottomSheetStore.setState({
+                requests: [{ id: 'deleted', isVisible: true }] as never,
+            })
+        })
+        expect(result.current.nextPrompt).toBeUndefined()
+
+        await act(async () => {
+            useBottomSheetStore.setState({ requests: [] })
+        })
+        expect(result.current.nextPrompt?.id).toBe('analytics-consent-prompt')
+    })
+
+    it('asks after a reset from the lock screen, which shows no sheet', async () => {
+        ;(useHasAccounts as Mock).mockReturnValue(false)
+        mockUseAnalyticsConsent.mockReturnValue({ consent: null })
+        mockReadPendingWipe.mockReturnValue('delete-all')
+        mockIsLockOverlayVisible.mockReturnValue(true)
+        const { result, rerender } = renderHook(() => usePromptContainer())
+        await act(async () => {})
+
+        mockReadPendingWipe.mockReturnValue(null)
+        mockIsLockOverlayVisible.mockReturnValue(false)
+        rerender()
+        await act(async () => {})
+
+        expect(result.current.nextPrompt?.id).toBe('analytics-consent-prompt')
     })
 
     it('does not ask for analytics consent once it is answered', () => {

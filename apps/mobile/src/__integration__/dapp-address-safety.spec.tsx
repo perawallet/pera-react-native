@@ -143,6 +143,13 @@ const padded = (address: string) =>
 const APPROVE_DRAINER_DATA = `0x095ea7b3${padded(DRAINER)}${'f'.repeat(64)}`
 // approve(UNLISTED_CONTRACT, 2^256-1)
 const APPROVE_UNLISTED_DATA = `0x095ea7b3${padded(UNLISTED_CONTRACT)}${'f'.repeat(64)}`
+// transfer(address, 1) with a trailing byte
+const looseTransferTo = (address: string) =>
+    `0xa9059cbb${padded(address)}${'1'.padStart(64, '0')}00`
+const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
+// Permit2 approve(USDC, address, 2^160-1, 2^48-1)
+const permit2ApproveTo = (address: string) =>
+    `0x87517c45${padded(USDC)}${padded(address)}${'f'.repeat(40).padStart(64, '0')}${'f'.repeat(12).padStart(64, '0')}`
 // setApprovalForAll(DRAINER, true)
 const SET_APPROVAL_FOR_ALL_DRAINER_DATA = `0xa22cb465${padded(DRAINER)}${'0'.repeat(63)}1`
 
@@ -599,37 +606,133 @@ describe('Flow: a dApp request names a scam address or a look-alike of a known o
             )
         })
 
-        it('Given a batch whose second call approves a listed drainer, when a dApp sends it, then the review blocks the whole batch', async () => {
-            const walletKit = await connectEthereum()
+        it.each([
+            ['approves a listed drainer', USDC, APPROVE_DRAINER_DATA],
+            [
+                'approves a listed drainer with trailing bytes',
+                USDC,
+                `${APPROVE_DRAINER_DATA}00`,
+            ],
+            [
+                'approves a listed drainer with non-zero upper address bytes',
+                USDC,
+                APPROVE_DRAINER_DATA.replace('0'.repeat(24), 'f'.repeat(24)),
+            ],
+            [
+                'pays a listed drainer with trailing bytes',
+                USDC,
+                looseTransferTo(DRAINER),
+            ],
+            [
+                'approves a listed drainer on Permit2',
+                PERMIT2,
+                permit2ApproveTo(DRAINER),
+            ],
+        ])(
+            'Given a batch whose second call %s, when a dApp sends it, then the review blocks the whole batch',
+            async (_, to, data) => {
+                const walletKit = await connectEthereum()
 
-            send(walletKit, 'wallet_sendCalls', [
-                {
-                    version: '2.0.0',
-                    id: 'unlisted-then-drainer',
-                    chainId: '0x1',
-                    from: SENDER,
-                    atomicRequired: false,
-                    calls: [
-                        {
-                            to: UNLISTED_CONTRACT,
-                            value: '0x0',
-                            data: '0xdeadbeef',
-                        },
-                        { to: USDC, value: '0x0', data: APPROVE_DRAINER_DATA },
-                    ],
-                },
-            ])
-            await findSlide(TRANSACTION_BLOCKED)
+                send(walletKit, 'wallet_sendCalls', [
+                    {
+                        version: '2.0.0',
+                        id: 'unlisted-then-drainer',
+                        chainId: '0x1',
+                        from: SENDER,
+                        atomicRequired: false,
+                        calls: [
+                            {
+                                to: UNLISTED_CONTRACT,
+                                value: '0x0',
+                                data: '0xdeadbeef',
+                            },
+                            { to, value: '0x0', data },
+                        ],
+                    },
+                ])
+                await findSlide(TRANSACTION_BLOCKED)
 
-            await waitFor(() => expect(screen.getByTestId(LISTED)).toBeTruthy())
-            expect(screen.getByTestId(LISTED).textContent).toBe(DRAINER)
-            await expectBlocked(
-                TRANSACTION_BLOCKED,
-                TRANSACTION_SLIDE,
-                TRANSACTION_REJECT,
-                walletKit,
-            )
-        })
+                await waitFor(() =>
+                    expect(screen.getByTestId(LISTED)).toBeTruthy(),
+                )
+                expect(screen.getByTestId(LISTED).textContent).toBe(DRAINER)
+                await expectBlocked(
+                    TRANSACTION_BLOCKED,
+                    TRANSACTION_SLIDE,
+                    TRANSACTION_REJECT,
+                    walletKit,
+                )
+            },
+        )
+
+        it.each([
+            [
+                'pays a listed drainer with trailing bytes',
+                USDC,
+                looseTransferTo(DRAINER),
+                'token_recipient',
+            ],
+            [
+                'approves a listed drainer on Permit2',
+                PERMIT2,
+                permit2ApproveTo(DRAINER),
+                'spender',
+            ],
+        ])(
+            'Given a call that %s, when a dApp sends it, then the review names the drainer and blocks it',
+            async (_, to, data, role) => {
+                const walletKit = await connectEthereum()
+
+                send(walletKit, 'eth_sendTransaction', [
+                    { from: SENDER, to, value: '0x0', data },
+                ])
+                await findSlide(TRANSACTION_BLOCKED)
+
+                await waitFor(() =>
+                    expect(screen.getByTestId(LISTED).textContent).toBe(
+                        DRAINER,
+                    ),
+                )
+                expect(
+                    screen.getByText(`signing.address_safety.role.${role}`),
+                ).toBeTruthy()
+                await expectBlocked(
+                    TRANSACTION_BLOCKED,
+                    TRANSACTION_SLIDE,
+                    TRANSACTION_REJECT,
+                    walletKit,
+                )
+            },
+        )
+
+        it.each([
+            ['a transfer', USDC, looseTransferTo(UNLISTED_CONTRACT)],
+            [
+                'a Permit2 approval',
+                PERMIT2,
+                permit2ApproveTo(UNLISTED_CONTRACT),
+            ],
+        ])(
+            'Given %s to an unlisted address, when a dApp sends it, then the review adds no address warning',
+            async (_, to, data) => {
+                const walletKit = await connectEthereum()
+
+                send(walletKit, 'eth_sendTransaction', [
+                    { from: SENDER, to, value: '0x0', data },
+                ])
+                await findSlide(TRANSACTION_SLIDE)
+
+                await waitFor(() =>
+                    expect(
+                        isElementDisabled(
+                            screen.getByTestId(TRANSACTION_SLIDE),
+                        ),
+                    ).toBe(false),
+                )
+                expect(screen.queryByTestId(WARNING)).toBeNull()
+                expect(screen.queryByTestId(ACKNOWLEDGE)).toBeNull()
+            },
+        )
 
         // The last is a permit the spend-approval parser can't read, so only
         // the schema walk names its spender.

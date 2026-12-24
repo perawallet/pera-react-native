@@ -11,7 +11,7 @@
  */
 
 import React from 'react'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     PWButton,
     PWCheckbox,
@@ -49,13 +49,12 @@ export const AsbImportSelectAccountsScreen = () => {
     const renderItem = ({ item }: { item: AsbAccountListItem }) => {
         const isSelected = selectedAddresses.has(item.address)
         const isImported = item.isAlreadyImported
-        const displayName =
-            item.name?.trim() || truncateAlgorandAddress(item.address)
+        const displayName = item.name?.trim() || truncateMiddle(item.address)
 
         return (
             <SelectableAccountCheckboxRow
                 title={displayName}
-                subtitle={truncateAlgorandAddress(item.address)}
+                subtitle={truncateMiddle(item.address)}
                 isSelected={isSelected}
                 isImported={isImported}
                 importedLabel={t(

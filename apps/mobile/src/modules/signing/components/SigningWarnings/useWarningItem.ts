@@ -22,7 +22,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import {
     LONG_ADDRESS_LENGTH,
-    truncateAlgorandAddress,
+    truncateMiddle,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import type { WarningRowProps } from './WarningRow'
@@ -116,17 +116,11 @@ export const useWarningItem = ({
     return {
         icon,
         message: t(messageKey, {
-            address: truncateAlgorandAddress(
-                warning.targetAddress,
-                LONG_ADDRESS_LENGTH,
-            ),
+            address: truncateMiddle(warning.targetAddress, LONG_ADDRESS_LENGTH),
         }),
         emphasis: boldKey ? t(boldKey) : undefined,
         caption: t('transactions.warning.from_account', {
-            address: truncateAlgorandAddress(
-                warning.senderAddress,
-                LONG_ADDRESS_LENGTH,
-            ),
+            address: truncateMiddle(warning.senderAddress, LONG_ADDRESS_LENGTH),
         }),
     }
 }

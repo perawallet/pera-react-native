@@ -213,6 +213,14 @@ describe('toAlgodError', () => {
         expect(e.code).toBe(AlgodErrorCode.NETWORK_UNAVAILABLE)
     })
 
+    test.each([
+        'fetch failed: The network connection was lost.',
+        'fetch failed: java.net.SocketException: Software caused connection abort',
+    ])('maps a plain fetch Error (%s) to network_unavailable', message => {
+        const e = toAlgodError(new Error(message))
+        expect(e.code).toBe(AlgodErrorCode.NETWORK_UNAVAILABLE)
+    })
+
     test('handles non-Error thrown values (strings, undefined) without throwing', () => {
         expect(toAlgodError('a string error').code).toBe(
             AlgodErrorCode.UNKNOWN_NODE_ERROR,

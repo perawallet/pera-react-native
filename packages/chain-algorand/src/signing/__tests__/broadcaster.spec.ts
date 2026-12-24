@@ -23,7 +23,7 @@ import { generateAccount } from 'algosdk'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { concatBytes } from '@perawallet/wallet-core-shared'
-import { AlgodError, decodeSignedTransaction } from '../../blockchain'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 import {
     mockAlgodPendingTransaction,
     mockAlgodStatus,
@@ -47,13 +47,17 @@ import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 describe('algorandBroadcasterAdapter.submitTimeoutError', () => {
-    test('is a retryable network_unavailable error naming the timeout', () => {
+    test('is a retryable unknown outcome that no node answered, naming the timeout', () => {
         const error = algorandBroadcasterAdapter.submitTimeoutError(5000)
 
-        expect(error).toBeInstanceOf(AlgodError)
-        expect((error as AlgodError).code).toBe('network_unavailable')
-        expect(error.metadata.retryable).toBe(true)
-        expect(error.originalError?.message).toContain('5000ms')
+        expect(error).toBeInstanceOf(SubmissionError)
+        expect(error).toMatchObject({
+            classification: 'unknown-outcome',
+            isUnanswered: true,
+            metadata: { retryable: true },
+            nodeError: { code: 'network_unavailable' },
+        })
+        expect(error.message).toContain('5000ms')
     })
 })
 

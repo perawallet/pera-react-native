@@ -10,8 +10,6 @@
  limitations under the License
  */
 
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     PWButton,
     PWIcon,
@@ -29,7 +27,6 @@ import { useStyles } from './styles'
 
 export type DappDetailsSheetProps = {
     item: DirectoryDapp
-    chainId: Nullable<ChainId>
     /** The project's tier at open time; a project's details do not change while the sheet is up. */
     isVerified: boolean
 }
@@ -39,12 +36,11 @@ const STAR_HIT_SLOP = 12
 
 export const DappDetailsSheet = ({
     item,
-    chainId,
     isVerified,
 }: DappDetailsSheetProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const sheet = useDappDetailsSheet({ item, chainId })
+    const sheet = useDappDetailsSheet({ item })
     const { dapp } = item
 
     // PWSheetLayout pads the sides and adds the bottom inset the sheet host leaves out.

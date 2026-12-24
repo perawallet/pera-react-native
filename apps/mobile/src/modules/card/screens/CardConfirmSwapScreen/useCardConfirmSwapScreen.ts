@@ -10,9 +10,10 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Decimal } from 'decimal.js'
 import {
+    useFocusEffect,
     useNavigation,
     useRoute,
     type RouteProp,
@@ -29,10 +30,17 @@ import {
 } from '@perawallet/wallet-core-assets'
 import {
     getCardSettlementAssetId,
+    isCardConfirmationPending,
+    isCardOutcomeUnknown,
     useCardUsdcCreditQuery,
 } from '@perawallet/wallet-core-card'
-import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
-import { swapRate } from '@perawallet/wallet-core-swaps'
+import { watchConsent } from '@perawallet/wallet-core-device'
+import {
+    i18nKey,
+    type ChainId,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
+import { swapFunnel, swapRate } from '@perawallet/wallet-core-swaps'
 import {
     logger,
     type Maybe,
@@ -40,11 +48,11 @@ import {
     baseUnitsToDisplayUnits,
 } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
-import { trackEvent, CardEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
 import { formatSwapFee } from '@modules/swap'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import {
     useCardErrorToast,
@@ -62,13 +70,15 @@ const EMPTY_VALUE = '—'
  * `swapping` covers the swap itself, `depositing` the wait for the USDC to
  * land plus the transfer onto the card. `deposit-failed` means the swap went
  * through and the USDC sits in the linked account, so only the deposit is
- * offered again.
+ * offered again. `deposit-unconfirmed` means the deposit was sent and may
+ * still land, so only a check on it is offered.
  */
 export type CardConfirmSwapStep =
     | 'idle'
     | 'swapping'
     | 'depositing'
     | 'deposit-failed'
+    | 'deposit-unconfirmed'
 
 export type CardConfirmSwapStepId = 'swap' | 'deposit'
 export type CardConfirmSwapStepRowModel = {
@@ -96,6 +106,31 @@ const STEP_ROWS: Record<CardConfirmSwapStep, CardConfirmSwapStepRowModel[]> = {
         { id: 'swap', stepNumber: 1, status: 'done', isBusy: false },
         { id: 'deposit', stepNumber: 2, status: 'failed', isBusy: false },
     ],
+    'deposit-unconfirmed': [
+        { id: 'swap', stepNumber: 1, status: 'done', isBusy: false },
+        { id: 'deposit', stepNumber: 2, status: 'active', isBusy: false },
+    ],
+}
+
+type DepositRetryCopy = { noteKey: I18nKey; retryButtonKey: I18nKey }
+
+const DEPOSIT_FAILED_COPY: DepositRetryCopy = {
+    noteKey: i18nKey('peraCard.add_funds.swap_deposit_failed_body'),
+    retryButtonKey: i18nKey('peraCard.add_funds.swap_deposit_retry_button'),
+}
+
+const retryCopyFor = (error: unknown): DepositRetryCopy => {
+    if (!isCardOutcomeUnknown(error)) return DEPOSIT_FAILED_COPY
+    return {
+        noteKey: isCardConfirmationPending(error)
+            ? i18nKey('peraCard.confirmation_pending.body')
+            : i18nKey('errors.submission.unknown_outcome.body'),
+        // Without an id there is nothing to check, so the tap sends again.
+        retryButtonKey:
+            error.txIds.length > 0
+                ? i18nKey('peraCard.confirmation_pending.check_button')
+                : DEPOSIT_FAILED_COPY.retryButtonKey,
+    }
 }
 
 type UseCardConfirmSwapScreenResult = {
@@ -103,6 +138,9 @@ type UseCardConfirmSwapScreenResult = {
     chainId: ChainId
     step: CardConfirmSwapStep
     steps: CardConfirmSwapStepRowModel[]
+    /** Explains the current step under the step rows. */
+    noteKey: I18nKey
+    retryButtonKey: I18nKey
     handleRetryDeposit: () => void
     sourceAsset: Maybe<DisplayableAsset>
     usdcAsset: Maybe<DisplayableAsset>
@@ -139,6 +177,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         shouldUseBackendMessage: false,
     })
     const [step, setStep] = useState<CardConfirmSwapStep>('idle')
+    const [retryCopy, setRetryCopy] = useState(DEPOSIT_FAILED_COPY)
     // The USDC balance before the swap and the amount it credited; kept in
     // refs so a retry after a failed deposit reuses them.
     const balanceBeforeRef = useRef<Nullable<bigint>>(null)
@@ -189,6 +228,21 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             // never offers the swap), but the type still admits it.
             enabled: usdcAssetId !== null,
         })
+
+    // The swap earns the same fee here as on the Swap tab, so it reports the
+    // same steps; the quote is on screen as soon as it arrives.
+    useFocusEffect(
+        useCallback(() => {
+            swapFunnel.open('card_add_funds', scope.chainId)
+            return swapFunnel.leave
+        }, [scope.chainId]),
+    )
+    const hasReviewedRef = useRef(false)
+    useEffect(() => {
+        if (!quote || hasReviewedRef.current) return
+        hasReviewedRef.current = true
+        swapFunnel.reviewed(quote)
+    }, [quote])
 
     const payDisplay = useMemo(() => {
         if (!quote?.amountIn) return EMPTY_VALUE
@@ -246,6 +300,8 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         [quote],
     )
 
+    // Whether the deposit under way still has the consent it began with.
+    const hasConsentHeldRef = useRef(watchConsent())
     // Moves the swapped USDC onto the card. The swap pays the linked account,
     // so wait for the credit to show on chain and deposit exactly that.
     const depositCredit = useCallback(async () => {
@@ -264,6 +320,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             creditedRef.current = credited
             const amount = baseUnitsToDisplayUnits(credited, usdcDecimals)
             await deposit({ account, amount })
+            if (hasConsentHeldRef.current()) cardFunnel.depositCompleted('swap')
             playSuccess()
             successToast(
                 t('peraCard.add_funds.deposit_success_title'),
@@ -277,10 +334,17 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             // funds are on the card now, so land the user back there.
             navigation.pop(2)
         } catch (error) {
+            if (hasConsentHeldRef.current())
+                cardFunnel.depositFailed('swap', error)
             // The swap already went through: leave the user on a screen that
             // says so and offers the deposit alone. A declined signing review
             // is a normal action and gets no toast.
-            setStep('deposit-failed')
+            setRetryCopy(retryCopyFor(error))
+            setStep(
+                isCardOutcomeUnknown(error)
+                    ? 'deposit-unconfirmed'
+                    : 'deposit-failed',
+            )
             if (error instanceof UserRejectedSigningError) return
             logger.error('Card deposit after swap failed', { error })
             await showDepositError(error)
@@ -301,19 +365,18 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     ])
 
     const handleRetryDeposit = useCallback(() => {
+        hasConsentHeldRef.current = watchConsent()
         void depositCredit()
     }, [depositCredit])
 
     const handleConfirm = useCallback(() => {
-        // Design allows `card_getUSDC_confirm` for this screen too, but the
-        // Get-USDC flow isn't built — this screen is only reachable from Add Funds.
-        trackEvent(CardEvent.AddFundsConfirm)
         const run = async () => {
             if (accountAddress) {
                 balanceBeforeRef.current = await readUsdcBalance(accountAddress)
             }
             creditedRef.current = null
             setStep('swapping')
+            hasConsentHeldRef.current = watchConsent()
             const outcome = await executeSwap()
             if (outcome.kind === 'success') {
                 await depositCredit()
@@ -384,6 +447,11 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         isConfirming: isBusy,
         step,
         steps: STEP_ROWS[step],
+        noteKey:
+            step === 'deposit-failed' || step === 'deposit-unconfirmed'
+                ? retryCopy.noteKey
+                : i18nKey('peraCard.add_funds.confirm_note'),
+        retryButtonKey: retryCopy.retryButtonKey,
         handleConfirm,
         handleRetryDeposit,
     }

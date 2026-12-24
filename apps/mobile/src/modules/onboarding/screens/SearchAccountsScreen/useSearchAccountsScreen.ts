@@ -37,6 +37,7 @@ import {
     useSelectedScope,
 } from '@perawallet/wallet-core-chain-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { OnboardingStackParamList } from '../../routes/types'
 import {
     useDelegationScanNoticeResult,
@@ -252,6 +253,13 @@ export function useSearchAccountsScreen(): UseSearchAccountsScreenResult {
             // In import mode, abandon the in-memory session so we don't leak
             // root key material if the user retries.
             if ('mode' in params && params.mode === 'import') {
+                accountFunnel.failed(
+                    'import_phrase',
+                    error,
+                    uncheckedChainIdsRef.current.length > 0
+                        ? 'network'
+                        : undefined,
+                )
                 cancelImport()
             }
             // Not showError: an unrecognised error would fall through to generic copy instead of this step's.

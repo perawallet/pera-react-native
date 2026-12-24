@@ -22,6 +22,7 @@ import {
     isSourceAmountTooLowError,
     RampAmountOutOfRangeError,
     RampAttestationRequiredError,
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
     resolveRampQuoteLimits,
     toOnrampUserMessage,
@@ -49,6 +50,18 @@ describe('RampSponsorUnavailableError', () => {
         expect(error.metadata.messageKey).toBe(
             'errors.fee_delegation.unavailable.body',
         )
+    })
+})
+
+describe('RampSharedAccountUnfundedError', () => {
+    it('declares the add-funds copy and is an expected outcome', () => {
+        const error = new RampSharedAccountUnfundedError()
+
+        expect(error.metadata).toMatchObject({
+            expected: true,
+            titleKey: 'errors.fee_delegation.shared_account.title',
+            messageKey: 'errors.fee_delegation.shared_account.body',
+        })
     })
 })
 

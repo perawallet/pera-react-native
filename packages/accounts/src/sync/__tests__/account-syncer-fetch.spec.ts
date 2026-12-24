@@ -79,7 +79,7 @@ const snapshot = (
             native: { family: 'algorand', isFrozen: true },
         },
     ],
-    observedRound: 1234,
+    observedCursor: 1234,
     ...overrides,
 })
 
@@ -171,7 +171,7 @@ describe('fetchAndPersistAccount', () => {
         expect(result).toEqual({
             changed: true,
             holdingsChanged: true,
-            observedRound: 1234,
+            observedCursor: 1234,
         })
     })
 
@@ -426,9 +426,9 @@ describe('fetchAndPersistAccount', () => {
         )
         expect(fetch).toHaveBeenCalledTimes(1)
 
-        routineRead.resolve(snapshot({ observedRound: 1111 }))
-        await expect(routine).resolves.toMatchObject({ observedRound: 1111 })
-        await expect(forced).resolves.toMatchObject({ observedRound: 1234 })
+        routineRead.resolve(snapshot({ observedCursor: 1111 }))
+        await expect(routine).resolves.toMatchObject({ observedCursor: 1111 })
+        await expect(forced).resolves.toMatchObject({ observedCursor: 1234 })
         expect(fetch).toHaveBeenCalledTimes(2)
         expect(fetch).toHaveBeenLastCalledWith(
             'ADDR1',
@@ -447,7 +447,7 @@ describe('fetchAndPersistAccount', () => {
         })
 
         await expect(routine).rejects.toThrow('429')
-        await expect(forced).resolves.toMatchObject({ observedRound: 1234 })
+        await expect(forced).resolves.toMatchObject({ observedCursor: 1234 })
         expect(fetch).toHaveBeenCalledTimes(2)
     })
 
@@ -505,7 +505,7 @@ describe('fetchAndPersistAccount', () => {
             expect(result).toEqual({
                 changed: false,
                 holdingsChanged: false,
-                observedRound: 1234,
+                observedCursor: 1234,
             })
         })
 

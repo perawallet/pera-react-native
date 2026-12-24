@@ -14,7 +14,6 @@ import { useMemo } from 'react'
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { PanelButtonProps } from '@components/PanelButton'
 import type { OptionListOption } from '@components/OptionList'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import type { CredentialsFileSource } from '../../storage'
@@ -26,11 +25,6 @@ export type RestoreBackupSheetResult = 'scan' | CredentialsFileSource | 'manual'
 type UseRestoreBackupSheetResult = {
     options: OptionListOption[]
     description: string
-}
-
-const EVENTS: Partial<Record<RestoreBackupSheetResult, CloudBackupEvent>> = {
-    scan: CloudBackupEvent.RestoreScanQr,
-    manual: CloudBackupEvent.RestoreEnterManually,
 }
 
 const ROW_ICONS: Record<
@@ -73,8 +67,6 @@ export const useRestoreBackupSheet = (): UseRestoreBackupSheetResult => {
                 title: t(TITLE_KEYS[option]),
                 testID: TEST_IDS[option],
                 onPress: () => {
-                    const event = EVENTS[option]
-                    if (event) trackEvent(event)
                     resolve(option)
                 },
             })),

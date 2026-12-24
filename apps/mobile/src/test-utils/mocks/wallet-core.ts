@@ -246,6 +246,7 @@ vi.mock('@perawallet/wallet-core-background', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
+    InvalidMnemonicError: class InvalidMnemonicError extends Error {},
     // Default useKMS stub: provides every shape consumers destructure
     // (seedIdOf, sign helpers, etc.) so tests that don't care about the
     // KMS layer can render without rewiring. Suite-specific tests
@@ -519,12 +520,10 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
         selector({
             collectibleSortMode: 'newestFirst',
             showOptedIn: false,
-            showWatchAccounts: false,
             showSuspicious: false,
             showHidden: false,
             setCollectibleSortMode: vi.fn(),
             setShowOptedIn: vi.fn(),
-            setShowWatchAccounts: vi.fn(),
             setShowSuspicious: vi.fn(),
             setShowHidden: vi.fn(),
             resetState: vi.fn(),
@@ -933,6 +932,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             (_chainId: string, a: string, b: string) => a === b,
         ),
         useAllAccounts: vi.fn(() => []),
+        getAllAccounts: vi.fn(() => []),
         useAccountDiscovery: vi.fn(() => ({
             discoverDelegatedAccounts: vi.fn(),
         })),

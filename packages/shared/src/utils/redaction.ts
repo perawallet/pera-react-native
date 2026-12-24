@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { ChainFamily } from '@perawallet/wallet-core-chain-contract'
 import { serializeError } from './serialize-error'
 
 export interface LogContext {
@@ -109,6 +110,31 @@ export const redactSensitiveUrl = (input: string): string => {
     }
     return out
 }
+
+const ADDRESS_FORMATS: Readonly<
+    Record<ChainFamily | 'solana' | 'bitcoin', RegExp>
+> = {
+    // Unanchored, so a longer base32 run holding an address is masked too.
+    algorand: /[A-Z2-7]{58}/,
+    // Only the end is bounded: a double-encoded `%253A` leaves `3A` glued in
+    // front, and the lookahead keeps 64-hex transaction hashes readable.
+    evm: /0x[0-9a-f]{40}(?![0-9a-f])/i,
+    solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
+    bitcoin:
+        /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
+}
+
+// A percent escape is its own token, or the `3A` of `%3A` would join the
+// address after it and hide it from the anchored formats.
+const URL_TOKEN = /%[0-9a-f]{2}|[a-z0-9]+/gi
+
+/** Replaces anything written like an address of a known format with `<address>`. */
+export const maskAddresses = (text: string): string =>
+    text.replace(URL_TOKEN, token =>
+        Object.values(ADDRESS_FORMATS).some(format => format.test(token))
+            ? '<address>'
+            : token,
+    )
 
 // `message` and `stack` are typed as strings but a native module can set either
 // to anything; redactSensitiveUrl would throw on a non-string and cost the whole

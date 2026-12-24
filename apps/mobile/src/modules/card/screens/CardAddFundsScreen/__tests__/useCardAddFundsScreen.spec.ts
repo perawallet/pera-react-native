@@ -12,8 +12,19 @@
 
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { Decimal } from 'decimal.js'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SubmissionError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
+
+const mockFunnel = vi.hoisted(() => ({
+    depositStarted: vi.fn(),
+    depositCompleted: vi.fn(),
+    depositFailed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
 
 const mockDeposit = vi.fn()
 const mockDepositErrorToast = vi.fn()
@@ -150,6 +161,7 @@ const type = (
 ) => keys.forEach(key => act(() => result.current.handleKey(key)))
 
 beforeEach(() => {
+    setLateResultsAllowed(true)
     registerAlgorandCardAdapter()
 })
 
@@ -196,6 +208,22 @@ describe('useCardAddFundsScreen', () => {
         expect(mockSuccessToast).toHaveBeenCalled()
         expect(mockGoBack).toHaveBeenCalled()
         expect(mockExecuteSwap).not.toHaveBeenCalled()
+        const usdc = new Decimal(5)
+        expect(mockFunnel.depositStarted.mock.calls).toEqual([['direct', usdc]])
+        expect(mockFunnel.depositCompleted.mock.calls).toEqual([['direct']])
+        expect(mockFunnel.depositFailed).not.toHaveBeenCalled()
+    })
+
+    it('reports no result for a deposit that outlived the consent it began under', async () => {
+        mockDeposit.mockImplementationOnce(async () =>
+            setLateResultsAllowed(false),
+        )
+        const { result } = renderHook(() => useCardAddFundsScreen())
+        type(result, ['5'])
+        act(() => result.current.handleDeposit())
+
+        await waitFor(() => expect(mockSuccessToast).toHaveBeenCalled())
+        expect(mockFunnel.depositCompleted).not.toHaveBeenCalled()
     })
 
     it('surfaces a failed deposit and stays on the screen', async () => {
@@ -208,6 +236,29 @@ describe('useCardAddFundsScreen', () => {
         await waitFor(() => expect(mockDepositErrorToast).toHaveBeenCalled())
         expect(mockSuccessToast).not.toHaveBeenCalled()
         expect(mockGoBack).not.toHaveBeenCalled()
+    })
+
+    it('leaves the screen when the deposit was sent but not confirmed', async () => {
+        const unknown = new SubmissionError(
+            ['TX1'],
+            'unknown-outcome',
+            Object.assign(new Error('not confirmed'), {
+                code: 'confirmation_unknown',
+            }),
+        )
+        mockDeposit.mockRejectedValueOnce(unknown)
+        const { result } = renderHook(() => useCardAddFundsScreen())
+        type(result, ['5'])
+
+        act(() => result.current.handleDeposit())
+
+        await waitFor(() => expect(mockGoBack).toHaveBeenCalledTimes(1))
+        expect(mockDepositErrorToast).toHaveBeenCalledExactlyOnceWith(unknown)
+        expect(mockFunnel.depositFailed.mock.calls).toEqual([
+            ['direct', unknown],
+        ])
+        expect(mockFunnel.depositCompleted).not.toHaveBeenCalled()
+        expect(mockSuccessToast).not.toHaveBeenCalled()
     })
 
     // Backing out of the signing review is a user action, not a failure.

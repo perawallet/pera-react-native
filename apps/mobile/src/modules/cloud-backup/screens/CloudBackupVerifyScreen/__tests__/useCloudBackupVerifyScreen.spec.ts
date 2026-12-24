@@ -12,14 +12,8 @@
 
 import { describe, test, expect, vi, beforeEach, type Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBackupQuiz } from '@modules/backup'
 import { useCloudBackupVerifyScreen } from '../useCloudBackupVerifyScreen'
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
 
 type BeforeRemoveEvent = {
     data: { action: { type: string } }
@@ -154,7 +148,7 @@ describe('useCloudBackupVerifyScreen', () => {
         expect(result.current.items).toHaveLength(1)
     })
 
-    test('tracks the proceed tap and forwards it to the quiz', () => {
+    test('forwards the proceed tap to the quiz', () => {
         const quizSubmit = vi.fn()
         ;(useBackupQuiz as Mock).mockReturnValueOnce({
             items: [],
@@ -167,7 +161,6 @@ describe('useCloudBackupVerifyScreen', () => {
 
         result.current.onSubmit()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.VerifyProceed)
         expect(quizSubmit).toHaveBeenCalledTimes(1)
     })
 

@@ -3,6 +3,14 @@
  */
 
 import { defineRule } from 'lanekeep'
+import type { Node, RuleContext } from 'lanekeep'
+import {
+    CHAIN_TERMS,
+    CHAIN_TERMS_PATTERN,
+    CHAIN_TERM_EXCEPTIONS,
+    CONTRACT_TRAITS,
+    chainTermsIn,
+} from '../shared/chain-terms.js'
 import { ownText, referencesQuery } from '../shared/references.js'
 import { TEST_SUPPORT, withoutTests } from '../shared/scope.js'
 
@@ -12,51 +20,66 @@ import { TEST_SUPPORT, withoutTests } from '../shared/scope.js'
 const PROSE_CHECKED_PACKAGES = ['backup', 'device', 'migrate']
 const CODE_CHECKED_PACKAGES = [
     'accounts',
+    'app-integrity',
     'assets',
+    'background',
+    'banners',
     'chain-shared',
     'connections',
+    'currencies',
+    'discover',
+    'hardware-wallet',
+    'ledger',
+    'names',
+    'projects',
+    'remote-config',
+    'search',
+    'security',
+    'settings',
     'signing',
+    'staking',
     'swaps',
     'transactions',
 ]
 
-// Word-bounded `Networks` so `useNetworks` stays legal; the rest match inside
-// names (`rekeyed`, `onRekey`, `ARC59_APP_ID`, `AsbImport…`, `ALGORAND_…`).
-const ALGORAND_TERMS =
-    /\bNetworks\b|algorand|Algorand|ALGORAND|rekey|Rekey|REKEY|arc59|Arc59|ARC59|asb|Asb|ASB/
+export const CHAIN_NEUTRAL_PACKAGES: readonly string[] = [
+    ...PROSE_CHECKED_PACKAGES,
+    ...CODE_CHECKED_PACKAGES,
+]
 
-const CHAIN_TERMS = new RegExp(
-    [
-        ALGORAND_TERMS.source,
-        'falcon|Falcon|FALCON',
-        'algod|Algod|ALGOD',
-        'algokit|Algokit|AlgoKit|ALGOKIT',
-        'ed25519|Ed25519|ED25519',
-        'peikert|Peikert|PEIKERT',
-        'lsig|Lsig|LSig|LSIG',
-        'secp256k1|Secp256k1|SECP256K1',
-        'ethereum|Ethereum|ETHEREUM',
-        '\\bevm|Evm|EVM',
-    ].join('|'),
+// "round" and "opt in" are also plain English, so prose may use them.
+const PLAIN_ENGLISH_WORDS = new Set(['round', 'opt-in'])
+const PROSE_WORDS = new Set(
+    Object.keys(CHAIN_TERMS.algorand).filter(
+        word => !PLAIN_ENGLISH_WORDS.has(word),
+    ),
 )
 
 const PROSE_KINDS = new Set(['comment', 'jsx_text'])
-const PROSE_CHECKED_PATH = new RegExp(
+export const PROSE_CHECKED_PATH = new RegExp(
     `(^|/)packages/(${PROSE_CHECKED_PACKAGES.join('|')})/src/`,
 )
 
-type Allowed = {
-    file: string
-    reason: string
+// `Math.round(x)` and `amount.round()` are arithmetic, not a block.
+const isRoundingCall = (ctx: RuleContext, token: Node): boolean => {
+    if (ctx.text(token) !== 'round') return false
+    if (ctx.kind(token) !== 'property_identifier') return false
+    const member = ctx.parent(token)
+    if (member === undefined || ctx.kind(member) !== 'member_expression') {
+        return false
+    }
+    // Also passed uncalled: `amounts.map(Math.round)`.
+    if (ctx.text(member) === 'Math.round') return true
+    const call = ctx.parent(member)
+    return call !== undefined && ctx.kind(call) === 'call_expression'
 }
 
-// Matched by path suffix.
-const ALLOWED: readonly Allowed[] = [
-    {
-        file: 'packages/backup/src/cloud/crypto/wireFormat.ts',
-        reason: 'Frozen backend wire formats: the backend verifies the register proof as an Algorand signBytes message and decodes the backup id as an Algorand address, whatever chains the backup holds.',
-    },
-]
+const exceptedWords = (filePath: string): ReadonlySet<string> =>
+    new Set(
+        CHAIN_TERM_EXCEPTIONS.filter(entry =>
+            filePath.endsWith(entry.file),
+        ).flatMap(entry => entry.words),
+    )
 
 export default defineRule({
     id: 'pera/no-algorand-terms-in-chain-neutral-packages',
@@ -64,7 +87,7 @@ export default defineRule({
     card: {
         message: 'a chain-neutral package names a chain-specific concept',
         remediation:
-            "Reach a chain through the package's chain adapter: put chain code in packages/chain-algorand or packages/chain-ethereum, or name the concept neutrally (delegation/authority for rekey, quantum or pq for falcon, node or network for algod). A value already persisted under the old word stays, suppressed with the reason. App feature modules such as apps/mobile/src/modules/rekey are outside the rule and keep their product's word.",
+            "Reach a chain through the package's chain adapter: put chain code in packages/chain-algorand or packages/chain-ethereum, or name the concept neutrally (delegation/authority for rekey, quantum or pq for falcon, node or network for algod, cursor for round, native or base units for Algo and microAlgo). A word that can't move, such as a persisted key or a wire field, takes an in-place suppression with its reason when it sits on one line, or is listed for its file in CHAIN_TERM_EXCEPTIONS in lanekeep/shared/chain-terms.ts when the file uses it throughout. App feature modules such as apps/mobile/src/modules/rekey are outside the rule and keep their product's word.",
         examples: {
             bad: 'export class RekeyError extends AppError {}',
             good: 'export class DelegationError extends AppError {}',
@@ -72,24 +95,26 @@ export default defineRule({
     },
     gates: withoutTests({
         pathMatches: [
-            `**/packages/{${[...PROSE_CHECKED_PACKAGES, ...CODE_CHECKED_PACKAGES].join(',')}}/src/**`,
+            `**/packages/{${CHAIN_NEUTRAL_PACKAGES.join(',')}}/src/**`,
         ],
         pathNotMatches: [...TEST_SUPPORT],
     }),
-    query: referencesQuery(CHAIN_TERMS),
+    query: referencesQuery(CHAIN_TERMS_PATTERN),
     check(ctx, m) {
         const token = m.token
         if (token === undefined) return
-        if (ALLOWED.some(entry => ctx.filePath.endsWith(entry.file))) return
-        const isProse = PROSE_KINDS.has(ctx.kind(token))
+        const isProse = PROSE_KINDS.has(ctx.kind(token) ?? '')
         if (isProse && !PROSE_CHECKED_PATH.test(ctx.filePath)) return
-        const hit = (isProse ? ALGORAND_TERMS : CHAIN_TERMS).exec(
-            ownText(ctx, token),
+        const text = ownText(ctx, token)
+        if (CONTRACT_TRAITS.has(text) || isRoundingCall(ctx, token)) return
+        const excepted = exceptedWords(ctx.filePath)
+        const word = chainTermsIn(text).find(
+            term => !excepted.has(term) && (!isProse || PROSE_WORDS.has(term)),
         )
-        if (hit === null) return
+        if (word === undefined) return
         ctx.report(
             token,
-            `"${hit[0]}" is a chain-specific term in a chain-neutral package`,
+            `"${word}" is a chain-specific term in a chain-neutral package`,
         )
     },
 })

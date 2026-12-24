@@ -14,6 +14,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { Decimal } from 'decimal.js'
 import { addressOn, getSelectedAccount } from '@perawallet/wallet-core-accounts'
 import {
+    fundFunnel,
     useCreateRampOrderMutation,
     useEnsureRampDestination,
     useOnramp,
@@ -22,7 +23,10 @@ import {
     isRampQuoteGoneError,
     toOnrampUserMessage,
     rampTokenAsset,
+    RampAttestationRequiredError,
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
+    type FundBlockReason,
     type RampPair,
     type RampQuote,
 } from '@perawallet/wallet-core-onramp'
@@ -30,13 +34,11 @@ import {
     isConnectivityError,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import { OnrampEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { openValidatedBrowserUrl } from '@modules/webview'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
-import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { OnrampOrderDetailsContent } from '../OnrampOrderDetailsContent'
 import { OnrampTermsContent } from '../OnrampTermsContent'
 import { buildPendingXoHistoryItem } from './onrampFormHelpers'
@@ -61,6 +63,18 @@ type UseOnrampConfirmResult = {
     handleConfirm: () => Promise<void>
 }
 
+const fundBlockReasonOf = (error: unknown): Nullable<FundBlockReason> => {
+    if (isRampQuoteGoneError(error)) return 'quote_expired'
+    if (error instanceof RampSponsorUnavailableError) {
+        return 'sponsor_unavailable'
+    }
+    if (error instanceof RampSharedAccountUnfundedError) {
+        return 'shared_account_unfunded'
+    }
+    if (error instanceof RampAttestationRequiredError) return 'attestation'
+    return null
+}
+
 /**
  * Owns the "Buy" flow: the one-time Terms gate, destination opt-in (with its
  * confirmation sheet), order creation, any opt-in the order still asks for, and
@@ -78,7 +92,6 @@ export const useOnrampConfirm = ({
 }: UseOnrampConfirmParams): UseOnrampConfirmResult => {
     const { t } = useLanguage()
     const { scope, address: selectedAccountAddress } = useOnrampAccount()
-    const trackOnrampEvent = useTrackOnrampEvent()
     const { rememberDepositInstructions } = useOnramp()
     const { request: requestBottomSheet } = useBottomSheet()
     const { errorToast, infoToast } = useToast()
@@ -113,6 +126,8 @@ export const useOnrampConfirm = ({
             return
         }
 
+        const fundRun = fundFunnel.submitted(scope.chainId, selectedQuote)
+
         // First XO (crypto→crypto) order requires a one-time Terms acceptance.
         // Gate runs BEFORE setIsConfirming(true) so the button isn't stuck in a
         // loading state while the sheet is open, and so an early return on
@@ -122,12 +137,15 @@ export const useOnrampConfirm = ({
                 contents: <OnrampTermsContent />,
                 options: { size: 'auto', enablePanDownToClose: true },
             })
-            if (!accepted) return
+            if (!accepted) {
+                fundRun.blocked('cancelled')
+                return
+            }
             markTermsAccepted()
         }
 
-        trackOnrampEvent(OnrampEvent.ProceedTap)
         setIsConfirming(true)
+        let isPlacingOrder = false
         try {
             // v2 safety: re-read the selected account at call time in case it
             // changed (or was removed) since the form first rendered.
@@ -139,7 +157,10 @@ export const useOnrampConfirm = ({
 
             // The router fills the order from the quote's destination account,
             // so an account switched since the quote was made must not order.
-            if (currentAddress !== selectedAccountAddress) return
+            if (currentAddress !== selectedAccountAddress) {
+                fundRun.blocked('unknown')
+                return
+            }
 
             // Preparing an account can submit an opt-in. Refresh first if
             // the quote already expired, including while accepting Terms, or
@@ -148,6 +169,7 @@ export const useOnrampConfirm = ({
                 isRampQuoteExpired(selectedQuote) ||
                 isRampQuoteOrdered(selectedQuote)
             ) {
+                fundRun.blocked('quote_expired')
                 requote()
                 return
             }
@@ -158,7 +180,10 @@ export const useOnrampConfirm = ({
                 selectedPair.destinationToken,
                 scope,
             )
-            if (destinationAsset === null) return
+            if (destinationAsset === null) {
+                fundRun.blocked('unavailable')
+                return
+            }
 
             // Preparation (an asset opt-in, say) MUST resolve before the
             // order is created. The user confirms it via the standard opt-in
@@ -172,27 +197,38 @@ export const useOnrampConfirm = ({
                     confirmOptIn(currentAddress, scope, context),
             })
             if (!canReceive) {
+                fundRun.blocked('cancelled')
                 return
             }
 
             // The opt-in confirmation can outlast the quote.
             if (isRampQuoteExpired(selectedQuote)) {
+                fundRun.blocked('quote_expired')
                 requote()
                 return
             }
 
+            isPlacingOrder = true
             const order = await createOrder({
                 scope,
                 quoteId: selectedQuote.quoteId,
             })
-            if (!(await completeOrderOptIn(order, scope))) return
+            isPlacingOrder = false
+            if (!(await completeOrderOptIn(order, scope))) {
+                fundRun.blocked('cancelled')
+                return
+            }
 
             if (order.kind === 'meld') {
                 // Meld's KYC/payment widget must run in the OS browser, not an
                 // in-app webview — the webview blocks some of the provider
                 // payment flows (matching the web app, which opens the system
                 // browser here).
-                openValidatedBrowserUrl(order.checkoutUrl)
+                if (openValidatedBrowserUrl(order.checkoutUrl)) {
+                    fundRun.handedOff(order.orderId)
+                } else {
+                    fundRun.blocked('unavailable')
+                }
             } else {
                 // The router's order items carry no deposit address, so the
                 // History tab can only show the pay-in details of an order
@@ -208,6 +244,7 @@ export const useOnrampConfirm = ({
                     currentAddress,
                     new Date().toISOString(),
                 )
+                fundRun.handedOff(order.orderId)
                 await requestBottomSheet({
                     contents: (
                         <OnrampOrderDetailsContent
@@ -227,6 +264,17 @@ export const useOnrampConfirm = ({
                 onNavigateToHistory?.()
             }
         } catch (error) {
+            const blockReason = fundBlockReasonOf(error)
+            if (blockReason === null && isPlacingOrder) fundRun.failed()
+            else {
+                fundRun.blocked(
+                    blockReason ??
+                        (isConnectivityError(error)
+                            ? 'unavailable'
+                            : 'opt_in_failed'),
+                )
+            }
+
             if (isRampQuoteGoneError(error)) {
                 requote()
             } else if (isConnectivityError(error)) {
@@ -238,6 +286,11 @@ export const useOnrampConfirm = ({
                 errorToast(
                     t('errors.fee_delegation.unavailable.title'),
                     t('errors.fee_delegation.unavailable.body'),
+                )
+            } else if (error instanceof RampSharedAccountUnfundedError) {
+                errorToast(
+                    t('errors.fee_delegation.shared_account.title'),
+                    t('errors.fee_delegation.shared_account.body'),
                 )
             } else {
                 errorToast(
@@ -263,7 +316,6 @@ export const useOnrampConfirm = ({
         confirmOptIn,
         createOrder,
         completeOrderOptIn,
-        trackOnrampEvent,
         requestBottomSheet,
         errorToast,
         requote,

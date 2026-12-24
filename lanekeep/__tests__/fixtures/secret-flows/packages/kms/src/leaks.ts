@@ -16,7 +16,7 @@ export const safe = (phrase: string) => {
 
 export const reported = async (id: string) => {
     const secret = await resolveMnemonic(id)
-    trackEvent('import', { secret })
+    track('import', { secret })
     Sentry.captureException(secret)
     crashReporting.recordNonFatalError(secret)
 }

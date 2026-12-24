@@ -14,39 +14,13 @@ import { useCallback } from 'react'
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
-import { logger, toError } from '@perawallet/wallet-core-shared'
 import { destroyBackup } from '../api'
 import { deleteBackupKeys } from '../credentials/keyStorage'
 import { resolveBackupDeviceId } from '../store/resolveBackupDeviceId'
 import { useCloudBackupStore } from '../store/store'
 import { useBackupSyncActivityStore } from '../store/syncActivityStore'
 import { useBackupSyncStateStore } from '../store/syncStateStore'
-import { getBackupSyncManager } from '../sync/backupSyncManager'
-
-const warn = (message: string, error: unknown): void => {
-    logger.warn(message, {
-        error: toError(error).message,
-    })
-}
-
-/** The destroy queues behind the server's per-backup write lock, which this
- *  device's own sync would otherwise keep taking. */
-const suspendSyncManager = async (): Promise<() => void> => {
-    try {
-        const resume = await getBackupSyncManager().suspend()
-        return () => {
-            resume().catch(error =>
-                warn(
-                    'useRemoveCloudBackupMutation: failed to resume sync',
-                    error,
-                ),
-            )
-        }
-    } catch (error) {
-        warn('useRemoveCloudBackupMutation: failed to stop sync manager', error)
-        return () => {}
-    }
-}
+import { suspendBackupSync } from '../sync/suspendBackupSync'
 
 // TanStack swaps a pending mutation's options on every render, so the deployment travels in the variables.
 type RemoveCloudBackupVariables = { deployment: WalletMode }
@@ -84,7 +58,9 @@ export const useRemoveCloudBackupMutation = (
                 )
             }
 
-            const resumeSync = await suspendSyncManager()
+            // The destroy queues behind the server's per-backup write lock, which
+            // this device's own sync would otherwise keep taking.
+            const resumeSync = await suspendBackupSync()
             try {
                 await destroyBackup(backupId, deviceId)
             } catch (error) {

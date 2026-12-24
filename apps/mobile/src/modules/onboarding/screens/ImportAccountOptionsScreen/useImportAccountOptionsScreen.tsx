@@ -12,10 +12,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { type RouteProp, useRoute } from '@react-navigation/native'
-import {
-    keyKindOptionsOf,
-    setPendingImportMnemonic,
-} from '@perawallet/wallet-core-accounts'
+import { setPendingImportMnemonic } from '@perawallet/wallet-core-accounts'
 import { useCloudBackupStore } from '@perawallet/wallet-core-backup'
 import {
     i18nKey,
@@ -38,6 +35,7 @@ import type { AccountOption } from '@modules/onboarding/types'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRestoreBackupOptions } from '@modules/cloud-backup'
 import { useSupportedLedgerTransports } from '@modules/ledger'
+import { accountFunnel } from '@utils/accountFunnel'
 import {
     ImportOptionsContent,
     type ImportOptionsContentResult,
@@ -50,7 +48,6 @@ import { useIsOnboarding } from '../../hooks/useOnboardingStore'
 import { useScannedRecoveryPhrase } from '../../hooks/useScannedRecoveryPhrase'
 import { usePrivateKeyImportChainId } from '../../hooks/usePrivateKeyImportChainId'
 import type { ImportFlowParamList } from '../../routes/types'
-import { trackChainOnboardingEvent } from '../../utils'
 
 export type UseImportAccountOptionsScreenResult = {
     titleKey: I18nKey
@@ -140,12 +137,7 @@ export const useImportAccountOptionsScreen =
                 },
             )
             if (result === undefined) return
-            trackChainOnboardingEvent(
-                keyKindOptionsOf(ALGORAND_CHAIN_ID, result.seed)?.recover?.find(
-                    row => row.wordCount === result.wordCount,
-                )?.analyticsEvent,
-                ALGORAND_CHAIN_ID,
-            )
+            accountFunnel.started('import_phrase')
             navigation.push('ImportInfo', {
                 accountType: result.seed,
                 wordCount: result.wordCount,
@@ -175,12 +167,15 @@ export const useImportAccountOptionsScreen =
 
         const handlePairLedgerBle = useCallback(async () => {
             const chainId = await chooseLedgerChain()
-            if (chainId) navigation.push('LedgerPair', { chainId })
+            if (!chainId) return
+            accountFunnel.started('hardware')
+            navigation.push('LedgerPair', { chainId })
         }, [chooseLedgerChain, navigation])
 
         const handlePairLedgerUsb = useCallback(async () => {
             const chainId = await chooseLedgerChain()
             if (chainId) {
+                accountFunnel.started('hardware')
                 navigation.push('LedgerInstructions', {
                     transportType: 'usb',
                     chainId,
@@ -235,6 +230,7 @@ export const useImportAccountOptionsScreen =
                 // passed via an in-memory store, not a route param, so the
                 // secret never enters the navigation state tree.
                 setPendingImportMnemonic(phrase.mnemonic)
+                accountFunnel.started('import_phrase')
                 navigation.push('ImportAccount', {
                     accountType: phrase.seed,
                     wordCount: phrase.wordCount,
@@ -244,10 +240,12 @@ export const useImportAccountOptionsScreen =
         )
 
         const handleImportAsb = useCallback(() => {
+            accountFunnel.started('import_backup')
             navigation.push('AsbImportInfo')
         }, [navigation])
 
         const handleImportPeraWeb = useCallback(() => {
+            accountFunnel.started('import_web')
             navigation.push('PeraWebImportInfo')
         }, [navigation])
 
@@ -291,10 +289,12 @@ export const useImportAccountOptionsScreen =
                                   'onboarding.import_account_options.private_key_description',
                               ),
                               leftIcon: 'key' as IconName,
-                              onPress: () =>
+                              onPress: () => {
+                                  accountFunnel.started('import_private_key')
                                   navigation.push('ImportPrivateKey', {
                                       chainId: privateKeyChainId,
-                                  }),
+                                  })
+                              },
                           },
                       ]
                     : [],

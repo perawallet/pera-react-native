@@ -26,14 +26,8 @@ import {
 } from '@perawallet/wallet-core-backup/test-handlers'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useCloudBackupOverview } from '../useCloudBackupOverview'
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
 
 // The bucket rules live in the package; import the real ones so this spec
 // exercises what the screen actually renders.
@@ -78,7 +72,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => ({
     ...(await vi.importActual<
         typeof import('../../../../../../../../packages/shared/src/utils/strings')
     >('../../../../../../../../packages/shared/src/utils/strings')),
-    truncateAlgorandAddress: (v: string) => `truncated(${v})`,
+    truncateMiddle: (v: string) => `truncated(${v})`,
 }))
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: vi.fn(),
@@ -516,7 +510,7 @@ describe('useCloudBackupOverview', () => {
         expect(result.current.passkeysNotBackedUp).toBe(0)
     })
 
-    test('tracks opening the accounts, contacts and passkeys rows', () => {
+    test('opens the accounts, contacts and passkeys rows', () => {
         mockStores({
             backupId: 'did:pera:abc',
             syncState: null,
@@ -529,15 +523,6 @@ describe('useCloudBackupOverview', () => {
         act(() => result.current.onPressContacts())
         act(() => result.current.onPressPasskeys())
 
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.OverviewAccounts,
-        )
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.OverviewContacts,
-        )
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.OverviewPasskeys,
-        )
         expect(navigationMock.navigate).toHaveBeenCalledWith(
             'CloudBackupPasskeys',
         )
@@ -554,9 +539,6 @@ describe('useCloudBackupOverview', () => {
         const { result } = renderHook(() => useCloudBackupOverview())
         await result.current.onPressTurnOff()
 
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.OverviewTurnOff,
-        )
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
     })
 
@@ -740,7 +722,7 @@ describe('useCloudBackupOverview', () => {
         ).toBeLessThan(mockRequestBottomSheet.mock.invocationCallOrder[0])
     })
 
-    test('tracks the credential address tap but opens nothing when PIN verification fails', async () => {
+    test('opens nothing when PIN verification fails', async () => {
         mockStores({
             backupId: 'did:pera:abc',
             syncState: null,
@@ -752,9 +734,6 @@ describe('useCloudBackupOverview', () => {
         const { result } = renderHook(() => useCloudBackupOverview())
         await result.current.onPressCredentialAddress()
 
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.OverviewCredentialAddress,
-        )
         expect(mockRequestBottomSheet).not.toHaveBeenCalled()
     })
 
@@ -805,9 +784,6 @@ describe('useCloudBackupOverview', () => {
 
         await act(() => result.current.onPressSyncDevices())
 
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.OverviewSyncDevices,
-        )
         expect(showSyncQrMock).toHaveBeenCalledTimes(1)
         expect(syncNowMock).not.toHaveBeenCalled()
     })

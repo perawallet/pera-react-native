@@ -25,17 +25,10 @@ import { useLanguage } from '@hooks/useLanguage'
 import { BalancePercentageSection } from './BalancePercentageSection'
 import { SlippageToleranceSection } from './SlippageToleranceSection'
 import { PrimaryCurrencyToggle } from './PrimaryCurrencyToggle'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useSwapConfigurationContent } from './useSwapConfigurationContent'
 import { useStyles } from './styles'
 
-export type SwapConfigurationContentProps = {
-    scope: ChainScope
-}
-
-export const SwapConfigurationContent = ({
-    scope,
-}: SwapConfigurationContentProps) => {
+export const SwapConfigurationContent = () => {
     const { t } = useLanguage()
     const styles = useStyles()
     const { resolve, dismiss } = useBottomSheetResult<SwapConfigurationResult>()
@@ -63,7 +56,6 @@ export const SwapConfigurationContent = ({
         isApplyEnabled,
         handleApply,
     } = useSwapConfigurationContent({
-        scope,
         onApply: handleApplyInternal,
     })
 

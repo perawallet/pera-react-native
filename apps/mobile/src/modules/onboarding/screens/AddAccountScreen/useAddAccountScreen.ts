@@ -20,6 +20,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { config, isDebug, isStaging } from '@perawallet/wallet-core-config'
 import { useCardSession } from '@perawallet/wallet-core-card'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import type { IconName } from '@components/core'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
 import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
@@ -76,10 +77,10 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
         [navigation],
     )
 
-    const handleAddPeraCard = useCallback(
-        () => navigation.navigate('PeraCard', { screen: 'PeraCardIntro' }),
-        [navigation],
-    )
+    const handleAddPeraCard = useCallback(() => {
+        setEntryPoint('card', 'add_account')
+        navigation.navigate('PeraCard', { screen: 'PeraCardIntro' })
+    }, [navigation])
 
     const handleTermsPress = useCallback(
         () =>

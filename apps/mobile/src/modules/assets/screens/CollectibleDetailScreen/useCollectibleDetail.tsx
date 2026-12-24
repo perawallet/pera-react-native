@@ -35,7 +35,10 @@ import {
     type AssetWithAccountBalance,
     chainAccountOf,
 } from '@perawallet/wallet-core-accounts'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { useAssetOptOutMutation } from '@perawallet/wallet-core-transactions'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useToast } from '@hooks/useToast'
@@ -281,7 +284,10 @@ export const useCollectibleDetail = (
                 navigation.goBack()
             }
         } catch (err) {
-            if (err instanceof UserRejectedSigningError) {
+            if (
+                err instanceof UserRejectedSigningError ||
+                err instanceof SignRequestProposedError
+            ) {
                 return
             }
             showError(err, t('asset_opt_out.error'))

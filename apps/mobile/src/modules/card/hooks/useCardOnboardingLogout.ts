@@ -12,8 +12,8 @@
 
 import { useCallback } from 'react'
 import { resetCardState, useCardLogout } from '@perawallet/wallet-core-card'
-import { trackEvent, CardEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { cardFunnel } from '../utils/cardFunnel'
 
 export type UseCardOnboardingLogoutResult = {
     /** Abandons onboarding: clears the session, wipes the flow state, exits. */
@@ -25,10 +25,10 @@ export const useCardOnboardingLogout = (): UseCardOnboardingLogoutResult => {
     const { logout } = useCardLogout()
 
     const handleLogout = useCallback(() => {
-        trackEvent(CardEvent.CreateLogout)
         const run = async () => {
             await logout()
             resetCardState()
+            cardFunnel.forget()
             navigation.navigate('PeraCardIntro')
         }
         void run()

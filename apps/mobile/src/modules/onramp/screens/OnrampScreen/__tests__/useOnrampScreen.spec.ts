@@ -12,6 +12,7 @@
 
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { clearEntryPoint, setEntryPoint } from '@perawallet/wallet-core-device'
 import {
     useRampDestinationsQuery,
     useRampRegionQuery,
@@ -38,6 +39,7 @@ import { IntegrityRequiredError } from '@perawallet/wallet-core-shared'
 
 vi.mock(import('@perawallet/wallet-core-onramp'), async importOriginal => ({
     ...(await importOriginal()),
+    fundFunnel: mockFunnel as never,
     useRampDestinationsQuery: vi.fn(),
     useRampSourcesQuery: vi.fn(),
     useRampRegionQuery: vi.fn(),
@@ -67,7 +69,15 @@ const fundableAccount = (): ReturnType<typeof useOnrampAccount> => ({
     address: 'ADDR',
 })
 
+const { focus, mockFunnel } = vi.hoisted(() => ({
+    focus: { effect: undefined as (() => () => void) | undefined },
+    mockFunnel: { open: vi.fn(), leave: vi.fn() },
+}))
+
 vi.mock('@react-navigation/native', () => ({
+    useFocusEffect: (effect: () => () => void) => {
+        focus.effect = effect
+    },
     useIsFocused: vi.fn(),
     useRoute: vi.fn(),
     useNavigation: vi.fn(),
@@ -92,18 +102,6 @@ vi.mock('@modules/bottom-sheet', () => ({
 vi.mock('@modules/onramp/components', () => ({
     OnrampCountryInfoContent: () => null,
     OnrampIntroductionContent: () => null,
-}))
-
-vi.mock('@modules/onramp/hooks/useTrackOnrampEvent', () => ({
-    useTrackOnrampEvent: () => vi.fn(),
-}))
-
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    OnrampEvent: {
-        WelcomeContinue: 'WelcomeContinue',
-        HistoryTabSelect: 'HistoryTabSelect',
-    },
 }))
 
 const ALGO = makeAlgoToken()
@@ -185,6 +183,37 @@ describe('useOnrampScreen', () => {
             data: SOURCES,
         } as never)
         setupOnramp()
+    })
+
+    it('opens a visit on focus with what opened it, and ends it on blur', () => {
+        clearEntryPoint()
+        renderHook(() => useOnrampScreen())
+        const blur = focus.effect?.()
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('unknown', 'algorand')
+
+        // A link opened on Fund itself is not credited to a later visit.
+        setEntryPoint('fund', 'deeplink')
+        blur?.()
+        expect(mockFunnel.leave).toHaveBeenCalledTimes(1)
+        focus.effect?.()?.()
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('unknown', 'algorand')
+
+        setEntryPoint('fund', 'home')
+        focus.effect?.()
+        expect(mockFunnel.open).toHaveBeenLastCalledWith('home', 'algorand')
+    })
+
+    it('opens the visit on the chain the route asks for', () => {
+        vi.mocked(useRoute).mockReturnValue({
+            params: { chainId: 'ethereum' },
+        } as never)
+        renderHook(() => useOnrampScreen())
+        focus.effect?.()
+
+        expect(mockFunnel.open).toHaveBeenLastCalledWith(
+            expect.anything(),
+            'ethereum',
+        )
     })
 
     it('defaults the destination to the native coin and leaves the source unset when nothing is selected', () => {

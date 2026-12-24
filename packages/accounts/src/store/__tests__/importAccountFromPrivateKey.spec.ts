@@ -116,7 +116,6 @@ describe('importAccountFromPrivateKey', () => {
             chainId: FAKE_CHAIN_ID,
             deriveAccount: vi.fn(),
             importRawKey,
-            discover: vi.fn(),
         })
         registerChain(true)
         useAccountsStore.getState().resetState()

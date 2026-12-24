@@ -476,6 +476,7 @@
             "status_sending": "Enviando",
             "status_claimed": "Recebido",
             "status_rejected": "Recusado",
+            "status_proposed": "Enviado aos cossignatários",
             "status_failed": "Falhou",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitação não pôde ser concluída",
@@ -652,8 +653,6 @@
             "filter": "Filtrar",
             "filter_opted_in": "Exibir NFTs adicionados",
             "filter_opted_in_description": "Você pode exibir ou ocultar NFTs que foram adicionados mas não pertencem a você",
-            "filter_watch_accounts": "Exibir NFTs de contas de observação",
-            "filter_watch_accounts_description": "Isso exibe os NFTs das suas contas de observação e também das suas próprias contas",
             "filter_suspicious": "Exibir NFTs suspeitos",
             "filter_suspicious_description": "Isso exibe os NFTs que a Pera marcou como possível spam ou golpe",
             "filter_hidden": "Exibir NFTs ocultos",
@@ -1633,6 +1632,10 @@
             "unavailable": {
                 "title": "Cobertura da taxa indisponível",
                 "body": "A Pera não consegue cobrir a taxa de rede desta transação no momento. Tente novamente mais tarde."
+            },
+            "shared_account": {
+                "title": "ALGO insuficiente",
+                "body": "A Pera não consegue cobrir o custo de adicionar um ativo a uma conta compartilhada. Adicione ALGO a esta conta e tente novamente."
             }
         },
         "api": {
@@ -1771,6 +1774,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Ainda não enviada",
+            "body": "Uma transação anterior ainda está sendo confirmada. Esta não foi enviada."
+        },
+        "confirmation_pending": {
+            "title": "Ainda confirmando",
+            "body": "Sua transação foi enviada e ainda está sendo confirmada. Você não precisa enviá-la novamente.",
+            "check_button": "Verificar novamente"
+        },
         "service_unavailable": {
             "title": "O Pera Card está temporariamente indisponível",
             "body": "Tente novamente em alguns minutos.",
@@ -3084,7 +3096,8 @@
             "pin_title": "Aumente sua segurança com um código PIN",
             "pin_description": "Este código PIN de 6 dígitos será necessário para usar a Pera Wallet. Recomendamos criar um código PIN para aumentar a segurança da wallet caso seu celular seja roubado.",
             "pin_setpin": "Definir código PIN",
-            "pin_notnow": "Agora não"
+            "pin_notnow": "Agora não",
+            "pin_required_title": "Não foi possível restaurar seu código PIN do Pera 6. Defina um novo código PIN"
         }
     },
     "quantum": {

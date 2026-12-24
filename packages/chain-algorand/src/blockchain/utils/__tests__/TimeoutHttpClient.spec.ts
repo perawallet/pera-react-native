@@ -12,6 +12,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BaseHTTPClientError } from 'algosdk'
+import { toAlgodError } from '../../errors'
 import { TimeoutHttpClient } from '../TimeoutHttpClient'
 
 // Node's `AbortSignal.timeout` is driven by an internal (libuv) timer that
@@ -256,6 +257,46 @@ describe('TimeoutHttpClient', () => {
             vi.stubGlobal('fetch', vi.fn().mockRejectedValue(failure))
 
             await expect(buildClient().get('/v2/status')).rejects.toBe(failure)
+        })
+    })
+
+    describe('a connection lost while the body is read', () => {
+        const failingBody = (failure: () => Promise<never>) => {
+            const response = new Response('{}', {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+            })
+            vi.spyOn(response, 'text').mockImplementation(failure)
+            return response
+        }
+
+        it('rejects as a network failure, keeping the native error as its cause', async () => {
+            const cause = new Error('The network connection was lost.')
+            const { fetch } = createResolvingFetch(
+                failingBody(() => Promise.reject(cause)),
+            )
+            vi.stubGlobal('fetch', fetch)
+
+            const error: unknown = await buildClient()
+                .post('/v2/transactions', new Uint8Array())
+                .catch((e: unknown) => e)
+
+            expect(error).toMatchObject({ cause })
+            expect(toAlgodError(error).code).toBe('network_unavailable')
+        })
+
+        it('still rejects as a TimeoutError when the ceiling cut the body off', async () => {
+            const { fetch } = createResolvingFetch(
+                failingBody(async () => {
+                    await wait(BETWEEN_CEILINGS)
+                    throw new Error('cancelled')
+                }),
+            )
+            vi.stubGlobal('fetch', fetch)
+
+            await expect(buildClient().get('/v2/status')).rejects.toThrow(
+                expect.objectContaining({ name: 'TimeoutError' }),
+            )
         })
     })
 

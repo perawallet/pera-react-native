@@ -70,22 +70,20 @@ export const SettingsAdvancedScreen = () => {
                         />
                     </PWView>
                 )}
-                {routeCapabilities.analyticsConsent && (
-                    <PWView style={styles.toggleRow}>
-                        <PWIcon name='chart' />
-                        <PWText
-                            style={styles.toggleLabel}
-                            truncate
-                        >
-                            {t('analytics_consent.settings_label')}
-                        </PWText>
-                        <PWSwitch
-                            value={isAnalyticsEnabled}
-                            onValueChange={handleAnalyticsToggle}
-                            testID='settings_advanced_analytics_toggle'
-                        />
-                    </PWView>
-                )}
+                <PWView style={styles.toggleRow}>
+                    <PWIcon name='chart' />
+                    <PWText
+                        style={styles.toggleLabel}
+                        truncate
+                    >
+                        {t('analytics_consent.settings_label')}
+                    </PWText>
+                    <PWSwitch
+                        value={isAnalyticsEnabled}
+                        onValueChange={handleAnalyticsToggle}
+                        testID='settings_advanced_analytics_toggle'
+                    />
+                </PWView>
             </PWView>
         </PWScreen>
     )

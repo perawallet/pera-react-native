@@ -15,6 +15,7 @@ export {
     upsertTransactions,
     getTransactionHistory,
     getLatestTransactionRoundTime,
+    clearTransactionRoundTimes,
     getRowsByChainData,
     getChainDataValue,
     setChainDataValue,

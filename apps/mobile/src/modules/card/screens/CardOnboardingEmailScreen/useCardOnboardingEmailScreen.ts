@@ -28,7 +28,6 @@ import {
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
-import { trackEvent, CardEvent, AnalyticsMetadataKey } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { CardCountryPickerContent } from '@modules/card/components/CardCountryPicker'
 import { CardWaitlistSuccessContent } from '@modules/card/components/CardWaitlistSuccessContent'
@@ -38,6 +37,7 @@ import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingEmailScreenResult = {
@@ -120,9 +120,6 @@ export const useCardOnboardingEmailScreen =
                     options: { size: 'full', autoCreateContainer: false },
                 })
                 if (country) {
-                    trackEvent(CardEvent.CreateCountrySelect, {
-                        [AnalyticsMetadataKey.CountryId]: country.iso3166alpha2,
-                    })
                     setSelectedCountry(country)
                     setValue('countryIso', country.iso3166alpha2, {
                         shouldValidate: true,
@@ -137,6 +134,7 @@ export const useCardOnboardingEmailScreen =
                 // The mutation's onSuccess stores contactVerificationId and
                 // advances the step; we just persist the user's inputs and move on.
                 await sendEmailVerification.mutateAsync({ email })
+                cardFunnel.step('email')
                 setEmail(email)
                 setCountryIso(countryIso)
                 navigation.navigate('CardOnboardingEmailVerify')
@@ -146,6 +144,7 @@ export const useCardOnboardingEmailScreen =
                 // message so the real reason shows; fall back to a localized
                 // string when the response carries none.
                 const apiError = await getCardApiError(error)
+                cardFunnel.failed('email', error, apiError)
                 if (isConflictError(apiError)) {
                     setError('email', {
                         type: 'server',
@@ -160,7 +159,6 @@ export const useCardOnboardingEmailScreen =
         })
 
         const handleConfirm = () => {
-            trackEvent(CardEvent.CreateConfirmEmail)
             void submitEmail()
         }
 

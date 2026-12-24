@@ -196,7 +196,7 @@ export const fakeAccountStateSnapshot = (
             amount: new Decimal(nativeBaseUnits),
         },
     ],
-    observedRound: null,
+    observedCursor: null,
     ...overrides,
 })
 
@@ -234,7 +234,6 @@ const createFakeKeyDerivation = (): KeyDerivation => ({
         }
     }),
     importRawKey: vi.fn(async () => ({ keyPairId: 'raw', address: 'RAW' })),
-    discover: vi.fn(async () => []),
 })
 
 const createFakeAccountsAdapter = (): AccountsChainAdapter => ({

@@ -16,7 +16,6 @@ import {
     MNEMONIC_WORDLIST,
     type MnemonicWordAtPosition,
 } from '@perawallet/wallet-core-kms'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBackupQuiz, type BackupQuizQuestion } from '@modules/backup'
 import { useBackRemovalGuard } from '@hooks/useBackRemovalGuard'
 import { useHaptics } from '@hooks/useHaptics'
@@ -95,7 +94,6 @@ export const useCloudBackupVerifyScreen =
         )
 
         const handleSubmit = useCallback(() => {
-            trackEvent(CloudBackupEvent.VerifyProceed)
             onSubmit()
         }, [onSubmit])
 

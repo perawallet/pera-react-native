@@ -71,6 +71,12 @@ const STAKING = "Staking projects are Algorand's."
 const WEBVIEW_BRIDGE =
     'The Pera webview bridge speaks ARC-0001, which only Algorand serves.'
 
+const IN_APP_CONTACT =
+    'A contact opened from inside the app names no chain; the caller that passes an address has a multisig participant, which is Algorand.'
+
+const DISCOVER_LINKS =
+    'Discover token-detail links are older than multichain: they only carry ALGO or an ASA id.'
+
 export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
     ...entries(REKEY, [
         'apps/mobile/src/modules/accounts/components/AccountInfoCard/RekeyedToRow.tsx',
@@ -109,6 +115,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/messages/components/MultisigInvitationDetailContent/useMultisigInvitationDetailContent.ts',
         'apps/mobile/src/modules/messages/hooks/useHandleMultisigNotification.ts',
         'apps/mobile/src/modules/messages/screens/MultisigInvitationNameScreen/useMultisigInvitationNameScreen.ts',
+        'apps/mobile/src/modules/multisig/screens/EditParticipantScreen/useEditParticipantScreen.ts',
     ]),
     ...entries(INBOX, [
         'apps/mobile/src/modules/messages/components/NotificationsIcon/useNotificationsIcon.ts',
@@ -172,6 +179,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
     ...entries(DEV_FIXTURES, [
         'apps/mobile/src/modules/deeplink/handlers/useE2eFixtureDeeplink.ts',
         'apps/mobile/src/modules/settings/screens/developer/SettingsDeveloperScreen/SettingsDeveloperScreen.tsx',
+        'apps/mobile/src/modules/settings/screens/developer/gallery-catalog/mockSwapAssets.ts',
         'apps/mobile/src/modules/settings/screens/developer/gallery-catalog/module-components.catalog.tsx',
         'apps/mobile/src/modules/settings/screens/developer/gallery-catalog/screens.catalog.ts',
         'apps/mobile/src/modules/settings/screens/developer/gallery-catalog/shared-components.catalog.tsx',
@@ -198,4 +206,10 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/webview/hooks/useContextFingerprints.ts',
     ]),
     ...entries(UPGRADE_REPLAY, ['apps/mobile/src/__upgrade__/signing.ts']),
+    ...entries(IN_APP_CONTACT, [
+        'apps/mobile/src/modules/contacts/utils/contactFamily.ts',
+    ]),
+    ...entries(DISCOVER_LINKS, [
+        'apps/mobile/src/modules/deeplink/handlers/discoverPathTarget.ts',
+    ]),
 ]
