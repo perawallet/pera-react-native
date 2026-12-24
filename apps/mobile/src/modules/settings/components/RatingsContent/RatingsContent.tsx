@@ -74,12 +74,14 @@ export const RatingsContent = () => {
                     size='xl'
                     onPress={() => void handleRatingClick()}
                     accessibilityLabel={t('settings.rating.dislike')}
+                    testID='rating_dislike_button'
                 />
                 <RoundButton
                     icon='thumb_up'
                     size='xl'
                     onPress={() => void handleRatingClick()}
                     accessibilityLabel={t('settings.rating.like')}
+                    testID='rating_like_button'
                 />
             </PWView>
         </PWView>

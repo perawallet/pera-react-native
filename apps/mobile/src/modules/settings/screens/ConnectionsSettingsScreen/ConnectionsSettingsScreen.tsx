@@ -39,11 +39,12 @@ export const ConnectionsSettingsScreen = () => {
     useNavigationHeader({
         right:
             canConnect && connections.length > 0 ? (
-                <PWView testID='connections_settings_scan_button'>
+                <PWView>
                     <PWIcon
                         name='camera'
                         onPress={scannerState.open}
                         accessibilityLabel={t('address_entry.scan_qr')}
+                        testID='connections_settings_scan_button'
                     />
                 </PWView>
             ) : null,

@@ -55,6 +55,7 @@ export const BidaliIntroScreen = () => {
                             variant='primary'
                             onPress={handleClose}
                             accessibilityLabel={t('common.close.label')}
+                            testID='bidali_intro_close'
                         />
                     }
                     center={

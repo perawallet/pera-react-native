@@ -48,6 +48,7 @@ export const AccountSortContent = (_: AccountSortContentProps = {}) => {
                         title={t('common.apply')}
                         onPress={handleDone}
                         paddingStyle='none'
+                        testID='sort_done_button'
                     />
                 }
             />

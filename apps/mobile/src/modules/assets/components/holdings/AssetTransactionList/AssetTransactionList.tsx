@@ -154,6 +154,7 @@ export const AssetTransactionList = ({
                                     paddingStyle='dense'
                                     onPress={handleOpenFilter}
                                     style={styles.actionButton}
+                                    testID='asset_history_filter_button'
                                 />
                                 {isCsvExportVisible && (
                                     <PWButton
@@ -166,6 +167,7 @@ export const AssetTransactionList = ({
                                         onPress={handleExportCsv}
                                         isLoading={isExportingCsv}
                                         style={styles.actionButton}
+                                        testID='asset_history_export_csv_button'
                                     />
                                 )}
                             </PWView>

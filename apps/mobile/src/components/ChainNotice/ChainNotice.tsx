@@ -69,6 +69,7 @@ export const ChainNotice = ({
                     paddingStyle='none'
                     title={t(action.labelKey)}
                     onPress={action.onPress}
+                    testID={testID && `${testID}-action`}
                 />
             )}
         </PWView>

@@ -38,6 +38,7 @@ export const ManageNftsContent = (_: ManageNftsContentProps = {}) => {
             <PWTouchableOpacity
                 style={styles.menuRow}
                 onPress={() => resolve('sort')}
+                testID='manage_nfts_sort'
             >
                 <PWIcon
                     name='list-arrow-down'
@@ -49,6 +50,7 @@ export const ManageNftsContent = (_: ManageNftsContentProps = {}) => {
             <PWTouchableOpacity
                 style={styles.menuRow}
                 onPress={() => resolve('filter')}
+                testID='manage_nfts_filter'
             >
                 <PWIcon
                     name='funnel'

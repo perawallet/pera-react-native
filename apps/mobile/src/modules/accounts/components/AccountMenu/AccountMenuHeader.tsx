@@ -63,6 +63,7 @@ export const AccountMenuHeader = ({
                             title={t('account_menu.sort')}
                             paddingStyle='dense'
                             onPress={onOpenSort}
+                            testID='account_menu_sort_button'
                         />
                     </PWView>
                 </PWView>

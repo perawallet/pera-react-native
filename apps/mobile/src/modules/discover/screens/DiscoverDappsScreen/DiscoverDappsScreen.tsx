@@ -128,6 +128,7 @@ export const DiscoverDappsScreen = () => {
                     align='right'
                     items={screen.sortOptions.map(option => ({
                         label: option.label,
+                        testID: `discover_dapps_sort_${option.id}`,
                         onPress: () => screen.selectSort(option.id),
                         isSelected: option.id === screen.sort,
                     }))}
