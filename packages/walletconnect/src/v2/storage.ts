@@ -36,21 +36,30 @@ export interface WalletConnectV2Storage {
  */
 export const WALLET_CONNECT_V2_STORAGE_PREFIX = 'wc2:'
 
+// Outside WalletKit's `wc2:` namespace, which it enumerates as its own.
+export const REVOKED_TOPICS_KEY = 'wallet-connect-v2:revoked-topics'
+
 const ownKeysOf = (keyValueStorage: KeyValueStorageService): string[] =>
     keyValueStorage
         .getAllKeys()
         .filter(key => key.startsWith(WALLET_CONNECT_V2_STORAGE_PREFIX))
 
+// A running client saves its whole in-memory keychain on every change, so one
+// that outlives a clear would put the keys straight back.
+let clearCount = 0
+
 /**
  * Removes everything WalletKit persisted, keychain included: every pairing and
  * session symKey and the client seed sit here, and no session disconnect
- * clears the seed or a pairing that never settled. Needs no live client. A
- * client still running writes its in-memory keychain back on its next
- * mutation, so run this as close to the handler's teardown as the caller can.
+ * clears the seed or a pairing that never settled. The topics still to be ended
+ * go too. Needs no live client. A client still running can save nothing from
+ * here on, so tear it down as well.
  */
 export const clearWalletConnectV2Storage = (
     keyValueStorage: KeyValueStorageService,
 ): void => {
+    clearCount += 1
+    keyValueStorage.removeItem(REVOKED_TOPICS_KEY)
     const keys = ownKeysOf(keyValueStorage)
     for (const key of keys) keyValueStorage.removeItem(key)
     // MMKV is an append log: without compaction the removed symKeys stay
@@ -73,6 +82,7 @@ export const clearWalletConnectV2Storage = (
 export const createWalletConnectV2Storage = (
     keyValueStorage: KeyValueStorageService,
 ): WalletConnectV2Storage => {
+    const createdAt = clearCount
     const prefixed = (key: string): string =>
         `${WALLET_CONNECT_V2_STORAGE_PREFIX}${key}`
 
@@ -120,6 +130,7 @@ export const createWalletConnectV2Storage = (
         },
 
         setItem: async <T>(key: string, value: T) => {
+            if (createdAt !== clearCount) return
             keyValueStorage.setItem(prefixed(key), JSON.stringify(value))
         },
 

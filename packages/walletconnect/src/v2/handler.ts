@@ -94,7 +94,7 @@ import {
     type WalletConnectV2Connection,
 } from './connection'
 import { loadWalletConnectSdk, type WalletConnectSdk } from './sdk'
-import { createWalletConnectV2Storage } from './storage'
+import { createWalletConnectV2Storage, REVOKED_TOPICS_KEY } from './storage'
 import { toPeerVerification } from './verification'
 
 /**
@@ -443,9 +443,6 @@ const pairTopic = async (
         throw error
     }
 }
-
-// Outside WalletKit's `wc2:` namespace, which it enumerates as its own.
-const REVOKED_TOPICS_KEY = 'wallet-connect-v2:revoked-topics'
 
 /**
  * WalletConnect v2 as one implementation of {@link ConnectionHandler}. Unlike
