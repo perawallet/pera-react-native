@@ -34,6 +34,19 @@ Watch Account Link Prefills The Address
     Input Should Hold    watch_account_address_input    ${LINK_ADDRESS}    timeout=15s
     Page Should Contain Element    ${WATCH_SUBMIT_BUTTON}
 
+Address Link Offers To Save Or Watch The Address
+    [Tags]    id:deeplinks.address-actions    p1
+    Start With No Contacts
+    Open Deeplink    ${ADDRESS_LINK}
+    Wait Until Page Contains Element    tid=account-actions-add-contact    timeout=15s
+    Tap Until Gone    tid=account-actions-add-contact    tid=account-actions-add-contact
+    Wait Until Page Contains Element    ${CONTACT_ADDRESS_ROW_ALGORAND}    timeout=15s
+    Go Home
+    Open Deeplink    ${ADDRESS_LINK}
+    Wait Until Page Contains Element    tid=account-actions-watch-address    timeout=15s
+    Tap Until Gone    tid=account-actions-watch-address    tid=account-actions-watch-address
+    Input Should Hold    watch_account_address_input    ${LINK_ADDRESS}    timeout=15s
+
 Account Detail Link Lands On Home
     [Tags]    id:deeplinks.account-detail    p1
     ${address}=    Suite Account Address

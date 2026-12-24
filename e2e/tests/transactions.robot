@@ -43,14 +43,23 @@ Bell Opens The Notifications Center
     [Tags]    id:transactions.notifications.open    p0    rc
     Open Notifications Center
 
+Notification Center Leads To Its Settings And To Help On The Inbox
+    [Tags]    id:transactions.notifications.header    p2
+    Open Notifications Center
+    Tap Until    tid=messages_settings_button    tid=settings_notifications_networks
+    Close Sheet
+    Open Inbox
+    Tap Until    tid=inbox_info_button    tid=inbox_info_learn_more
+    Wait Until Settled    tid=inbox_info_learn_more
+    Tap Until    tid=inbox_info_learn_more    tid=webview_close_button
+
 Inbox Shows The Empty State On A New Account
     [Documentation]    Opening Inbox must work on every build. Its empty state requires
     ...                backend device registration, so only a keyed build must wait for it.
     [Tags]    id:transactions.inbox.empty    p1    needs-backend
     Open Notifications Center
     Open Inbox
-    Skip If    not $BACKEND_KEYED
-    ...    The empty Inbox requires device registration. Set PERA_E2E_BACKEND_KEYED=1 for a build carrying the backend API key.
+    Skip Unless Backend Keyed
     Wait Until Page Contains Element    ${INBOX_EMPTY_STATE}    timeout=30s
     Page Should Not Contain Element    ${ASA_INBOX_ITEM}
 

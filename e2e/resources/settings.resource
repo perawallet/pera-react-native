@@ -76,6 +76,11 @@ ${NODE_CHAIN_NETWORKS}                  tid=node_settings_chain_networks
 ${NODE_TESTNET_RADIO}                   tid=node_settings_algorand_testnet_radio
 ${NODE_BETANET_RADIO}                   tid=node_settings_algorand_betanet_radio
 
+${NODE_CUSTOM_RADIO}                    tid=node_settings_algorand_custom_radio
+${CUSTOM_NODE_ALGOD_URL}                https://testnet-api.algonode.cloud
+${CUSTOM_NODE_URL_ERROR}                Enter a valid http
+# The scanner, or the notice it shows instead when the camera is refused.
+
 ${WALLET_CONNECT_CONNECT_BUTTON}        tid=wallet_connect_connect_button
 ${WEBVIEW_CLOSE_BUTTON}                 tid=webview_close_button
 
@@ -279,3 +284,18 @@ Theme Should Be Selected
     ...                Switch Should Be matches both.
     [Arguments]    ${theme}
     Switch Should Be    settings_theme_${theme}_radio    ${True}
+
+Open Custom Node Form
+    Open Developer Settings
+    Tap Until    ${DEVELOPER_NODE_ITEM}    ${NODE_DEVELOPER_MODE_SWITCH}
+    ${was_on}=    Switch Is On    ${NODE_DEVELOPER_MODE_SWITCH}
+    IF    not ${was_on}    Tap    ${NODE_DEVELOPER_MODE_SWITCH}
+    # Scrolling before the network rows have rendered goes straight past this one.
+    Wait Until Page Contains Element    ${NODE_CUSTOM_RADIO}    timeout=10s
+    Scroll Until Tappable    ${NODE_CUSTOM_RADIO}
+    Tap Until    ${NODE_CUSTOM_RADIO}    tid=custom_network_algod_url_input
+
+Leave Node Settings
+    [Documentation]    The mainnet fixture turns developer mode off again.
+    Capture Failure Screenshot
+    Load Fixture    mainnet

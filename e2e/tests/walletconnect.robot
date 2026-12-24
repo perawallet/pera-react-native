@@ -62,6 +62,12 @@ Clearing All Sessions Empties Settings And Disconnects The dApp
     [Tags]    id:walletconnect.sessions.clear-all    p1
     Connect WC Session
     Open WC Sessions From Settings
+    Tap Until    tid=wallet_connect_scan_button    ${SCANNER_CLOSE}
+    Tap Until Gone    ${SCANNER_CLOSE}    ${SCANNER_CLOSE}
+    Tap Until    ${WC_CLEAR_ALL_BUTTON}    tid=wallet_connect_clear_all_cancel
+    ${before}=    WC Session Count
+    Tap Until Gone    tid=wallet_connect_clear_all_cancel    tid=wallet_connect_clear_all_cancel
+    WC Session Count Should Be    ${before}
     Tap    ${WC_CLEAR_ALL_BUTTON}
     Wait Until Settled    ${WC_DELETE_ALL_CONFIRM}
     Tap    ${WC_DELETE_ALL_CONFIRM}

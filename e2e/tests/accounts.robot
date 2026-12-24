@@ -142,6 +142,7 @@ Account Type Info Opens Its Explanation
     Open Account Options
     Tap    ${ACCOUNT_TYPE_INFO_BUTTON}
     Wait Until Page Contains Element    ${ACCOUNT_TYPE_INFO_LEARN_MORE}    timeout=15s
+    Tap Until    ${ACCOUNT_TYPE_INFO_LEARN_MORE}    ${WEBVIEW_CLOSE_BUTTON}
 
 Wallet Structure Shows The Ethereum Icon For An Account On Ethereum
     [Documentation]    Skips on a build without Ethereum.

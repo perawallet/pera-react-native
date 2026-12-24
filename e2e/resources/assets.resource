@@ -32,6 +32,7 @@ ${SORT_ALPHABETICAL}            tid=asset_sort_option_alphabeticalAsc
 ${SORT_APPLY}                   tid=asset_sort_apply_button
 ${FILTER_HIDE_ZERO}             tid=asset_filter_hide_zero_balance
 ${FILTER_DISPLAY_NFTS}          tid=asset_filter_display_nfts
+@{FILTER_SWITCHES}              asset_filter_hide_zero_balance    asset_filter_show_suspicious
 ${FILTER_APPLY}                 tid=asset_filter_apply_button
 ${REMOVE_SELECT_ALL}            tid=remove_assets_select_all_button
 
@@ -133,6 +134,24 @@ Open Filter Sheet
     Open Manage Sheet
     Tap    ${MANAGE_FILTER}
     Wait Until Settled    ${FILTER_APPLY}
+
+Filter Switch States
+    [Documentation]    Whether each filter switch is on, by id. Leaves the sheet closed.
+    Open Filter Sheet
+    &{states}=    Create Dictionary
+    FOR    ${switch}    IN    @{FILTER_SWITCHES}
+        ${on}=    Switch Is On    tid=${switch}
+        Set To Dictionary    ${states}    ${switch}=${on}
+    END
+    Tap Until Gone    ${FILTER_APPLY}    ${FILTER_APPLY}
+    RETURN    ${states}
+
+Flip Filter Switches
+    Open Filter Sheet
+    FOR    ${switch}    IN    @{FILTER_SWITCHES}
+        Tap    tid=${switch}
+    END
+    Tap Until Gone    ${FILTER_APPLY}    ${FILTER_APPLY}
 
 Toggle Display NFTs
     Open Filter Sheet

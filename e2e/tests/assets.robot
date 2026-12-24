@@ -28,6 +28,18 @@ Choosing A Search Result Asks To Confirm The Opt In
     # The sheet existing is not the point: the user is being asked to pay a fee, so read it.
     # An opt-in costs the minimum transaction fee, 0.001 ALGO.
     Displayed Number Should Be At Least    opt_in_fee    ${0.001}
+    Tap    tid=opt_in_copy_id
+
+Asset Search Explains The Verification Badges
+    [Tags]    id:assets.add.info    p2
+    Wait Until Settled    ${ADD_ASSET_BUTTON}
+    Tap    ${ADD_ASSET_BUTTON}
+    Wait Until Page Contains Element    ${ASSET_SEARCH_INPUT}    timeout=15s
+    Dismiss Keyboard
+    Tap    tid=add_asset_info_button
+    Wait Until Page Contains    ASA Verification    timeout=15s
+    Scroll Until Tappable    tid=add_asset_info_learn_more
+    Tap Until    tid=add_asset_info_learn_more    tid=webview_close_button
 
 Manage Sheet Offers Sort Filter And Remove
     [Tags]    id:assets.manage.open    p1
@@ -59,6 +71,18 @@ Filter Sheet Lists Toggles And Applies The Choice
     Tap    ${FILTER_APPLY}
     Wait Until Page Does Not Contain Element    ${FILTER_APPLY}    timeout=10s
     Wait Until Element Is Visible    ${MANAGE_ASSETS_BUTTON}    timeout=10s
+
+Every Filter Switch Keeps Its Choice
+    [Tags]    id:assets.filter.switches    p2
+    ${before}=    Filter Switch States
+    Flip Filter Switches
+    ${flipped}=    Filter Switch States
+    FOR    ${switch}    IN    @{before}
+        Should Not Be Equal    ${flipped}[${switch}]    ${before}[${switch}]    msg=${switch} did not keep its choice.
+    END
+    Flip Filter Switches
+    ${restored}=    Filter Switch States
+    Should Be Equal    ${restored}    ${before}
 
 ALGO Detail Opens With Its Actions
     [Tags]    id:assets.detail.algo    p0    needs-funded    excludefromci

@@ -19,6 +19,7 @@ ${OPT_IN_ASSET_ID}              31566704
 
 ${ADD_CONTACT_LINK}             perawallet://app/add-contact?address=${LINK_ADDRESS}&label=${LINK_LABEL_ENCODED}
 ${WATCH_ACCOUNT_LINK}           perawallet://app/add-watch-account?address=${LINK_ADDRESS}
+${ADDRESS_LINK}                 algorand://${LINK_ADDRESS}
 ${ALGO_TRANSFER_LINK}           algorand://${LINK_ADDRESS}?amount=${TRANSFER_MICROALGOS}
 ${OPT_IN_LINK}                  perawallet://app/asset-opt-in?assetId=${OPT_IN_ASSET_ID}
 # An unknown path on Pera's own scheme falls back to Home (old-parser.ts).

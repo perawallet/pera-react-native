@@ -53,6 +53,25 @@ Import Lists Every Recovery Method
     Scroll Until Present    ${IMPORT_OPTION_ASB}
     Scroll Until Present    ${IMPORT_OPTION_RECOVER_QR}
 
+Phrase Screen Offers The Scanner And Its Help Article
+    [Tags]    id:onboarding.import.phrase-help    p2
+    [Teardown]    Return From Another App
+    Start Without Wallet
+    Open Import Options From Welcome
+    Tap    ${IMPORT_OPTION_RECOVER_WALLET}
+    Wait Until Settled    ${RECOVER_ALGO25}
+    Tap    ${RECOVER_ALGO25}
+    Tap Until    ${IMPORT_INFO_RECOVER_BUTTON}    ${WORD_INPUT_0}
+    Dismiss Keyboard
+    Tap Until    tid=import_account_support_options_button    tid=import_support_scan
+    Wait Until Settled    tid=import_support_scan
+    Tap Until    tid=import_support_scan    ${SCANNER_CLOSE}
+    Tap Until Gone    ${SCANNER_CLOSE}    ${SCANNER_CLOSE}
+    Tap Until    tid=import_account_support_options_button    tid=import_support_learn_more
+    Wait Until Settled    tid=import_support_learn_more
+    # The article opens in the phone's own browser.
+    Tap Until Gone    tid=import_support_learn_more    tid=import_account_support_options_button
+
 Algorand Secure Backup Option Opens Its Import Flow
     [Tags]    id:onboarding.import.asb-entry    p1
     Start Without Wallet
@@ -264,6 +283,22 @@ Clear Button Empties The Account Name And Blocks Finish
     Tap    ${ACCOUNT_NAME_CLEAR_BUTTON}
     Wait Until Page Does Not Contain Element    ${ACCOUNT_NAME_CLEAR_BUTTON}    timeout=10s
     Expect Element    ${ACCOUNT_FINISH_BUTTON}    disabled    timeout=10s    retry_interval=0.5s
+
+Turning A Network Off Leaves It Out Of The New Account
+    [Documentation]    Skips on a build where every network of the account is required.
+    [Tags]    id:onboarding.add-account.choose-networks    p1
+    Start With New Wallet
+    Add Multichain Account
+    Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=30s
+    ${choosable}=    Is Shown    tid=name_account_edit_networks_button
+    Skip If    not ${choosable}    This build offers no choice of networks.
+    Dismiss Keyboard
+    Wait Until Page Contains Element    tid=name_account_network_ethereum    timeout=10s
+    Tap Until    tid=name_account_edit_networks_button    tid=choose_networks_toggle_ethereum
+    Wait Until Settled    tid=choose_networks_toggle_ethereum
+    Tap    tid=choose_networks_toggle_ethereum
+    Close Sheet
+    Wait Until Page Does Not Contain Element    tid=name_account_network_ethereum    timeout=10s
 
 Algo25 Account Is Created From Other Options
     [Tags]    id:onboarding.add-account.algo25    p1
