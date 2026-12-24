@@ -13,7 +13,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { CloudBackupRestoreError } from '@perawallet/wallet-core-backup'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 
 const {
     completeMock,
@@ -154,7 +154,7 @@ describe('useCloudBackupRestoreSelectAccountsScreen', () => {
     })
 
     it('leaves out the subtitle when the name is the short address itself', () => {
-        const shortAddress = truncateAlgorandAddress(BRAVO.chains[0]!.address)
+        const shortAddress = truncateMiddle(BRAVO.chains[0]!.address)
         state.accounts = [{ ...BRAVO, name: shortAddress }]
 
         const { result } = renderScreen()

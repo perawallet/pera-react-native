@@ -106,19 +106,19 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
         )
         return toUnsignedAlgorandTransactions(transactions, scope)
     },
-    buildClaimTxs: async ({ scope, ...params }) => {
+    buildClaimTxs: async ({ scope, shouldClaimNative, ...params }) => {
         const network = algorandNetworkOf(scope)
         const transactions = await buildArc59ClaimTxs(
             { algokit: createWalletAlgorandClient(network), network },
-            params,
+            { ...params, shouldClaimAlgo: shouldClaimNative },
         )
         return toUnsignedAlgorandTransactions(transactions, scope)
     },
-    buildRejectTxs: async ({ scope, ...params }) => {
+    buildRejectTxs: async ({ scope, shouldClaimNative, ...params }) => {
         const network = algorandNetworkOf(scope)
         const transactions = await buildArc59RejectTxs(
             { algokit: createWalletAlgorandClient(network), network },
-            params,
+            { ...params, shouldClaimAlgo: shouldClaimNative },
         )
         return toUnsignedAlgorandTransactions(transactions, scope)
     },

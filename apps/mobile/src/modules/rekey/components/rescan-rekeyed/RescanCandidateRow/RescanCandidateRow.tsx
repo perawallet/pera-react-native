@@ -11,7 +11,7 @@
  */
 
 import { memo, useCallback } from 'react'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { PWCheckbox, PWText } from '@components/core'
 import { useStyles } from './styles'
 
@@ -35,9 +35,7 @@ const RescanCandidateRowComponent = ({
     return (
         <PWCheckbox
             label={
-                <PWText variant='bodyLarge'>
-                    {truncateAlgorandAddress(address)}
-                </PWText>
+                <PWText variant='bodyLarge'>{truncateMiddle(address)}</PWText>
             }
             boxPosition='trailing'
             isChecked={isSelected}

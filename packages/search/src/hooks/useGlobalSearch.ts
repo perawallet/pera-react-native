@@ -129,15 +129,13 @@ export const useGlobalSearch = (
     const results = useMemo<GlobalSearchResults>(() => {
         if (!hasQuery) return EMPTY_GLOBAL_SEARCH_RESULTS
 
-        const lowered = debouncedValue.toLowerCase()
-
         const matchingAccounts: AccountSearchResult[] = includesAccounts
             ? accounts
                   .flatMap(
                       account =>
                           matchAccount(
                               account,
-                              lowered,
+                              debouncedValue,
                               chains,
                               filterChainId,
                           ) ?? [],

@@ -164,7 +164,7 @@ describe('fetchAccountState token holdings', () => {
         expect(state.holdings.map(h => h.assetId)).toEqual(['native', USDC])
         expect(state.holdings[1]!.amount.toFixed()).toBe('9007199254740993')
         expect(state.holdings[1]!.native).toBeUndefined()
-        expect(state.observedRound).toBe(100)
+        expect(state.observedCursor).toBe(100)
     })
 
     it('leaves out a token whose balance read reverts', async () => {
@@ -309,7 +309,7 @@ describe('fetchAccountState token holdings', () => {
         const state = await ops.fetchAccountState(ADDRESS, SCOPE, HINT)
 
         expect(state.holdings.map(h => h.assetId)).toEqual(['native'])
-        expect(state.observedRound).toBe(100)
+        expect(state.observedCursor).toBe(100)
         expect(calls).toEqual([])
     })
 

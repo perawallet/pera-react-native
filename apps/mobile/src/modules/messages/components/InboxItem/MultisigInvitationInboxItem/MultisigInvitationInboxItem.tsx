@@ -13,7 +13,7 @@
 import { Trans } from 'react-i18next'
 import type { InboxItem as InboxItemModel } from '@perawallet/wallet-core-messages'
 import {
-    truncateAlgorandAddress,
+    truncateMiddle,
     formatRelativeTime,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -52,7 +52,7 @@ export const MultisigInvitationInboxItem = ({
         ? 'accounts/dark/multisig-account'
         : 'accounts/light/multisig-account'
 
-    const truncatedAddress = truncateAlgorandAddress(item.data.address)
+    const truncatedAddress = truncateMiddle(item.data.address)
     const relativeTime = formatRelativeTime(item.createdAt)
 
     return (

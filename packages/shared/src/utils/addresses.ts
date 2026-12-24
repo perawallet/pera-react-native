@@ -11,19 +11,20 @@
  */
 
 /**
- * Total characters retained by {@link truncateAlgorandAddress}, split evenly
+ * Total characters retained by {@link truncateMiddle}, split evenly
  * between prefix and suffix: 11 renders as `5…5`, 20 renders as `10…10`.
  * Canonical source of truth — import these instead of re-declaring the length.
  */
 export const SHORT_ADDRESS_LENGTH = 11
 export const LONG_ADDRESS_LENGTH = 20
 
-export const truncateAlgorandAddress = (
-    address: string,
+// Prefer truncateAddressOn for an address on a known chain: its codec may checksum first.
+export const truncateMiddle = (
+    value: string,
     maxLength: number = SHORT_ADDRESS_LENGTH,
-) => {
+): string => {
     const prefixLength =
         maxLength % 2 === 0 ? maxLength / 2 : (maxLength - 1) / 2
-    if (address.length <= maxLength) return address
-    return `${address.substring(0, prefixLength)}...${address.substring(address.length - prefixLength)}`
+    if (value.length <= maxLength) return value
+    return `${value.substring(0, prefixLength)}...${value.substring(value.length - prefixLength)}`
 }

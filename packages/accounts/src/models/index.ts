@@ -158,8 +158,8 @@ export type AccountsState = BaseStoreState & {
      */
     unscopedAuthorities: Record<string, string>
     /**
-     * Removal time of each removed address, keyed by lowercased address, in
-     * epoch ms: a dApp grant of that address made at or before it is revoked.
+     * Removal time of each removed address, keyed by `addressKeyOf`, in epoch
+     * ms: a dApp grant of that address made at or before it is revoked.
      */
     connectionRevokedThrough: Record<string, number>
     /** Records authorities, replacing any held for the same scope and address. */

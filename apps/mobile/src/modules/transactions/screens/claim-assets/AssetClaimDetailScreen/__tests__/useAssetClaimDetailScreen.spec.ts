@@ -232,7 +232,7 @@ describe('useAssetClaimDetailScreen', () => {
             params: {
                 mode: 'claim',
                 assetIndex: 0,
-                shouldClaimAlgo: true,
+                shouldClaimNative: true,
                 scope: ALGORAND_SCOPE,
             },
         })
@@ -379,7 +379,7 @@ describe('useAssetClaimDetailScreen', () => {
                     params: {
                         mode: 'reject',
                         assetIndex: 0,
-                        shouldClaimAlgo: false,
+                        shouldClaimNative: false,
                         scope,
                     },
                 })

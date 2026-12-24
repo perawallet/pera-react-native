@@ -18,6 +18,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     addressCodecs,
+    addressMatchIndex,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
@@ -69,7 +70,12 @@ export const useSearchAccountRow = ({
             })
         return {
             searchedChainId,
-            segments: addressMatchSegments(address, truncated, query),
+            segments: addressMatchSegments(
+                address,
+                truncated,
+                addressMatchIndex(searchedChainId, address, query),
+                query.length,
+            ),
             chainName: [searchedChainId, ...sharingChainIds]
                 .map(id => chainDisplayNameOf(id) ?? id)
                 .join(', '),

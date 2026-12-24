@@ -131,7 +131,7 @@ export const fakePlannerAdapter = (
     })),
     computeBalanceImpact: vi.fn(() => ({
         deltas: [],
-        totalFeeMicroAlgos: 0n,
+        totalFeeBaseUnits: 0n,
         hasCloseRemainder: false,
         closedAssetIds: [],
         createdAssets: [],

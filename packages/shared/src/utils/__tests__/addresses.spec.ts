@@ -11,28 +11,35 @@
  */
 
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { truncateAlgorandAddress } from '../addresses'
+import { LONG_ADDRESS_LENGTH, truncateMiddle } from '../addresses'
 
 afterEach(() => {
     vi.restoreAllMocks()
 })
 
-describe('utils/addresses - truncateAlgorandAddress', () => {
+describe('utils/addresses - truncateMiddle', () => {
     test('returns original when length <= 11', () => {
-        expect(truncateAlgorandAddress('SHORT')).toEqual('SHORT')
-        expect(truncateAlgorandAddress('ABCDEFGHIJK')).toEqual('ABCDEFGHIJK')
+        expect(truncateMiddle('')).toEqual('')
+        expect(truncateMiddle('SHORT')).toEqual('SHORT')
+        expect(truncateMiddle('ABCDEFGHIJK')).toEqual('ABCDEFGHIJK')
     })
 
     test('truncates when length > 11 (5+...+5)', () => {
-        expect(truncateAlgorandAddress('ABCDEFGHIJKL')).toEqual('ABCDE...HIJKL')
-        expect(truncateAlgorandAddress('ABCDEFGHIJKLMNOPQRSTUVWXYZ')).toEqual(
+        expect(truncateMiddle('ABCDEFGHIJKL')).toEqual('ABCDE...HIJKL')
+        expect(truncateMiddle('ABCDEFGHIJKLMNOPQRSTUVWXYZ')).toEqual(
             'ABCDE...VWXYZ',
         )
     })
 
     test('uses an even split when maxLength is even', () => {
+        expect(truncateMiddle('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 8)).toEqual(
+            'ABCD...WXYZ',
+        )
+    })
+
+    test('keeps ten characters at each end at the long length', () => {
         expect(
-            truncateAlgorandAddress('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 8),
-        ).toEqual('ABCD...WXYZ')
+            truncateMiddle('ABCDEFGHIJKLMNOPQRSTUVWXYZ', LONG_ADDRESS_LENGTH),
+        ).toEqual('ABCDEFGHIJ...QRSTUVWXYZ')
     })
 })

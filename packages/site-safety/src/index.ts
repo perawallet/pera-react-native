@@ -32,7 +32,8 @@ export {
     parseMewDarklist,
     parsePolkadotPhishingList,
 } from './sources'
-export { normalizeListedAddresses, toListedAddressKey } from './addresses'
+export { normalizeListedAddresses } from './addresses'
+export { toListedAddressKey } from './listedAddressKey'
 export { listLookupCandidates, toSiteHost } from './host'
 export { toConfusableSkeleton } from './confusables'
 export { findImpersonatedTarget } from './lookAlike'

@@ -72,7 +72,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => ({
     ...(await vi.importActual<
         typeof import('../../../../../../../../packages/shared/src/utils/strings')
     >('../../../../../../../../packages/shared/src/utils/strings')),
-    truncateAlgorandAddress: (v: string) => `truncated(${v})`,
+    truncateMiddle: (v: string) => `truncated(${v})`,
 }))
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: vi.fn(),

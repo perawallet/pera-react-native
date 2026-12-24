@@ -20,7 +20,7 @@ import type {
 import { parseEvmNftAssetId } from '@perawallet/wallet-core-chain-ethereum'
 import {
     baseUnitsToDisplayUnits,
-    truncateAlgorandAddress,
+    truncateMiddle,
 } from '@perawallet/wallet-core-shared'
 import type { AssetAmountProps } from '@components/AssetAmount'
 import { useLanguage } from '@hooks/useLanguage'
@@ -70,14 +70,14 @@ export const useEthereumRecordAmountRow = (
         const collection =
             stored?.peraMetadata?.collectible?.collection?.name ||
             change.display?.symbol ||
-            (nft ? truncateAlgorandAddress(nft.contract) : '')
+            (nft ? truncateMiddle(nft.contract) : '')
 
         return {
             title: nft
                 ? t('transactions.list_item.nft_subtitle', {
                       collection,
                       // A uint256 token id can run to 78 digits.
-                      tokenId: truncateAlgorandAddress(nft.tokenId),
+                      tokenId: truncateMiddle(nft.tokenId),
                   })
                 : t(amountTitleKeyOf(change.value)),
             asset: known || undefined,

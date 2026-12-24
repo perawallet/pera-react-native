@@ -20,7 +20,7 @@ import {
 } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
 import { MultisigInfoCard } from '@components/MultisigInfoCard'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
 import { useImportSharedAccountScreen } from './useImportSharedAccountScreen'
@@ -64,7 +64,7 @@ export const ImportSharedAccountScreen = () => {
                     style={styles.toolbarAddress}
                     testID='import-shared-account-address'
                 >
-                    {truncateAlgorandAddress(address)}
+                    {truncateMiddle(address)}
                 </PWText>
             </PWView>
         ),

@@ -171,7 +171,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const actual = (await importOriginal()) as Record<string, unknown>
     return {
         ...actual,
-        truncateAlgorandAddress: (address: string) =>
+        truncateMiddle: (address: string) =>
             address.length > 11
                 ? `${address.slice(0, 5)}...${address.slice(-5)}`
                 : address,

@@ -25,7 +25,7 @@ import {
 } from '@perawallet/wallet-core-backup'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useBackupFlowLauncher } from '@modules/backup'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
@@ -136,7 +136,7 @@ export const useCloudBackupOverview = (): UseCloudBackupOverviewResult => {
     )
 
     const credentialAddressLabel = backupId
-        ? truncateAlgorandAddress(backupIdToAddress(backupId))
+        ? truncateMiddle(backupIdToAddress(backupId))
         : ''
 
     // No PIN here: the confirm screen gates itself, which covers every way in.
