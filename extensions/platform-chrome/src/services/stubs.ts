@@ -37,6 +37,7 @@ import type {
     MigrationPlanSummary,
     MigrationService,
     MigrationStepVersions,
+    SecureItemService,
     WalletProvisioningCardStatus,
     WalletProvisioningService,
     WalletProvisioningTokenizationStatus,
@@ -185,5 +186,18 @@ export class ChromeCloudFileStorageService implements CloudFileStorageService {
     }
     async read(): Promise<CloudFileReadResult> {
         throw new Error('Cloud file storage is unavailable on web')
+    }
+}
+
+/** The device-bound vault is mobile-only; refusing keeps a web caller from treating "nothing stored" as fact. */
+export class ChromeSecureItemService implements SecureItemService {
+    async read(): Promise<Nullable<Uint8Array>> {
+        throw new Error('Secure items are not supported on this platform')
+    }
+    async write(): Promise<void> {
+        throw new Error('Secure items are not supported on this platform')
+    }
+    async remove(): Promise<void> {
+        throw new Error('Secure items are not supported on this platform')
     }
 }
