@@ -22,11 +22,6 @@ updates:
       include:
         - "*"
       exclude:
-        - "@algorandfoundation/keystore-core"
-        - "@algorandfoundation/keystore-node"
-        - "@algorandfoundation/keystore-web"
-        - "@algorandfoundation/react-native-keystore"
-        - "@algorandfoundation/react-native-passkey-autofill"
         - "noxcturnal"
         - "@noxcturnal/*"
     labels:

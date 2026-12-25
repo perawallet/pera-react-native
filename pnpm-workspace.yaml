@@ -94,14 +94,16 @@ catalog:
   # out of step with core's would build sessions core then rejects.
   # pin: follows @walletconnect/core
   "@walletconnect/utils": 2.26.1
-  # 3.7.0 is a floor, not a preference: the `pqsig` field and the
-  # scheme-agnostic PQ signer surface Pera's quantum accounts sign with landed
-  # in that release (algorand/js-algorand-sdk PR #1102). 3.6.x still resolves
-  # and type-checks, it just silently cannot sign a quantum account — so
-  # tools/check-single-algosdk.mjs enforces this range against the *resolved*
+  # Exact, like algokit-utils: it builds and signs every Algorand transaction, so
+  # an upgrade is a deliberate change, never a side effect of an install.
+  # Never go below 3.7.0: the `pqsig` field and the scheme-agnostic PQ signer
+  # surface Pera's quantum accounts sign with landed in that release
+  # (algorand/js-algorand-sdk PR #1102). 3.6.x still resolves and type-checks,
+  # it just silently cannot sign a quantum account — so
+  # tools/check-single-algosdk.mjs enforces this pin against the *resolved*
   # version, and packages/chain-algorand/src/blockchain/pq/__tests__/algosdkPqSupport.spec.ts
   # asserts the surface itself.
-  algosdk: ^3.7.0
+  algosdk: 3.9.0
   before-after-hook: ^4.0.0
   buffer: ^6.0.3
   decimal.js: ^10.6.0
@@ -213,24 +215,10 @@ auditConfig:
     - GHSA-rwwr-mcmf-whxp # plist: exponential recursion in the binary parser
 
 minimumReleaseAgeExclude:
-  # @algorandfoundation/keystore is deliberately NOT listed: nothing in the
-  # workspace depends on it, so it needs no freshness exemption of its own.
-  # keystore-core and keystore-web ARE direct dependencies that share the
-  # keystore canary publish date, so they keep their exemption independent of
-  # the removed keystore pin: keystore-core is consumed by
-  # extensions/provider, extensions/passkey-autofill, extensions/vault-chrome,
-  # packages/kms and packages/passkeys; keystore-web only by extensions/provider.
-  # keystore-node is not listed: it arrives transitively, and its own
-  # canary.3 publish (2026-08-13) already clears the 7-day minimumReleaseAge
-  # window unaided, so no exclude entry is needed for it either.
-  - '@algorandfoundation/keystore-core'
-  - '@algorandfoundation/keystore-web'
-  - '@algorandfoundation/provider-migrations'
-  - '@algorandfoundation/react-native-keystore'
-  - '@algorandfoundation/react-native-passkey-autofill'
-  - '@joe-p/react-native-falcon'
-  - '@perawallet/walletconnect'
-  - falcon-1024
+  # Packages that handle keys or signing are never exempted by bare name: that
+  # would let any future release skip the wait. Pin the exact version if one is
+  # needed early.
+
   # First-party: sole maintainer fredamsouza, SLSA provenance on the launcher and
   # all four platform packages, no install scripts (checked for 0.12.0). Repeat
   # those checks before adopting a release younger than the gate.
@@ -445,8 +433,8 @@ patchedDependencies:
   "expo-sqlite@58.0.18": patches/expo-sqlite@58.0.18.patch
 
 overrides:
-  # No `algosdk` override: official 3.7.0 satisfies @algorandfoundation/
-  # algokit-utils' `^3.5.2` peer on its own, so the catalog range alone yields a
+  # No `algosdk` override: official releases satisfy @algorandfoundation/
+  # algokit-utils' `^3.5.2` peer on their own, so the catalog pin alone yields a
   # single copy. (A prerelease never satisfied that peer by semver, which is why
   # the vendored build had to be forced here.) One copy is still load-bearing —
   # two break cross-boundary `instanceof Transaction`/`instanceof Address` and
