@@ -13,8 +13,8 @@
 import { z } from 'zod'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
-// Mirrored by WatchState.swift. Bump only for a breaking shape change: every
-// field after `version` is optional there, so additions are safe.
+// Mirrored by WatchState.swift and WatchState.kt. Bump only for a breaking shape
+// change: every field after `version` is optional there, so additions are safe.
 export const WATCH_STATE_VERSION = 1
 
 export const watchRequestSchema = z.object({

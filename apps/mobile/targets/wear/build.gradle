@@ -1,0 +1,76 @@
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    // Pinned to the app's Kotlin version, as in native-modules/widgets.
+    classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.2.10'
+    classpath 'org.jetbrains.kotlin:kotlin-serialization:2.2.10'
+  }
+}
+
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
+
+// The Data Layer only connects two apps with the same application id and signing key, so both
+// come from the phone app, whichever variant prebuild configured.
+evaluationDependsOn(':app')
+def phone = project(':app').android
+
+android {
+  namespace 'com.algorand.perarn.perawear'
+  compileSdk rootProject.ext.compileSdkVersion
+  buildToolsVersion rootProject.ext.buildToolsVersion
+
+  defaultConfig {
+    applicationId phone.defaultConfig.applicationId
+    // Compose's ambient manager, which covers a dimmed screen, crashes without the Wear SDK that
+    // Wear OS 5 is the first release to guarantee.
+    minSdk 34
+    targetSdk rootProject.ext.targetSdkVersion
+    // Play wants a different code for each APK of one app; the offset keeps the two ranges apart.
+    versionCode phone.defaultConfig.versionCode + 1000000
+    versionName phone.defaultConfig.versionName
+  }
+  buildTypes {
+    debug {
+      signingConfig phone.buildTypes.debug.signingConfig
+    }
+    release {
+      signingConfig phone.buildTypes.release.signingConfig
+      minifyEnabled true
+      shrinkResources true
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+    }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions {
+    jvmTarget = '17'
+  }
+  buildFeatures {
+    compose true
+  }
+  sourceSets {
+    // The state the phone's own tests validate, so both ends are held to one contract.
+    test.resources.srcDir '../../src/modules/watch/__tests__/fixtures'
+  }
+}
+
+dependencies {
+  implementation 'androidx.wear.compose:compose-material3:1.6.2'
+  implementation 'androidx.wear.compose:compose-foundation:1.6.2'
+  implementation 'androidx.activity:activity-compose:1.13.0'
+  implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4'
+  implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2'
+  implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0'
+
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
+}
