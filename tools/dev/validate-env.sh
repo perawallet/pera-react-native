@@ -221,7 +221,6 @@ if [ "${RUN_SMOKE:-}" = "true" ]; then
   required_global+=(
     "BROWSERSTACK_USERNAME"
     "BROWSERSTACK_ACCESS_KEY"
-    "SMOKE_HARNESS_GITHUB_TOKEN"
   )
 fi
 

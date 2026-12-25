@@ -22,10 +22,6 @@ updates:
       include:
         - "*"
       exclude:
-        - "expo"
-        - "expo-*"
-        - "@expo/*"
-        - "babel-preset-expo"
         - "noxcturnal"
         - "@noxcturnal/*"
     labels:

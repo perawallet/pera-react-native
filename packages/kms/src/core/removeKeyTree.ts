@@ -12,6 +12,7 @@
 
 import type { Key } from '@algorandfoundation/keystore-core'
 import {
+    compactKeystoreStorage,
     getKeystoreStore,
     getProvider,
     hasKeyMaterial,
@@ -79,6 +80,7 @@ export const removeKeyTree = async (
         await keyStore.remove(id)
     }
     await keyStore.remove(rootKeyId)
+    compactKeystoreStorage()
 
     const lostMainKey =
         liveKeys.some(k => doomed.has(k.id) && isPasskeyMainKey(k)) &&

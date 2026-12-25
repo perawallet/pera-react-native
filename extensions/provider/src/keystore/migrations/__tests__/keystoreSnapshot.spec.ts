@@ -62,6 +62,7 @@ import {
     KEYSTORE_SNAPSHOT_KEY,
     clearKeystoreSnapshots,
     ensureKeystoreSnapshot,
+    forgetRemovedKeys,
     keystoreSnapshotKeys,
     maintainKeystoreSnapshot,
     restoreKeystoreSnapshot,
@@ -280,6 +281,290 @@ describe('keystore snapshot', () => {
             expect(keystore.getString(`${METADATA_PREFIX}new`)).toBe(
                 'added later',
             )
+        })
+    })
+
+    describe('forgetRemovedKeys', () => {
+        const record = (
+            id: string,
+            parentKeyId?: string,
+            extra: Record<string, unknown> = {},
+        ) => ({
+            [`${MATERIAL_PREFIX}${id}`]: `sealed-${id}`,
+            [`${METADATA_PREFIX}${id}`]: serializeKey(
+                metadataRecord(id, { metadata: { parentKeyId, ...extra } }),
+            ),
+        })
+        const wallet = (name: string) => ({
+            ...record(`seed-${name}`),
+            ...record(`key-${name}`, `seed-${name}`),
+            ...record(`entropy-${name}`, `seed-${name}`, { entropyKey: true }),
+        })
+        const idsIn = (notes: ReturnType<typeof withNotes>, key: string) => {
+            const raw = notes.getString(key)
+            if (raw === undefined) return undefined
+            return [
+                ...new Set(
+                    Object.keys(JSON.parse(raw).entries).map(name =>
+                        name.replace(/^[mk]\//, ''),
+                    ),
+                ),
+            ].sort()
+        }
+        const holding = (...keyIds: string[]) => ({
+            keyIds,
+            isHeld: (id: string) => keyIds.includes(id),
+        })
+        const removeA = ['key-a', 'seed-a']
+
+        it('takes a removed wallet out of both copies and keeps the other one restorable', () => {
+            const keystore = fakeStorage({ ...wallet('a'), ...wallet('b') })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            const original = keystore.entries()
+            for (const key of keystore.getAllKeys()) {
+                if (key.startsWith(MATERIAL_PREFIX)) keystore.set(key, 'later')
+            }
+            restoreKeystoreSnapshot({ keystore, notes })
+
+            forgetRemovedKeys(removeA, holding('key-b', 'seed-b'), {
+                keystore,
+                notes,
+            })
+
+            const kept = ['entropy-b', 'key-b', 'seed-b']
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual(kept)
+            expect(idsIn(notes, DISPLACED_KEY)).toEqual(kept)
+            const target = fakeStorage()
+            restoreKeystoreSnapshot({ keystore: target, notes })
+            expect(target.entries()).toEqual(
+                Object.fromEntries(
+                    Object.entries(original).filter(([key]) =>
+                        key.endsWith('-b'),
+                    ),
+                ),
+            )
+        })
+
+        it('keeps the seed and its entropy while a held key hangs off it in the copy only', () => {
+            const keystore = fakeStorage({
+                ...wallet('a'),
+                ...record('key-c', 'seed-a'),
+            })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            keystore.remove(`${METADATA_PREFIX}key-c`)
+
+            forgetRemovedKeys(removeA, holding('key-c'), { keystore, notes })
+
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual([
+                'entropy-a',
+                'key-c',
+                'seed-a',
+            ])
+        })
+
+        it('follows a link a migration rewrote', () => {
+            const keystore = fakeStorage({
+                ...record('seed-a'),
+                ...record('entropy-a', undefined, { entropyKey: true }),
+                ...record('key-b'),
+            })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            for (const [key, value] of Object.entries(
+                record('entropy-a', 'seed-a', { entropyKey: true }),
+            )) {
+                keystore.set(key, value)
+            }
+
+            forgetRemovedKeys(['seed-a'], holding('key-b'), {
+                keystore,
+                notes,
+            })
+
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual(['key-b'])
+        })
+
+        it('keeps everything while the parent of a held key cannot be read', async () => {
+            const keystore = fakeStorage({
+                ...wallet('a'),
+                'key-c': await sealCanary13Record(
+                    globalThis.crypto.subtle,
+                    MASTER_KEY,
+                    { id: 'key-c' },
+                ),
+            })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            const before = notes.entries()
+
+            const isForgotten = forgetRemovedKeys(removeA, holding('key-c'), {
+                keystore,
+                notes,
+            })
+
+            expect(isForgotten).toBe(false)
+            expect(notes.entries()).toEqual(before)
+        })
+
+        it('is not held up by an unreadable record no held key needs', () => {
+            const keystore = fakeStorage({
+                ...wallet('a'),
+                ...wallet('b'),
+                [`${METADATA_PREFIX}broken`]: 'not a record',
+            })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+
+            const isForgotten = forgetRemovedKeys(removeA, holding('key-b'), {
+                keystore,
+                notes,
+            })
+
+            expect(isForgotten).toBe(true)
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual([
+                'entropy-b',
+                'key-b',
+                'seed-b',
+            ])
+        })
+
+        it.each(['key-b', 'seed-b'])(
+            'keeps everything while the live link of the held %s is unreadable',
+            id => {
+                const keystore = fakeStorage({ ...wallet('a'), ...wallet('b') })
+                const notes = withNotes()
+                takeKeystoreSnapshot({ keystore, notes })
+                keystore.set(`${METADATA_PREFIX}${id}`, 'not a record')
+                const before = notes.entries()
+
+                const isForgotten = forgetRemovedKeys(
+                    removeA,
+                    holding('key-b'),
+                    { keystore, notes },
+                )
+
+                expect(isForgotten).toBe(false)
+                expect(notes.entries()).toEqual(before)
+            },
+        )
+
+        it('keeps everything while only the material of a held key was copied', () => {
+            const keystore = fakeStorage({
+                ...wallet('a'),
+                [`${MATERIAL_PREFIX}key-c`]: 'sealed-key-c',
+            })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            const before = notes.entries()
+
+            const isForgotten = forgetRemovedKeys(removeA, holding('key-c'), {
+                keystore,
+                notes,
+            })
+
+            expect(isForgotten).toBe(false)
+            expect(notes.entries()).toEqual(before)
+        })
+
+        it('keeps everything while a held key has no record anywhere', () => {
+            const keystore = fakeStorage(wallet('a'))
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            const before = notes.entries()
+
+            const isForgotten = forgetRemovedKeys(removeA, holding('key-c'), {
+                keystore,
+                notes,
+            })
+
+            expect(isForgotten).toBe(false)
+            expect(notes.entries()).toEqual(before)
+        })
+
+        it('has nothing left to do once the snapshot is released', () => {
+            const keystore = fakeStorage({
+                [`${METADATA_PREFIX}key-b`]: 'not a record',
+            })
+
+            expect(
+                forgetRemovedKeys(removeA, holding('key-b'), {
+                    keystore,
+                    notes: withNotes(),
+                }),
+            ).toBe(true)
+        })
+
+        it('finds the seed of a key only the copy still has', () => {
+            const keystore = fakeStorage({ ...wallet('a'), ...wallet('b') })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+
+            forgetRemovedKeys(['key-a'], holding('key-b'), {
+                keystore: fakeStorage(wallet('b')),
+                notes,
+            })
+
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual([
+                'entropy-b',
+                'key-b',
+                'seed-b',
+            ])
+        })
+
+        it('keeps a passkey credential that carries its own key', () => {
+            const credential = record('credential', 'seed-a')
+            credential[`${METADATA_PREFIX}credential`] = serializeKey(
+                metadataRecord('credential', {
+                    type: 'hd-derived-p256',
+                    metadata: { parentKeyId: 'seed-a' },
+                }),
+            )
+            const keystore = fakeStorage({ ...wallet('a'), ...credential })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+
+            forgetRemovedKeys(removeA, holding(), { keystore, notes })
+
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual(['credential'])
+        })
+
+        it('discards the snapshot when nothing is left in it', () => {
+            const keystore = fakeStorage(wallet('a'))
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+
+            forgetRemovedKeys(removeA, holding(), { keystore, notes })
+
+            expect(notes.getAllKeys()).toEqual([])
+        })
+
+        it('leaves the copy whole when it cannot be rewritten, and a later call finishes', () => {
+            const keystore = fakeStorage({ ...wallet('a'), ...wallet('b') })
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            const before = notes.entries()
+            const write = notes.set
+            notes.set = () => {
+                throw new Error('disk full')
+            }
+            const forget = () =>
+                forgetRemovedKeys(removeA, holding('key-b'), {
+                    keystore: fakeStorage(wallet('b')),
+                    notes,
+                })
+
+            expect(forget()).toBe(false)
+            expect(notes.entries()).toEqual(before)
+
+            notes.set = write
+            expect(forget()).toBe(true)
+            expect(idsIn(notes, KEYSTORE_SNAPSHOT_KEY)).toEqual([
+                'entropy-b',
+                'key-b',
+                'seed-b',
+            ])
         })
     })
 

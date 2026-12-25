@@ -40,6 +40,7 @@ jobs:
           # on the same channel.
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Publish GitHub release
         env:
