@@ -25,6 +25,7 @@ import {
     type SyncState,
 } from '../models'
 import { isImportRetryDue } from './importRetry'
+import { itemContentHash } from './itemContentHash'
 import type { LocalItem, LocalSnapshot } from './types'
 
 type SyncItems = Record<string, SyncItemState>
@@ -67,8 +68,14 @@ const identifiersOf = (item: LocalItem): Partial<SyncItemState> => ({
         : {}),
 })
 
+/** A hash an older version stored can cover fields no longer hashed, so a
+ *  mismatch counts only when the cached record differs too: a false edit gets a
+ *  fresh timestamp and would beat another device's rename. */
 const hasChanged = (tracked: SyncItemState, item: LocalItem): boolean =>
-    tracked.localContentHash !== item.contentHash
+    tracked.localContentHash !== item.contentHash &&
+    (tracked.localContentHash == null ||
+        !tracked.record ||
+        itemContentHash(item.key, tracked.record) !== item.contentHash)
 
 /**
  * A secret another device deleted while a live record here still needs it.
