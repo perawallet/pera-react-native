@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
     Address,
     encodeMsgpack,
@@ -230,14 +230,26 @@ describe('transactions the wallet refuses to decode', () => {
 })
 
 describe('algosdk msgpack decoding', () => {
-    it('grows a decoded array as its items are read', () => {
-        // Fails if the algorand-msgpack patch stops applying.
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
+
+    it('never sizes an array from the length the bytes claim', () => {
+        const claimed = 0x01ffffff
         const header = new Uint8Array([0xdd, 0x01, 0xff, 0xff, 0xff])
-        const before = process.memoryUsage().heapUsed
+        const requested: unknown[] = []
+        vi.stubGlobal(
+            'Array',
+            new Proxy(Array, {
+                construct: (target, args, newTarget) => {
+                    requested.push(args[0])
+                    return Reflect.construct(target, args, newTarget)
+                },
+            }),
+        )
 
         expect(() => decodeUnsignedTransaction(header)).toThrow()
 
-        const reserved = process.memoryUsage().heapUsed - before
-        expect(reserved).toBeLessThan(50 * 1024 * 1024)
+        expect(requested).not.toContain(claimed)
     })
 })
