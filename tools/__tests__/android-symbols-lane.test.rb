@@ -67,7 +67,7 @@ class AndroidSymbolsLaneTest < Minitest::Test
 
   def test_uploads_once_after_delivering_to_play_and_firebase
     @host.invoke(:deploy_internal)
-    assert_equal ['clean bundle', 'assemble', UPLOAD], tasks
+    assert_equal ['clean :app:bundle', ':app:assemble', UPLOAD], tasks
     assert_equal 'android/', gradle_calls.last[:project_dir]
     assert_operator names.index(:upload_to_play_store), :<, names.rindex(:gradle)
     assert_operator names.index(:firebase_app_distribution), :<, names.rindex(:gradle)
@@ -77,27 +77,27 @@ class AndroidSymbolsLaneTest < Minitest::Test
 
   def test_uploads_after_distributing_to_firebase
     @host.invoke(:deploy_firebase)
-    assert_equal ['clean assemble', UPLOAD], tasks
+    assert_equal ['clean :app:assemble', UPLOAD], tasks
     assert_operator names.index(:firebase_app_distribution), :<, names.rindex(:gradle)
   end
 
   def test_uploads_after_the_build_only_lanes
     @host.invoke(:build_staging)
     @host.invoke(:build_production)
-    assert_equal ['clean bundle', UPLOAD, 'clean bundle', UPLOAD], tasks
+    assert_equal ['clean :app:bundle', UPLOAD, 'clean :app:bundle', UPLOAD], tasks
   end
 
   def test_uploads_nothing_off_ci
     ENV.delete('CI')
     @host.invoke(:deploy_firebase)
-    assert_equal ['clean assemble'], tasks
+    assert_equal ['clean :app:assemble'], tasks
   end
 
   def test_a_failed_upload_does_not_stop_the_release
     @host.failing_task = UPLOAD
     @host.failure_message = 'upload rejected'
     @host.invoke(:deploy_internal)
-    assert_equal ['clean bundle', 'assemble', UPLOAD], tasks
+    assert_equal ['clean :app:bundle', ':app:assemble', UPLOAD], tasks
     assert_includes names, :upload_to_play_store
     assert_includes names, :firebase_app_distribution
     assert_equal [NOT_UPLOADED, 'upload rejected'], UI.errors
@@ -112,11 +112,11 @@ class AndroidSymbolsLaneTest < Minitest::Test
   end
 
   def test_a_failed_build_fails_the_lane_and_uploads_nothing
-    @host.failing_task = 'clean bundle'
+    @host.failing_task = 'clean :app:bundle'
     @host.failure_message = 'compile error'
     error = assert_raises(RuntimeError) { @host.invoke(:deploy_internal) }
     assert_equal 'compile error', error.message
-    assert_equal ['clean bundle'], tasks
+    assert_equal ['clean :app:bundle'], tasks
     refute_includes names, :upload_to_play_store
   end
 end

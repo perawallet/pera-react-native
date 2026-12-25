@@ -664,6 +664,9 @@ function buildAppConfig(env) {
       // Home-screen widget extension, built from targets/widget. See docs/WIDGETS.md.
       '@bacons/apple-targets',
 
+      // Wear OS app, built from targets/wear. See docs/WATCH_APP.md.
+      './plugins/withWearApp',
+
       // Match native BLE/location permission scoping (maxSdkVersion + neverForLocation).
       './plugins/withAndroidBlePermissionScoping',
 

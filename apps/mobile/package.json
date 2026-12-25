@@ -32,7 +32,7 @@
     "fastlane:android:staging": "DEFAULT_NETWORK=testnet bundle exec fastlane android build_staging",
     "fastlane:android:production": "bundle exec fastlane android build_production",
     "bench:ios": "BENCH=1 APP_ENV=development expo prebuild --no-install && node scripts/fix-development-team.js && pnpm dlx pod-install@1.2.1 ios && BENCH=1 APP_ENV=development expo run:ios --configuration Release --device",
-    "bench:android": "BENCH=1 APP_ENV=development expo prebuild --no-install && cd android && BENCH=1 APP_ENV=development ./gradlew installRelease",
+    "bench:android": "BENCH=1 APP_ENV=development expo prebuild --no-install && cd android && BENCH=1 APP_ENV=development ./gradlew :app:installRelease",
     "build": "tsc --noEmit"
   },
   "dependencies": {

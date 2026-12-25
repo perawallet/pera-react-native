@@ -1,4 +1,4 @@
-# Apple Watch app
+# Watch apps
 
 ## Why
 
@@ -20,7 +20,7 @@ puts something real on a wrist for the team to judge before this becomes a featu
 - Show a portfolio glance, and the favorite assets with their price alerts.
 - Look like Pera: black background (watch convention, saves battery on OLED), Pera's colour tokens,
   DM Sans, the Pera logo, and the app's language.
-- Leave a clear path to a Wear OS port.
+- Do the same on Wear OS, sharing everything that isn't drawing or transport.
 
 ## Non-goals
 
@@ -174,6 +174,38 @@ actions `.foreground`.
 - The phone never trusts the watch's copy of a request: it signs what it fetches, and refuses if that
   differs from the summary it sent.
 
+## Wear OS
+
+`apps/mobile/targets/wear/` is a second application in the generated Android project, added by
+`plugins/withWearApp.js`. The design above holds; this section is only what differs.
+
+|              | Shared with the Apple Watch                                             | Wear OS only                                                |
+| ------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Phone JS     | All of `modules/watch`: state, approval checks, digest, signing, labels | None                                                        |
+| Protocol     | `protocol.ts`; both decoders are tested against `watch-state.json`      |                                                             |
+| Phone native | The `PeraWatch` module's name and API                                   | `native-modules/watch/android/`, on the Wearable Data Layer |
+| Watch app    | Colours, fonts and account glyphs                                       | Compose for Wear OS                                         |
+
+- **Link.** The state is a data item, so a watch out of reach gets the latest one later. Actions are
+  requests with a reply. `WatchLink.kt` holds the names, and the watch compiles it through a
+  symlink. The phone hands balances to Play services only when a paired watch has the app.
+- **Wear OS 5 or later.** Covering the dimmed screen needs a system library older releases may lack,
+  and the app would crash at launch without it.
+- **Same id and key.** The Data Layer connects only apps with the same application id and signing
+  key, so `targets/wear/build.gradle` takes both from `:app`.
+- **Pera not running.** A message can start the Android process but not the app's JavaScript, so the
+  phone answers "Open Pera on your phone" at once.
+- **Lock.** Approve and Reject need a watch with a screen lock, checked again as they are sent.
+- **Dimmed screen.** Wear OS keeps the app visible when the watch dims, so the logo covers it.
+- **Not there yet.** Notifications are the phone's own, mirrored by Wear OS, without Approve and
+  Reject. Tapping an account doesn't open its figures.
+
+Build with `./gradlew :wear:assembleDebug` in `apps/mobile/android`, and install with
+`adb -s <watch> install`: `installDebug` installs on every connected device, and on a phone it
+replaces Pera. Unit tests are `:wear:testDebugUnitTest` and `:watch:testDebugUnitTest`.
+
+Releasing it needs its own Wear OS track in Play. The Fastlane lanes build `:app:` only.
+
 ## Security decisions to make before release
 
 - **Does a watch approval also need Face ID or the PIN on the phone?** This decides how useful the
@@ -253,8 +285,7 @@ TestFlight build, since local builds can't receive pushes.
 
 ## Later
 
-- Wear OS: same design, with the Wearable Data Layer API for messaging, Compose for Wear OS for UI,
-  notifications bridged from the phone, and Tiles once the security review allows.
+- Wear OS Tiles once the security review allows, and Approve and Reject on its notifications.
 - Complications, after the lock-screen security review.
 - Approving with Pera closed on the phone (signing reachable from native code).
 - NFTs. Pera has no NFT starring to pick a few from, and their images would need file transfers, which

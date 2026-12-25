@@ -1,0 +1,5 @@
+<resources>
+  <string name="app_name" translatable="false">Pera</string>
+  <!-- Every other label comes from the phone, in the app's language. -->
+  <string name="open_pera_on_phone">Open Pera on your phone</string>
+</resources>
