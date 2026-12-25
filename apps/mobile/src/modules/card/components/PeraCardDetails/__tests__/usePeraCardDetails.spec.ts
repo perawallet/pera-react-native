@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     fundingAddress: null as string | null,
     selectedFundingType: null as string | null,
     status: 'ACTIVE' as string | null,
+    lastKnownStatus: null as string | null,
     fetchStatus: 'idle' as string,
     issuanceState: 'READY' as string,
     retryOrder: vi.fn(),
@@ -67,12 +68,14 @@ vi.mock('@perawallet/wallet-core-card', async () => {
         useCardStore: (
             selector: (state: {
                 lastKnownPanLast4: string | null
+                lastKnownStatus: string | null
                 connectedFundingSourceAddress: string | null
                 selectedFundingType: string | null
             }) => unknown,
         ) =>
             selector({
                 lastKnownPanLast4: mocks.panLast4,
+                lastKnownStatus: mocks.lastKnownStatus,
                 connectedFundingSourceAddress: mocks.fundingAddress,
                 selectedFundingType: mocks.selectedFundingType,
             }),
@@ -216,6 +219,7 @@ describe('usePeraCardDetails', () => {
         mocks.selectedFundingType = null
         mocks.status = 'ACTIVE'
         mocks.fetchStatus = 'idle'
+        mocks.lastKnownStatus = null
         mocks.issuanceState = 'READY'
         mocks.hasInternet = true
         mocks.setPinPending = false
@@ -248,6 +252,25 @@ describe('usePeraCardDetails', () => {
 
         expect(result.current.maskedPan).toBe('•••• ••••')
     })
+
+    it.each([
+        ['ACTIVE', { hasCardActions: true, isFrozen: false }],
+        ['FROZEN', { hasCardActions: true, isFrozen: true }],
+        ['BLOCKED', { hasCardActions: true, canToggleFreeze: false }],
+        ['PENDING', { hasCardActions: false }],
+        [null, { hasCardActions: false }],
+    ])(
+        'falls back to the last known status %s while the card cannot be read',
+        (lastKnownStatus, expected) => {
+            mocks.issuanceState = 'UNAVAILABLE'
+            mocks.status = null
+            mocks.lastKnownStatus = lastKnownStatus
+
+            const { result } = renderHook(() => usePeraCardDetails())
+
+            expect(result.current).toMatchObject(expected)
+        },
+    )
 
     it('exposes the connected funding address from the store', () => {
         mocks.fundingAddress = 'QKZ6ABCDEFG2IHH'

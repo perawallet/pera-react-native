@@ -17,14 +17,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mocks = vi.hoisted(() => ({
     request: vi.fn(),
     successToast: vi.fn(),
-    status: 'ACTIVE' as string,
+    status: 'ACTIVE' as Optional<string>,
 }))
 
 vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<object>('@perawallet/wallet-core-card')
     return {
         ...actual,
-        useCardStatusQuery: () => ({ data: { status: mocks.status } }),
+        useCardStatusQuery: () => ({
+            data: mocks.status && { status: mocks.status },
+        }),
     }
 })
 
@@ -46,14 +48,17 @@ vi.mock('@hooks/useToast', () => ({
 
 vi.mock('@hooks/useLanguage')
 
+import { useCardStore } from '@perawallet/wallet-core-card'
 import { BeforeWeContinueSheet } from '../../components/BeforeWeContinueSheet'
 import { ReportSuspiciousActivitySheet } from '../../components/ReportSuspiciousActivitySheet'
 import { useReportSuspiciousFlow } from '../useReportSuspiciousFlow'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 describe('useReportSuspiciousFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.status = 'ACTIVE'
+        useCardStore.getState().setCardSnapshot(null)
     })
 
     it('freezes, toasts, then opens all three sheets in order', async () => {
@@ -75,6 +80,41 @@ describe('useReportSuspiciousFlow', () => {
         )
         // The final step is the modal-sized transaction selection sheet.
         expect(mocks.request.mock.calls[2][0].options.size).toBe('modal')
+    })
+
+    it('starts with the freeze sheet when the card status could not be read', async () => {
+        mocks.status = undefined
+        mocks.request.mockResolvedValueOnce(undefined)
+        const { result } = renderHook(() => useReportSuspiciousFlow())
+
+        act(() => {
+            result.current.start()
+        })
+
+        await waitFor(() => expect(mocks.request).toHaveBeenCalled())
+        expect(mocks.request.mock.calls[0][0].contents.type).toBe(
+            ReportSuspiciousActivitySheet,
+        )
+    })
+
+    it('skips the freeze sheet when the status could not be read but was last frozen', async () => {
+        mocks.status = undefined
+        useCardStore.getState().setCardSnapshot({
+            cardId: 'card_1',
+            status: 'FROZEN',
+            panLast4: '8533',
+        })
+        mocks.request.mockResolvedValueOnce(undefined)
+        const { result } = renderHook(() => useReportSuspiciousFlow())
+
+        act(() => {
+            result.current.start()
+        })
+
+        await waitFor(() => expect(mocks.request).toHaveBeenCalled())
+        expect(mocks.request.mock.calls[0][0].contents.type).toBe(
+            BeforeWeContinueSheet,
+        )
     })
 
     it('skips the freeze sheet and starts at "before we continue" when already frozen', async () => {

@@ -1929,6 +1929,7 @@
             "report_lost_sheet_confirm": "Bloquer et signaler",
             "report_lost_email_subject": "Signaler une carte perdue/volée",
             "report_lost_email_body": "Bonjour, support Baanx,\n\nJe souhaite signaler ma carte (terminant par {{panLast4}}) comme perdue ou volée. La carte a été bloquée depuis l’application. Merci de la bloquer définitivement et de m’indiquer les prochaines étapes.\n\nInformations complémentaires :\n",
+            "report_lost_email_body_not_frozen": "Bonjour, support Baanx,\n\nJe souhaite signaler ma carte (terminant par {{panLast4}}) comme perdue ou volée. L’application n’a pas pu confirmer que la carte est bloquée. Merci de la bloquer immédiatement et définitivement et de m’indiquer les prochaines étapes.\n\nInformations complémentaires :\n",
             "report_suspicious_sheet_title": "Signaler une activité suspecte",
             "report_suspicious_sheet_body": "Si vous pensez qu’une activité suspecte a eu lieu sur cette carte, veuillez la bloquer immédiatement avant de poursuivre.",
             "report_suspicious_sheet_confirm": "Bloquer la carte",

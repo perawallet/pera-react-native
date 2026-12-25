@@ -1929,6 +1929,7 @@
             "report_lost_sheet_confirm": "Bloquear cartão e informar",
             "report_lost_email_subject": "Informar cartão perdido/roubado",
             "report_lost_email_body": "Olá, suporte da Baanx,\n\nGostaria de informar que meu cartão (terminado em {{panLast4}}) foi perdido ou roubado. O cartão já foi bloqueado pelo aplicativo. Por favor, bloqueiem o cartão e me orientem sobre os próximos passos.\n\nDetalhes adicionais:\n",
+            "report_lost_email_body_not_frozen": "Olá, suporte da Baanx,\n\nGostaria de informar que meu cartão (terminado em {{panLast4}}) foi perdido ou roubado. O aplicativo não conseguiu confirmar que o cartão está bloqueado. Por favor, bloqueiem o cartão imediatamente e me orientem sobre os próximos passos.\n\nDetalhes adicionais:\n",
             "report_suspicious_sheet_title": "Informar atividade suspeita",
             "report_suspicious_sheet_body": "Se você acredita que há atividade suspeita neste cartão, bloqueie o cartão imediatamente antes dos próximos passos.",
             "report_suspicious_sheet_confirm": "Bloquear cartão",

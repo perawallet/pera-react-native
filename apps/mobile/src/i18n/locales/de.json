@@ -1921,6 +1921,7 @@
             "report_lost_sheet_confirm": "Karte sperren & melden",
             "report_lost_email_subject": "Verlorene/gestohlene Karte melden",
             "report_lost_email_body": "Hallo Baanx-Support,\n\nIch möchte meine Karte (endet auf {{panLast4}}) als verloren oder gestohlen melden. Die Karte wurde bereits über die App gesperrt. Bitte blockiere sie und teile mir die nächsten Schritte mit.\n\nZusätzliche Details:\n",
+            "report_lost_email_body_not_frozen": "Hallo Baanx-Support,\n\nIch möchte meine Karte (endet auf {{panLast4}}) als verloren oder gestohlen melden. Die App konnte nicht bestätigen, dass die Karte gesperrt ist. Bitte blockiere sie umgehend und teile mir die nächsten Schritte mit.\n\nZusätzliche Details:\n",
             "report_suspicious_sheet_title": "Verdächtige Aktivität melden",
             "report_suspicious_sheet_body": "Wenn du glaubst, dass verdächtige Aktivitäten auf dieser Karte vorliegen, sperre die Karte bitte sofort, bevor du fortfährst.",
             "report_suspicious_sheet_confirm": "Karte sperren",

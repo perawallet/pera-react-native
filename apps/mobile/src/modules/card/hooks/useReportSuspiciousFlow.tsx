@@ -11,11 +11,10 @@
  */
 
 import { useCallback } from 'react'
-import { CardStatus, useCardStatusQuery } from '@perawallet/wallet-core-card'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { useCardScope } from './useCardScope'
+import { useCanFreezeCard } from './useCanFreezeCard'
 import type { CardFreezeOutcome } from './useCardFreezeAction'
 import { BeforeWeContinueSheet } from '../components/BeforeWeContinueSheet'
 import { ReportSuspiciousActivitySheet } from '../components/ReportSuspiciousActivitySheet'
@@ -35,12 +34,10 @@ type UseReportSuspiciousFlowResult = {
  * success toast fires only when the freeze step actually froze the card.
  */
 export const useReportSuspiciousFlow = (): UseReportSuspiciousFlowResult => {
-    const scope = useCardScope()
     const { t } = useLanguage()
     const { request } = useBottomSheet()
     const { successToast } = useToast()
-    const { data: card } = useCardStatusQuery(scope)
-    const canFreeze = card?.status === CardStatus.Active
+    const canFreeze = useCanFreezeCard()
 
     const run = useCallback(async () => {
         // Only a live card is frozen first; a frozen/blocked card jumps

@@ -1929,6 +1929,7 @@
             "report_lost_sheet_confirm": "Kartı dondur ve bildir",
             "report_lost_email_subject": "Kayıp/çalıntı kartı bildir",
             "report_lost_email_body": "Merhaba Baanx Destek Ekibi,\n\nSon dört hanesi {{panLast4}} olan kartımı kayıp veya çalıntı olarak bildirmek istiyorum. Kart uygulama üzerinden donduruldu. Lütfen kartı bloke edin ve sonraki adımlar hakkında bilgi verin.\n\nEk bilgiler:\n",
+            "report_lost_email_body_not_frozen": "Merhaba Baanx Destek Ekibi,\n\nSon dört hanesi {{panLast4}} olan kartımı kayıp veya çalıntı olarak bildirmek istiyorum. Uygulama, kartın dondurulduğunu doğrulayamadı. Lütfen kartı hemen bloke edin ve sonraki adımlar hakkında bilgi verin.\n\nEk bilgiler:\n",
             "report_suspicious_sheet_title": "Şüpheli hareket bildir",
             "report_suspicious_sheet_body": "Bu kartta şüpheli hareket olduğunu düşünüyorsan, sonraki adımlara geçmeden önce lütfen kartı hemen dondur.",
             "report_suspicious_sheet_confirm": "Kartı dondur",

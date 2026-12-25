@@ -1929,6 +1929,7 @@
             "report_lost_sheet_confirm": "Congelar y reportar",
             "report_lost_email_subject": "Reportar tarjeta perdida o robada",
             "report_lost_email_body": "Hola, soporte de Baanx:\n\nQuiero reportar mi tarjeta (terminada en {{panLast4}}) como perdida o robada. La tarjeta ya ha sido congelada desde la app. Por favor, bloquéenla e indíquenme los siguientes pasos.\n\nDatos adicionales:\n",
+            "report_lost_email_body_not_frozen": "Hola, soporte de Baanx:\n\nQuiero reportar mi tarjeta (terminada en {{panLast4}}) como perdida o robada. La app no pudo confirmar que la tarjeta esté congelada. Por favor, bloquéenla de inmediato e indíquenme los siguientes pasos.\n\nDatos adicionales:\n",
             "report_suspicious_sheet_title": "Reportar actividad sospechosa",
             "report_suspicious_sheet_body": "Si crees que hay actividad sospechosa en esta tarjeta, congélala de inmediato antes de continuar con los siguientes pasos.",
             "report_suspicious_sheet_confirm": "Congelar tarjeta",

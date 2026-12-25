@@ -15,6 +15,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { unfreezeCard } from '../api/card'
 import { CardStatus, type Card } from '../models/card'
+import { useCardStore } from '../store'
 import { cardMutationKeys, cardQueryKeys } from './querykeys'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
@@ -29,7 +30,12 @@ export const useUnfreezeCardMutation = (
         mutationKey: cardMutationKeys.unfreeze,
         mutationFn: () => unfreezeCard({ scope }),
         throwOnError: false,
-        onSuccess: () => {
+        onSuccess: async () => {
+            // A status read already running can carry the status from before
+            // this change, and with no card cached the invalidation joins it.
+            await queryClient.cancelQueries({
+                queryKey: cardQueryKeys.status(scope),
+            })
             // On success, clear the frozen state in the cache so the Card Frozen
             // banner hides immediately; the invalidation then reconciles with
             // the server.
@@ -37,6 +43,7 @@ export const useUnfreezeCardMutation = (
                 cardQueryKeys.status(scope),
                 prev => (prev ? { ...prev, status: CardStatus.Active } : prev),
             )
+            useCardStore.getState().setLastKnownStatus(CardStatus.Active)
             void queryClient.invalidateQueries({
                 queryKey: cardQueryKeys.status(scope),
             })
