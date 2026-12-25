@@ -13,7 +13,11 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { SignedTransaction } from '@perawallet/wallet-core-chain-contract'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { Database } from '@perawallet/wallet-core-database'
 import {
     SubmissionError,
@@ -31,7 +35,13 @@ import type {
 } from './types'
 import { extractAffectedWalletAddresses } from './extractAffectedWalletAddresses'
 import { getOnConfirmedHandler } from './onConfirmedRegistry'
-import { algorandSubmissionChainData, toRound } from '../submission-ledger'
+import {
+    algorandSubmissionChainData,
+    probeSubmissionAttempt,
+    toRound,
+    type SubmissionProbeClient,
+} from '../submission-ledger'
+import { isAlgodError } from '../../blockchain'
 import { algorandAddressOf } from '../../accounts/vocabulary'
 import {
     decodeSignedTransaction,
@@ -127,7 +137,10 @@ export const submitAndAutoRefreshCore = async (
             input.encodeSignedTransactions,
             [...input.signedTxns],
         )
-    } catch (error) {
+    } catch (submitError) {
+        const expiry = await probeExpired(input, submitError)
+        const error =
+            expiry && expiry.outcome !== 'failed' ? expiry.unknown : submitError
         // A submit failure with no node verdict is ambiguous: the bytes may
         // already be in the pool (lost response, timeout). Check the chain
         // before letting "failed" propagate — this is exactly the case where
@@ -161,7 +174,9 @@ export const submitAndAutoRefreshCore = async (
                 markSubmissionUnknown({ db: input.db, id: attemptId }),
             )
         }
-        const landed = await verifyLandedWithRetries(input, error.txIds[0]!)
+        const landed = expiry
+            ? expiry.outcome === 'confirmed'
+            : await verifyLandedWithRetries(input, error.txIds[0]!)
         if (!landed) throw error
         if (attemptId !== null) {
             await runLedgerBestEffort(() =>
@@ -224,6 +239,56 @@ const runLedgerBestEffort = async (run: () => Promise<void>): Promise<void> => {
         logger.warn('submission ledger operation failed (non-fatal)', {
             error,
         })
+    }
+}
+
+/**
+ * An expiry refuses these bytes now, not an earlier send of them: algod checks
+ * the round window before it looks for a copy already in the ledger. Asks the
+ * chain instead. `undefined` when the failure is not an expiry.
+ */
+const probeExpired = async (
+    input: SubmitAndAutoRefreshCoreInput,
+    error: unknown,
+): Promise<
+    Optional<{
+        outcome: Awaited<ReturnType<typeof probeSubmissionAttempt>>
+        unknown: SubmissionError
+    }>
+> => {
+    if (!(error instanceof SubmissionError) || error.txIds.length === 0) {
+        return undefined
+    }
+    const { txIds, nodeError } = error
+    if (!isAlgodError(nodeError, 'expired_txn')) return undefined
+    const { currentRound, lastValid } = nodeError.params
+    // Refused for being too early, so it can't have landed before.
+    if (
+        currentRound !== undefined &&
+        lastValid !== undefined &&
+        currentRound <= lastValid
+    ) {
+        return undefined
+    }
+
+    const unknown = new SubmissionError(txIds, 'unknown-outcome', nodeError)
+    try {
+        const outcome = await probeSubmissionAttempt(
+            {
+                txIds,
+                chainData:
+                    algorandSubmissionChainData(toRound(lastValid)) ?? null,
+            },
+            // The same narrowing of the runtime AlgorandClient as below.
+            input.algokit as unknown as SubmissionProbeClient,
+        )
+        return { outcome, unknown }
+    } catch (cause) {
+        logger.warn('submitAndAutoRefresh: expired submission probe failed', {
+            error: cause,
+            txIds,
+        })
+        return { outcome: null, unknown }
     }
 }
 

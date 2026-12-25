@@ -199,7 +199,7 @@ export const reconcileOpenSubmissions = async ({
  * failure provable.
  */
 export const probeSubmissionAttempt = async (
-    attempt: SubmissionAttempt,
+    attempt: Pick<SubmissionAttempt, 'txIds' | 'chainData'>,
     client: SubmissionProbeClient,
 ): Promise<'confirmed' | 'failed' | null> => {
     const txId = attempt.txIds[0]
