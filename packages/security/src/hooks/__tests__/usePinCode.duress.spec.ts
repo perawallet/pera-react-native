@@ -63,7 +63,11 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 import { usePinCode } from '../usePinCode'
 import { useBiometrics } from '../useBiometrics'
 import { useSecurityStore } from '../../store'
-import { PinMatchesDuressPinError } from '../../errors'
+import {
+    DuressPinAlreadySetError,
+    PinMatchesDuressPinError,
+    PinMatchesRegularPinError,
+} from '../../errors'
 import {
     PIN_RECORD_KEY_ID,
     LEGACY_DURESS_PIN_RECORD_KEY_ID,
@@ -236,6 +240,75 @@ describe('usePinCode — duress slot', () => {
         })
         expect(regular).toEqual({ kind: 'ok' })
         expect(duress).toEqual({ kind: 'duress' })
+    }, 60_000)
+
+    test('setting a duress PIN charges no unlock attempt', async () => {
+        const { result } = renderHook(() => usePinCode())
+        await act(async () => {
+            await result.current.savePin('123456')
+            await result.current.verifyPin('999999')
+        })
+
+        await act(async () => {
+            await result.current.saveDuressPin('111111')
+        })
+
+        expect(parsePinRecord(kmsMocks.pinBytes!)).toMatchObject({
+            failedAttempts: 1,
+            duressEnabled: 1,
+        })
+    }, 60_000)
+
+    test('the regular PIN is refused as the duress PIN and nothing is written', async () => {
+        const { result } = renderHook(() => usePinCode())
+        await act(async () => {
+            await result.current.savePin('123456')
+        })
+        const before = new Uint8Array(kmsMocks.pinBytes!)
+
+        await expect(
+            result.current.saveDuressPin('123456'),
+        ).rejects.toBeInstanceOf(PinMatchesRegularPinError)
+
+        expect(kmsMocks.pinBytes).toEqual(before)
+    }, 60_000)
+
+    test.each(['222222', '123456'])(
+        'a set duress PIN is not replaced by %s',
+        async pin => {
+            const { result } = renderHook(() => usePinCode())
+            await act(async () => {
+                await result.current.savePin('123456')
+                await result.current.saveDuressPin('111111')
+            })
+            const before = new Uint8Array(kmsMocks.pinBytes!)
+
+            await expect(
+                result.current.saveDuressPin(pin),
+            ).rejects.toBeInstanceOf(DuressPinAlreadySetError)
+
+            expect(kmsMocks.pinBytes).toEqual(before)
+        },
+        60_000,
+    )
+
+    test('a duress match counts when the attempt cannot be given back', async () => {
+        const { result } = renderHook(() => usePinCode())
+        await act(async () => {
+            await result.current.savePin('123456')
+            await result.current.saveDuressPin('111111')
+        })
+        const commit = kmsMocks.commitSecret.getMockImplementation()
+        kmsMocks.commitSecret
+            .mockImplementationOnce(commit!)
+            .mockRejectedValueOnce(new Error('keystore'))
+
+        let outcome
+        await act(async () => {
+            outcome = await result.current.verifyPin('111111')
+        })
+
+        expect(outcome).toEqual({ kind: 'duress' })
     }, 60_000)
 
     test('changing the regular PIN to the armed duress PIN is refused and keeps both PINs', async () => {

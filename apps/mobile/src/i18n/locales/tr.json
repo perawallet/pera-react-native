@@ -3903,7 +3903,8 @@
             "duress_pin_info_title": "Zorlama PIN’i",
             "duress_pin_info_body": "Zorlama altında girebileceğin alternatif bir PIN belirle. Kilit ekranında gerçek PIN’in yerine bunu girersen Pera tüm hesaplarını sessizce siler ve yerine yeni, boş bir cüzdan koyar; böylece hiç fonun yokmuş gibi görünür. İstersen biyometri açık kalabilir — zorlama altında biyometri istemini iptal et ve zorlama PIN’ini elle yaz. Zorlama PIN’i normal PIN’inden farklı olmalıdır.\n\nÖnemli: zorlama silmesi kalıcıdır. Yalnızca bu cihazda saklanan hiçbir şey (başka bir yere yedeklemediğin hesaplar) sonradan kurtarılamaz. Bunu açmadan önce kurtarma passphrase’ini kaydettiğinden emin ol.",
             "duress_pin_requires_pin": "Bu özelliği kullanmak için PIN’i etkinleştir.",
-            "duress_pin_matches_regular": "Zorlama PIN’in normal PIN’inden farklı olmalı."
+            "duress_pin_matches_regular": "Zorlama PIN’in normal PIN’inden farklı olmalı.",
+            "duress_pin_already_set": "Zaten bir Zorlama PIN’i ayarlı. Yenisini ayarlamadan önce onu kapat."
         },
         "notifications": {
             "push_notifications": "Push bildirimleri",

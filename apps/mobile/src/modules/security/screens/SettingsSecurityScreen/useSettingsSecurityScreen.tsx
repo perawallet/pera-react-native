@@ -12,11 +12,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { usePinCode, useBiometrics } from '@perawallet/wallet-core-security'
-import {
-    PinEditContent,
-    type PinEntryMode,
-    type PinConfirmedResult,
-} from '@modules/security'
+import { PinEditContent, type PinEntryMode } from '@modules/security'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import {
@@ -24,9 +20,11 @@ import {
     useRemoteConfig,
 } from '@perawallet/wallet-core-remote-config'
 import { UserPreferences } from '@constants/user-preferences'
+import { useErrorToast } from '@hooks/useErrorToast'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { routeCapabilities } from '@routes/capabilities'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 type UseSettingsSecurityScreenResult = {
     isPinFeatureEnabled: boolean
@@ -40,6 +38,7 @@ type UseSettingsSecurityScreenResult = {
     isShakeToLockEnabled: boolean
     isDuressPinFeatureEnabled: boolean
     isDuressPinEnabled: boolean
+    canToggleDuressPin: boolean
     handlePinToggle: (value: boolean) => Promise<void>
     handleBiometricToggle: (value: boolean) => Promise<boolean>
     handleChangePinPress: () => Promise<void>
@@ -54,12 +53,12 @@ export const useSettingsSecurityScreen =
         const {
             checkPinEnabled,
             savePin,
-            verifyPin,
             saveDuressPin,
             checkDuressPinEnabled,
         } = usePinCode()
         const { setPreference, getPreference } = usePreferences()
         const { errorToast } = useToast()
+        const { showError } = useErrorToast()
         const { t } = useLanguage()
         const {
             isEnabled: isBiometricEnabled,
@@ -84,11 +83,15 @@ export const useSettingsSecurityScreen =
             )
 
         const [isPinEnabled, setIsPinEnabled] = useState(false)
-        const [isDuressPinEnabled, setIsDuressPinEnabled] = useState(false)
+        // Null until the record is read, so "not read" never offers a setup.
+        const [duressPinState, setDuressPinState] =
+            useState<Nullable<boolean>>(null)
 
         const refreshPinState = useCallback(() => {
             void checkPinEnabled().then(setIsPinEnabled)
-            void checkDuressPinEnabled().then(setIsDuressPinEnabled)
+            void checkDuressPinEnabled().then(setDuressPinState, () =>
+                setDuressPinState(null),
+            )
         }, [checkPinEnabled, checkDuressPinEnabled])
 
         useEffect(() => {
@@ -99,9 +102,7 @@ export const useSettingsSecurityScreen =
             async (
                 mode: PinEntryMode,
                 options?: {
-                    onPinConfirmed?: (
-                        pin: string,
-                    ) => Promise<PinConfirmedResult>
+                    onPinConfirmed?: (pin: string) => Promise<void>
                 },
             ): Promise<boolean> => {
                 const result = await requestBottomSheet<boolean>({
@@ -130,23 +131,35 @@ export const useSettingsSecurityScreen =
         const onPinFlowSuccess = useCallback(
             async (mode: PinEntryMode) => {
                 if (mode === 'verify') {
-                    await savePin(null)
+                    try {
+                        await savePin(null)
+                    } catch (error) {
+                        showError(error)
+                        refreshPinState()
+                        return
+                    }
                 }
                 setPreference(UserPreferences._securityPinSetupPrompt, true)
                 refreshPinState()
             },
-            [savePin, refreshPinState, setPreference],
+            [savePin, refreshPinState, setPreference, showError],
         )
 
         const handlePinToggle = useCallback(
             async (value: boolean) => {
+                // The switch reads off until its own check lands, and setup
+                // asks for no current PIN.
+                if (value && (await checkPinEnabled())) {
+                    refreshPinState()
+                    return
+                }
                 const mode: PinEntryMode = value ? 'setup' : 'verify'
                 const success = await openPinSheet(mode)
                 if (success) {
                     await onPinFlowSuccess(mode)
                 }
             },
-            [openPinSheet, onPinFlowSuccess],
+            [checkPinEnabled, refreshPinState, openPinSheet, onPinFlowSuccess],
         )
 
         const handleBiometricToggle = useCallback(
@@ -255,26 +268,14 @@ export const useSettingsSecurityScreen =
         )
 
         const handleDuressPinConfirmed = useCallback(
-            async (pin: string): Promise<PinConfirmedResult> => {
-                // Reject if the entered duress PIN matches the regular PIN —
-                // letting them coincide would mean a normal unlock always
-                // wipes data, which is catastrophic.
-                const verifyResult = await verifyPin(pin)
-                if (verifyResult.kind === 'ok') {
-                    errorToast(
-                        t('settings.security.duress_pin_matches_regular'),
-                        '',
-                    )
-                    return { ok: false, reason: 'matches-regular-pin' }
-                }
+            async (pin: string): Promise<void> => {
                 // The keystore record is the only source of truth for whether
                 // a duress PIN exists (read via checkDuressPinEnabled); don't
                 // mirror it into a plaintext MMKV flag.
                 await saveDuressPin(pin)
-                setIsDuressPinEnabled(true)
-                return { ok: true }
+                setDuressPinState(true)
             },
-            [verifyPin, saveDuressPin, errorToast, t],
+            [saveDuressPin],
         )
 
         const handleDuressPinToggle = useCallback(
@@ -297,14 +298,20 @@ export const useSettingsSecurityScreen =
                     refreshPinState()
                     return
                 }
-                await saveDuressPin(null)
-                setIsDuressPinEnabled(false)
+                try {
+                    await saveDuressPin(null)
+                    setDuressPinState(false)
+                } catch (error) {
+                    showError(error)
+                    refreshPinState()
+                }
             },
             [
                 openPinSheet,
                 handleDuressPinConfirmed,
                 saveDuressPin,
                 refreshPinState,
+                showError,
             ],
         )
 
@@ -325,7 +332,8 @@ export const useSettingsSecurityScreen =
             isShakeToLockFeatureEnabled,
             isShakeToLockEnabled,
             isDuressPinFeatureEnabled,
-            isDuressPinEnabled,
+            isDuressPinEnabled: duressPinState === true,
+            canToggleDuressPin: isPinEnabled && duressPinState !== null,
             handlePinToggle,
             handleBiometricToggle,
             handleChangePinPress,

@@ -32,6 +32,12 @@ const { mockPerformDuressWipe } = vi.hoisted(() => ({
 
 const mockHaptics = vi.hoisted(() => ({ light: vi.fn() }))
 
+const mockShowError = vi.hoisted(() => vi.fn())
+
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: mockShowError }),
+}))
+
 vi.mock('@hooks/useHaptics', () => ({
     useHaptics: () => mockHaptics,
 }))
@@ -332,6 +338,27 @@ describe('useLockScreen', () => {
         })
     })
 
+    it('gives the pad back when a passed fingerprint cannot be used', async () => {
+        const error = new Error('keystore')
+        mockUnlockWithBiometrics.mockImplementation(
+            async (_prompt, options?: { onAuthenticated?: () => void }) => {
+                options?.onAuthenticated?.()
+                throw error
+            },
+        )
+
+        const { result } = renderHook(() =>
+            useLockScreen({ onUnlock: mockOnUnlock, isLocked: true }),
+        )
+        await act(async () => {
+            await Promise.resolve()
+        })
+
+        expect(mockShowError).toHaveBeenCalledWith(error)
+        expect(result.current.isBiometricUnlockInProgress).toBe(false)
+        expect(mockOnUnlock).not.toHaveBeenCalled()
+    })
+
     describe('handlePinComplete', () => {
         it('should call onUnlock when PIN is valid', async () => {
             mockVerifyPin.mockResolvedValue({ kind: 'ok' })
@@ -405,6 +432,25 @@ describe('useLockScreen', () => {
 
             expect(mockOnUnlock).toHaveBeenCalledTimes(1)
             expect(result.current.isPinUnlockInProgress).toBe(false)
+            expect(mockShowError).not.toHaveBeenCalled()
+        })
+
+        it('clears the pad, shows the error and stays locked when the PIN cannot be checked', async () => {
+            const error = new Error('keystore')
+            mockVerifyPin.mockRejectedValue(error)
+
+            const { result } = renderHook(() =>
+                useLockScreen({ onUnlock: mockOnUnlock, isLocked: true }),
+            )
+
+            await act(async () => {
+                await result.current.handlePinComplete('1234')
+            })
+
+            expect(mockShowError).toHaveBeenCalledExactlyOnceWith(error)
+            expect(result.current.hasError).toBe(true)
+            expect(result.current.isPinUnlockInProgress).toBe(false)
+            expect(mockOnUnlock).not.toHaveBeenCalled()
         })
 
         it('flags the unlock in progress while the PIN is verified', async () => {
