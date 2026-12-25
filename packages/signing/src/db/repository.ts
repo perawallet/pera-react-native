@@ -401,10 +401,7 @@ export type GetSubmissionAttemptsByTxIdsParams = {
     statuses?: readonly SubmissionStatus[]
 }
 
-/**
- * Attempts whose group shares any of the given txids. Used to suppress
- * re-presented sign requests whose group already hit the chain.
- */
+/** Attempts whose group shares any of the given txids. */
 export const getSubmissionAttemptsByTxIds = async ({
     db = getDatabase(),
     scope,

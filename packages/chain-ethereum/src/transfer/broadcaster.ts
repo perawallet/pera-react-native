@@ -206,7 +206,6 @@ export const createEvmBroadcasterAdapter = (
             }
         },
         // An unsigned request has no hash yet.
-        isRequestGroupAlreadySubmitted: async () => false,
         findStaleGroupReason: async () => null,
         // Batches resume after the ledger is settled, since they read its
         // verdicts; not awaited, as a batch can wait minutes on a receipt.

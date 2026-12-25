@@ -22,7 +22,3 @@ export {
     setSubmissionSettledHandler,
     getSubmissionSettledHandler,
 } from './settle-registry'
-export {
-    deriveRequestGroupTxIds,
-    isRequestGroupAlreadySubmitted,
-} from './sign-request-guard'
