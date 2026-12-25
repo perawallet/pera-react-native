@@ -17,6 +17,7 @@ import {
     PWView,
 } from '@components/core'
 import { KeyValueRow } from '@components/KeyValueRow'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import {
@@ -28,7 +29,8 @@ import { useStyles } from './styles'
 export const CardAccountDetailsSheet = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { isLoading, details, kyc } = useCardAccountDetailsSheet()
+    const { isLoading, isOffline, isError, isRetrying, onRetry, details, kyc } =
+        useCardAccountDetailsSheet()
 
     const kycStyles: Record<KycTone, object> = {
         verified: styles.kycVerified,
@@ -50,32 +52,45 @@ export const CardAccountDetailsSheet = () => {
             {isLoading ? (
                 <PWLoadingIndicator />
             ) : (
-                <PWView style={styles.rows}>
-                    {details.map(detail => (
-                        <KeyValueRow
-                            key={detail.key}
-                            title={detail.label}
-                        >
-                            <PWText
-                                variant='body'
-                                style={styles.value}
+                <OfflineTolerantView
+                    isOffline={isOffline}
+                    isError={isError}
+                    onRetry={onRetry}
+                    isRetrying={isRetrying}
+                    offlineTestID='card_account_details_offline'
+                    errorTestID='card_account_details_error'
+                >
+                    <PWView style={styles.rows}>
+                        {details.map(detail => (
+                            <KeyValueRow
+                                key={detail.key}
+                                title={detail.label}
                             >
-                                {detail.value}
-                            </PWText>
-                        </KeyValueRow>
-                    ))}
-                    <KeyValueRow
-                        title={t('peraCard.account_details.verification')}
-                    >
-                        <PWText
-                            variant='body'
-                            weight={500}
-                            style={kycStyles[kyc.tone]}
-                        >
-                            {kyc.label}
-                        </PWText>
-                    </KeyValueRow>
-                </PWView>
+                                <PWText
+                                    variant='body'
+                                    style={styles.value}
+                                >
+                                    {detail.value}
+                                </PWText>
+                            </KeyValueRow>
+                        ))}
+                        {kyc && (
+                            <KeyValueRow
+                                title={t(
+                                    'peraCard.account_details.verification',
+                                )}
+                            >
+                                <PWText
+                                    variant='body'
+                                    weight={500}
+                                    style={kycStyles[kyc.tone]}
+                                >
+                                    {kyc.label}
+                                </PWText>
+                            </KeyValueRow>
+                        )}
+                    </PWView>
+                </OfflineTolerantView>
             )}
         </PWSheetLayout>
     )

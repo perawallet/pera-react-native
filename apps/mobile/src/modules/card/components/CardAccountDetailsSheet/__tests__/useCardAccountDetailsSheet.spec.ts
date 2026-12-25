@@ -28,6 +28,8 @@ type MockCountry = { iso3166alpha2: string; name: string }
 const mocks = vi.hoisted(() => ({
     user: null as MockUser | null,
     isLoading: false,
+    isPaused: false,
+    refetch: vi.fn(),
     countries: [] as MockCountry[],
 }))
 
@@ -38,6 +40,9 @@ vi.mock('@perawallet/wallet-core-card', async () => {
         useCardUserQuery: () => ({
             data: mocks.user,
             isLoading: mocks.isLoading,
+            isFetching: false,
+            isPaused: mocks.isPaused,
+            refetch: mocks.refetch,
         }),
         useRegistrationSettingsQuery: () => ({
             data: { countries: mocks.countries },
@@ -53,6 +58,7 @@ describe('useCardAccountDetailsSheet', () => {
     beforeEach(() => {
         mocks.user = null
         mocks.isLoading = false
+        mocks.isPaused = false
         mocks.countries = []
     })
 
@@ -119,14 +125,28 @@ describe('useCardAccountDetailsSheet', () => {
         for (const [state, tone] of cases) {
             mocks.user = { id: '1', verificationState: state }
             const { result } = renderHook(() => useCardAccountDetailsSheet())
-            expect(result.current.kyc.tone).toBe(tone)
+            expect(result.current.kyc?.tone).toBe(tone)
         }
     })
 
-    it('defaults to the unverified tone when no user is loaded', () => {
+    it('offers a retry instead of a KYC status when no user could be read', () => {
         const { result } = renderHook(() => useCardAccountDetailsSheet())
 
-        expect(result.current.kyc.tone).toBe('unverified')
+        expect(result.current).toMatchObject({
+            kyc: null,
+            isError: true,
+            isOffline: false,
+        })
+        result.current.onRetry()
+        expect(mocks.refetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('is offline while the first read waits for a connection', () => {
+        mocks.isPaused = true
+
+        const { result } = renderHook(() => useCardAccountDetailsSheet())
+
+        expect(result.current).toMatchObject({ kyc: null, isOffline: true })
     })
 
     it('passes through the query loading state', () => {
@@ -135,5 +155,6 @@ describe('useCardAccountDetailsSheet', () => {
         const { result } = renderHook(() => useCardAccountDetailsSheet())
 
         expect(result.current.isLoading).toBe(true)
+        expect(result.current.isError).toBe(false)
     })
 })
