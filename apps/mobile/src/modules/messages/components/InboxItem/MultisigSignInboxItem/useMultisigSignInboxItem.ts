@@ -104,7 +104,7 @@ export const useMultisigSignInboxItem = (
     // Re-poll the detail endpoint per item, but only while recovering, so a
     // genuinely failed request isn't polled forever.
     const isRecovering = listStatus === 'failed' && !isFailedRecoveryExpired
-    const { data: recovered } = useSignRequestDetailQuery({
+    const { data: detail } = useSignRequestDetailQuery({
         scope,
         deviceId,
         signRequestId: data.id,
@@ -113,9 +113,15 @@ export const useMultisigSignInboxItem = (
         pollWhileFailed: isRecovering,
     })
 
-    // A detail-poll `confirmed` supersedes the stale list `failed`.
-    const status = recovered?.status ?? listStatus
-    const source = recovered ?? data
+    // The detail supersedes only a list `failed`, and only once settled: this
+    // cache is shared with the pending-signatures sheet, so it can hold an
+    // older in-flight answer that the disabled query still returns.
+    const isSuperseded =
+        listStatus === 'failed' &&
+        !!detail &&
+        !IN_FLIGHT_SIGN_REQUEST_STATUSES.has(detail.status)
+    const source = isSuperseded ? detail : data
+    const status = source.status
 
     const isWithinFailureRecovery =
         status === 'failed' && !isFailedRecoveryExpired
