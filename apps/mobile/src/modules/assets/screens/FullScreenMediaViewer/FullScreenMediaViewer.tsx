@@ -14,6 +14,7 @@ import React, { useCallback, useState } from 'react'
 import PagerView from 'react-native-pager-view'
 import { PWText, PWToolbar, PWTouchableIcon, PWView } from '@components/core'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { FullScreenMediaPage } from './FullScreenMediaPage'
 import type { FullScreenMediaItem } from './types'
@@ -29,6 +30,7 @@ export const FullScreenMediaViewer = ({
     media,
     initialIndex = 0,
 }: FullScreenMediaViewerProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const [activeIndex, setActiveIndex] = useState(initialIndex)
     const hasMultiple = media.length > 1
@@ -50,6 +52,7 @@ export const FullScreenMediaViewer = ({
                         size='md'
                         variant='primary'
                         onPress={dismiss}
+                        accessibilityLabel={t('common.close.label')}
                     />
                 }
             />

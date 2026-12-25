@@ -73,6 +73,8 @@ export const AsbImportBackupScreen = () => {
                             <PWTouchableOpacity
                                 onPress={handleClearFile}
                                 testID='asb_import_backup_clear_button'
+                                accessibilityRole='button'
+                                accessibilityLabel={t('common.clear.label')}
                             >
                                 <PWIcon
                                     name='cross'

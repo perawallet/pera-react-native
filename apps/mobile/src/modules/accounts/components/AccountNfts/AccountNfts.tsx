@@ -159,6 +159,9 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                             variant='helper'
                                             paddingStyle='dense'
                                             onPress={openAddNftSheet}
+                                            accessibilityLabel={t(
+                                                'account_details.nfts.add',
+                                            )}
                                         />
                                     )}
                                 </PWView>
@@ -182,6 +185,10 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                                 styles.layoutToggleButtonActive,
                                         ]}
                                         onPress={() => setGalleryLayout('grid')}
+                                        accessibilityRole='button'
+                                        accessibilityLabel={t(
+                                            'account_details.nfts.grid_view',
+                                        )}
                                     >
                                         <PWIcon
                                             name='grid-view'
@@ -196,6 +203,10 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                                 styles.layoutToggleButtonActive,
                                         ]}
                                         onPress={() => setGalleryLayout('list')}
+                                        accessibilityRole='button'
+                                        accessibilityLabel={t(
+                                            'account_details.nfts.list_view',
+                                        )}
                                     >
                                         <PWIcon
                                             name='list-view'

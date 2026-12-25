@@ -41,6 +41,7 @@ export const ContactListScreen = () => {
                 name='plus'
                 onPress={goToAddContact}
                 testID='contacts_add_button'
+                accessibilityLabel={t('contacts.list.add_contact')}
             />
         ) : null,
     })

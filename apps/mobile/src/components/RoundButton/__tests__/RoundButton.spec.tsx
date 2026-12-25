@@ -26,10 +26,25 @@ describe('RoundButton', () => {
         expect(screen.getByText('Add')).toBeTruthy()
     })
 
+    it('is a button named by its title', () => {
+        const onPress = vi.fn()
+        render(
+            <RoundButton
+                icon='plus'
+                title='Add'
+                onPress={onPress}
+            />,
+        )
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+        expect(onPress).toHaveBeenCalledTimes(1)
+    })
+
     it('calls onPress when clicked', () => {
         const onPress = vi.fn()
         render(
             <RoundButton
+                accessibilityLabel='Add'
                 icon='plus'
                 onPress={onPress}
             />,
@@ -58,6 +73,7 @@ describe('RoundButton', () => {
         const onPress = vi.fn()
         render(
             <RoundButton
+                accessibilityLabel='Add'
                 icon='unlink'
                 variant='destructive'
                 onPress={onPress}
@@ -73,6 +89,7 @@ describe('RoundButton', () => {
         const onPress = vi.fn()
         render(
             <RoundButton
+                accessibilityLabel='Add'
                 icon='plus'
                 onPress={onPress}
                 disabled

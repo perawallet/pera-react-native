@@ -19,6 +19,7 @@ import { type WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWTouchableOpacity, PWView } from '@components/core'
 import { AccountDisplay } from '@components/AccountDisplay'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 export type UseDraggableAccountListProps = {
@@ -37,6 +38,7 @@ export const useDraggableAccountList = ({
     onReorder,
     getAccountAddress,
 }: UseDraggableAccountListProps): UseDraggableAccountListResult => {
+    const { t } = useLanguage()
     const styles = useStyles()
 
     const renderItem = useCallback(
@@ -57,6 +59,8 @@ export const useDraggableAccountList = ({
                     <PWTouchableOpacity
                         onPressIn={drag}
                         style={styles.dragHandle}
+                        accessibilityRole='button'
+                        accessibilityLabel={t('common.reorder.label')}
                     >
                         <PWIcon
                             name='horizontal-line-stack'
@@ -66,7 +70,7 @@ export const useDraggableAccountList = ({
                 </PWView>
             </ScaleDecorator>
         ),
-        [styles, getAccountAddress],
+        [styles, getAccountAddress, t],
     )
 
     const keyExtractor = useCallback((item: WalletAccount) => item.id, [])

@@ -109,6 +109,9 @@ export const SharedAccountDetailsContent = ({
                                                         )
                                                     }
                                                     testID={`shared_account_participant_edit_${participantAddress}_${index}`}
+                                                    accessibilityLabel={t(
+                                                        'address_actions.edit_contact',
+                                                    )}
                                                 />
                                             )
                                         }

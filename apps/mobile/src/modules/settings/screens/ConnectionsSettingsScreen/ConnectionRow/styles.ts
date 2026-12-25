@@ -19,10 +19,16 @@ export const useStyles = makeStyles(theme => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.lg,
-        paddingVertical: theme.spacing.lg,
         marginBottom: theme.spacing.md,
         borderBottomWidth: theme.borders.sm,
         borderBottomColor: theme.colors.layerGray,
+    },
+    rowContent: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.lg,
+        paddingVertical: theme.spacing.lg,
     },
     icon: {
         width: theme.spacing.xxl,

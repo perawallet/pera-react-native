@@ -11,6 +11,7 @@
  */
 
 import { PWIcon, type PWIconSize, PWTouchableOpacity } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import type { ReactNode, PropsWithChildren } from 'react'
 import { useStyles } from './styles'
 import { useInfoButton } from './useInfoButton'
@@ -42,7 +43,13 @@ export const InfoButton = ({
     testID = 'info-button',
     children,
 }: InfoButtonProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
+    const name = title
+        ? `${t('common.more_info.label')}: ${title}`
+        : t('common.more_info.label')
+    // A trigger brings its own text, which a label would silence.
+    const accessibilityLabel = trigger ? undefined : name
     const { openInfo } = useInfoButton({ title, children })
 
     return (
@@ -50,6 +57,8 @@ export const InfoButton = ({
             style={trigger ? styles.triggerContainer : styles.iconContainer}
             onPress={openInfo}
             testID={testID}
+            accessibilityRole='button'
+            accessibilityLabel={accessibilityLabel}
         >
             {trigger}
             <PWIcon

@@ -16,8 +16,17 @@ import { getTestProps } from '@utils/test-id-helper'
 import { useStyles } from './styles'
 
 import type { ReactNode } from 'react'
-import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native'
+import type {
+    AccessibilityProps,
+    GestureResponderEvent,
+    StyleProp,
+    ViewStyle,
+} from 'react-native'
 
+/**
+ * VoiceOver reads a pressable row as one element, so a control in one of its
+ * slots is only reachable there through `accessibilityActions`.
+ */
 export type PWListItemLayoutProps = {
     /**
      * Sticky leading slot (icon, avatar, overlapping logos). Sized to its
@@ -73,7 +82,7 @@ export type PWListItemLayoutProps = {
     onLongPress?: (event: GestureResponderEvent) => void
     style?: StyleProp<ViewStyle>
     testID?: string
-}
+} & Pick<AccessibilityProps, 'accessibilityActions' | 'onAccessibilityAction'>
 
 export const PWListItemLayout = ({
     left,
@@ -89,6 +98,8 @@ export const PWListItemLayout = ({
     onLongPress,
     style,
     testID,
+    accessibilityActions,
+    onAccessibilityAction,
 }: PWListItemLayoutProps) => {
     const styles = useStyles({
         leftFlex,
@@ -136,6 +147,8 @@ export const PWListItemLayout = ({
             style={[styles.row, style]}
             onPress={onPress}
             onLongPress={onLongPress}
+            accessibilityActions={accessibilityActions}
+            onAccessibilityAction={onAccessibilityAction}
             {...getTestProps(testID)}
         >
             {content}

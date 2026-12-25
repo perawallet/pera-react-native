@@ -38,6 +38,7 @@ export const SwapScreen = () => {
                         name='info'
                         onPress={handleInfoPress}
                         testID='swap_info_button'
+                        accessibilityLabel={t('common.more_info.label')}
                     />
                 }
                 style={styles.toolbar}

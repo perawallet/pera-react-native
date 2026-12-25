@@ -68,6 +68,7 @@ export const NetworkNotificationsSection = ({
                             }
                             disabled={isNetworkToggleDisabled(chainId)}
                             testID={`settings_notifications_network_${chainId}`}
+                            accessibilityLabel={displayName}
                         />
                     </PWView>
                 </PWView>

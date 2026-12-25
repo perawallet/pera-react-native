@@ -49,6 +49,7 @@ export const SearchScreen = () => {
                 onPress={openFilterSheet}
                 testID='search_filter_button'
                 style={styles.searchIcon}
+                accessibilityLabel={t('search.filter.title')}
             />
         ),
     })

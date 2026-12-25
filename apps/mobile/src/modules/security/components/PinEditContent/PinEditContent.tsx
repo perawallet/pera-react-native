@@ -12,6 +12,7 @@
 
 import { PWIcon, PWToolbar, PWView } from '@components/core'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { useLanguage } from '@hooks/useLanguage'
 import { Pressable } from 'react-native'
 import { PinEditView, type PinEntryMode } from '../PinEditView'
 import type { PinConfirmedResult } from '../PinEditView/usePinEditView'
@@ -43,6 +44,7 @@ export const PinEditContent = ({
     title,
     confirmTitle,
 }: PinEditContentProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const { resolve, dismiss } = useBottomSheetResult<boolean>()
 
@@ -56,6 +58,8 @@ export const PinEditContent = ({
                     <Pressable
                         testID='close-button'
                         onPress={dismiss}
+                        accessibilityRole='button'
+                        accessibilityLabel={t('common.close.label')}
                     >
                         <PWIcon name='cross' />
                     </Pressable>

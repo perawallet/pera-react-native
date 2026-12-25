@@ -13,6 +13,7 @@
 import React from 'react'
 import { PWText, PWToolbar, PWTouchableIcon, PWView } from '@components/core'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { useLanguage } from '@hooks/useLanguage'
 import { useFullScreenMediaViewer } from './useFullScreenMediaViewer.web'
 import { useStyles } from './styles.web'
 import { FullScreenMediaPage } from './FullScreenMediaPage'
@@ -31,6 +32,7 @@ export const FullScreenMediaViewer = ({
     media,
     initialIndex = 0,
 }: FullScreenMediaViewerProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const { dismiss } = useBottomSheetResult()
     const {
@@ -53,6 +55,7 @@ export const FullScreenMediaViewer = ({
                         size='md'
                         variant='primary'
                         onPress={dismiss}
+                        accessibilityLabel={t('common.close.label')}
                     />
                 }
                 right={
@@ -63,6 +66,9 @@ export const FullScreenMediaViewer = ({
                             variant='primary'
                             onPress={handleOpenOriginal}
                             testID='full-screen-media-open-original'
+                            accessibilityLabel={t(
+                                'asset_details.about.open_browser',
+                            )}
                         />
                     ) : null
                 }
@@ -86,6 +92,7 @@ export const FullScreenMediaViewer = ({
                         disabled={!hasPrevious}
                         onPress={handlePrevious}
                         testID='full-screen-media-previous'
+                        accessibilityLabel={t('common.previous.label')}
                     />
                     <PWText
                         variant='caption'
@@ -100,6 +107,7 @@ export const FullScreenMediaViewer = ({
                         disabled={!hasNext}
                         onPress={handleNext}
                         testID='full-screen-media-next'
+                        accessibilityLabel={t('common.next.label')}
                     />
                 </PWView>
             )}

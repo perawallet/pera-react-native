@@ -55,6 +55,7 @@ export const ImportSharedAccountScreen = () => {
                 style={styles.headerBackButton}
                 name='chevron-left'
                 onPress={handleDismiss}
+                accessibilityLabel={t('common.go_back.label')}
             />
         ),
         title: (
