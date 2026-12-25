@@ -734,6 +734,29 @@ describe('Flow: a dApp request names a scam address or a look-alike of a known o
             },
         )
 
+        it('Given a Permit2 approval of the whole balance, when a dApp sends it, then the review shows the unlimited permission beside the unchecked-call caution', async () => {
+            const walletKit = await connectEthereum()
+
+            send(walletKit, 'eth_sendTransaction', [
+                {
+                    from: SENDER,
+                    to: PERMIT2,
+                    value: '0x0',
+                    data: permit2ApproveTo(UNLISTED_CONTRACT),
+                },
+            ])
+            await findSlide(TRANSACTION_SLIDE)
+
+            await waitFor(() =>
+                expect(
+                    screen.getByTestId('ethereum_review_permission_unlimited'),
+                ).toBeTruthy(),
+            )
+            expect(
+                screen.getByTestId('ethereum_contract_call_warning'),
+            ).toBeTruthy()
+        })
+
         // The last is a permit the spend-approval parser can't read, so only
         // the schema walk names its spender.
         it.each([

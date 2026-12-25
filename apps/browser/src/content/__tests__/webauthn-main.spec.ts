@@ -329,7 +329,7 @@ describe('webauthn-main provider', () => {
         vi.useFakeTimers()
         const { mod, origCreate } = await freshModule()
         // No relay response at all — simulates a torn-down SW.
-        stubRelay(mod, () => undefined)
+        const { seen } = stubRelay(mod, () => undefined)
 
         const pending = navigator.credentials!.create!(CREATE_OPTIONS)
         await vi.advanceTimersByTimeAsync(120_000)
@@ -337,6 +337,45 @@ describe('webauthn-main provider', () => {
 
         expect(origCreate).toHaveBeenCalledTimes(1)
         expect(result).toEqual({ id: 'native-create' })
+        expect(seen[1]).toEqual({ kind: 'cancel' })
+    })
+
+    it.each(['create', 'get'] as const)(
+        'cancels the ceremony and hands over to the original when the page aborts a %s()',
+        async kind => {
+            const { mod, origCreate, origGet } = await freshModule()
+            const { seen } = stubRelay(mod, () => undefined)
+            const controller = new AbortController()
+            const options = {
+                ...(kind === 'create' ? CREATE_OPTIONS : GET_OPTIONS),
+                signal: controller.signal,
+            }
+
+            const pending =
+                kind === 'create'
+                    ? navigator.credentials!.create!(options as never)
+                    : navigator.credentials!.get!(options as never)
+            controller.abort()
+            await pending
+
+            expect(seen).toHaveLength(2)
+            expect(seen[1]).toEqual({ kind: 'cancel' })
+            const original = kind === 'create' ? origCreate : origGet
+            expect(original).toHaveBeenCalledExactlyOnceWith(options)
+        },
+    )
+
+    it('never opens a ceremony whose signal is already aborted', async () => {
+        const { mod, origCreate } = await freshModule()
+        const { seen } = stubRelay(mod, () => ({ decline: true }))
+
+        await navigator.credentials!.create!({
+            ...CREATE_OPTIONS,
+            signal: AbortSignal.abort(),
+        })
+
+        expect(seen).toEqual([])
+        expect(origCreate).toHaveBeenCalledTimes(1)
     })
 
     it('resolves a PublicKeyCredential-shaped object with ArrayBuffer fields restored on a credential response', async () => {

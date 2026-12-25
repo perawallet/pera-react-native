@@ -104,6 +104,8 @@ type PromptCandidate = Prompt & {
     isDue: boolean
     /** Due on the welcome screen too, before the first account exists. */
     isBeforeAccounts?: boolean
+    /** Shown even when its id was dismissed this session; `isDue` alone decides. */
+    ignoresDismissal?: boolean
 }
 
 type UsePromptContainerResult = {
@@ -191,6 +193,8 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 isFullBleed: true,
                 component: BannerPrompt,
                 isDue: bannerPrompt.isDue,
+                // The dismissed id may belong to an earlier `select` banner.
+                ignoresDismissal: bannerPrompt.isForced,
             },
             {
                 // Due again every launch until it is taken.
@@ -281,7 +285,8 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                     (hasAccounts ||
                         (candidate.isBeforeAccounts &&
                             isBeforeAccountsReady)) &&
-                    !dismissedIds.includes(candidate.id),
+                    (candidate.ignoresDismissal ||
+                        !dismissedIds.includes(candidate.id)),
             )
             .sort((a, b) => b.priority - a.priority)[0]
     }, [

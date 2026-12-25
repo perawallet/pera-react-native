@@ -202,8 +202,8 @@ describe('useSigningRequest', () => {
             })
 
             // Deliberately no flush: a request the user just initiated must
-            // not wait on a ledger read. Only requests restored from storage
-            // pay for the re-presentation guard.
+            // not wait on a chain read. Only a redelivered WalletConnect
+            // request pays for the stale check.
             expect(actor.start).toHaveBeenCalled()
         })
 

@@ -68,6 +68,8 @@ export const AddAssetContent = ({
                     <PWTouchableOpacity
                         style={styles.headerAction}
                         onPress={handleOpenInfo}
+                        accessibilityRole='button'
+                        accessibilityLabel={t('common.more_info.label')}
                     >
                         <PWIcon
                             name='info'

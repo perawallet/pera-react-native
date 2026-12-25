@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { couldBeCurvePoint, decodeAddress, isValidAddress } from 'algosdk'
 import {
     canSignDirectly,
     chainAccountOf,
@@ -38,6 +39,16 @@ export const algorandMultisigOf = (
 export const acceptsAlgorandParticipantScheme = (
     scheme: SigningScheme,
 ): boolean => scheme === 'ed25519'
+
+/**
+ * A slot verifies against the address's own bytes as an Ed25519 key, whatever
+ * the account is rekeyed to. A post-quantum address is salted so it is never
+ * one, which settles it without the indexer: that only knows accounts that
+ * have signed, and reports the last signing key rather than the address's own.
+ */
+export const acceptsAlgorandParticipantAddress = (address: string): boolean =>
+    isValidAddress(address) &&
+    couldBeCurvePoint(decodeAddress(address).publicKey)
 
 // Only a local key kind can sign a scheme other than Ed25519; every other
 // custody that signs at all (a hardware key) signs Ed25519.

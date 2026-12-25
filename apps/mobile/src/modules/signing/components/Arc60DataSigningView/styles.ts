@@ -50,6 +50,13 @@ export const useSummaryViewStyles = makeStyles(theme => ({
     description: {
         textAlign: 'center',
     },
+    rows: {
+        alignSelf: 'stretch',
+    },
+    rowValue: {
+        flexShrink: 1,
+        textAlign: 'right',
+    },
     statementContainer: {
         alignItems: 'center',
         gap: theme.spacing.xs,

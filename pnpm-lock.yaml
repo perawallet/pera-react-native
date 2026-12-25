@@ -142,7 +142,7 @@ catalogs:
       specifier: 2.26.1
       version: 2.26.1
     algosdk:
-      specifier: ^3.7.0
+      specifier: 3.9.0
       version: 3.9.0
     before-after-hook:
       specifier: ^4.0.0
@@ -195,9 +195,6 @@ catalogs:
     fallow:
       specifier: 3.30.0
       version: 3.30.0
-    fast-glob:
-      specifier: ^3.3.2
-      version: 3.3.3
     htmlparser2:
       specifier: 12.0.0
       version: 12.0.0
@@ -316,7 +313,7 @@ patchedDependencies:
     hash: ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4
     path: patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
   '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29':
-    hash: 1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9
+    hash: c458db562e7959610df683eaa309bf4122991dcd08cd7406c4b73393e29f7117
     path: patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   '@react-native-firebase/crashlytics@27.0.0':
     hash: cd7e7789f13515bad2f44c54f500e6349cfbb823cee67abec6537eb4e6043206
@@ -333,9 +330,6 @@ patchedDependencies:
   falcon-1024@0.2.0:
     hash: 98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a
     path: patches/falcon-1024@0.2.0.patch
-  react-native-advanced-input-mask@1.4.6:
-    hash: 3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b
-    path: patches/react-native-advanced-input-mask@1.4.6.patch
   react-native-draggable-flatlist@4.0.3:
     hash: ced0433f7ef27a91dc4a89ec80c0a18abbd5c428a60246925679bcaa278834bb
     path: patches/react-native-draggable-flatlist@4.0.3.patch
@@ -666,7 +660,7 @@ importers:
     dependencies:
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=c458db562e7959610df683eaa309bf4122991dcd08cd7406c4b73393e29f7117)(4529362db8dc0c5c669f0ff02eed8fd9)
       '@craftzdog/react-native-buffer':
         specifier: ^6.1.1
         version: 6.1.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1033,9 +1027,6 @@ importers:
       react-native:
         specifier: 0.88.0
         version: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
-      react-native-advanced-input-mask:
-        specifier: 1.4.6
-        version: 1.4.6(patch_hash=3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-ble-plx:
         specifier: 3.5.1
         version: 3.5.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1120,9 +1111,6 @@ importers:
       readable-stream:
         specifier: ^4.8.0
         version: 4.8.0
-      sharp:
-        specifier: ^0.35.5
-        version: 0.35.6(@types/node@26.1.2)
       util:
         specifier: 'catalog:'
         version: 0.12.5
@@ -1226,24 +1214,18 @@ importers:
       react-native-web:
         specifier: ^0.21.4
         version: 0.21.4(patch_hash=d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      stacktrace-js:
-        specifier: ^2.0.2
-        version: 2.0.2
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.6(@types/node@26.1.2)
       tweetnacl:
         specifier: 'catalog:'
         version: 1.0.3
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
-      vite-plugin-babel:
-        specifier: ^1.7.3
-        version: 1.7.3(@babel/core@7.29.16)(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3))
       vite-plugin-svgr:
         specifier: ^5.2.0
         version: 5.2.0(typescript@7.0.2)(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3))
-      vite-tsconfig-paths:
-        specifier: ^6.0.4
-        version: 6.1.1(typescript@7.0.2)(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3))
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.1.2)(@vitest/coverage-v8@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@26.1.2)(typescript@7.0.2))(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3))
@@ -1609,7 +1591,7 @@ importers:
         version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=c458db562e7959610df683eaa309bf4122991dcd08cd7406c4b73393e29f7117)(4529362db8dc0c5c669f0ff02eed8fd9)
       '@algorandfoundation/wallet-provider':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6
@@ -1815,6 +1797,9 @@ importers:
       react-native-cloud-storage:
         specifier: 3.3.0
         version: 3.3.0(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-keychain:
+        specifier: 10.0.0
+        version: 10.0.0(patch_hash=b3c2750e07c57628de7c48d1fc6e7a76086dea794560e23f5065c40ce69cb080)
       react-native-mmkv:
         specifier: 'catalog:'
         version: 4.3.2(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1888,9 +1873,6 @@ importers:
       '@perawallet/wallet-extension-passkey-autofill':
         specifier: workspace:*
         version: link:../passkey-autofill
-      '@perawallet/wallet-extension-platform':
-        specifier: workspace:*
-        version: link:../platform
       '@perawallet/wallet-extension-platform-driver':
         specifier: workspace:*
         version: link:../platform-driver
@@ -2485,15 +2467,9 @@ importers:
       '@perawallet/wallet-core-app-integrity':
         specifier: workspace:*
         version: link:../app-integrity
-      '@perawallet/wallet-core-assets':
-        specifier: workspace:*
-        version: link:../assets
       '@perawallet/wallet-core-chain-contract':
         specifier: workspace:*
         version: link:../chain-contract
-      '@perawallet/wallet-core-chain-shared':
-        specifier: workspace:*
-        version: link:../chain-shared
       '@perawallet/wallet-core-config':
         specifier: workspace:*
         version: link:../config
@@ -3111,9 +3087,6 @@ importers:
       decimal.js:
         specifier: 'catalog:'
         version: 10.6.0
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 0.45.4(@types/better-sqlite3@7.6.13)(better-sqlite3@13.2.0)(expo-sqlite@58.0.18(patch_hash=8761a105f9f6762137a918a117b2fbbe11a300abbe369e8a69c91d0c96c7d6ff)(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -3492,9 +3465,6 @@ importers:
       tweetnacl:
         specifier: 'catalog:'
         version: 1.0.3
-      zustand:
-        specifier: 'catalog:'
-        version: 5.0.14(@types/react@19.3.3)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
     devDependencies:
       '@algorandfoundation/react-native-keystore':
         specifier: 1.0.0-canary.21
@@ -3514,9 +3484,6 @@ importers:
       falcon-1024:
         specifier: 'catalog:'
         version: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
-      fast-glob:
-        specifier: 'catalog:'
-        version: 3.3.3
       react-dom:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
@@ -4735,9 +4702,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-      zustand:
-        specifier: 'catalog:'
-        version: 5.0.14(@types/react@19.3.3)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
     devDependencies:
       '@perawallet/wallet-core-devtools':
         specifier: workspace:*
@@ -6767,18 +6731,6 @@ packages:
 
   '@noble/secp256k1@3.2.0':
     resolution: {integrity: sha512-Z3ZAWOTxJ0EuTuZTi7Y69iK7GgrLHh8sgm45lVDhg/b3Nk1TpAiKhick2KkZisHuupeepSkyIydN/J459SdX1w==}
-
-  '@nodelib/fs.scandir@2.1.5':
-    resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
-    engines: {node: '>= 8'}
-
-  '@nodelib/fs.stat@2.0.5':
-    resolution: {integrity: sha512-RkhPPp2zrqDAQA/2jNhnztcPAlv64XdhIp7a7454A5ovI7Bukxgt7MX7udwAu3zg1DcpPU0rz3VV1SeaqvY4+A==}
-    engines: {node: '>= 8'}
-
-  '@nodelib/fs.walk@1.2.8':
-    resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
-    engines: {node: '>= 8'}
 
   '@noxcturnal/noxcturnal-darwin-arm64@0.1.8':
     resolution: {integrity: sha512-IaKvOx7pb7nr+OQ4rm6VKO4z4a7BfqBrvxcDYfvtOHRq9yVylrph0crkWJRgxskGlaBrLMrNiWYHvFqrd0hRSA==}
@@ -9372,10 +9324,6 @@ packages:
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
-  fast-glob@3.3.3:
-    resolution: {integrity: sha512-7MptL8U0cqcFdzIzwOTHoilX9x5BrNqye7Z/LuC7kCMRio1EMSyqRK3BEAUD7sXRq4iT4AzTVuZdhgQ2TCvYLg==}
-    engines: {node: '>=8.6.0'}
-
   fast-json-stable-stringify@2.1.0:
     resolution: {integrity: sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw==}
 
@@ -9400,9 +9348,6 @@ packages:
   fastest-levenshtein@1.0.16:
     resolution: {integrity: sha512-eRnCtTTtGZFpQCwhJiUOuxPQWRXVKYDn0b2PeHfXL6/Zi53SLAzAHfVhVWK2AryC/WH05kGfxhFIPvTF0SXQzg==}
     engines: {node: '>= 4.9.1'}
-
-  fastq@1.20.1:
-    resolution: {integrity: sha512-GGToxJ/w1x32s/D2EKND7kTil4n8OVk/9mycTc4VDza13lOvpUZTGX3mFSCtV9ksdGBVzvsyAVLM6mHFThxXxw==}
 
   faye-websocket@0.11.4:
     resolution: {integrity: sha512-CzbClwlXAuiRQAlUyfqPgvPoNKTckTPGfwZV4ZdAhVcP2lh9KUxJg2b5GkE7XbjKQ3YJnQ9z6D9ntLAlB+tP8g==}
@@ -9559,10 +9504,6 @@ packages:
       react-native: 0.88.0
       react-native-svg: '*'
 
-  glob-parent@5.1.2:
-    resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
-    engines: {node: '>= 6'}
-
   glob-parent@6.0.2:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
@@ -9579,9 +9520,6 @@ packages:
   globals@14.0.0:
     resolution: {integrity: sha512-oahGvuMGQlPw/ivIYBjVSrWAfWLBeku5tpPE2fOPLi+WHffIWbuh2tCjhyQhTBPMf5E9jDEH4FOmTYgYwbKwtQ==}
     engines: {node: '>=18'}
-
-  globrex@0.1.2:
-    resolution: {integrity: sha512-uHJgbwAMwNFf5mLst7IWLNg14x1CkeqglJb/K3doi4dw6q2IvAAmM/Y81kevy83wP+Sst+nutFTYOGg3d1lsxg==}
 
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
@@ -10115,10 +10053,6 @@ packages:
   merge-stream@2.0.0:
     resolution: {integrity: sha512-abv/qOcuPfk3URPfDzmZU1LKmuw8kT+0nIHvKrKgFrwifol/doWcdA4ZqsWQ8ENrFKkd67Mfpo/LovbIUsbt3w==}
 
-  merge2@1.4.1:
-    resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
-    engines: {node: '>= 8'}
-
   metro-babel-transformer@0.87.1:
     resolution: {integrity: sha512-orvRIGpb0yK1yMbk5YP3dhVKjmoxUkRB9fdltGJxNppEqus/1tFpNuf9KnGFR3Qjg0izoUrJ4z6WgoBvdkXPrA==}
     engines: {node: ^22.13.0 || ^24.3.0 || >= 26.0.0}
@@ -10641,9 +10575,6 @@ packages:
     engines: {node: '>=10.13.0'}
     hasBin: true
 
-  queue-microtask@1.2.3:
-    resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
-
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
 
@@ -10710,12 +10641,6 @@ packages:
 
   react-is@19.3.1:
     resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
-
-  react-native-advanced-input-mask@1.4.6:
-    resolution: {integrity: sha512-70qm6wQ2YJVWq4iHqzOJg6d4Ej3duid16G9dGZh6PxMweyfq4TeMbAi5DcmHRe71tDf436IgjWmGENAFPtnPWg==}
-    peerDependencies:
-      react: 19.3.0
-      react-native: 0.88.0
 
   react-native-ble-plx@3.5.1:
     resolution: {integrity: sha512-SxksmrUt9jG6DOarrrdkb5c/HBLSfZOKauo/9VQSSi3WJA4bmF78GkrtXrgSoGNk0m1ksacFTjB5DuL39xZq/g==}
@@ -11093,10 +11018,6 @@ packages:
   rettime@0.11.11:
     resolution: {integrity: sha512-ILJRqVWBCTlg9r42fFgwVZx1gnFAcQF8mRoMkbgQfIrjEDf9nbBFDFx00oloOa+Q869FUtaYDXZvEfnecQSCoQ==}
 
-  reusify@1.1.0:
-    resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
-    engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
-
   rolldown@1.3.4:
     resolution: {integrity: sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -11104,9 +11025,6 @@ packages:
 
   rtl-detect@1.1.2:
     resolution: {integrity: sha512-PGMBq03+TTG/p/cRB7HCLKJ1MgDIi07+QU1faSjiYRfmY5UsAttV9Hs08jDAHVwcOwmVLcSJkpwyfXszVjWfIQ==}
-
-  run-parallel@1.2.0:
-    resolution: {integrity: sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA==}
 
   rxjs@7.8.2:
     resolution: {integrity: sha512-dhKf903U/PQZY6boNNtAGdWbG85WAbjT/1xYoZIC7FAY0yWapOBQVsVrDl58W86//e1VpMNBtRV4MaXfdMySFA==}
@@ -11437,17 +11355,6 @@ packages:
     resolution: {integrity: sha512-BcDSDW+SIGWVOns1Zm6Yg91q9AEj7eaID0QDY9oIqJD1A8dscNwMcl9Sms2DeuWCNov1X0/oXanHGYQBSLwZsg==}
     engines: {node: ^22.14.0 || >=24.0.0}
 
-  tsconfck@3.1.6:
-    resolution: {integrity: sha512-ks6Vjr/jEw0P1gmOVwutM3B7fWxoWBL2KRDb1JfqGVawBmO5UsvmWOQFGHBPl5yxYz4eERr19E6L7NMv+Fej4w==}
-    engines: {node: ^18 || >=20}
-    deprecated: unmaintained
-    hasBin: true
-    peerDependencies:
-      typescript: ^5.0.0
-    peerDependenciesMeta:
-      typescript:
-        optional: true
-
   tslib@1.14.1:
     resolution: {integrity: sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg==}
 
@@ -11664,21 +11571,10 @@ packages:
       typescript:
         optional: true
 
-  vite-plugin-babel@1.7.3:
-    resolution: {integrity: sha512-PsomVbH74/XyqMzXSwBDqb/1o5sAqE68gPlHLfx4FiMGbvKDhaZVQNv/gj/7oRQ5BvuIlyTKBtNEA9MnirGwRA==}
-    peerDependencies:
-      '@babel/core': ^7.0.0
-      vite: ^2.7.0 || ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-
   vite-plugin-svgr@5.2.0:
     resolution: {integrity: sha512-qj2eAKF8C6PZWemVTvQA0xgQIcP1hHU6Buh7fl6BhvayWwnuxE+z417miKxeDvRWbDrupQ1oK99hfxElopJ3sQ==}
     peerDependencies:
       vite: '>=3.0.0'
-
-  vite-tsconfig-paths@6.1.1:
-    resolution: {integrity: sha512-2cihq7zliibCCZ8P9cKJrQBkfgdvcFkOOc3Y02o3GWUDLgqjWsZudaoiuOwO/gzTzy17cS5F7ZPo4bsnS4DGkg==}
-    peerDependencies:
-      vite: '*'
 
   vite@8.4.0:
     resolution: {integrity: sha512-X2nUJg+9cutlz3hzqyO6p+WTwk9H257DjwAEf9EQYUFrQbDItmetadi9gYmb+l7VDy4r3VXLUnmLTwuPmzejDw==}
@@ -12056,7 +11952,7 @@ snapshots:
       - react-native-nitro-modules
       - react-native-quick-base64
 
-  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(4529362db8dc0c5c669f0ff02eed8fd9)':
+  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=c458db562e7959610df683eaa309bf4122991dcd08cd7406c4b73393e29f7117)(4529362db8dc0c5c669f0ff02eed8fd9)':
     dependencies:
       '@algorandfoundation/react-native-keystore': 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
       expo: 58.0.17(@babel/core@7.29.16)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(patch_hash=d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(patch_hash=f77b6e4b3600b538e39925dbb6662bde80a355cd7aeed2349a9a8323bfa2b300)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
@@ -14437,18 +14333,6 @@ snapshots:
   '@noble/hashes@2.4.0': {}
 
   '@noble/secp256k1@3.2.0': {}
-
-  '@nodelib/fs.scandir@2.1.5':
-    dependencies:
-      '@nodelib/fs.stat': 2.0.5
-      run-parallel: 1.2.0
-
-  '@nodelib/fs.stat@2.0.5': {}
-
-  '@nodelib/fs.walk@1.2.8':
-    dependencies:
-      '@nodelib/fs.scandir': 2.1.5
-      fastq: 1.20.1
 
   '@noxcturnal/noxcturnal-darwin-arm64@0.1.8':
     optional: true
@@ -17097,14 +16981,6 @@ snapshots:
 
   fast-deep-equal@3.1.3: {}
 
-  fast-glob@3.3.3:
-    dependencies:
-      '@nodelib/fs.stat': 2.0.5
-      '@nodelib/fs.walk': 1.2.8
-      glob-parent: 5.1.2
-      merge2: 1.4.1
-      micromatch: 4.0.8
-
   fast-json-stable-stringify@2.1.0: {}
 
   fast-levenshtein@2.0.6: {}
@@ -17124,10 +17000,6 @@ snapshots:
       fast-string-width: 3.0.2
 
   fastest-levenshtein@1.0.16: {}
-
-  fastq@1.20.1:
-    dependencies:
-      reusify: 1.1.0
 
   faye-websocket@0.11.4:
     dependencies:
@@ -17343,10 +17215,6 @@ snapshots:
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
       react-native-svg: 15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
 
-  glob-parent@5.1.2:
-    dependencies:
-      is-glob: 4.0.3
-
   glob-parent@6.0.2:
     dependencies:
       is-glob: 4.0.3
@@ -17365,8 +17233,6 @@ snapshots:
       path-scurry: 1.11.1
 
   globals@14.0.0: {}
-
-  globrex@0.1.2: {}
 
   gopd@1.2.0: {}
 
@@ -17867,8 +17733,6 @@ snapshots:
   memoize-one@6.0.0: {}
 
   merge-stream@2.0.0: {}
-
-  merge2@1.4.1: {}
 
   metro-babel-transformer@0.87.1:
     dependencies:
@@ -18540,8 +18404,6 @@ snapshots:
       pngjs: 5.0.0
       yargs: 15.4.1
 
-  queue-microtask@1.2.3: {}
-
   quick-format-unescaped@4.0.4: {}
 
   radix3@1.1.2: {}
@@ -18591,11 +18453,6 @@ snapshots:
   react-is@18.3.1: {}
 
   react-is@19.3.1: {}
-
-  react-native-advanced-input-mask@1.4.6(patch_hash=3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
 
   react-native-ble-plx@3.5.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
@@ -19005,8 +18862,6 @@ snapshots:
 
   rettime@0.11.11: {}
 
-  reusify@1.1.0: {}
-
   rolldown@1.3.4:
     dependencies:
       '@oxc-project/types': 0.160.0
@@ -19030,10 +18885,6 @@ snapshots:
       '@rolldown/binding-win32-x64-msvc': 1.3.4
 
   rtl-detect@1.1.2: {}
-
-  run-parallel@1.2.0:
-    dependencies:
-      queue-microtask: 1.2.3
 
   rxjs@7.8.2:
     dependencies:
@@ -19359,10 +19210,6 @@ snapshots:
     dependencies:
       punycode: 2.3.1
 
-  tsconfck@3.1.6(typescript@7.0.2):
-    optionalDependencies:
-      typescript: 7.0.2
-
   tslib@1.14.1: {}
 
   tslib@2.8.1: {}
@@ -19544,11 +19391,6 @@ snapshots:
       - utf-8-validate
       - zod
 
-  vite-plugin-babel@1.7.3(@babel/core@7.29.16)(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3)):
-    dependencies:
-      '@babel/core': 7.29.16
-      vite: 8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3)
-
   vite-plugin-svgr@5.2.0(typescript@7.0.2)(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3)):
     dependencies:
       '@rollup/pluginutils': 5.4.0
@@ -19557,16 +19399,6 @@ snapshots:
       vite: 8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3)
     transitivePeerDependencies:
       - rollup
-      - supports-color
-      - typescript
-
-  vite-tsconfig-paths@6.1.1(typescript@7.0.2)(vite@8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3)):
-    dependencies:
-      debug: 4.4.3
-      globrex: 0.1.2
-      tsconfck: 3.1.6(typescript@7.0.2)
-      vite: 8.4.0(@types/node@26.1.2)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3)
-    transitivePeerDependencies:
       - supports-color
       - typescript
 

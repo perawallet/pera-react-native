@@ -92,7 +92,7 @@ export const parsePerawalletUri = (
         } as AssetTransactionsDeeplink
     }
 
-    if (pathPart === 'discover' || normalizedUrl.includes('discover')) {
+    if (pathPart.includes('discover')) {
         return {
             type: DeeplinkType.DISCOVER_PATH,
             sourceUrl: url,
@@ -100,7 +100,7 @@ export const parsePerawalletUri = (
         } as DiscoverPathDeeplink
     }
 
-    if (pathPart === 'cards' || normalizedUrl.includes('cards')) {
+    if (pathPart.includes('cards')) {
         return {
             type: DeeplinkType.CARDS,
             sourceUrl: url,
@@ -108,7 +108,7 @@ export const parsePerawalletUri = (
         } as CardsDeeplink
     }
 
-    if (pathPart === 'staking' || normalizedUrl.includes('staking')) {
+    if (pathPart.includes('staking')) {
         return {
             type: DeeplinkType.STAKING,
             sourceUrl: url,

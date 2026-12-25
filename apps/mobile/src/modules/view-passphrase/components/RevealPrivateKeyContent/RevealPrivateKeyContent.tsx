@@ -44,6 +44,7 @@ export const RevealPrivateKeyContent = ({
             <PWHeader
                 leftIcon='cross'
                 onLeftPress={dismiss}
+                leftLabel={t('common.close.label')}
             />
             <PWView style={styles.body}>
                 <PWText

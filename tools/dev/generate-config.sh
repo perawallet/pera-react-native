@@ -254,9 +254,8 @@ append_config "DEMO_DAPP_URL" "peraDemoDappUrl" "string"
 append_config "DEBUG_ENABLED" "debugEnabled" "boolean"
 append_config "PROFILING_ENABLED" "profilingEnabled" "boolean"
 append_config "POLLING_ENABLED" "pollingEnabled" "boolean"
-# Web app-integrity rollout (browser extension). The runtime env-loader reads
-# these too, but the extension bundle resolves config from generatedEnv at build
-# time, so they must be baked here or the flags can never be turned on in a build.
+# Web app-integrity rollout (browser extension). Baked here or the flags can never
+# be turned on in a build.
 append_config "WEB_INTEGRITY_MINT_ENABLED" "webIntegrityMintEnabled" "boolean"
 append_config "WEB_INTEGRITY_BEARER_ENABLED" "webIntegrityBearerEnabled" "boolean"
 append_config "WEB_INTEGRITY_ENROL_ENABLED" "webIntegrityEnrolEnabled" "boolean"

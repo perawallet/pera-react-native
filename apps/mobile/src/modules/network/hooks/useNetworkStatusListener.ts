@@ -45,14 +45,13 @@ export const useNetworkStatusListener = (): void => {
     // back to the baked-in 204 endpoint). Done here rather than at module load
     // because the provider — and thus Remote Config — is only ready inside the
     // React tree.
+    //
+    // Subscribed in the same effect because configuring drops every listener.
+    // Reachability-aware connectivity is computed and debounced in
+    // networkStatus; the store (wired to onlineManager via initNetworkStatus)
+    // remains the single source of truth.
     useEffect(() => {
         configureNetInfo(reachabilityUrl)
-    }, [reachabilityUrl])
-
-    // Subscribe to network status changes. Reachability-aware connectivity is
-    // computed and debounced in networkStatus; the store (wired to
-    // onlineManager via initNetworkStatus) remains the single source of truth.
-    useEffect(() => {
         const netInfoSubscription = NetInfo.addEventListener(
             (state: NetInfoState) => {
                 handleConnectivityChange(computeHasInternet(state))
@@ -62,5 +61,5 @@ export const useNetworkStatusListener = (): void => {
             netInfoSubscription()
             cancelPendingConnectivityChange()
         }
-    }, [])
+    }, [reachabilityUrl])
 }

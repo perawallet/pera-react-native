@@ -63,6 +63,7 @@ import {
     decodeEvmContractAction,
     decodePermit2Approval,
     hidesUnknownContractNotice,
+    readPermit2Approval,
 } from './contract-actions'
 import {
     findKnownEvmContract,
@@ -74,6 +75,7 @@ import type {
     EthereumRevertedEstimate,
 } from './adapter'
 import { nftApprovalIdOf, readNftApprovalIds } from './nft-approvals'
+import type { EvmPermit2Grant } from './contract-action-types'
 import type { EvmStandardCall } from './standard-call-types'
 import {
     approvalWarningOf,
@@ -399,10 +401,17 @@ const viewOf = (
         call: standard,
         knownContract,
         knownSpender,
+        permit2Grant,
         action,
     }: Pick<
         EthereumTransactionView,
-        'token' | 'nft' | 'call' | 'knownContract' | 'knownSpender' | 'action'
+        | 'token'
+        | 'nft'
+        | 'call'
+        | 'knownContract'
+        | 'knownSpender'
+        | 'permit2Grant'
+        | 'action'
     > = {},
 ): EthereumTransactionView => ({
     kind,
@@ -419,12 +428,14 @@ const viewOf = (
     ...(standard && { call: standard }),
     ...(knownContract && { knownContract }),
     ...(knownSpender && { knownSpender }),
+    ...(permit2Grant && { permit2Grant }),
     ...(action && { action }),
 })
 
 // A zero Permit2 `approve` withdraws the spender's allowance whatever its
 // expiration, so it reads as the token's own zero `approve`. A non-zero one
-// stays a plain contract call: its expiration has no place in an allowance.
+// stays a plain contract call, its grant kept apart for warning about it: its
+// expiration has no place in an allowance.
 const permit2RevocationOf = (call: Call): Optional<EvmStandardCall> => {
     const permit2 = decodePermit2Approval(call)
     return permit2?.amount === 0n
@@ -435,6 +446,13 @@ const permit2RevocationOf = (call: Call): Optional<EvmStandardCall> => {
               value: new Decimal(0),
           }
         : undefined
+}
+
+// Permit2 refuses ether, so a call sending any grants nothing.
+const permit2GrantOf = (call: Call): Optional<EvmPermit2Grant> => {
+    const permit2 =
+        call.value === 0n ? readPermit2Approval(call.data) : undefined
+    return permit2?.value.isZero() ? undefined : permit2
 }
 
 // A loose encoding proves nothing, so it may add a warning but never drop the
@@ -466,10 +484,16 @@ const contractCallView = (
         (known?.kind === 'uniswap-permit2'
             ? permit2RevocationOf(call)
             : undefined)
-    const spender =
-        standard?.kind === 'approve' || standard?.kind === 'increase-allowance'
-            ? knownSpenderOf(eip155ChainId, standard.spender)
+    const permit2Grant =
+        !standard && known?.kind === 'uniswap-permit2'
+            ? permit2GrantOf(call)
             : undefined
+    const allowance =
+        standard?.kind === 'approve' || standard?.kind === 'increase-allowance'
+            ? standard
+            : permit2Grant
+    const spender =
+        allowance && knownSpenderOf(eip155ChainId, allowance.spender)
     if (eip155ChainId === undefined || !to || !known) {
         return viewOf(call, 'contract-call', {
             ...(standard && { call: standard }),
@@ -493,6 +517,7 @@ const contractCallView = (
             name: known.name,
             ...(known.projectDomain && { projectDomain: known.projectDomain }),
         },
+        ...(permit2Grant && { permit2Grant }),
         ...(action && { action }),
     })
 }
@@ -846,6 +871,18 @@ export const createEthereumReviewer = ({
                           const view = viewOfNative(t)
                           const standard = recognisedCallOf(view?.call, context)
                           if (!standard) {
+                              const grantWarning =
+                                  view?.permit2Grant &&
+                                  approvalWarningOf({
+                                      kind: 'approve',
+                                      ...view.permit2Grant,
+                                  })
+                              if (grantWarning) {
+                                  return [
+                                      grantWarning,
+                                      { ...UNKNOWN_CONTRACT_WARNING },
+                                  ]
+                              }
                               return context.capabilities.contractDecoding &&
                                   hidesUnknownContractNotice(view?.action)
                                   ? []

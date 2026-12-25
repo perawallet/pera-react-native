@@ -113,7 +113,7 @@ export const AssetTransferDisplay = ({
                 </KeyValueRow>
             )}
 
-            {closeToAddress && closeAmountValue && (
+            {closeToAddress && assetTransfer.closeAmount !== undefined && (
                 <KeyValueRow
                     testID='transaction_detail_close_amount'
                     title={t('transactions.common.close_amount')}

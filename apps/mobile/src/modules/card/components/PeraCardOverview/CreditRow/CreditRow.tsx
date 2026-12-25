@@ -12,6 +12,7 @@
 
 import type { Decimal } from 'decimal.js'
 import type { CardWalletKind } from '@perawallet/wallet-core-card'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWListItemLayout, PWText, PWView } from '@components/core'
 import { CurrencyAmount } from '@components/CurrencyAmount'
 import { useStyles } from './styles'
@@ -19,7 +20,8 @@ import { useStyles } from './styles'
 export type CreditRowProps = {
     kind: CardWalletKind
     label: string
-    amount: Decimal
+    /** Null while not read yet. */
+    amount: Nullable<Decimal>
     currency: string
     onPress: (kind: CardWalletKind) => void
     testID: string

@@ -41,6 +41,7 @@ import {
     isModuleDeferred,
 } from './migrations/deferredRevisions'
 import { peraMigrationNoteStore } from './migrationsLedger'
+import { FREED_SPACE_FILLER_KEY } from './overwriteFreedSpace'
 import {
     PREFLIGHT_MODULE_ID,
     REPAIRS_MODULE_ID,
@@ -203,6 +204,13 @@ export const WithPeraKeystorePreflight: Extension<object> = (
     // Same resolution as `WithKeyStore`, so the two can never end up pointed at
     // different MMKV instances.
     const storage = options.keystore?.storage ?? defaultStorage
+
+    // A process killed while scrubbing leaves the filler behind, and the engine
+    // mints a missing master key only while this store is empty. On every
+    // launch, since a removal at any time can leave one.
+    if (storage.getString(FREED_SPACE_FILLER_KEY) !== undefined) {
+        storage.remove(FREED_SPACE_FILLER_KEY)
+    }
 
     // The runner resolves a module and runs its revisions only when one is
     // pending, so the first revision of any of the three modules to run takes

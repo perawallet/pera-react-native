@@ -68,6 +68,7 @@ export const ViewPassphraseContent = ({
             <PWHeader
                 leftIcon='cross'
                 onLeftPress={dismiss}
+                leftLabel={t('common.close.label')}
             />
             {/* 25 words overflow the fixed-height sheet on the extension's
                 short viewport, so the body has to scroll. */}

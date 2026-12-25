@@ -75,6 +75,7 @@ export const OnrampSenderAddressContent = ({
                                 size='md'
                                 onPress={clearAddress}
                                 testID='onramp-sender-address-clear'
+                                accessibilityLabel={t('common.clear.label')}
                             />
                         ) : undefined
                     }

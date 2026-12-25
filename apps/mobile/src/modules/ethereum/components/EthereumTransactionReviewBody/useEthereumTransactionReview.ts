@@ -36,6 +36,7 @@ import {
 import {
     approvedContractOf,
     ethereumPermissionsOf,
+    permissionContractOf,
     type EthereumPermission,
 } from './ethereumPermissions'
 import {
@@ -92,6 +93,7 @@ export const useEthereumTransactionReview = ({
         nftItems,
     } = presentation
     const approvedContract = approvedContractOf(presentation)
+    const permissionContract = permissionContractOf(presentation)
     const title = useEthereumReviewTitle(presentation)
     const wrappedNativeContract =
         (contractAction?.kind === 'wrap' ||
@@ -99,14 +101,14 @@ export const useEthereumTransactionReview = ({
         view.to
             ? view.to
             : undefined
-    const recordIds = [approvedContract, wrappedNativeContract].filter(
+    const recordIds = [permissionContract, wrappedNativeContract].filter(
         (id): id is string => !!id,
     )
     const { data: tokenAssets } = useAssetsQuery(scope, recordIds, {
         fetchMissing: true,
     })
-    const tokenAsset = approvedContract
-        ? (tokenAssets.get(approvedContract) ?? null)
+    const tokenAsset = permissionContract
+        ? (tokenAssets.get(permissionContract) ?? null)
         : null
     const wrappedNativeRecord = wrappedNativeContract
         ? (tokenAssets.get(wrappedNativeContract) ?? null)

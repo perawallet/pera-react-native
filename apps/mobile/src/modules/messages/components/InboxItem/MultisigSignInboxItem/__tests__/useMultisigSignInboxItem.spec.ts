@@ -40,7 +40,10 @@ vi.mock('@perawallet/wallet-core-multisig', async importOriginal => {
             useSignRequestDetailQueryMock(...(args as [])),
     }
 })
-vi.mock('@modules/multisig', () => ({ getSignedResponseCount: () => 1 }))
+vi.mock('@modules/multisig', () => ({
+    getSignedResponseCount: ({ transactionLists }: MultisigSignRequest) =>
+        transactionLists[0]?.responses.length ?? 0,
+}))
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const actual =
         await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
@@ -56,7 +59,7 @@ import { useMultisigSignInboxItem } from '../useMultisigSignInboxItem'
 
 const FAILED_RECOVERY_WINDOW_MS = 30_000
 
-const buildItem = (status: SignRequestStatus) => ({
+const buildItem = (status: SignRequestStatus, signatures = 0) => ({
     type: 'multisig_sign' as const,
     createdAt: new Date('2026-05-06T09:00:00Z'),
     data: {
@@ -64,7 +67,7 @@ const buildItem = (status: SignRequestStatus) => ({
         status,
         multisigAccount: { address: 'MULTISIG', threshold: 2 },
         expectedExpireDatetime: new Date('2026-05-06T10:52:00Z'),
-        transactionLists: [{ responses: [] }],
+        transactionLists: [{ responses: Array.from({ length: signatures }) }],
     } as unknown as MultisigSignRequest,
 })
 
@@ -117,13 +120,7 @@ describe('useMultisigSignInboxItem', () => {
 
     it('supersedes a stale list `failed` with a recovered `confirmed`', () => {
         useSignRequestDetailQueryMock.mockReturnValue({
-            data: {
-                id: 'sr-1',
-                status: 'confirmed',
-                multisigAccount: { address: 'MULTISIG', threshold: 2 },
-                expectedExpireDatetime: new Date('2026-05-06T10:52:00Z'),
-                transactionLists: [{ responses: [] }],
-            } as unknown as MultisigSignRequest,
+            data: buildItem('confirmed').data,
         })
 
         const { result } = render(buildItem('failed'))
@@ -146,6 +143,37 @@ describe('useMultisigSignInboxItem', () => {
         expect(result.current.statusKey).toBe(
             'messages.inbox.multisig_sign.status_failed',
         )
+    })
+
+    // The detail cache outlives the sheet that filled it, and a disabled query
+    // still returns what is cached.
+    it.each<SignRequestStatus>(['pending', 'confirmed', 'declined', 'expired'])(
+        'shows a %s request as listed, not as a cached detail has it',
+        status => {
+            const expected = render(buildItem(status, 2)).result.current
+            useSignRequestDetailQueryMock.mockReturnValue({
+                data: buildItem('pending', 1).data,
+            })
+
+            const { result } = render(buildItem(status, 2))
+
+            expect(result.current).toEqual(expected)
+            expect(result.current.signedCount).toBe(2)
+        },
+    )
+
+    it('commits to failure when only an in-flight detail is cached', () => {
+        useSignRequestDetailQueryMock.mockReturnValue({
+            data: buildItem('pending').data,
+        })
+        const { result } = render(buildItem('failed'))
+        expect(result.current.isWaiting).toBe(true)
+
+        act(() => {
+            vi.advanceTimersByTime(FAILED_RECOVERY_WINDOW_MS)
+        })
+
+        expect(result.current.isFailure).toBe(true)
     })
 
     it.each<SignRequestStatus>(['expired', 'declined'])(

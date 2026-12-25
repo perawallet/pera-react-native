@@ -42,12 +42,14 @@ export const ViewContactScreen = () => {
                     variant='primary'
                     onPress={() => void handleShare()}
                     testID='view_contact_share_button'
+                    accessibilityLabel={t('common.share.label')}
                 />
                 <PWTouchableIcon
                     name='edit-pen'
                     variant='primary'
                     onPress={goToEdit}
                     testID='view_contact_edit_button'
+                    accessibilityLabel={t('address_actions.edit_contact')}
                 />
             </PWView>
         ) : null,

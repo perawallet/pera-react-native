@@ -13,7 +13,7 @@
 import type { TransactionNative } from '@perawallet/wallet-core-chain-contract'
 import type { ReviewedAddress } from '@perawallet/wallet-core-signing'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { readPermit2Spender } from './contract-actions'
+import { readPermit2Approval } from './contract-actions'
 import type { EvmStandardCall } from './standard-call-types'
 import { readEvmApprovalCall, readEvmTransferRecipient } from './standard-calls'
 import {
@@ -63,11 +63,17 @@ const looseAddressesOf = (
     if (recipient) {
         return [{ address: recipient, role: 'token-recipient' }, target]
     }
-    const spender =
+    const permit2 =
         view.knownContract?.kind === 'uniswap-permit2'
-            ? readPermit2Spender(view.data)
+            ? readPermit2Approval(view.data)
             : undefined
-    return spender && [{ address: spender, role: 'spender' }, target]
+    return (
+        permit2 && [
+            { address: permit2.spender, role: 'spender' },
+            { address: permit2.contract, role: 'target' },
+            target,
+        ]
+    )
 }
 
 // `view.call` is read whatever `contractDecoding` is set to: a spender is just

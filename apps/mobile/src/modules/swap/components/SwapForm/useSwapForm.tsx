@@ -441,12 +441,15 @@ export const useSwapForm = (
             if (amount?.greaterThan(0)) {
                 swapFunnel.amountEntered(scope.chainId, 'typed')
             }
-            if (!isDecimalEqual(amount, quotedAmount)) {
+            if (
+                !isDecimalEqual(amount, quotedAmount) &&
+                !isDecimalEqual(amount, payAmount)
+            ) {
                 resetQuotes()
                 setReceiveAmount(null)
             }
         },
-        [quotedAmount, resetQuotes, fromAsset, scope.chainId],
+        [payAmount, quotedAmount, resetQuotes, fromAsset, scope.chainId],
     )
 
     const flipUnavailableReason =
@@ -739,6 +742,11 @@ export const useSwapForm = (
             applyPaySelection(selection)
             return
         }
+        if (
+            selection.assetId === toAsset &&
+            toScopeKey(selection.scope) === toScopeKey(receiveScope)
+        )
+            return
         setToAsset(selection.assetId, selection.scope)
         setReceiveAmount(null)
         setSelectedProviderName(null)
@@ -748,6 +756,8 @@ export const useSwapForm = (
         scope,
         fromAsset,
         setToAsset,
+        toAsset,
+        receiveScope,
         resetQuotes,
         applyPaySelection,
     ])

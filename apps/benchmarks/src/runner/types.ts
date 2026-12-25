@@ -41,6 +41,7 @@ export type ScenarioGroup =
     | 'backup'
     | 'signing'
     | 'memory'
+    | 'unlock'
 
 export type ScenarioContext = {
     network: FixtureNetwork

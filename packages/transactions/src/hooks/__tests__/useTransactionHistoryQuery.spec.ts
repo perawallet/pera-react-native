@@ -643,7 +643,7 @@ describe('useTransactionHistoryQuery', () => {
     ])('does not cache API pages narrowed by $filter', async ({ filters }) => {
         mockGetTransactionHistory.mockResolvedValue([])
         const page = (id: string, nextUrl: string | null) => ({
-            transactions: [{ ...mockTransaction, id }],
+            transactions: [{ ...mockTransaction, id, roundTime: 1704801600 }],
             pagination: {
                 hasNextPage: nextUrl !== null,
                 hasPreviousPage: true,
@@ -814,6 +814,96 @@ describe('useTransactionHistoryQuery', () => {
         )
     })
 
+    describe('with a date range read from the API', () => {
+        const secondsAt = (...at: [number, number, number, number?]) =>
+            new Date(...at).getTime() / 1000
+        const utcDayOf = (seconds: number) =>
+            new Date(seconds * 1000).toISOString().split('T')[0]
+        const apiPage = (
+            rows: Record<string, number>,
+            nextUrl: string | null,
+        ) => ({
+            transactions: Object.entries(rows).map(([id, roundTime]) => ({
+                ...mockTransaction,
+                id,
+                roundTime,
+            })),
+            pagination: {
+                hasNextPage: nextUrl !== null,
+                hasPreviousPage: true,
+                nextUrl,
+                previousUrl: null,
+                totalFetched: Object.keys(rows).length,
+            },
+            currentRound: 12350,
+        })
+        const mountRange = () =>
+            renderHook(
+                () =>
+                    useTransactionHistoryQuery({
+                        accountAddress: mockAddress,
+                        scope: {
+                            chainId: 'algorand',
+                            networkId: 'mainnet',
+                        } as const,
+                        afterTime: '2024-01-10',
+                        beforeTime: '2024-01-11',
+                    }),
+                { wrapper },
+            )
+
+        beforeEach(() => {
+            mockGetTransactionHistory.mockResolvedValue([])
+        })
+
+        test('asks for the UTC days the range touches and keeps the device days', async () => {
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage(
+                    {
+                        JAN12: secondsAt(2024, 0, 12),
+                        JAN11: secondsAt(2024, 0, 11, 23),
+                        JAN10: secondsAt(2024, 0, 10),
+                        JAN9: secondsAt(2024, 0, 9, 23),
+                    },
+                    'CURSOR1',
+                ),
+            )
+
+            const { result } = mountRange()
+
+            await waitFor(() =>
+                expect(result.current.transactions.map(tx => tx.id)).toEqual([
+                    'JAN11',
+                    'JAN10',
+                ]),
+            )
+            expect(result.current.hasNextPage).toBe(false)
+            expect(endpoints.fetchTransactionHistory).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    afterTime: utcDayOf(secondsAt(2024, 0, 10)),
+                    beforeTime: utcDayOf(secondsAt(2024, 0, 12) - 1),
+                }),
+            )
+        })
+
+        test('reads on when a page holds only rows newer than the range', async () => {
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage({ JAN12: secondsAt(2024, 0, 12) }, 'CURSOR1'),
+            )
+            ;(endpoints.fetchMoreTransactions as Mock).mockResolvedValue(
+                apiPage({ JAN11: secondsAt(2024, 0, 11, 23) }, null),
+            )
+
+            const { result } = mountRange()
+
+            await waitFor(() =>
+                expect(result.current.transactions.map(tx => tx.id)).toEqual([
+                    'JAN11',
+                ]),
+            )
+        })
+    })
+
     test('threads assetId/afterTime/beforeTime/limit through to fetchMoreTransactions on a subsequent api page', async () => {
         // Regression coverage: on indexer-backed (fallback) networks the
         // next-token does not encode filters the way the Pera path's
@@ -895,8 +985,10 @@ describe('useTransactionHistoryQuery', () => {
                 } as const,
                 accountAddress: mockAddress,
                 assetId: '31566704',
-                afterTime: '2025-02-01',
-                beforeTime: '2025-02-13',
+                afterTime: new Date(2025, 1, 1).toISOString().split('T')[0],
+                beforeTime: new Date(2025, 1, 13, 23, 59, 59)
+                    .toISOString()
+                    .split('T')[0],
                 limit: 50,
             }),
         )

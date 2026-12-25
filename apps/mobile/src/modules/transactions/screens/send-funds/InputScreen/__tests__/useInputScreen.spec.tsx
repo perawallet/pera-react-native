@@ -24,7 +24,10 @@ import { useInputScreen } from '../useInputScreen'
 import { fixtureCodec } from '@packages/chain-contract/src/__tests__/testing'
 import { Decimal } from 'decimal.js'
 
-import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import {
+    useAccountAssetBalanceQuery,
+    useSelectedAccount,
+} from '@perawallet/wallet-core-accounts'
 import {
     useAssetsQuery,
     useAssetPricesQuery,
@@ -88,6 +91,11 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         chainId: string,
     ) => account.chains[chainId],
     findAccountByAddressOn: vi.fn(() => undefined),
+    useIsHoldingsRefreshFailed: () => mockHoldings.isRefreshFailed,
+    useRefreshHeldAssetMutation: () => ({
+        refreshHeldAsset: mockAssetRefresh.refresh,
+        isRefreshing: mockAssetRefresh.isRefreshing,
+    }),
     useAccountAssetBalanceQuery: vi.fn(() => ({
         data: {
             assetId: '0',
@@ -105,6 +113,17 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         isError: false,
     })),
     canSignWith: vi.fn(() => false),
+}))
+
+const mockHoldings = vi.hoisted(() => ({ isRefreshFailed: false }))
+const mockRefresh = vi.hoisted(() => vi.fn())
+const mockAssetRefresh = vi.hoisted(() => ({
+    isRefreshing: false,
+    refresh: vi.fn(),
+}))
+
+vi.mock('@hooks/useSyncRefresh', () => ({
+    useSyncRefresh: () => ({ isRefreshing: false, refresh: mockRefresh }),
 }))
 
 const NATIVE_ASSET = vi.hoisted(() => ({ id: '0', decimals: 6 }))
@@ -309,6 +328,8 @@ describe('useInputScreen', () => {
         mockSendFundsState.destination = undefined
         mockSendFundsState.amount = undefined
         mockSendFundsState.shouldContinueToConfirm = false
+        mockHoldings.isRefreshFailed = false
+        mockAssetRefresh.isRefreshing = false
         mockFeeQuery.error = null
         mockFeeQuery.calls = []
         ;(useToast as Mock).mockReturnValue({ errorToast: mockErrorToast })
@@ -1229,6 +1250,109 @@ describe('useInputScreen', () => {
 
             expect(mockSetIsCloseAccount).toHaveBeenCalledWith(false)
             expect(mockNavigate).toHaveBeenCalledWith('SelectDestination')
+        })
+    })
+
+    describe('unavailableReason', () => {
+        const balanceQueryReturns = (query: Record<string, unknown>) =>
+            (useAccountAssetBalanceQuery as Mock).mockReturnValue({
+                data: null,
+                isFetched: true,
+                isRefetching: false,
+                isError: false,
+                ...query,
+            })
+        const HELD = { assetId: '1', amount: new Decimal(1) }
+
+        beforeEach(() => {
+            mockSendFundsState.selectedAssetId = '1'
+        })
+
+        it.each([
+            [
+                'nothing while the balance loads',
+                { isFetched: false },
+                false,
+                null,
+            ],
+            [
+                'nothing while it is read again',
+                { isRefetching: true },
+                false,
+                null,
+            ],
+            ['an asset the account does not hold', {}, false, 'not-held'],
+            ['a first read that failed', {}, true, 'unreadable'],
+            ['a query that failed', { isError: true }, false, 'unreadable'],
+            ['nothing for a held asset', { data: HELD }, true, null],
+        ])('reports %s', (_name, query, isRefreshFailed, reason) => {
+            balanceQueryReturns(query)
+            mockHoldings.isRefreshFailed = isRefreshFailed
+            spendableOf({ balance: 1, max: 1 })
+
+            const { result } = renderHook(() => useInputScreen())
+
+            expect(result.current.unavailableReason).toBe(reason)
+        })
+
+        it('reports a held asset whose details could not be found', () => {
+            balanceQueryReturns({ data: HELD })
+            spendableOf({ balance: 1, max: 1 })
+            ;(useAssetsQuery as Mock).mockReturnValue({
+                data: new Map(),
+                isFetched: true,
+            })
+
+            const { result } = renderHook(() => useInputScreen())
+
+            expect(result.current.unavailableReason).toBe('unreadable')
+        })
+
+        it('reads the asset details again on Retry, not just the balance', () => {
+            balanceQueryReturns({ data: HELD })
+            const { result } = renderHook(() => useInputScreen())
+
+            act(() => result.current.handleRetry())
+
+            expect(mockRefresh).toHaveBeenCalled()
+            expect(mockAssetRefresh.refresh).toHaveBeenCalledWith({
+                accountAddress: 'test-addr',
+                assetId: '1',
+                scope: mockSendScope.current,
+            })
+        })
+
+        it.each([
+            ['are fetched', true, false],
+            ['are read back', false, true],
+        ])(
+            'reports nothing while the details %s',
+            (_name, isRefreshing, isRefetching) => {
+                balanceQueryReturns({ data: HELD })
+                spendableOf({ balance: 1, max: 1 })
+                mockAssetRefresh.isRefreshing = isRefreshing
+                ;(useAssetsQuery as Mock).mockReturnValue({
+                    data: new Map(),
+                    isFetched: true,
+                    isRefetching,
+                })
+
+                const { result } = renderHook(() => useInputScreen())
+
+                expect(result.current.unavailableReason).toBeNull()
+            },
+        )
+
+        it('reports a held asset whose spendable balance could not be read', () => {
+            balanceQueryReturns({ data: HELD })
+            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
+                data: undefined,
+                isPending: false,
+            })
+
+            const { result } = renderHook(() => useInputScreen())
+
+            expect(result.current.unavailableReason).toBe('unreadable')
         })
     })
 })

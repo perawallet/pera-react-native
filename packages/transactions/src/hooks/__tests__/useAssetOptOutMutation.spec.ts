@@ -373,16 +373,17 @@ describe('useAssetOptOutMutation', () => {
             expect(mockDeleteAssetHoldings).not.toHaveBeenCalled()
         })
 
-        it('stops at the group that fails and leaves local holdings alone', async () => {
+        it('stops at the group that fails and settles the assets already removed, on chain before or by an earlier group', async () => {
             mockBuild.mockResolvedValueOnce([
                 [{ sender: 'SENDER' }],
                 [{ sender: 'SENDER' }],
                 [{ sender: 'SENDER' }],
             ])
             mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n, 3n))
+            const declined = new Error('declined')
             mockSubmit
                 .mockResolvedValueOnce({ txIds: ['tx1'] })
-                .mockRejectedValueOnce(new Error('declined'))
+                .mockRejectedValueOnce(declined)
             const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
                 wrapper,
             })
@@ -393,13 +394,24 @@ describe('useAssetOptOutMutation', () => {
                         { sender: 'SENDER', assetId: 1n, creator: 'C' },
                         { sender: 'SENDER', assetId: 2n, creator: 'C' },
                         { sender: 'SENDER', assetId: 3n, creator: 'C' },
+                        { sender: 'SENDER', assetId: 4n, creator: 'C' },
                     ]),
-                ).rejects.toThrow('declined')
+                ).rejects.toMatchObject({
+                    name: 'PartialAssetOptOutError',
+                    removedAssetIds: ['1', '4'],
+                    cause: declined,
+                })
             })
 
             expect(mockSubmit).toHaveBeenCalledTimes(2)
-            expect(mockDeleteAssetHoldings).not.toHaveBeenCalled()
-            expect(mockInvalidate).not.toHaveBeenCalled()
+            expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({
+                accountAddress: 'SENDER',
+                assetIds: ['1', '4'],
+                scope: SCOPE,
+            })
+            expect(mockInvalidate).toHaveBeenCalledWith(expect.anything(), [
+                'SENDER',
+            ])
         })
     })
 

@@ -18,7 +18,11 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { useContacts, type Contact } from '@perawallet/wallet-core-contacts'
+import {
+    findContactByAddress,
+    useContacts,
+    type Contact,
+} from '@perawallet/wallet-core-contacts'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     isRegisteredBottomSheetOpen,
@@ -89,8 +93,7 @@ export const useAccountActions = ({
 
     const existingContacts = useMemo(
         // The address may be on any chain, so any of a contact's families can hold it.
-        () =>
-            contacts.filter(c => Object.values(c.addresses).includes(address)),
+        () => contacts.filter(c => !!findContactByAddress([c], address)),
         [contacts, address],
     )
 

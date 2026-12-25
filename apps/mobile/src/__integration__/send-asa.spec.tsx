@@ -49,6 +49,7 @@ import {
 import { useKMS, type Algo25KeyResult } from '@perawallet/wallet-core-kms'
 import { View } from 'react-native'
 import { useSendFundsStore } from '@modules/transactions'
+import { InputScreen } from '@modules/transactions/screens/send-funds/InputScreen/InputScreen'
 import { AssetSelectionScreen } from '@modules/transactions/screens/send-funds/AssetSelectionScreen/AssetSelectionScreen'
 import { TransactionConfirmationScreen } from '@modules/transactions/screens/send-funds/TransactionConfirmationScreen/TransactionConfirmationScreen'
 import { TransactionProcessingScreen } from '@modules/transactions/screens/send-funds/TransactionProcessingScreen/TransactionProcessingScreen'
@@ -58,6 +59,7 @@ import {
     mockAlgodSendRawTransaction,
     mockAlgodStatus,
     mockAlgodTransactionParams,
+    mockAssetItems,
     mockIndexerSearchForAccounts,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -425,6 +427,84 @@ describe('Flow: Send a non-ALGO asset (ASA) end-to-end', () => {
         fireEvent.click(screen.getByTestId('asset-list-item-0'))
         await waitFor(() => {
             expect(screen.getByTestId('input-amount-stub')).toBeTruthy()
+        })
+    })
+
+    it('Given a payment link for an asset the account does not hold, when Send opens on the amount, then it says so instead of loading', async () => {
+        const sender = await seedAlgo25Sender()
+        await seedAlgorandAccountState({
+            accountAddress: addressOf(sender),
+            scope: MAINNET_SCOPE,
+            nativeBalance: new Decimal(5_000_000),
+            minBalance: new Decimal(100_000),
+        })
+        useSendFundsStore.getState().setSelectedAsset({
+            chainId: ALGORAND_CHAIN_ID,
+            assetId: USDC_TEST_ASSET_ID,
+        })
+
+        renderWithNavigation(InputScreen, 'InputAmount')
+
+        expect(
+            await screen.findByTestId(
+                'send_input_not_held',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+    })
+
+    it('Given a held asset whose details never arrived, when the user taps Retry, then the amount form opens with the balance', async () => {
+        await resetTestDatabase()
+        await seedAlgoAsset('mainnet')
+        const sender = await seedAlgo25Sender()
+        await seedAsaHolding(addressOf(sender))
+        useSendFundsStore.getState().setSelectedAsset({
+            chainId: ALGORAND_CHAIN_ID,
+            assetId: USDC_TEST_ASSET_ID,
+        })
+        renderWithNavigation(InputScreen, 'InputAmount')
+        const retry = await screen.findByTestId(
+            'send_input_retry_button',
+            {},
+            { timeout: 5000 },
+        )
+
+        server.use(
+            mockAssetItems({
+                items: {
+                    [USDC_TEST_ASSET_ID]: {
+                        type: 'standard_asset',
+                        name: 'Test Stablecoin',
+                        unit_name: 'tUSD',
+                        fraction_decimals: 6,
+                        logo: null,
+                        is_verified: true,
+                        verification_tier: 'verified',
+                        explorer_url: null,
+                        total: '1000000000000',
+                        is_deleted: false,
+                        creator: { address: 'CREATOR_TEST_ADDRESS' },
+                        collectible: null,
+                        category: null,
+                        labels: [],
+                        is_favorited: false,
+                        is_price_alert_enabled: false,
+                    },
+                },
+            }),
+        )
+        fireEvent.click(retry)
+
+        expect(
+            await screen.findByTestId(
+                'send_input_amount',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+        await waitFor(() => {
+            expect(screen.getByText(/10\.00*\s*tUSD/)).toBeTruthy()
         })
     })
 })

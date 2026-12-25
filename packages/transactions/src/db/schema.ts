@@ -64,5 +64,9 @@ export const AccountTransactionsSchema = sqliteTable(
         primaryKey({
             columns: [table.accountAddress, table.transactionId, table.scope],
         }),
+        index('account_transactions_transaction_idx').on(
+            table.transactionId,
+            table.scope,
+        ),
     ],
 )

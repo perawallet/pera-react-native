@@ -85,9 +85,8 @@ const isPeraUniversalLink = (url: string): boolean =>
  *
  * Routing rules:
  * - Pera universal links are deeplinks dressed as https, routed in-app when they
- *   parse. Scoped strictly to the perawallet.app origin: the applink parser keys
- *   off a permissive `/app/` substring, so running every https navigation
- *   through it would hijack dApp routes like `https://dapp.com/app/swap`.
+ *   parse. Scoped strictly to the perawallet.app origin, so a dApp route like
+ *   `https://dapp.com/app/swap` stays a page.
  * - Social-media links open the native app when installed, matching pera-ios.
  *   The installed-app checks are pre-warmed on mount, because `canOpenURL` is
  *   async while this guard answers synchronously.

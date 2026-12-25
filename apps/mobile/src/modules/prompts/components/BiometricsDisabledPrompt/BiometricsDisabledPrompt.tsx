@@ -71,6 +71,7 @@ export const BiometricsDisabledPrompt = () => {
                             name='cross'
                             onPress={cancelPinVerification}
                             testID='biometrics_disabled_prompt_pin_close'
+                            accessibilityLabel={t('common.close.label')}
                         />
                     }
                     paddingStyle='normal'

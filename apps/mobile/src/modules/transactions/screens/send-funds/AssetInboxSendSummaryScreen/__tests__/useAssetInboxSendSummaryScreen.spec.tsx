@@ -11,7 +11,15 @@
  */
 
 import { renderHook, act } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+    type Mock,
+} from 'vitest'
 import { useAssetInboxSendSummaryScreen } from '../useAssetInboxSendSummaryScreen'
 import { Decimal } from 'decimal.js'
 import { useSpendableBalanceQuery } from '@perawallet/wallet-core-transactions'
@@ -29,6 +37,13 @@ const { recipientSafety } = vi.hoisted(() => ({
             isConfirmBlocked: false,
         } as Record<string, unknown>,
     },
+}))
+
+const { network } = vi.hoisted(() => ({ network: { hasInternet: true } }))
+
+vi.mock('@modules/network', () => ({
+    useNetworkStatus: () => network,
+    useNetworkStatusStore: { getState: () => network },
 }))
 
 const mockGoBack = vi.fn()
@@ -114,6 +129,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     useSingleAssetDetailsQuery: vi.fn(() => ({
         data: { decimals: 2 },
         isLoading: false,
+        isError: false,
     })),
 }))
 
@@ -394,6 +410,94 @@ describe('useAssetInboxSendSummaryScreen', () => {
         const { result } = renderHook(() => useAssetInboxSendSummaryScreen())
 
         expect(result.current.isIntegrityBlocked).toBe(true)
+    })
+
+    describe('without a summary', () => {
+        const refresh = vi.fn()
+        const renderWithQuery = async (query: Record<string, unknown>) => {
+            const { useAssetInboxSendSummaryQuery } =
+                await import('@perawallet/wallet-core-transactions')
+            ;(useAssetInboxSendSummaryQuery as Mock).mockReturnValue({
+                data: undefined,
+                isLoading: false,
+                isError: false,
+                isPaused: false,
+                refresh,
+                ...query,
+            })
+            return renderHook(() => useAssetInboxSendSummaryScreen()).result
+        }
+
+        afterEach(() => {
+            network.hasInternet = true
+        })
+
+        it('reports a failed request, and retries it', async () => {
+            const result = await renderWithQuery({
+                isError: true,
+                error: new Error('boom'),
+            })
+            expect(result.current).toMatchObject({
+                isError: true,
+                isOffline: false,
+            })
+
+            act(() => result.current.handleRetry())
+
+            expect(refresh).toHaveBeenCalledTimes(1)
+        })
+
+        it('reports a token that could not be read, and reads it again', async () => {
+            const { useSingleAssetDetailsQuery } =
+                await import('@perawallet/wallet-core-assets')
+            const refetch = vi.fn()
+            ;(useSingleAssetDetailsQuery as Mock).mockReturnValueOnce({
+                data: undefined,
+                isLoading: false,
+                isError: true,
+                refetch,
+            })
+            const result = await renderWithQuery({})
+            expect(result.current.isError).toBe(true)
+
+            act(() => result.current.handleRetry())
+
+            expect(refetch).toHaveBeenCalledTimes(1)
+        })
+
+        it('reports a request waiting for a connection as offline', async () => {
+            const result = await renderWithQuery({ isPaused: true })
+
+            expect(result.current).toMatchObject({
+                isError: false,
+                isOffline: true,
+            })
+        })
+
+        it('reports a failure without a connection as offline, and does not retry it', async () => {
+            network.hasInternet = false
+            const result = await renderWithQuery({ isError: true })
+            expect(result.current.isOffline).toBe(true)
+
+            act(() => result.current.handleRetry())
+
+            expect(refresh).not.toHaveBeenCalled()
+        })
+
+        it.each([{ isError: true }, { isPaused: true }])(
+            'keeps showing a summary already loaded when a refresh gives %o',
+            async query => {
+                const result = await renderWithQuery({
+                    data: mockSummary,
+                    ...query,
+                })
+
+                expect(result.current).toMatchObject({
+                    isError: false,
+                    isOffline: false,
+                })
+            },
+        )
     })
 
     it('does not flag any other failure as an integrity refusal', async () => {

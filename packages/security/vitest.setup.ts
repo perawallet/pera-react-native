@@ -11,8 +11,11 @@
  */
 
 import { vi } from 'vitest'
+import { MemorySecureItemService } from '../../extensions/platform/src/test-utils/secure-item'
+import { KeystoreLockedError } from '../../extensions/provider/src/keystore/keystoreLockedError'
 
 const store = new Map<string, string>()
+const secureItem = new MemorySecureItemService()
 
 vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
     WithPlatformExtension: () => ({
@@ -36,7 +39,13 @@ vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
 }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    // A getter: the factory can run before this file's imports have loaded.
+    get KeystoreLockedError() {
+        return KeystoreLockedError
+    },
     getProvider: () => ({
+        secureItem,
+        monotonicClock: { now: () => null },
         keyValueStorage: {
             getItem: (key: string) => store.get(key) ?? null,
             setItem: (key: string, value: string) => store.set(key, value),

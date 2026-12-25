@@ -55,10 +55,6 @@ export const mockSvgComponents = () => {
         default: vi.fn(() => null),
     }))
 
-    vi.mock('../../../assets/icons/plus-with-border.svg', () => ({
-        default: vi.fn(() => null),
-    }))
-
     vi.mock('../../../assets/icons/camera.svg', () => ({
         default: vi.fn(() => null),
     }))
@@ -76,10 +72,6 @@ export const mockSvgComponents = () => {
     }))
 
     vi.mock('../../assets/icons/list-arrow-down.svg', () => ({
-        default: vi.fn(() => null),
-    }))
-
-    vi.mock('../../assets/icons/plus-with-border.svg', () => ({
         default: vi.fn(() => null),
     }))
 

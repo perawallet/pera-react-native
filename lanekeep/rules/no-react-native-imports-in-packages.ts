@@ -30,7 +30,7 @@ const ALLOWED: readonly AllowedImport[] = [
         reason: "Reads the native autofill module's keystore envelope, which has no provider API.",
     },
     {
-        file: 'packages/passkeys/src/native/readFlaggedPasskeyCredentials.ts',
+        file: 'packages/passkeys/src/native/scanFlatKeystore.ts',
         specifier: '@algorandfoundation/react-native-keystore',
         reason: "Reads the native autofill module's keystore envelope, which has no provider API.",
     },

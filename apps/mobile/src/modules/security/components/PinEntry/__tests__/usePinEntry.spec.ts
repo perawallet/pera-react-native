@@ -27,7 +27,6 @@ vi.mock('@hooks/useHaptics', () => ({
 
 describe('usePinEntry', () => {
     const mockOnPinComplete = vi.fn()
-    const mockOnPinChange = vi.fn()
 
     beforeEach(() => {
         vi.clearAllMocks()
@@ -54,7 +53,6 @@ describe('usePinEntry', () => {
         const { result } = renderHook(() =>
             usePinEntry({
                 onPinComplete: mockOnPinComplete,
-                onPinChange: mockOnPinChange,
             }),
         )
 
@@ -63,14 +61,12 @@ describe('usePinEntry', () => {
         })
 
         expect(result.current.pin).toBe('1')
-        expect(mockOnPinChange).toHaveBeenCalledWith('1')
     })
 
     it('should append digits when multiple keys are pressed', () => {
         const { result } = renderHook(() =>
             usePinEntry({
                 onPinComplete: mockOnPinComplete,
-                onPinChange: mockOnPinChange,
             }),
         )
 
@@ -85,14 +81,12 @@ describe('usePinEntry', () => {
         })
 
         expect(result.current.pin).toBe('123')
-        expect(mockOnPinChange).toHaveBeenCalledTimes(3)
     })
 
     it('should remove last digit when delete key is pressed', () => {
         const { result } = renderHook(() =>
             usePinEntry({
                 onPinComplete: mockOnPinComplete,
-                onPinChange: mockOnPinChange,
             }),
         )
 
@@ -107,7 +101,6 @@ describe('usePinEntry', () => {
         })
 
         expect(result.current.pin).toBe('1')
-        expect(mockOnPinChange).toHaveBeenLastCalledWith('1')
     })
 
     it('should not add more digits than PIN_LENGTH', () => {
@@ -214,7 +207,6 @@ describe('usePinEntry', () => {
         const { result } = renderHook(() =>
             usePinEntry({
                 onPinComplete: mockOnPinComplete,
-                onPinChange: mockOnPinChange,
             }),
         )
 
@@ -223,21 +215,6 @@ describe('usePinEntry', () => {
         })
 
         expect(result.current.pin).toBe('')
-        expect(mockOnPinChange).toHaveBeenCalledWith('')
-    })
-
-    it('should not call onPinChange if not provided', () => {
-        const { result } = renderHook(() =>
-            usePinEntry({
-                onPinComplete: mockOnPinComplete,
-            }),
-        )
-
-        act(() => {
-            result.current.handleKeyPress('1')
-        })
-
-        expect(result.current.pin).toBe('1')
     })
 
     describe('haptics', () => {

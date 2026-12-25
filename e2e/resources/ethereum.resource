@@ -192,7 +192,10 @@ Start With Key Account Behind A Pin
 
 Open Private Key Reveal
     [Documentation]    Taps the account option; with a PIN set the app asks for it before anything shows.
-    Open Account Option    ${OPTION_VIEW_PRIVATE_KEY}
+    # Not Open Account Options: it waits for the Algorand row, which this account doesn't have.
+    Tap Until    ${MORE_BUTTON}    ${OPTION_VIEW_PRIVATE_KEY}    timeout=5s
+    Wait Until Settled    ${OPTION_VIEW_PRIVATE_KEY}
+    Tap    ${OPTION_VIEW_PRIVATE_KEY}
     Wait Until Page Contains Element    tid=numpad_key_0    timeout=20s
     ...    error=View private key opened no PIN pad although a PIN is set.
 

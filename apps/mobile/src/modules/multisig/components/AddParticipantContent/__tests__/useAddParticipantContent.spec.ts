@@ -17,6 +17,7 @@ import {
     registerAlgorandMultisigAdapter,
 } from '@test-utils/algorandAccountsAdapter'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { multisigChainAdapters } from '@perawallet/wallet-core-multisig'
 import { ETHEREUM_CHAIN_ID } from '@test-utils/chain-fixtures'
 import { useAddParticipantContent } from '../useAddParticipantContent'
 
@@ -29,8 +30,14 @@ const ETHEREUM_SCOPE: ChainScope = {
 const LOCAL_ALGO_ADDR = 'A'.repeat(58)
 const LOCAL_WATCH_ADDR = 'W'.repeat(58)
 const LOCAL_QUANTUM_ADDR = 'Q'.repeat(58)
-const CONTACT_ADDR = 'C'.repeat(58)
-const EXTERNAL_ADDR = 'E'.repeat(58)
+const LOCAL_MULTISIG_ADDR = 'S'.repeat(58)
+const CONTACT_ADDR =
+    'AEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEA5RCDXMI'
+const EXTERNAL_ADDR =
+    'AMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMB5DBBASI'
+// Off the Ed25519 curve, as every quantum address is.
+const UNSIGNABLE_ADDR =
+    'AIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBMXPWWNQ'
 const MULTISIG_ADDR = 'M'.repeat(58)
 
 const { mockErrorToast } = vi.hoisted(() => ({ mockErrorToast: vi.fn() }))
@@ -45,12 +52,6 @@ const multisigCheckState: {
     isFetching: boolean
     isSuccess: boolean
 } = { data: undefined, isFetching: false, isSuccess: true }
-
-const verdictCheckState: {
-    verdict: string | null
-    isFetching: boolean
-    isSuccess: boolean
-} = { verdict: 'unclassified', isFetching: false, isSuccess: true }
 
 vi.mock('@hooks/useLanguage')
 
@@ -84,6 +85,10 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
                 chains: { algorand: { address: LOCAL_QUANTUM_ADDR } },
                 custody: { kind: 'local', seed: 'quantum' },
             },
+            {
+                chains: { algorand: { address: LOCAL_MULTISIG_ADDR } },
+                custody: { kind: 'multisig' },
+            },
         ],
     }
 })
@@ -110,7 +115,6 @@ vi.mock('@perawallet/wallet-core-multisig', async () => {
             mockMultisigQuery(params)
             return multisigCheckState
         },
-        useParticipantVerdictQuery: () => verdictCheckState,
     }
 })
 
@@ -122,9 +126,6 @@ describe('useAddParticipantContent', () => {
         multisigCheckState.data = undefined
         multisigCheckState.isFetching = false
         multisigCheckState.isSuccess = true
-        verdictCheckState.verdict = 'unclassified'
-        verdictCheckState.isFetching = false
-        verdictCheckState.isSuccess = true
     })
 
     it('resolves immediately with the address when the user picks a local non-watch account', () => {
@@ -156,6 +157,22 @@ describe('useAddParticipantContent', () => {
         expect(mockErrorToast).toHaveBeenCalledWith(
             'multisig.add_participant.cannot_add_watch_error',
             'multisig.add_participant.cannot_add_watch_error_body',
+        )
+    })
+
+    it('shows a shared-account error toast and does not resolve when the user picks a shared account the wallet holds', () => {
+        const { result } = renderHook(() =>
+            useAddParticipantContent({ scope: ALGORAND_SCOPE }),
+        )
+
+        act(() => {
+            result.current.handleSelected(LOCAL_MULTISIG_ADDR)
+        })
+
+        expect(mockResolve).not.toHaveBeenCalled()
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'multisig.add_participant.cannot_add_multisig_error',
+            'multisig.add_participant.cannot_add_multisig_error_body',
         )
     })
 
@@ -194,15 +211,14 @@ describe('useAddParticipantContent', () => {
         expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
-    it('shows a quantum-account error toast and does not resolve when the contact address signs with a post-quantum key', async () => {
+    it('shows a quantum-account error toast and does not resolve when the address can never fill a participant slot', async () => {
         multisigCheckState.data = { isMultisig: false }
-        verdictCheckState.verdict = 'incompatible-scheme'
         const { result } = renderHook(() =>
             useAddParticipantContent({ scope: ALGORAND_SCOPE }),
         )
 
         act(() => {
-            result.current.handleSelected(CONTACT_ADDR)
+            result.current.handleSelected(UNSIGNABLE_ADDR)
         })
 
         await waitFor(() =>
@@ -212,41 +228,6 @@ describe('useAddParticipantContent', () => {
             ),
         )
         expect(mockResolve).not.toHaveBeenCalled()
-    })
-
-    it('shows a quantum-account error toast and does not resolve when the external (QR-scanned) address signs with a post-quantum key', async () => {
-        multisigCheckState.data = { isMultisig: false }
-        verdictCheckState.verdict = 'incompatible-scheme'
-        const { result } = renderHook(() =>
-            useAddParticipantContent({ scope: ALGORAND_SCOPE }),
-        )
-
-        act(() => {
-            result.current.handleSelected(EXTERNAL_ADDR)
-        })
-
-        await waitFor(() =>
-            expect(mockErrorToast).toHaveBeenCalledWith(
-                'multisig.add_participant.cannot_add_quantum_error',
-                'multisig.add_participant.cannot_add_quantum_error_body',
-            ),
-        )
-        expect(mockResolve).not.toHaveBeenCalled()
-    })
-
-    it("waits for the chain's participant check before resolving an external address", async () => {
-        multisigCheckState.data = { isMultisig: false }
-        verdictCheckState.isFetching = true
-        const { result } = renderHook(() =>
-            useAddParticipantContent({ scope: ALGORAND_SCOPE }),
-        )
-
-        act(() => {
-            result.current.handleSelected(EXTERNAL_ADDR)
-        })
-
-        expect(mockResolve).not.toHaveBeenCalled()
-        expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
     it('resolves with an external address once the multisig check confirms it is not a shared account', async () => {
@@ -268,41 +249,35 @@ describe('useAddParticipantContent', () => {
         expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
-    it.each([
-        ['shared-account', multisigCheckState],
-        ['signature-scheme', verdictCheckState],
-    ])(
-        'asks to try again instead of resolving when the %s check gave no answer',
-        async (_check, checkState) => {
-            multisigCheckState.data = { isMultisig: false }
-            checkState.isSuccess = false
-            const { result } = renderHook(() =>
-                useAddParticipantContent({ scope: ALGORAND_SCOPE }),
-            )
+    it('asks to try again instead of resolving when the shared-account check gave no answer', async () => {
+        multisigCheckState.data = { isMultisig: false }
+        multisigCheckState.isSuccess = false
+        const { result } = renderHook(() =>
+            useAddParticipantContent({ scope: ALGORAND_SCOPE }),
+        )
 
-            act(() => {
-                result.current.handleSelected(EXTERNAL_ADDR)
-            })
-            await waitFor(() =>
-                expect(mockErrorToast).toHaveBeenCalledWith(
-                    'common.error.title',
-                    'common.error.body',
-                ),
-            )
-            expect(mockResolve).not.toHaveBeenCalled()
+        act(() => {
+            result.current.handleSelected(EXTERNAL_ADDR)
+        })
+        await waitFor(() =>
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'common.error.title',
+                'common.error.body',
+            ),
+        )
+        expect(mockResolve).not.toHaveBeenCalled()
 
-            checkState.isSuccess = true
-            act(() => {
-                result.current.handleSelected(EXTERNAL_ADDR)
-            })
-            await waitFor(() =>
-                expect(mockResolve).toHaveBeenCalledWith({
-                    address: EXTERNAL_ADDR,
-                    nfdName: undefined,
-                }),
-            )
-        },
-    )
+        multisigCheckState.isSuccess = true
+        act(() => {
+            result.current.handleSelected(EXTERNAL_ADDR)
+        })
+        await waitFor(() =>
+            expect(mockResolve).toHaveBeenCalledWith({
+                address: EXTERNAL_ADDR,
+                nfdName: undefined,
+            }),
+        )
+    })
 
     it('shows a multisig-account error toast and does not resolve when the external address is a shared account', async () => {
         multisigCheckState.data = { isMultisig: true }
@@ -324,6 +299,11 @@ describe('useAddParticipantContent', () => {
     })
 
     it('treats an address held only on Algorand as external on an Ethereum scope', async () => {
+        multisigChainAdapters.register({
+            ...multisigChainAdapters.get('algorand'),
+            chainId: ETHEREUM_CHAIN_ID,
+            acceptsParticipantAddress: () => true,
+        })
         multisigCheckState.data = { isMultisig: false }
         const { result } = renderHook(() =>
             useAddParticipantContent({ scope: ETHEREUM_SCOPE }),

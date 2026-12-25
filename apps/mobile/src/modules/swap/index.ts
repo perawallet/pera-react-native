@@ -17,5 +17,10 @@ export {
     useSwapForNativeRoute,
     type UseSwapForNativeRouteResult,
 } from './hooks/useSwapForNativeRoute'
+export {
+    SwapQuoteError,
+    type SwapQuoteErrorProps,
+} from './components/SwapForm/SwapQuoteError'
 export { formatSwapFee, formatSwapSlippage } from './utils/formatSwapFee'
+export { hasHighPriceImpact } from './utils/priceImpact'
 export type { SwapScreenParams } from './routes/types'

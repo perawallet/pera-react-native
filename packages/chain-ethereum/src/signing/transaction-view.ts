@@ -24,6 +24,7 @@ import { isRecord } from './adapter'
 import type {
     EvmContractAction,
     EvmContractLabel,
+    EvmPermit2Grant,
 } from './contract-action-types'
 import type { EvmStandardCall } from './standard-call-types'
 
@@ -143,7 +144,7 @@ type EthereumTransactionViewBase = {
      * `contractDecoding` is on.
      */
     knownContract?: EvmContractLabel
-    /** Only with an `approve` or `increase-allowance` `call` whose spender is in the registry. */
+    /** Only with a `permit2Grant`, or an `approve` or `increase-allowance` `call`, whose spender is in the registry. */
     knownSpender?: KnownSpender
     /**
      * Only with an `approve` `call` whose token the local asset store holds as
@@ -151,6 +152,12 @@ type EthereumTransactionViewBase = {
      * value is a token id, not an allowance.
      */
     nftApproval?: string
+    /**
+     * Only on a non-zero `approve` sent to Permit2. Not a `call`: the allowance
+     * has an expiration no standard call can show, so the review warns of it
+     * beside the unknown-call notice instead of explaining it.
+     */
+    permit2Grant?: EvmPermit2Grant
     /** Only with `knownContract`: what the calldata proves the call does. */
     action?: EvmContractAction
 }
@@ -236,6 +243,12 @@ const isStandardCall = (value: unknown): boolean => {
         }
     }
 }
+
+const isPermit2Grant = (value: unknown): boolean =>
+    isRecord(value) &&
+    isAddressValue(value.contract) &&
+    isAddressValue(value.spender) &&
+    Decimal.isDecimal(value.value)
 
 const KNOWN_CONTRACT_KINDS: readonly unknown[] = [
     'uniswap-universal-router',
@@ -419,6 +432,9 @@ const isView = (value: unknown): value is EthereumTransactionView =>
             typeof value.nftApproval === 'string' &&
             isRecord(value.call) &&
             value.call.kind === 'approve')) &&
+    (value.permit2Grant === undefined ||
+        (value.kind === 'contract-call' &&
+            isPermit2Grant(value.permit2Grant))) &&
     (value.action === undefined ||
         (value.kind === 'contract-call' &&
             value.knownContract !== undefined &&

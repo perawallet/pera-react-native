@@ -33,12 +33,15 @@ export type PWDropdownProps = {
     children: React.ReactNode
     items: PWDropdownItem[]
     align?: 'left' | 'right'
+    /** Names a trigger that is only an icon. */
+    accessibilityLabel?: string
 }
 
 export const PWDropdown = ({
     children,
     items,
     align = 'right',
+    accessibilityLabel,
 }: PWDropdownProps) => {
     const { width: windowWidth } = useWindowDimensions()
     const { theme } = useTheme()
@@ -112,7 +115,11 @@ export const PWDropdown = ({
                 ref={triggerContainerRef}
                 collapsable={false}
             >
-                <PWTouchableOpacity onPress={handleOpen}>
+                <PWTouchableOpacity
+                    onPress={handleOpen}
+                    accessibilityRole='button'
+                    accessibilityLabel={accessibilityLabel}
+                >
                     {children}
                 </PWTouchableOpacity>
             </View>

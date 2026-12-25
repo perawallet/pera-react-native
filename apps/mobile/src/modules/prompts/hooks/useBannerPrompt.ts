@@ -27,6 +27,11 @@ export type UseBannerPromptResult = {
     isForced: boolean
 }
 
+// A negative id is the geo-restricted country banner, whose id is new on every
+// request: any earlier one means it had its turn.
+const isSameBanner = (openedId: string, id: string): boolean =>
+    openedId === id || (openedId.startsWith('-') && id.startsWith('-'))
+
 /**
  * Whether the banner surface is waiting for a turn in the prompt queue.
  *
@@ -53,7 +58,9 @@ export const useBannerPrompt = (): UseBannerPromptResult => {
             null
 
         return {
-            isDue: !!candidate && !autoOpenedBannerIds.includes(candidate.id),
+            isDue:
+                !!candidate &&
+                !autoOpenedBannerIds.some(id => isSameBanner(id, candidate.id)),
             isForced: !!forcedBanner,
         }
     }, [banners, forcedBanner, autoOpenedBannerIds])

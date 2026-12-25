@@ -16,7 +16,6 @@ import {
     useSharedValue,
     withTiming,
     useAnimatedStyle,
-    runOnJS,
     type AnimatedStyle,
 } from 'react-native-reanimated'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -27,7 +26,6 @@ import {
 
 export type UseExpandablePanelParams = {
     isExpanded: boolean
-    onStateChangeEnd?: (isExpanded: boolean) => void
 }
 
 export type UseExpandablePanelResult = {
@@ -37,7 +35,6 @@ export type UseExpandablePanelResult = {
 
 export const useExpandablePanel = ({
     isExpanded,
-    onStateChangeEnd,
 }: UseExpandablePanelParams): UseExpandablePanelResult => {
     const [height, setHeight] = useState(0)
     const animatedHeight = useSharedValue(0)
@@ -69,24 +66,15 @@ export const useExpandablePanel = ({
             animatedOpacity.value = targetOpacity
             return
         }
-        animatedHeight.value = withTiming(
-            targetHeight,
-            {
-                duration: EXPANDABLE_PANEL_ANIMATION_DURATION,
-                easing: EXPANDABLE_PANEL_ANIMATION_EASING,
-            },
-            finished => {
-                'worklet'
-                if (finished && onStateChangeEnd) {
-                    runOnJS(onStateChangeEnd)(isExpanded)
-                }
-            },
-        )
+        animatedHeight.value = withTiming(targetHeight, {
+            duration: EXPANDABLE_PANEL_ANIMATION_DURATION,
+            easing: EXPANDABLE_PANEL_ANIMATION_EASING,
+        })
         animatedOpacity.value = withTiming(targetOpacity, {
             duration: EXPANDABLE_PANEL_ANIMATION_DURATION,
             easing: EXPANDABLE_PANEL_ANIMATION_EASING,
         })
-    }, [isExpanded, height, animatedHeight, animatedOpacity, onStateChangeEnd])
+    }, [isExpanded, height, animatedHeight, animatedOpacity])
 
     const collapsableStyle = useAnimatedStyle(() => ({
         height: animatedHeight.value,

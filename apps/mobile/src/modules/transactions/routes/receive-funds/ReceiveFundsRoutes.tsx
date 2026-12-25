@@ -18,6 +18,7 @@ import {
 import { PWIcon } from '@components/core'
 import { NavigationHeader } from '@components/NavigationHeader'
 import { useReceiveFunds } from '@modules/transactions/hooks'
+import { useLanguage } from '@hooks/useLanguage'
 import { AccountSelectionScreen } from '../../screens/receive-funds/AccountSelectionScreen'
 import { ChainSelectionScreen } from '../../screens/receive-funds/ChainSelectionScreen'
 import { QRViewScreen } from '../../screens/receive-funds/QRViewScreen'
@@ -28,6 +29,7 @@ import { useReceiveFundsRoutes } from './useReceiveFundsRoutes'
 const Stack = createStackNavigator<ReceiveFundsStackParamList>()
 
 export const ReceiveFundsRoutes = () => {
+    const { t } = useLanguage()
     const { canSelectAccount, onFinished } = useReceiveFunds()
     const { initialRouteName } = useReceiveFundsRoutes()
     const styles = useStyles()
@@ -57,6 +59,7 @@ export const ReceiveFundsRoutes = () => {
                         <PWIcon
                             name='cross'
                             onPress={onFinished}
+                            accessibilityLabel={t('common.close.label')}
                         />
                     ),
                 }}
@@ -74,6 +77,9 @@ export const ReceiveFundsRoutes = () => {
                                   <PWIcon
                                       name='cross'
                                       onPress={onFinished}
+                                      accessibilityLabel={t(
+                                          'common.close.label',
+                                      )}
                                   />
                               ),
                           }),

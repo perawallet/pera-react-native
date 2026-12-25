@@ -397,6 +397,38 @@ describe('Flow: Card withdraw', () => {
         expect(box.requestedNames).toContain(`b64:${toBase64(ownerBoxName)}`)
     })
 
+    it('offers a retry instead of a zero balance when the card account cannot be read', async () => {
+        await seedOwnerAccount()
+        server.use(
+            http.get(`*/v2/accounts/${CARD_ADDRESS}`, () =>
+                HttpResponse.json({}, { status: 400 }),
+            ),
+        )
+
+        renderOverviewWithWithdraw()
+        const retry = await screen.findByTestId('card-balance-retry')
+
+        server.use(
+            mockAlgodAccountInformation({
+                address: CARD_ADDRESS,
+                response: {
+                    amount: 200_000,
+                    assets: [
+                        {
+                            'asset-id': USDC_ASSET_ID,
+                            amount: 150_000_000,
+                            'is-frozen': false,
+                        },
+                    ],
+                },
+            }),
+        )
+        fireEvent.click(retry)
+
+        expect(await screen.findByText(/150\.00/)).toBeTruthy()
+        expect(screen.queryByTestId('card-balance-unavailable')).toBeNull()
+    })
+
     it('claims a matured request from the overview and clears it once the block lands', async () => {
         await seedOwnerAccount()
         box.pendingAmount = 40_000_000n

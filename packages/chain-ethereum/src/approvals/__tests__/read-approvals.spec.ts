@@ -21,13 +21,23 @@ import {
 } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { setupServer } from 'msw/node'
-import { getAddress, maxUint160, maxUint256 } from 'viem'
+import { http, HttpResponse } from 'msw'
+import {
+    getAddress,
+    maxUint160,
+    maxUint256,
+    toFunctionSelector,
+    type Hex,
+} from 'viem'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { TEST_RPC_URL, testChainContext } from '../../__tests__/context'
 import { ETHEREUM } from '../../__tests__/evm-chains'
 import { PERA_URL } from '../../__tests__/pera-backend'
 import {
     evmApprovalCallResponder,
+    EvmCallBurnsGas,
+    EvmRpcErrorFixture,
     evmRpcHandlers,
     type EvmApprovalFixture,
 } from '../../blockchain/msw-handlers'
@@ -83,15 +93,26 @@ const useBackend = ({
     pages,
     chain = {},
     metadata = {},
+    respond,
 }: {
     pages: ApprovalCandidateResponse[][]
     chain?: EvmApprovalFixture
     metadata?: Record<string, ReturnType<typeof contractMetadataResponse>>
+    /** Answers a call ahead of `chain`, unless it returns undefined. */
+    respond?: (to: string, data: Hex) => Hex | EvmRpcErrorFixture | undefined
 }) =>
     server.use(
         ...evmRpcHandlers({
             rpcUrl: TEST_RPC_URL,
-            responses: { eth_call: evmApprovalCallResponder(chain) },
+            responses: {
+                eth_call: params => {
+                    const { to, data } = params[0] as { to: string; data: Hex }
+                    return (
+                        respond?.(getAddress(to), data) ??
+                        evmApprovalCallResponder(chain)(params)
+                    )
+                },
+            },
         }),
         ...peraEvmApprovalHandlers({
             baseUrl: PERA_URL,
@@ -103,7 +124,23 @@ const useBackend = ({
         }),
     )
 
-const read = () => readEvmApprovals(ctx, ETHEREUM, SCOPE, OWNER)
+const readList = () => readEvmApprovals(ctx, ETHEREUM, SCOPE, OWNER)
+
+const read = async () => (await readList()).approvals
+
+const HELD_USDC_AND_DAI: EvmApprovalFixture = {
+    allowances: {
+        [USDC]: [{ owner: OWNER, spender: ROUTER, amount: maxUint256 }],
+        [DAI]: [{ owner: OWNER, spender: ROUTER, amount: maxUint256 }],
+    },
+}
+
+const tokensOf = ({ approvals }: Awaited<ReturnType<typeof readList>>) =>
+    approvals.map(approval =>
+        approval.kind === 'allowance'
+            ? approval.assetRef.assetId
+            : approval.collection,
+    )
 
 describe('readEvmApprovals', () => {
     it('lists an unlimited allowance without an amount, and an operator approval for a collection', async () => {
@@ -278,13 +315,158 @@ describe('readEvmApprovals', () => {
         expect(approval).not.toHaveProperty('collectionName')
     })
 
-    it('drops a pair whose contract reverts', async () => {
+    it.each([
+        ['reverts', 'execution reverted'],
+        ['reverts with a reason', 'execution reverted: not supported'],
+    ])(
+        'drops a pair whose contract %s even when read alone',
+        async (_, text) => {
+            useBackend({
+                pages: [[allowance(USDC, ROUTER), allowance(DAI, ROUTER)]],
+                chain: HELD_USDC_AND_DAI,
+                respond: to =>
+                    to === USDC ? new EvmRpcErrorFixture(3, text) : undefined,
+            })
+
+            const list = await readList()
+
+            expect(tokensOf(list)).toEqual([DAI])
+            expect(list.isIncomplete).toBe(false)
+        },
+    )
+
+    it.each([
+        ['runs out of gas', -32_000, 'out of gas'],
+        ['is capped on gas', -32_000, 'gas required exceeds allowance (50)'],
+        ['is rate limited', -32_005, 'limit exceeded'],
+        ['has no state to read', -32_000, 'header not found'],
+    ])(
+        'says the list is incomplete when a lone read %s',
+        async (_, code, text) => {
+            useBackend({
+                pages: [[allowance(USDC, ROUTER), allowance(DAI, ROUTER)]],
+                chain: HELD_USDC_AND_DAI,
+                respond: to =>
+                    to === USDC
+                        ? new EvmRpcErrorFixture(code, text)
+                        : undefined,
+            })
+
+            const list = await readList()
+
+            expect(tokensOf(list)).toEqual([DAI])
+            expect(list.isIncomplete).toBe(true)
+        },
+    )
+
+    it('says the list is incomplete when a contract answers malformed data', async () => {
         useBackend({
-            pages: [[allowance(USDC, ROUTER)]],
-            chain: {},
+            pages: [[allowance(USDC, ROUTER), allowance(DAI, ROUTER)]],
+            chain: HELD_USDC_AND_DAI,
+            respond: to => (to === USDC ? '0x01' : undefined),
         })
 
-        await expect(read()).resolves.toEqual([])
+        const list = await readList()
+
+        expect(tokensOf(list)).toEqual([DAI])
+        expect(list.isIncomplete).toBe(true)
+    })
+
+    it('says the list is incomplete when the backend sends a row this app cannot read', async () => {
+        useBackend({
+            pages: [
+                [
+                    allowance(USDC, ROUTER),
+                    { kind: 'mystery' } as unknown as ApprovalCandidateResponse,
+                ],
+            ],
+            chain: HELD_USDC_AND_DAI,
+        })
+
+        const list = await readList()
+
+        expect(tokensOf(list)).toEqual([USDC])
+        expect(list.isIncomplete).toBe(true)
+    })
+
+    it('lists the other approvals when one contract burns the gas of the shared read', async () => {
+        useBackend({
+            pages: [
+                [
+                    allowance(USDC, ROUTER),
+                    operator(APES, SEAPORT),
+                    allowance(DAI, ROUTER),
+                ],
+            ],
+            chain: HELD_USDC_AND_DAI,
+            respond: to => (to === APES ? new EvmCallBurnsGas() : undefined),
+        })
+
+        const list = await readList()
+
+        expect(tokensOf(list)).toEqual([USDC, DAI])
+        expect(list.isIncomplete).toBe(true)
+    })
+
+    it('asks again for a pair the shared read had no gas left for', async () => {
+        let isFirst = true
+        useBackend({
+            pages: [[allowance(USDC, ROUTER), allowance(DAI, ROUTER)]],
+            chain: HELD_USDC_AND_DAI,
+            respond: to => {
+                if (to !== DAI || !isFirst) return undefined
+                isFirst = false
+                return new EvmRpcErrorFixture(-32_000, 'out of gas')
+            },
+        })
+
+        const list = await readList()
+
+        expect(tokensOf(list)).toEqual([USDC, DAI])
+        expect(list.isIncomplete).toBe(false)
+    })
+
+    it('lists every approval, unnamed, when a collection burns gas on its name', async () => {
+        useBackend({
+            pages: [[allowance(USDC, ROUTER), operator(APES, SEAPORT)]],
+            chain: {
+                ...HELD_USDC_AND_DAI,
+                operators: { [APES]: [{ owner: OWNER, operator: SEAPORT }] },
+            },
+            respond: (to, data) =>
+                to === APES && data === toFunctionSelector('name()')
+                    ? new EvmCallBurnsGas()
+                    : undefined,
+        })
+
+        const list = await readList()
+
+        expect(tokensOf(list)).toEqual([USDC, APES])
+        expect(list.approvals[1]).not.toHaveProperty('collectionName')
+        expect(list.isIncomplete).toBe(false)
+    })
+
+    it('rejects when the node refuses every read', async () => {
+        useBackend({
+            pages: [[allowance(USDC, ROUTER), allowance(DAI, ROUTER)]],
+            respond: () => new EvmCallBurnsGas(),
+        })
+
+        await expect(readList()).rejects.toThrow()
+    })
+
+    it('rejects as unreachable, without asking pair by pair, when the node is down', async () => {
+        const requests = vi.fn()
+        useBackend({ pages: [[allowance(USDC, ROUTER)]] })
+        server.use(
+            http.post(TEST_RPC_URL, () => {
+                requests()
+                return new HttpResponse(null, { status: 503 })
+            }),
+        )
+
+        await expect(readList()).rejects.toBeInstanceOf(PeraNetworkError)
+        expect(requests).toHaveBeenCalledTimes(1)
     })
 
     it('drops a pair whose address has no code, which a node answers with empty data', async () => {
@@ -303,7 +485,10 @@ describe('readEvmApprovals', () => {
             }),
         )
 
-        await expect(read()).resolves.toEqual([])
+        await expect(readList()).resolves.toEqual({
+            approvals: [],
+            isIncomplete: false,
+        })
     })
 
     it("names a spender with Pera's verified metadata, ahead of the bundled registry", async () => {

@@ -12,7 +12,12 @@
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { AnyActorRef, SnapshotFrom } from 'xstate'
-import { AppError, logger, type Optional } from '@perawallet/wallet-core-shared'
+import {
+    AppError,
+    logger,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -21,7 +26,7 @@ import { useLocalKeyTransactionSigner } from './useLocalKeyTransactionSigner'
 import { useArbitraryDataSigner } from './useArbitraryDataSigner'
 import { useAuthDataSigner } from './useAuthDataSigner'
 import { useMultisigTransportAdapters } from './useMultisigTransportAdapters'
-import { useSigningStore, wasRestoredFromStorage } from '../store'
+import { useSigningStore } from '../store'
 import { createSigningMachine } from '../machine/createSigningMachine'
 import type { signingMachine } from '../machine/signingMachine'
 import { recordAppStateChange } from '../machine/children/appStateTracker'
@@ -138,40 +143,21 @@ export const isSignRequestPastApproval = (id: string): boolean => {
     )
 }
 
-type PreflightOutcome =
-    | { kind: 'present' }
-    | { kind: 'suppress' }
-    | { kind: 'decline'; reason: StaleGroupReason }
-
-/** Both checks are best-effort: any failure presents the request. */
-const runPreflight = async (
+/** Best-effort: any failure presents the request. */
+const findDeclineReason = async (
     request: SignRequest,
-    { isRestored }: { isRestored: boolean },
-): Promise<PreflightOutcome> => {
+): Promise<Nullable<StaleGroupReason>> => {
     try {
-        const broadcaster = broadcasterChainAdapters.get(
-            chainIdOfSignRequest(request),
-        )
-        // Re-presented after an app kill: if the ledger already records the
-        // group as submitted, drop the request instead of inviting a
-        // re-sign/re-submit of bytes that may be on chain.
-        if (
-            isRestored &&
-            (await broadcaster.isRequestGroupAlreadySubmitted(request))
-        ) {
-            return { kind: 'suppress' }
-        }
-        if (mayBeRedelivered(request)) {
-            const reason = await broadcaster.findStaleGroupReason(request)
-            if (reason) return { kind: 'decline', reason }
-        }
+        return await broadcasterChainAdapters
+            .get(chainIdOfSignRequest(request))
+            .findStaleGroupReason(request)
     } catch (error) {
         logger.warn('Sign request pre-presentation check failed', {
             id: request.id,
             error,
         })
+        return null
     }
-    return { kind: 'present' }
 }
 
 /**
@@ -551,19 +537,16 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
             actorRefsMap.size,
         )
         if (!next) return
-        // Only these can be a re-presentation of a group that already reached
-        // algod: one restored from storage, or a WalletConnect request the
-        // bridge redelivered after it was answered. Anything the user just
-        // initiated goes straight through, off the critical path of a read.
-        const isRestored = wasRestoredFromStorage(next.id)
-        if (!isRestored && !mayBeRedelivered(next)) {
+        // Only a WalletConnect request waits on a chain read, since the bridge
+        // can redeliver one that was already answered.
+        if (!mayBeRedelivered(next)) {
             createActorRef.current(next)
             return
         }
         if (preflightInFlight.has(next.id)) return
         preflightInFlight.add(next.id)
         void (async () => {
-            const outcome = await runPreflight(next, { isRestored })
+            const declineReason = await findDeclineReason(next)
             preflightInFlight.delete(next.id)
             // The request can be withdrawn (a WalletConnect expiry) while the
             // check runs; the store change has already re-run this effect for
@@ -575,17 +558,9 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                     next.id
             if (!isStillNext) return
 
-            if (outcome.kind === 'suppress') {
-                logger.info(
-                    'Suppressed re-presented sign request: group already submitted',
-                    { id: next.id },
-                )
+            if (declineReason) {
                 removeSignRequestFromStoreRef.current(next)
-                return
-            }
-            if (outcome.kind === 'decline') {
-                removeSignRequestFromStoreRef.current(next)
-                declineStaleRequest(next, outcome.reason)
+                declineStaleRequest(next, declineReason)
                 return
             }
             createActorRef.current(next)

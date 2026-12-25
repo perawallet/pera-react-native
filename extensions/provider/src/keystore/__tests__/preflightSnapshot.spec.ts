@@ -89,6 +89,7 @@ import {
 import { REPAIRS_MODULE_ID } from '../migrations/repairs'
 import { UPSTREAM_KEYSTORE_MODULE_ID } from '../keystoreMigrationModules'
 import { peraMigrationNoteStore } from '../migrationsLedger'
+import { FREED_SPACE_FILLER_KEY } from '../overwriteFreedSpace'
 import { WithPeraKeystorePreflight } from '../withPeraKeystorePreflight'
 
 const MASTER_KEY = new Uint8Array(32).fill(7)
@@ -319,6 +320,21 @@ describe('keystore preflight snapshot', () => {
             peraMigrationNoteStore().getString(KEYSTORE_SNAPSHOT_KEY),
         ).toBeUndefined()
         expect(body.upstream).not.toHaveBeenCalled()
+    })
+
+    it('empties a store that holds only a leftover filler, with no revision pending', async () => {
+        const storage = fakeStorage({ [FREED_SPACE_FILLER_KEY]: '000' })
+        const ledger = withDeferredRevisions(
+            memoryLedger({
+                ...preflightDone,
+                [UPSTREAM_KEYSTORE_MODULE_ID]: applied(1),
+                [REPAIRS_MODULE_ID]: applied(1),
+            }),
+        )
+
+        await launch(storage, ledger)
+
+        expect(storage.getAllKeys()).toEqual([])
     })
 
     it('runs every revision without a snapshot on an empty keystore', async () => {

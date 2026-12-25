@@ -18,7 +18,6 @@ import {
     isResumableRehydratedRequest,
     migrateSigningState,
     rehydrateSigningStore,
-    wasRestoredFromStorage,
 } from '../store'
 import { makeUnsignedTransaction } from '../../__tests__/transactions'
 import type { SignRequest } from '../../models'
@@ -227,6 +226,25 @@ describe('SigningStore', () => {
         ).toEqual(['cosign'])
     })
 
+    test('does not persist a gift card payment, whose page is gone after a relaunch', async () => {
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
+
+        act(() => {
+            useSigningStore.getState().addSignRequest({
+                id: 'gift-card',
+                transport: 'network',
+                sourceType: 'gift-card',
+                txs: [makeUnsignedTransaction('0xFROM')],
+                type: 'transactions',
+            })
+        })
+
+        expect(useSigningStore.getState().pendingSignRequests).toHaveLength(1)
+        const setItemCalls = mockStorage.setItem.mock.calls
+        const [, value] = setItemCalls[setItemCalls.length - 1]
+        expect(JSON.parse(value).state.pendingSignRequests).toEqual([])
+    })
+
     test('should reset state to initial values', () => {
         const { result } = renderHook(() => useSigningStore())
 
@@ -241,31 +259,6 @@ describe('SigningStore', () => {
         })
 
         expect(result.current.pendingSignRequests).toEqual([])
-    })
-
-    test('marks rehydrated requests as restored from storage', async () => {
-        mockStorage.getItem.mockReturnValueOnce(
-            JSON.stringify({
-                state: {
-                    pendingSignRequests: [
-                        {
-                            id: 'restored-1',
-                            type: 'transaction',
-                            transport: 'network',
-                            sourceType: 'multisig-cosign',
-                            txs: [],
-                        },
-                    ],
-                },
-                version: 1,
-            }),
-        )
-        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
-
-        // Drives the re-presentation guard: only these ids pay for a ledger
-        // read before an approval sheet re-opens.
-        expect(wasRestoredFromStorage('restored-1')).toBe(true)
-        expect(wasRestoredFromStorage('fresh-1')).toBe(false)
     })
 
     test('drops a dApp send an earlier build persisted, keeping the wallet-raised request beside it', async () => {
@@ -299,8 +292,6 @@ describe('SigningStore', () => {
         expect(
             useSigningStore.getState().pendingSignRequests.map(r => r.id),
         ).toEqual(['cosign'])
-        expect(wasRestoredFromStorage('wc-send')).toBe(false)
-        expect(wasRestoredFromStorage('cosign')).toBe(true)
     })
 
     test('stamps a request persisted before requests named their chain with the chain the caller names', async () => {
@@ -517,6 +508,12 @@ describe('isResumableRehydratedRequest', () => {
             )
         },
     )
+
+    test('drops a gift card payment an earlier build persisted', () => {
+        expect(
+            isResumableRehydratedRequest({ ...base, sourceType: 'gift-card' }),
+        ).toBe(false)
+    })
 
     test('drops a crafted callback-transport request (callbacks cannot survive serialization)', () => {
         expect(

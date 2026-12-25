@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useRef } from 'react'
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
@@ -314,7 +315,15 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
             if (a === null || b === null) return false
             return a.equals(b)
         },
-        useDebouncedValue: (value: unknown) => value,
+        useDebouncedValue: <T,>(
+            value: T,
+            _delay?: number,
+            isEqual?: (a: T, b: T) => boolean,
+        ) => {
+            const settled = useRef(value)
+            if (!isEqual?.(value, settled.current)) settled.current = value
+            return settled.current
+        },
         isPeraNetworkError: () => false,
         isNotFoundError: () => false,
         isChainRefusedError: () => false,
@@ -548,6 +557,7 @@ describe('useSwapForm', () => {
         })
 
         it('keeps the scope of a receive asset picked on another chain', async () => {
+            mockReceiveTarget = sameScopeTarget()
             mockRequestBottomSheet.mockResolvedValueOnce({
                 assetId: '0',
                 scope: ETH_SCOPE,
@@ -1110,6 +1120,47 @@ describe('useSwapForm', () => {
         expect(result.current.receiveAmount).toBeNull()
         expect(result.current.selectedQuote).toBeNull()
         expect(mockResetQuoteMutation).toHaveBeenCalled()
+    })
+
+    it('keeps the quote when the current receive asset is picked again', async () => {
+        mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
+        mockRequestBottomSheet.mockResolvedValueOnce({
+            assetId: mockToAsset,
+            scope: SCOPE,
+            side: 'receive',
+        })
+        const { result } = renderHook(() => useSwapForm(SCOPE))
+        await act(async () => {
+            result.current.handlePayAmountChange(new Decimal(5))
+        })
+
+        await act(async () => {
+            await result.current.handleOpenReceiveAssetSelection()
+        })
+
+        expect(result.current.receiveAmount).toEqual(new Decimal(7))
+        expect(result.current.isQuoteFetching).toBe(false)
+        expect(mockSetToAsset).not.toHaveBeenCalled()
+        expect(mockCreateQuotes).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps a failed quote and its retry when the amount is edited to an equal one', async () => {
+        mockCreateQuotes.mockRejectedValueOnce(new Error('down'))
+        mockCreateQuotes.mockImplementation(() => new Promise(() => {}))
+        const { result } = renderHook(() => useSwapForm(SCOPE))
+        await act(async () => {
+            result.current.handlePayAmountChange(new Decimal('10'))
+        })
+        const failure = result.current.quoteFailure
+        expect(failure).not.toBeNull()
+
+        await act(async () => {
+            result.current.handlePayAmountChange(new Decimal('10.'))
+        })
+
+        expect(result.current.quoteFailure).toEqual(failure)
+        expect(result.current.isQuoteFetching).toBe(false)
+        expect(mockCreateQuotes).toHaveBeenCalledTimes(1)
     })
 
     it('handleOpenReceiveAssetSelection no-ops when picker is dismissed', async () => {

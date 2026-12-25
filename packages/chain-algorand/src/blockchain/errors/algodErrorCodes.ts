@@ -25,6 +25,8 @@ import type { ErrorMessageKeys } from '@perawallet/wallet-core-shared'
 export const AlgodErrorCode = {
     /** Sender's ALGO balance minus spend falls below what the account can cover. */
     OVERSPEND: 'overspend',
+    /** Sender holds less of the asset than the transfer moves. */
+    ASSET_OVERSPEND: 'asset_overspend',
     /** Sender's ALGO balance would drop below its MBR after the transaction. */
     BELOW_MIN_BALANCE: 'below_min_balance',
     /** An account involved in an asset transfer is not opted into the asset. */
@@ -71,6 +73,10 @@ export const ALGOD_ERROR_MESSAGE_KEYS: Record<
     overspend: {
         titleKey: i18nKey('errors.algod.overspend.title'),
         bodyKey: i18nKey('errors.algod.overspend.body'),
+    },
+    asset_overspend: {
+        titleKey: i18nKey('errors.algod.asset_overspend.title'),
+        bodyKey: i18nKey('errors.algod.asset_overspend.body'),
     },
     below_min_balance: {
         titleKey: i18nKey('errors.algod.below_min_balance.title'),
@@ -140,6 +146,7 @@ export interface AlgodErrorParamsByCode {
     overspend: {
         address: string
     }
+    asset_overspend: Record<string, never>
     below_min_balance: {
         address: string
         balance: bigint
@@ -196,5 +203,7 @@ export interface AlgodErrorParamsByCode {
     }
     unknown_node_error: {
         raw: string
+        /** HTTP status of the reply, absent when the error was not one. */
+        status?: number
     }
 }

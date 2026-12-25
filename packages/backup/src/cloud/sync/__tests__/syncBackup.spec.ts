@@ -49,6 +49,7 @@ import {
     passkeySecretsItemKey,
     settingsItemKey,
     SETTINGS_ITEM_ID,
+    type AccountRecordPayload,
     type SyncState,
 } from '../../models'
 import { reconcileSettings } from '../reconcileSettings'
@@ -1175,6 +1176,146 @@ describe('syncBackup writing an account record', () => {
             { chain: 'algorand', type: 'watch', address: 'W' },
             { chain: 'ethereum', type: 'watch', address: '0xabc' },
         ])
+    })
+
+    describe('when another device enabled the same chain at another time', () => {
+        const remote = {
+            formatVersion: 2,
+            customName: 'Watcher',
+            updatedAt: 1,
+            chains: [
+                {
+                    chain: 'algorand',
+                    type: 'watch',
+                    address: 'W',
+                    enabledAt: 10,
+                    enabledBy: 'created',
+                },
+            ],
+        }
+        const restoredHere = {
+            ...watch,
+            chains: {
+                algorand: {
+                    address: 'W',
+                    enabledAt: 20,
+                    enabledBy: 'restore',
+                },
+            },
+        } as WalletAccount
+        const here = () => ({ ...deps(), listAccounts: () => [restoredHere] })
+
+        it('has nothing to push after adopting its record', async () => {
+            fetchDelta.mockResolvedValueOnce([
+                {
+                    seq: 5,
+                    key: KEY,
+                    type: BackupItemType.ACCOUNT,
+                    ver: 3,
+                    status: BackupItemStatus.ACTIVE,
+                    op: DeltaOperation.UPSERT,
+                    hash: 'r2',
+                },
+            ])
+            readItems.mockResolvedValueOnce([
+                { ...encrypted(KEY, remote), ver: 3, hash: 'r2' },
+            ])
+
+            const adopted = await syncBackup(here(), stateHolding(remote))
+            const next = await syncBackup(here(), adopted)
+
+            expect(batchUpsertItems).not.toHaveBeenCalled()
+            expect(next.items[KEY]?.isDirty).toBe(false)
+        })
+
+        it('has nothing to push over a baseline an older version hashed', async () => {
+            const state = stateHolding(remote)
+            state.items[KEY] = {
+                ...state.items[KEY]!,
+                localContentHash: 'hash-from-an-older-version',
+            }
+
+            const next = await syncBackup(here(), state)
+
+            expect(batchUpsertItems).not.toHaveBeenCalled()
+            expect(next.items[KEY]?.isDirty).toBe(false)
+        })
+
+        it('still pushes a rename made here', async () => {
+            await syncBackup(
+                {
+                    ...here(),
+                    listAccounts: () => [{ ...restoredHere, name: 'Mine' }],
+                },
+                stateHolding(remote),
+            )
+
+            expect(pushed()).toMatchObject({ customName: 'Mine' })
+        })
+    })
+
+    describe('when it watches the address of a key account in the backup', () => {
+        const keyRecord = {
+            formatVersion: 2,
+            customName: 'Main',
+            updatedAt: 1,
+            chains: [{ chain: 'algorand', type: 'algo25', address: 'W' }],
+        }
+
+        it('has nothing to push, not even its name', async () => {
+            const kept = stateHolding(keyRecord)
+            kept.items[KEY] = { ...kept.items[KEY]!, pendingImport: true }
+
+            const next = await syncBackup(deps(), kept)
+
+            expect(batchUpsertItems).not.toHaveBeenCalled()
+            expect(next.items[KEY]).toMatchObject({
+                pendingImport: false,
+                record: { customName: 'Main', chains: keyRecord.chains },
+            })
+        })
+
+        it("pushes a chain of its own under the key account's name", async () => {
+            const own = { chain: 'ethereum', type: 'watch', address: '0xw' }
+            const serializeAccount = async (account: WalletAccount) => {
+                const serialized = (await serialize(account))!
+                const payload = serialized.record
+                    .payload as AccountRecordPayload
+                return {
+                    ...serialized,
+                    record: {
+                        ...serialized.record,
+                        payload: {
+                            ...payload,
+                            chains: [...payload.chains, own],
+                        },
+                    },
+                }
+            }
+
+            await syncBackup(
+                { ...deps(), serializeAccount },
+                stateHolding(keyRecord),
+            )
+
+            expect(pushed()).toMatchObject({
+                customName: 'Main',
+                chains: [...keyRecord.chains, own],
+            })
+        })
+
+        it('settles after joining the backup', async () => {
+            const joined = stateHolding(keyRecord)
+            joined.items[KEY] = {
+                ...joined.items[KEY]!,
+                localContentHash: null,
+            }
+
+            await syncBackup(deps(), await syncBackup(deps(), joined))
+
+            expect(pushed().chains).toEqual(keyRecord.chains)
+            expect(batchUpsertItems).toHaveBeenCalledTimes(1)
+        })
     })
 })
 

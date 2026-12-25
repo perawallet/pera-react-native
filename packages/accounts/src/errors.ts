@@ -206,6 +206,16 @@ export class AccountsStorageUnavailableError extends AccountError {
     }
 }
 
+/** The live keys of a removed account are gone, but not every copy of them. */
+export class AccountKeyCopiesRemainError extends AccountError {
+    constructor() {
+        super('Copies of a removed account key are still stored', undefined, {
+            retryable: true,
+        })
+        this.name = 'AccountKeyCopiesRemainError'
+    }
+}
+
 /**
  * The address a key or derivation path produced isn't the one the caller
  * holds for it, so the source (e.g. a backup) is corrupt or mismatched.

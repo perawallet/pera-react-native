@@ -58,6 +58,7 @@ export const SettingsWalletConnectScreen = () => {
                     <PWIcon
                         name='camera'
                         onPress={scannerState.open}
+                        accessibilityLabel={t('address_entry.scan_qr')}
                     />
                 </PWView>
             ) : null,

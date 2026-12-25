@@ -97,19 +97,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 vi.mock('../../machine/createSigningMachine')
 
-const mockIsRequestGroupAlreadySubmitted = vi.hoisted(() => vi.fn())
 const mockFindStaleGroupReason = vi.hoisted(() => vi.fn())
-// Only storage-restored requests reach the ledger guard; the store's own spec
-// covers which ids get marked, so drive the flag directly here.
-const mockWasRestoredFromStorage = vi.hoisted(() => vi.fn())
-vi.mock('../../store', async importOriginal => {
-    const actual = await importOriginal<typeof import('../../store')>()
-    return {
-        ...actual,
-        wasRestoredFromStorage: (...args: unknown[]) =>
-            mockWasRestoredFromStorage(...args),
-    }
-})
 
 // Imports (must follow vi.mock calls)
 
@@ -222,12 +210,9 @@ describe('useSigningActorLifecycle', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         registerFakeBroadcaster({
-            isRequestGroupAlreadySubmitted: mockIsRequestGroupAlreadySubmitted,
             findStaleGroupReason: mockFindStaleGroupReason,
         })
-        mockIsRequestGroupAlreadySubmitted.mockResolvedValue(false)
         mockFindStaleGroupReason.mockResolvedValue(null)
-        mockWasRestoredFromStorage.mockReturnValue(false)
         useSigningStore.getState().resetState()
         __resetSigningActorRegistryForTests()
     })
@@ -297,29 +282,6 @@ describe('useSigningActorLifecycle', () => {
             chainId: 'algorand',
             networkId: 'testnet',
         })
-    })
-
-    test('suppresses a re-presented request whose group is already submitted', async () => {
-        mockIsRequestGroupAlreadySubmitted.mockResolvedValue(true)
-        mockWasRestoredFromStorage.mockReturnValue(true)
-        const actor = makeMockActor('tx-1')
-        vi.mocked(createSigningMachine).mockReturnValue(actor as never)
-
-        renderHook(() => useSigningActorLifecycle())
-        const request = makeTxRequest()
-
-        act(() => {
-            useSigningStore.getState().addSignRequest(request)
-        })
-        await flushQueue()
-
-        // The ledger guard is consulted, the request is dropped instead of
-        // re-presented, and no actor is ever created.
-        expect(mockIsRequestGroupAlreadySubmitted).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'tx-1' }),
-        )
-        expect(createSigningMachine).not.toHaveBeenCalled()
-        expect(useSigningStore.getState().pendingSignRequests).toHaveLength(0)
     })
 
     describe('stale WalletConnect requests', () => {

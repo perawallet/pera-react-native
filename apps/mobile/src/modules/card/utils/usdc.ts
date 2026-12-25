@@ -10,8 +10,21 @@
  limitations under the License
  */
 
+import { Decimal } from 'decimal.js'
+
 /** USDC is a USD stablecoin — display amounts to 2 decimals like the design. */
 export const USDC_DISPLAY_PRECISION = 2
 
 /** USDC is 6-decimal on every network; used until asset metadata loads. */
 export const USDC_FALLBACK_DECIMALS = 6
+
+/** Shown for a figure the screen doesn't have yet. */
+export const EMPTY_VALUE = '—'
+
+/** Rounded down, so typing the balance shown never asks for more than is held. */
+export const toUsdcBalanceText = (balance: Decimal): string =>
+    balance.toFixed(USDC_DISPLAY_PRECISION, Decimal.ROUND_DOWN)
+
+/** Every decimal an amount has, so what is confirmed is what is signed. */
+export const toExactAmountText = (amount: Decimal): string =>
+    amount.toFixed(Math.max(USDC_DISPLAY_PRECISION, amount.decimalPlaces()))

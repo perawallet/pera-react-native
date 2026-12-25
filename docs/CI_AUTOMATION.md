@@ -40,13 +40,20 @@ published under Releases.
 | Tag source                               | Who publishes the GitHub Release            |
 | ---------------------------------------- | ------------------------------------------- |
 | `release-nightly.yml` / `release-rc.yml` | nobody (prerelease, tag only)               |
-| `release-stable.yml`                     | itself, in the same job                     |
+| `release-stable.yml`                     | itself or `release-publish.yml`, first wins |
 | Hand-pushed stable `vX.Y.Z`              | `release-publish.yml` (`push: tags`)        |
 | Any older stable, after the fact         | `release-publish.yml` (`workflow_dispatch`) |
 
-`release-stable.yml` publishes its own release rather than leaving it to
-`release-publish.yml` because a tag pushed with `GITHUB_TOKEN` does not trigger
-further workflows, so that workflow's `push: tags` trigger never fires for it.
+The three workflows that cut tags push with the token of a dedicated GitHub App.
+The organization's `release-tags` ruleset restricts `v*` tags to its bypass list,
+which holds that app rather than GitHub Actions as a whole: exempting Actions would
+let any workflow with `contents: write` cut a release tag. The app's key is a secret
+of the `release` environment, which must stay limited to `main`, because a workflow
+on any branch can read a repository secret.
+
+A tag pushed with an app token triggers `push: tags` workflows, unlike one pushed
+with `GITHUB_TOKEN`, so `release-publish.yml` runs for every tag they cut. It skips
+prerelease tags and any release that already exists.
 
 The stable-only rule lives in `tools/release/publish-github-release.sh`, not in the
 workflow, so every route to it agrees: hand-pushing a prerelease tag or
@@ -114,9 +121,14 @@ unrestricted `git describe` would diff a Friday RC against Thursday's nightly.
 
 Repository secret: `LINEAR_API_KEY`, a personal API key of an account that can edit
 `PER` issues. Without it every stage degrades to a warning and no writes. The team
-key and QA assignee are in-repo values, so the flow needs no other setup. The
+key and QA assignee are in-repo values, so the Linear flow needs no other setup. The
 assignee is a Linear username (`displayName`), resolved to a user at run time;
 zero or several active matches skip the assignment with a warning.
+
+Environment `release`, limited to `main`: variable `RELEASE_APP_CLIENT_ID` and secret
+`RELEASE_APP_PRIVATE_KEY`, from the release app. Without them the three workflows
+that cut tags fail. Create the environment before anything runs in it, because GitHub
+creates a missing one with no branch limit.
 
 ## Verifying changes
 

@@ -362,6 +362,51 @@ describe('resolveErrorCopy generic-banner logging', () => {
             expect.anything(),
         )
     })
+
+    it.each([
+        ['a numeric code', { code: -32_000, message: 'x' }, { code: -32_000 }],
+        ['a named code', { code: 'E_BUSY', message: 'x' }, { code: 'E_BUSY' }],
+        ['no code', { message: 'x' }, {}],
+        ['a list', ['x'], {}],
+    ])(
+        'reports a rejected object with %s by its type and code',
+        (_case, thrown, expected) => {
+            resolveErrorCopy(thrown, t, undefined, getNodeErrorMessage)
+
+            expect(logger.error).toHaveBeenCalledWith(
+                'Unrecognized error shown as generic banner',
+                { message: 'Thrown object', ...expected },
+            )
+        },
+    )
+
+    it.each([
+        ['a string', 'ordinary words', 'Thrown string'],
+        ['nothing', undefined, 'Thrown undefined'],
+        ['null', null, 'Thrown null'],
+    ])('reports %s by its type only', (_case, thrown, message) => {
+        resolveErrorCopy(thrown, t, undefined, getNodeErrorMessage)
+
+        expect(logger.error).toHaveBeenCalledWith(
+            'Unrecognized error shown as generic banner',
+            { message },
+        )
+    })
+
+    it.each([
+        ['an address', 'A'.repeat(58)],
+        ['words', 'legal winner thank'],
+        ['a hex value', `0x${'ab'.repeat(20)}`],
+        ['a one-time code', 123_456],
+        ['an object', { nested: 'x' }],
+    ])('leaves out a code that holds %s', (_case, code) => {
+        resolveErrorCopy({ code }, t, undefined, getNodeErrorMessage)
+
+        expect(logger.error).toHaveBeenCalledWith(
+            'Unrecognized error shown as generic banner',
+            { message: 'Thrown object' },
+        )
+    })
 })
 
 describe('resolveErrorCopy master-key read errors', () => {
