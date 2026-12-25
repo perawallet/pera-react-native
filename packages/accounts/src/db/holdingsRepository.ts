@@ -336,13 +336,18 @@ export type AccountHoldingsFilters = {
     excludeHidden?: boolean
     /** Only the holdings `hideUnapproved` drops that the user hasn't hidden and whose metadata has synced: the token inbox. Read by the multi-source holdings query only. */
     onlyUnapproved?: boolean
+    /** Only these assets, for a reader that would drop every other row. Read by the holdings queries only. */
+    assetIds?: string[]
 }
 
 type GetAccountHoldingsParams = {
     db?: Database
     accountAddress: string
     scope: ChainScope
-} & Omit<AccountHoldingsFilters, 'onlyUnapproved' | 'keepZeroNative'>
+} & Omit<
+    AccountHoldingsFilters,
+    'onlyUnapproved' | 'keepZeroNative' | 'assetIds'
+>
 
 export async function getAccountHoldings({
     db = getDatabase(),

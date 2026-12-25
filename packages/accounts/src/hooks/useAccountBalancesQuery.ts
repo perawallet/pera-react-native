@@ -249,6 +249,7 @@ export const useAccountBalancesQuery = (
         filters?.hideZeroBalance,
         filters?.hideNfts,
         filters?.hideZeroBalanceNfts,
+        filters?.assetIds,
     ])
 
     const results = useQueries({ queries })
@@ -349,6 +350,9 @@ export const useAccountBalancesQuery = (
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         resultsSig,
+        // Two assets of one account can be read in the same millisecond, which
+        // leaves `resultsSig` equal.
+        filters?.assetIds,
         addresses,
         hasAccounts,
         nativeAsset,
@@ -499,6 +503,14 @@ export const useAccountAssetBalanceQuery = (
     assetId: Optional<string>,
     scope: ChainScope,
 ) => {
+    // The native holding's price is what values the asset in native terms.
+    const filters = useMemo(
+        () =>
+            assetId
+                ? { assetIds: [assetId, nativeAssetFor(scope.chainId).assetId] }
+                : undefined,
+        [assetId, scope.chainId],
+    )
     const {
         accountBalances,
         isPending,
@@ -510,6 +522,7 @@ export const useAccountAssetBalanceQuery = (
         account ? [account] : [],
         scope,
         !!account && assetId !== null && assetId !== undefined,
+        filters,
     )
     const address = account
         ? chainAccountOf(account, scope.chainId)?.address

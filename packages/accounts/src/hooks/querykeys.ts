@@ -31,6 +31,7 @@ type AccountBalancesQueryKeyFilters = {
     hideNfts?: boolean
     hideZeroBalanceNfts?: boolean
     excludeAssetTypes?: string[]
+    assetIds?: string[]
 }
 
 export const getAccountBalancesQueryKey = (
