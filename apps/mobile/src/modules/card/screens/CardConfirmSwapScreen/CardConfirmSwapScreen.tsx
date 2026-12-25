@@ -16,6 +16,7 @@ import { AssetIcon } from '@components/AssetIcon'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { LoadingView } from '@components/LoadingView'
 import { useLanguage } from '@hooks/useLanguage'
+import { SwapQuoteError } from '@modules/swap'
 import { CardStepRow } from '../../components/CardStepRow'
 import { useCardConfirmSwapScreen } from './useCardConfirmSwapScreen'
 import { useStyles } from './styles'
@@ -36,10 +37,12 @@ export const CardConfirmSwapScreen = () => {
         priceDisplay,
         slippageDisplay,
         priceImpactDisplay,
+        isPriceImpactHigh,
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
         isQuoteLoading,
+        quoteError,
         isConfirmDisabled,
         isConfirming,
         step,
@@ -184,6 +187,24 @@ export const CardConfirmSwapScreen = () => {
                     {t(noteKey)}
                 </PWText>
             </PWView>
+
+            {quoteError && (
+                <SwapQuoteError
+                    {...quoteError}
+                    style={styles.quoteError}
+                />
+            )}
+
+            {isPriceImpactHigh && (
+                <PWView
+                    style={styles.warningBanner}
+                    testID='card-confirm-swap-warning'
+                >
+                    <PWText style={styles.warningText}>
+                        {t('swap.quote.high_price_impact_warning')}
+                    </PWText>
+                </PWView>
+            )}
 
             <PWText
                 variant='footnoteMedium'

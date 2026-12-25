@@ -17,6 +17,7 @@ import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 
 const mocks = vi.hoisted(() => ({
     pending: null as unknown,
+    pendingAmount: '25',
     isReady: false,
     complete: vi.fn(),
     cancel: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('../../../hooks', () => ({
     useCardOwnerAccount: () => owner,
     useCardWithdraw: () => ({
         pending: mocks.pending,
-        pendingAmount: new Decimal('25'),
+        pendingAmount: new Decimal(mocks.pendingAmount),
         secondsUntilReady: mocks.isReady ? 0 : 12,
         isReady: mocks.isReady,
         isPendingLoading: false,
@@ -66,6 +67,7 @@ describe('useCardWithdrawStatusScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.pending = { amount: 25_000_000n }
+        mocks.pendingAmount = '25'
         mocks.isReady = false
         mocks.isFocused = true
         mocks.complete.mockResolvedValue(undefined)
@@ -81,6 +83,13 @@ describe('useCardWithdrawStatusScreen', () => {
         expect(result.current.destinationAccount).toEqual(owner)
         expect(result.current.isReady).toBe(false)
         expect(result.current.secondsUntilReady).toBe(12)
+    })
+
+    it('shows every decimal of the requested amount', () => {
+        mocks.pendingAmount = '10.006'
+        const { result } = renderHook(() => useCardWithdrawStatusScreen())
+
+        expect(result.current.amountDisplay).toBe('10.006')
     })
 
     it('reports nothing pending once the request is gone', () => {

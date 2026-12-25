@@ -16,6 +16,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     AppError,
     ErrorCategory,
+    logger,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { cardAdapterFor } from '../chain-adapter'
@@ -82,6 +83,8 @@ export const useCardUsdcCreditQuery = (
                 staleTime: 0,
                 gcTime: 0,
                 retry: false,
+                // A paused read would start the swap by itself on reconnect.
+                networkMode: 'always',
             }),
         [queryClient, scope],
     )
@@ -101,9 +104,16 @@ export const useCardUsdcCreditQuery = (
                     deadline,
                 }),
                 queryFn: async () => {
-                    const delta =
-                        (await fetchUsdcBalance(scope, address)) - before
-                    if (delta > 0n && delta >= minimum) return delta
+                    try {
+                        const delta =
+                            (await fetchUsdcBalance(scope, address)) - before
+                        if (delta > 0n && delta >= minimum) return delta
+                    } catch (error) {
+                        // One lost read says nothing about the credit.
+                        if (Date.now() >= deadline) throw error
+                        logger.warn('USDC credit poll failed', { error })
+                        return null
+                    }
                     if (Date.now() >= deadline) {
                         throw new UsdcCreditTimeoutError()
                     }
@@ -120,6 +130,8 @@ export const useCardUsdcCreditQuery = (
                 staleTime: Infinity,
                 gcTime: 0,
                 retry: false,
+                // A paused poll would never reach the deadline.
+                networkMode: 'always',
             })
             return new Promise<bigint>((resolve, reject) => {
                 const unsubscribe = observer.subscribe(result => {
