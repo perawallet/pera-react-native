@@ -83,6 +83,15 @@ const createWithPin = async () => {
     dropMasterKey()
 }
 
+const biometricToken = () => new Uint8Array(32).fill(3)
+
+const createWithBiometrics = async () => {
+    await createVault(masterKey())
+    await setPinSlot(PIN)
+    await setBiometricSlot('blob', biometricToken())
+    dropMasterKey()
+}
+
 describe('vault', () => {
     beforeEach(async () => {
         vi.useFakeTimers({ toFake: ['Date'] })
@@ -403,13 +412,82 @@ describe('vault', () => {
         dropMasterKey()
 
         expect(readSlotFile()?.biometric?.blob).toBe('os-wrapped')
-        expect(await openWithBiometricToken(new Uint8Array(32).fill(4))).toBe(
-            false,
-        )
-        expect(await openWithBiometricToken(new Uint8Array(32).fill(3))).toBe(
-            true,
-        )
+        expect(
+            await openWithBiometricToken(new Uint8Array(32).fill(4)),
+        ).toEqual({ kind: 'fail' })
+        expect(await openWithBiometricToken(biometricToken())).toEqual({
+            kind: 'ok',
+        })
         expect(requireMasterKeyCopy()).toEqual(masterKey())
+    })
+
+    it('refuses biometrics during a pin lockout without decrypting the slot', async () => {
+        await createWithBiometrics()
+        await failTimes(5)
+        const before = await getAttemptState()
+        vi.mocked(openKey).mockClear()
+
+        expect(await openWithBiometricToken(biometricToken())).toEqual({
+            kind: 'locked-out',
+            remainingMs: calculateLockoutSeconds(5) * 1000,
+        })
+
+        expect(
+            vi.mocked(openKey).mock.calls.map(([, sealed]) => sealed),
+        ).not.toContainEqual(readSlotFile()?.biometric?.sealed)
+        expect(() => requireMasterKeyCopy()).toThrow(KeystoreLockedError)
+        expect(await getAttemptState()).toEqual(before)
+    })
+
+    it('counts a wrong pin already being checked before a biometric open', async () => {
+        await createWithBiometrics()
+        await failTimes(4)
+
+        const pinAttempt = openWithPin(WRONG_PIN)
+        const biometricOpen = openWithBiometricToken(biometricToken())
+
+        expect((await pinAttempt).kind).toBe('locked-out')
+        expect((await biometricOpen).kind).toBe('locked-out')
+    })
+
+    it('opens with biometrics once the lockout has run out and clears it', async () => {
+        await createWithBiometrics()
+        await failTimes(5)
+        vi.setSystemTime(NOW + calculateLockoutSeconds(5) * 1000)
+
+        expect(await openWithBiometricToken(biometricToken())).toEqual({
+            kind: 'ok',
+        })
+        expect(await getAttemptState()).toEqual({
+            failedAttempts: 0,
+            lockoutEndTime: null,
+            monotonicLockout: null,
+        })
+    })
+
+    it('clears the pin attempts on a biometric open but not on a failed one', async () => {
+        await createWithBiometrics()
+        await failTimes(3)
+
+        await openWithBiometricToken(new Uint8Array(32).fill(4))
+        expect((await getAttemptState()).failedAttempts).toBe(3)
+
+        await openWithBiometricToken(biometricToken())
+        expect((await getAttemptState()).failedAttempts).toBe(0)
+    })
+
+    it('still opens with biometrics when the attempts cannot be cleared', async () => {
+        await createWithBiometrics()
+        await failTimes(2)
+        vi.mocked(writeSlotFile).mockImplementationOnce(() => {
+            throw new Error('storage full')
+        })
+
+        expect(await openWithBiometricToken(biometricToken())).toEqual({
+            kind: 'ok',
+        })
+        expect(requireMasterKeyCopy()).toEqual(masterKey())
+        expect((await getAttemptState()).failedAttempts).toBe(2)
     })
 
     it('hands back the stored biometric blob without the master key', async () => {
@@ -456,9 +534,9 @@ describe('vault', () => {
         removeBiometricSlot()
 
         expect(getVaultState().hasBiometric).toBe(false)
-        expect(await openWithBiometricToken(new Uint8Array(32).fill(3))).toBe(
-            false,
-        )
+        expect(await openWithBiometricToken(biometricToken())).toEqual({
+            kind: 'fail',
+        })
     })
 
     it('derives both slot keys on every attempt', async () => {

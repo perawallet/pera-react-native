@@ -45,5 +45,6 @@ export {
     setDuressSlot,
     setPinSlot,
     settleAttemptState,
+    type BiometricOpenResult,
     type VaultState,
 } from './vault'

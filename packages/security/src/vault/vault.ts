@@ -161,17 +161,55 @@ const withBiometricKey = <T>(
         }
     })
 
-export const openWithBiometricToken = async (
+export type BiometricOpenResult =
+    | { kind: 'ok' }
+    | { kind: 'fail' }
+    | { kind: 'locked-out'; remainingMs: number }
+
+/**
+ * Refused during a PIN lockout, or biometrics would be a way around it. A
+ * success clears the PIN attempts, as a right PIN does; a failure charges
+ * none, since the OS limits biometric guesses itself. Queued with the PIN
+ * attempts, so one still being checked is counted first.
+ */
+export const openWithBiometricToken = (
     token: Uint8Array,
-): Promise<boolean> => {
-    const biometric = readSlotFile()?.biometric
-    if (!biometric) return false
-    return holdIfOpened(
-        await withBiometricKey(token, biometricKey =>
-            openKey(biometricKey, biometric.sealed),
-        ),
-    )
-}
+): Promise<BiometricOpenResult> =>
+    withPinRecordLock(async () => {
+        const file = readSlotFile()
+        const biometric = file?.biometric
+        if (!file || !biometric) return { kind: 'fail' }
+        return withHardwareSecret(async hardwareSecret => {
+            const attemptKey = await deriveAttemptKey(hardwareSecret)
+            try {
+                const { remainingMs } = resolveLockout(
+                    await readAttempts(file, attemptKey),
+                    readLockoutClocks(),
+                )
+                if (remainingMs > 0) return { kind: 'locked-out', remainingMs }
+
+                const isOpened = holdIfOpened(
+                    await withBiometricKey(token, biometricKey =>
+                        openKey(biometricKey, biometric.sealed),
+                    ),
+                )
+                if (!isOpened) return { kind: 'fail' }
+                try {
+                    patchSlotFile({
+                        attempts: await sealAttempts(ZERO_ATTEMPTS, attemptKey),
+                    })
+                } catch (error) {
+                    logger.warn(
+                        'Clearing the PIN attempts failed; they stay charged',
+                        { error },
+                    )
+                }
+                return { kind: 'ok' }
+            } finally {
+                zeroBytes(attemptKey)
+            }
+        })
+    })
 
 const withMasterKeyCopy = async <T>(
     fn: (masterKey: Uint8Array) => Promise<T>,
