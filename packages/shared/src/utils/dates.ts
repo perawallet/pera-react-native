@@ -58,14 +58,19 @@ export const parseRoundTime = (unixTimestamp: number): Date => {
 }
 
 /**
- * Converts a `YYYY-MM-DD` date string to the UTC start-of-day in Unix seconds
- * (matching how transaction `roundTime` is stored). Returns `NaN` for missing
- * or unparseable input, so callers guard with `Number.isFinite(...)`.
+ * Unix seconds a `YYYY-MM-DD` day spans on the device's own clock, `end`
+ * exclusive. `undefined` for missing or unparseable input.
  */
-export const isoDateToUnixSeconds = (isoDate?: string): number => {
-    if (isoDate === undefined) return NaN
-    const ms = Date.parse(`${isoDate}T00:00:00.000Z`)
-    return Number.isNaN(ms) ? NaN : Math.floor(ms / 1000)
+export const localDayRange = (
+    isoDate?: string,
+): Optional<{ start: number; end: number }> => {
+    if (isoDate === undefined || !isValidISODate(isoDate)) return undefined
+    const [year, month, day] = isoDate.split('-').map(Number)
+    return {
+        start: new Date(year, month - 1, day).getTime() / 1000,
+        // Not `start` + 24h: a day the clocks change on is longer or shorter.
+        end: new Date(year, month - 1, day + 1).getTime() / 1000,
+    }
 }
 
 /**

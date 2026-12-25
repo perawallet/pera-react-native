@@ -1578,12 +1578,13 @@ describe('useTransactionRecordsQuery', () => {
         )
     })
 
-    test('keeps the date range inclusive and stops paging once it passes its start', async () => {
+    test('keeps the whole days of the device in range and stops paging once it passes their start', async () => {
         mocks.getMinedTransactionHistory.mockResolvedValueOnce({
             items: [
-                record('JAN11', JAN_10 + DAY_MS),
-                record('JAN10', JAN_10),
-                record('JAN9', JAN_10 - DAY_MS),
+                record('JAN11', new Date(2026, 0, 11).getTime()),
+                record('JAN10_LATE', new Date(2026, 0, 11).getTime() - 1000),
+                record('JAN10', new Date(2026, 0, 10).getTime()),
+                record('JAN9', new Date(2026, 0, 10).getTime() - 1000),
                 record('PENDING', undefined),
             ],
             next: { cursor: 'c1' },
@@ -1602,6 +1603,7 @@ describe('useTransactionRecordsQuery', () => {
 
         await waitFor(() =>
             expect(result.current.records.map(r => r.id)).toEqual([
+                'JAN10_LATE',
                 'JAN10',
                 'PENDING',
             ]),
