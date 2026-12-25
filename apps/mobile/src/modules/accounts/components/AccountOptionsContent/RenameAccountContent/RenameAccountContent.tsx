@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import { PWButton, PWInput, PWSheetLayout, PWView } from '@components/core'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
@@ -43,7 +42,7 @@ export const RenameAccountContent = ({
                     placeholder={t('account_options.rename_label')}
                     autoFocus
                     inputStyle={styles.input}
-                    InputComponent={BottomSheetTextInput}
+                    isInBottomSheet
                 />
             </PWView>
             <PWView style={styles.buttonContainer}>

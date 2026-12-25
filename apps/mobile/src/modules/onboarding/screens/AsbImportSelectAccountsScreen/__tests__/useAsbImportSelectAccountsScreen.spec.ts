@@ -31,13 +31,17 @@ vi.mock('@utils/accountFunnel', () => ({ accountFunnel: mockFunnel }))
 
 const mocks = vi.hoisted(() => ({
     replace: vi.fn(),
+    goBack: vi.fn(),
     errorToast: vi.fn(),
     importAccount: vi.fn(),
     alreadyImported: new Set<string>(),
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
-    useAppNavigation: () => ({ replace: mocks.replace }),
+    useAppNavigation: () => ({
+        replace: mocks.replace,
+        goBack: mocks.goBack,
+    }),
 }))
 
 vi.mock('@hooks/useToast', () => ({
@@ -229,11 +233,11 @@ describe('useAsbImportSelectAccountsScreen', () => {
     })
 
     it.each([
-        ['before the next account', ['A', 'B']],
-        ['on the last account', ['A']],
+        ['before the next account', ['A', 'B', 'C'], 2],
+        ['on the last account', ['A'], 0],
     ])(
-        'stops and does not navigate when the app is backgrounded %s',
-        async (_, addresses) => {
+        'stops and reports the outcome when the app is backgrounded %s',
+        async (_, addresses, failedCount) => {
             loadPayload(...addresses)
             mocks.importAccount.mockImplementationOnce(async () => {
                 appStateListener()('background')
@@ -242,8 +246,15 @@ describe('useAsbImportSelectAccountsScreen', () => {
 
             await act(() => result.current.handleContinue())
 
+            act(() => appStateListener()('active'))
+
             expect(mocks.importAccount).toHaveBeenCalledTimes(1)
-            expect(mocks.replace).not.toHaveBeenCalled()
+            expect(mocks.replace).toHaveBeenCalledWith('AsbImportResult', {
+                importedCount: 1,
+                skippedDuplicateCount: 0,
+                failedCount,
+            })
+            expect(mocks.goBack).not.toHaveBeenCalled()
             // The first account is already saved.
             expect(mockFunnel.added).toHaveBeenCalledExactlyOnceWith(
                 'import_backup',
@@ -251,6 +262,56 @@ describe('useAsbImportSelectAccountsScreen', () => {
                 [],
             )
             expect(useAsbImportFlowStore.getState().payload).toBeNull()
+        },
+    )
+
+    it('reports no failed import when the interruption only skipped accounts', async () => {
+        loadPayload('A', 'B')
+        mocks.importAccount.mockImplementationOnce(async () => {
+            appStateListener()('background')
+            throw new DuplicateAccountError('A')
+        })
+        const { result } = renderScreen()
+
+        await act(() => result.current.handleContinue())
+
+        expect(mocks.replace).toHaveBeenCalledWith('AsbImportResult', {
+            importedCount: 0,
+            skippedDuplicateCount: 1,
+            failedCount: 1,
+        })
+        expect(mockFunnel.failed).not.toHaveBeenCalled()
+    })
+
+    it('imports nothing more and does not navigate once the screen is left', async () => {
+        loadPayload('A', 'B')
+        mocks.importAccount.mockImplementationOnce(async () => {
+            unmount()
+        })
+        const { result, unmount } = renderScreen()
+
+        await act(() => result.current.handleContinue())
+
+        expect(mocks.importAccount).toHaveBeenCalledTimes(1)
+        expect(mocks.replace).not.toHaveBeenCalled()
+    })
+
+    it.each([[['inactive']], [['inactive', 'background']]] as const)(
+        'says the import was interrupted and goes back on return from %s',
+        states => {
+            loadPayload('A')
+            renderScreen()
+
+            act(() => states.forEach(state => appStateListener()(state)))
+            expect(mocks.goBack).not.toHaveBeenCalled()
+            act(() => appStateListener()('active'))
+            act(() => appStateListener()('active'))
+
+            expect(mocks.errorToast).toHaveBeenCalledExactlyOnceWith(
+                'onboarding.asb_import.select.errors.title',
+                'onboarding.asb_import.select.interrupted',
+            )
+            expect(mocks.goBack).toHaveBeenCalledOnce()
         },
     )
 

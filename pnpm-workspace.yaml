@@ -303,6 +303,9 @@ patchedDependencies:
   # would hide the keys of every wallet on a later generation.
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
+  # The Falcon adapter hands the native module a copy of the seed or private key
+  # and drops it unwiped; the patch zeroes each copy once the call returns. Keep
+  # until upstream does the same.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
   # Ten unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
@@ -345,11 +348,18 @@ patchedDependencies:
   # bundle never defines, so evaluating it throws a ReferenceError. The value
   # only seeds a script-directory lookup the inlined WASM never uses; guard it
   # with `typeof`. Drop once upstream's build stops emitting the bare read.
+  # Both builds also free key material without clearing it, and the C code keeps
+  # more on the WASM stack, so every operation ends by putting the module's
+  # memory back to its just-loaded contents. Keep that part until upstream wipes.
   "falcon-1024@0.2.0": patches/falcon-1024@0.2.0.patch
   # Decoded arrays grow as their items are read instead of being sized up front,
   # in both builds (`dist` for Node and Metro, `dist.es5+esm` for bundlers that
   # read `module`). Drop once upstream's decoder does the same.
   "algorand-msgpack@1.1.0": patches/algorand-msgpack@1.1.0.patch
+  # The C code leaves the secret polynomials, the hash state they came from and
+  # each signature's randomness in its dead stack frames; the patch wipes them. Signatures are unchanged
+  # (falconBuildParity.spec.ts). Drop once upstream wipes them itself.
+  "@joe-p/react-native-falcon@0.1.0": patches/@joe-p__react-native-falcon@0.1.0.patch
   # Two fixes, each in the two builds Metro reads (`src` on native,
   # `lib/module` on web); tests mock the package:
   # - RN 0.87 removed InteractionManager (undefined in release, a throw in

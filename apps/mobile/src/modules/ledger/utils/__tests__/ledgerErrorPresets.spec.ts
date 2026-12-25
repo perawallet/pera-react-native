@@ -24,11 +24,6 @@ import {
     LedgerPermissionDeniedError,
     LedgerScanTimeoutError,
     LedgerSigningError,
-    LedgerSigningFailedError,
-    LedgerTransmissionError,
-    LedgerPublicKeyReadError,
-    LedgerNetworkError,
-    LedgerUnsupportedDeviceError,
 } from '@perawallet/wallet-core-ledger'
 import {
     getLedgerErrorPreset,
@@ -231,31 +226,6 @@ describe('LedgerErrorPreset 14-kind taxonomy', () => {
             new LedgerSigningError('Empty signature returned by Ledger device'),
             'signing_failed',
             { trbl: false, retry: true },
-        ],
-        [
-            new LedgerSigningFailedError('x'),
-            'signing_failed',
-            { trbl: false, retry: true },
-        ],
-        [
-            new LedgerTransmissionError('x'),
-            'transmission_error',
-            { trbl: false, retry: true },
-        ],
-        [
-            new LedgerPublicKeyReadError(),
-            'public_key_read_failed',
-            { trbl: false, retry: true },
-        ],
-        [
-            new LedgerNetworkError(),
-            'network_error',
-            { trbl: false, retry: true },
-        ],
-        [
-            new LedgerUnsupportedDeviceError(),
-            'unsupported_device',
-            { trbl: false, retry: false },
         ],
         [
             new LedgerAppOutdatedError(),

@@ -231,7 +231,10 @@ export const countFloatInstructions = (
  * (`CC`, default `cc`): the same files its podspec and CMakeLists build, with
  * the same `falcon/config.h`, so only the toolchain differs from a device.
  */
-export const buildNativeFalcon = async (optimisation: string) => {
+export const buildNativeFalcon = async (
+    optimisation: string,
+    harnessFile = 'nativeFalconHarness.c',
+) => {
     const root = path.dirname(
         require.resolve('@joe-p/react-native-falcon/package.json'),
     )
@@ -239,9 +242,7 @@ export const buildNativeFalcon = async (optimisation: string) => {
     const sources = readdirSync(falconDir)
         .filter(name => name.endsWith('.c'))
         .map(name => path.join(falconDir, name))
-    const harness = fileURLToPath(
-        new URL('./nativeFalconHarness.c', import.meta.url),
-    )
+    const harness = fileURLToPath(new URL(`./${harnessFile}`, import.meta.url))
     const workDir = mkdtempSync(path.join(os.tmpdir(), 'pera-falcon-'))
     const binary = path.join(workDir, 'falcon-native')
     const compiler = process.env.CC ?? 'cc'
@@ -249,6 +250,7 @@ export const buildNativeFalcon = async (optimisation: string) => {
     try {
         await promisify(execFile)(compiler, [
             optimisation,
+            '-pthread',
             `-I${falconDir}`,
             '-o',
             binary,
@@ -263,13 +265,16 @@ export const buildNativeFalcon = async (optimisation: string) => {
         )
     }
 
+    const exec = (input: string): string =>
+        execFileSync(binary, { input, encoding: 'utf8' })
+
     return {
+        exec,
         run(cases: FalconCase[]): FalconOutput[] {
             const input = cases
                 .map(c => `${toHex(c.seed)} ${toHex(c.message) || '-'}`)
                 .join('\n')
-            const out = execFileSync(binary, { input, encoding: 'utf8' })
-            return out
+            return exec(input)
                 .trim()
                 .split('\n')
                 .map(line => {

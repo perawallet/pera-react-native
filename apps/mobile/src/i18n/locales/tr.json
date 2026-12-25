@@ -1443,6 +1443,8 @@
         "save": "Kaydet",
         "apply": "Uygula",
         "copy": "Kopyala",
+        "long_press_to_copy": "Kopyalamak için basılı tut",
+        "clear_search": "Aramayı temizle",
         "send": "Gönder",
         "show_more": "Daha fazla göster",
         "show_less": "Daha az göster",
@@ -1663,6 +1665,12 @@
             "unknown_outcome": {
                 "title": "İşlem durumu bilinmiyor",
                 "body": "İşleminin gerçekleşip gerçekleşmediğini doğrulayamadık. Bir süre bekle ve tekrar denemeden önce işlem geçmişini kontrol et."
+            }
+        },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "İstek durumu bilinmiyor",
+                "body": "İmza isteğinin oluşturulup oluşturulmadığını doğrulayamadık. Bir süre bekle ve tekrar denemeden önce gelen kutunu kontrol et."
             }
         },
         "deeplink": {
@@ -1929,6 +1937,7 @@
             "report_lost_sheet_confirm": "Kartı dondur ve bildir",
             "report_lost_email_subject": "Kayıp/çalıntı kartı bildir",
             "report_lost_email_body": "Merhaba Baanx Destek Ekibi,\n\nSon dört hanesi {{panLast4}} olan kartımı kayıp veya çalıntı olarak bildirmek istiyorum. Kart uygulama üzerinden donduruldu. Lütfen kartı bloke edin ve sonraki adımlar hakkında bilgi verin.\n\nEk bilgiler:\n",
+            "report_lost_email_body_not_frozen": "Merhaba Baanx Destek Ekibi,\n\nSon dört hanesi {{panLast4}} olan kartımı kayıp veya çalıntı olarak bildirmek istiyorum. Uygulama, kartın dondurulduğunu doğrulayamadı. Lütfen kartı hemen bloke edin ve sonraki adımlar hakkında bilgi verin.\n\nEk bilgiler:\n",
             "report_suspicious_sheet_title": "Şüpheli hareket bildir",
             "report_suspicious_sheet_body": "Bu kartta şüpheli hareket olduğunu düşünüyorsan, sonraki adımlara geçmeden önce lütfen kartı hemen dondur.",
             "report_suspicious_sheet_confirm": "Kartı dondur",
@@ -2592,7 +2601,6 @@
             "description": "Bir işlemi onaylamak için gereken minimum hesap sayısını belirlemen gerekiyor.",
             "number_of_accounts": "Hesap sayısı",
             "required_signatures": "Eşik",
-            "exceeds_participants": "Eşik ({{threshold}}), katılımcı sayısından ({{participantCount}}) yüksek olamaz.",
             "increase": "Eşiği artır",
             "decrease": "Eşiği azalt"
         },
@@ -3046,6 +3054,7 @@
                 "already_imported": "Zaten içe aktarıldı",
                 "continue": "Hesapları kurtar",
                 "importing": "Hesaplar kurtarılıyor…",
+                "interrupted": "İçe aktarma kesintiye uğradı. Devam etmek için yedek dosyanı yeniden seç.",
                 "errors": {
                     "title": "Kurtarma başarısız",
                     "body": "Bazı hesaplar kurtarılamadı. Lütfen tekrar dene."
@@ -3903,7 +3912,8 @@
             "duress_pin_info_title": "Zorlama PIN’i",
             "duress_pin_info_body": "Zorlama altında girebileceğin alternatif bir PIN belirle. Kilit ekranında gerçek PIN’in yerine bunu girersen Pera tüm hesaplarını sessizce siler ve yerine yeni, boş bir cüzdan koyar; böylece hiç fonun yokmuş gibi görünür. İstersen biyometri açık kalabilir — zorlama altında biyometri istemini iptal et ve zorlama PIN’ini elle yaz. Zorlama PIN’i normal PIN’inden farklı olmalıdır.\n\nÖnemli: zorlama silmesi kalıcıdır. Yalnızca bu cihazda saklanan hiçbir şey (başka bir yere yedeklemediğin hesaplar) sonradan kurtarılamaz. Bunu açmadan önce kurtarma passphrase’ini kaydettiğinden emin ol.",
             "duress_pin_requires_pin": "Bu özelliği kullanmak için PIN’i etkinleştir.",
-            "duress_pin_matches_regular": "Zorlama PIN’in normal PIN’inden farklı olmalı."
+            "duress_pin_matches_regular": "Zorlama PIN’in normal PIN’inden farklı olmalı.",
+            "duress_pin_already_set": "Zaten bir Zorlama PIN’i ayarlı. Yenisini ayarlamadan önce onu kapat."
         },
         "notifications": {
             "push_notifications": "Push bildirimleri",
@@ -4369,9 +4379,9 @@
             "title_cta_group_other": "{{count}} potansiyel olarak tehlikeli eylem bulundu",
             "title_cta_one": "Potansiyel olarak tehlikeli bir eylem bulundu",
             "title_cta_other": "{{count}} potansiyel olarak tehlikeli eylem bulundu",
-            "close_account_group_warning": "Bu işlem grubu hesaplarından birini kapatır ve kalan fonları başka bir adrese gönderir. İmzalamadan önce dikkatlice incele.",
-            "close_asset_group_warning": "Bu işlem grubu hesaplarından birini bir varlıktan opt-out yapar ve o varlığın kalan bakiyesini başka bir adrese gönderir. İmzalamadan önce dikkatlice incele.",
-            "rekey_group_warning": "Bu işlem grubu hesaplarından birini başka bir adrese rekey yapar ve bu süreçte hesabının sahipliğini devreder.",
+            "close_account_group_warning": "Bu işlem grubu hesaplarından birini kapatır ve kalan fonları şu adrese gönderir: {{address}}. İmzalamadan önce dikkatlice incele.",
+            "close_asset_group_warning": "Bu işlem grubu hesaplarından birini bir varlıktan opt-out yapar ve o varlığın kalan bakiyesini şu adrese gönderir: {{address}}. İmzalamadan önce dikkatlice incele.",
+            "rekey_group_warning": "Bu işlem grubu hesaplarından birini şu adrese rekey yapar ve bu süreçte hesabının sahipliğini devreder: {{address}}.",
             "close_account_warning": "Bu işlem hesabı kapatır ve kalan fonları şu adrese gönderir: {{address}}",
             "close_asset_warning": "Bu işlem hesabı bir varlıktan opt-out yapar ve o varlığın kalan bakiyesini şu adrese gönderir: {{address}}",
             "rekey_warning": "Bu işlem hesabı şu adrese rekey yapar: {{address}}.",
@@ -4385,7 +4395,7 @@
             "rekey_are_you_sure_continue": "Devam et",
             "high_fee_warning": "Bu istek, alışılmadık şekilde yüksek bir ağ ücreti ödüyor: {{fee}}. İmzalamadan önce kaynağa güvendiğinden emin ol.",
             "asset_freeze_warning": "Bu işlem, şu adrese ait varlıkları dondurur veya dondurmayı kaldırır: {{address}}.",
-            "asset_freeze_group_warning": "Bu işlem grubu, bu gruptaki hesaplardan biri için varlıkları dondurur veya dondurmayı kaldırır. İmzalamadan önce dikkatlice incele.",
+            "asset_freeze_group_warning": "Bu işlem grubu, şu adrese ait varlıkları dondurur veya dondurmayı kaldırır: {{address}}. İmzalamadan önce dikkatlice incele.",
             "asset_freeze_warning_bold": "Bu, hedef hesabın dondurulan varlıkla işlem yapmasını engelleyebilir. İmzalamadan önce dikkatlice incele.",
             "asset_freeze_confirm_title": "Varlık dondurma desteğini etkinleştir",
             "asset_freeze_confirm_description": "Varlık dondurma işlemleri, hesapların belirli varlıklarla işlem yapmasını engelleyebilir. Bu işlemi onaylamak için uygulama ayarlarından \"Varlık dondurma desteği\" seçeneğini etkinleştirmen gerekiyor.",
@@ -5133,14 +5143,6 @@
             "connection_failed_title": "Bağlanılamadı",
             "signing_failed_title": "İmzalama başarısız",
             "signing_failed": "İşlem imzalanamadı. Lütfen tekrar dene.",
-            "transmission_error_title": "İletim hatası",
-            "transmission_error": "İşlemi Ledger cihazına gönderemedik. Lütfen tekrar dene.",
-            "public_key_read_failed_title": "İletim hatası",
-            "public_key_read_failed": "Ledger cihazından açık anahtarı alamadık. Lütfen tekrar dene.",
-            "network_error_title": "Bağlantı hatası",
-            "network_error": "Bir ağ hatası oluştu. Lütfen tekrar dene.",
-            "unsupported_device_title": "Desteklenmeyen cihaz",
-            "unsupported_device": "Bu Ledger cihazı desteklenmiyor.",
             "app_outdated_title": "Güncelleme gerekli",
             "app_outdated": "Güncelleme gerekli. Ledger donanım yazılımını ve {{appName}} uygulamasını en son sürüme güncelle.",
             "timeout": "Bağlantı zaman aşımına uğradı. Tekrar denemeden önce Ledger cihazının kilidinin açık, {{appName}} uygulamasının açık ve Bluetooth’un etkin olduğundan emin ol.",

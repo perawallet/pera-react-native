@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { QueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { acquireCardSessionTokens } from '../api/auth'
@@ -17,6 +18,7 @@ import { linkOnboardingConsent } from '../api/onboarding'
 import { OnboardingStep } from '../models'
 import { setCardSession } from '../session'
 import { useCardStore } from '../store'
+import { resetCardCache } from './querykeys'
 
 /**
  * Binds the consent set created during onboarding to the now-known user.
@@ -42,16 +44,33 @@ export const linkStashedOnboardingConsent = async ({
 }
 
 /**
+ * Binds the device to the user a new session belongs to. Call it once the
+ * session is stored: the screens still mounted read again right away.
+ */
+export const adoptSignedInUser = (
+    queryClient: QueryClient,
+    userId: Nullable<string>,
+): void => {
+    const store = useCardStore.getState()
+    if (userId === null || store.cardUserId !== userId) {
+        resetCardCache(queryClient, { exceptSignUp: true })
+    }
+    if (userId !== null) store.adoptCardUser(userId)
+}
+
+/**
  * Turns a Baanx access token into the card session: trade it for the durable
  * OAuth pair (a refresh-less session if the exchange fails, since the account
  * already exists), mark onboarding done, bind the device's setup state to the
  * user and link the onboarding consent.
  */
 export const finalizeCardRegistration = async ({
+    queryClient,
     accessToken,
     userId,
     scope,
 }: {
+    queryClient: QueryClient
     accessToken: string
     userId: Nullable<string>
     scope: ChainScope
@@ -62,8 +81,8 @@ export const finalizeCardRegistration = async ({
     store.setOnboardingStep(OnboardingStep.Completed)
     store.clearLoginSecrets()
     store.setOnboardingTaxId(null)
+    adoptSignedInUser(queryClient, userId)
     if (userId !== null) {
-        store.adoptCardUser(userId)
         await linkStashedOnboardingConsent({ userId, scope })
     }
 }

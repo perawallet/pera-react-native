@@ -15,8 +15,6 @@ import type { RemoteConfigService } from '@perawallet/wallet-extension-platform'
 import { readRemoteConfigWithOverrides } from '../utils/readRemoteConfigWithOverrides'
 import { useRemoteConfigOverrides } from './useRemoteConfigOverrides'
 
-export const RemoteConfigServiceContainerKey = 'RemoteConfigService'
-
 export const useRemoteConfig = (): RemoteConfigService => {
     const { configOverrides } = useRemoteConfigOverrides()
 

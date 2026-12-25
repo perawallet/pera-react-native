@@ -11,7 +11,7 @@
  */
 
 import React from 'react'
-import { PWImage } from '@components/core'
+import { PWImage, PWLoadingIndicator } from '@components/core'
 import { VideoPlayer } from '@components/VideoPlayer'
 import { AudioPlayer } from '@components/AudioPlayer'
 import { useStyles } from '../styles.web'
@@ -41,6 +41,7 @@ export const FullScreenMediaPage = ({ item }: FullScreenMediaPageProps) => {
                     source={{ uri: item.uri }}
                     style={styles.image}
                     resizeMode='contain'
+                    PlaceholderContent={<PWLoadingIndicator />}
                 />
             )
         }

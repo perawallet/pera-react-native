@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
@@ -30,6 +30,7 @@ export type UseSubmitMailingAddressMutationResult = CardMutationResult<
 export const useSubmitMailingAddressMutation = (
     scope: ChainScope,
 ): UseSubmitMailingAddressMutationResult => {
+    const queryClient = useQueryClient()
     const mutation = useMutation<
         SubmitAddressResult,
         Error,
@@ -39,7 +40,12 @@ export const useSubmitMailingAddressMutation = (
         // Same tolerance as the address step: a token, if Baanx sends one.
         onSuccess: async ({ accessToken, userId }) => {
             if (accessToken === null) return
-            await finalizeCardRegistration({ accessToken, userId, scope })
+            await finalizeCardRegistration({
+                queryClient,
+                accessToken,
+                userId,
+                scope,
+            })
         },
         onError: async error => {
             const apiError = await getCardApiError(error)

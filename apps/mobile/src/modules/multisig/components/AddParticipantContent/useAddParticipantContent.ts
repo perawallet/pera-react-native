@@ -122,6 +122,13 @@ export const useAddParticipantContent = ({
             return
         }
 
+        if (!multisigCheck.isSuccess) {
+            errorToast(t('common.error.title'), t('common.error.body'))
+            setSelectedAddress('')
+            setSelectedNfdName(undefined)
+            return
+        }
+
         resolve({ address: selectedAddress, nfdName: selectedNfdName })
         setSelectedAddress('')
         setSelectedNfdName(undefined)
@@ -130,6 +137,9 @@ export const useAddParticipantContent = ({
         selectedNfdName,
         multisigCheck.data?.isMultisig,
         multisigCheck.isFetching,
+        multisigCheck.isSuccess,
+        errorToast,
+        t,
         scope.chainId,
         resolve,
         showValidationError,

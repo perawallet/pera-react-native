@@ -252,6 +252,64 @@ describe('assembleSignedMultisigTransactions', () => {
         })
     })
 
+    test('counts one signature for every slot its participant holds', async () => {
+        const result = await assembleSignedMultisigTransactions({
+            rawTransactionsBase64: [FAKE_TX_B64],
+            participantAddresses: [ADDR_1, ADDR_2, ADDR_1],
+            version: 1,
+            threshold: 2,
+            responses: [buildResponse(ADDR_1, 'signed', [SIG_1])],
+        })
+
+        expect(result.kind).toBe('success')
+        if (result.kind !== 'success') return
+        const decoded = decodeMsgpack(result.signedTransactionsBytes[0]) as {
+            msig: { subsig: { pk: Uint8Array; s?: Uint8Array }[] }
+        }
+        expect(decoded.msig.subsig.map(slot => slot.s !== undefined)).toEqual([
+            true,
+            false,
+            true,
+        ])
+    })
+
+    test('stays short when the slots a participant holds do not reach the threshold', async () => {
+        const result = await assembleSignedMultisigTransactions({
+            rawTransactionsBase64: [FAKE_TX_B64],
+            participantAddresses: [ADDR_1, ADDR_2, ADDR_1],
+            version: 1,
+            threshold: 3,
+            responses: [buildResponse(ADDR_1, 'signed', [SIG_1])],
+        })
+
+        expect(result).toEqual({
+            kind: 'insufficient-signatures',
+            txIndex: 0,
+            validCount: 2,
+            threshold: 3,
+        })
+    })
+
+    test('counts a repeated response from one participant once', async () => {
+        const result = await assembleSignedMultisigTransactions({
+            rawTransactionsBase64: [FAKE_TX_B64],
+            participantAddresses: [ADDR_1, ADDR_2],
+            version: 1,
+            threshold: 2,
+            responses: [
+                buildResponse(ADDR_1, 'signed', [SIG_1]),
+                buildResponse(ADDR_1, 'signed', [SIG_1]),
+            ],
+        })
+
+        expect(result).toEqual({
+            kind: 'insufficient-signatures',
+            txIndex: 0,
+            validCount: 1,
+            threshold: 2,
+        })
+    })
+
     test('treats all-zero signatures as missing (sanity filter)', async () => {
         const result = await assembleSignedMultisigTransactions({
             rawTransactionsBase64: [FAKE_TX_B64],

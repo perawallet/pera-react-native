@@ -113,4 +113,38 @@ describe.each(SCOPES)('useOnboardingDetailsQuery ($chainId)', SCOPE => {
         await waitFor(() => expect(result.current.isLoading).toBe(false))
         expect(fetchOnboardingDetails).not.toHaveBeenCalled()
     })
+
+    it.each([
+        { data: { message: 'Invalid onboarding ID' }, expected: true },
+        {
+            data: { message: '{"error":"Invalid onboarding ID"}' },
+            expected: true,
+        },
+        { data: { message: 'Forbidden' }, expected: false },
+        { data: undefined, expected: false },
+    ])(
+        'expects only the answer that ends a sign-up ($data.message)',
+        async ({ data, expected }) => {
+            fetchOnboardingDetails.mockResolvedValue({})
+            renderHook(
+                () =>
+                    useOnboardingDetailsQuery(SCOPE, { onboardingId: 'ob_1' }),
+                { wrapper },
+            )
+            const { isExpectedFailure } = queryClient
+                .getQueryCache()
+                .getAll()[0].meta as {
+                isExpectedFailure: (error: unknown) => boolean
+            }
+
+            expect(
+                isExpectedFailure(
+                    Object.assign(new Error('HTTP'), {
+                        response: { status: 400 },
+                        data,
+                    }),
+                ),
+            ).toBe(expected)
+        },
+    )
 })

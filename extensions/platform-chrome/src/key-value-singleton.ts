@@ -82,6 +82,21 @@ export const onExternalKvChange = (
 ): (() => void) => chromeKeyValueStorage.onExternalChange(listener)
 
 /**
+ * Whether these keys read the same here as in storage. Another context's write
+ * reaches this one by an event, so for a moment after it they can differ.
+ */
+export const isKvInStep = async (keys: readonly string[]): Promise<boolean> => {
+    const stored = await chrome.storage.local.get(
+        keys.map(key => KV_PREFIX + key),
+    )
+    return keys.every(
+        key =>
+            (stored[KV_PREFIX + key] ?? null) ===
+            chromeKeyValueStorage.getItem(key),
+    )
+}
+
+/**
  * The web app shell MUST await this before its first render — synchronous
  * storage reads throw until the cache is hydrated from chrome.storage.local.
  */

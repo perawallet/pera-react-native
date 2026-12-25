@@ -55,8 +55,10 @@ export const getLocalUnsignedSigners = (
 
     const result: WalletAccount[] = []
 
-    for (const participantAddress of signRequest.multisigAccount
-        .participantAddresses) {
+    // An address can hold several slots, but one signature fills them all.
+    for (const participantAddress of new Set(
+        signRequest.multisigAccount.participantAddresses,
+    )) {
         if (respondedAddresses.has(participantAddress)) continue
 
         const account = findAccountByAddressOn(

@@ -20,6 +20,7 @@ import {
     deleteImportInbox,
     checkIsMultisigAddress,
 } from '../endpoints'
+import { ProposalOutcomeUnknownError } from '../../errors'
 import { queryClient, PeraNetworkError } from '@perawallet/wallet-core-shared'
 
 const ALGORAND_TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
@@ -314,5 +315,123 @@ describe('checkIsMultisigAddress', () => {
         await expect(
             checkIsMultisigAddress(ALGORAND_MAINNET, 'ADDR'),
         ).rejects.toBe(boom)
+    })
+})
+
+describe('proposeSignRequest when the reply is lost', () => {
+    const PARAMS = {
+        joint_account_address: 'MSIG_ADDR',
+        proposer_address: 'ADDR1',
+        type: 'async',
+        raw_transaction_lists: [['cmF3']],
+        responses: [],
+    }
+    const storedWith = (id: string, rawTransaction: string) => ({
+        ...validSignRequestResponse,
+        id,
+        transaction_lists: [
+            {
+                id: 'list-1',
+                raw_transactions: [rawTransaction],
+                first_valid_block: 1,
+                last_valid_block: 2,
+                expected_expire_datetime: '2025-01-02T00:00:00Z',
+                responses: [],
+            },
+        ],
+    })
+    const TIMEOUT = new PeraNetworkError('timeout')
+    const mockQuery = queryClient as Mock
+
+    beforeEach(() => {
+        mockQuery.mockReset()
+    })
+
+    // The search endpoint refuses a call that does not name a request.
+    const loseReplyWithInbox = (error: Error, inbox: unknown[]) =>
+        mockQuery.mockImplementation(async ({ url }: { url: string }) => {
+            if (url === '/v1/joint-accounts/sign-requests/') throw error
+            if (url === '/v1/inbox/device-1/') {
+                return {
+                    data: {
+                        joint_account_import_requests: [],
+                        joint_account_sign_requests: inbox,
+                        asa_inboxes: [],
+                    },
+                }
+            }
+            throw new PeraNetworkError('client', { status: 400 })
+        })
+
+    test('adopts the request the backend stored', async () => {
+        loseReplyWithInbox(TIMEOUT, [
+            storedWith('other', 'b3RoZXI='),
+            storedWith('stored', 'cmF3'),
+        ])
+
+        const result = await proposeSignRequest(
+            ALGORAND_TESTNET,
+            PARAMS,
+            'device-1',
+        )
+
+        expect(result.id).toBe('stored')
+        expect(mockQuery).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                scope: ALGORAND_TESTNET,
+                data: { addresses: ['MSIG_ADDR'] },
+            }),
+        )
+    })
+
+    test('does not adopt an earlier attempt that has already ended', async () => {
+        loseReplyWithInbox(TIMEOUT, [
+            { ...storedWith('earlier', 'cmF3'), status: 'failed' },
+        ])
+
+        await expect(
+            proposeSignRequest(ALGORAND_TESTNET, PARAMS, 'device-1'),
+        ).rejects.toBeInstanceOf(ProposalOutcomeUnknownError)
+    })
+
+    test.each([
+        ['a timeout', TIMEOUT],
+        ['a dropped connection', new PeraNetworkError('offline')],
+        ['a gateway error', new PeraNetworkError('server', { status: 504 })],
+    ])(
+        'reports an unknown outcome after %s with no stored match',
+        async (_case, error) => {
+            loseReplyWithInbox(error, [])
+
+            await expect(
+                proposeSignRequest(ALGORAND_TESTNET, PARAMS, 'device-1'),
+            ).rejects.toBeInstanceOf(ProposalOutcomeUnknownError)
+        },
+    )
+
+    test('reports an unknown outcome when the lookup fails too', async () => {
+        mockQuery.mockRejectedValue(TIMEOUT)
+
+        await expect(
+            proposeSignRequest(ALGORAND_TESTNET, PARAMS, 'device-1'),
+        ).rejects.toBeInstanceOf(ProposalOutcomeUnknownError)
+    })
+
+    test('reports an unknown outcome when the backend accepted it with a reply that cannot be read', async () => {
+        mockQuery.mockResolvedValue({ data: { invalid: 'data' } })
+
+        await expect(
+            proposeSignRequest(ALGORAND_TESTNET, PARAMS),
+        ).rejects.toBeInstanceOf(ProposalOutcomeUnknownError)
+    })
+
+    test('keeps a refusal as it is, without looking anything up', async () => {
+        const refusal = new PeraNetworkError('client', { status: 400 })
+        mockQuery.mockRejectedValue(refusal)
+
+        await expect(
+            proposeSignRequest(ALGORAND_TESTNET, PARAMS, 'device-1'),
+        ).rejects.toBe(refusal)
+        expect(mockQuery).toHaveBeenCalledTimes(1)
     })
 })

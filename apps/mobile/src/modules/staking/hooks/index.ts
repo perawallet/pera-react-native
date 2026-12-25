@@ -11,4 +11,3 @@
  */
 
 export { useStakingProjectsQuery } from '@perawallet/wallet-core-staking'
-export { useStakingDisclaimer } from './useStakingDisclaimer'

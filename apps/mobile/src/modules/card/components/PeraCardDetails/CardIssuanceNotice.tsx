@@ -24,6 +24,11 @@ type CardIssuanceNoticeProps = {
     state: CardIssuanceState
     /** Baanx's reason for withholding the card, when it gives one. */
     eligibilityReason: Nullable<CardEligibilityReason>
+    /** Swaps the UNAVAILABLE copy for the offline one, which needs no retry. */
+    isOffline: boolean
+    isRetryingRead: boolean
+    /** Reads the card again (rendered for UNAVAILABLE only). */
+    onRetryRead: () => void
     /** Fires a fresh order attempt (rendered for ORDER_FAILED and ISSUING_DELAYED). */
     onRetryOrder: () => void
     /** Opens support (rendered for the terminal VERIFICATION_REJECTED only). */
@@ -35,7 +40,7 @@ type CardIssuanceNoticeProps = {
 /**
  * Replaces the reveal pill while the Baanx card doesn't exist yet: says why
  * (KYC in review / provisioning / provisioning for too long / KYC rejected /
- * tax ID missing / order failed) and carries
+ * tax ID missing / order failed / card could not be read) and carries
  * the state's one action when there is one. Renders nothing once the card is
  * READY (or while the state is still loading, so card-holders never see it
  * flash on entry).
@@ -43,6 +48,9 @@ type CardIssuanceNoticeProps = {
 export const CardIssuanceNotice = ({
     state,
     eligibilityReason,
+    isOffline,
+    isRetryingRead,
+    onRetryRead,
     onRetryOrder,
     onContactSupport,
     onAddTaxId,
@@ -55,6 +63,35 @@ export const CardIssuanceNotice = ({
         state === CardIssuanceState.Loading
     ) {
         return null
+    }
+
+    if (state === CardIssuanceState.Unavailable) {
+        return (
+            <PWView style={styles.issuanceNotice}>
+                <InfoCallout
+                    title={t(
+                        isOffline
+                            ? 'common.offline_mode'
+                            : 'peraCard.service_unavailable.title',
+                    )}
+                    body={t(
+                        isOffline
+                            ? 'common.offline_refresh_body'
+                            : 'peraCard.service_unavailable.body',
+                    )}
+                    testID='pera_card_unavailable_notice'
+                />
+                {!isOffline && (
+                    <PWButton
+                        variant='secondary'
+                        title={t('common.retry.label')}
+                        onPress={onRetryRead}
+                        isLoading={isRetryingRead}
+                        testID='pera_card_unavailable_retry_button'
+                    />
+                )}
+            </PWView>
+        )
     }
 
     if (state === CardIssuanceState.VerificationRejected) {

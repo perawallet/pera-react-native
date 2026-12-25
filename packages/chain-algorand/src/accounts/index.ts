@@ -14,13 +14,7 @@ export { algorandAccountsAdapter } from './adapter'
 export { algorandAddressCodec } from './address-codec'
 export { algorandKeyDerivation } from './key-derivation'
 export { algorandQuantumDerivation } from './quantum'
-export {
-    ALGORAND_COIN_TYPE,
-    assertAlgorandBip44PathMatches,
-    hdPathMatchesIndex,
-    parseAlgorandBip44Path,
-    type ParsedAlgorandBip44Path,
-} from './bip44'
+export { ALGORAND_COIN_TYPE, assertAlgorandBip44PathMatches } from './bip44'
 export * from './vocabulary'
 export { AlgorandAuthorityTargetKinds } from './authority'
 export { algorandAccountPresentation } from './presentation'

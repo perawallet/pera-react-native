@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-export { useSwapIntroduction } from './useSwapIntroduction'
 export { useSwapExecution } from './useSwapExecution'
 export type {
     SwapExecutionStatus,

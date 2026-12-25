@@ -10,9 +10,11 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { Linking } from 'react-native'
 import { http, HttpResponse } from 'msw'
+import { useCardStore } from '@perawallet/wallet-core-card'
 
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
@@ -45,6 +47,96 @@ const statefulStatus = (initial: string) => {
 }
 
 const renderDetails = () => renderWithNavigation(PeraCardDetails, 'CardDetails')
+
+describe('Flow: Card status cannot be read', () => {
+    afterEach(() => {
+        useCardStore.getState().setCardSnapshot(null)
+        vi.restoreAllMocks()
+    })
+
+    it('still freezes the card seen last time, and shows it once a retry succeeds', async () => {
+        useCardStore.getState().setCardSnapshot({
+            cardId: 'card_1',
+            status: 'ACTIVE',
+            panLast4: '8533',
+        })
+        const freeze = vi.fn(() =>
+            HttpResponse.json({ success: true }, { status: 200 }),
+        )
+        server.use(
+            http.get('*/v1/card/status', () =>
+                HttpResponse.json({}, { status: 503 }),
+            ),
+            http.post('*/v1/card/freeze', freeze),
+        )
+
+        renderDetails()
+
+        const retry = await screen.findByTestId(
+            'pera_card_unavailable_retry_button',
+        )
+        expect(screen.getByTestId('pera_card_report_lost_row')).toBeTruthy()
+        fireEvent.click(screen.getByTestId('pera_card_freeze_row'))
+        fireEvent.click(await screen.findByTestId('freeze_confirm_button'))
+        await waitFor(() => expect(freeze).toHaveBeenCalledTimes(1))
+
+        server.use(statefulStatus('FROZEN').handler)
+        fireEvent.click(retry)
+        expect(await screen.findByTestId('card_frozen_banner')).toBeTruthy()
+        expect(screen.queryByTestId('pera_card_unavailable_notice')).toBeNull()
+    })
+
+    it('reports a card lost even when a second freeze is refused', async () => {
+        const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
+        useCardStore.getState().setCardSnapshot({
+            cardId: 'card_1',
+            status: 'ACTIVE',
+            panLast4: '8533',
+        })
+        const freeze = vi
+            .fn(() => HttpResponse.json({}, { status: 409 }))
+            .mockImplementationOnce(() => HttpResponse.json({}))
+        server.use(
+            http.get('*/v1/card/status', () =>
+                HttpResponse.json({}, { status: 503 }),
+            ),
+            http.post('*/v1/card/freeze', freeze),
+        )
+
+        renderDetails()
+
+        fireEvent.click(await screen.findByTestId('pera_card_freeze_row'))
+        fireEvent.click(await screen.findByTestId('freeze_confirm_button'))
+        await waitFor(() =>
+            expect(screen.queryByTestId('freeze_confirm_button')).toBeNull(),
+        )
+
+        fireEvent.click(screen.getByTestId('pera_card_report_lost_row'))
+        fireEvent.click(await screen.findByTestId('report_lost_confirm_button'))
+        await waitFor(() =>
+            expect(openURL).toHaveBeenCalledWith(
+                expect.stringContaining('mailto:'),
+            ),
+        )
+        expect(freeze).toHaveBeenCalledTimes(2)
+        expect(decodeURIComponent(String(openURL.mock.calls[0][0]))).toContain(
+            'report_lost_email_body_not_frozen',
+        )
+    })
+
+    it('offers only a retry when no card was ever seen', async () => {
+        server.use(
+            http.get('*/v1/card/status', () =>
+                HttpResponse.json({}, { status: 503 }),
+            ),
+        )
+
+        renderDetails()
+
+        await screen.findByTestId('pera_card_unavailable_retry_button')
+        expect(screen.queryByTestId('pera_card_freeze_row')).toBeNull()
+    })
+})
 
 describe('Flow: Card frozen state', () => {
     it('shows the Card Frozen banner on the Card Details tab when the card is frozen', async () => {

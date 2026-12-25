@@ -685,6 +685,23 @@ describe('wipeMigratedLegacyData', () => {
                     },
                 },
             ],
+            [
+                'a pre-6 key the import left out',
+                {
+                    reads: {
+                        ...createLegacyReadReport('android', readValue(1)),
+                        android: {
+                            databases: [],
+                            preSixxAccounts: readValue(1),
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 1,
+                            },
+                        },
+                    },
+                },
+            ],
         ])(
             'wipes nothing for %s',
             async (_label, overrides: Partial<LegacyMigrationData>) => {

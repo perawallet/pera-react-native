@@ -11,22 +11,26 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import {
-    assertEthereumBip44PathMatches,
-    parseEthereumBip44Path,
-} from '../bip44'
+import { assertEthereumBip44PathMatches } from '../bip44'
 
 const DETAILS = { account: 2, keyIndex: 7 }
 
-describe('parseEthereumBip44Path', () => {
+describe('assertEthereumBip44PathMatches', () => {
     it.each([["m/44'/60'/2'/0/7"], ["44'/60'/2'/0/7"], ['m/44h/60h/2h/0/7']])(
-        'reads the coordinates of %s',
+        'accepts %s at the account coordinates',
         path => {
-            expect(parseEthereumBip44Path(path)).toEqual({
-                account: 2,
-                change: 0,
-                keyIndex: 7,
-            })
+            expect(() =>
+                assertEthereumBip44PathMatches(path, DETAILS),
+            ).not.toThrow()
+        },
+    )
+
+    it.each([["m/44'/60'/3'/0/7"], ["m/44'/60'/2'/1/7"], ["m/44'/60'/2'/0/8"]])(
+        'rejects %s as a mismatch',
+        path => {
+            expect(() => assertEthereumBip44PathMatches(path, DETAILS)).toThrow(
+                expect.objectContaining({ reason: 'mismatch' }),
+            )
         },
     )
 
@@ -39,25 +43,8 @@ describe('parseEthereumBip44Path', () => {
         ["m/44'/60'/2'/0/7/1", 'an extra segment'],
         ["m/44'/60'/-2'/0/7", 'a negative account'],
     ])('rejects %s (%s) as malformed', path => {
-        expect(() => parseEthereumBip44Path(path)).toThrow(
+        expect(() => assertEthereumBip44PathMatches(path, DETAILS)).toThrow(
             expect.objectContaining({ reason: 'malformed', hdPath: path }),
         )
     })
-})
-
-describe('assertEthereumBip44PathMatches', () => {
-    it('accepts the path at the account coordinates', () => {
-        expect(() =>
-            assertEthereumBip44PathMatches("m/44'/60'/2'/0/7", DETAILS),
-        ).not.toThrow()
-    })
-
-    it.each([["m/44'/60'/3'/0/7"], ["m/44'/60'/2'/1/7"], ["m/44'/60'/2'/0/8"]])(
-        'rejects %s as a mismatch',
-        path => {
-            expect(() => assertEthereumBip44PathMatches(path, DETAILS)).toThrow(
-                expect.objectContaining({ reason: 'mismatch' }),
-            )
-        },
-    )
 })

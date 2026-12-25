@@ -120,7 +120,7 @@ describe('storage proxy', () => {
             await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce())
             const logged = JSON.stringify(warn.mock.calls)
             expect(logged).toContain('storage proxy get failed')
-            expect(logged).toContain('token=[REDACTED]')
+            expect(logged).toContain('https://storage.test/')
             expect(logged).not.toContain('synthetic-value')
             expect(listener).not.toHaveBeenCalled()
 

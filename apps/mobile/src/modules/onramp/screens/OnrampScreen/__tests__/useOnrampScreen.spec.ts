@@ -33,7 +33,7 @@ import {
     makeFiatToken,
     makeRampToken,
 } from '@test-utils/rampFixtures'
-import { useOnrampIntroduction } from '../useOnrampIntroduction'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
 import { useOnrampScreen } from '../useOnrampScreen'
 import { IntegrityRequiredError } from '@perawallet/wallet-core-shared'
 
@@ -83,10 +83,10 @@ vi.mock('@react-navigation/native', () => ({
     useNavigation: vi.fn(),
 }))
 
-vi.mock('../useOnrampIntroduction', () => ({
-    useOnrampIntroduction: vi.fn(() => ({
-        isIntroductionSeen: true,
-        markIntroductionSeen: vi.fn(),
+vi.mock('@hooks/usePreferenceFlag', () => ({
+    usePreferenceFlag: vi.fn(() => ({
+        isSet: true,
+        set: vi.fn(),
     })),
 }))
 
@@ -628,9 +628,9 @@ describe('useOnrampScreen', () => {
         beforeEach(() => {
             request.mockResolvedValue(undefined)
             vi.mocked(useBottomSheet).mockReturnValue({ request } as never)
-            vi.mocked(useOnrampIntroduction).mockReturnValue({
-                isIntroductionSeen: false,
-                markIntroductionSeen: vi.fn(),
+            vi.mocked(usePreferenceFlag).mockReturnValue({
+                isSet: false,
+                set: vi.fn(),
             })
         })
 

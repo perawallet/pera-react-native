@@ -35,6 +35,7 @@ import {
     backfillAccountRecords,
     hydrateAccountChainStates,
     useAccountsStore,
+    useFoundAccounts,
     useHasAccounts,
 } from '@perawallet/wallet-core-accounts'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
@@ -44,6 +45,7 @@ import { useDatabaseReadinessStore } from '@hooks/useDatabaseReadinessStore.web'
 import { useShowOnboarding } from '@hooks/useShowOnboarding'
 import { queryClient } from '@providers/QueryProvider'
 import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
+import { reconcileIfOnlyPage } from './bootstrap/reconcileIfOnlyPage.web'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 
 // Past it this launch backfills nothing and the next one retries; see
@@ -59,6 +61,7 @@ export type WebShellState =
     | 'resolving'
     | 'create-password'
     | 'passkey-setup'
+    | 'found-wallets'
     | 'onboarding'
     | 'main'
     | 'approval-placeholder'
@@ -76,6 +79,7 @@ export const useWebAppShell = (): UseWebAppShellResult => {
     const hydratePasskeySetup = usePasskeySetupStore(state => state.hydrate)
     const showOnboarding = useShowOnboarding()
     const hasAccounts = useHasAccounts()
+    const { isOffered: isFoundWalletsOffered } = useFoundAccounts()
     const [isBootstrapped, setIsBootstrapped] = useState(false)
     const [hasBootstrapError, setHasBootstrapError] = useState(false)
     const [fcmToken, setFcmToken] = useState<Nullable<string>>(null)
@@ -162,6 +166,7 @@ export const useWebAppShell = (): UseWebAppShellResult => {
                 ACCOUNTS_HYDRATION_TIMEOUT_MS,
             )
             backfillAccountRecords()
+            await reconcileIfOnlyPage(checkReport.unrecoverable.length)
             await initializeDatabase(getProvider().database)
             useDatabaseReadinessStore.getState().setReadiness('ready')
             await seedNativeAssets(getDatabase())
@@ -237,6 +242,8 @@ export const useWebAppShell = (): UseWebAppShellResult => {
         return { shellState: 'passkey-setup', fcmToken }
     if (isUnlocked && !isBootstrapped)
         return { shellState: 'resolving', fcmToken }
+    if (isUnlocked && isFoundWalletsOffered)
+        return { shellState: 'found-wallets', fcmToken }
     // isInitialized && !isUnlocked never reaches here — VaultGate intercepts.
     return { shellState: showOnboarding ? 'onboarding' : 'main', fcmToken }
 }

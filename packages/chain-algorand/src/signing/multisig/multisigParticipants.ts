@@ -48,7 +48,8 @@ export const getLocalParticipants = (
 
     const participantAddresses = algorandMultisigOf(account)?.addresses ?? []
 
-    return participantAddresses.flatMap(participantAddress => {
+    // An address can hold several slots, but one signature fills them all.
+    return [...new Set(participantAddresses)].flatMap(participantAddress => {
         const participant = signableParticipantAt(
             participantAddress,
             allAccounts,

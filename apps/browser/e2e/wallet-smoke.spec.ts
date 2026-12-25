@@ -254,7 +254,7 @@ test('copy address shows a toast that auto-dismisses', async () => {
 
 // A nested `@react-navigation/stack` navigator collapses to height 0 inside
 // PWBottomSheet.web's Modal — its web output needs a flex chain that resolves
-// a real pixel height. Guards the native-stack swap in ReceiveFundsRoutes.web.
+// a real pixel height. Guards the native-stack swap in createSheetStackNavigator.web.
 test('the Receive sheet (nested navigator) renders real content, not blank', async () => {
     await dismissPinPromptIfPresent(page)
     await page.getByTestId('tab_menu_button').click()
@@ -341,7 +341,7 @@ test('the receive address wraps instead of overflowing the sheet', async () => {
 })
 
 // Same nested-navigator collapse as the Receive sheet above; guards
-// SendFundsRoutes.web. Driven via the asset's own Send action, scoped to its screen:
+// createSheetStackNavigator.web. Driven via the asset's own Send action, scoped to its screen:
 // Home stays mounted behind it and has a Send button too when a chain's first
 // read failed, as it does in this network-less run.
 test('the Send sheet (nested navigator) renders real content, not blank', async () => {

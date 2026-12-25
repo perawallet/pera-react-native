@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index b7fef93b5e38b858091543cd538da79988c71e2d..5981452af73a09db79c701eb1d5bbbcf7f683397 100644
+index b7fef93b5e38b858091543cd538da79988c71e2d..ad924883a7d80875d6c0922ba05e7156c9451dfe 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -41,7 +41,7 @@ function Module(moduleArg = {}) {
@@ -11,3 +11,45 @@ index b7fef93b5e38b858091543cd538da79988c71e2d..5981452af73a09db79c701eb1d5bbbcf
    var scriptDirectory = "";
    var readAsync, readBinary;
    if (ENVIRONMENT_IS_WEB || ENVIRONMENT_IS_WORKER) {
+@@ -1023,6 +1023,9 @@ function makeApi(module3) {
+       module3.HEAPU8.set(value, this.address);
+     }
+   }
++  let initialEnd = module3.HEAPU8.length;
++  while (initialEnd > 0 && module3.HEAPU8[initialEnd - 1] === 0) initialEnd--;
++  const initialMemory = module3.HEAPU8.slice(0, initialEnd);
+   function withWasmAllocations(variables, fn) {
+     try {
+       for (const v of variables.filter((v2) => v2.allocationSize > 0)) {
+@@ -1046,6 +1049,8 @@ function makeApi(module3) {
+           }
+         }
+       }
++      module3.HEAPU8.fill(0);
++      module3.HEAPU8.set(initialMemory);
+     }
+   }
+   function generateKey2(seed) {
+diff --git a/dist/index.js b/dist/index.js
+index 813b524289cd3144a9f048722329cd9d5923c0cd..9a4bc64ddfd4ea920291544c64bbff5472fa1200 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1002,6 +1002,9 @@ function makeApi(module2) {
+       module2.HEAPU8.set(value, this.address);
+     }
+   }
++  let initialEnd = module2.HEAPU8.length;
++  while (initialEnd > 0 && module2.HEAPU8[initialEnd - 1] === 0) initialEnd--;
++  const initialMemory = module2.HEAPU8.slice(0, initialEnd);
+   function withWasmAllocations(variables, fn) {
+     try {
+       for (const v of variables.filter((v2) => v2.allocationSize > 0)) {
+@@ -1025,6 +1028,8 @@ function makeApi(module2) {
+           }
+         }
+       }
++      module2.HEAPU8.fill(0);
++      module2.HEAPU8.set(initialMemory);
+     }
+   }
+   function generateKey2(seed) {

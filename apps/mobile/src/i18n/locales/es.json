@@ -1443,6 +1443,8 @@
         "save": "Guardar",
         "apply": "Aplicar",
         "copy": "Copiar",
+        "long_press_to_copy": "Mantén pulsado para copiar",
+        "clear_search": "Borrar búsqueda",
         "send": "Enviar",
         "show_more": "Mostrar más",
         "show_less": "Mostrar menos",
@@ -1663,6 +1665,12 @@
             "unknown_outcome": {
                 "title": "Estado de la transacción desconocido",
                 "body": "No pudimos confirmar si tu transacción se realizó. Espera un momento y revisa tu historial de transacciones antes de intentarlo de nuevo."
+            }
+        },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Estado de la solicitud desconocido",
+                "body": "No pudimos confirmar si se creó tu solicitud de firma. Espera un momento y revisa tu bandeja antes de intentarlo de nuevo."
             }
         },
         "deeplink": {
@@ -1929,6 +1937,7 @@
             "report_lost_sheet_confirm": "Congelar y reportar",
             "report_lost_email_subject": "Reportar tarjeta perdida o robada",
             "report_lost_email_body": "Hola, soporte de Baanx:\n\nQuiero reportar mi tarjeta (terminada en {{panLast4}}) como perdida o robada. La tarjeta ya ha sido congelada desde la app. Por favor, bloquéenla e indíquenme los siguientes pasos.\n\nDatos adicionales:\n",
+            "report_lost_email_body_not_frozen": "Hola, soporte de Baanx:\n\nQuiero reportar mi tarjeta (terminada en {{panLast4}}) como perdida o robada. La app no pudo confirmar que la tarjeta esté congelada. Por favor, bloquéenla de inmediato e indíquenme los siguientes pasos.\n\nDatos adicionales:\n",
             "report_suspicious_sheet_title": "Reportar actividad sospechosa",
             "report_suspicious_sheet_body": "Si crees que hay actividad sospechosa en esta tarjeta, congélala de inmediato antes de continuar con los siguientes pasos.",
             "report_suspicious_sheet_confirm": "Congelar tarjeta",
@@ -2592,7 +2601,6 @@
             "description": "Debes definir el número mínimo de cuentas necesarias para confirmar una transacción.",
             "number_of_accounts": "Número de cuentas",
             "required_signatures": "Umbral",
-            "exceeds_participants": "El umbral ({{threshold}}) no puede ser mayor que el número de participantes ({{participantCount}}).",
             "increase": "Aumentar umbral",
             "decrease": "Reducir umbral"
         },
@@ -3046,6 +3054,7 @@
                 "already_imported": "Ya importada",
                 "continue": "Recuperar cuentas",
                 "importing": "Recuperando cuentas…",
+                "interrupted": "La importación se interrumpió. Vuelve a elegir tu archivo de copia de seguridad para continuar.",
                 "errors": {
                     "title": "Error al recuperar",
                     "body": "Algunas cuentas no se pudieron recuperar. Vuelve a intentarlo."
@@ -3903,7 +3912,8 @@
             "duress_pin_info_title": "PIN de emergencia",
             "duress_pin_info_body": "Configura un PIN alternativo que puedas introducir bajo coacción. Si algún día lo introduces en la pantalla de bloqueo en lugar de tu PIN real, Pera eliminará de forma silenciosa todas tus cuentas y las reemplazará por una wallet nueva y vacía, para que parezca que simplemente no tienes fondos. Puedes mantener la biometría activada si quieres: bajo coacción, cancela la solicitud biométrica e introduce el PIN de emergencia a mano. El PIN de emergencia debe ser distinto de tu PIN habitual.\n\nImportante: un borrado de emergencia es permanente. Todo lo que esté guardado solo en este dispositivo (cuentas de las que no tengas copia de seguridad en otro lugar) no se podrá recuperar después. Asegúrate de tener guardada tu passphrase de recuperación antes de activar esto.",
             "duress_pin_requires_pin": "Activa el PIN para usar esta función.",
-            "duress_pin_matches_regular": "Tu PIN de emergencia debe ser distinto de tu PIN habitual."
+            "duress_pin_matches_regular": "Tu PIN de emergencia debe ser distinto de tu PIN habitual.",
+            "duress_pin_already_set": "Ya hay un PIN de emergencia configurado. Desactívalo antes de configurar uno nuevo."
         },
         "notifications": {
             "push_notifications": "Notificaciones push",
@@ -4369,9 +4379,9 @@
             "title_cta_group_other": "Se han detectado {{count}} acciones potencialmente peligrosas",
             "title_cta_one": "Se ha detectado una acción potencialmente peligrosa",
             "title_cta_other": "Se han detectado {{count}} acciones potencialmente peligrosas",
-            "close_account_group_warning": "Este grupo de transacciones cierra una de tus cuentas y envía los fondos restantes a otra dirección. Revísalo con atención antes de firmar.",
-            "close_asset_group_warning": "Este grupo de transacciones hace opt-out de un activo en una de tus cuentas y envía el saldo restante de ese activo a otra dirección. Revísalo con atención antes de firmar.",
-            "rekey_group_warning": "Este grupo de transacciones hace rekey de una de tus cuentas a otra dirección, transfiriendo la propiedad de tu cuenta en el proceso.",
+            "close_account_group_warning": "Este grupo de transacciones cierra una de tus cuentas y envía los fondos restantes a la siguiente dirección: {{address}}. Revísalo con atención antes de firmar.",
+            "close_asset_group_warning": "Este grupo de transacciones hace opt-out de un activo en una de tus cuentas y envía el saldo restante de ese activo a la siguiente dirección: {{address}}. Revísalo con atención antes de firmar.",
+            "rekey_group_warning": "Este grupo de transacciones hace rekey de una de tus cuentas a la siguiente dirección, transfiriendo la propiedad de tu cuenta en el proceso: {{address}}.",
             "close_account_warning": "Esta transacción cierra la cuenta y envía los fondos restantes a la siguiente dirección: {{address}}",
             "close_asset_warning": "Esta transacción hace opt-out de un activo en la cuenta y envía el saldo restante de ese activo a la siguiente dirección: {{address}}",
             "rekey_warning": "Esta transacción hace rekey de la cuenta a la siguiente dirección: {{address}}.",
@@ -4385,7 +4395,7 @@
             "rekey_are_you_sure_continue": "Continuar",
             "high_fee_warning": "Esta solicitud paga una comisión de red inusualmente alta de {{fee}}. Asegúrate de confiar en la fuente antes de firmar.",
             "asset_freeze_warning": "Esta transacción congela o descongela activos de la siguiente dirección: {{address}}.",
-            "asset_freeze_group_warning": "Este grupo de transacciones congela o descongela activos de una de las cuentas del grupo. Revísalo con atención antes de firmar.",
+            "asset_freeze_group_warning": "Este grupo de transacciones congela o descongela activos de la siguiente dirección: {{address}}. Revísalo con atención antes de firmar.",
             "asset_freeze_warning_bold": "Esto puede impedir que la cuenta afectada opere con el activo congelado. Revísalo con atención antes de firmar.",
             "asset_freeze_confirm_title": "Activar el soporte de congelación de activos",
             "asset_freeze_confirm_description": "Las transacciones de congelación de activos pueden impedir que las cuentas operen con determinados activos. Para confirmar esta transacción, debes activar el \"Soporte de congelación de activos\" en los ajustes de la app.",
@@ -5133,14 +5143,6 @@
             "connection_failed_title": "No se pudo conectar",
             "signing_failed_title": "Error al firmar",
             "signing_failed": "No se pudo firmar la transacción. Inténtalo de nuevo.",
-            "transmission_error_title": "Error de transmisión",
-            "transmission_error": "No pudimos enviar la transacción al dispositivo Ledger. Inténtalo de nuevo.",
-            "public_key_read_failed_title": "Error de transmisión",
-            "public_key_read_failed": "No pudimos recibir la clave pública de tu dispositivo Ledger. Inténtalo de nuevo.",
-            "network_error_title": "Error de conexión",
-            "network_error": "Se produjo un error de red. Inténtalo de nuevo.",
-            "unsupported_device_title": "Dispositivo no compatible",
-            "unsupported_device": "Este dispositivo Ledger no es compatible.",
             "app_outdated_title": "Actualización necesaria",
             "app_outdated": "Actualización necesaria. Actualiza el firmware de tu Ledger y la app de {{appName}} a la última versión.",
             "timeout": "Se agotó el tiempo de conexión. Asegúrate de que tu Ledger esté desbloqueado, que la app de {{appName}} esté abierta y que el Bluetooth esté activado antes de volver a intentarlo.",

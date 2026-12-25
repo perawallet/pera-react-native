@@ -15,6 +15,7 @@ import {
     act,
     createQueryClientWrapper,
     fireEvent,
+    render,
     renderHook,
     screen,
     waitFor,
@@ -148,6 +149,20 @@ describe('Flow: wallets found on this device', () => {
         useAccountRecoveryStore.getState().resetState()
         useAccountRemovalTombstoneStore.getState().resetState()
         useFoundAccountDeclinesStore.getState().resetState()
+    })
+
+    // The extension shows the offer in place of its navigators, outside any container.
+    it('Given found accounts and no navigator, when the user restores them, then they are held', async () => {
+        await mintHdAccount(HD_NAME)
+        useAccountsStore.getState().resetState()
+        await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+
+        render(<FoundWalletsScreen />)
+        fireEvent.click(screen.getByTestId('found_wallets_restore_button'))
+
+        await waitFor(() =>
+            expect(useAccountsStore.getState().accounts).toHaveLength(1),
+        )
     })
 
     it('Given the accounts store was reset with the keys intact, when the user restores the wallets found on the device, then each account is back under its old name and still signs, and the quarantined blob is untouched', async () => {

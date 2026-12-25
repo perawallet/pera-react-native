@@ -95,6 +95,8 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
             authData: { parseAuthDataForDisplay: mockParseAuthData },
         }),
     },
+    isUnknownOutcomeError: (error: { classification?: string }) =>
+        error.classification === 'unknown-outcome',
     // Mirrors the real predicate: the class name, or the marker the
     // WalletConnect rewrap keeps in the message.
     isFeeAdjustmentDeliveryError: (error: Error) =>
@@ -1973,6 +1975,46 @@ describe('useConnectionSigningAdapter', () => {
                 sourceMetadata: PEER,
                 verifiedOrigin: 'https://dapp.example',
                 txs: [BUILT],
+            })
+        })
+
+        describe('an unknown outcome', () => {
+            const unknownOutcome = (txIds: string[]) =>
+                Object.assign(
+                    new AppError('no answer', {
+                        severity: ErrorSeverity.HIGH,
+                        category: ErrorCategory.TRANSACTIONS,
+                        retryable: true,
+                    }),
+                    { classification: 'unknown-outcome', txIds },
+                )
+            const failWith = async (error: Error) => {
+                const message = sendMessage()
+                mount().send(message)
+                await vi.waitFor(() =>
+                    expect(mockAddSignRequest).toHaveBeenCalled(),
+                )
+                await addedRequest().error(error)
+                return message
+            }
+
+            it('answers the peer with the hash of a send that may still land', async () => {
+                const message = await failWith(unknownOutcome(['0xhash']))
+
+                expect(message.respond).toHaveBeenCalledExactlyOnceWith({
+                    type: 'send-transaction',
+                    txId: '0xhash',
+                })
+                expect(message.reject).not.toHaveBeenCalled()
+            })
+
+            it('answers with the error, not a user decline, when no hash is known', async () => {
+                const error = unknownOutcome([])
+
+                const message = await failWith(error)
+
+                expect(message.reject).toHaveBeenCalledExactlyOnceWith(error)
+                expect(message.respond).not.toHaveBeenCalled()
             })
         })
 

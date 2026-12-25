@@ -164,9 +164,9 @@ export const ImportSharedAccountScreen = () => {
                 </PWText>
 
                 <PWView>
-                    {participantAddresses.map(participant => (
+                    {participantAddresses.map((participant, index) => (
                         <AddressDisplay
-                            key={participant}
+                            key={`${participant}-${index}`}
                             address={participant}
                             showCopy={false}
                             forceShowIcon

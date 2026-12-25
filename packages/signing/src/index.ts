@@ -257,13 +257,13 @@ export {
     ReviewRequiredError,
     SignerKeyMissingError,
     SigningError,
-    SourceError,
     StaleSignRequestError,
     SubmissionError,
     TransactionRoundTripError,
     TransportError,
     UserCancelledError,
     isFeeAdjustmentDeliveryError,
+    isUnknownOutcomeError,
 } from './pipeline/errors'
 export { walletConnectHandoffs } from './pipeline/walletConnectHandoffs'
 export type { PendingWalletConnectHandoff } from './pipeline/walletConnectHandoffs'

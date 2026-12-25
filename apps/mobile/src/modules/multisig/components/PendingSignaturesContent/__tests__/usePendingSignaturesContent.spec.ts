@@ -455,6 +455,23 @@ describe('usePendingSignaturesContent', () => {
             expect(result.current.canSign).toBe(true)
         })
 
+        it('is false when no more signatures are needed', () => {
+            usePendingSignaturesSheetStore.setState({ signRequestId: 'sr-1' })
+            const request = buildSignRequest({ status: 'ready' })
+            mockQueryReturn({
+                ...request,
+                multisigAccount: {
+                    ...request.multisigAccount,
+                    participantAddresses: ['A', 'B', 'A'],
+                },
+            })
+            localUnsignedSignersMock.mockReturnValue([buildAccount('B')])
+
+            const { result } = renderHook(() => usePendingSignaturesContent())
+
+            expect(result.current.canSign).toBe(false)
+        })
+
         it('is false when status is submitting (waiting but not actionable)', () => {
             usePendingSignaturesSheetStore.setState({ signRequestId: 'sr-1' })
             mockQueryReturn(buildSignRequest({ status: 'submitting' }))

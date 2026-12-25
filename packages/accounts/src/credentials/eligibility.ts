@@ -344,36 +344,6 @@ export const hardwareJoinCandidates = (
             chainIds.every(chainId => !chainAccountOf(account, chainId)),
     )
 
-/**
- * The lowest position of wallet `walletId` (by account, then keyIndex) with no
- * entry on `chainId`, or `{ max account + 1, 0 }` once every position has one.
- */
-export const nextChainPosition = (
-    accounts: readonly WalletAccount[],
-    walletId: string,
-    chainId: ChainId,
-    keys?: KeystoreSnapshot,
-): HdIndex => {
-    const positions = accounts
-        .flatMap(account => {
-            const index = hdIndexOf(account)
-            return index && seedOf(account, keys) === walletId
-                ? [{ account, index }]
-                : []
-        })
-        .sort(
-            (a, b) =>
-                a.index.account - b.index.account ||
-                a.index.keyIndex - b.index.keyIndex,
-        )
-    const free = positions.find(
-        ({ account }) => !chainAccountOf(account, chainId),
-    )
-    if (free) return { ...free.index }
-    const last = positions.at(-1)
-    return { account: last ? last.index.account + 1 : 0, keyIndex: 0 }
-}
-
 /** The account holding `address` on `scope`, compared through the chain codec. */
 export const findAddressHolder = (
     accounts: readonly WalletAccount[],

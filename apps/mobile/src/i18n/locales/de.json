@@ -1435,6 +1435,8 @@
         "save": "Speichern",
         "apply": "Anwenden",
         "copy": "Kopieren",
+        "long_press_to_copy": "Lange drücken, um zu kopieren",
+        "clear_search": "Suche löschen",
         "send": "Senden",
         "show_more": "Mehr anzeigen",
         "show_less": "Weniger anzeigen",
@@ -1655,6 +1657,12 @@
             "unknown_outcome": {
                 "title": "Transaktions\u00ADstatus unbekannt",
                 "body": "Wir konnten nicht bestätigen, ob deine Transaktion durchgegangen ist. Warte einen Moment und prüfe deinen Transaktions\u00ADverlauf, bevor du es erneut versuchst."
+            }
+        },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Status der Anfrage unbekannt",
+                "body": "Wir konnten nicht bestätigen, ob deine Signaturanfrage erstellt wurde. Warte einen Moment und prüfe deinen Posteingang, bevor du es erneut versuchst."
             }
         },
         "deeplink": {
@@ -1921,6 +1929,7 @@
             "report_lost_sheet_confirm": "Karte sperren & melden",
             "report_lost_email_subject": "Verlorene/gestohlene Karte melden",
             "report_lost_email_body": "Hallo Baanx-Support,\n\nIch möchte meine Karte (endet auf {{panLast4}}) als verloren oder gestohlen melden. Die Karte wurde bereits über die App gesperrt. Bitte blockiere sie und teile mir die nächsten Schritte mit.\n\nZusätzliche Details:\n",
+            "report_lost_email_body_not_frozen": "Hallo Baanx-Support,\n\nIch möchte meine Karte (endet auf {{panLast4}}) als verloren oder gestohlen melden. Die App konnte nicht bestätigen, dass die Karte gesperrt ist. Bitte blockiere sie umgehend und teile mir die nächsten Schritte mit.\n\nZusätzliche Details:\n",
             "report_suspicious_sheet_title": "Verdächtige Aktivität melden",
             "report_suspicious_sheet_body": "Wenn du glaubst, dass verdächtige Aktivitäten auf dieser Karte vorliegen, sperre die Karte bitte sofort, bevor du fortfährst.",
             "report_suspicious_sheet_confirm": "Karte sperren",
@@ -2584,7 +2593,6 @@
             "description": "Du musst die Mindestanzahl an Konten festlegen, die zur Bestätigung einer Transaktion erforderlich sind.",
             "number_of_accounts": "Anzahl der Konten",
             "required_signatures": "Schwellenwert",
-            "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}}).",
             "increase": "Schwellenwert erhöhen",
             "decrease": "Schwellenwert verringern"
         },
@@ -3038,6 +3046,7 @@
                 "already_imported": "Bereits importiert",
                 "continue": "Konten wiederherstellen",
                 "importing": "Konten werden wiederhergestellt…",
+                "interrupted": "Der Import wurde unterbrochen. Wähle deine Backup-Datei erneut aus, um fortzufahren.",
                 "errors": {
                     "title": "Wiederherstellung fehlgeschlagen",
                     "body": "Einige Konten konnten nicht wiederhergestellt werden. Bitte versuche es erneut."
@@ -3895,7 +3904,8 @@
             "duress_pin_info_title": "Notfall-PIN",
             "duress_pin_info_body": "Richte eine alternative PIN ein, die du unter Zwang eingeben kannst. Wenn du sie jemals anstelle deiner echten PIN auf dem Sperrbildschirm eingibst, löscht Pera stillschweigend alle deine Konten und ersetzt sie durch ein leeres, neues Wallet, sodass es so aussieht, als hättest du einfach kein Guthaben. Du kannst die Biometrie aktiviert lassen, wenn du möchtest — brich unter Zwang die biometrische Aufforderung ab und gib die Notfall-PIN manuell ein. Die Notfall-PIN muss sich von deiner regulären PIN unterscheiden.\n\nWichtig: Eine Notfalllöschung ist endgültig. Alles, was nur auf diesem Gerät gespeichert ist (Konten, die du nicht anderweitig gesichert hast), kann danach nicht wiederhergestellt werden. Stelle sicher, dass du deine Wiederherstellungs\u00ADphrase gespeichert hast, bevor du dies aktivierst.",
             "duress_pin_requires_pin": "Aktiviere die PIN, um diese Funktion zu nutzen.",
-            "duress_pin_matches_regular": "Deine Notfall-PIN muss sich von deiner regulären PIN unterscheiden."
+            "duress_pin_matches_regular": "Deine Notfall-PIN muss sich von deiner regulären PIN unterscheiden.",
+            "duress_pin_already_set": "Es ist bereits eine Notfall-PIN festgelegt. Schalte sie aus, bevor du eine neue festlegst."
         },
         "notifications": {
             "push_notifications": "Push-Benach\u00ADrichtigungen",
@@ -4361,9 +4371,9 @@
             "title_cta_group_other": "{{count}} potenziell gefährliche Aktionen gefunden",
             "title_cta_one": "Potenziell gefährliche Aktion gefunden",
             "title_cta_other": "{{count}} potenziell gefährliche Aktionen gefunden",
-            "close_account_group_warning": "Diese Transaktions\u00ADgruppe schließt eines deiner Konten und sendet das verbleibende Guthaben an eine andere Adresse. Bitte prüfe sorgfältig, bevor du signierst.",
-            "close_asset_group_warning": "Diese Transaktions\u00ADgruppe führt für eines deiner Konten ein Opt-out aus einem Asset durch und sendet das verbleibende Guthaben dieses Assets an eine andere Adresse. Bitte prüfe sorgfältig, bevor du signierst.",
-            "rekey_group_warning": "Diese Transaktions\u00ADgruppe rekeyed eines deiner Konten zu einer anderen Adresse und überträgt dabei den Besitz deines Kontos.",
+            "close_account_group_warning": "Diese Transaktions\u00ADgruppe schließt eines deiner Konten und sendet das verbleibende Guthaben an die folgende Adresse: {{address}}. Bitte prüfe sorgfältig, bevor du signierst.",
+            "close_asset_group_warning": "Diese Transaktions\u00ADgruppe führt für eines deiner Konten ein Opt-out aus einem Asset durch und sendet das verbleibende Guthaben dieses Assets an die folgende Adresse: {{address}}. Bitte prüfe sorgfältig, bevor du signierst.",
+            "rekey_group_warning": "Diese Transaktions\u00ADgruppe rekeyed eines deiner Konten zur folgenden Adresse und überträgt dabei den Besitz deines Kontos: {{address}}.",
             "close_account_warning": "Diese Transaktion schließt das Konto und sendet das verbleibende Guthaben an die folgende Adresse: {{address}}",
             "close_asset_warning": "Diese Transaktion führt für das Konto ein Opt-out aus einem Asset durch und sendet das verbleibende Guthaben dieses Assets an die folgende Adresse: {{address}}",
             "rekey_warning": "Diese Transaktion rekeyed das Konto zur folgenden Adresse: {{address}}.",
@@ -4377,7 +4387,7 @@
             "rekey_are_you_sure_continue": "Weiter",
             "high_fee_warning": "Diese Anfrage zahlt eine ungewöhnlich hohe Netzwerkgebühr von {{fee}}. Stelle sicher, dass du der Quelle vertraust, bevor du signierst.",
             "asset_freeze_warning": "Diese Transaktion friert Assets für die folgende Adresse ein oder taut sie auf: {{address}}.",
-            "asset_freeze_group_warning": "Diese Transaktions\u00ADgruppe friert Assets für eines der Konten in dieser Gruppe ein oder taut sie auf. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_freeze_group_warning": "Diese Transaktions\u00ADgruppe friert Assets für die folgende Adresse ein oder taut sie auf: {{address}}. Bitte prüfe sorgfältig, bevor du signierst.",
             "asset_freeze_warning_bold": "Dies kann verhindern, dass das Zielkonto mit dem eingefrorenen Asset transagiert. Bitte prüfe sorgfältig, bevor du signierst.",
             "asset_freeze_confirm_title": "Asset-Freeze-Unterstützung aktivieren",
             "asset_freeze_confirm_description": "Asset-Freeze-Transaktionen können verhindern, dass Konten mit bestimmten Assets transagieren. Um diese Transaktion zu bestätigen, musst du „Asset-Freeze-Unterstützung“ in den App-Einstellungen aktivieren.",
@@ -5125,14 +5135,6 @@
             "connection_failed_title": "Verbindung fehlgeschlagen",
             "signing_failed_title": "Signieren fehlgeschlagen",
             "signing_failed": "Transaktion konnte nicht signiert werden. Bitte versuche es erneut.",
-            "transmission_error_title": "Übertragungs\u00ADfehler",
-            "transmission_error": "Die Transaktion konnte nicht an das Ledger-Gerät gesendet werden. Bitte versuche es erneut.",
-            "public_key_read_failed_title": "Übertragungs\u00ADfehler",
-            "public_key_read_failed": "Der öffentliche Schlüssel konnte nicht von deinem Ledger-Gerät empfangen werden. Bitte versuche es erneut.",
-            "network_error_title": "Verbindungsfehler",
-            "network_error": "Ein Netzwerkfehler ist aufgetreten. Bitte versuche es erneut.",
-            "unsupported_device_title": "Nicht unterstütztes Gerät",
-            "unsupported_device": "Dieses Ledger-Gerät wird nicht unterstützt.",
             "app_outdated_title": "Update erforderlich",
             "app_outdated": "Update erforderlich. Aktualisiere die Firmware deines Ledger und die {{appName}}-App auf die neueste Version.",
             "timeout": "Zeit\u00ADüberschreitung bei der Verbindung. Stelle sicher, dass dein Ledger entsperrt ist, die {{appName}}-App geöffnet ist und Bluetooth aktiviert ist, bevor du es erneut versuchst.",

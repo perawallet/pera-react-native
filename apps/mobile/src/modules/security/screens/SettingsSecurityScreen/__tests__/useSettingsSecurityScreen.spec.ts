@@ -68,6 +68,12 @@ const { mockErrorToast } = vi.hoisted(() => ({
     mockErrorToast: vi.fn(),
 }))
 
+const mockShowError = vi.hoisted(() => vi.fn())
+
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: mockShowError }),
+}))
+
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
         errorToast: mockErrorToast,
@@ -186,6 +192,16 @@ describe('useSettingsSecurityScreen', () => {
             expect(mockRequestBottomSheet).toHaveBeenCalled()
             expect(mockSavePin).not.toHaveBeenCalled()
             expect(mockSetPreference).toHaveBeenCalled()
+        })
+
+        it('opens no setup when a PIN is already set', async () => {
+            mockCheckPinEnabled.mockResolvedValue(true)
+            const { result } = renderHook(() => useSettingsSecurityScreen())
+
+            await act(() => result.current.handlePinToggle(true))
+
+            expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+            expect(result.current.isPinEnabled).toBe(true)
         })
 
         it('clears the saved PIN when disabling PIN and the sheet resolves with success', async () => {
@@ -478,6 +494,65 @@ describe('useSettingsSecurityScreen', () => {
             expect(result.current.isShakeToLockFeatureEnabled).toBe(true)
             expect(result.current.isDuressPinFeatureEnabled).toBe(true)
         })
+
+        it('sets the duress PIN without an unlock attempt', async () => {
+            mockRequestBottomSheet.mockImplementation(async ({ contents }) => {
+                await contents.props.onPinConfirmed('111111')
+                return true
+            })
+            mockCheckPinEnabled.mockResolvedValue(true)
+            const { result } = renderHook(() => useSettingsSecurityScreen())
+            await waitFor(() =>
+                expect(result.current.canToggleDuressPin).toBe(true),
+            )
+
+            await act(() => result.current.handleDuressPinToggle(true))
+
+            expect(mockSaveDuressPin).toHaveBeenCalledExactlyOnceWith('111111')
+            expect(mockVerifyPin).not.toHaveBeenCalled()
+            expect(result.current.isDuressPinEnabled).toBe(true)
+        })
+
+        it('offers the duress PIN switch only once it is known whether one is set', async () => {
+            mockCheckPinEnabled.mockResolvedValue(true)
+            const read = Promise.withResolvers<boolean>()
+            mockCheckDuressPinEnabled.mockReturnValue(read.promise)
+            const { result } = renderHook(() => useSettingsSecurityScreen())
+            await waitFor(() => expect(result.current.isPinEnabled).toBe(true))
+
+            expect(result.current.canToggleDuressPin).toBe(false)
+
+            await act(async () => read.resolve(true))
+            expect(result.current.canToggleDuressPin).toBe(true)
+            expect(result.current.isDuressPinEnabled).toBe(true)
+        })
+
+        it('keeps the duress PIN switch off limits when the read fails', async () => {
+            mockCheckPinEnabled.mockResolvedValue(true)
+            mockCheckDuressPinEnabled.mockRejectedValue(new Error('keystore'))
+            const { result } = renderHook(() => useSettingsSecurityScreen())
+            await waitFor(() => expect(result.current.isPinEnabled).toBe(true))
+
+            expect(result.current.canToggleDuressPin).toBe(false)
+        })
+
+        it.each([
+            ['PIN', 'handlePinToggle', mockSavePin],
+            ['duress PIN', 'handleDuressPinToggle', mockSaveDuressPin],
+        ] as const)(
+            'shows the error when the %s cannot be removed',
+            async (_, toggle, remove) => {
+                const error = new Error('keystore')
+                remove.mockRejectedValueOnce(error)
+                mockRequestBottomSheet.mockResolvedValue(true)
+                const { result } = renderHook(() => useSettingsSecurityScreen())
+
+                await act(() => result.current[toggle](false))
+
+                expect(mockShowError).toHaveBeenCalledWith(error)
+                expect(mockSetPreference).not.toHaveBeenCalled()
+            },
+        )
 
         it('hides every PIN feature when the platform has no PIN, even with the remote flags on', () => {
             mockRouteCapabilities.pin = false

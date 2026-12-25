@@ -191,6 +191,7 @@ export const useCardStore: UseBoundStore<
                     lastKnownStatus: snapshot?.status ?? null,
                     lastKnownPanLast4: snapshot?.panLast4 ?? null,
                 }),
+            setLastKnownStatus: status => set({ lastKnownStatus: status }),
             setTransactionFilters: filters =>
                 set({ transactionFilters: filters }),
             adoptCardUser: userId =>

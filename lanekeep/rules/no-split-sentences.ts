@@ -9,6 +9,7 @@ import { resolveRelative } from '../shared/paths.js'
 // Prefilled into the user's mail client: the trailing newline leaves the cursor on a blank line for their own text.
 const TRAILING_NEWLINE_KEYS: ReadonlySet<string> = new Set([
     'peraCard.account.report_lost_email_body',
+    'peraCard.account.report_lost_email_body_not_frozen',
     'peraCard.transactions.report_email_body',
     'peraCard.transactions.report_transactions_email_body',
 ])

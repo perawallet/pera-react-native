@@ -40,7 +40,11 @@ import {
 import { hydrateLockoutState } from '../lockoutHydration'
 import { withPinRecordLock } from '../pinRecordLock'
 import { useBiometrics } from './useBiometrics'
-import { PinMatchesDuressPinError } from '../errors'
+import {
+    DuressPinAlreadySetError,
+    PinMatchesDuressPinError,
+    PinMatchesRegularPinError,
+} from '../errors'
 import { useKMSService, zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger } from '@perawallet/wallet-core-shared'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -78,6 +82,10 @@ type UsePinCodeResult = {
     getLockoutDuration: () => number
     startAutoLockTimer: () => void
     clearAutoLockTimer: () => void
+    /**
+     * Charges no attempt. Throws `DuressPinAlreadySetError` while one is set,
+     * and `PinMatchesRegularPinError` for the regular PIN.
+     */
     saveDuressPin: (pin: Nullable<string>) => Promise<void>
     checkDuressPinEnabled: () => Promise<boolean>
 }
@@ -375,7 +383,9 @@ export const usePinCode = (): UsePinCodeResult => {
                 // lockout on the settings path, where duress does not wipe.
                 // duress: do not emit telemetry on this branch.
                 if (duressOk) {
-                    await writeRecord(base)
+                    // Best effort like the refund above: a match must count
+                    // even when the attempt can't be given back.
+                    await writeRecord(base).catch(() => undefined)
                     return { kind: 'duress' as const }
                 }
                 setFailedAttemptsInStore(newAttempts)
@@ -427,6 +437,15 @@ export const usePinCode = (): UsePinCodeResult => {
                     throw new Error(
                         'Cannot configure a duress PIN before a regular PIN exists',
                     )
+                }
+                // Before the comparison below, which charges no attempt.
+                if (pin && record.duressEnabled === 1) {
+                    throw new DuressPinAlreadySetError()
+                }
+                // Compared here, not through `verifyPin`: that charges a failed
+                // unlock attempt for every PIN that differs.
+                if (pin && (await verifyPinAgainstRecord(pin, record))) {
+                    throw new PinMatchesRegularPinError()
                 }
                 await writeRecord(await applyDuressPin(record, pin))
             })

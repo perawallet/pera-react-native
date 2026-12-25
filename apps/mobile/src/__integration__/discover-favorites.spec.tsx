@@ -133,9 +133,11 @@ describe('Flow: Discover Favorites screen', () => {
         // react-native-web applies a background color as an r-backgroundColor class.
         const hasBackdrop = (el: Element | null) =>
             el?.className.includes('r-backgroundColor') ?? false
-        const image = logoed.querySelector('[data-testid="expo-image"]')
-        expect(image).not.toBeNull()
-        expect(hasBackdrop(image?.parentElement ?? null)).toBe(false)
+        const image = logoed.querySelector(
+            '[data-testid="expo-image"]',
+        ) as Element
+        fireEvent.load(image)
+        expect(hasBackdrop(image.parentElement)).toBe(false)
 
         const plain = screen.getByTestId(
             'discover_all_favorites_dapp_https://tinyman.example',

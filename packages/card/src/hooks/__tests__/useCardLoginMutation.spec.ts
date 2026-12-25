@@ -81,6 +81,7 @@ vi.mock('../../store', () => ({
 }))
 
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { cardQueryKeys } from '../querykeys'
 import { useCardLoginMutation } from '../useCardLoginMutation'
 
 const SCOPES: ChainScope[] = [
@@ -128,6 +129,7 @@ describe.each(SCOPES)('useCardLoginMutation ($chainId)', SCOPE => {
         const { result } = renderHook(() => useCardLoginMutation(SCOPE), {
             wrapper,
         })
+        queryClient.setQueryData(cardQueryKeys.user(SCOPE), { id: 'other' })
         result.current.mutate({ email: 'e@x.com', password: 'pw' })
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -154,6 +156,9 @@ describe.each(SCOPES)('useCardLoginMutation ($chainId)', SCOPE => {
         // A complete account never touches the onboarding bridge.
         expect(fetchOnboardingDetails).not.toHaveBeenCalled()
         expect(setOnboardingId).not.toHaveBeenCalled()
+        expect(
+            queryClient.getQueryData(cardQueryKeys.user(SCOPE)),
+        ).toBeUndefined()
         // The device's setup state is scoped to the user who just signed in.
         expect(adoptCardUser).toHaveBeenCalledWith('u1')
         // A token means registration finished: the checklist's details step is done.

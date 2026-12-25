@@ -297,6 +297,87 @@ describe('fetchAccountState passes over the whole token list', () => {
         expect(heldIds(state)).toEqual(['native', USDC])
     })
 
+    it('reports tokens unread from a first sync whose whole-list pass failed until one succeeds', async () => {
+        const node = { isUp: false }
+        const { clock, ops } = setup({
+            ethCall: params =>
+                !node.isUp && getAddress((params[0] as { to: Hex }).to) === DAI
+                    ? new EvmAggregateFailure(-32_603, 'upstream unavailable')
+                    : holdsUsdcAndDai(params),
+        })
+        const first = await ops.fetchAccountState(ADDRESS, SCOPE, {
+            ...FIRST_SYNC,
+            isPersisted: true,
+        })
+        expect(first.unrefreshedHoldings?.fungibles?.includes(DAI)).toBe(true)
+
+        node.isUp = true
+        const second = await ops.fetchAccountState(ADDRESS, SCOPE, {
+            ...SYNCED,
+            isPersisted: true,
+        })
+        expect(second.unrefreshedHoldings?.fungibles?.includes(DAI)).toBe(true)
+
+        clock.now += PASS_RETRY_MS
+        const third = await ops.fetchAccountState(ADDRESS, SCOPE, {
+            ...SYNCED,
+            isPersisted: true,
+        })
+        expect(third.unrefreshedHoldings?.fungibles).toBeUndefined()
+        expect(heldIds(third)).toEqual(['native', USDC, DAI])
+    })
+
+    it('keeps an account whose list was read before fresh when a later whole-list pass fails', async () => {
+        storedHoldings.ids = [USDC]
+        const { ops } = setup({ ethCall: daiUpstreamDown })
+
+        const state = await ops.fetchAccountState(ADDRESS, SCOPE, {
+            priorChainState: {
+                ...SYNCED.priorChainState,
+                tokenList: 'read',
+            },
+            isPersisted: true,
+        })
+
+        expect(state.unrefreshedHoldings?.fungibles).toBeUndefined()
+        expect(state.chainState).toMatchObject({ tokenList: 'read' })
+    })
+
+    it('still reports tokens unread after a restart when no pass has read the list', async () => {
+        const { ops } = setup({ ethCall: daiUpstreamDown })
+        const first = await ops.fetchAccountState(ADDRESS, SCOPE, {
+            ...FIRST_SYNC,
+            isPersisted: true,
+        })
+        expect(first.chainState).not.toHaveProperty('tokenList')
+
+        const { ops: restarted } = setup({ ethCall: daiUpstreamDown })
+        const state = await restarted.fetchAccountState(ADDRESS, SCOPE, {
+            priorChainState: first.chainState,
+            isPersisted: true,
+        })
+
+        expect(state.unrefreshedHoldings?.fungibles?.includes(DAI)).toBe(true)
+        expect(state.chainState).not.toHaveProperty('tokenList')
+    })
+
+    it.each([
+        ['read', ['assets', 'blockFollowing']],
+        ['unavailable', ['blockFollowing']],
+    ])(
+        'stores the token list as %s when the network offers %j',
+        async (tokenList, services) => {
+            const { ops } = setup({ services: () => services })
+
+            const state = await ops.fetchAccountState(ADDRESS, SCOPE, {
+                ...FIRST_SYNC,
+                isPersisted: true,
+            })
+
+            expect(state.chainState).toMatchObject({ tokenList })
+        },
+    )
+
     it('reports a change once a pass the account went without is due, and not after the pass', async () => {
         storedHoldings.ids = [USDC]
         const { clock, ops } = setup()

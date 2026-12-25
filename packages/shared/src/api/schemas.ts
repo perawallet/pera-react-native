@@ -24,13 +24,6 @@ export const uint64IdSchema = z
     .transform(value => String(value))
 
 /**
- * Request-side, where the wire format demands a JSON number. `.int()` restricts
- * to safe integers, so an inexact id fails validation instead of being sent
- * rounded. See `uint64IdToNumber` for building such payloads.
- */
-export const uint64IdNumberSchema = z.number().int().nonnegative()
-
-/**
  * Response-side URL destined for a WebView, `Linking.openURL`, or an image
  * loader. The protocol constraint is the point: bare `z.url()` only requires
  * the value to parse, so `javascript:`, `data:` and `file:` all pass it.

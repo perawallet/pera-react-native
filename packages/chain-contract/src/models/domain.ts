@@ -124,6 +124,8 @@ export type AccountChainState =
           nonce: { latest: number; pending: number }
           /** Newest block a received-token history scan has read up to; absent until a scan finishes. */
           tokenScanBlock?: number
+          /** Whether a sync ever read every listed token, or its network offers no list to read. Absent: tokens may be held that were never seen. */
+          tokenList?: 'read' | 'unavailable'
       }
 
 export interface AccountState {
@@ -487,8 +489,6 @@ export interface TransactionReceipt {
     id: string
     scope: ChainScope
     status: 'confirmed' | 'failed'
-    /** Unix ms. */
-    confirmedAt?: number
 }
 
 export interface DeriveOpts {

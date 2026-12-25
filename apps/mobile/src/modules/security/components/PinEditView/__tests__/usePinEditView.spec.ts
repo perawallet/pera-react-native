@@ -214,7 +214,7 @@ describe('usePinEditView onPinConfirmed', () => {
     })
 
     it('never persists the pin when a handler is supplied', async () => {
-        const onPinConfirmed = vi.fn().mockResolvedValue({ ok: true })
+        const onPinConfirmed = vi.fn().mockResolvedValue(undefined)
         const { result } = renderHook(() =>
             usePinEditView({ mode: 'setup', onPinConfirmed }),
         )
@@ -224,6 +224,69 @@ describe('usePinEditView onPinConfirmed', () => {
 
         expect(onPinConfirmed).toHaveBeenCalledWith('123456')
         expect(mocks.savePin).not.toHaveBeenCalled()
+    })
+
+    it('shows the error and starts over when the handler fails', async () => {
+        const error = new Error('keystore')
+        const onSuccess = vi.fn()
+        const { result } = renderHook(() =>
+            usePinEditView({
+                mode: 'setup',
+                onSuccess,
+                onPinConfirmed: vi.fn().mockRejectedValue(error),
+            }),
+        )
+
+        act(() => result.current.handlePinComplete('123456'))
+        await act(async () => result.current.handlePinComplete('123456'))
+
+        expect(mocks.showError).toHaveBeenCalledWith(error)
+        expect(result.current.hasError).toBe(true)
+        expect(result.current.title).toBe('security.pin.setup_title')
+        expect(onSuccess).not.toHaveBeenCalled()
+    })
+})
+
+describe('usePinEditView storage errors', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isLockedOut = false
+        mocks.isBiometricsEnabled = false
+    })
+
+    it.each(['verify', 'change_old'] as const)(
+        'clears the pad and shows the error when the PIN cannot be checked in %s',
+        async mode => {
+            const error = new Error('keystore')
+            mocks.verifyPin.mockRejectedValue(error)
+            const onSuccess = vi.fn()
+            const { result } = renderHook(() =>
+                usePinEditView({ mode, onSuccess }),
+            )
+
+            await act(async () => result.current.handlePinComplete('123456'))
+
+            expect(mocks.showError).toHaveBeenCalledWith(error)
+            expect(result.current.hasError).toBe(true)
+            expect(result.current.title).toBe(`security.pin.${mode}_title`)
+            expect(onSuccess).not.toHaveBeenCalled()
+        },
+    )
+
+    it('frees the pad and shows the error when a passed fingerprint cannot be used', async () => {
+        const error = new Error('keystore')
+        mocks.isBiometricsEnabled = true
+        mocks.unlockWithBiometrics.mockImplementation(
+            async (_prompt, options?: { onAuthenticated?: () => void }) => {
+                options?.onAuthenticated?.()
+                throw error
+            },
+        )
+        const { result } = renderHook(() => usePinEditView({ mode: 'verify' }))
+        await flush()
+
+        expect(mocks.showError).toHaveBeenCalledWith(error)
+        expect(result.current.isDisabled).toBe(false)
     })
 })
 

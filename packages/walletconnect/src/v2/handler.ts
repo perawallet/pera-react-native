@@ -484,9 +484,13 @@ export const createWalletConnectV2Handler = (
     // Loaded in `initialize`, before `client`; whatever reaches `client`
     // reaches this too.
     let sdk: Nullable<WalletConnectSdk> = null
-    let starting: Nullable<Promise<WalletKitClient>> = null
-    // The boot start is waiting on `startWhen` or still loading; until it
-    // lands, the store is the only record of the sessions.
+    let starting: Nullable<{
+        generation: number
+        promise: Promise<WalletKitClient>
+    }> = null
+    // The boot start is waiting on `startWhen`, still loading, or failed and
+    // waiting to be retried; until it lands, the store is the only record of
+    // the sessions.
     let isBootStartPending = false
     // Bumped by teardown, so a start that lands afterwards drops its client.
     let generation = 0
@@ -509,6 +513,8 @@ export const createWalletConnectV2Handler = (
     // because a slow dApp can still deliver a proposal on one and a sheet
     // appearing from nowhere is worse than a map entry per abandon.
     const abandonedPairings = new Set<string>()
+    // Under way: the row already names the new account, the session may not yet.
+    const accountChanges = new Set<{ id: ConnectionId }>()
     // Settled by pair() or a recovered record, even when the origin is none.
     const pairingsWithKnownOrigin = new Set<string>()
 
@@ -965,10 +971,48 @@ export const createWalletConnectV2Handler = (
     }
 
     /**
+     * Replaces one namespace of a live session, and throws unless the session
+     * holds the result: sign-client puts the old namespaces back and still
+     * resolves when the relay did not take the update. `acknowledged()` is not
+     * awaited: a backgrounded dApp may never ack.
+     */
+    const updateSessionNamespace = async (
+        session: WalletKitSession,
+        key: string,
+        namespace: WalletKitSession['namespaces'][string],
+    ): Promise<void> => {
+        const walletKit = requireClient()
+        const { topic } = session
+        const before = session.namespaces[key].accounts
+        await walletKit.updateSession({
+            topic,
+            namespaces: { ...session.namespaces, [key]: namespace },
+        })
+        const live = walletKit.getActiveSessions()[
+            topic
+        ] as Optional<WalletKitSession>
+        if (!live) {
+            throw new WalletConnectInvalidSessionError('No session found')
+        }
+        // Not an exact match: another update may have landed on top of this one.
+        const held = new Set(live.namespaces[key]?.accounts)
+        const isTaken =
+            namespace.accounts.every(account => held.has(account)) &&
+            before.every(
+                account =>
+                    namespace.accounts.includes(account) || !held.has(account),
+            )
+        if (!isTaken) {
+            throw new WalletConnectError(
+                'The dApp could not be told about the change',
+            )
+        }
+    }
+
+    /**
      * Adds `caip2` to the session's namespace for `chain`, for the addresses
      * the session already holds on it that can sign there, and never a new
-     * account. `updateSession` is awaited but not its `acknowledged()`: a
-     * backgrounded dApp may never ack.
+     * account.
      */
     const includeChainInSession = async (
         record: WalletConnectV2Connection,
@@ -982,8 +1026,7 @@ export const createWalletConnectV2Handler = (
                 'The wallet cannot sign for this session on that chain',
             )
         }
-        const walletKit = requireClient()
-        const session = walletKit.getActiveSessions()[
+        const session = requireClient().getActiveSessions()[
             record.id
         ] as Optional<WalletKitSession>
         const namespace = session?.namespaces[
@@ -994,32 +1037,26 @@ export const createWalletConnectV2Handler = (
         }
         if (namespace.chains?.includes(caip2)) return
 
-        await walletKit.updateSession({
-            topic: record.id,
-            namespaces: {
-                ...session.namespaces,
-                [chain.support.namespace]: {
-                    ...namespace,
-                    chains: [...(namespace.chains ?? []), caip2],
-                    accounts: dedupe([
-                        ...namespace.accounts,
-                        ...signable.map(address =>
-                            toCaip10Account(caip2, address),
-                        ),
-                    ]),
-                },
-            },
+        await updateSessionNamespace(session, chain.support.namespace, {
+            ...namespace,
+            chains: [...(namespace.chains ?? []), caip2],
+            accounts: dedupe([
+                ...namespace.accounts,
+                ...signable.map(address => toCaip10Account(caip2, address)),
+            ]),
         })
 
-        // Re-read: `recordActivity` may have written since the caller's copy.
+        // Re-read: `recordActivity` may have written since the caller's copy,
+        // and a disconnect may have removed the record.
         const stored = await store().get(record.id)
-        const current =
-            stored && isWalletConnectV2Connection(stored) ? stored : record
+        if (!stored || !isWalletConnectV2Connection(stored)) {
+            throw new WalletConnectInvalidSessionError('No session found')
+        }
         await store().upsert({
-            ...current,
+            ...stored,
             metadata: {
-                ...current.metadata,
-                chains: dedupe([...current.metadata.chains, caip2]),
+                ...stored.metadata,
+                chains: dedupe([...stored.metadata.chains, caip2]),
             },
         })
     }
@@ -1953,33 +1990,37 @@ export const createWalletConnectV2Handler = (
 
     const startClient = (): Promise<WalletKitClient> => {
         if (client) return Promise.resolve(client)
-        if (!starting) {
-            const startedIn = generation
-            starting = (async () => {
-                sdk = await loadWalletConnectSdk()
-                const walletKit = await createWalletKit({
-                    projectId,
-                    storage: createWalletConnectV2Storage(keyValueStorage),
-                })
-                if (startedIn !== generation) {
-                    await closeClient(walletKit)
-                    throw new WalletConnectError(
-                        'WalletConnect v2 was torn down while starting',
-                    )
-                }
-                client = walletKit
-                bindEvents(walletKit)
-                unbinders.push(
-                    startReconnectSweep(() => {
-                        void ensureRelayConnected(walletKit)
-                    }),
-                )
-                return walletKit
-            })().finally(() => {
-                starting = null
+        if (starting?.generation === generation) return starting.promise
+        const startedIn = generation
+        const overtaken = starting?.promise
+        const promise = (async () => {
+            // Torn down mid-load, it still closes its own client; starting
+            // before that would put two clients on one relay.
+            await overtaken?.catch(() => undefined)
+            sdk = await loadWalletConnectSdk()
+            const walletKit = await createWalletKit({
+                projectId,
+                storage: createWalletConnectV2Storage(keyValueStorage),
             })
-        }
-        return starting
+            if (startedIn !== generation) {
+                await closeClient(walletKit)
+                throw new WalletConnectError(
+                    'WalletConnect v2 was torn down while starting',
+                )
+            }
+            client = walletKit
+            bindEvents(walletKit)
+            unbinders.push(
+                startReconnectSweep(() => {
+                    void ensureRelayConnected(walletKit)
+                }),
+            )
+            return walletKit
+        })().finally(() => {
+            if (starting?.promise === promise) starting = null
+        })
+        starting = { generation: startedIn, promise }
+        return promise
     }
 
     // For a user action, which never waits on `startWhen`.
@@ -1991,38 +2032,63 @@ export const createWalletConnectV2Handler = (
     // What the registry's reconcile would have done at boot, had `restore()`
     // not answered from the store while the start was pending.
     const reconcileStored = async (): Promise<void> => {
+        // Read first: `restore` can wait on the relay, and a session approved
+        // meanwhile is stored but missing from what it reports.
+        const stored = await storedById()
         const live = await restore()
         const liveIds = new Set(live.map(connection => connection.id))
-        for (const id of (await storedById()).keys()) {
+        for (const id of stored.keys()) {
             if (!liveIds.has(id)) await store().remove(id)
         }
-        for (const connection of live) {
-            // A disconnect may have settled while the other rows were pruned.
+        for (const { id } of live) {
+            // Built from the row and session as they are now: `restore` read
+            // them before its waits, and a disconnect, an account change or a
+            // chain switch may have landed since.
+            const current = await store().get(id)
+            const session = client?.getActiveSessions()[
+                id
+            ] as Optional<WalletKitSession>
             if (
-                client?.getActiveSessions()[connection.id] &&
-                !readRevokedTopics().has(connection.id)
+                !session ||
+                readRevokedTopics().has(id) ||
+                (!current && stored.has(id)) ||
+                [...accountChanges].some(change => change.id === id)
             ) {
-                await store().upsert(connection)
+                continue
             }
+            const connection = toConnection(
+                session,
+                current && isWalletConnectV2Connection(current)
+                    ? current
+                    : null,
+            )
+            if (connection) await store().upsert(connection)
         }
     }
 
-    const startAtBoot = async (startedIn: number): Promise<void> => {
-        try {
-            await startWhen?.()
-            if (startedIn !== generation) return
-            // Without active sessions or pending revocations, wait for pairing.
-            if (
-                (await storedById()).size === 0 &&
-                readRevokedTopics().size === 0
-            ) {
-                return
-            }
-            await startClient()
-        } finally {
-            if (startedIn === generation) isBootStartPending = false
-        }
-        if (startedIn === generation && client) await reconcileStored()
+    const startStoredSessions = async (startedIn: number): Promise<void> => {
+        await startWhen?.()
+        if (startedIn !== generation) return
+        // Without active sessions or pending revocations, wait for pairing.
+        const hasSessions =
+            (await storedById()).size > 0 || readRevokedTopics().size > 0
+        if (startedIn !== generation) return
+        if (hasSessions) await startClient()
+        if (startedIn !== generation) return
+        isBootStartPending = false
+        if (hasSessions) await reconcileStored()
+    }
+
+    const startAtBoot = (startedIn: number): void => {
+        void startStoredSessions(startedIn).catch((error: unknown) => {
+            logger.error('[WC v2] starting the client failed', { error })
+            if (startedIn !== generation || client) return
+            const stopRetry = startReconnectSweep(() => {
+                stopRetry()
+                startAtBoot(startedIn)
+            })
+            unbinders.push(stopRetry)
+        })
     }
 
     const emitChainChanged = async (
@@ -2298,18 +2364,10 @@ export const createWalletConnectV2Handler = (
             }
             updated = liveNamespace
             const kept = (liveNamespace.chains ?? []).filter(isSignable)
-            await walletKit.updateSession({
-                topic: id,
-                namespaces: {
-                    ...live.namespaces,
-                    [chain.support.namespace]: {
-                        ...liveNamespace,
-                        chains: kept,
-                        accounts: kept.map(caip2 =>
-                            toCaip10Account(caip2, normalized),
-                        ),
-                    },
-                },
+            await updateSessionNamespace(live, chain.support.namespace, {
+                ...liveNamespace,
+                chains: kept,
+                accounts: kept.map(caip2 => toCaip10Account(caip2, normalized)),
             })
         } catch (error) {
             // The dApp still holds the old account; the record must say so.
@@ -2374,7 +2432,15 @@ export const createWalletConnectV2Handler = (
     return {
         kind: WALLET_CONNECT_V2_KIND,
 
-        changeAccount,
+        changeAccount: async (id, chainId, address) => {
+            const change = { id }
+            accountChanges.add(change)
+            try {
+                await changeAccount(id, chainId, address)
+            } finally {
+                accountChanges.delete(change)
+            }
+        },
 
         canHandleUri: isV2PairingUri,
 
@@ -2435,10 +2501,7 @@ export const createWalletConnectV2Handler = (
                 return
             }
             isBootStartPending = true
-            const startedIn = generation
-            void startAtBoot(startedIn).catch((error: unknown) => {
-                logger.error('[WC v2] starting the client failed', { error })
-            })
+            startAtBoot(generation)
         },
 
         teardown: async () => {

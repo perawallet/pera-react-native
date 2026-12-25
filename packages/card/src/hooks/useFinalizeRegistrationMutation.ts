@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { loginRequest } from '../api/auth'
@@ -84,6 +84,7 @@ const outcomeWithoutToken = (
 export const useFinalizeRegistrationMutation = (
     scope: ChainScope,
 ): UseFinalizeRegistrationMutationResult => {
+    const queryClient = useQueryClient()
     const mutation = useMutation<
         FinalizeRegistrationOutcome,
         Error,
@@ -104,6 +105,7 @@ export const useFinalizeRegistrationMutation = (
             if (login === null) return 'password-required'
             if (login.accessToken === null) return outcomeWithoutToken(login)
             await finalizeCardRegistration({
+                queryClient,
                 accessToken: login.accessToken,
                 userId: login.userId,
                 scope,

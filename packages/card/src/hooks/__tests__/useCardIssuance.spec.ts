@@ -13,7 +13,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import React from 'react'
 
 const { fetchCardStatus, orderCard } = vi.hoisted(() => ({
@@ -298,6 +302,54 @@ describe.each(SCOPES)('useCardIssuance ($chainId)', SCOPE => {
             expect(result.current.state).toBe(CardIssuanceState.Issuing),
         )
         expect(orderCard).not.toHaveBeenCalled()
+    })
+
+    it('reports a failed card read as UNAVAILABLE until a retry succeeds', async () => {
+        fetchCardStatus.mockRejectedValueOnce(new Error('503'))
+        const { result } = renderHook(() => useCardIssuance(SCOPE), { wrapper })
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.Unavailable),
+        )
+
+        const reply = Promise.withResolvers<Card>()
+        fetchCardStatus.mockReturnValue(reply.promise)
+        act(() => result.current.retryRead())
+        await waitFor(() => expect(result.current.isRetryingRead).toBe(true))
+        expect(result.current.state).toBe(CardIssuanceState.Unavailable)
+
+        reply.resolve(ACTIVE_CARD)
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.Ready),
+        )
+    })
+
+    it('reports a failed user read as UNAVAILABLE, not as a pending verification', async () => {
+        fetchCardStatus.mockResolvedValue(null)
+        fetchUser.mockRejectedValueOnce(new Error('503'))
+        const { result } = renderHook(() => useCardIssuance(SCOPE), { wrapper })
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.Unavailable),
+        )
+
+        fetchUser.mockResolvedValue(user(VerificationState.Pending))
+        act(() => result.current.retryRead())
+        await waitFor(() =>
+            expect(result.current.state).toBe(
+                CardIssuanceState.VerificationPending,
+            ),
+        )
+    })
+
+    it('is UNAVAILABLE, not loading, while the first read waits for a connection', async () => {
+        onlineManager.setOnline(false)
+        try {
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            expect(result.current.state).toBe(CardIssuanceState.Unavailable)
+        } finally {
+            onlineManager.setOnline(true)
+        }
     })
 
     describe('when no card shows up', () => {

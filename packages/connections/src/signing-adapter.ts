@@ -32,6 +32,7 @@ import {
     isFeeAdjustmentDeliveryError,
     isSignRequestPastApproval,
     isSignRequestPending,
+    isUnknownOutcomeError,
     messageSignerChainAdapters,
     useSigningRequest,
     type AuthDataSignRequest,
@@ -641,6 +642,15 @@ const enqueueSendTransactionRequest = (
                     reject: error =>
                         isHandedOff ? Promise.resolve() : message.reject(error),
                 }
+                const lifecycle = requestLifecycle(
+                    lifecycleMessage,
+                    deps,
+                    () => signRequest,
+                )
+                const answerWithTxId = async (txId: string): Promise<void> => {
+                    await message.respond({ type: 'send-transaction', txId })
+                    forgetRequest(deps, message)
+                }
                 const signRequest: UnsignedTransactionSignRequest = {
                     id: generateOrderedUniqueId(),
                     type: 'transactions',
@@ -675,17 +685,34 @@ const enqueueSendTransactionRequest = (
                                       'The transaction was approved without being submitted',
                                   )
                               }
-                              await message.respond({
-                                  type: 'send-transaction',
-                                  txId,
-                              })
-                              forgetRequest(deps, message)
+                              await answerWithTxId(txId)
                           },
-                    ...requestLifecycle(
-                        lifecycleMessage,
-                        deps,
-                        () => signRequest,
-                    ),
+                    ...lifecycle,
+                    // A dApp told no could ask for a second transfer while
+                    // the first still lands, so it gets the hash to follow.
+                    error: async error => {
+                        if (!isUnknownOutcomeError(error)) {
+                            await lifecycle.error?.(error)
+                            return
+                        }
+                        const txId = error.txIds[0]
+                        if (txId === undefined) {
+                            forgetRequest(deps, message)
+                            rejectInBackground(lifecycleMessage, error)
+                            return
+                        }
+                        await answerWithTxId(txId).catch(
+                            (deliveryError: unknown) => {
+                                logger.warn(
+                                    '[connections] answering an unconfirmed send failed',
+                                    {
+                                        connectionId: message.connectionId,
+                                        error: deliveryError,
+                                    },
+                                )
+                            },
+                        )
+                    },
                 }
                 addSignRequest(signRequest)
                 settleTrackedRequest(deps, message, signRequest)

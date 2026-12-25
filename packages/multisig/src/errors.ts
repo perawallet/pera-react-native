@@ -18,11 +18,31 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 
+/**
+ * The request may already be stored, so a rebuilt one could be signed, and
+ * paid, a second time.
+ */
+export class ProposalOutcomeUnknownError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The sign request may have been created, but its reply was lost',
+            {
+                severity: ErrorSeverity.MEDIUM,
+                category: ErrorCategory.TRANSACTIONS,
+                // The same bytes can land once only, however often they are proposed.
+                retryable: true,
+                titleKey: i18nKey('errors.multisig.proposal_unknown.title'),
+                messageKey: i18nKey('errors.multisig.proposal_unknown.body'),
+            },
+            originalError,
+        )
+    }
+}
+
 export type MultisigValidationCode =
     | 'participant_is_multisig'
     | 'participant_is_watch'
     | 'participant_is_quantum'
-    | 'threshold_exceeds_participants'
 
 export class MultisigValidationError extends AppError {
     public readonly code: MultisigValidationCode
@@ -80,19 +100,6 @@ export class ParticipantSchemeUnsupportedError extends MultisigValidationError {
                 messageKey: i18nKey(
                     'multisig.add_participant.cannot_add_quantum_error_body',
                 ),
-            },
-        )
-    }
-}
-
-export class ThresholdExceedsParticipantsError extends MultisigValidationError {
-    constructor(threshold: number, participantCount: number) {
-        super(
-            'threshold_exceeds_participants',
-            `Threshold (${threshold}) cannot exceed participant count (${participantCount}).`,
-            {
-                messageKey: i18nKey('multisig.threshold.exceeds_participants'),
-                params: { threshold, participantCount },
             },
         )
     }

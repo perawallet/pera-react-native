@@ -15,6 +15,7 @@ import {
     ScopeChangedError,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { ProposalOutcomeUnknownError } from '@perawallet/wallet-core-multisig'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import {
     TransportError,
@@ -118,6 +119,21 @@ describe('createMultisigCosignTransport', () => {
                 signRequestId: 'mcs-1',
             }),
         ).rejects.toThrow(TransportError)
+    })
+
+    test('keeps an unknown proposal outcome typed when a draft is first proposed', async () => {
+        const unknown = new ProposalOutcomeUnknownError()
+        const transport = createMultisigCosignTransport(
+            vi.fn().mockRejectedValue(unknown),
+            ALGORAND_TESTNET,
+        )
+
+        await expect(
+            transport.send(transactionResult, {
+                type: 'multisig-cosign',
+                signRequestId: 'mcs-1',
+            }),
+        ).rejects.toBe(unknown)
     })
 
     test('wraps non-Error rejections in TransportError', async () => {
@@ -262,6 +278,15 @@ describe('createMultisigProposeTransport', () => {
         await expect(
             transport.send(transactionResult, { type: 'local' }, 'JOINT_ADDR'),
         ).rejects.toThrow(TransportError)
+    })
+
+    test('keeps an unknown proposal outcome typed', async () => {
+        const unknown = new ProposalOutcomeUnknownError()
+        const transport = buildPropose(vi.fn().mockRejectedValue(unknown))
+
+        await expect(
+            transport.send(transactionResult, { type: 'local' }, 'MSIG_ADDR'),
+        ).rejects.toBe(unknown)
     })
 
     test('wraps non-Error rejections in TransportError', async () => {

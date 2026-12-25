@@ -187,4 +187,20 @@ describe('logBaanxRequestError', () => {
         expect(logger.error).not.toHaveBeenCalled()
         expect(logger.warn).not.toHaveBeenCalled()
     })
+
+    it('leaves the consent set id out of the reported path', () => {
+        logBaanxRequestError(
+            httpErrorState(
+                502,
+                {},
+                {},
+                'https://baanx.test/v2/consent/onboarding/consent-set-1',
+            ),
+        )
+
+        expect(logger.error).toHaveBeenCalledWith(
+            'Baanx request failed',
+            expect.objectContaining({ path: '/v2/consent/onboarding/<id>' }),
+        )
+    })
 })

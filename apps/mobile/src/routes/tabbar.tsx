@@ -116,7 +116,9 @@ export const TabBarStackNavigator = () => {
                         <TabBarStack.Screen
                             key={descriptor.name}
                             name={descriptor.name}
-                            component={descriptor.component}
+                            {...(descriptor.getComponent
+                                ? { getComponent: descriptor.getComponent }
+                                : { component: descriptor.component })}
                             layout={descriptor.layout}
                             options={descriptor.options}
                             listeners={{

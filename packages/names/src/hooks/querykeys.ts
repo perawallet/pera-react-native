@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import type { QueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 export const MODULE_PREFIX = 'names'
@@ -21,10 +20,4 @@ export const nameQueryKeys = {
         [MODULE_PREFIX, 'address', { address, scope }] as const,
     search: (name: string, scope: ChainScope) =>
         [MODULE_PREFIX, 'search', { name, scope }] as const,
-}
-
-export function invalidateNameQueries(queryClient: QueryClient): void {
-    void queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === MODULE_PREFIX,
-    })
 }

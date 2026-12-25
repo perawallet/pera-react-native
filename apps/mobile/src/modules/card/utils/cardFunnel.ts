@@ -116,6 +116,7 @@ export const cardFunnel = {
         }
         if (
             state === CardIssuanceState.Loading ||
+            state === CardIssuanceState.Unavailable ||
             state === CardIssuanceState.VerificationPending
         ) {
             return

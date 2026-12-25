@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import { submitAddress, type SubmitAddressResult } from '../api/onboarding'
@@ -27,13 +27,19 @@ export type UseSubmitAddressMutationResult = CardMutationResult<
 export const useSubmitAddressMutation = (
     scope: ChainScope,
 ): UseSubmitAddressMutationResult => {
+    const queryClient = useQueryClient()
     const mutation = useMutation<SubmitAddressResult, Error, AddressInput>({
         mutationFn: address => submitAddress({ address, scope }),
         // Baanx creates the account here and answers its token. An answer
         // without one leaves the session to the login after KYC.
         onSuccess: async ({ accessToken, userId }) => {
             if (accessToken === null) return
-            await finalizeCardRegistration({ accessToken, userId, scope })
+            await finalizeCardRegistration({
+                queryClient,
+                accessToken,
+                userId,
+                scope,
+            })
         },
         // Surface Baanx's real (often nested-stringified) error for diagnosis:
         // the screen only shows a generic toast.

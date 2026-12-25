@@ -29,6 +29,8 @@ export type MultisigAddressCheckResult = {
 export type UseIsMultisigAddressQueryResult = {
     data: Optional<MultisigAddressCheckResult>
     isFetching: boolean
+    /** False once settled means the check failed or is paused offline, not that the address passed. */
+    isSuccess: boolean
 }
 
 export const useIsMultisigAddressQuery = ({
@@ -49,5 +51,6 @@ export const useIsMultisigAddressQuery = ({
     return {
         data: query.data,
         isFetching: query.isFetching,
+        isSuccess: query.isSuccess,
     }
 }

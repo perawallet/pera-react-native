@@ -189,6 +189,7 @@ export const useMultisigTransportAdapters =
                     const proposeResponse = await proposeSignRequestApi(
                         scope,
                         proposeParams,
+                        getDeviceIdOn(scope)(),
                     )
                     const signRequestId = proposeResponse.id
 
@@ -236,7 +237,7 @@ export const useMultisigTransportAdapters =
                         proposerAddress: proposer.address,
                     }
                 },
-            [queryClient],
+            [queryClient, getDeviceIdOn],
         )
 
         const addSignaturesOn = useCallback(
@@ -272,6 +273,7 @@ export const useMultisigTransportAdapters =
                         const proposeResponse = await proposeSignRequestApi(
                             scope,
                             proposeParams,
+                            getDeviceIdOn(scope)(),
                         )
                         // Backfilled for the reason given on the propose path above.
                         queryClient.setQueryData(

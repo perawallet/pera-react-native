@@ -50,7 +50,8 @@ const { mockMultisigQuery } = vi.hoisted(() => ({
 const multisigCheckState: {
     data: { isMultisig: boolean } | undefined
     isFetching: boolean
-} = { data: undefined, isFetching: false }
+    isSuccess: boolean
+} = { data: undefined, isFetching: false, isSuccess: true }
 
 vi.mock('@hooks/useLanguage')
 
@@ -124,6 +125,7 @@ describe('useAddParticipantContent', () => {
         registerAlgorandMultisigAdapter()
         multisigCheckState.data = undefined
         multisigCheckState.isFetching = false
+        multisigCheckState.isSuccess = true
     })
 
     it('resolves immediately with the address when the user picks a local non-watch account', () => {
@@ -245,6 +247,36 @@ describe('useAddParticipantContent', () => {
             }),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('asks to try again instead of resolving when the shared-account check gave no answer', async () => {
+        multisigCheckState.data = { isMultisig: false }
+        multisigCheckState.isSuccess = false
+        const { result } = renderHook(() =>
+            useAddParticipantContent({ scope: ALGORAND_SCOPE }),
+        )
+
+        act(() => {
+            result.current.handleSelected(EXTERNAL_ADDR)
+        })
+        await waitFor(() =>
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'common.error.title',
+                'common.error.body',
+            ),
+        )
+        expect(mockResolve).not.toHaveBeenCalled()
+
+        multisigCheckState.isSuccess = true
+        act(() => {
+            result.current.handleSelected(EXTERNAL_ADDR)
+        })
+        await waitFor(() =>
+            expect(mockResolve).toHaveBeenCalledWith({
+                address: EXTERNAL_ADDR,
+                nfdName: undefined,
+            }),
+        )
     })
 
     it('shows a multisig-account error toast and does not resolve when the external address is a shared account', async () => {

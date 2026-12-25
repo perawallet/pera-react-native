@@ -87,9 +87,3 @@ export type Argon2idConfig = {
     parallelism: number
     outputLength: number
 }
-
-export type RestoreHelperPayload = {
-    version: number
-    salt: string
-    argon2idConfig: Argon2idConfig
-}

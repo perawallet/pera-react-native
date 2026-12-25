@@ -21,14 +21,6 @@ import { BottomSheetManager } from '@modules/bottom-sheet'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { StakingScreen } from '@modules/staking'
 import { useIsNativeDiscover } from '@hooks/useIsNativeDiscover'
-import {
-    DiscoverAllFavoritesScreen,
-    DiscoverDappsScreen,
-    DiscoverDetailScreen,
-    DiscoverNewsDetailScreen,
-    DiscoverNewsScreen,
-    DiscoverSearchScreen,
-} from '@modules/discover/routes'
 import { withAgeGate } from '@components/AgeGated'
 import { BannersCarouselModalScreen } from '@modules/banners/routes'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
@@ -39,7 +31,6 @@ import {
 import { screenListeners } from './listeners'
 import { TabBarStackNavigator } from './tabbar'
 import { ContactsStackNavigator } from '@modules/contacts/routes'
-import { SettingsStackNavigator } from '@modules/settings/routes'
 import { useShowOnboarding } from '@hooks/useShowOnboarding'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
 import { useCapabilityCheck } from '@hooks/useCapability'
@@ -58,19 +49,10 @@ import { FoundWalletsScreen } from '@modules/account-recovery/routes'
 import type { RootStackParamList } from './types'
 import { fullScreenLayout, safeAreaLayout } from '@layouts/index'
 import { headeredScreen } from './screen-options'
-import { MessagesStackNavigator } from '@modules/messages/routes'
-import { MultisigStackNavigator } from '@modules/multisig/routes'
 import { PeraCardStackNavigator, peraCardFlowScreens } from '@modules/card'
 import { BackupStackNavigator } from '@modules/backup'
-import {
-    RekeyToLedgerStackNavigator,
-    RekeyToQuantumStackNavigator,
-    RekeyToSharedStackNavigator,
-    RekeyToStandardStackNavigator,
-    RescanRekeyedStackNavigator,
-    UndoRekeyStackNavigator,
-} from '@modules/rekey'
 import { SearchStackNavigator } from '@modules/search'
+import { lazyScreens } from './lazy-screens'
 import { navigationRef } from './navigationRef'
 
 const RootStack = createNativeStackNavigator<RootStackParamList>()
@@ -78,9 +60,6 @@ const RootStack = createNativeStackNavigator<RootStackParamList>()
 // Age-gated at the navigator so the screen (and its data fetching) only mounts
 // for users who pass the gate; blocked users see the restricted view instead.
 const GatedStakingScreen = withAgeGate(StakingScreen)
-// Deeplinks reach these directly, past the age-gated Discover tab.
-const GatedDiscoverNewsScreen = withAgeGate(DiscoverNewsScreen)
-const GatedDiscoverNewsDetailScreen = withAgeGate(DiscoverNewsDetailScreen)
 
 export const MainRoutes = () => {
     const showOnboarding = useShowOnboarding()
@@ -143,12 +122,12 @@ export const MainRoutes = () => {
                                     headerShown: false,
                                 }}
                                 layout={fullScreenLayout}
-                                component={MessagesStackNavigator}
+                                getComponent={lazyScreens.Messages}
                             />
                         )}
                         <RootStack.Screen
                             name='Settings'
-                            component={SettingsStackNavigator}
+                            getComponent={lazyScreens.Settings}
                         />
                         <RootStack.Screen
                             name='Contacts'
@@ -170,7 +149,7 @@ export const MainRoutes = () => {
                         }) && (
                             <RootStack.Screen
                                 name='Multisig'
-                                component={MultisigStackNavigator}
+                                getComponent={lazyScreens.Multisig}
                             />
                         )}
                         {isPeraCardEnabled && (
@@ -200,7 +179,7 @@ export const MainRoutes = () => {
                         {isAllowed(rekeyRequirement) && (
                             <RootStack.Screen
                                 name='RekeyToStandard'
-                                component={RekeyToStandardStackNavigator}
+                                getComponent={lazyScreens.RekeyToStandard}
                             />
                         )}
                         {isAllowed({
@@ -209,13 +188,13 @@ export const MainRoutes = () => {
                         }) && (
                             <RootStack.Screen
                                 name='RekeyToQuantum'
-                                component={RekeyToQuantumStackNavigator}
+                                getComponent={lazyScreens.RekeyToQuantum}
                             />
                         )}
                         {isAllowed(rekeyRequirement) && (
                             <RootStack.Screen
                                 name='UndoRekey'
-                                component={UndoRekeyStackNavigator}
+                                getComponent={lazyScreens.UndoRekey}
                             />
                         )}
                         {isAllowed({
@@ -224,7 +203,7 @@ export const MainRoutes = () => {
                         }) && (
                             <RootStack.Screen
                                 name='RekeyToLedger'
-                                component={RekeyToLedgerStackNavigator}
+                                getComponent={lazyScreens.RekeyToLedger}
                             />
                         )}
                         {isAllowed({
@@ -233,13 +212,13 @@ export const MainRoutes = () => {
                         }) && (
                             <RootStack.Screen
                                 name='RekeyToShared'
-                                component={RekeyToSharedStackNavigator}
+                                getComponent={lazyScreens.RekeyToShared}
                             />
                         )}
                         {isAllowed(rekeyRequirement) && (
                             <RootStack.Screen
                                 name='RescanRekeyed'
-                                component={RescanRekeyedStackNavigator}
+                                getComponent={lazyScreens.RescanRekeyed}
                             />
                         )}
                         {isAllowed({
@@ -264,7 +243,7 @@ export const MainRoutes = () => {
                                         'asset_details.markets.title',
                                     )}
                                     layout={fullScreenLayout}
-                                    component={DiscoverDetailScreen}
+                                    getComponent={lazyScreens.DiscoverDetail}
                                 />
                             )}
                         {isNativeDiscover &&
@@ -275,7 +254,7 @@ export const MainRoutes = () => {
                                 <RootStack.Screen
                                     name='DiscoverSearch'
                                     layout={safeAreaLayout}
-                                    component={DiscoverSearchScreen}
+                                    getComponent={lazyScreens.DiscoverSearch}
                                 />
                             )}
                         {isNativeDiscover &&
@@ -289,7 +268,7 @@ export const MainRoutes = () => {
                                         'discover.dapps.title',
                                     )}
                                     layout={fullScreenLayout}
-                                    component={DiscoverDappsScreen}
+                                    getComponent={lazyScreens.DiscoverDapps}
                                 />
                             )}
                         {isNativeDiscover &&
@@ -303,7 +282,7 @@ export const MainRoutes = () => {
                                         'discover.news.title',
                                     )}
                                     layout={fullScreenLayout}
-                                    component={GatedDiscoverNewsScreen}
+                                    getComponent={lazyScreens.DiscoverNews}
                                 />
                             )}
                         {isNativeDiscover &&
@@ -317,7 +296,9 @@ export const MainRoutes = () => {
                                         'discover.news.title',
                                     )}
                                     layout={fullScreenLayout}
-                                    component={GatedDiscoverNewsDetailScreen}
+                                    getComponent={
+                                        lazyScreens.DiscoverNewsDetail
+                                    }
                                 />
                             )}
                         {isNativeDiscover &&
@@ -331,7 +312,9 @@ export const MainRoutes = () => {
                                         'discover.favorites.title',
                                     )}
                                     layout={fullScreenLayout}
-                                    component={DiscoverAllFavoritesScreen}
+                                    getComponent={
+                                        lazyScreens.DiscoverAllFavorites
+                                    }
                                 />
                             )}
                         <RootStack.Screen

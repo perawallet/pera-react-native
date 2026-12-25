@@ -211,6 +211,7 @@ export type TransactionWarning =
           type: 'close-account' | 'close-asset' | 'delegation' | 'asset-freeze'
           senderAddress: string
           targetAddress: string
+          assetId?: bigint
       }
     // Group-level, so no sender/target: the total across signable
     // transactions exceeded the per-group fee allowance (see detectHighGroupFee).

@@ -290,7 +290,8 @@ export const usePendingSignaturesContent =
             dismiss()
         }, [dismiss])
 
-        const canSign = localKeyUnsignedSigners.length > 0
+        const canSign =
+            localKeyUnsignedSigners.length > 0 && signedCount < threshold
 
         const dispatchCosign = useCallback(
             (address: string) => {
@@ -327,6 +328,8 @@ export const usePendingSignaturesContent =
             const toDispatch = selectCosignDispatchAddresses({
                 localKeySigners: localKeyUnsignedSigners,
                 inFlightAddresses: inFlightCosignAddresses,
+                participantAddresses:
+                    signRequest.multisigAccount.participantAddresses,
                 threshold,
                 signedCount,
                 chainId: scope.chainId,

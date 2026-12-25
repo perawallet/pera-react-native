@@ -120,6 +120,23 @@ describe('useIsMultisigAddressQuery', () => {
         )
 
         await waitFor(() => expect(result.current.data?.isMultisig).toBe(false))
+        expect(result.current.isSuccess).toBe(true)
+    })
+
+    test('reports no success when the check fails', async () => {
+        mocks.checkIsMultisigAddress.mockRejectedValue(new Error('down'))
+
+        const { result } = renderHook(
+            () =>
+                useIsMultisigAddressQuery({
+                    scope: ALGORAND_MAINNET,
+                    address: 'ADDR',
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isFetching).toBe(false))
+        expect(result.current.isSuccess).toBe(false)
     })
 
     test('does not fetch when address is empty', () => {

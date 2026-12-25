@@ -56,6 +56,14 @@ export const navigateToAccountHistory = (): void => {
     })
 }
 
+// For a shared-account request that may already exist: the inbox lists it.
+export const navigateToInbox = (): void => {
+    navigateToScreen(false, 'Messages', {
+        screen: 'MessagesHome',
+        params: { screen: 'Inbox' },
+    })
+}
+
 /**
  * Same reasoning as `navigateToScreen`, for callers that need `push` rather
  * than `navigate`. Needed because `useHandleInboxItemPress` is shared between

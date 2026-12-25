@@ -21,3 +21,8 @@ export const toEthereumChainState: AccountsChainAdapter['toChainState'] =
 // No reserve, and ERC-20 balances live in holdings rather than the chain state.
 export const summarizeEthereumChainState: AccountsChainAdapter['summarizeChainState'] =
     () => ({ reserveBalance: new Decimal(0), heldTokenCount: 0 })
+
+export const hasUnreadEthereumHoldings: NonNullable<
+    AccountsChainAdapter['hasUnreadHoldings']
+> = chainState =>
+    chainState.family === 'evm' && chainState.tokenList === undefined

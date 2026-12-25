@@ -36,14 +36,6 @@ export type ReadItemsRequest = {
     keys: string[]
 }
 
-export type UpsertItemRequest = {
-    expected_ver: number
-    status: BackupItemStatus
-    device_id: string
-    type: BackupItemType
-    payload: EncryptedPayload
-}
-
 export type UpsertItemEntry = {
     key: string
     type: BackupItemType
@@ -144,12 +136,6 @@ export const readItemsResponseSchema = z.object({
 })
 export type ReadItemsResponse = z.infer<typeof readItemsResponseSchema>
 
-export const upsertItemResponseSchema = z.object({
-    new_ver: nonNegativeInt,
-    seq: nonNegativeInt,
-})
-export type UpsertItemResponse = z.infer<typeof upsertItemResponseSchema>
-
 export const UpsertResult = {
     OK: 'OK',
     VERSION_CONFLICT: 'VERSION_CONFLICT',
@@ -182,5 +168,3 @@ export const destroyBackupResponseSchema = z.object({
     backup_id: z.string(),
 })
 export type DestroyBackupResponse = z.infer<typeof destroyBackupResponseSchema>
-
-export const encryptedPayloadResponseSchema = z.string()

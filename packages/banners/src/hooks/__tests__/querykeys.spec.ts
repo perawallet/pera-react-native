@@ -15,9 +15,7 @@ import {
     BANNERS_MODULE_PREFIX,
     getBannersQueryKey,
     getSpotBannersQueryKey,
-    invalidateAllBannersPredicate,
 } from '../querykeys'
-import type { Query } from '@tanstack/react-query'
 
 describe('banners querykeys', () => {
     test('banners list key is module-scoped and includes deployment + device', () => {
@@ -30,17 +28,5 @@ describe('banners querykeys', () => {
         const k1 = getBannersQueryKey('live', 'dev-1')
         const k2 = getSpotBannersQueryKey('live', 'dev-1')
         expect(k1).not.toEqual(k2)
-    })
-
-    test('invalidateAllBannersPredicate matches keys under the prefix', () => {
-        const matching = {
-            queryKey: getBannersQueryKey('live', 'dev-1'),
-        } as unknown as Query
-        const other = {
-            queryKey: ['unrelated'],
-        } as unknown as Query
-
-        expect(invalidateAllBannersPredicate(matching)).toBe(true)
-        expect(invalidateAllBannersPredicate(other)).toBe(false)
     })
 })

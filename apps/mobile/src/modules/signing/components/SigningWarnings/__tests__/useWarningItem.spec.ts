@@ -14,7 +14,15 @@ import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { TransactionWarning } from '@perawallet/wallet-core-signing'
+import de from '@i18n/locales/de.json'
+import en from '@i18n/locales/en.json'
+import es from '@i18n/locales/es.json'
+import fr from '@i18n/locales/fr.json'
+import ptBR from '@i18n/locales/pt-BR.json'
+import tr from '@i18n/locales/tr.json'
 import { useWarningItem } from '../useWarningItem'
+
+const LOCALES = { de, en, es, fr, 'pt-BR': ptBR, tr }
 
 const mockT = vi.hoisted(() => vi.fn((key: string) => key))
 vi.mock('@hooks/useLanguage', () => ({
@@ -104,6 +112,34 @@ describe('useWarningItem', () => {
             { address: 'TARGET' },
         )
     })
+
+    it('names the asset beside the account it leaves', () => {
+        const { result } = renderHook(() =>
+            useWarningItem({
+                warning: { ...closeAccount, type: 'close-asset', assetId: 7n },
+                isGroup: true,
+                scope: ALGO_SCOPE,
+            }),
+        )
+
+        expect(result.current.caption).toBe(
+            'transactions.warning.from_account\ntransactions.common.asset_id 7',
+        )
+    })
+
+    it.each(Object.entries(LOCALES))(
+        'names the target address in the %s group copy',
+        (_locale, { transactions: { warning } }) => {
+            for (const copy of [
+                warning.close_account_group_warning,
+                warning.close_asset_group_warning,
+                warning.rekey_group_warning,
+                warning.asset_freeze_group_warning,
+            ]) {
+                expect(copy).toContain('{{address}}')
+            }
+        },
+    )
 
     it('emphasises the freeze warning for an asset freeze', () => {
         const { result } = renderHook(() =>

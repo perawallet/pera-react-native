@@ -13,15 +13,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { eq, sql } from 'drizzle-orm'
-import { sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { createTestDatabase } from '../test-utils'
-import {
-    decimalColumn,
-    decimalJsonColumn,
-    decimalSum,
-    decimalMax,
-    decimalMin,
-} from '../columns'
+import { decimalColumn, decimalJsonColumn } from '../columns'
 import type { Database } from '../database'
 
 const TestSchema = sqliteTable('test_decimals', {
@@ -29,24 +23,9 @@ const TestSchema = sqliteTable('test_decimals', {
     amount: decimalColumn('amount').notNull(),
 })
 
-const GroupedSchema = sqliteTable(
-    'test_grouped',
-    {
-        group: text('group').notNull(),
-        amount: decimalColumn('amount').notNull(),
-    },
-    table => [primaryKey({ columns: [table.group, table.amount] })],
-)
-
 const createTable = async (db: Database) => {
     await db.run(
         sql`CREATE TABLE test_decimals (id TEXT PRIMARY KEY, amount TEXT NOT NULL)`,
-    )
-}
-
-const createGroupedTable = async (db: Database) => {
-    await db.run(
-        sql`CREATE TABLE test_grouped ("group" TEXT NOT NULL, amount TEXT NOT NULL, PRIMARY KEY ("group", amount))`,
     )
 }
 
@@ -119,149 +98,6 @@ describe('decimalColumn', () => {
             .all()
 
         expect(rows[0].amount.toString()).toBe('1.123456789012345678')
-    })
-})
-
-describe('decimalSum', () => {
-    let db: Database
-    let teardown: () => void
-
-    afterEach(() => {
-        teardown?.()
-    })
-
-    it('sums values and returns a Decimal', async () => {
-        const { db: d, teardown: td } = createTestDatabase()
-        db = d
-        teardown = td
-        await createGroupedTable(db)
-
-        await db
-            .insert(GroupedSchema)
-            .values([
-                { group: 'a', amount: new Decimal('100') },
-                { group: 'a', amount: new Decimal('250') },
-                { group: 'a', amount: new Decimal('150') },
-            ])
-            .run()
-
-        const rows = await db
-            .select({ total: decimalSum(GroupedSchema.amount) })
-            .from(GroupedSchema)
-            .all()
-
-        expect(rows[0].total).toBeInstanceOf(Decimal)
-        expect(rows[0].total.toString()).toBe('500')
-    })
-
-    it('preserves precision when summing large values', async () => {
-        const { db: d, teardown: td } = createTestDatabase()
-        db = d
-        teardown = td
-        await createGroupedTable(db)
-
-        await db
-            .insert(GroupedSchema)
-            .values([
-                { group: 'a', amount: new Decimal('9007199254740993') },
-                { group: 'b', amount: new Decimal('9007199254740993') },
-            ])
-            .run()
-
-        const rows = await db
-            .select({ total: decimalSum(GroupedSchema.amount) })
-            .from(GroupedSchema)
-            .all()
-
-        expect(rows[0].total.toString()).toBe('18014398509481986')
-    })
-
-    it('sums fractional values correctly', async () => {
-        const { db: d, teardown: td } = createTestDatabase()
-        db = d
-        teardown = td
-        await createGroupedTable(db)
-
-        await db
-            .insert(GroupedSchema)
-            .values([
-                { group: 'a', amount: new Decimal('1.50') },
-                { group: 'a', amount: new Decimal('2.75') },
-            ])
-            .run()
-
-        const rows = await db
-            .select({ total: decimalSum(GroupedSchema.amount) })
-            .from(GroupedSchema)
-            .all()
-
-        expect(rows[0].total.toString()).toBe('4.25')
-    })
-})
-
-describe('decimalMax', () => {
-    let db: Database
-    let teardown: () => void
-
-    afterEach(() => {
-        teardown?.()
-    })
-
-    it('returns the maximum value as a Decimal', async () => {
-        const { db: d, teardown: td } = createTestDatabase()
-        db = d
-        teardown = td
-        await createGroupedTable(db)
-
-        await db
-            .insert(GroupedSchema)
-            .values([
-                { group: 'a', amount: new Decimal('100') },
-                { group: 'a', amount: new Decimal('500') },
-                { group: 'a', amount: new Decimal('250') },
-            ])
-            .run()
-
-        const rows = await db
-            .select({ max: decimalMax(GroupedSchema.amount) })
-            .from(GroupedSchema)
-            .all()
-
-        expect(rows[0].max).toBeInstanceOf(Decimal)
-        expect(rows[0].max.toString()).toBe('500')
-    })
-})
-
-describe('decimalMin', () => {
-    let db: Database
-    let teardown: () => void
-
-    afterEach(() => {
-        teardown?.()
-    })
-
-    it('returns the minimum value as a Decimal', async () => {
-        const { db: d, teardown: td } = createTestDatabase()
-        db = d
-        teardown = td
-        await createGroupedTable(db)
-
-        await db
-            .insert(GroupedSchema)
-            .values([
-                { group: 'a', amount: new Decimal('100') },
-                { group: 'a', amount: new Decimal('500') },
-                { group: 'a', amount: new Decimal('250') },
-            ])
-            .run()
-
-        const rows = await db
-            .select({ min: decimalMin(GroupedSchema.amount) })
-            .from(GroupedSchema)
-            .all()
-
-        expect(rows[0].min).toBeInstanceOf(Decimal)
-        expect(rows[0].min.toString()).toBe('100')
     })
 })
 

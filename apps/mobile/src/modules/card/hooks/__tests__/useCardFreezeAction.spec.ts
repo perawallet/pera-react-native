@@ -15,7 +15,7 @@ import { act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-    status: 'ACTIVE' as string,
+    status: 'ACTIVE' as Optional<string>,
     freezeMutateAsync: vi.fn(),
     freezePending: false,
     resolve: vi.fn(),
@@ -27,7 +27,9 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<object>('@perawallet/wallet-core-card')
     return {
         ...actual,
-        useCardStatusQuery: () => ({ data: { status: mocks.status } }),
+        useCardStatusQuery: () => ({
+            data: mocks.status && { status: mocks.status },
+        }),
         useFreezeCardMutation: () => ({
             mutate: vi.fn(),
             mutateAsync: mocks.freezeMutateAsync,
@@ -58,8 +60,10 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
+import { useCardStore, type CardStatus } from '@perawallet/wallet-core-card'
 import { useCardFreezeAction } from '../useCardFreezeAction'
 import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 beforeEach(() => {
     registerAlgorandCardAdapter()
@@ -69,6 +73,7 @@ describe('useCardFreezeAction', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.status = 'ACTIVE'
+        useCardStore.getState().setCardSnapshot(null)
         mocks.freezePending = false
         mocks.freezeMutateAsync.mockResolvedValue(undefined)
     })
@@ -85,6 +90,46 @@ describe('useCardFreezeAction', () => {
         )
         expect(mocks.freezeMutateAsync).toHaveBeenCalledTimes(1)
     })
+
+    it('freezes a card whose status could not be read', async () => {
+        mocks.status = undefined
+        const { result } = renderHook(() => useCardFreezeAction())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('frozen'),
+        )
+        expect(mocks.freezeMutateAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it.each<CardStatus>(['FROZEN', 'BLOCKED'])(
+        'skips the freeze when the status could not be read but was last %s',
+        async status => {
+            mocks.status = undefined
+            useCardStore.getState().setCardSnapshot({
+                cardId: 'card_1',
+                status,
+                panLast4: '8533',
+            })
+            const onFrozen = vi.fn()
+            const { result } = renderHook(() =>
+                useCardFreezeAction({ onFrozen }),
+            )
+
+            act(() => {
+                result.current.onConfirm()
+            })
+
+            await waitFor(() =>
+                expect(mocks.resolve).toHaveBeenCalledWith('skipped'),
+            )
+            expect(onFrozen).toHaveBeenCalledTimes(1)
+            expect(mocks.freezeMutateAsync).not.toHaveBeenCalled()
+        },
+    )
 
     it('skips the freeze when already frozen and resolves "skipped"', async () => {
         mocks.status = 'FROZEN'

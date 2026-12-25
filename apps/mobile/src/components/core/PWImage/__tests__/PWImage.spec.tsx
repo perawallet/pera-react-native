@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import React, { useLayoutEffect } from 'react'
 import { View } from 'react-native'
 import { render, screen, fireEvent } from '@test-utils/render'
 import { describe, it, expect } from 'vitest'
@@ -19,6 +20,9 @@ import { PWImage } from '../PWImage'
 // in its loading state — the placeholder overlay renders unless it is
 // suppressed. Load completion is driven manually via fireEvent.load.
 describe('PWImage', () => {
+    const hasTint = () =>
+        screen.getByTestId('wrapper').style.backgroundColor !== ''
+
     it('shows the loading overlay again when the source uri changes', () => {
         const { rerender } = render(
             <PWImage
@@ -48,6 +52,51 @@ describe('PWImage', () => {
         )
 
         expect(screen.queryByTestId('placeholder')).toBeTruthy()
+    })
+
+    it('does not mount the spinner animation unless the caller asks for it', () => {
+        render(<PWImage source={{ uri: 'https://example.test/a.png' }} />)
+
+        expect(screen.queryByTestId('activity-indicator')).toBeNull()
+    })
+
+    it.each(['load', 'error'] as const)(
+        'leaves no tint behind the image after %s',
+        event => {
+            render(
+                <PWImage
+                    source={{ uri: 'https://example.test/a.png' }}
+                    testID='wrapper'
+                />,
+            )
+            expect(hasTint()).toBe(true)
+
+            fireEvent[event](screen.getByTestId('expo-image'))
+
+            expect(hasTint()).toBe(false)
+        },
+    )
+
+    it('leaves no tint when each cached image loads before effects run', () => {
+        const Cached = ({ uri }: { uri: string }) => {
+            useLayoutEffect(() => {
+                screen
+                    .getByTestId('expo-image')
+                    .dispatchEvent(new Event('load'))
+            }, [uri])
+            return (
+                <PWImage
+                    source={{ uri }}
+                    testID='wrapper'
+                />
+            )
+        }
+
+        const { rerender } = render(<Cached uri='https://example.test/a.png' />)
+        expect(hasTint()).toBe(false)
+
+        rerender(<Cached uri='https://example.test/b.png' />)
+        expect(hasTint()).toBe(false)
     })
 
     it('suppresses the loading overlay when showLoadingIndicator is false', () => {

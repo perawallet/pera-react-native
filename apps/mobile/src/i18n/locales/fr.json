@@ -1443,6 +1443,8 @@
         "save": "Enregistrer",
         "apply": "Appliquer",
         "copy": "Copier",
+        "long_press_to_copy": "Appuyez longuement pour copier",
+        "clear_search": "Effacer la recherche",
         "send": "Envoyer",
         "show_more": "Afficher plus",
         "show_less": "Afficher moins",
@@ -1663,6 +1665,12 @@
             "unknown_outcome": {
                 "title": "Statut de la transaction inconnu",
                 "body": "Nous n’avons pas pu confirmer si votre transaction a abouti. Patientez un instant et vérifiez votre historique de transactions avant de réessayer."
+            }
+        },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Statut de la demande inconnu",
+                "body": "Nous n’avons pas pu confirmer si votre demande de signature a été créée. Patientez un instant et vérifiez votre boîte de réception avant de réessayer."
             }
         },
         "deeplink": {
@@ -1929,6 +1937,7 @@
             "report_lost_sheet_confirm": "Bloquer et signaler",
             "report_lost_email_subject": "Signaler une carte perdue/volée",
             "report_lost_email_body": "Bonjour, support Baanx,\n\nJe souhaite signaler ma carte (terminant par {{panLast4}}) comme perdue ou volée. La carte a été bloquée depuis l’application. Merci de la bloquer définitivement et de m’indiquer les prochaines étapes.\n\nInformations complémentaires :\n",
+            "report_lost_email_body_not_frozen": "Bonjour, support Baanx,\n\nJe souhaite signaler ma carte (terminant par {{panLast4}}) comme perdue ou volée. L’application n’a pas pu confirmer que la carte est bloquée. Merci de la bloquer immédiatement et définitivement et de m’indiquer les prochaines étapes.\n\nInformations complémentaires :\n",
             "report_suspicious_sheet_title": "Signaler une activité suspecte",
             "report_suspicious_sheet_body": "Si vous pensez qu’une activité suspecte a eu lieu sur cette carte, veuillez la bloquer immédiatement avant de poursuivre.",
             "report_suspicious_sheet_confirm": "Bloquer la carte",
@@ -2592,7 +2601,6 @@
             "description": "Vous devez définir le nombre minimum de comptes requis pour confirmer une transaction.",
             "number_of_accounts": "Nombre de comptes",
             "required_signatures": "Seuil",
-            "exceeds_participants": "Le seuil ({{threshold}}) ne peut pas être supérieur au nombre de participants ({{participantCount}}).",
             "increase": "Augmenter le seuil",
             "decrease": "Diminuer le seuil"
         },
@@ -3046,6 +3054,7 @@
                 "already_imported": "Déjà importé",
                 "continue": "Récupérer les comptes",
                 "importing": "Récupération des comptes…",
+                "interrupted": "L’importation a été interrompue. Choisissez à nouveau votre fichier de sauvegarde pour continuer.",
                 "errors": {
                     "title": "Échec de la récupération",
                     "body": "Certains comptes n’ont pas pu être récupérés. Veuillez réessayer."
@@ -3903,7 +3912,8 @@
             "duress_pin_info_title": "Code PIN de contrainte",
             "duress_pin_info_body": "Configurez un code PIN alternatif que vous pourrez saisir sous la contrainte. Si vous le saisissez un jour sur l’écran de verrouillage au lieu de votre vrai code PIN, Pera supprimera silencieusement tous vos comptes et les remplacera par un wallet vide, comme si vous n’aviez simplement aucun fonds. Vous pouvez laisser la biométrie activée si vous le souhaitez : sous la contrainte, annulez l’invite biométrique et saisissez le code PIN de contrainte à la main. Le code PIN de contrainte doit être différent de votre code PIN habituel.\n\nImportant : un effacement sous contrainte est définitif. Tout ce qui est stocké uniquement sur cet appareil (les comptes que vous n’avez pas sauvegardés ailleurs) sera ensuite irrécupérable. Assurez-vous d’avoir sauvegardé votre passphrase de récupération avant d’activer cette option.",
             "duress_pin_requires_pin": "Activez le code PIN pour utiliser cette fonctionnalité.",
-            "duress_pin_matches_regular": "Votre code PIN de contrainte doit être différent de votre code PIN habituel."
+            "duress_pin_matches_regular": "Votre code PIN de contrainte doit être différent de votre code PIN habituel.",
+            "duress_pin_already_set": "Un code PIN de contrainte est déjà défini. Désactivez-le avant d’en définir un nouveau."
         },
         "notifications": {
             "push_notifications": "Notifications push",
@@ -4369,9 +4379,9 @@
             "title_cta_group_other": "{{count}} actions potentiellement dangereuses détectées",
             "title_cta_one": "Action potentiellement dangereuse détectée",
             "title_cta_other": "{{count}} actions potentiellement dangereuses détectées",
-            "close_account_group_warning": "Ce groupe de transactions clôture l’un de vos comptes et envoie les fonds restants vers une autre adresse. Veuillez l’examiner attentivement avant de signer.",
-            "close_asset_group_warning": "Ce groupe de transactions effectue un opt-out d’un actif pour l’un de vos comptes et envoie le solde restant de cet actif vers une autre adresse. Veuillez l’examiner attentivement avant de signer.",
-            "rekey_group_warning": "Ce groupe de transactions effectue un rekey de l’un de vos comptes vers une autre adresse, ce qui en transfère la propriété.",
+            "close_account_group_warning": "Ce groupe de transactions clôture l’un de vos comptes et envoie les fonds restants à l’adresse suivante : {{address}}. Veuillez l’examiner attentivement avant de signer.",
+            "close_asset_group_warning": "Ce groupe de transactions effectue un opt-out d’un actif pour l’un de vos comptes et envoie le solde restant de cet actif à l’adresse suivante : {{address}}. Veuillez l’examiner attentivement avant de signer.",
+            "rekey_group_warning": "Ce groupe de transactions effectue un rekey de l’un de vos comptes vers l’adresse suivante, ce qui en transfère la propriété : {{address}}.",
             "close_account_warning": "Cette transaction clôture le compte et envoie les fonds restants à l’adresse suivante : {{address}}",
             "close_asset_warning": "Cette transaction effectue un opt-out du compte pour un actif et envoie le solde restant de cet actif à l’adresse suivante : {{address}}",
             "rekey_warning": "Cette transaction effectue un rekey du compte vers l’adresse suivante : {{address}}.",
@@ -4385,7 +4395,7 @@
             "rekey_are_you_sure_continue": "Continuer",
             "high_fee_warning": "Cette demande paie des frais de réseau anormalement élevés de {{fee}}. Assurez-vous de faire confiance à la source avant de signer.",
             "asset_freeze_warning": "Cette transaction gèle ou dégèle des actifs pour l’adresse suivante : {{address}}.",
-            "asset_freeze_group_warning": "Ce groupe de transactions gèle ou dégèle des actifs pour l’un des comptes de ce groupe. Veuillez l’examiner attentivement avant de signer.",
+            "asset_freeze_group_warning": "Ce groupe de transactions gèle ou dégèle des actifs pour l’adresse suivante : {{address}}. Veuillez l’examiner attentivement avant de signer.",
             "asset_freeze_warning_bold": "Cela peut empêcher le compte ciblé d’effectuer des transactions avec l’actif gelé. Veuillez l’examiner attentivement avant de signer.",
             "asset_freeze_confirm_title": "Activer la prise en charge du gel d’actifs",
             "asset_freeze_confirm_description": "Les transactions de gel d’actifs peuvent empêcher des comptes d’effectuer des transactions avec certains actifs. Pour confirmer cette transaction, vous devez activer la « prise en charge du gel d’actifs » dans les paramètres de l’application.",
@@ -5133,14 +5143,6 @@
             "connection_failed_title": "Connexion impossible",
             "signing_failed_title": "Signature échouée",
             "signing_failed": "Impossible de signer la transaction. Veuillez réessayer.",
-            "transmission_error_title": "Erreur de transmission",
-            "transmission_error": "Nous n’avons pas pu envoyer la transaction à l’appareil Ledger. Veuillez réessayer.",
-            "public_key_read_failed_title": "Erreur de transmission",
-            "public_key_read_failed": "Nous n’avons pas pu recevoir la clé publique de votre appareil Ledger. Veuillez réessayer.",
-            "network_error_title": "Erreur de connexion",
-            "network_error": "Une erreur réseau s’est produite. Veuillez réessayer.",
-            "unsupported_device_title": "Appareil non pris en charge",
-            "unsupported_device": "Cet appareil Ledger n’est pas pris en charge.",
             "app_outdated_title": "Mise à jour requise",
             "app_outdated": "Mise à jour requise. Mettez à jour le firmware de votre Ledger et l’application {{appName}} vers la dernière version.",
             "timeout": "Délai de connexion dépassé. Vérifiez que votre Ledger est déverrouillé, que l’application {{appName}} est ouverte et que le Bluetooth est activé avant de réessayer.",

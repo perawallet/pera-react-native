@@ -52,7 +52,9 @@ quote key material.
 - A row that does not parse is counted in `reads.android.skippedAccountRows` rather than dropped silently,
   and a pre-6 blob that does not parse as JSON is `failed`/`corrupt`; a blob with unparseable entries
   reports the entries that parsed in `reads.android.preSixxAccounts` and the lost ones in
-  `skippedAccountRows.preSixxBlob`.
+  `skippedAccountRows.preSixxBlob`. A blob key for an address that `address_database` lists without a key is
+  counted there too: Pera 6 may have removed it on purpose, so it is not imported, but it may be the only
+  copy, and the count holds back the wipe.
 - The pre-6 blob counts toward `reads.accounts` only while `address_database` holds no account rows.
   Pera 6 copied the blob into that database when it upgraded, and Keystore keys do not survive a
   backup restore while preferences do, so a stale blob that no longer decrypts must not hold back the

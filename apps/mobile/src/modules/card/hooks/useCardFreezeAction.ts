@@ -11,17 +11,18 @@
  */
 
 import {
-    CardStatus,
     useCardStatusQuery,
     useFreezeCardMutation,
 } from '@perawallet/wallet-core-card'
+import { useCanFreezeCard } from './useCanFreezeCard'
 import { useCardScope } from './useCardScope'
 import { useCardConfirmMutation } from './useCardConfirmMutation'
 
 /**
  * What the freeze confirm sheet resolved with: `frozen` when this action issued
  * the freeze, `skipped` when the card wasn't freezable (already frozen, or
- * blocked) so no request was sent. A dismiss resolves the request with
+ * blocked) so no request was sent, or when the freeze failed and
+ * `shouldActWhenUnread` carried on. A dismiss resolves the request with
  * `undefined`. Callers use this to tell "we froze the card" from "nothing
  * happened" — e.g. the report-suspicious flow only toasts on `frozen`.
  */
@@ -32,7 +33,10 @@ type UseCardFreezeActionOptions = {
      * sheet resolves — e.g. to open a support email. Same contract as
      * `useCardConfirmMutation`'s `onMutated`: a throw or `false` keeps the
      * sheet open. */
-    onFrozen?: () => void | boolean | Promise<void | boolean>
+    onFrozen?: (hasFailed: boolean) => void | boolean | Promise<void | boolean>
+    /** While the card's status can't be read, send the freeze whatever the last
+     * known status was, and run `onFrozen` even if it fails. */
+    shouldActWhenUnread?: boolean
 }
 
 type UseCardFreezeActionResult = {
@@ -53,14 +57,17 @@ export const useCardFreezeAction = (
     options?: UseCardFreezeActionOptions,
 ): UseCardFreezeActionResult => {
     const scope = useCardScope()
-    const { data: card } = useCardStatusQuery(scope)
     const freeze = useFreezeCardMutation(scope)
-    const canFreeze = card?.status === CardStatus.Active
+    const canFreeze = useCanFreezeCard()
+    const { data: card } = useCardStatusQuery(scope)
+    const isActingUnread =
+        options?.shouldActWhenUnread === true && card === undefined
 
     const { isPending, onConfirm, onClose } =
         useCardConfirmMutation<CardFreezeOutcome>({
             mutation: freeze,
-            shouldMutate: canFreeze,
+            shouldMutate: canFreeze || isActingUnread,
+            shouldContinueOnError: isActingUnread,
             onMutated: options?.onFrozen,
             resolveOnMutate: 'frozen',
             resolveOnSkip: 'skipped',

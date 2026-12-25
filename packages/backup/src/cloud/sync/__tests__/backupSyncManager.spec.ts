@@ -215,11 +215,13 @@ import {
     BackupItemStatus,
     accountItemKey,
     accountRecordItemKey,
+    createEmptySyncState,
     passkeyItemKey,
     secretsItemKey,
+    type SyncItemState,
     type SyncState,
 } from '../../models'
-import { PeraNetworkError } from '@perawallet/wallet-core-shared'
+import { PeraNetworkError, type Nullable } from '@perawallet/wallet-core-shared'
 import { createItemKeyHasher } from '../../crypto/itemKeyHash'
 import { BackupPushIncompleteError, BackupSyncAbortedError } from '../types'
 import type { BackupSyncSources, BackupSyncStatePort } from '../types'
@@ -1491,6 +1493,80 @@ describe('BackupSyncManager', () => {
         expect(state.setIsSyncing).toHaveBeenCalledWith(true)
         expect(state.setSyncState).toHaveBeenCalledOnce()
         expect(mockSetSyncState).not.toHaveBeenCalled()
+    })
+
+    it('keeps a hold and a pending delete another page saved while a sync was running', async () => {
+        const itemOf = (choice: Partial<SyncItemState> = {}) =>
+            ({
+                status: BackupItemStatus.ACTIVE,
+                knownVer: 1,
+                ...choice,
+            }) as SyncItemState
+        const stateWith = (x: SyncItemState, y: SyncItemState) =>
+            ({
+                backupId: 'backup-123',
+                lastSyncedSeq: 0,
+                items: { X: x, Y: y },
+            }) as unknown as SyncState
+        let stored = stateWith(itemOf(), itemOf())
+        const state: BackupSyncStatePort = {
+            getBackupId: () => 'backup-123',
+            getDeviceId: () => 'dev-id',
+            getSyncState: () => stored,
+            setSyncState: next => {
+                stored = next
+            },
+            setIsSyncing: vi.fn(),
+            setBusyItems: vi.fn(),
+            reset: vi.fn(),
+        }
+        const mgr = new BackupSyncManager({ ...makeDeps(), state })
+        let finish: (next: SyncState) => void = () => {}
+        mockSyncBackup.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    finish = resolve
+                }),
+        )
+
+        const run = mgr.syncNow()
+        await vi.waitFor(() => expect(mockSyncBackup).toHaveBeenCalled())
+        stored = stateWith(
+            itemOf({ pendingImport: true }),
+            itemOf({ pendingDelete: true }),
+        )
+        finish(stateWith(itemOf(), itemOf()))
+        await run
+
+        expect(stored.items.X.pendingImport).toBe(true)
+        expect(stored.items.Y.pendingDelete).toBe(true)
+    })
+
+    it('records FAILED for a new backup whose keys could not be read, after another was turned off', async () => {
+        let stored: Nullable<SyncState> = createEmptySyncState('backup-123')
+        const mgr = new BackupSyncManager({
+            ...makeDeps(),
+            state: {
+                getBackupId: () => 'backup-123',
+                getDeviceId: () => 'dev-id',
+                getSyncState: () => stored,
+                setSyncState: next => {
+                    stored = next
+                },
+                setIsSyncing: vi.fn(),
+                setBusyItems: vi.fn(),
+                reset: vi.fn(),
+            },
+        })
+        await mgr.syncNow()
+        stored = null
+        mockWithBackupEncryptionKey.mockRejectedValueOnce(
+            new Error('keystore unavailable'),
+        )
+
+        await mgr.syncNow()
+
+        expect(stored).toMatchObject({ lastSyncResult: 'FAILED' })
     })
 
     it('getBackupSyncManager returns the instance from initializeBackupSyncManager', () => {

@@ -109,14 +109,11 @@ export type PeraAssetMetadata = {
     readonly labels?: PeraAssetLabel[]
     projectUrl?: string
     projectName?: string
-    readonly logoSvg?: Nullable<string>
     discordUrl?: string
     telegramUrl?: string
     twitterUsername?: string
     description?: string
-    readonly availableOnDiscoverMobile?: string
     isFrozen?: boolean
-    canClawback?: boolean
     isFavorited?: boolean
     isPriceAlertEnabled?: boolean
     /** Null when the asset is in no group; absent when no sync has read it yet. */

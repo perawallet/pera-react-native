@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     useMutationState,
     useQueryClient,
+    type FetchStatus,
     type Mutation,
 } from '@tanstack/react-query'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -47,8 +48,10 @@ const USER_POLL_MS = 15_000
 export const CARD_ISSUING_DELAYED_AFTER_MS = 3 * 60_000
 
 export const CardIssuanceState = {
-    /** Card/user state not known yet (first fetch, or a cold fetch error). */
+    /** Card/user state not known yet: the first fetch is running. */
     Loading: 'LOADING',
+    /** Card/user state could not be read (failed or offline): offer a retry. */
+    Unavailable: 'UNAVAILABLE',
     /** No card, and KYC is not decided yet (or not fetched): wait. */
     VerificationPending: 'VERIFICATION_PENDING',
     /** KYC REJECTED: terminal, a card can never be issued for this user. */
@@ -71,6 +74,10 @@ export type UseCardIssuanceResult = {
     state: CardIssuanceState
     /** Fires a fresh order: after a failed or delayed attempt, or once a tax ID is added. */
     retryOrder: () => void
+    /** Reads whatever left the state `Unavailable` again. */
+    retryRead: () => void
+    /** True while the state is `Unavailable` and a new read is running. */
+    isRetryingRead: boolean
     /** The Baanx card, once the status query has one. `null` when there is no
      *  card yet, `undefined` while the first fetch is in flight. */
     card: Maybe<Card>
@@ -90,6 +97,16 @@ type OrderAttempt = {
     /** `Date.now()` when the attempt started; 0 for a never-submitted entry. */
     submittedAt: number
 }
+
+// `errorUpdateCount` rather than `isError`: a retry with no data resets the
+// status to pending, and the user would lose the card actions meanwhile.
+const hasFailedRead = (query: {
+    data: unknown
+    errorUpdateCount: number
+    fetchStatus: FetchStatus
+}): boolean =>
+    query.data === undefined &&
+    (query.errorUpdateCount > 0 || query.fetchStatus === 'paused')
 
 /**
  * A "blocking" attempt disarms auto-ordering: an attempt that is running,
@@ -131,8 +148,8 @@ const isBlockingMutation = (mutation: Mutation): boolean =>
  * entry (the same cross-caller pattern as freeze/unfreeze), so concurrent
  * instances observe one shared attempt instead of firing their own.
  *
- * Fail-neutral by design: a cold status-query error reports `Loading` (no
- * wrong affordances, refetch-on-reconnect recovers), and after a failed
+ * Fail-neutral by design: a cold read error reports `Unavailable` (never a
+ * missing card or a pending verification), and after a failed
  * order the explicit `retryOrder` is the recovery path; auto-fire stays
  * disarmed so a broken backend is never hammered.
  */
@@ -246,8 +263,9 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
                 ? CardIssuanceState.Issuing
                 : CardIssuanceState.Ready
     } else if (card === undefined) {
-        // First fetch, or a cold fetch error: fail neutral.
-        state = CardIssuanceState.Loading
+        state = hasFailedRead(statusQuery)
+            ? CardIssuanceState.Unavailable
+            : CardIssuanceState.Loading
     } else if (isOrderInFlight || hasOrderSucceeded) {
         // Succeeded-but-still-404 bridges the gap until the invalidated
         // status query sees the provisioning card.
@@ -259,8 +277,10 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
     } else if (hasBlockingAttempt) {
         // Only a settled non-KYC failure can reach here.
         state = CardIssuanceState.OrderFailed
-    } else if (userQuery.data === undefined && !userQuery.isError) {
-        state = CardIssuanceState.Loading
+    } else if (userQuery.data === undefined) {
+        state = hasFailedRead(userQuery)
+            ? CardIssuanceState.Unavailable
+            : CardIssuanceState.Loading
     } else if (verificationState === VerificationState.Rejected) {
         state = CardIssuanceState.VerificationRejected
     } else if (isVerified && latestAttempt?.status !== 'error') {
@@ -306,6 +326,12 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
         )
         return () => clearTimeout(timer)
     }, [deadline, refetchStatus])
+
+    const { refetch: refetchUser } = userQuery
+    const retryRead = useCallback(() => {
+        void (hasNoCard ? refetchUser() : refetchStatus())
+    }, [hasNoCard, refetchUser, refetchStatus])
+
     const hasReadStatusSinceDeadline =
         deadline !== null && statusQuery.dataUpdatedAt >= deadline
     if (
@@ -320,6 +346,10 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
     return {
         state,
         retryOrder,
+        retryRead,
+        isRetryingRead:
+            state === CardIssuanceState.Unavailable &&
+            (statusQuery.isFetching || userQuery.isFetching),
         // Re-exposed so consumers don't mount a second observer of the same
         // status query just to read the card.
         card,

@@ -21,7 +21,6 @@ import type {
     BackupItemKey,
     DeltaEntry,
     DeviceId,
-    EncryptedPayload,
     FetchedItem,
     Manifest,
 } from '../models'
@@ -37,19 +36,15 @@ import type {
     DestroyBackupResponse,
     RegisterBackupRequest,
     RegisterBackupResponse,
-    UpsertItemRequest,
-    UpsertItemResponse,
 } from './types'
 import {
     batchUpsertResponseSchema,
     deleteItemResponseSchema,
     deltaResponseSchema,
     destroyBackupResponseSchema,
-    encryptedPayloadResponseSchema,
     manifestResponseSchema,
     readItemsResponseSchema,
     registerBackupResponseSchema,
-    upsertItemResponseSchema,
 } from './types'
 import { parseBackupResponse } from './responseParsers'
 import { signedBackupRequest } from './signedRequest'
@@ -134,21 +129,6 @@ export const fetchDelta = async (
     )
 }
 
-export const fetchItem = async (
-    backupId: BackupId,
-    deviceId: DeviceId,
-    key: BackupItemKey,
-): Promise<EncryptedPayload> => {
-    const data = await signedBackupRequest<unknown>({
-        method: 'GET',
-        backupId,
-        pathSuffix: `/${key}`,
-        deviceId,
-        responseType: 'text',
-    })
-    return parseBackupResponse(encryptedPayloadResponseSchema, data, 'item')
-}
-
 export const readItems = async (
     backupId: BackupId,
     deviceId: DeviceId,
@@ -164,22 +144,6 @@ export const readItems = async (
     return transformReadItems(
         parseBackupResponse(readItemsResponseSchema, data, 'read items').items,
     )
-}
-
-export const upsertItem = async (
-    backupId: BackupId,
-    deviceId: DeviceId,
-    key: BackupItemKey,
-    request: UpsertItemRequest,
-): Promise<UpsertItemResponse> => {
-    const data = await signedBackupRequest<unknown, UpsertItemRequest>({
-        method: 'PUT',
-        backupId,
-        pathSuffix: `/${key}`,
-        deviceId,
-        data: request,
-    })
-    return parseBackupResponse(upsertItemResponseSchema, data, 'upsert item')
 }
 
 export const batchUpsertItems = async (

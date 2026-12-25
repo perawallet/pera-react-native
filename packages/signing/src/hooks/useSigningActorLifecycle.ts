@@ -34,7 +34,11 @@ import { createTransportSelector } from '../pipeline/transports/getTransport'
 import { getNextQueuedRequest } from '../pipeline/queue'
 import { approvalGate } from '../pipeline/approvalGate'
 import { signingEventBus } from '../pipeline/signingEventBus'
-import { StaleSignRequestError } from '../pipeline/errors'
+import {
+    isUnknownOutcomeError,
+    StaleSignRequestError,
+    SubmissionError,
+} from '../pipeline/errors'
 import { isInteractiveSource } from '../pipeline/types'
 import { broadcasterChainAdapters, type StaleGroupReason } from '../broadcaster'
 import type { SigningMachineDeps } from '../machine/context'
@@ -317,6 +321,10 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                 buildDeps(request),
             )
 
+            // Kept across retries: one that fails before it resubmits says
+            // nothing about the send already out. Only the node's answer does.
+            let openSubmission: Optional<SubmissionError>
+
             actor.subscribe(snapshot => {
                 // Publish lifecycle events (dedupe per actor where the
                 // state may be revisited). These run BEFORE the approval
@@ -398,6 +406,19 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                     })
                 }
 
+                if (
+                    snapshot.matches('failed') &&
+                    snapshot.context.error instanceof SubmissionError
+                ) {
+                    const { error } = snapshot.context
+                    if (!isUnknownOutcomeError(error)) {
+                        openSubmission = undefined
+                    } else if (error.txIds.length > 0 || !openSubmission) {
+                        // A submit that timed out carries no ids of its own.
+                        openSubmission = error
+                    }
+                }
+
                 const isReviewOver = isFeeReviewDeliveryFailure(snapshot)
                 const isTerminal =
                     snapshot.status === 'done' ||
@@ -448,7 +469,7 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                         error: normalizedError,
                     })
                     ;(req as { error?: (err: Error) => void }).error?.(
-                        normalizedError,
+                        openSubmission ?? normalizedError,
                     )
                 } else if (snapshot.matches('rejected')) {
                     signingEventBus.publish({
@@ -456,7 +477,15 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                         request: req,
                         error: snapshot.context.error ?? undefined,
                     })
-                    void (req as { reject?: () => Promise<void> }).reject?.()
+                    if (openSubmission) {
+                        ;(req as { error?: (err: Error) => void }).error?.(
+                            openSubmission,
+                        )
+                    } else {
+                        void (
+                            req as { reject?: () => Promise<void> }
+                        ).reject?.()
+                    }
                 }
 
                 // The lifecycle owns gate cleanup: `approve`/`reject` only

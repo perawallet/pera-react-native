@@ -105,9 +105,6 @@ export const PASSKEY_KEY_TYPES = new Set<string>([
 export const isPasskeyKey = (key: Key): boolean =>
     PASSKEY_KEY_TYPES.has(key.type)
 
-export const isPasskeyAlgorithm = (algorithm: Optional<string>): boolean =>
-    algorithm === 'P256'
-
 const readString = (m: Record<string, unknown>, k: string): Optional<string> =>
     typeof m[k] === 'string' ? (m[k] as string) : undefined
 

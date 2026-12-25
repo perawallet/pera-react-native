@@ -23,6 +23,29 @@ vi.mock('@hooks/useClipboard', () => ({
 }))
 
 describe('CopyableText', () => {
+    it.each([
+        [
+            'the translated hint by default',
+            undefined,
+            'common.long_press_to_copy',
+        ],
+        ['a hint the caller gives', 'Copies the ID', 'Copies the ID'],
+    ])('tells screen readers %s', (_case, accessibilityHint, expected) => {
+        render(
+            <CopyableText
+                copyValue='12345'
+                accessibilityHint={accessibilityHint}
+                testID='copyable'
+            >
+                <PWText>Asset 12345</PWText>
+            </CopyableText>,
+        )
+
+        expect(
+            screen.getByTestId('copyable').getAttribute('accessibilityhint'),
+        ).toBe(expected)
+    })
+
     it('copies the value with its toast options on a long press and still calls onLongPress', async () => {
         const onLongPress = vi.fn()
         render(

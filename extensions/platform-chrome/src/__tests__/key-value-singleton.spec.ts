@@ -34,6 +34,22 @@ describe('key-value-singleton', () => {
         vi.restoreAllMocks()
     })
 
+    describe('isKvInStep', () => {
+        it('tells a value or a removal storage has and this page has not heard of', async () => {
+            fake.data.set('kv:a', '1')
+            fake.data.set('kv:b', '1')
+            await singleton.hydratePlatform()
+            expect(await singleton.isKvInStep(['a', 'b', 'absent'])).toBe(true)
+
+            fake.data.set('kv:a', '2')
+            expect(await singleton.isKvInStep(['a'])).toBe(false)
+            expect(await singleton.isKvInStep(['b'])).toBe(true)
+
+            fake.data.delete('kv:b')
+            expect(await singleton.isKvInStep(['b'])).toBe(false)
+        })
+    })
+
     describe('sealLegacyKvRecords', () => {
         it('seals both untagged records so they verify under the key', async () => {
             fake.data.set('kv:network-store', NETWORK)

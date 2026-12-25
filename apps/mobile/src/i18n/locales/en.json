@@ -1443,6 +1443,8 @@
         "save": "Save",
         "apply": "Apply",
         "copy": "Copy",
+        "long_press_to_copy": "Long press to copy",
+        "clear_search": "Clear search",
         "send": "Send",
         "show_more": "Show more",
         "show_less": "Show less",
@@ -1663,6 +1665,12 @@
             "unknown_outcome": {
                 "title": "Transaction status unknown",
                 "body": "We couldn't confirm whether your transaction went through. Wait a moment and check your transaction history before trying again."
+            }
+        },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Request status unknown",
+                "body": "We couldn't confirm whether your signing request was created. Wait a moment and check your inbox before trying again."
             }
         },
         "deeplink": {
@@ -1929,6 +1937,7 @@
             "report_lost_sheet_confirm": "Freeze Card & Report",
             "report_lost_email_subject": "Report Lost/Stolen Card",
             "report_lost_email_body": "Hello Baanx Support,\n\nI would like to report my card (ending in {{panLast4}}) as lost or stolen. The card has been frozen from the app. Please block it and advise on the next steps.\n\nAdditional details:\n",
+            "report_lost_email_body_not_frozen": "Hello Baanx Support,\n\nI would like to report my card (ending in {{panLast4}}) as lost or stolen. The app could not confirm that the card is frozen. Please block it right away and advise on the next steps.\n\nAdditional details:\n",
             "report_suspicious_sheet_title": "Report Suspicious Activity",
             "report_suspicious_sheet_body": "If you believe there to be suspicious activity on this card, please freeze the card immediately before the next steps.",
             "report_suspicious_sheet_confirm": "Freeze Card",
@@ -2592,7 +2601,6 @@
             "description": "You need to set the minimum number of accounts required to confirm a transaction.",
             "number_of_accounts": "Number of accounts",
             "required_signatures": "Threshold",
-            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}}).",
             "increase": "Increase threshold",
             "decrease": "Decrease threshold"
         },
@@ -3046,6 +3054,7 @@
                 "already_imported": "Already imported",
                 "continue": "Recover accounts",
                 "importing": "Recovering accounts…",
+                "interrupted": "The import was interrupted. Choose your backup file again to continue.",
                 "errors": {
                     "title": "Recovery failed",
                     "body": "Some accounts could not be recovered. Please try again."
@@ -3903,7 +3912,8 @@
             "duress_pin_info_title": "Duress PIN",
             "duress_pin_info_body": "Set up an alternative PIN you can enter under duress. If you ever enter it at the lock screen instead of your real PIN, Pera will silently delete all of your accounts and replace them with a fresh empty wallet so it looks like you simply have no funds. Keep biometrics on if you like — under duress, cancel the biometric prompt and type the duress PIN by hand. The duress PIN must be different from your regular PIN.\n\nImportant: a duress wipe is permanent. Anything stored only on this device (accounts you haven't backed up elsewhere) cannot be recovered afterwards. Make sure you have your recovery passphrase saved before turning this on.",
             "duress_pin_requires_pin": "Enable PIN to use this feature.",
-            "duress_pin_matches_regular": "Your duress PIN must be different from your regular PIN."
+            "duress_pin_matches_regular": "Your duress PIN must be different from your regular PIN.",
+            "duress_pin_already_set": "A duress PIN is already set. Turn it off before you set a new one."
         },
         "notifications": {
             "push_notifications": "Push Notifications",
@@ -4369,9 +4379,9 @@
             "title_cta_group_other": "{{count}} potentially dangerous actions found",
             "title_cta_one": "Potentially dangerous action found",
             "title_cta_other": "{{count}} potentially dangerous actions found",
-            "close_account_group_warning": "This transaction group closes one of your accounts and sends the remaining balance to another address. Please review carefully before signing.",
-            "close_asset_group_warning": "This transaction group opts one of your accounts out of an asset and sends any remaining balance of that asset to another address. Please review carefully before signing.",
-            "rekey_group_warning": "This transaction group rekeys one of your accounts to another address, transferring ownership of your account in the process.",
+            "close_account_group_warning": "This transaction group closes one of your accounts and sends the remaining balance to the following address: {{address}}. Please review carefully before signing.",
+            "close_asset_group_warning": "This transaction group opts one of your accounts out of an asset and sends any remaining balance of that asset to the following address: {{address}}. Please review carefully before signing.",
+            "rekey_group_warning": "This transaction group rekeys one of your accounts to the following address, transferring ownership of your account in the process: {{address}}.",
             "close_account_warning": "This transaction closes the account and sends the remaining balance to the following address: {{address}}",
             "close_asset_warning": "This transaction opts the account out of an asset and sends any remaining balance of that asset to the following address: {{address}}",
             "rekey_warning": "This transaction rekeys the account to the following address: {{address}}.",
@@ -4385,7 +4395,7 @@
             "rekey_are_you_sure_continue": "Continue",
             "high_fee_warning": "This request pays an unusually high network fee of {{fee}}. Make sure you trust the source before signing.",
             "asset_freeze_warning": "This transaction freezes or unfreezes assets for the following address: {{address}}.",
-            "asset_freeze_group_warning": "This transaction group freezes or unfreezes assets for one of the accounts in this group. Please review carefully before signing.",
+            "asset_freeze_group_warning": "This transaction group freezes or unfreezes assets for the following address: {{address}}. Please review carefully before signing.",
             "asset_freeze_warning_bold": "This may prevent the target account from transacting with the frozen asset. Please review carefully before signing.",
             "asset_freeze_confirm_title": "Enable Asset Freeze Support",
             "asset_freeze_confirm_description": "Asset freeze transactions can prevent accounts from transacting with specific assets. In order to confirm this transaction, you need to enable \"Asset Freeze Support\" via app settings.",
@@ -5133,14 +5143,6 @@
             "connection_failed_title": "Couldn't connect",
             "signing_failed_title": "Signing failed",
             "signing_failed": "Failed to sign transaction. Please try again.",
-            "transmission_error_title": "Transmission error",
-            "transmission_error": "We were unable to send the transaction to the Ledger device. Please try again.",
-            "public_key_read_failed_title": "Transmission error",
-            "public_key_read_failed": "We were unable to receive the public key from your Ledger device. Please try again.",
-            "network_error_title": "Connection error",
-            "network_error": "A network error occurred. Please try again.",
-            "unsupported_device_title": "Unsupported device",
-            "unsupported_device": "This Ledger device is not supported.",
             "app_outdated_title": "Update required",
             "app_outdated": "Update required. Please update your Ledger firmware and the {{appName}} app to the latest version.",
             "timeout": "Connection timed out. Ensure your Ledger is unlocked, the {{appName}} app is open, and Bluetooth is enabled before trying again.",

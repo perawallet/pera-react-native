@@ -21,6 +21,7 @@ import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { CreatePasswordScreen, PasskeyUnlockSetupScreen } from '@modules/vault'
 import { OnboardingStackNavigator } from '@modules/onboarding/routes'
 import { PromptContainer } from '@modules/prompts'
+import { FoundWalletsScreen } from '@modules/account-recovery/routes'
 import { useLedgerHandoffTabExit } from '@modules/ledger'
 import { PWView } from '@components/core'
 import { StartupMark } from '@components/StartupMark'
@@ -117,6 +118,9 @@ export const ShellRouter = (): React.JSX.Element => {
                     <BottomSheetManager />
                 </>
             )
+        }
+        case 'found-wallets': {
+            return <FoundWalletsScreen />
         }
         case 'onboarding': {
             return (

@@ -16,8 +16,6 @@ import {
     formatISODate,
     formatDisplayDate,
     parseRoundTime,
-    toISODateString,
-    getDateRangeParams,
     formatTimeRemaining,
     localDayRange,
 } from '../dates'
@@ -110,34 +108,6 @@ describe('parseRoundTime', () => {
         const timestamp = 1704067200
         const date = parseRoundTime(timestamp)
         expect(date.getUTCFullYear()).toBe(2024)
-    })
-})
-
-describe('toISODateString', () => {
-    it('returns ISO string', () => {
-        const date = new Date('2024-01-01T00:00:00.000Z')
-        expect(toISODateString(date)).toBe('2024-01-01T00:00:00.000Z')
-    })
-})
-
-describe('getDateRangeParams', () => {
-    it('returns afterTime and beforeTime', () => {
-        const params = getDateRangeParams(30)
-        expect(params).toHaveProperty('afterTime')
-        expect(params).toHaveProperty('beforeTime')
-    })
-
-    it('afterTime is before beforeTime', () => {
-        const params = getDateRangeParams(30)
-        expect(new Date(params.afterTime).getTime()).toBeLessThan(
-            new Date(params.beforeTime).getTime(),
-        )
-    })
-
-    it('returns ISO formatted strings', () => {
-        const params = getDateRangeParams(7)
-        expect(params.afterTime).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-        expect(params.beforeTime).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     })
 })
 

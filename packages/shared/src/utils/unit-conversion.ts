@@ -66,9 +66,3 @@ export const microAlgosToAlgos = (
 ): Decimal => {
     return baseUnitsToDisplayUnits(microAlgos, ALGO_DECIMALS)
 }
-
-export const algosToMicroAlgos = (
-    algos: number | bigint | Decimal | string,
-): Decimal => {
-    return displayUnitsToBaseUnits(algos, ALGO_DECIMALS)
-}

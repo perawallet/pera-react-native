@@ -122,6 +122,11 @@ export const searchSignRequestsResponseSchema = z.object({
     results: z.array(signRequestResponseSchema).nullable().optional(),
 })
 
+/** The part of the device inbox that lists sign requests. */
+export const inboxSignRequestsResponseSchema = z.object({
+    joint_account_sign_requests: z.array(signRequestResponseSchema),
+})
+
 /**
  * Bulk fetch sign requests including per-participant signatures. Used by
  * the sync-flow handoff resolver to assemble the composite multisig
@@ -148,8 +153,6 @@ export const markSignRequestsConfirmedRequestSchema = z.object({
     device_id: z.string(),
     proposed_sign_request_ids: z.array(z.string()),
 })
-
-export const deleteImportInboxResponseSchema = z.void()
 
 export type MultiSigAccountResponse = z.infer<
     typeof multiSigAccountResponseSchema
@@ -179,6 +182,9 @@ export type SearchSignRequestsRequest = z.infer<
 >
 export type SearchSignRequestsResponse = z.infer<
     typeof searchSignRequestsResponseSchema
+>
+export type InboxSignRequestsResponse = z.infer<
+    typeof inboxSignRequestsResponseSchema
 >
 export type GetSignRequestsWithSignaturesRequest = z.infer<
     typeof getSignRequestsWithSignaturesRequestSchema

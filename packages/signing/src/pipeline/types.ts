@@ -219,12 +219,10 @@ export interface SourceMetadata {
      */
     transport?: SignRequestTransport
 
-    peerMetadata?: { name?: string; url?: string; icons?: string[] }
-
     /**
      * Origin the platform itself observed (the in-app webview's loaded host).
-     * Trusted for origin-binding checks because, unlike {@link peerMetadata},
-     * it is not dApp-asserted. Unset for transports with no verifiable origin
+     * Trusted for origin-binding checks because it is not
+     * dApp-asserted. Unset for transports with no verifiable origin
      * (e.g. WalletConnect). See {@link isAuthDataOriginMismatch}.
      */
     verifiedOrigin?: string
@@ -358,14 +356,6 @@ export interface AnalysisContext {
     scope: ChainScope
     /** All user accounts, for detecting internal transfers. */
     accounts: WalletAccount[]
-    /** Known contracts/apps, for risk assessment. */
-    knownContracts?: Map<bigint, ContractInfo>
-}
-
-export interface ContractInfo {
-    name: string
-    verified: boolean
-    risk: 'low' | 'medium' | 'high'
 }
 
 export interface AnalyzedSignableGroup extends SignableGroup {

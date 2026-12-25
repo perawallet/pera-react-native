@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { maskAddresses } from './redaction'
+import { maskAddresses, redactSensitiveUrl } from './redaction'
 import type { Maybe, Optional } from './types'
 
 /**
@@ -40,10 +40,11 @@ export const toError = (e: unknown): Error =>
 /**
  * One-line summary for a log context or an error reply: `name status url` for
  * an HTTP-shaped error (ky's `response`/`request`), just the name otherwise.
- * Deliberately omits the error message and masks addresses of any chain
- * anywhere in the URL: log lines reach the dev log and crash-reporter
- * breadcrumbs, and backend messages can carry addresses or user data. The error
- * object itself belongs in the log context, which is classified centrally.
+ * Deliberately omits the error message and the URL's query, and masks
+ * addresses of any chain anywhere in the URL: log lines reach the dev log and
+ * crash-reporter breadcrumbs, and backend messages can carry addresses or user
+ * data. The error object itself belongs in the log context, which is
+ * classified centrally.
  */
 export const describeError = (error: unknown): string => {
     const shaped = error as {
@@ -55,7 +56,7 @@ export const describeError = (error: unknown): string => {
     return [
         shaped?.name ?? 'Error',
         shaped?.response?.status,
-        url == null ? undefined : maskAddresses(url),
+        url == null ? undefined : maskAddresses(redactSensitiveUrl(url)),
     ]
         .filter(part => part !== undefined)
         .join(' ')

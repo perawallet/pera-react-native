@@ -122,14 +122,6 @@ export class NoLocalParticipantsError extends PipelineError {
     }
 }
 
-export class SourceError extends PipelineError {
-    constructor(message: string, originalError?: Error) {
-        super(`Failed to get signable data: ${message}`, originalError, {
-            retryable: true,
-        })
-    }
-}
-
 export class AnalysisError extends PipelineError {
     constructor(message: string, originalError?: Error) {
         super(`Analysis failed: ${message}`, originalError, {
@@ -224,6 +216,13 @@ export class SubmissionError extends PipelineError {
         this.isUnanswered = options?.isUnanswered ?? false
     }
 }
+
+/** The transaction may still land, so nobody waiting on it may be told it was declined. */
+export const isUnknownOutcomeError = (
+    error: unknown,
+): error is SubmissionError & { classification: 'unknown-outcome' } =>
+    error instanceof SubmissionError &&
+    error.classification === 'unknown-outcome'
 
 export class TransportError extends PipelineError {
     constructor(

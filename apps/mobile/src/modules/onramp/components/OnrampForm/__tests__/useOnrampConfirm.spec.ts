@@ -202,10 +202,10 @@ vi.mock('@hooks/useLanguage', () => ({
     }),
 }))
 
-vi.mock('../useOnrampTerms', () => ({
-    useOnrampTerms: () => ({
-        isTermsAccepted: mockIsTermsAccepted,
-        markTermsAccepted: vi.fn(),
+vi.mock('@hooks/usePreferenceFlag', () => ({
+    usePreferenceFlag: () => ({
+        isSet: mockIsTermsAccepted,
+        set: vi.fn(),
     }),
 }))
 

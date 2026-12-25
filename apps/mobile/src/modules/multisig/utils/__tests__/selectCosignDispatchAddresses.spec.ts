@@ -30,6 +30,7 @@ describe('selectCosignDispatchAddresses', () => {
         const result = selectCosignDispatchAddresses({
             localKeySigners: [account('A'), account('B')],
             inFlightAddresses: new Set(),
+            participantAddresses: ['A', 'B', 'C'],
             threshold: 2,
             signedCount: 0,
             chainId: 'algorand',
@@ -44,6 +45,7 @@ describe('selectCosignDispatchAddresses', () => {
         const result = selectCosignDispatchAddresses({
             localKeySigners: [account('A'), account('B')],
             inFlightAddresses: new Set(),
+            participantAddresses: ['A', 'B', 'C'],
             threshold: 2,
             signedCount: 1,
             chainId: 'algorand',
@@ -58,6 +60,7 @@ describe('selectCosignDispatchAddresses', () => {
         const result = selectCosignDispatchAddresses({
             localKeySigners: [account('A'), account('B')],
             inFlightAddresses: new Set(['A']),
+            participantAddresses: ['A', 'B', 'C'],
             threshold: 2,
             signedCount: 0,
             chainId: 'algorand',
@@ -70,6 +73,7 @@ describe('selectCosignDispatchAddresses', () => {
         const result = selectCosignDispatchAddresses({
             localKeySigners: [account('A'), account('B')],
             inFlightAddresses: new Set(['A', 'B']),
+            participantAddresses: ['A', 'B', 'C'],
             threshold: 2,
             signedCount: 0,
             chainId: 'algorand',
@@ -82,6 +86,7 @@ describe('selectCosignDispatchAddresses', () => {
         const result = selectCosignDispatchAddresses({
             localKeySigners: [],
             inFlightAddresses: new Set(),
+            participantAddresses: ['A', 'B', 'C'],
             threshold: 2,
             signedCount: 0,
             chainId: 'algorand',
@@ -94,11 +99,38 @@ describe('selectCosignDispatchAddresses', () => {
         const result = selectCosignDispatchAddresses({
             localKeySigners: [account('C'), account('A'), account('B')],
             inFlightAddresses: new Set(),
+            participantAddresses: ['A', 'B', 'C'],
             threshold: 3,
             signedCount: 0,
             chainId: 'algorand',
         })
 
         expect(result).toEqual(['C', 'A', 'B'])
+    })
+
+    it('stops once the slots a signer holds cover the threshold', () => {
+        const result = selectCosignDispatchAddresses({
+            localKeySigners: [account('A'), account('B')],
+            inFlightAddresses: new Set(),
+            participantAddresses: ['A', 'B', 'A'],
+            threshold: 2,
+            signedCount: 0,
+            chainId: 'algorand',
+        })
+
+        expect(result).toEqual(['A'])
+    })
+
+    it('counts every slot an in-flight signer holds against the cap', () => {
+        const result = selectCosignDispatchAddresses({
+            localKeySigners: [account('A'), account('B')],
+            inFlightAddresses: new Set(['A']),
+            participantAddresses: ['A', 'B', 'A'],
+            threshold: 2,
+            signedCount: 0,
+            chainId: 'algorand',
+        })
+
+        expect(result).toEqual([])
     })
 })

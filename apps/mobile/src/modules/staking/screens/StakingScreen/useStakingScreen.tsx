@@ -16,16 +16,15 @@ import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { isIntegrityRequiredError } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { toValidatedBrowserUrl, useWebView } from '@modules/webview'
-import {
-    useStakingDisclaimer,
-    useStakingProjectsQuery,
-} from '@modules/staking/hooks'
+import { useStakingProjectsQuery } from '@modules/staking/hooks'
 import {
     StakingDisclaimerContent,
     StakingHelpContent,
 } from '@modules/staking/components'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
+import { UserPreferences } from '@constants/user-preferences'
 import { useNetworkStatus, useNetworkStatusStore } from '@modules/network'
 import type { StakingProject } from '@modules/staking/models'
 
@@ -59,7 +58,8 @@ export const useStakingScreen = (): UseStakingScreenResult => {
         [data],
     )
     const { hasInternet } = useNetworkStatus()
-    const { isDisclaimerAccepted, acceptDisclaimer } = useStakingDisclaimer()
+    const { isSet: isDisclaimerAccepted, set: acceptDisclaimer } =
+        usePreferenceFlag(UserPreferences.stakingDisclaimerAccepted)
     const { request: requestBottomSheet } = useBottomSheet()
 
     // Offline wins over a stale error: a paused, uncached fetch means there is

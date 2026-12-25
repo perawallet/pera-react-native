@@ -38,7 +38,10 @@ private object Fields {
     const val JOINT = "joint"
 }
 
-internal fun composeAccountsArray(
+/** `unusedPreSixxKeys` counts the pre-6 blob keys left out for an address `address_database` lists without its key. */
+internal class ComposedAccounts(val accounts: WritableArray, val unusedPreSixxKeys: Int)
+
+internal fun composeAccounts(
     hdKeys: Map<String, HdKeyRow>,
     algo25: Map<String, Algo25Row>,
     noAuth: Set<String>,
@@ -46,8 +49,10 @@ internal fun composeAccountsArray(
     joints: List<JointAccountRow>,
     customInfo: Map<String, CustomAccountInfoRow>,
     preSixxAccounts: List<PreSixxAccountRow> = emptyList(),
-): WritableArray {
+): ComposedAccounts {
     val seen = HashSet<String>()
+    val withKey = (hdKeys.keys + algo25.filterValues { it.secretKey is LegacyRead.Read }.keys).toMutableSet()
+    var unusedPreSixxKeys = 0
     val out = Arguments.createArray()
 
     for ((address, row) in hdKeys) {
@@ -80,13 +85,22 @@ internal fun composeAccountsArray(
         out.pushMap(joint.toBridgeMap(customInfo[joint.address]))
     }
 
+    // Pera 6 may have removed the key on purpose, so it is not imported. It may also be the only copy, so it is
+    // counted, which holds back the wipe.
     for (row in preSixxAccounts) {
-        if (row.address in seen) continue
+        if (row.address in seen) {
+            if (row.holdsKey() && row.address !in withKey) unusedPreSixxKeys += 1
+            continue
+        }
         seen += row.address
+        if (row.holdsKey()) withKey += row.address
         out.pushMap(row.toBridgeMap(customInfo[row.address]))
     }
-    return out
+    return ComposedAccounts(out, unusedPreSixxKeys)
 }
+
+private fun PreSixxAccountRow.holdsKey(): Boolean =
+    this is PreSixxAccountRow.Standard && secretKey !is LegacyRead.Absent
 
 private fun HdKeyRow.toBridgeMap(info: CustomAccountInfoRow?): WritableMap =
     newAccountMap(
