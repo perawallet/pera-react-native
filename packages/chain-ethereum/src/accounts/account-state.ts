@@ -19,6 +19,7 @@ import {
     type PublicClient,
 } from 'viem'
 import type {
+    AccountChainState,
     ChainContext,
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
@@ -93,11 +94,15 @@ export type EthereumAccountStateOps = Required<
 // scope land a few milliseconds apart rather than in the same tick.
 const ACCOUNT_READ_WINDOW_MS = 10
 
+type TokenListRead = Extract<AccountChainState, { family: 'evm' }>['tokenList']
+
 type PendingRead = {
     address: string
     addedTokenIds: readonly string[]
     /** End of the account's last finished received-token scan; undefined before one. */
     tokenScanBlock: Optional<number>
+    /** As the last sync stored it. */
+    tokenList: TokenListRead
     /** The syncer persists this read, so it may start a received-token scan. */
     isPersisted: boolean
     /** The account has no stored chain state yet. */
@@ -219,6 +224,17 @@ const unrefreshedOf = (
     )
 }
 
+// Once read, always read. A network that offers no list has nothing more to
+// read, but owes a pass if it ever offers one.
+const tokenListReadAfter = (
+    prior: TokenListRead,
+    isWholeListRead: boolean,
+    hasList: boolean,
+): TokenListRead => {
+    if (isWholeListRead || prior === 'read') return 'read'
+    return hasList ? undefined : 'unavailable'
+}
+
 type StoredTokenIds = { ids: string[]; error: Optional<unknown> }
 
 // The stored rows are the record of tokens held off the list (detected ones)
@@ -258,6 +274,7 @@ const toSnapshot = (
     nfts: NftRead,
     unrefreshedHoldings: Optional<UnrefreshedHoldings>,
     tokenScanBlock: Optional<number>,
+    tokenList: TokenListRead,
 ): AccountStateSnapshot => {
     const baseUnits = new Decimal(wei.toString())
     const tokenHoldings = [...tokens]
@@ -272,6 +289,7 @@ const toSnapshot = (
             family: 'evm',
             nonce: { latest, pending },
             ...(tokenScanBlock !== undefined && { tokenScanBlock }),
+            ...(tokenList !== undefined && { tokenList }),
         },
         holdings: [
             { assetId: nativeAssetId, amount: baseUnits },
@@ -445,6 +463,8 @@ type WholeListRead = {
     balances: Map<string, HolderBalances>
     /** Every listed token was read, not only the held ones. */
     isWholeList: boolean
+    /** Why the pass fell back to the held tokens. */
+    error?: unknown
 }
 
 type OffListRead = {
@@ -706,7 +726,7 @@ const readBatch = async (
                     ),
                 )
             }
-            return { balances, isWholeList: false }
+            return { balances, isWholeList: false, error }
         }
     }
     // Issued together, so the batching transport sends the nonce reads and
@@ -770,6 +790,17 @@ const readBatch = async (
                 detection.owedListedPasses.add(key)
             }
         }
+        const tokenList = tokenListReadAfter(
+            read.tokenList,
+            isWholeList(index),
+            hasWhitelist,
+        )
+        // Its listed tokens are unknown, not zero, until a pass has read them.
+        const neverListedError =
+            read.isPersisted && tokenList === undefined
+                ? ((isPassDue[index] ? wholeListRead.error : undefined) ??
+                  new Error('Token list not read yet'))
+                : undefined
         const [latest, pending] = nonce.value
         const holder = (
             isPassDue[index] ? wholeListRead.balances : heldListedBalances
@@ -824,11 +855,12 @@ const readBatch = async (
                     new Set(holder.tokens.keys()),
                     nfts[index],
                     stored.error,
-                    tokenListError,
+                    tokenListError ?? neverListedError,
                     unreadTokens,
                     unansweredKept,
                 ),
                 scanEnds[index],
+                tokenList,
             ),
         )
     })
@@ -886,6 +918,10 @@ const coalescedAccountReads = (
                 tokenScanBlock:
                     hint.priorChainState?.family === 'evm'
                         ? hint.priorChainState.tokenScanBlock
+                        : undefined,
+                tokenList:
+                    hint.priorChainState?.family === 'evm'
+                        ? hint.priorChainState.tokenList
                         : undefined,
                 resolve,
                 reject,

@@ -113,6 +113,7 @@ describe('evm account state', () => {
         expect(state.chainState).toEqual({
             family: 'evm',
             nonce: { latest: 0, pending: 0 },
+            tokenList: 'unavailable',
         })
         // No whitelist means no tokens to ask Multicall3 about.
         expect(state.holdings).toHaveLength(1)
@@ -261,6 +262,7 @@ describe('evm account state', () => {
         expect(state.chainState).toEqual({
             family: 'evm',
             nonce: { latest: atRound.nonce, pending: atHead.nonce },
+            tokenList: 'read',
         })
     })
 
@@ -304,6 +306,7 @@ describe('evm account state', () => {
             expect(pooled.chainState).toEqual({
                 family: 'evm',
                 nonce: { latest: 1, pending: 2 },
+                tokenList: 'unavailable',
             })
 
             await mine(env.chain)
@@ -317,6 +320,7 @@ describe('evm account state', () => {
         expect(mined.chainState).toEqual({
             family: 'evm',
             nonce: { latest: 2, pending: 2 },
+            tokenList: 'unavailable',
         })
     })
 

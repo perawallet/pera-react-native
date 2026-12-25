@@ -11,10 +11,16 @@
  */
 
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useStableIdList, type Maybe } from '@perawallet/wallet-core-shared'
-import { getAccountFundedNetworks } from '../db'
+import { accountsChainAdapters } from '../chain-adapter'
+import { getAccountChainStateRow, getAccountFundedNetworks } from '../db'
 import type { WalletAccount } from '../models'
+import { useHoldingsRefreshStore } from '../store/holdingsRefresh'
 import { ensureAccountFetched } from '../sync/account-syncer'
 import {
     accountChainEntries,
@@ -35,10 +41,21 @@ export type UseAccountFundedNetworksResult = {
 export type UseFundedAccountIdsQueryResult = {
     /** Ids of the accounts with a non-zero balance on any synced chain and network, in input order. */
     fundedAccountIds: string[]
-    /** Ids of the accounts whose lookup failed on some chain, so whether they are funded is unknown. In input order. */
+    /** Ids of the accounts whose lookup failed, or whose balance was never read in full, on some chain, so whether they are funded is unknown. In input order. */
     failedAccountIds: string[]
     isPending: boolean
 }
+
+type FundedNetworksLookup = {
+    fundedNetworks: string[]
+    /** Never read in full on the chain's selected network, so no balance found proves nothing. */
+    isUnread: boolean
+}
+
+const readScopeOf = (
+    { chainId, isHome }: AccountChainEntry,
+    scope: ChainScope,
+): ChainScope => (isHome ? scope : getSelectedScope(chainId))
 
 const fundedNetworksQueryOptions = (
     entry: AccountChainEntry,
@@ -51,21 +68,34 @@ const fundedNetworksQueryOptions = (
         // SQLite is the source of truth; run offline rather than pausing
         // (see useAccountSummaryQuery).
         networkMode: 'always' as const,
-        queryFn: async () => {
+        queryFn: async (): Promise<FundedNetworksLookup> => {
+            // Resolves on a failed read too, which leaves no row behind.
             if (isHome) await ensureAccountFetched(address, scope)
-            return getAccountFundedNetworks({
-                accountAddress: address,
-                chainId,
-            })
+            const [fundedNetworks, row] = await Promise.all([
+                getAccountFundedNetworks({ accountAddress: address, chainId }),
+                getAccountChainStateRow({
+                    accountAddress: address,
+                    scope: readScopeOf(entry, scope),
+                }),
+            ])
+            const isUnread =
+                !row ||
+                (accountsChainAdapters.has(chainId) &&
+                    accountsChainAdapters
+                        .get(chainId)
+                        .hasUnreadHoldings?.(row.chainData) === true)
+            return { fundedNetworks, isUnread }
         },
     }
 }
 
 const combineLookups = (
-    lookups: UseQueryResult<string[]>[],
+    lookups: UseQueryResult<FundedNetworksLookup>[],
 ): UseAccountFundedNetworksResult => {
     const fundedNetworks = [
-        ...new Set(lookups.flatMap(lookup => lookup.data ?? [])),
+        ...new Set(
+            lookups.flatMap(lookup => lookup.data?.fundedNetworks ?? []),
+        ),
     ]
     return {
         fundedNetworks,
@@ -110,25 +140,37 @@ export const useFundedAccountIdsQuery = (
     scope: ChainScope,
 ): UseFundedAccountIdsQueryResult => {
     const otherChainIds = useOtherRegisteredChainIds(scope.chainId)
+    const failedReads = useHoldingsRefreshStore(state => state.failed)
     const owners: string[] = []
+    // A read that missed the tokens still leaves a row behind. Taken from the
+    // store, since a read that makes it good may change nothing the queries see.
+    const isPartlyRead: boolean[] = []
     const queries = accounts.flatMap(account =>
         accountChainEntries(account, scope.chainId, otherChainIds).map(
             entry => {
                 owners.push(account.id)
+                const readScope = toScopeKey(readScopeOf(entry, scope))
+                isPartlyRead.push(
+                    failedReads[readScope]?.[entry.address] === true,
+                )
                 return fundedNetworksQueryOptions(entry, scope)
             },
         ),
     )
 
-    const combine = (lookups: UseQueryResult<string[]>[]) => ({
+    const combine = (lookups: UseQueryResult<FundedNetworksLookup>[]) => ({
         fundedIds: new Set(
             lookups.flatMap((lookup, index) =>
-                (lookup.data ?? []).length > 0 ? [owners[index]] : [],
+                lookup.data?.fundedNetworks.length ? [owners[index]] : [],
             ),
         ),
         failedIds: new Set(
             lookups.flatMap((lookup, index) =>
-                lookup.isError ? [owners[index]] : [],
+                lookup.isError ||
+                ((lookup.data?.isUnread || isPartlyRead[index]) &&
+                    !lookup.data?.fundedNetworks.length)
+                    ? [owners[index]]
+                    : [],
             ),
         ),
         isPending: lookups.some(lookup => lookup.isPending),
