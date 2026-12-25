@@ -21,6 +21,7 @@ import {
     PWView,
 } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { formatTime } from '@perawallet/wallet-core-shared'
 import { PasskeySetupFailure } from '../../components/PasskeyUnlockSetup/PasskeySetupFailure'
 import { isPasskeySetupFailure } from '../../components/PasskeyUnlockSetup/usePasskeyUnlockSetup.web'
 import { PasswordStrengthMeter } from '../../components/PasswordStrengthMeter'
@@ -55,6 +56,7 @@ export const VaultSecuritySettingsScreen = () => {
         changePasswordError,
         changePasswordSuccess,
         canSubmitChangePassword,
+        lockoutSeconds,
         handleChangePassword,
     } = useVaultSecuritySettingsScreen()
 
@@ -95,6 +97,13 @@ export const VaultSecuritySettingsScreen = () => {
         }
     }
     const changePasswordErrorMessage = changePasswordErrorMessageOf()
+
+    const lockoutMessage =
+        lockoutSeconds > 0
+            ? t('vault.unlock.lockout_countdown', {
+                  time: formatTime(lockoutSeconds),
+              })
+            : undefined
 
     return (
         <PWScreen testID='vault-security-screen'>
@@ -208,6 +217,15 @@ export const VaultSecuritySettingsScreen = () => {
                             {changePasswordErrorMessage}
                         </PWText>
                     )}
+                    {lockoutMessage && (
+                        <PWText
+                            testID='vault-security-change-password-lockout'
+                            variant='body'
+                            style={styles.errorText}
+                        >
+                            {lockoutMessage}
+                        </PWText>
+                    )}
                     {changePasswordSuccess && (
                         <PWText
                             testID='vault-security-change-password-success'
@@ -257,6 +275,15 @@ export const VaultSecuritySettingsScreen = () => {
                                 {t('vault.security.passkey_error')}
                             </PWText>
                         )}
+                        {passkeyState === 'disabled' && lockoutMessage && (
+                            <PWText
+                                testID='vault-security-passkey-lockout'
+                                variant='body'
+                                style={styles.errorText}
+                            >
+                                {lockoutMessage}
+                            </PWText>
+                        )}
                         {isPasskeySetupFailure(passkeySetupStatus) && (
                             <PasskeySetupFailure
                                 status={passkeySetupStatus}
@@ -277,7 +304,8 @@ export const VaultSecuritySettingsScreen = () => {
                             )}
                             isDisabled={
                                 (passkeyState === 'disabled' &&
-                                    passkeyPassword.length === 0) ||
+                                    (passkeyPassword.length === 0 ||
+                                        lockoutSeconds > 0)) ||
                                 isEnablingPasskey
                             }
                             isLoading={isEnablingPasskey}

@@ -8,6 +8,6 @@ permissions: {}
 
 jobs:
   secret-scan:
-    uses: perawallet/.github/.github/workflows/secret-scan.yml@v1
+    uses: perawallet/.github/.github/workflows/secret-scan.yml@4336f310e318231c2150f4048bda255194101622 # v1
     permissions:
       contents: read

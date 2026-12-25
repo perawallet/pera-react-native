@@ -115,7 +115,6 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
     return {
         ...actual,
-        formatISODate: (date: Date) => date.toISOString().split('T')[0],
         parseRoundTime: (t: number) => new Date(t * 1000),
     }
 })
@@ -467,6 +466,41 @@ describe('useAssetTransactionList', () => {
                     assetId: '12345',
                 }),
             )
+        })
+
+        it('moves the picked days on when the date changes', async () => {
+            vi.useFakeTimers({
+                now: new Date(2026, 2, 3, 12),
+                toFake: ['Date'],
+            })
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                filter: TransactionFilter.Yesterday,
+            })
+            const { result, rerender } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
+                    account: mockAccount,
+                    asset: mockAsset,
+                }),
+            )
+            await act(async () => {
+                await result.current.handleOpenFilter()
+            })
+            const range = () => {
+                const { afterTime, beforeTime } = vi.mocked(
+                    useTransactionHistoryQuery,
+                ).mock.lastCall![0]
+                return [afterTime, beforeTime]
+            }
+            const before = range()
+
+            vi.setSystemTime(new Date(2026, 2, 4, 12))
+            rerender()
+            const after = range()
+            vi.useRealTimers()
+
+            expect(before).toEqual(['2026-03-02', '2026-03-02'])
+            expect(after).toEqual(['2026-03-03', '2026-03-03'])
         })
 
         it('updates activeFilter when filter sheet resolves', async () => {

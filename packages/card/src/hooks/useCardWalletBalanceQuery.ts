@@ -21,9 +21,11 @@ import { useCardSession } from './useCardSession'
 import { cardQueryKeys } from './querykeys'
 
 export type UseCardWalletBalanceQueryResult = {
-    /** Null while loading, and while nothing has been credited to it yet. */
+    /** Null while not loaded, and while nothing has been credited to it yet. */
     wallet: Nullable<CardWalletBalance>
     isLoading: boolean
+    /** Not loaded and not loading: the read failed, or waits for a connection. */
+    isUnavailable: boolean
     isError: boolean
     error: Nullable<Error>
     refetch: () => void
@@ -52,6 +54,7 @@ export const useCardWalletBalanceQuery = (
     return {
         wallet: query.data ?? null,
         isLoading: query.isLoading,
+        isUnavailable: query.data === undefined && !query.isLoading,
         isError: query.isError,
         error: query.error,
         refetch,

@@ -21,6 +21,9 @@ const mockOpenExplorerUrl = vi.fn()
 const mockRemove = vi.fn()
 const mockInvalidateQueries = vi.fn()
 const mockPlaySuccess = vi.fn()
+const mockRouteParams = vi.hoisted(() => ({
+    current: {} as Record<string, unknown>,
+}))
 
 vi.mock('@hooks/useTransactionOutcomeHaptics', () => ({
     useTransactionOutcomeHaptics: () => ({ playSuccess: mockPlaySuccess }),
@@ -33,9 +36,7 @@ vi.mock('react-native', () => ({
 }))
 
 vi.mock('@react-navigation/native', () => ({
-    useRoute: () => ({
-        params: { transactionId: 'TX_ID_123' },
-    }),
+    useRoute: () => ({ params: mockRouteParams.current }),
 }))
 
 vi.mock('@modules/transactions/hooks', () => ({
@@ -64,6 +65,7 @@ vi.mock('@modules/webview', () => ({
 describe('useTransactionSuccessScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockRouteParams.current = { transactionId: 'TX_ID_123' }
         ;(useSendFunds as Mock).mockReturnValue({
             onFinished: mockOnFinished,
             isCloseAccount: false,
@@ -114,6 +116,36 @@ describe('useTransactionSuccessScreen', () => {
 
         expect(mockOpenExplorerUrl).toHaveBeenCalledWith(
             'https://explorer.perawallet.app/tx/TX_ID_123',
+        )
+    })
+
+    it("shows a claim on the claim's own network, not the send flow's", () => {
+        mockRouteParams.current = {
+            transactionId: 'TX_ID_123',
+            variant: 'claim',
+            scope: { chainId: 'voi', networkId: 'testnet' },
+        }
+        const transactionUrl = vi.fn(
+            (networkId: string, txId: string) =>
+                `https://explorer.test/${networkId}/${txId}`,
+        )
+        ;(getChainDescriptor as Mock).mockImplementation((chainId: string) => ({
+            displayName: chainId,
+            protocol: { confirmsOnSubmit: true },
+            explorer: { name: `${chainId} explorer`, transactionUrl },
+        }))
+
+        const { result } = renderHook(() => useTransactionSuccessScreen())
+
+        expect(result.current).toMatchObject({
+            networkName: 'voi',
+            explorerName: 'voi explorer',
+        })
+        act(() => {
+            result.current.handleViewInExplorer?.()
+        })
+        expect(mockOpenExplorerUrl).toHaveBeenCalledWith(
+            'https://explorer.test/testnet/TX_ID_123',
         )
     })
 

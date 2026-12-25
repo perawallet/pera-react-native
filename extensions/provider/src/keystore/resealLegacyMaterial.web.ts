@@ -21,7 +21,7 @@ import {
     type KeyStoreDatabase,
     type MaterialRecord,
 } from '@algorandfoundation/keystore-web'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { bytesEqual, type Nullable } from '@perawallet/wallet-core-shared'
 import { safeWarn } from './migrations/safeLog'
 import type {
     LegacyCheckDeps,
@@ -30,9 +30,6 @@ import type {
     ResealDeps,
     ResealReport,
 } from './resealTypes'
-
-const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
-    a.length === b.length && a.every((value, i) => value === b[i])
 
 const tryOpen = async (
     subtle: SubtleCrypto,

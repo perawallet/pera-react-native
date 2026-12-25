@@ -28,11 +28,10 @@ import {
 } from 'drizzle-orm'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import {
-    isoDateToUnixSeconds,
+    localDayRange,
     logger,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import { SECONDS_PER_DAY } from '@perawallet/wallet-core-config'
 import {
     toScopeKey,
     type ChainScope,
@@ -180,9 +179,9 @@ type GetTransactionHistoryParams = {
      * straddle a page edge — the caller drops the ids it already holds.
      */
     atOrBeforeRoundTime?: number
-    /** Optional: only include txs on/after this date (YYYY-MM-DD, inclusive) */
+    /** Optional: only include txs on/after this day on the device (YYYY-MM-DD, inclusive) */
     afterTime?: string
-    /** Optional: only include txs on/before this date (YYYY-MM-DD, inclusive) */
+    /** Optional: only include txs on/before this day on the device (YYYY-MM-DD, inclusive) */
     beforeTime?: string
 }
 
@@ -241,23 +240,16 @@ export async function getTransactionHistory({
         )
     }
 
-    const afterRoundTime = isoDateToUnixSeconds(afterTime)
-    if (Number.isFinite(afterRoundTime) && afterRoundTime >= 0) {
+    const firstDay = localDayRange(afterTime)
+    if (firstDay) {
         conditions.push(
-            gte(AccountTransactionsSchema.roundTime, afterRoundTime),
+            gte(AccountTransactionsSchema.roundTime, firstDay.start),
         )
     }
 
-    const beforeStartOfDay = isoDateToUnixSeconds(beforeTime)
-    if (Number.isFinite(beforeStartOfDay) && beforeStartOfDay >= 0) {
-        // `beforeTime` names a day; include the whole day by cutting off at the
-        // start of the next day (day-grain, matching the Pera API semantics).
-        conditions.push(
-            lt(
-                AccountTransactionsSchema.roundTime,
-                beforeStartOfDay + SECONDS_PER_DAY,
-            ),
-        )
+    const lastDay = localDayRange(beforeTime)
+    if (lastDay) {
+        conditions.push(lt(AccountTransactionsSchema.roundTime, lastDay.end))
     }
 
     const rows = await db

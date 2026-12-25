@@ -17,6 +17,7 @@ import {
     isTrustedExtensionPageSender,
 } from '@perawallet/wallet-extension-platform-chrome/messaging'
 
+import { sendToOffscreenHost } from '../offscreen-host'
 import {
     CONNECTIONS_CONTROL_SCOPE,
     CONNECTIONS_EVENT_SCOPE,
@@ -74,16 +75,6 @@ export type ConnectionsControlCommand = DistributiveOmit<
     'scope'
 >
 
-// Bounded so a caller's own pairing timeout always loses to a genuine give-up
-// here, never to a still-running retry loop.
-const CONTROL_ACK_BUDGET_MS = 8000
-// Shorter than a fresh offscreen boot (document creation plus DB migrations),
-// so a recreated host is caught on its first available tick.
-const CONTROL_RETRY_DELAY_MS = 400
-
-const sleep = (ms: number): Promise<void> =>
-    new Promise(resolve => setTimeout(resolve, ms))
-
 export type SendConnectionsControlOptions = {
     /**
      * Runs before every attempt. Overridden by the service worker, which owns
@@ -93,45 +84,23 @@ export type SendConnectionsControlOptions = {
     chromeLike?: typeof chrome
 }
 
-/**
- * An unanswered send retries within a bounded budget: the host is legitimately
- * absent while the offscreen document is recreated or booting, and it answers
- * synchronously with consumption, so no answer means the command did not run.
- */
 export const sendConnectionsControlMessage = async <
     M extends ConnectionsControlCommand,
 >(
     message: M,
     options?: SendConnectionsControlOptions,
 ): Promise<ConnectionsControlResult<M['kind']>> => {
-    const chromeLike = options?.chromeLike ?? chrome
-    const ensureHost = options?.ensureHost ?? ensureOffscreenHost
-    const deadline = Date.now() + CONTROL_ACK_BUDGET_MS
-    for (;;) {
-        await ensureHost()
-        let response: unknown
-        try {
-            response = await chromeLike.runtime.sendMessage({
-                scope: CONNECTIONS_CONTROL_SCOPE,
-                ...message,
-            })
-        } catch {
-            // "Receiving end does not exist" is the same transient no-host state as an unanswered send.
-            response = undefined
-        }
-        if (isConnectionsControlResponse(response)) {
-            if (response.ok) {
-                return response.result as ConnectionsControlResult<M['kind']>
-            }
-            throw new Error(response.error)
-        }
-        if (Date.now() + CONTROL_RETRY_DELAY_MS > deadline) {
-            throw new Error(
-                `Connections control message '${message.kind}' was not handled`,
-            )
-        }
-        await sleep(CONTROL_RETRY_DELAY_MS)
+    const response = await sendToOffscreenHost({
+        message: { scope: CONNECTIONS_CONTROL_SCOPE, ...message },
+        ensureHost: options?.ensureHost ?? ensureOffscreenHost,
+        isAck: isConnectionsControlResponse,
+        description: `Connections control message '${message.kind}'`,
+        chromeLike: options?.chromeLike,
+    })
+    if (response.ok) {
+        return response.result as ConnectionsControlResult<M['kind']>
     }
+    throw new Error(response.error)
 }
 
 export type ConnectionsControlHandler = (

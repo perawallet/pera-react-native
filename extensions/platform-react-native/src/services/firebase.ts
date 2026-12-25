@@ -167,6 +167,7 @@ export class RNFirebaseService
     // Same single-slot pattern, no replay: a foreground receive is only a
     // cache-freshness hint (see PushNotificationService).
     private notificationReceivedListener: Nullable<() => void> = null
+    private unsubscribeNotifications: Nullable<() => void> = null
 
     isSupported(): boolean {
         return true
@@ -461,6 +462,11 @@ export class RNFirebaseService
 
         const token = await this.fetchToken()
 
+        // This service outlives the UI, so a recreated Android activity or a
+        // bootstrap retry runs this again. No await between here and storing the
+        // new unsubscribe, or overlapping runs would both stay registered.
+        this.unsubscribeNotifications?.()
+
         // Foreground message handler (show a local notification)
         const unsubscribeOnMessage = this.messaging
             ? onMessage(this.messaging, async remoteMessage => {
@@ -509,14 +515,14 @@ export class RNFirebaseService
             })
         }
 
-        return {
-            token,
-            unsubscribe: () => {
-                unsubscribeOnMessage?.()
-                responseSubscription.remove()
-                unsubscribeOnOpened()
-            },
+        const unsubscribe = () => {
+            unsubscribeOnMessage?.()
+            responseSubscription.remove()
+            unsubscribeOnOpened()
         }
+        this.unsubscribeNotifications = unsubscribe
+
+        return { token, unsubscribe }
     }
 
     initializeCrashReporting(): void {

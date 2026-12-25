@@ -47,6 +47,7 @@ import {
     type TransactionBatch,
     type TransactionBatchOutcome,
 } from '@perawallet/wallet-core-signing'
+import { toEvmError } from '../../blockchain/errors'
 import { createEvmClient } from '../../blockchain/utils/createEvmClient'
 import type { EvmChain } from '../../chains/types'
 import {
@@ -119,6 +120,9 @@ const signInBackground = async (
 // Per JS realm only: a sync tick never stacks a second run of one batch. Other
 // extension contexts are kept apart by the conditional row write and sign lock.
 const runningBatches = new Set<string>()
+
+// `${batchId}:${position}` of each call refused once while being built.
+const refusedBuilds = new Set<string>()
 
 const SIGN_LOCK_PREFIX = 'pera-call-batch-sign:'
 
@@ -343,13 +347,37 @@ const run = async (
             return undefined
         }
         let unsigned: UnsignedTransaction
-        let signed: SignedTransaction
         try {
             unsigned = await buildEthereumSendTransaction(
                 batchCtx,
                 chain,
                 calls[position],
             )
+        } catch (error) {
+            logger.warn('[ethereum] a batched call could not be built', {
+                batchId: batch.batchId,
+                position,
+                error,
+            })
+            if (
+                toEvmError(error, chain.row.nativeAsset.symbol).metadata
+                    .retryable
+            ) {
+                return undefined
+            }
+            // A node yet to see the call before this one refuses a call that
+            // depends on it, so one refusal is checked again on the next tick.
+            const attempt = `${batch.id}:${position}`
+            if (!refusedBuilds.has(attempt)) {
+                refusedBuilds.add(attempt)
+                return undefined
+            }
+            refusedBuilds.delete(attempt)
+            await save(reached, position, 'failed')
+            return undefined
+        }
+        let signed: SignedTransaction
+        try {
             const { maxFeePerGas, gas } = readEvmTransaction(
                 unsigned,
                 chain,

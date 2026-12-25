@@ -24,6 +24,7 @@ import {
 import type { SwapQuote, SwapSourceCost } from '@perawallet/wallet-core-swaps'
 import { eip155ChainIdOf } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
+import { toDecimal } from '../signing/to-decimal'
 import {
     INTRINSIC_TRANSFER_GAS,
     readEvmFeePresets,
@@ -35,8 +36,6 @@ import {
 // estimate: exact for a native send, a fifth over ~65k for a token `transfer`.
 // A rarer approve-then-swap costs more but is checked against the balance.
 export const SWAP_TOKEN_DEPOSIT_GAS_CEILING = 100_000n
-
-const toDecimal = (value: bigint): Decimal => new Decimal(value.toString())
 
 /** Wei the account is short of `required`, or null when it can pay. */
 export const evmShortfallOf = (

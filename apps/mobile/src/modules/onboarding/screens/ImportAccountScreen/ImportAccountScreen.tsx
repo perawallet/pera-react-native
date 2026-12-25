@@ -75,6 +75,9 @@ export const ImportAccountScreen = () => {
             <PWIcon
                 name='ellipsis'
                 onPress={handleOpenSupportOptions}
+                accessibilityLabel={t(
+                    'onboarding.import_account.support_options.title',
+                )}
             />
         ),
     })

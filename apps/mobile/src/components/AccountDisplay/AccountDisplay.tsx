@@ -16,7 +16,7 @@ import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     PWIcon,
-    type PWIconProps,
+    type PWIconBaseProps,
     PWImage,
     PWText,
     type PWTextProps,
@@ -48,7 +48,7 @@ export type AccountDisplayProps = {
     card?: AccountDisplayCard
     iconProps?: Omit<AccountIconProps, 'account'>
     textProps?: PWTextProps
-    chevronProps?: Partial<PWIconProps>
+    chevronProps?: Partial<PWIconBaseProps>
     showChevron?: boolean
     noBorder?: boolean
     compact?: boolean

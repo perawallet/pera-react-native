@@ -86,6 +86,17 @@ describe('useBannerPrompt', () => {
         expect(result.current.isDue).toBe(false)
     })
 
+    it("does not raise a geo-restricted country's forced banner again when its random id changes", () => {
+        const forced = buildBanner(-7, 'force')
+        mocks.banners = [forced]
+        mocks.forcedBanner = forced
+        mocks.autoOpenedBannerIds = ['-4821']
+
+        const { result } = renderHook(() => useBannerPrompt())
+
+        expect(result.current.isDue).toBe(false)
+    })
+
     it('re-evaluates when a banner is marked mid-session', () => {
         // Reading autoOpenedBannerIds as an array rather than through the
         // store's hasAutoOpened getter is what makes this update — the getter

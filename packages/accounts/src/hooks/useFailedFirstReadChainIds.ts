@@ -16,52 +16,56 @@ import {
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import type { AccountHoldingSource } from '../db'
-import { useAccountChainStateStore } from '../store/accountChainState'
 import { useHoldingsRefreshStore } from '../store/holdingsRefresh'
 
-const sourceKeyOf = ({ scope, address }: AccountHoldingSource): string =>
-    `${toScopeKey(scope)}|${address}`
+export const holdingSourceKeyOf = ({
+    scope,
+    address,
+}: AccountHoldingSource): string => `${toScopeKey(scope)}|${address}`
 const LIST_SEPARATOR = '\n'
 
 /**
- * Chains of `sources` whose first read failed, so their native zero is the
- * seeded placeholder. A chain read but with holdings unrefreshed has a real
- * balance, and one never read would blank a total for good: both stay out.
+ * `holdingSourceKeyOf` of each source whose first read failed, so its native
+ * zero is the seeded placeholder. One read but with holdings unrefreshed has a
+ * real balance, and one never read would blank a total for good: both stay out.
+ * A chain-state entry proves no read, as a recorded authority fills one too.
  */
-export const useFailedFirstReadChainIds = (
+export const useFailedFirstReadKeys = (
     sources: readonly AccountHoldingSource[],
-): ReadonlySet<ChainId> => {
-    // Strings, so the set keeps its identity until a chain's read changes.
+): ReadonlySet<string> => {
+    // A string, so the set keeps its identity until a read changes.
     const failed = useHoldingsRefreshStore(state =>
         sources
             .filter(
                 ({ scope, address }) =>
-                    state.failed[toScopeKey(scope)]?.[address] === true,
+                    state.firstReadFailed[toScopeKey(scope)]?.[address] ===
+                    true,
             )
-            .map(sourceKeyOf)
-            .join(LIST_SEPARATOR),
-    )
-    const read = useAccountChainStateStore(state =>
-        sources
-            .filter(
-                ({ scope, address }) =>
-                    state.states[toScopeKey(scope)]?.[address] !== undefined,
-            )
-            .map(sourceKeyOf)
+            .map(holdingSourceKeyOf)
             .join(LIST_SEPARATOR),
     )
 
-    return useMemo(() => {
-        const failedKeys = new Set(failed.split(LIST_SEPARATOR))
-        const readKeys = new Set(read.split(LIST_SEPARATOR))
-        return new Set(
-            sources
-                .filter(
-                    source =>
-                        failedKeys.has(sourceKeyOf(source)) &&
-                        !readKeys.has(sourceKeyOf(source)),
-                )
-                .map(({ scope }) => scope.chainId),
-        )
-    }, [sources, failed, read])
+    return useMemo(
+        () => new Set(failed === '' ? [] : failed.split(LIST_SEPARATOR)),
+        [failed],
+    )
+}
+
+/** Chains of `sources` with a failed first read; see `useFailedFirstReadKeys`. */
+export const useFailedFirstReadChainIds = (
+    sources: readonly AccountHoldingSource[],
+): ReadonlySet<ChainId> => {
+    const failedKeys = useFailedFirstReadKeys(sources)
+
+    return useMemo(
+        () =>
+            new Set(
+                sources
+                    .filter(source =>
+                        failedKeys.has(holdingSourceKeyOf(source)),
+                    )
+                    .map(({ scope }) => scope.chainId),
+            ),
+        [sources, failedKeys],
+    )
 }

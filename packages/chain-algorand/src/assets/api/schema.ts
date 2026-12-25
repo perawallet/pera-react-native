@@ -95,6 +95,11 @@ export const assetsResponseSchema = z.object({
     previous: z.string().nullable().optional(),
 })
 
+// What a live answer is read with; the strict one above checks test fixtures.
+export const assetsEnvelopeSchema = assetsResponseSchema.extend({
+    results: z.array(z.unknown()),
+})
+
 export const publicAssetResponseSchema = z.object({
     asset_id: uint64IdSchema,
     name: z.string().optional().nullable(),

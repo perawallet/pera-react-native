@@ -45,6 +45,9 @@ import {
     isAccountRecordReadable,
     isContactRecordKey,
     isContactRecordReadable,
+    isChainAddressPayload,
+    isChainBackupKind,
+    isHdSeedSecretsPayload,
     BACKUP_ACCOUNT_RECORDS_KEY_PREFIX,
     BACKUP_ACCOUNTS_KEY_PREFIX,
     BACKUP_CONTACT_RECORDS_KEY_PREFIX,
@@ -296,6 +299,7 @@ const collectItemPayloads = (
             trackedByKey[item.key] = {
                 address: parsed.payload.credentialId,
                 accountType: null,
+                label: parsed.payload.displayName ?? parsed.payload.origin,
             }
             passkeyPayloads.push(parsed.payload)
             continue
@@ -430,6 +434,24 @@ export const buildPulledContacts = ({
     ]
 }
 
+/** A watch account at the same address could overwrite a key account's entry
+ *  but never its secret, so the secret says what the entry was. */
+const withKindOfSecret = (
+    payload: AccountEntryPayload,
+    secret: Nullable<SecretsBackupPayload>,
+): AccountEntryPayload => {
+    if (
+        isChainAddressPayload(payload) ||
+        payload.type !== BackupAccountType.watch ||
+        !secret ||
+        isHdSeedSecretsPayload(secret)
+    )
+        return payload
+    return isChainBackupKind(secret.type)
+        ? { ...payload, type: secret.type }
+        : { ...payload, type: BackupAccountType.standaloneKey }
+}
+
 /**
  * Splits records into one entry per chain this build reads, adds the legacy
  * items no record covers, and joins each to its secret by address. A legacy
@@ -469,13 +491,16 @@ export const buildPulledAccounts = ({
             .map(payload => ({ group: accountIdentityOf(payload), payload })),
     ]
     const accounts: PulledAccount[] = entries.map(
-        ({ group, chain, payload }) => ({
-            address: payload.address,
-            group,
-            ...(chain ? { chain } : {}),
-            addressPayload: payload,
-            secretsPayload: secretsPayloads.get(payload.address) ?? null,
-        }),
+        ({ group, chain, payload }) => {
+            const secretsPayload = secretsPayloads.get(payload.address) ?? null
+            return {
+                address: payload.address,
+                group,
+                ...(chain ? { chain } : {}),
+                addressPayload: withKindOfSecret(payload, secretsPayload),
+                secretsPayload,
+            }
+        },
     )
     const claimed = new Set(accounts.map(account => account.address))
     for (const secretsPayload of secretsPayloads.values()) {

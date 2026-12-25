@@ -20,6 +20,7 @@ import {
     ApprovalWindowBridge,
     DAPP_APPROVAL_SCOPE,
     POPUP_OPEN_TIMEOUT_MS,
+    WITHDRAWN_PASSKEY_HOLD_MS,
     type ConnectionRequestSubmitted,
 } from '../approval-bridge'
 
@@ -134,6 +135,14 @@ const proposalCtx = (
     },
     expiresAt: 1,
 })
+
+const PASSKEY_CREATE: Parameters<ApprovalWindowBridge['openPasskeyCreate']>[0] =
+    {
+        requestId: 'pkc-withdrawn',
+        origin: 'https://webauthn.io',
+        rpId: 'webauthn.io',
+        options: {} as never,
+    }
 
 describe('ApprovalWindowBridge', () => {
     describe('approval window position', () => {
@@ -1394,6 +1403,102 @@ describe('ApprovalWindowBridge', () => {
         expect(late).toEqual({ ok: false, error: 'unknown request' })
     })
 
+    it('withdraws a passkey approval so a later approve cannot settle it', async () => {
+        const { chromeLike, fireMessage } = makeChrome()
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        bridge.listen()
+        const decision = bridge.openPasskeyCreate(PASSKEY_CREATE)
+        await flush()
+
+        bridge.withdrawPasskey(PASSKEY_CREATE.requestId)
+
+        expect(await decision).toBeNull()
+        expect(chromeLike.windows.remove).toHaveBeenCalledWith(100)
+        expect(
+            await fireMessage(
+                {
+                    scope: DAPP_APPROVAL_SCOPE,
+                    kind: 'resolve-passkey',
+                    requestId: PASSKEY_CREATE.requestId,
+                    credential: {},
+                },
+                trustedSender,
+            ),
+        ).toEqual({ ok: false, error: 'unknown request' })
+    })
+
+    it('closes the window of an approval withdrawn while Chrome was still opening it', async () => {
+        const { chromeLike } = makeChrome()
+        let opened: (win: { id: number }) => void = () => {}
+        vi.mocked(chromeLike.windows.create).mockImplementation(
+            () => new Promise(resolve => (opened = resolve as never)) as never,
+        )
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        const decision = bridge.openPasskeyCreate(PASSKEY_CREATE)
+        await flush()
+
+        bridge.withdrawPasskey(PASSKEY_CREATE.requestId)
+        opened({ id: 100 })
+
+        expect(await decision).toBeNull()
+        expect(chromeLike.windows.remove).toHaveBeenCalledWith(100)
+    })
+
+    it('opens no window for an approval withdrawn while its position was being read', async () => {
+        const { chromeLike, created } = makeChrome(undefined, undefined, {})
+        let focused: (win: object) => void = () => {}
+        vi.mocked(chromeLike.windows.getLastFocused).mockImplementation(
+            () => new Promise(resolve => (focused = resolve)) as never,
+        )
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        const decision = bridge.openPasskeyCreate(PASSKEY_CREATE)
+        await flush()
+
+        bridge.withdrawPasskey(PASSKEY_CREATE.requestId)
+        focused({})
+
+        expect(await decision).toBeNull()
+        expect(created).toHaveLength(0)
+    })
+
+    it('closes the window of a request that expired while Chrome was still opening it', async () => {
+        const { chromeLike } = makeChrome()
+        let opened: (win: { id: number }) => void = () => {}
+        vi.mocked(chromeLike.windows.create).mockImplementation(
+            () => new Promise(resolve => (opened = resolve as never)) as never,
+        )
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        const decision = bridge.openConnectionProposal(
+            proposalCtx('expired-opening', 'https://x.com'),
+        )
+        await flush()
+
+        bridge.withdrawConnectionRequest('expired-opening')
+        opened({ id: 100 })
+
+        expect(await decision).toBe(APPROVAL_WITHDRAWN)
+        expect(chromeLike.windows.remove).toHaveBeenCalledWith(100)
+    })
+
+    it('opens no window for a request that expired while its position was being read', async () => {
+        const { chromeLike, created } = makeChrome(undefined, undefined, {})
+        let focused: (win: object) => void = () => {}
+        vi.mocked(chromeLike.windows.getLastFocused).mockImplementation(
+            () => new Promise(resolve => (focused = resolve)) as never,
+        )
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        const decision = bridge.openConnectionProposal(
+            proposalCtx('expired-position', 'https://x.com'),
+        )
+        await flush()
+
+        bridge.withdrawConnectionRequest('expired-position')
+        focused({})
+
+        expect(await decision).toBe(APPROVAL_WITHDRAWN)
+        expect(created).toHaveLength(0)
+    })
+
     it('rejects a connection-request approval when its window is closed by the user', async () => {
         const { chromeLike, closeWindow } = makeChrome()
         const bridge = new ApprovalWindowBridge(chromeLike)
@@ -1795,6 +1900,35 @@ describe('ApprovalWindowBridge', () => {
             expect(created).toHaveLength(4)
         })
 
+        it('keeps counting withdrawn passkey approvals for a while', async () => {
+            vi.useFakeTimers()
+            try {
+                const { chromeLike } = makeChrome()
+                vi.mocked(chromeLike.windows.create).mockImplementation(
+                    () => new Promise(() => {}) as never,
+                )
+                const bridge = new ApprovalWindowBridge(chromeLike)
+                const openAndWithdraw = async (requestId: string) => {
+                    const opening = bridge.openPasskeyCreate({
+                        ...PASSKEY_CREATE,
+                        requestId,
+                    })
+                    opening.catch(() => {})
+                    await vi.advanceTimersByTimeAsync(0)
+                    bridge.withdrawPasskey(requestId)
+                }
+
+                for (let i = 0; i < 5; i++) await openAndWithdraw(`pk${i}`)
+                expect(chromeLike.windows.create).toHaveBeenCalledTimes(3)
+
+                await vi.advanceTimersByTimeAsync(WITHDRAWN_PASSKEY_HOLD_MS)
+                await openAndWithdraw('pk-later')
+                expect(chromeLike.windows.create).toHaveBeenCalledTimes(4)
+            } finally {
+                vi.useRealTimers()
+            }
+        })
+
         // Overwriting left the previous `settle` unreachable, so the request it
         // belonged to was answered by nobody for the life of the worker.
         it('refuses a requestId that is already pending instead of orphaning it', async () => {
@@ -2011,6 +2145,25 @@ describe('the toolbar popup asking before openPopup settles', () => {
 
         port.disconnect()
         expect(await decision).toBeNull()
+    })
+
+    it('opens no approval window when openPopup fails after the user already decided', async () => {
+        const { decision, created, connectPort, fireMessage, rejectOpenPopup } =
+            await startProposal('early-4')
+        await fireMessage(
+            { scope: DAPP_APPROVAL_SCOPE, kind: 'get-current-approval' },
+            popupSender,
+        )
+        connectPort(
+            `${APPROVAL_POPUP_PORT_PREFIX}early-4`,
+            popupSender,
+        ).disconnect()
+        expect(await decision).toBeNull()
+
+        rejectOpenPopup(new Error('Popup closed before it finished loading'))
+        await flush()
+
+        expect(created).toHaveLength(0)
     })
 })
 

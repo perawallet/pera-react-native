@@ -107,6 +107,9 @@ export const EthereumTechnicalSections = ({
                                     onPress={section.handleCopyAddress}
                                     containerStyle={styles.copy}
                                     testID='ethereum_interacting_with_copy'
+                                    accessibilityLabel={t(
+                                        'contacts.view_contact.copy',
+                                    )}
                                 />
                             </PWView>
                             {!!section.matchedDomain && (

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useAssetNotificationButton } from './useAssetNotificationButton'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -32,6 +33,7 @@ export const AssetNotificationButton = ({
     style,
     ...rest
 }: AssetNotificationButtonProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const {
         handleToggleNotifications,
@@ -51,6 +53,12 @@ export const AssetNotificationButton = ({
             disabled={isDisabled && !isUnavailableOnNetwork}
             style={[isUnavailableOnNetwork && styles.unavailable, style]}
             {...rest}
+            accessibilityRole='button'
+            accessibilityLabel={t(
+                isNotificationsEnabled
+                    ? 'account_options.mute_notifications'
+                    : 'account_options.unmute_notifications',
+            )}
         >
             <PWRoundIcon
                 icon={isNotificationsEnabled ? 'bell' : 'bell-off'}

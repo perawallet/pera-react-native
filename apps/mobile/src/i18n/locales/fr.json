@@ -275,6 +275,7 @@
         "account_label": "Compte",
         "success": "Actif supprimé",
         "error": "Impossible de supprimer l’actif",
+        "partial": "{{removed}} actifs supprimés sur {{total}}",
         "opt_out_cta": "Supprimer"
     },
     "remove_assets": {
@@ -305,6 +306,9 @@
         "error_title": "Impossible de charger les autorisations",
         "error_body": "Un problème est survenu lors du chargement. Réessayez dans un instant.",
         "offline_body": "Vérifiez votre connexion et réessayez.",
+        "incomplete_title": "Certaines autorisations n'ont pas pu être vérifiées",
+        "incomplete_body": "Une autorisation est peut-être encore ouverte sur ce compte. Réessayez dans un instant.",
+        "incomplete_notice": "Certaines autorisations n'ont pas pu être vérifiées : cette liste est donc incomplète.",
         "unavailable_title": "Les autorisations ne sont pas encore disponibles sur ce réseau",
         "unavailable_body": "Pera ne peut pas encore consulter les autorisations de jetons de ce compte sur ce réseau.",
         "revoke_error_title": "Révocation non confirmée",
@@ -490,6 +494,7 @@
             "status_rejected": "Refusé",
             "status_proposed": "Envoyé aux cosignataires",
             "status_failed": "Échec",
+            "status_unconfirmed": "Non confirmé",
             "status_cancelled": "Annulé",
             "failed_title_one": "{{count}} demande n’a pas pu aboutir",
             "failed_title_other": "{{count}} demandes n’ont pas pu aboutir",
@@ -673,7 +678,10 @@
             "sort_title_desc": "Nom (Z-A)",
             "sort_newest_first": "Du plus récent au plus ancien",
             "sort_oldest_first": "Du plus ancien au plus récent",
-            "sort_recently_added": "Ajoutés récemment"
+            "sort_recently_added": "Ajoutés récemment",
+            "grid_view": "Vue en grille",
+            "list_view": "Vue en liste",
+            "add": "Ajouter un NFT"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1448,6 +1456,45 @@
         },
         "add_account": {
             "label": "Ajouter un compte"
+        },
+        "clear": {
+            "label": "Effacer"
+        },
+        "forward": {
+            "label": "Avancer"
+        },
+        "full_screen": {
+            "label": "Afficher en plein écran"
+        },
+        "hide": {
+            "label": "Masquer"
+        },
+        "more_info": {
+            "label": "Plus d’informations"
+        },
+        "more_options": {
+            "label": "Plus d’options"
+        },
+        "next": {
+            "label": "Suivant"
+        },
+        "pause": {
+            "label": "Mettre en pause"
+        },
+        "play": {
+            "label": "Lire"
+        },
+        "previous": {
+            "label": "Précédent"
+        },
+        "reorder": {
+            "label": "Réorganiser"
+        },
+        "share": {
+            "label": "Partager"
+        },
+        "show": {
+            "label": "Afficher"
         }
     },
     "contacts": {
@@ -1517,6 +1564,10 @@
             "overspend": {
                 "title": "ALGO insuffisant",
                 "body": "Ce compte ne dispose pas d’assez d’ALGO pour couvrir la transaction et conserver son solde minimum. Ajoutez plus d’ALGO, puis réessayez."
+            },
+            "asset_overspend": {
+                "title": "Solde de l’actif insuffisant",
+                "body": "Ce compte ne détient pas assez de cet actif pour couvrir la transaction. Son solde a peut-être changé. Vérifiez le montant, puis réessayez."
             },
             "below_min_balance": {
                 "title": "Solde minimum non atteint",
@@ -2543,7 +2594,9 @@
             "description": "Vous devez définir le nombre minimum de comptes requis pour confirmer une transaction.",
             "number_of_accounts": "Nombre de comptes",
             "required_signatures": "Seuil",
-            "exceeds_participants": "Le seuil ({{threshold}}) ne peut pas être supérieur au nombre de participants ({{participantCount}})."
+            "exceeds_participants": "Le seuil ({{threshold}}) ne peut pas être supérieur au nombre de participants ({{participantCount}}).",
+            "increase": "Augmenter le seuil",
+            "decrease": "Diminuer le seuil"
         },
         "before_you_create": {
             "title": "Avant de créer un compte partagé",
@@ -3525,6 +3578,10 @@
             "error_body": "Veuillez saisir un montant supérieur à {{min}}.",
             "exceeds_max_title": "Solde insuffisant",
             "exceeds_max_body": "Le montant dépasse votre solde disponible.",
+            "not_held_title": "Actif absent de ce compte",
+            "not_held_body": "Ce compte ne détient pas l’actif que vous essayez d’envoyer. Recevez-en d’abord ou envoyez-le depuis un compte qui en détient.",
+            "unreadable_title": "Impossible de charger le solde",
+            "unreadable_body": "Nous n’avons pas pu lire le solde de cet actif sur ce compte. Vérifiez votre connexion, puis réessayez.",
             "min_balance_title": "Solde minimum",
             "min_balance_amount": "Selon la configuration de votre compte, votre solde minimum est de {{minBalance}}.",
             "min_balance_body": "En appuyant sur Continuer, le montant de votre transaction sera ajusté pour conserver le solde minimum requis par la blockchain Algorand. Vous pourrez prévisualiser ce changement à l’étape suivante.",
@@ -3739,7 +3796,9 @@
         },
         "rating": {
             "title": "Évaluez votre expérience",
-            "body": "Comment s’est passée votre expérience ?"
+            "body": "Comment s’est passée votre expérience ?",
+            "like": "J’aime",
+            "dislike": "Je n’aime pas"
         },
         "developer": {
             "node_settings_title": "Mode développeur",
@@ -5456,6 +5515,7 @@
             "error_invalid_password": "Mot de passe incorrect. Veuillez réessayer.",
             "corrupted_error": "Les données de votre Vault sont corrompues et ne peuvent pas être déverrouillées. Vous devrez peut-être réinitialiser l’extension et restaurer depuis votre sauvegarde.",
             "passkey_error": "Le déverrouillage par passkey a échoué. Utilisez votre mot de passe à la place.",
+            "error_unexpected": "Une erreur s’est produite lors du déverrouillage de votre wallet. Veuillez réessayer.",
             "lockout_countdown": "Trop de tentatives. Réessayez dans {{time}}",
             "forgot_password": "Mot de passe oublié ?"
         },

@@ -54,6 +54,9 @@ export const QRViewScreen = () => {
             <PWIcon
                 name={canGoBack ? 'chevron-left' : 'cross'}
                 onPress={handleBack}
+                accessibilityLabel={t(
+                    canGoBack ? 'common.go_back.label' : 'common.close.label',
+                )}
             />
         ),
         title: accountName ? (

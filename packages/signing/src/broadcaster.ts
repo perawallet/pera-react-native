@@ -103,8 +103,6 @@ export interface BroadcasterChainAdapter {
         signedTransactions: SignedTransaction[],
         options?: SubmitAndAutoRefreshOptions,
     ): Promise<string[]>
-    /** Whether the attempt journal already holds this request's group as landed or landable. */
-    isRequestGroupAlreadySubmitted(request: SignRequest): Promise<boolean>
     /**
      * Why the chain says the request's group can never land, or `null`.
      * Resolves `null` on any doubt and never rejects: a false positive would

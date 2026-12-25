@@ -73,7 +73,7 @@ type UseSwapQuotesResult = {
     /** Base units of the pay asset: the router's last floor for this pair, kept across edits until an amount under it is quoted. */
     pairMinimum: Nullable<Decimal>
     isQuoteError: boolean
-    /** Clears the quotes and resets the underlying mutation. */
+    /** Clears the quotes and quotes the current inputs again. */
     reset: () => void
     /** Re-fetches quotes for the unchanged inputs (stale-quote recovery). */
     refresh: () => void
@@ -171,19 +171,21 @@ export const useSwapQuotes = ({
     // that the edit's reset() cleared.
     const isDebouncing = !isDecimalEqual(payAmount, debouncedPayAmount)
 
+    // Re-runs the quote effect with unchanged inputs — used when a quote
+    // went stale at confirm time and the same amount needs a
+    // fresh rate.
+    const [refreshNonce, setRefreshNonce] = useState(0)
+    const refresh = useCallback(() => setRefreshNonce(nonce => nonce + 1), [])
+
     const reset = useCallback(() => {
         setAllQuotes([])
         setQuotedAmount(null)
         setNotFoundPair(null)
         setFailed(null)
         resetQuoteMutation()
-    }, [resetQuoteMutation])
-
-    // Re-runs the quote effect with unchanged inputs — used when a quote
-    // went stale at confirm time and the same amount needs a
-    // fresh rate.
-    const [refreshNonce, setRefreshNonce] = useState(0)
-    const refresh = useCallback(() => setRefreshNonce(nonce => nonce + 1), [])
+        // Without this, unchanged inputs would read as loading with nothing in flight.
+        refresh()
+    }, [resetQuoteMutation, refresh])
 
     useEffect(() => {
         // Clear a stale tombstone and bail — the state change re-runs the

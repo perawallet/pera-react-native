@@ -20,6 +20,7 @@ import {
     PWView,
 } from '@components/core'
 import { CopyableText } from '@components/CopyableText'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 export type SelectableAccountCheckboxRowProps = {
@@ -55,6 +56,7 @@ export const SelectableAccountCheckboxRow = ({
     checkboxTestID,
     infoTestID,
 }: SelectableAccountCheckboxRowProps) => {
+    const { t } = useLanguage()
     const styles = useStyles({ isImported })
 
     const titleText = (
@@ -108,6 +110,7 @@ export const SelectableAccountCheckboxRow = ({
                     variant='secondary'
                     onPress={onInfoPress}
                     testID={infoTestID}
+                    accessibilityLabel={t('common.more_info.label')}
                 />
             )}
         </>

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import {
     Easing,
@@ -27,12 +27,21 @@ import {
 
 export const BANNER_REVEAL_EASING = Easing.inOut(Easing.quad)
 
+const REVEAL_TIMING = {
+    duration: BANNER_REVEAL_DURATION_MS,
+    easing: BANNER_REVEAL_EASING,
+}
+
 export type BannerRevealResult = {
     animatedStyle: ReturnType<typeof useAnimatedStyle>
     // 0 → 1 over the reveal. Exposed so callers can drive sibling animations
     // (e.g. a safe-area overlay fade) in lockstep with the height animation.
     progress: SharedValue<number>
     isMeasured: boolean
+    /**
+     * The first measurement reveals the banner; a later one, from a caller that
+     * keeps measuring, resizes it.
+     */
     onMeasureLayout: (event: LayoutChangeEvent) => void
 }
 
@@ -45,40 +54,31 @@ export const useBannerReveal = (): BannerRevealResult => {
     const opacity = useSharedValue(0)
     const progress = useSharedValue(0)
 
-    useEffect(() => {
-        if (measuredHeight <= 0) return
-        height.value = withDelay(
-            BANNER_REVEAL_DELAY_MS,
-            withTiming(measuredHeight, {
-                duration: BANNER_REVEAL_DURATION_MS,
-                easing: BANNER_REVEAL_EASING,
-            }),
-        )
-        opacity.value = withDelay(
-            BANNER_REVEAL_DELAY_MS,
-            withTiming(1, {
-                duration: BANNER_REVEAL_DURATION_MS,
-                easing: BANNER_REVEAL_EASING,
-            }),
-        )
-        progress.value = withDelay(
-            BANNER_REVEAL_DELAY_MS,
-            withTiming(1, {
-                duration: BANNER_REVEAL_DURATION_MS,
-                easing: BANNER_REVEAL_EASING,
-            }),
-        )
-    }, [measuredHeight, height, opacity, progress])
-
     const animatedStyle = useAnimatedStyle(() => ({
         height: height.value,
         opacity: opacity.value,
     }))
 
     const onMeasureLayout = (event: LayoutChangeEvent) => {
-        if (measuredHeight !== 0) return
-        const h = event.nativeEvent.layout.height
-        if (h > 0) setMeasuredHeight(h)
+        const nextHeight = event.nativeEvent.layout.height
+        if (nextHeight <= 0 || nextHeight === measuredHeight) return
+        setMeasuredHeight(nextHeight)
+        if (measuredHeight > 0) {
+            height.value = withTiming(nextHeight, REVEAL_TIMING)
+            return
+        }
+        height.value = withDelay(
+            BANNER_REVEAL_DELAY_MS,
+            withTiming(nextHeight, REVEAL_TIMING),
+        )
+        opacity.value = withDelay(
+            BANNER_REVEAL_DELAY_MS,
+            withTiming(1, REVEAL_TIMING),
+        )
+        progress.value = withDelay(
+            BANNER_REVEAL_DELAY_MS,
+            withTiming(1, REVEAL_TIMING),
+        )
     }
 
     return {

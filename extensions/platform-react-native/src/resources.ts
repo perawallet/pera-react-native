@@ -22,6 +22,7 @@ import {
     RNBiometricsService,
     RNMigrationService,
     RNMonotonicClockService,
+    RNSecureItemService,
     RNDeviceInfoStorageService,
     RNWalletProvisioningService,
 } from './services'
@@ -52,6 +53,7 @@ export const platformServices: PlatformServices = {
     walletProvisioning: new RNWalletProvisioningService(),
     cloudFileStorage: new RNCloudFileStorageService(),
     monotonicClock: new RNMonotonicClockService(),
+    secureItem: new RNSecureItemService(),
 }
 
 export const getPlatformServices = (): PlatformServices => platformServices

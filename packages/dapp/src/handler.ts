@@ -93,8 +93,9 @@ export type DappHandlerDeps = {
      */
     siteWarningOf?: (origin: string) => Promise<SiteWarningLevel>
     /**
-     * Read when the wallet pushes accounts to a page; a request carries its own
-     * reading on its context. A realm that never pushes passes `() => true`.
+     * Read again after every site check, and when the wallet pushes accounts to
+     * a page; a request carries the reading it arrived with on its context. A
+     * realm that never answers a page passes `() => true`.
      */
     isWalletLocked: () => boolean | Promise<boolean>
     now?: () => number
@@ -204,6 +205,38 @@ export const createDappConnectionHandler = (
         })
     }
 
+    // The site check can wait on the network: a disconnect or a lock that landed
+    // during it has already told the page, so both are read again after it.
+    const visibleConnection = async (
+        connection: DappConnection,
+        isWalletLocked: boolean,
+    ): Promise<Optional<DappConnection>> => {
+        const canSee = await canSiteSeeAccounts(
+            isWalletLocked,
+            connection,
+            // `window.pera` connections are keyed by the site's origin.
+            connection.id,
+            deps.siteWarningOf,
+        )
+        if (!canSee) return undefined
+        const current = await getConnection(connection.id)
+        return (await deps.isWalletLocked()) ? undefined : current
+    }
+
+    // What a connected site is answered: its connection while it may see
+    // accounts, `locked` while the wallet hides them, else nothing.
+    const answerableConnection = async (
+        ctx: DappRequestContext,
+    ): Promise<Optional<DappConnection | 'locked'>> => {
+        const connection = await getConnection(ctx.origin)
+        if (!connection) return undefined
+        const visible = await visibleConnection(connection, ctx.isWalletLocked)
+        if (visible) return visible
+        return ctx.isWalletLocked || (await deps.isWalletLocked())
+            ? 'locked'
+            : undefined
+    }
+
     const emptySignaturesOf = (
         adapter: DappRequestChainAdapter,
         accounts: DappAccount[],
@@ -297,15 +330,21 @@ export const createDappConnectionHandler = (
         if (!adapter) return release(chainNotSupported(request.id))
 
         const params = isRecord(request.params) ? request.params : {}
-        const existing = await getConnection(ctx.origin)
         const siteWarning = await readSiteWarning(
             deps.siteWarningOf,
             ctx.origin,
         )
+        // Read last: the site check can wait on the network, and the user may
+        // disconnect the site meanwhile.
+        const existing = await getConnection(ctx.origin)
         const isFlaggedReconnect =
             existing !== undefined &&
             isWorseSiteWarning(siteWarning, acknowledgedSiteWarningOf(existing))
-        const reconnecting = isFlaggedReconnect ? undefined : existing
+        // A locked wallet answers no account, so it goes through the approval,
+        // which unlocks first.
+        const isLocked = ctx.isWalletLocked || (await deps.isWalletLocked())
+        const reconnecting =
+            isFlaggedReconnect || isLocked ? undefined : existing
         // Before any network answer: the wrong-network errors name the wallet's
         // active network, so running them first let an unapproved page read it
         // off a gesture-free connect(). A reconnect still needs no gesture.
@@ -341,10 +380,7 @@ export const createDappConnectionHandler = (
             )
         }
         if (reconnecting) {
-            await store().upsert({
-                ...reconnecting,
-                lastActiveAt: now(),
-            })
+            kit.recordActivity(reconnecting.id)
             return release(
                 jsonRpcResult(
                     request.id,
@@ -540,7 +576,10 @@ export const createDappConnectionHandler = (
     ): Promise<void> => {
         const adapter = chainAdapter()
         if (!adapter) return deliver(respond, chainNotSupported(request.id))
-        const connection = await getConnection(ctx.origin)
+        const connection = await answerableConnection(ctx)
+        if (connection === 'locked') {
+            return deliver(respond, jsonRpcResult(request.id, {}))
+        }
         if (!connection) {
             return deliver(
                 respond,
@@ -627,16 +666,8 @@ export const createDappConnectionHandler = (
                 return handleSign(ctx, request, respond, 'sign-data')
             }
             case 'getAddresses': {
-                const connection = await getConnection(ctx.origin)
-                const isVisible =
-                    !!connection &&
-                    (await canSiteSeeAccounts(
-                        ctx.isWalletLocked,
-                        connection,
-                        ctx.origin,
-                        deps.siteWarningOf,
-                    ))
-                if (connection && isVisible) {
+                const connection = await answerableConnection(ctx)
+                if (connection && connection !== 'locked') {
                     return deliver(
                         respond,
                         jsonRpcResult(request.id, accountsFor(connection)),
@@ -647,7 +678,7 @@ export const createDappConnectionHandler = (
                 // site reconnects and the warning is shown before approval.
                 return deliver(
                     respond,
-                    connection && ctx.isWalletLocked
+                    connection === 'locked'
                         ? jsonRpcResult(request.id, [])
                         : jsonRpcError(
                               request.id,
@@ -714,22 +745,12 @@ export const createDappConnectionHandler = (
         if (notice.type === 'lock-changed') {
             const connection = await getConnection(id)
             if (!connection) return null
-            // `window.pera` connections are keyed by the site's origin.
-            const isVisible =
-                (await canSiteSeeAccounts(
-                    notice.isLocked,
-                    connection,
-                    id,
-                    deps.siteWarningOf,
-                )) &&
-                // The site check is a network call: a lock that landed during
-                // it has already sent `[]`, which this must not overtake.
-                !(await deps.isWalletLocked())
+            const visible = await visibleConnection(connection, notice.isLocked)
             return {
                 method: DAPP_NOTIFICATIONS.accountsChanged,
                 params: {
-                    accounts: isVisible
-                        ? accountsFor(connection).map(({ address }) => address)
+                    accounts: visible
+                        ? accountsFor(visible).map(({ address }) => address)
                         : [],
                 },
             }
@@ -738,11 +759,15 @@ export const createDappConnectionHandler = (
         if (!connection?.accounts.some(a => notice.changed.includes(a))) {
             return null
         }
-        if (await deps.isWalletLocked()) return null
+        const visible = await visibleConnection(
+            connection,
+            await deps.isWalletLocked(),
+        )
+        if (!visible) return null
         return {
             method: DAPP_NOTIFICATIONS.accountsChanged,
             params: {
-                accounts: connection.accounts.filter(a =>
+                accounts: visible.accounts.filter(a =>
                     notice.accounts.includes(a),
                 ),
             },

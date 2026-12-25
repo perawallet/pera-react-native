@@ -14,5 +14,4 @@ export {
     isSignRequestPending,
     rehydrateSigningStore,
     useSigningStore,
-    wasRestoredFromStorage,
 } from './store'

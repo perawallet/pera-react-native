@@ -106,6 +106,22 @@ describe('useNetworkStatusListener', () => {
         )
     })
 
+    it('keeps following connectivity when the reachability URL changes', () => {
+        const listeners = new Set<(state: NetInfoState) => void>()
+        vi.mocked(NetInfo.addEventListener).mockImplementation(listener => {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+        })
+        // The library drops every listener when it is configured again.
+        vi.mocked(NetInfo.configure).mockImplementation(() => listeners.clear())
+        const { rerender } = renderHook(() => useNetworkStatusListener())
+
+        mockGetStringValue.mockReturnValue('https://pera.test/generate_204')
+        rerender()
+
+        expect(listeners.size).toBe(1)
+    })
+
     it('feeds NetInfo events into the network store', () => {
         useNetworkStatusStore.setState({ hasInternet: false })
         renderHook(() => useNetworkStatusListener())

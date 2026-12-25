@@ -33,6 +33,8 @@ export const LedgerPairScreen = () => {
             <PWTouchableOpacity
                 onPress={handleOpenSupport}
                 testID='ledger_pair_info_button'
+                accessibilityRole='button'
+                accessibilityLabel={t('common.more_info.label')}
             >
                 <PWIcon name='info' />
             </PWTouchableOpacity>

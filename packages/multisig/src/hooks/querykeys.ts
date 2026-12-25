@@ -29,13 +29,6 @@ export const getIsMultisigAddressQueryKey = (
     return [MODULE_PREFIX, 'is-multisig', { scope, address }]
 }
 
-export const getParticipantVerdictQueryKey = (
-    scope: ChainScope,
-    address: string,
-) => {
-    return [MODULE_PREFIX, 'participant-verdict', { scope, address }]
-}
-
 export const getSignRequestDetailQueryKey = (
     scope: ChainScope,
     signRequestId: string,

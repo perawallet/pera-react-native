@@ -24,6 +24,7 @@ import {
     PWTouchableIcon,
     PWView,
 } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 export type AudioPlayerProps = {
@@ -49,6 +50,7 @@ export const AudioPlayer = ({
     height: heightProp,
     style,
 }: AudioPlayerProps) => {
+    const { t } = useLanguage()
     const window = useWindowDimensions()
     const width = widthProp ?? window.width
     const height = heightProp ?? window.height
@@ -92,6 +94,11 @@ export const AudioPlayer = ({
                     size='md'
                     variant='white'
                     onPress={handleTogglePlayback}
+                    accessibilityLabel={t(
+                        status.playing
+                            ? 'common.pause.label'
+                            : 'common.play.label',
+                    )}
                 />
                 <PWText
                     variant='caption'

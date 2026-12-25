@@ -16,12 +16,7 @@ import {
     ErrorCategory,
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
-import {
-    deriveStage,
-    isRetryableError,
-    derivePrimarySignerType,
-    deriveEvent,
-} from '../utils'
+import { deriveStage, derivePrimarySignerType, deriveEvent } from '../utils'
 import type { MachineSnapshot } from '../types'
 import type { PipelineStage } from '../../models'
 
@@ -50,34 +45,6 @@ describe('deriveStage', () => {
 
     test('falls back to idle when no states match', () => {
         expect(deriveStage(makeSnapshot({}))).toBe('idle')
-    })
-})
-
-describe('isRetryableError', () => {
-    test('returns false for null error', () => {
-        expect(isRetryableError(null)).toBe(false)
-    })
-
-    test('returns false for a non-AppError Error', () => {
-        expect(isRetryableError(new Error('plain'))).toBe(false)
-    })
-
-    test('returns true when AppError metadata.retryable is true', () => {
-        const err = new AppError('boom', {
-            severity: ErrorSeverity.HIGH,
-            category: ErrorCategory.TRANSACTIONS,
-            retryable: true,
-        })
-        expect(isRetryableError(err)).toBe(true)
-    })
-
-    test('returns false when AppError metadata.retryable is false', () => {
-        const err = new AppError('boom', {
-            severity: ErrorSeverity.HIGH,
-            category: ErrorCategory.TRANSACTIONS,
-            retryable: false,
-        })
-        expect(isRetryableError(err)).toBe(false)
     })
 })
 

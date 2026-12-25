@@ -43,6 +43,7 @@ export const UnlockScreen = ({
         isPasskeyPending,
         hasError,
         hasCorruptedVaultError,
+        hasUnexpectedError,
         hasPasskeyError,
         canUsePasskey,
         lockoutSeconds,
@@ -111,6 +112,15 @@ export const UnlockScreen = ({
                                 style={styles.errorText}
                             >
                                 {t('vault.unlock.corrupted_error')}
+                            </PWText>
+                        )}
+                        {hasUnexpectedError && (
+                            <PWText
+                                testID='unlock-unexpected-error'
+                                variant='body'
+                                style={styles.errorText}
+                            >
+                                {t('vault.unlock.error_unexpected')}
                             </PWText>
                         )}
                         {hasPasskeyError && (

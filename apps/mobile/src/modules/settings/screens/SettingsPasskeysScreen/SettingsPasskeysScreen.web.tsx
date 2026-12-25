@@ -41,6 +41,7 @@ export const SettingsPasskeyScreen = () => {
                 <PWIcon
                     name='camera'
                     onPress={screen.onOpenScanner}
+                    accessibilityLabel={t('address_entry.scan_qr')}
                 />
             </PWView>
         ) : null,
@@ -108,6 +109,9 @@ export const SettingsPasskeyScreen = () => {
                         value={screen.isInterceptionEnabled}
                         onValueChange={screen.onToggleInterception}
                         testID='settings_passkeys_interception_toggle'
+                        accessibilityLabel={t(
+                            'settings.passkeys.interception_toggle_title',
+                        )}
                     />
                 </PWView>
                 {screen.notice === 'hd-wallet' && (

@@ -322,6 +322,19 @@ describe('config/main', () => {
         })
     })
 
+    test('keeps the web integrity flags off until their variables turn them on', () => {
+        expect(getConfig({})).toMatchObject({
+            webIntegrityMintEnabled: false,
+            webIntegrityBearerEnabled: false,
+            webIntegrityEnrolEnabled: false,
+        })
+        expect(overrideEnvironmentMap).toMatchObject({
+            webIntegrityMintEnabled: 'WEB_INTEGRITY_MINT_ENABLED',
+            webIntegrityBearerEnabled: 'WEB_INTEGRITY_BEARER_ENABLED',
+            webIntegrityEnrolEnabled: 'WEB_INTEGRITY_ENROL_ENABLED',
+        })
+    })
+
     test('exposes bounded-timeout defaults in milliseconds', () => {
         expect(config.chainRequestTimeouts).toEqual({
             algorand: { readMs: 10_000, submitMs: 30_000 },

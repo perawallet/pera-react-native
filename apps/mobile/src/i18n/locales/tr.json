@@ -275,6 +275,7 @@
         "account_label": "Hesap",
         "success": "Varlık kaldırıldı",
         "error": "Varlık kaldırılamadı",
+        "partial": "{{total}} varlıktan {{removed}} tanesi kaldırıldı",
         "opt_out_cta": "Opt-out"
     },
     "remove_assets": {
@@ -305,6 +306,9 @@
         "error_title": "Onaylar yüklenemedi",
         "error_body": "Yüklenirken bir sorun oluştu. Birazdan tekrar dene.",
         "offline_body": "Bağlantını kontrol et ve tekrar dene.",
+        "incomplete_title": "Bazı onaylar kontrol edilemedi",
+        "incomplete_body": "Bu hesapta hâlâ açık bir onay olabilir. Birazdan tekrar dene.",
+        "incomplete_notice": "Bazı onaylar kontrol edilemedi, bu yüzden bu liste eksik.",
         "unavailable_title": "Onaylar bu ağda henüz kullanılamıyor",
         "unavailable_body": "Pera bu hesabın token onaylarını bu ağda henüz sorgulayamıyor.",
         "revoke_error_title": "İptal onaylanmadı",
@@ -490,6 +494,7 @@
             "status_rejected": "Reddedildi",
             "status_proposed": "Diğer imzalayanlara gönderildi",
             "status_failed": "Başarısız",
+            "status_unconfirmed": "Doğrulanamadı",
             "status_cancelled": "İptal edildi",
             "failed_title_one": "Tamamlanamayan istek sayısı: {{count}}",
             "failed_title_other": "Tamamlanamayan istek sayısı: {{count}}",
@@ -673,7 +678,10 @@
             "sort_title_desc": "Ad (Z-A)",
             "sort_newest_first": "Yeniden eskiye",
             "sort_oldest_first": "Eskiden yeniye",
-            "sort_recently_added": "Son eklenenler"
+            "sort_recently_added": "Son eklenenler",
+            "grid_view": "Izgara görünümü",
+            "list_view": "Liste görünümü",
+            "add": "NFT ekle"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1448,6 +1456,45 @@
         },
         "add_account": {
             "label": "Hesap ekle"
+        },
+        "clear": {
+            "label": "Temizle"
+        },
+        "forward": {
+            "label": "İleri"
+        },
+        "full_screen": {
+            "label": "Tam ekran görüntüle"
+        },
+        "hide": {
+            "label": "Gizle"
+        },
+        "more_info": {
+            "label": "Daha fazla bilgi"
+        },
+        "more_options": {
+            "label": "Diğer seçenekler"
+        },
+        "next": {
+            "label": "Sonraki"
+        },
+        "pause": {
+            "label": "Duraklat"
+        },
+        "play": {
+            "label": "Oynat"
+        },
+        "previous": {
+            "label": "Önceki"
+        },
+        "reorder": {
+            "label": "Yeniden sırala"
+        },
+        "share": {
+            "label": "Paylaş"
+        },
+        "show": {
+            "label": "Göster"
         }
     },
     "contacts": {
@@ -1517,6 +1564,10 @@
             "overspend": {
                 "title": "Yetersiz ALGO",
                 "body": "Bu hesapta işlemi karşılamak ve minimum bakiyesini korumak için yeterli ALGO yok. Daha fazla ALGO ekle ve tekrar dene."
+            },
+            "asset_overspend": {
+                "title": "Yetersiz varlık bakiyesi",
+                "body": "Bu hesapta işlemi karşılamak için bu varlıktan yeterli miktar yok. Bakiyesi değişmiş olabilir. Tutarı kontrol et ve tekrar dene."
             },
             "below_min_balance": {
                 "title": "Minimum bakiyenin altında",
@@ -2543,7 +2594,9 @@
             "description": "Bir işlemi onaylamak için gereken minimum hesap sayısını belirlemen gerekiyor.",
             "number_of_accounts": "Hesap sayısı",
             "required_signatures": "Eşik",
-            "exceeds_participants": "Eşik ({{threshold}}), katılımcı sayısından ({{participantCount}}) yüksek olamaz."
+            "exceeds_participants": "Eşik ({{threshold}}), katılımcı sayısından ({{participantCount}}) yüksek olamaz.",
+            "increase": "Eşiği artır",
+            "decrease": "Eşiği azalt"
         },
         "before_you_create": {
             "title": "Paylaşılan hesap oluşturmadan önce",
@@ -3525,6 +3578,10 @@
             "error_body": "Lütfen {{min}} değerinden büyük bir miktar gir.",
             "exceeds_max_title": "Yetersiz bakiye",
             "exceeds_max_body": "Miktar, kullanılabilir bakiyeni aşıyor.",
+            "not_held_title": "Varlık bu hesapta yok",
+            "not_held_body": "Göndermeye çalıştığın varlık bu hesapta bulunmuyor. Önce bu varlıktan al ya da varlığın bulunduğu bir hesaptan gönder.",
+            "unreadable_title": "Bakiye yüklenemedi",
+            "unreadable_body": "Bu hesabın bu varlıktaki bakiyesini okuyamadık. Bağlantını kontrol et ve tekrar dene.",
             "min_balance_title": "Min. bakiye",
             "min_balance_amount": "Hesap yapılandırmana göre minimum bakiyen {{minBalance}}.",
             "min_balance_body": "Devam’a bastığında, Algorand Blockchain’in gerektirdiği minimum bakiyeyi korumak için işlem miktarın güncellenecek. Bu değişikliği bir sonraki adımda önizleyebileceksin.",
@@ -3739,7 +3796,9 @@
         },
         "rating": {
             "title": "Deneyimini değerlendir",
-            "body": "Deneyimin nasıldı, bize anlat."
+            "body": "Deneyimin nasıldı, bize anlat.",
+            "like": "Beğendim",
+            "dislike": "Beğenmedim"
         },
         "developer": {
             "node_settings_title": "Geliştirici modu",
@@ -5456,6 +5515,7 @@
             "error_invalid_password": "Hatalı şifre. Lütfen tekrar dene.",
             "corrupted_error": "Vault verilerin bozulmuş ve kilidi açılamıyor. Uzantıyı sıfırlayıp yedeklemenden geri yüklemen gerekebilir.",
             "passkey_error": "Passkey ile kilit açma başarısız oldu. Bunun yerine şifreni kullan.",
+            "error_unexpected": "Cüzdanının kilidi açılırken bir şeyler ters gitti. Lütfen tekrar dene.",
             "lockout_countdown": "Çok fazla deneme yapıldı. {{time}} sonra tekrar dene",
             "forgot_password": "Şifreni mi unuttun?"
         },

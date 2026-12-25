@@ -68,6 +68,7 @@ export const AddressEntryField = ({
                         <PWIcon
                             name='camera'
                             onPress={showScanner}
+                            accessibilityLabel={t('address_entry.scan_qr')}
                         />
                     ) : undefined
                 }

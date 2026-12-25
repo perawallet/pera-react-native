@@ -18,7 +18,6 @@ module.exports = {
     },
     android: {},
   },
-  assets: ['./assets/fonts'],
   dependencies: {
     // iOS scans with vision-camera's AVFoundation object output instead. ML Kit's
     // pods bring CocoaPods copies of GoogleUtilities/GoogleDataTransport that

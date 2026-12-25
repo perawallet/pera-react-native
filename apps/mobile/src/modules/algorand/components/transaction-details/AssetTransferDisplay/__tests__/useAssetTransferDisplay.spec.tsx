@@ -81,6 +81,25 @@ describe('useAssetTransferDisplay', () => {
         expect(result.current.closeAmountValue?.toString()).toBe('0.25')
     })
 
+    it('has no close amount, rather than a guess, when the asset is unknown', () => {
+        vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({
+            data: undefined,
+            isError: true,
+        } as UseQueryResult<PeraAsset, Error>)
+        const closeTx = {
+            ...baseTx,
+            assetTransferTransaction: {
+                ...baseTx.assetTransferTransaction,
+                closeTo: 'RECEIVER',
+                closeAmount: 250_000n,
+            },
+        } as unknown as PeraDisplayableTransaction
+
+        const { result } = renderHook(() => useAssetTransferDisplay(closeTx))
+
+        expect(result.current.closeAmountValue).toBeNull()
+    })
+
     it('returns asset metadata as metadataHash when present', () => {
         vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({
             data: {

@@ -10,19 +10,35 @@
  limitations under the License
  */
 
-import { toAlgodError, type AlgodError } from '../../blockchain'
+import { isAlgodError, toAlgodError, type AlgodError } from '../../blockchain'
 import { logger } from '@perawallet/wallet-core-shared'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
 
+// Set by the pool when it turns a transaction down; anchored, so a proxy's
+// page or a wording we don't know never counts as a refusal.
+const POOL_REFUSAL_RE = /^TransactionPool\.Remember: /
+
+// Pool replies that don't prove these bytes stayed out. Algod checks leases
+// before ids, so a resend of a landed transaction can clash with its own lease.
+const NO_VERDICT_RE =
+    /already in ledger|overlapping lease|reached capacity|no pending block evaluator|below threshold/
+
 /**
- * Codes that carry no node verdict — the request may or may not have reached
- * the pool, so the transaction's fate is unknown until verified on-chain.
- * Every other code is an actual node response, i.e. a definitive rejection.
+ * Whether the node answered and refused. Anything not recognisable as algod's
+ * own refusal leaves the transaction's fate unknown until verified on-chain.
  */
-const NO_NODE_VERDICT_CODES: ReadonlySet<AlgodError['code']> = new Set([
-    'network_unavailable',
-    'unknown_node_error',
-])
+const isNodeVerdict = (error: AlgodError): boolean => {
+    if (isAlgodError(error, 'network_unavailable')) return false
+    if (isAlgodError(error, 'unknown_node_error')) {
+        const { raw, status } = error.params
+        return (
+            status === 400 &&
+            POOL_REFUSAL_RE.test(raw) &&
+            !NO_VERDICT_RE.test(raw)
+        )
+    }
+    return true
+}
 
 export type SubmitFailureOutcome =
     | { kind: 'already-in-ledger' }
@@ -55,9 +71,7 @@ export const classifySubmitFailure = (
         kind: 'classified',
         error: new SubmissionError(
             txIds,
-            NO_NODE_VERDICT_CODES.has(algodError.code)
-                ? 'unknown-outcome'
-                : 'rejected-by-node',
+            isNodeVerdict(algodError) ? 'rejected-by-node' : 'unknown-outcome',
             algodError,
             // `unknown_node_error` is a reply the parser couldn't read, so only a transport failure is silence.
             { isUnanswered: algodError.code === 'network_unavailable' },

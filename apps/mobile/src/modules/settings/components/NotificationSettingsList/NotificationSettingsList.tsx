@@ -126,6 +126,9 @@ export const NotificationSettingsList = ({
                                         handleSystemNotificationToggle
                                     }
                                     disabled={isSystemNotificationLoading}
+                                    accessibilityLabel={t(
+                                        'settings.notifications.push_notifications',
+                                    )}
                                 />
                             </PWView>
                         </PWView>

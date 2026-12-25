@@ -10,14 +10,21 @@
  limitations under the License
  */
 
-import type { SvgProps } from 'react-native-svg'
-import { PWBadge, PWIcon, PWTouchableOpacity, PWView } from '@components/core'
+import {
+    PWBadge,
+    PWIcon,
+    type PWIconBaseProps,
+    PWTouchableOpacity,
+    PWView,
+} from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useNotificationsIcon } from './useNotificationsIcon'
 
-export type NotificationsIconProps = {} & SvgProps
+export type NotificationsIconProps = Partial<PWIconBaseProps>
 
 export const NotificationsIcon = (props: NotificationsIconProps) => {
+    const { t } = useLanguage()
     const {
         canOpenMessages,
         showCountBadge,
@@ -26,6 +33,8 @@ export const NotificationsIcon = (props: NotificationsIconProps) => {
         goToNotifications,
     } = useNotificationsIcon()
     const styles = useStyles()
+    const title = t('screens.notifications')
+    const label = showCountBadge ? `${title}, ${countLabel}` : title
 
     if (!canOpenMessages) return null
 
@@ -33,6 +42,8 @@ export const NotificationsIcon = (props: NotificationsIconProps) => {
         <PWTouchableOpacity
             onPress={goToNotifications}
             testID='notifications_icon'
+            accessibilityRole='button'
+            accessibilityLabel={label}
         >
             <PWView>
                 <PWIcon

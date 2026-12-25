@@ -41,7 +41,9 @@ const mockSwap = vi.hoisted(() => ({
     usdcOut: null as unknown,
     isQuoteFetching: false,
     isSwapping: false,
+    quoteError: null as unknown,
 }))
+const mockBalances = vi.hoisted(() => ({ usdc: '320.32', algo: '10' }))
 
 let mockNetwork = 'mainnet'
 
@@ -66,8 +68,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
                 'ADDR',
                 {
                     assetBalances: [
-                        { assetId: 'usdc-id', amount: new Decimal('320.32') },
-                        { assetId: 'algo-id', amount: new Decimal('10') },
+                        {
+                            assetId: 'usdc-id',
+                            amount: new Decimal(mockBalances.usdc),
+                        },
+                        {
+                            assetId: 'algo-id',
+                            amount: new Decimal(mockBalances.algo),
+                        },
                     ],
                 },
             ],
@@ -97,6 +105,7 @@ vi.mock('../useCardAddFundsSwap', () => ({
         rate: mockSwap.rate,
         usdcOut: mockSwap.usdcOut,
         isQuoteFetching: mockSwap.isQuoteFetching,
+        quoteError: mockSwap.quoteError,
         isSwapping: mockSwap.isSwapping,
         executeSwap: mockExecuteSwap,
     }),
@@ -174,6 +183,9 @@ describe('useCardAddFundsScreen', () => {
         mockSwap.usdcOut = null
         mockSwap.isQuoteFetching = false
         mockSwap.isSwapping = false
+        mockSwap.quoteError = null
+        mockBalances.usdc = '320.32'
+        mockBalances.algo = '10'
         mockDeposit.mockResolvedValue({ txIds: ['TX1'] })
         mockExecuteSwap.mockResolvedValue({ kind: 'success' })
     })
@@ -187,6 +199,47 @@ describe('useCardAddFundsScreen', () => {
         )
         expect(result.current.balanceDisplay).toBe('320.32')
         expect(result.current.rate).toBeNull()
+    })
+
+    it('never shows more USDC than the account holds', () => {
+        mockBalances.usdc = '10.006'
+
+        const { result } = renderHook(() => useCardAddFundsScreen())
+
+        expect(result.current.balanceDisplay).toBe('10.00')
+    })
+
+    describe('with another asset picked', () => {
+        const renderWithAlgo = async () => {
+            mockRequestSheet.mockResolvedValue('algo-id')
+            const { result } = renderHook(() => useCardAddFundsScreen())
+            await act(async () => {
+                await result.current.onSelectAsset()
+            })
+            return result
+        }
+
+        it.each(['1.996', '0.0012'])(
+            'shows a balance of %s whole',
+            async balance => {
+                mockBalances.algo = balance
+
+                const result = await renderWithAlgo()
+
+                expect(result.current.balanceDisplay).toBe(balance)
+            },
+        )
+
+        it('shows no USDC figure and the reason when the quote failed', async () => {
+            mockSwap.quoteError = { failure: { kind: 'unavailable' } }
+            const result = await renderWithAlgo()
+            expect(result.current.secondaryDisplay).toBe('0.00 USDC')
+
+            type(result, ['5'])
+
+            expect(result.current.secondaryDisplay).toBe('— USDC')
+            expect(result.current.quoteError).toBe(mockSwap.quoteError)
+        })
     })
 
     it('enables Deposit only for a positive amount within balance', () => {

@@ -22,7 +22,6 @@ export type PWOverlayProps = {
     children: React.ReactNode
     overlayStyle?: RNEOverlayProps['overlayStyle']
     backdropStyle?: RNEOverlayProps['backdropStyle']
-    fullScreen?: boolean
 }
 
 export const PWOverlay = ({
@@ -31,7 +30,6 @@ export const PWOverlay = ({
     children,
     overlayStyle,
     backdropStyle,
-    fullScreen,
     ...props
 }: PWOverlayProps) => {
     const styles = useStyles()
@@ -42,7 +40,6 @@ export const PWOverlay = ({
             onBackdropPress={onBackdropPress}
             overlayStyle={[styles.overlay, overlayStyle]}
             backdropStyle={backdropStyle}
-            fullScreen={fullScreen}
             {...props}
         >
             {children}
