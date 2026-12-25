@@ -385,13 +385,19 @@ export const settleAttemptState = (): Promise<AttemptState> =>
         })
     })
 
+/** Needs the master key only as proof of an unlock, or it would lift a lockout. */
 export const resetAttempts = (): Promise<void> =>
     withPinRecordLock(async () => {
         if (!readSlotFile()) return
-        await withHardwareSecret(async hardwareSecret =>
-            patchSlotFile({
-                attempts: await sealAttemptState(hardwareSecret, ZERO_ATTEMPTS),
-            }),
+        await withMasterKeyCopy(() =>
+            withHardwareSecret(async hardwareSecret =>
+                patchSlotFile({
+                    attempts: await sealAttemptState(
+                        hardwareSecret,
+                        ZERO_ATTEMPTS,
+                    ),
+                }),
+            ),
         )
     })
 

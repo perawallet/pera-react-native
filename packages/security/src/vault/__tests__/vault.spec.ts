@@ -327,11 +327,24 @@ describe('vault', () => {
         expect(await openWithPin(PIN)).toEqual({ kind: 'ok' })
     })
 
-    it('resets attempts and reads them without the master key', async () => {
+    it('refuses to reset attempts while locked', async () => {
         await createWithPin()
+        await failTimes(5)
+        const before = await getAttemptState()
+
+        await expect(resetAttempts()).rejects.toThrow(KeystoreLockedError)
+
+        expect(await getAttemptState()).toEqual(before)
+        expect(await openWithPin(PIN)).toMatchObject({ kind: 'locked-out' })
+    })
+
+    it('resets attempts once unlocked and reads them while locked', async () => {
+        await createVault(masterKey())
+        await setPinSlot(PIN)
         await failTimes(5)
 
         await resetAttempts()
+        dropMasterKey()
 
         expect(await getAttemptState()).toEqual({
             failedAttempts: 0,
