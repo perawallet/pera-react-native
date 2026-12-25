@@ -24,6 +24,7 @@ import {
 import { getAssetById } from '../db'
 import { assetBatchQueue } from '../services/assetBatchQueue'
 import {
+    AssetUnavailableError,
     assetsAdapterFor,
     fetchAssetMetadata,
     findNativeAsset,
@@ -117,5 +118,9 @@ export const useSingleAssetDetailsQuery = (
         // Off by default under networkMode 'always'. Only a query with no data is
         // ever stale here, so this retries just the lookups that failed.
         refetchOnReconnect: true,
+        meta: {
+            isExpectedFailure: (error: unknown) =>
+                error instanceof AssetUnavailableError,
+        },
     })
 }

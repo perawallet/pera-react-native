@@ -23,7 +23,7 @@ import { QueryClient, onlineManager } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 import { useSingleAssetDetailsQuery } from '../useSingleAssetDetailsQuery'
 import { getRemoteAssetDetailsQueryKey } from '../querykeys'
-import { assetsChainAdapters } from '../../chain-adapter'
+import { AssetUnavailableError, assetsChainAdapters } from '../../chain-adapter'
 import {
     FAKE_NATIVE_ASSET,
     registerFakeAssetsAdapter,
@@ -123,6 +123,23 @@ describe('useSingleAssetDetailsQuery', () => {
         expect(result.current.data).toEqual(dbAsset)
         expect(mocks.batchEnqueue).not.toHaveBeenCalled()
         expect(mocks.getAssetMetadata).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['an unavailable asset', new AssetUnavailableError('123'), true],
+        ['any other failure', new Error('bug'), false],
+    ])('reports only a real fault: %s', async (_, failure, isExpected) => {
+        mocks.getAssetMetadata.mockRejectedValue(failure)
+
+        const { result } = renderHook(
+            () => useSingleAssetDetailsQuery('123', mainnetScope),
+            { wrapper: createWrapper(queryClient) },
+        )
+        await waitFor(() => expect(result.current.isError).toBe(true))
+
+        const [query] = queryClient.getQueryCache().getAll()
+        const check = query.meta?.isExpectedFailure as (e: unknown) => boolean
+        expect(check(query.state.error)).toBe(isExpected)
     })
 
     describe('a row stored from the chain alone', () => {
