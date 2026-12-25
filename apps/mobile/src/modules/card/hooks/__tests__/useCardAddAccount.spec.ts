@@ -42,8 +42,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 // `@routes/navigationRef` is resolved eagerly, so the mock factory runs before
 // the test body — declare the spies via vi.hoisted so they're initialized in time.
 const mockDispatch = vi.hoisted(() => vi.fn())
+const mockGetCurrentRoute = vi.hoisted(() =>
+    vi.fn((): { name: string } => ({ name: 'CardOnboardingStatus' })),
+)
 vi.mock('@routes/navigationRef', () => ({
-    navigationRef: { dispatch: mockDispatch },
+    navigationRef: {
+        dispatch: mockDispatch,
+        getCurrentRoute: mockGetCurrentRoute,
+    },
 }))
 
 // Tag the push action so we can assert what was dispatched without coupling to
@@ -126,6 +132,42 @@ describe('useCardAddAccount', () => {
                 params: { account: NEW_ACCOUNT, returnTo: RETURN_TO },
             }),
         )
+    })
+
+    it('builds once when tapped again before the naming screen opens', async () => {
+        mockHasHDWallet = true
+        const { result } = renderHook(() => useCardAddAccount())
+
+        act(() => {
+            result.current.handleCreateAccount()
+            result.current.handleCreateAccount()
+        })
+        await waitFor(() => expect(mockDispatch).toHaveBeenCalled())
+
+        expect(mockBuildNext).toHaveBeenCalledTimes(1)
+        expect(mockDispatch).toHaveBeenCalledTimes(1)
+    })
+
+    it('builds nothing while an account is being named', () => {
+        mockHasHDWallet = true
+        mockGetCurrentRoute.mockReturnValueOnce({ name: 'NameAccount' })
+        const { result } = renderHook(() => useCardAddAccount())
+
+        act(() => result.current.handleCreateAccount())
+
+        expect(mockBuildNext).not.toHaveBeenCalled()
+    })
+
+    it('can create again after a failed build', async () => {
+        mockHasHDWallet = true
+        mockBuildNext.mockRejectedValueOnce(new Error('derive failed'))
+        const { result } = renderHook(() => useCardAddAccount())
+
+        act(() => result.current.handleCreateAccount())
+        await waitFor(() => expect(mockShowError).toHaveBeenCalled())
+        act(() => result.current.handleCreateAccount())
+
+        await waitFor(() => expect(mockBuildNext).toHaveBeenCalledTimes(2))
     })
 
     it('creates a universal wallet then names it when there is no HD wallet', async () => {

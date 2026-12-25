@@ -11,7 +11,7 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { useKMS } from '@perawallet/wallet-core-kms'
+import { KeyNotFoundError, useKMS } from '@perawallet/wallet-core-kms'
 import {
     generateOrderedUniqueId,
     type Optional,
@@ -37,6 +37,7 @@ import {
     setPendingAccountRollback,
     clearPendingAccountRollback,
     settlePendingAccountRollback,
+    waitForRunningRollbacks,
 } from '../store/pendingAccountCreation'
 
 export const useCreateAccount = (scope: ChainScope) => {
@@ -180,6 +181,17 @@ export const useCreateAccount = (scope: ChainScope) => {
     }
 
     const saveAccount = async (account: WalletAccount) => {
+        // A draft can wait on screen while a rollback of another draft of the
+        // same HD slot removes their shared keys. Stored without them, the
+        // account could receive funds and never sign.
+        await waitForRunningRollbacks()
+        const heldKeyIds = new Set(
+            getKeystoreStore().state.keys.map(key => key.id),
+        )
+        const missingKeyId = accountKeyIds([account]).find(
+            id => !heldKeyIds.has(id),
+        )
+        if (missingKeyId !== undefined) throw new KeyNotFoundError(missingKeyId)
         await saveAndUpdateAccounts(account)
     }
 

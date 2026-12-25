@@ -11,7 +11,11 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import { registerStore, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    registerStore,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 
 export type PendingRollback = () => Promise<void>
 
@@ -36,15 +40,19 @@ export const usePendingAccountCreationStore: UseBoundStore<
 let runningRollback: Promise<void> = Promise.resolve()
 
 const runRollback = (rollback: PendingRollback): Promise<void> => {
-    const run = rollback()
-    runningRollback = Promise.allSettled([runningRollback, run]).then(() => {})
+    const run = rollback().catch((error: unknown) => {
+        logger.warn('Could not remove the keys of an abandoned account', {
+            error,
+        })
+    })
+    runningRollback = Promise.all([runningRollback, run]).then(() => {})
     return run
 }
 
 export const setPendingAccountRollback = (rollback: PendingRollback): void => {
     const existing = usePendingAccountCreationStore.getState().pendingRollback
     if (existing && existing !== rollback) {
-        runRollback(existing).catch(() => {})
+        void runRollback(existing)
     }
     usePendingAccountCreationStore.setState({ pendingRollback: rollback })
 }
@@ -69,12 +77,15 @@ export const takePendingAccountRollback = (): Nullable<PendingRollback> => {
     return rollback && (() => runRollback(rollback))
 }
 
+/** Waits for the rollbacks already started, leaving a pending one alone. */
+export const waitForRunningRollbacks = (): Promise<void> => runningRollback
+
 /**
  * Rolls back the last draft and waits for every rollback to end. For a draft
  * whose keys can have the same ids as those a rollback removes.
  */
 export const settlePendingAccountRollback = async (): Promise<void> => {
-    await consumePendingAccountRollback().catch(() => {})
+    await consumePendingAccountRollback()
     await runningRollback
 }
 

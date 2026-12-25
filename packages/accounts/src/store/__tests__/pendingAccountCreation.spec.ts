@@ -78,6 +78,14 @@ describe('consumePendingAccountRollback', () => {
         expect(getRollback()).toBeNull()
     })
 
+    it('resolves when the rollback fails', async () => {
+        setPendingAccountRollback(async () => {
+            throw new Error('keystore unavailable')
+        })
+
+        await expect(consumePendingAccountRollback()).resolves.toBeUndefined()
+    })
+
     it('resolves without error when there is nothing to roll back', async () => {
         await expect(consumePendingAccountRollback()).resolves.toBeUndefined()
         expect(getRollback()).toBeNull()

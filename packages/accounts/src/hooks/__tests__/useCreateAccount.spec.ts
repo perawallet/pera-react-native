@@ -20,6 +20,7 @@ import {
     AccountsStorageUnavailableError,
     SingleKeyAccountsUnsupportedError,
 } from '../../errors'
+import { KeyNotFoundError } from '@perawallet/wallet-core-kms'
 import type { MintedAccount } from '../../chain-adapter'
 import {
     consumePendingAccountRollback,
@@ -215,6 +216,42 @@ describe('useCreateAccount', () => {
             expect(keystore.keys).toEqual([{ id: FIRST_KEY }])
             await consumePendingAccountRollback()
             expect(keystore.keys).toEqual([])
+        })
+
+        test('refuses to store a draft whose keys another draft of its slot removed', async () => {
+            const draft = await build()
+            await build()
+            await consumePendingAccountRollback()
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+
+            await expect(result.current.saveAccount(draft)).rejects.toThrow(
+                KeyNotFoundError,
+            )
+            expect(useAccountsStore.getState().accounts).toEqual([])
+        })
+
+        test('never stores overlapping drafts of one slot without their keys', async () => {
+            const [draft] = await Promise.all([build(), build()])
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+
+            await result.current.saveAccount(draft).catch(() => {})
+
+            const stored = useAccountsStore.getState().accounts
+            const held = keystore.keys.map(key => key.id)
+            expect(
+                stored.every(account =>
+                    held.includes(signingKeyOn(account, FAKE_CHAIN_ID)!),
+                ),
+            ).toBe(true)
+        })
+
+        test('stores a draft whose keys are held', async () => {
+            const draft = await build()
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+
+            await result.current.saveAccount(draft)
+
+            expect(useAccountsStore.getState().accounts).toHaveLength(1)
         })
 
         test('replaces a draft still pending without removing the new keys', async () => {
