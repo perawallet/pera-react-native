@@ -130,6 +130,41 @@ describe('Flow: arbitrary-data (algo_signData) signing review', () => {
         )
     })
 
+    it('shows the data each message of a batch signs, apart from the text the dApp adds', async () => {
+        const { request, approve } = buildArbitraryDataSignRequest({
+            messages: [
+                { data: 'aGVsbG8=', message: 'Authenticate to dApp' },
+                { data: 'iIGh/w==', message: '' },
+            ],
+        })
+        const { confirm } = renderSignReview(request)
+
+        expect(
+            await screen.findByText('hello', {}, { timeout: 10_000 }),
+        ).toBeTruthy()
+        expect(screen.getByText('8881a1ff')).toBeTruthy()
+        expect(
+            screen.getAllByText(
+                'signing.arbitrary_data_view.binary_warning_title',
+            ),
+        ).toHaveLength(1)
+        expect(screen.getByText('Authenticate to dApp')).toBeTruthy()
+        expect(
+            screen.getAllByText(
+                'signing.arbitrary_data_view.untrusted_message_label',
+            ),
+        ).toHaveLength(1)
+
+        confirm('arbitrary-data-confirm-slide')
+
+        await waitFor(
+            () => {
+                expect(approve).toHaveBeenCalled()
+            },
+            { timeout: 10_000 },
+        )
+    })
+
     it('renders a binary payload as a hex dump with the unreadable-data warning', async () => {
         // 0x88 0x81 0xA1 0xFF is not valid UTF-8, so showing it as text
         // would collapse it to replacement characters.

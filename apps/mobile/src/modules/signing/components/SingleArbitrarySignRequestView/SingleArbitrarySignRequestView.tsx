@@ -10,17 +10,13 @@
  limitations under the License
  */
 
-import React, { useMemo } from 'react'
 import { PWButton, PWText, PWView } from '@components/core'
-import {
-    decodeArbitraryDataForDisplay,
-    type PeraArbitraryDataMessage,
-} from '@perawallet/wallet-core-signing'
+import type { PeraArbitraryDataMessage } from '@perawallet/wallet-core-signing'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useFindAccountByAddress } from '@perawallet/wallet-core-accounts'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { AccountDisplay } from '@components/AccountDisplay'
-import { SignedDataWarning } from '../SignedDataWarning'
+import { ArbitraryDataContent } from '../ArbitraryDataContent'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
@@ -37,16 +33,6 @@ export const SingleArbitrarySignRequestView = ({
     const { t } = useLanguage()
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const account = useFindAccountByAddress(request.signer, scope)
-
-    // The bytes actually signed are `MX || decode(data)`. Show the decoded
-    // payload prominently — `request.message` is untrusted dApp text that is
-    // never signed and must not be mistaken for the signed content. Binary
-    // payloads render as a hex dump rather than lossy UTF-8. Memoized:
-    // `data` is unbounded dApp input.
-    const signedContent = useMemo(
-        () => decodeArbitraryDataForDisplay(scope.chainId, request.data),
-        [request.data, scope.chainId],
-    )
 
     const handleDetailsPress = () => {
         onDetailsPress(request)
@@ -71,41 +57,10 @@ export const SingleArbitrarySignRequestView = ({
                     </PWView>
                 )}
 
-                <PWView style={styles.section}>
-                    <PWText
-                        variant='captionMedium'
-                        style={styles.sectionLabel}
-                    >
-                        {t('signing.arbitrary_data_view.data_label')}
-                    </PWText>
-                    <PWView style={styles.dataBox}>
-                        <PWText variant='mono'>
-                            {signedContent.kind === 'text'
-                                ? signedContent.text
-                                : signedContent.hex}
-                        </PWText>
-                    </PWView>
-                    {signedContent.kind === 'hex' && <SignedDataWarning />}
-                </PWView>
-
-                {!!request.message && (
-                    <PWView style={styles.section}>
-                        <PWText
-                            variant='captionMedium'
-                            style={styles.untrustedLabel}
-                        >
-                            {t(
-                                'signing.arbitrary_data_view.untrusted_message_label',
-                            )}
-                        </PWText>
-                        <PWText
-                            variant='bodyCompact'
-                            style={styles.untrustedMessage}
-                        >
-                            {request.message}
-                        </PWText>
-                    </PWView>
-                )}
+                <ArbitraryDataContent
+                    request={request}
+                    chainId={scope.chainId}
+                />
             </PWView>
             <PWView style={styles.detailsContainer}>
                 <PWButton
