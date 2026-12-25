@@ -14,6 +14,7 @@ import { requireOptionalNativeModule } from 'expo'
 import {
     AuthenticationType,
     SecurityLevel,
+    authenticateAsync,
     getEnrolledLevelAsync,
     hasHardwareAsync,
     isEnrolledAsync,
@@ -32,6 +33,7 @@ import type {
     BiometricUnwrapFailureReason,
     BiometricUnwrapResult,
     BiometricUnwrapSession,
+    DeviceOwnerCheckResult,
 } from '@perawallet/wallet-extension-platform'
 
 const LOG_SOURCE = 'RNBiometricsService'
@@ -124,8 +126,27 @@ const SECURITY_LEVEL_BY_ENROLLED_LEVEL: Partial<
 // LAPolicy.deviceOwnerAuthenticationWithBiometrics and on Android uses the
 // AndroidX BiometricPrompt. We force biometric-only by disabling the device
 // PIN/password fallback — Pera has its own PIN flow and the
-// `BiometricsService` contract is "biometric or nothing."
+// `BiometricsService` contract is "biometric or nothing." Only
+// `confirmDeviceOwner` allows the passcode: it runs when the PIN can't be read.
 export class RNBiometricsService implements BiometricsService {
+    async confirmDeviceOwner(prompt: string): Promise<DeviceOwnerCheckResult> {
+        try {
+            const result = await authenticateAsync({
+                promptMessage: prompt,
+                disableDeviceFallback: false,
+            })
+            if (result.success) return 'confirmed'
+            if (result.error === 'passcode_not_set') return 'no-passcode'
+            return result.error.endsWith('_cancel') ? 'cancelled' : 'failed'
+        } catch (error) {
+            logger.warn('Device owner check threw', {
+                source: LOG_SOURCE,
+                error,
+            })
+            return 'failed'
+        }
+    }
+
     async getSupportedBiometricType(): Promise<BiometricType> {
         const hasHardware = await hasHardwareAsync()
         if (!hasHardware) return null

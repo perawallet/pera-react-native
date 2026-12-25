@@ -25,7 +25,10 @@ import {
     logger,
     type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
-import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    getProvider,
+    isReplacementKeystore,
+} from '@perawallet/wallet-extension-provider'
 import type {
     LegacyAuth,
     LegacyMigrationSourcePlatform,
@@ -72,7 +75,8 @@ export const migrateAuth = async (
         pin.status === 'absent' ||
         (pin.status === 'read' && pin.value.length === 0)
     ) {
-        security.settleLegacyPinImport()
+        // There a new PIN is owed for the one locked with the lost key.
+        if (!isReplacementKeystore()) security.settleLegacyPinImport()
         return result
     }
 

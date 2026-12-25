@@ -161,6 +161,11 @@ export const storage = {
     trim: (): void => {},
 }
 
+// One generation: the in-memory store never loses its master key.
+export const KEYSTORE_GENERATION = 1
+export const latestKeystoreGeneration = (): number => KEYSTORE_GENERATION
+export const nameInGeneration = (name: string): string => name
+
 let masterKeyDestroyCount = 0
 export const destroyMasterKey = async (): Promise<void> => {
     masterKeyDestroyCount += 1

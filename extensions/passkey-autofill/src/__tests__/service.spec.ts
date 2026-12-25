@@ -61,6 +61,44 @@ describe('PasskeyAutofillService', () => {
     beforeEach(() => setPlatform('ios'))
     afterEach(() => vi.clearAllMocks())
 
+    describe('an identity store that never answers', () => {
+        const never = () => vi.fn(() => new Promise<never>(() => {}))
+
+        beforeEach(() => vi.useFakeTimers())
+        afterEach(() => vi.useRealTimers())
+
+        it.each([
+            'isProviderActive',
+            'refreshCredentialIdentities',
+            'clearCredentials',
+            'deleteCredential',
+        ] as const)('%s rejects instead of waiting forever', async method => {
+            const service = new PasskeyAutofillService(
+                makeNative({ [method]: never() }),
+            )
+
+            const settled = expect(service[method]('id')).rejects.toThrow(
+                method,
+            )
+            await vi.advanceTimersByTimeAsync(3000)
+
+            await settled
+        })
+
+        it('leaves Android calls without a limit', async () => {
+            setPlatform('android')
+            const service = new PasskeyAutofillService(
+                makeNative({ clearCredentials: never() }),
+            )
+            const settled = vi.fn()
+
+            void service.clearCredentials().then(settled, settled)
+            await vi.advanceTimersByTimeAsync(3000)
+
+            expect(settled).not.toHaveBeenCalled()
+        })
+    })
+
     describe('key material handling', () => {
         it('hands the master key to native as raw bytes, unchanged', async () => {
             const native = makeNative()
@@ -70,6 +108,39 @@ describe('PasskeyAutofillService', () => {
             await service.setMasterKey(secret)
 
             expect(native.setMasterKey).toHaveBeenCalledWith(secret)
+        })
+
+        it('returns the native copy of the master key, or null when there is none', async () => {
+            const key = new Uint8Array(32).fill(4)
+            const readMasterKey = vi
+                .fn()
+                .mockResolvedValueOnce(key)
+                .mockResolvedValueOnce(null)
+            const service = new PasskeyAutofillService(
+                makeNative({ readMasterKey }),
+            )
+
+            await expect(service.readMasterKey()).resolves.toEqual(key)
+            await expect(service.readMasterKey()).resolves.toBeNull()
+        })
+
+        it.each([undefined, 'text', new Uint8Array(16)])(
+            'never takes %s for an absent master key copy',
+            async value => {
+                const service = new PasskeyAutofillService(
+                    makeNative({
+                        readMasterKey: vi.fn().mockResolvedValue(value),
+                    }),
+                )
+
+                await expect(service.readMasterKey()).rejects.toThrow()
+            },
+        )
+
+        it('rejects the master key read when the native module lacks it', async () => {
+            const service = new PasskeyAutofillService(makeNative())
+
+            await expect(service.readMasterKey()).rejects.toThrow()
         })
 
         it('hands the main key id to native unchanged', async () => {

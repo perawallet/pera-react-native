@@ -167,6 +167,18 @@
                 "title": "Desbloquea tu dispositivo",
                 "body": "Pera no puede leer las claves de tus billeteras mientras este dispositivo esté bloqueado. Desbloquea tu dispositivo y luego toca «Reintentar».\n\nNo elimines ni reinstales la app y no borres sus datos: las claves de tus billeteras están guardadas en este dispositivo y podrían perderse."
             },
+            "keystore_missing": {
+                "title": "No se encontraron las claves de la wallet",
+                "body": "La clave que desbloquea tus wallets no está en este dispositivo. Puede ocurrir al cambiar de teléfono. No elimines ni reinstales la app y no borres sus datos.\n\nSi Pera todavía se abre en tu teléfono anterior, consérvalo, no lo borres y úsalo para ver y anotar tus passphrases de recuperación.",
+                "continue": "Continuar sin claves",
+                "confirm_title": "¿Continuar sin tus claves?",
+                "confirm_body": "Pera se abrirá con tus cuentas marcadas como «Se necesita recuperación». Para volver a usar esas cuentas necesitas la passphrase de recuperación de cada wallet.\n\nNo se elimina nada: los datos bloqueados de la wallet se quedan en este dispositivo. Tendrás que establecer un PIN nuevo, y las passkeys guardadas en Pera no funcionarán en este dispositivo.",
+                "confirm_action": "Continuar",
+                "back": "Volver",
+                "prompt": "Confirma que eres tú para continuar sin las claves de tu wallet",
+                "no_passcode": "Configura un código para este dispositivo en Ajustes y vuelve a intentarlo.",
+                "failed": "Pera no pudo continuar. No se cambió nada. Reinténtalo o contacta con soporte."
+            },
             "stalled": {
                 "title": "Está tardando demasiado",
                 "body": "Pera está tardando más de lo habitual en iniciarse. Toca «Reintentar» para reiniciarla. Si no funciona, cierra la app por completo y vuelve a abrirla.\n\nNo elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse.",
@@ -1274,6 +1286,9 @@
             "success": "Copia de seguridad restaurada",
             "partial_success": "No se pudieron restaurar por completo {{count}} cuentas.",
             "partial_success_one": "No se pudo restaurar por completo {{count}} cuenta.",
+            "keyless_left": "{{count}} cuentas aún necesitan recuperación.",
+            "keyless_left_one": "{{count}} cuenta aún necesita recuperación.",
+            "keyless_left_body": "Si tu copia de seguridad las incluye, elimínalas de Pera y vuelve a añadirlas desde Copia de seguridad en la nube.",
             "update_to_restore": "Actualiza Pera para restaurar {{count}} cuentas más.",
             "update_to_restore_one": "Actualiza Pera para restaurar {{count}} cuenta más."
         },
@@ -2714,6 +2729,7 @@
             "duplicate_account_body": "Esta cuenta ya está en tu wallet.",
             "invalid_mnemonic_title": "Passphrase no válida",
             "invalid_mnemonic_body": "La passphrase que pegaste contiene demasiadas palabras.",
+            "invalid_checksum_body": "Estas palabras no forman una passphrase de recuperación válida. Revisa cada palabra y su orden e inténtalo de nuevo.",
             "insufficient_slots_title": "Passphrase no válida",
             "insufficient_slots_body": "La passphrase que pegaste no cabe en los espacios restantes.",
             "support_options": {
@@ -3076,13 +3092,20 @@
         }
     },
     "prompts": {
+        "earlier_keystore": {
+            "title": "Tus wallets anteriores se pueden volver a abrir",
+            "body": "Pera ya puede leer las claves de wallet que antes faltaban. Vuelve a ellas para usar esas cuentas sin passphrase de recuperación. Las cuentas que añadiste desde entonces también se conservan.\n\nPera se reiniciará y te pedirá el PIN que usabas antes. Si no recuerdas ese PIN, elige «Ahora no».",
+            "action": "Volver a mis wallets",
+            "later": "Ahora no",
+            "failed": "Pera no pudo cambiar. No se eliminó nada. Inténtalo más tarde."
+        },
         "security": {
             "pin_dont_ask_again": "No volver a preguntar",
             "pin_title": "Aumenta tu seguridad con un PIN",
             "pin_description": "Este PIN de 6 dígitos será necesario para usar Pera Wallet. Te recomendamos crear un PIN para aumentar la seguridad de tu wallet en caso de que te roben el teléfono.",
             "pin_setpin": "Establecer PIN",
             "pin_notnow": "Ahora no",
-            "pin_required_title": "No se pudo recuperar tu PIN de Pera 6. Establece un PIN nuevo"
+            "pin_required_title": "No se pudo recuperar tu PIN. Establece un PIN nuevo"
         }
     },
     "quantum": {

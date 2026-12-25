@@ -38,6 +38,7 @@ const captured = vi.hoisted(() => ({
     keystoreOptions: undefined as { subtle?: unknown } | undefined,
 }))
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    nameInGeneration: (name: string) => name,
     WithKeyStore: (
         _provider: unknown,
         options: { keystore: { subtle?: unknown } },

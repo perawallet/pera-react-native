@@ -166,7 +166,18 @@ export type BiometricUnwrapSession = {
     cancel(): Promise<void>
 }
 
+export type DeviceOwnerCheckResult =
+    | 'confirmed'
+    | 'cancelled'
+    | 'no-passcode'
+    | 'failed'
+
 export interface BiometricsService {
+    /**
+     * Asks for a biometric or the device passcode. Proves the device's owner and
+     * nothing about the wallet, so it never replaces the app PIN. Never rejects.
+     */
+    confirmDeviceOwner(prompt: string): Promise<DeviceOwnerCheckResult>
     getSupportedBiometricType(): Promise<BiometricType>
     checkBiometricsAvailable(): Promise<boolean>
     /**

@@ -35,9 +35,9 @@ ${DELETE_ALL_SUCCESS_SHEET}     tid=settings_delete_all_success_bottom_sheet
 # PassphraseGrid. Android blacks these screens out itself; iOS does not, since prevent-screen-capture
 # there stops recording rather than a driver's screenshot.
 ${SECRET_SCREEN}                xpath=//*[starts-with(@name,'import_account_word_input_') or starts-with(@content-desc,'import_account_word_input_') or starts-with(@resource-id,'import_account_word_input_') or starts-with(@name,'passphrase_word_') or starts-with(@content-desc,'passphrase_word_') or starts-with(@resource-id,'passphrase_word_') or starts-with(@name,'backup_verification_item_') or starts-with(@content-desc,'backup_verification_item_') or starts-with(@resource-id,'backup_verification_item_') or starts-with(@name,'view_passphrase_bottom_sheet') or starts-with(@content-desc,'view_passphrase_bottom_sheet') or starts-with(@resource-id,'view_passphrase_bottom_sheet') or starts-with(@name,'reveal_private_key_bottom_sheet') or starts-with(@content-desc,'reveal_private_key_bottom_sheet') or starts-with(@resource-id,'reveal_private_key_bottom_sheet') or starts-with(@name,'cloud_backup_verify_item_') or starts-with(@content-desc,'cloud_backup_verify_item_') or starts-with(@resource-id,'cloud_backup_verify_item_') or starts-with(@name,'cloud_backup_restore_word_input_') or starts-with(@content-desc,'cloud_backup_restore_word_input_') or starts-with(@resource-id,'cloud_backup_restore_word_input_') or starts-with(@name,'cloud_backup_restore_key_input') or starts-with(@content-desc,'cloud_backup_restore_key_input') or starts-with(@resource-id,'cloud_backup_restore_key_input') or starts-with(@name,'cloud_backup_store_encryption_key_screen') or starts-with(@content-desc,'cloud_backup_store_encryption_key_screen') or starts-with(@resource-id,'cloud_backup_store_encryption_key_screen') or starts-with(@name,'cloud_backup_encryption_key_field') or starts-with(@content-desc,'cloud_backup_encryption_key_field') or starts-with(@resource-id,'cloud_backup_encryption_key_field') or starts-with(@name,'import_private_key_input') or starts-with(@content-desc,'import_private_key_input') or starts-with(@resource-id,'import_private_key_input') or @name='paste-link-input' or @resource-id='paste-link-input']
-# Onboarding (no wallet), Home (wallet), the lock screen or the found-wallets offer; any means the
-# app has rendered.
-${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button']
+# Onboarding (no wallet), the analytics consent over it, Home (wallet), the lock screen or the
+# found-wallets offer; any means the app has rendered.
+${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button' or @name='analytics_consent_prompt_decline_button' or @content-desc='analytics_consent_prompt_decline_button' or @resource-id='analytics_consent_prompt_decline_button']
 ${FOUND_WALLETS_NOT_NOW}          tid=found_wallets_not_now_button
 ${PIN_PAD_KEY}                  tid=numpad_key_1
 ${ACCOUNT_DRAWER_SLIVER}        tid=pw_drawer_gesture_surface
@@ -87,12 +87,31 @@ Wait For First Screen
     ...                whose Finish never landed) raise the found-wallets offer at every boot. Not now
     ...                keeps the accounts the suite expects; Restore would add one it never made.
     Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Answer Welcome Consent
     ${offered}=    Run Keyword And Return Status    Page Should Contain Element    ${FOUND_WALLETS_NOT_NOW}
     IF    ${offered}
         Tap    ${FOUND_WALLETS_NOT_NOW}
         Wait Until Page Does Not Contain Element    ${FOUND_WALLETS_NOT_NOW}    timeout=15s
         Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
     END
+
+Answer Welcome Consent
+    [Documentation]    With no account and no stored answer, the analytics consent opens by itself over
+    ...                the first screen and covers its buttons until it is answered.
+    ${asked}=    Run Keyword And Return Status    Page Should Contain Element    ${ANALYTICS_CONSENT_DECLINE}
+    IF    not ${asked}
+        # The sheet can follow the screen it covers by a moment; any other screen is not waited on.
+        ${welcome}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
+        ${found}=    Run Keyword And Return Status    Page Should Contain Element    ${FOUND_WALLETS_NOT_NOW}
+        IF    not ${welcome} and not ${found}    RETURN
+        ${asked}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    ${ANALYTICS_CONSENT_DECLINE}    timeout=3s
+        IF    not ${asked}    RETURN
+    END
+    Wait Until Settled    ${ANALYTICS_CONSENT_DECLINE}
+    Tap    ${ANALYTICS_CONSENT_DECLINE}
+    Wait Until Page Does Not Contain Element    ${ANALYTICS_CONSENT_DECLINE}    timeout=10s
+    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
 
 Unlock With Known Pins
     FOR    ${pin}    IN    @{E2E_PINS}
@@ -393,6 +412,7 @@ Reset To Fresh Wallet
     ${suite_message}=    Get Variable Value    \${SUITE MESSAGE}    ${EMPTY}
     IF    'Suite setup failed' in $suite_message    RETURN
     # A case that failed after removing every account leaves onboarding up, where fixtures do nothing.
+    Tap If Present    ${ANALYTICS_CONSENT_DECLINE}
     ${onboarding}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
     IF    not ${onboarding}    Remove All Accounts
     Create Wallet
@@ -424,7 +444,15 @@ Open Settings
     Wait Until Settled    ${SETTINGS_SECURITY_ITEM}
 
 Remove All Accounts
-    [Documentation]    Settings > Remove all accounts, through to a settled onboarding screen.
+    [Documentation]    Settings > Remove all accounts, through to a settled onboarding screen. The wipe
+    ...                clears the analytics answer, so the consent is asked again there.
+    Wipe All Accounts
+    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Answer Welcome Consent
+    Wait Until Settled    ${CREATE_WALLET_BUTTON}
+
+Wipe All Accounts
+    [Documentation]    Remove All Accounts, leaving the consent that follows unanswered.
     Open Settings
     Scroll Into View    settings_remove_all_accounts_button
     Tap    tid=settings_remove_all_accounts_button
@@ -440,7 +468,6 @@ Remove All Accounts
     Close Sheet
     # Onboarding is already in the tree under the closing sheet; a tap before it is gone is lost.
     Wait Until Page Does Not Contain Element    ${DELETE_ALL_SUCCESS_SHEET}    timeout=15s
-    Wait Until Settled    ${CREATE_WALLET_BUTTON}
 
 Tap Upper Half
     [Documentation]    For rows a system bar can cover: a sheet that ignores the bottom inset puts its

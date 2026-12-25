@@ -49,6 +49,11 @@ import {
     BannerPrompt,
     BANNER_PROMPT_ID,
 } from '@modules/prompts/components/BannerPrompt'
+import { useEarlierKeystorePrompt } from '@modules/prompts/hooks/useEarlierKeystorePrompt'
+import {
+    EarlierKeystorePrompt,
+    EARLIER_KEYSTORE_PROMPT_ID,
+} from '@modules/prompts/components/EarlierKeystorePrompt'
 import { useLegacyQuantumPrompt } from '@modules/prompts/hooks/useLegacyQuantumPrompt'
 import { LegacyQuantumPrompt } from '@modules/prompts/components/LegacyQuantumPrompt'
 import { useBiometricsDisabledPrompt } from '@modules/prompts/hooks/useBiometricsDisabledPrompt'
@@ -126,6 +131,7 @@ export const usePromptContainer = (): UsePromptContainerResult => {
         state.requests.some(request => request.isVisible),
     )
     const bannerPrompt = useBannerPrompt()
+    const earlierKeystorePrompt = useEarlierKeystorePrompt()
     const legacyQuantumPrompt = useLegacyQuantumPrompt()
     const biometricsDisabledPrompt = useBiometricsDisabledPrompt()
     const passkeyUnlockOffer = usePasskeyUnlockOfferPrompt()
@@ -187,6 +193,16 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 isDue: bannerPrompt.isDue,
             },
             {
+                // Due again every launch until it is taken.
+                id: EARLIER_KEYSTORE_PROMPT_ID,
+                priority: PromptPriority.earlierKeystore,
+                isGate: false,
+                component: EarlierKeystorePrompt,
+                isDue: earlierKeystorePrompt.isDue,
+                // The last account may have been removed while its key was gone.
+                isBeforeAccounts: !isChecking && !needsMigration,
+            },
+            {
                 id: UserPreferences._securityPinSetupPrompt,
                 priority: PromptPriority.securityPinSetup,
                 isGate: false,
@@ -240,6 +256,7 @@ export const usePromptContainer = (): UsePromptContainerResult => {
             getPreference,
             bannerPrompt.isDue,
             bannerPrompt.isForced,
+            earlierKeystorePrompt.isDue,
             legacyQuantumPrompt.isDue,
             biometricsDisabledPrompt.isDue,
             passkeyUnlockOffer.isDue,
@@ -346,7 +363,7 @@ export const usePromptContainer = (): UsePromptContainerResult => {
 
             timeoutId = setTimeout(() => {
                 if (!cancelled) {
-                    markEntryDelayPaid()
+                    if (hasAccounts) markEntryDelayPaid()
                     showPrompt(prompt)
                 }
             }, LONG_PROMPT_DISPLAY_DELAY)

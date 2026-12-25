@@ -20,6 +20,7 @@ import {
 import { resolveEngineKey } from './engineKeySource'
 import type { MasterKeyStatus } from './maintenance'
 import type { QuantumMaterialRepairResult } from './repairQuantumMaterial'
+import type { SpareKeyOutcome } from './spareKey'
 import type { PQDerivation } from './pqDerivation'
 import type { PasskeySplitResult } from './passkeyCredentials/splitFlatPasskeyCredentials'
 import type { FlatProviderCredential } from './passkeyCredentials/splitProviderCredential'
@@ -94,6 +95,21 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => ({
 })
 
 export const discardUnreadableMasterKey = async (): Promise<boolean> => false
+
+export const recoverMasterKeyFromSpare = async (): Promise<SpareKeyOutcome> =>
+    'absent'
+
+export const isReplacementKeystore = (): boolean => false
+
+export const nameInKeystore = (name: string): string => name
+
+export const namesInEveryKeystore = (name: string): string[] => [name]
+
+export const openReplacementKeystore = (): boolean => false
+
+export const isEarlierKeystoreReadable = async (): Promise<boolean> => false
+
+export const returnToEarlierKeystore = async (): Promise<boolean> => false
 
 export const isMasterKeyReadError = (_error: unknown): boolean => false
 

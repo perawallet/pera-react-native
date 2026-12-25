@@ -167,6 +167,18 @@
                 "title": "Unlock Your Device",
                 "body": "Pera can't read the keys to your wallets while this device is locked. Unlock your device, then tap “Try again”.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost."
             },
+            "keystore_missing": {
+                "title": "Wallet Keys Not Found",
+                "body": "The key that unlocks your wallets is missing from this device. This can happen after moving to a new phone. Do not delete or reinstall the app and do not clear its data.\n\nIf Pera still opens on your old phone, keep that phone, don't erase it, and use it to view and write down your recovery passphrases.",
+                "continue": "Continue without keys",
+                "confirm_title": "Continue without your keys?",
+                "confirm_body": "Pera will open with your accounts marked “Recovery needed”. To use those accounts again, you need the recovery passphrase of each wallet.\n\nNothing is deleted: the locked wallet data stays on this device. You'll need to set a new PIN, and passkeys saved in Pera won't work on this device.",
+                "confirm_action": "Continue",
+                "back": "Go back",
+                "prompt": "Confirm it's you to continue without your wallet keys",
+                "no_passcode": "Set a passcode for this device in Settings, then try again.",
+                "failed": "Pera couldn't continue. Nothing was changed. Try again or contact support."
+            },
             "stalled": {
                 "title": "Taking Too Long",
                 "body": "Pera is taking longer than usual to start. Tap “Try again” to restart it. If that doesn't help, close the app completely and open it again.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost.",
@@ -1274,6 +1286,9 @@
             "success": "Backup restored",
             "partial_success": "{{count}} accounts couldn’t be fully restored.",
             "partial_success_one": "{{count}} account couldn’t be fully restored.",
+            "keyless_left": "{{count}} accounts still need recovery.",
+            "keyless_left_one": "{{count}} account still needs recovery.",
+            "keyless_left_body": "If your backup holds them, remove them from Pera, then add them again from Cloud Backup.",
             "update_to_restore": "Update Pera to restore {{count}} more accounts.",
             "update_to_restore_one": "Update Pera to restore {{count}} more account."
         },
@@ -2714,6 +2729,7 @@
             "duplicate_account_body": "This account is already in your wallet.",
             "invalid_mnemonic_title": "Invalid Passphrase",
             "invalid_mnemonic_body": "The passphrase you pasted contains too many words.",
+            "invalid_checksum_body": "These words don't form a valid recovery passphrase. Check each word and its order, then try again.",
             "insufficient_slots_title": "Invalid Passphrase",
             "insufficient_slots_body": "The passphrase you pasted does not fit in the remaining slots.",
             "support_options": {
@@ -3076,13 +3092,20 @@
         }
     },
     "prompts": {
+        "earlier_keystore": {
+            "title": "Your earlier wallets can be opened again",
+            "body": "Pera can read the wallet keys that were missing before. Go back to them to use those accounts without a recovery passphrase. Accounts you added since then come with you.\n\nPera will restart and ask for the PIN you used before. If you don't remember that PIN, choose “Not now”.",
+            "action": "Go back to my wallets",
+            "later": "Not now",
+            "failed": "Pera couldn't switch. Nothing was deleted. Try again later."
+        },
         "security": {
             "pin_dont_ask_again": "Don't ask again",
             "pin_title": "Increase your security with a PIN",
             "pin_description": "This 6-digit PIN will be required to use the Pera Wallet. We highly recommend creating a PIN to help increase wallet security in the event your phone is stolen.",
             "pin_setpin": "Set PIN Code",
             "pin_notnow": "Not now",
-            "pin_required_title": "Your Pera 6 PIN couldn't be restored. Set a new PIN"
+            "pin_required_title": "Your PIN couldn't be restored. Set a new PIN"
         }
     },
     "quantum": {

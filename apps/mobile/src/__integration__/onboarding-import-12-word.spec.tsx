@@ -316,7 +316,9 @@ describe('Flow: Onboarding → Import a 12-word seed', () => {
                     vi.mocked(Notifier.showNotification),
                 ).toHaveBeenCalledWith(
                     expect.objectContaining({
-                        title: 'onboarding.import_account.failed_title',
+                        title: 'onboarding.import_account.invalid_mnemonic_title',
+                        description:
+                            'onboarding.import_account.invalid_checksum_body',
                     }),
                 ),
             { timeout: SLOW_WAIT_TIMEOUT_MS },

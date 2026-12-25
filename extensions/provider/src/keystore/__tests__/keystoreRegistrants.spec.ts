@@ -17,6 +17,7 @@ vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 // The package root runs native Keychain/Nitro bindings at import time.
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    nameInGeneration: (name: string) => name,
     readMasterKey: vi.fn(),
     storage: {
         getString: () => undefined,

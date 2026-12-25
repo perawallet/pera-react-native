@@ -11,12 +11,20 @@
  */
 
 import { Platform } from 'react-native'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import {
+    withTimeout,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type {
     NativeStoredCredential,
     PasskeyAutofillEventCallback,
     PasskeyAutofillSubscription,
 } from './types'
+
+const MASTER_KEY_BYTES = 32
+
+const IDENTITY_STORE_WAIT_MS = 3000
 
 /**
  * Subset of the `@algorandfoundation/react-native-passkey-autofill` native
@@ -31,6 +39,7 @@ import type {
  */
 export interface PasskeyAutofillNativeAPI {
     setMasterKey(secret: Uint8Array): Promise<void>
+    readMasterKey?(): Promise<Nullable<Uint8Array>>
     setMainKeyId(id: string): Promise<void>
     setRegistrationParentKeyId?(id: string): Promise<void>
     getMainKeyId?(): Promise<Nullable<string>>
@@ -85,10 +94,47 @@ export class PasskeyAutofillService {
         return (async () => fn.apply(this.native, args))()
     }
 
+    /**
+     * For calls that end in `ASCredentialIdentityStore`. iOS drops the reply
+     * when it can't reach the store's helper process, and a wipe waits for them.
+     */
+    private invokeIdentityStore<T>(
+        method: keyof PasskeyAutofillNativeAPI,
+        args: unknown[],
+        fallback: T,
+    ): Promise<T> {
+        const call = this.invoke(method, args, fallback)
+        return Platform.OS === 'ios'
+            ? withTimeout(call, IDENTITY_STORE_WAIT_MS, method)
+            : call
+    }
+
     setMasterKey(secret: Uint8Array): Promise<void> {
         // Raw bytes cross the bridge (upstream `setMasterKey` takes a
         // `Uint8Array`) so a non-zeroable hex string is never materialized.
         return this.invoke('setMasterKey', [secret], undefined)
+    }
+
+    /**
+     * The credential provider's own copy of the master key, or `null` only when
+     * none was ever stored. Rejects on anything else, a native build without
+     * the reader included, so an unread copy never passes for an absent one.
+     * The caller zeroes the bytes.
+     */
+    async readMasterKey(): Promise<Nullable<Uint8Array>> {
+        if (typeof this.native.readMasterKey !== 'function') {
+            throw new Error('This build cannot read the stored master key')
+        }
+        const stored: unknown = await this.native.readMasterKey()
+        if (stored === null) return null
+        if (!(stored instanceof Uint8Array)) {
+            throw new Error('Stored master key is not bytes')
+        }
+        if (stored.length !== MASTER_KEY_BYTES) {
+            stored.fill(0)
+            throw new Error('Stored master key has the wrong length')
+        }
+        return stored
     }
 
     /**
@@ -147,11 +193,15 @@ export class PasskeyAutofillService {
     }
 
     clearCredentials(): Promise<void> {
-        return this.invoke('clearCredentials', [], undefined)
+        return this.invokeIdentityStore('clearCredentials', [], undefined)
     }
 
     deleteCredential(credentialId: string): Promise<void> {
-        return this.invoke('deleteCredential', [credentialId], undefined)
+        return this.invokeIdentityStore(
+            'deleteCredential',
+            [credentialId],
+            undefined,
+        )
     }
 
     getStoredCredentials(): Promise<NativeStoredCredential[]> {
@@ -164,11 +214,15 @@ export class PasskeyAutofillService {
 
     /** A no-op on Android, which has no identity store to fill. */
     refreshCredentialIdentities(): Promise<void> {
-        return this.invoke('refreshCredentialIdentities', [], undefined)
+        return this.invokeIdentityStore(
+            'refreshCredentialIdentities',
+            [],
+            undefined,
+        )
     }
 
     isProviderActive(): Promise<boolean> {
-        return this.invoke('isProviderActive', [], false)
+        return this.invokeIdentityStore('isProviderActive', [], false)
     }
 
     openProviderSettings(): Promise<boolean> {

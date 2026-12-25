@@ -42,6 +42,7 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import {
+    canOpenReplacementKeystore,
     getProvider,
     KeystoreHydrationError,
     KeystoreMasterKeyError,
@@ -69,18 +70,23 @@ import { i18n } from './i18n'
  * cannot succeed (a locked device is the exception), so the UI must say so
  * instead of a generic "try again".
  *
+ * 'keystore-missing' means the master key is gone from an iPhone's Keychain, so
+ * the user may also carry on with a second, empty keystore.
+ *
  * 'stalled' means a step has not settled within the limit. It clears if the
  * step still finishes.
  */
 export type AppInitError =
     | 'keystore'
     | 'keystore-locked'
+    | 'keystore-missing'
     | 'generic'
     | 'stalled'
 
 // A master key that is only locked reads once the device is unlocked, so that
 // case gets copy that points to Retry instead of to support.
 const initErrorFor = (err: unknown): AppInitError => {
+    if (canOpenReplacementKeystore(err)) return 'keystore-missing'
     if (err instanceof KeystoreMasterKeyError) {
         return err.reason === 'locked' ? 'keystore-locked' : 'keystore'
     }

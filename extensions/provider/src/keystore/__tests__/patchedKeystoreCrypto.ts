@@ -66,7 +66,7 @@ export const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
         ),
         'utf8',
     )
-        .replace(/^import .*$/gm, '')
+        .replace(/^import [\s\S]*?from .*$/gm, '')
         .replace(/^export /gm, '')
     // oxlint-disable-next-line no-new-func -- evaluates the patched dependency file under test
     const factory = new Function(
@@ -76,6 +76,8 @@ export const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
         'resolveAuthenticationPrompt',
         'randomBytes',
         'base64',
+        'latestKeystoreGeneration',
+        'nameInGeneration',
         `${source}\nreturn { MASTER_KEY_SERVICES, destroyMasterKey, readMasterKey, createMasterKey }`,
     )
     return factory(
@@ -85,5 +87,7 @@ export const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
         () => undefined,
         () => new Uint8Array(32),
         {},
+        () => 1,
+        (name: string) => name,
     ) as PatchedCrypto
 }

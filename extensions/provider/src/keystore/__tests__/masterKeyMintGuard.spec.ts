@@ -26,7 +26,7 @@ const keychain = vi.hoisted(() => ({
 // `react-native-keychain`, so this module mock also answers for it.
 vi.mock('react-native-keychain', () => ({
     ...keychain,
-    createMMKV: () => ({}),
+    createMMKV: () => ({ getString: () => undefined }),
 }))
 vi.mock('react-native-quick-crypto', () => ({
     subtle: globalThis.crypto.subtle,

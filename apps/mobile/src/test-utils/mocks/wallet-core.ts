@@ -1182,6 +1182,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             restore: vi.fn(() => []),
             dismiss: vi.fn(),
         })),
+        countKeylessAccounts: vi.fn(() => 0),
         useIsAccountKeyMissing: vi.fn(() => false),
     }
 })

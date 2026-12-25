@@ -43,6 +43,7 @@ vi.mock('../keystore/resealLegacyMaterial', () => ({
 }))
 
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({ key: { store: {} } }),
     createReactNativeKeyStore: () => ({
         ready: Promise.resolve(),

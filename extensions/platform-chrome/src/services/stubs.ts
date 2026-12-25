@@ -24,6 +24,7 @@ import type {
     BiometricsService,
     BiometricUnwrapResult,
     BiometricUnwrapSession,
+    DeviceOwnerCheckResult,
     CloudFileReadResult,
     CloudFileSaveResult,
     CloudFileStorageService,
@@ -54,6 +55,9 @@ import {
  * different mechanism, not this interface.
  */
 export class ChromeBiometricsService implements BiometricsService {
+    async confirmDeviceOwner(): Promise<DeviceOwnerCheckResult> {
+        return 'failed'
+    }
     async getSupportedBiometricType(): Promise<BiometricType> {
         return null
     }

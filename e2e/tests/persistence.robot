@@ -86,12 +86,17 @@ Declined Analytics Consent Is Not Asked Again
     ...                build that never offers the consent.
     [Tags]    id:persistence.analytics-consent.restart    p2
     [Teardown]    Leave Prompt Case
-    Start With Fresh Wallet Awaiting Prompts
+    Go Home
+    Wipe All Accounts
     ${offered}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${ANALYTICS_CONSENT_DECLINE}    timeout=30s
+    Answer Welcome Consent
+    Create Wallet
     Skip If    not ${offered}    This build never offered the analytics consent.
-    Tap    ${ANALYTICS_CONSENT_DECLINE}
-    Restart Keeping Prompts
+    # Restart Keeping Prompts would answer the consent itself and hide its return.
+    Restart Pera
+    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Dismiss Dev Client Intro
     FOR    ${i}    IN RANGE    24
         Page Should Not Contain Element    ${ANALYTICS_CONSENT_DECLINE}
         ...    message=The analytics consent came back after it was declined.
