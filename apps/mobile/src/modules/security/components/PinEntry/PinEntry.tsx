@@ -28,7 +28,6 @@ const SCREEN_CAPTURE_TAG = 'pin-entry'
 export type PinEntryProps = {
     title: string
     onPinComplete: (pin: string) => void
-    onPinChange?: (pin: string) => void
     isDisabled?: boolean
     hasError?: boolean
     onErrorAnimationComplete?: () => void
@@ -37,7 +36,6 @@ export type PinEntryProps = {
 export const PinEntry = ({
     title,
     onPinComplete,
-    onPinChange,
     isDisabled = false,
     hasError = false,
     onErrorAnimationComplete,
@@ -47,7 +45,6 @@ export const PinEntry = ({
 
     const { pin, handleKeyPress, clearPin } = usePinEntry({
         onPinComplete,
-        onPinChange,
         onErrorAnimationComplete,
         resetKey: title,
         hasError,

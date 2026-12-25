@@ -37,9 +37,6 @@ export const useStyles = makeStyles(theme => ({
     assetRow: {
         paddingVertical: theme.spacing.sm,
     },
-    assetUnit: {
-        color: theme.colors.textGray,
-    },
     showMore: {
         paddingVertical: theme.spacing.sm,
         flexDirection: 'row',

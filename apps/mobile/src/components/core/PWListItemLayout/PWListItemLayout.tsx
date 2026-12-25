@@ -30,8 +30,7 @@ import type {
 export type PWListItemLayoutProps = {
     /**
      * Sticky leading slot (icon, avatar, overlapping logos). Sized to its
-     * content by default; set `leftFlex`/`leftMaxWidthRatio` to let it grow and
-     * truncate.
+     * content.
      */
     left?: ReactNode
     /** Flexible main slot. Fills the space the sticky slots leave behind. */
@@ -47,22 +46,10 @@ export type PWListItemLayoutProps = {
      */
     showDivider?: boolean
     /**
-     * Flex-grow weight for the left slot. `0` (default) keeps it sticky
-     * (content-sized); a positive value lets it grow alongside the center.
-     */
-    leftFlex?: number
-    /**
-     * Caps the left slot to this fraction (0–1) of the row width so its content
-     * truncates past the cap. Omit to size the slot to its content.
-     */
-    leftMaxWidthRatio?: number
-    /** Flex-grow weight for the center slot (default `1`). */
-    centerFlex?: number
-    /**
      * Caps the right slot to this fraction (0–1) of the space beside `left`
-     * (unlike `leftMaxWidthRatio`, which takes the full row) so its content
-     * truncates past the cap, for a trailing value with no length cap such as
-     * an amount in a token's own unit. Omit to size the slot to its content.
+     * so its content truncates past the cap, for a trailing value with no
+     * length cap such as an amount in a token's own unit. Omit to size the
+     * slot to its content.
      */
     rightMaxWidthRatio?: number
     /**
@@ -89,9 +76,6 @@ export const PWListItemLayout = ({
     children,
     right,
     showDivider = false,
-    leftFlex = 0,
-    leftMaxWidthRatio,
-    centerFlex = 1,
     rightMaxWidthRatio,
     align = 'center',
     onPress,
@@ -102,9 +86,6 @@ export const PWListItemLayout = ({
     onAccessibilityAction,
 }: PWListItemLayoutProps) => {
     const styles = useStyles({
-        leftFlex,
-        leftMaxWidthRatio,
-        centerFlex,
         rightMaxWidthRatio,
         align,
     })

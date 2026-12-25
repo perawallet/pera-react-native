@@ -21,7 +21,6 @@ import { ExpandablePanel } from './ExpandablePanel'
 
 export type TitledExpandablePanelProps = {
     title: React.ReactNode | string
-    iconPressed?: () => void
     containerStyle?: StyleProp<ViewStyle>
     headerStyle?: StyleProp<ViewStyle>
     contentStyle?: StyleProp<ViewStyle>
@@ -41,7 +40,6 @@ export const TitledExpandablePanel = ({
     hasVerticalChevron = false,
     testID,
     children,
-    iconPressed,
 }: TitledExpandablePanelProps) => {
     const { t } = useLanguage()
     const [expanded, setExpanded] = useState(startExpanded)
@@ -68,7 +66,6 @@ export const TitledExpandablePanel = ({
     const handleIconPress = (event: GestureResponderEvent) => {
         event.stopPropagation()
         onPress()
-        iconPressed?.()
     }
 
     return (
