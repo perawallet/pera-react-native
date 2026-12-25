@@ -23,7 +23,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useEthereumReviewTitle } from '@modules/ethereum/hooks/useEthereumReviewTitle'
 import type { EthereumTransactionPresentation } from '@modules/ethereum/hooks/useEthereumTransactionPresentation'
 import {
-    approvedContractOf,
+    permissionContractOf,
     ethereumPermissionsOf,
     grantLabelOf,
     permissionSymbolOf,
@@ -116,14 +116,14 @@ export const useEthereumTransactionPreview = (
     const { t } = useLanguage()
     const title = useEthereumReviewTitle(presentation)
     const { scope } = presentation
-    const approvedContract = approvedContractOf(presentation)
+    const permissionContract = permissionContractOf(presentation)
     const { data: tokenAssets } = useAssetsQuery(
         scope,
-        approvedContract ? [approvedContract] : [],
+        permissionContract ? [permissionContract] : [],
         { fetchMissing: true },
     )
-    const tokenAsset = approvedContract
-        ? (tokenAssets.get(approvedContract) ?? null)
+    const tokenAsset = permissionContract
+        ? (tokenAssets.get(permissionContract) ?? null)
         : null
 
     const detail = useMemo((): Nullable<EthereumPreviewDetail> => {
