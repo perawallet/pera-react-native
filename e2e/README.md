@@ -196,7 +196,7 @@ returns.
 
 `e2e/tools/browserstack.sh <android|ios> <bs:// app id, .apk or .ipa> [robot args]` runs the suite on
 BrowserStack App Automate with the device and options in `browserstack-<platform>.yml`. It needs
-`BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` and a venv from `requirements-browserstack.txt`;
+`BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` and a venv from `requirements-browserstack.lock`;
 an `.ipa` must be patched by `tools/qa/patch-ipa-for-browserstack.sh` first.
 
 - Each planned job runs in its own SDK process: the SDK kills any process at one hour whatever
@@ -434,7 +434,7 @@ also what a fix looks like, so passes taken either side of one report the repair
 
 ## Checking the suite without a device
 
-Install `e2e/requirements-dev.txt`, then run `e2e/tools/check.sh`. The pre-merge **E2E harness checks**
+Install `e2e/requirements-dev.lock`, then run `e2e/tools/check.sh`. The pre-merge **E2E harness checks**
 job runs this command: helper and runner regression tests, scenario identity/priority/timeout
 contracts, and dry runs against both adapters. It needs no device or BrowserStack credentials.
 
