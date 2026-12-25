@@ -36,6 +36,7 @@ import {
     type SwapExecutionOutcome,
 } from '../useSwapExecution'
 
+const mockInvalidateHistory = vi.fn()
 const mockT = vi.fn((key: string) => key)
 const mockExecuteSwap = vi.fn()
 const mockResetMutation = vi.fn()
@@ -63,6 +64,7 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
         reset: mockResetMutation,
     }),
     useCreateQuotesMutation: () => ({ mutateAsync: mockCreateQuotes }),
+    useSwapHistoryInvalidator: () => ({ invalidate: mockInvalidateHistory }),
     isSwapQuoteOrdered: (quoteId: string) => mockIsSwapQuoteOrdered(quoteId),
     // Pure helpers, imported by path so the factory stays free of the package's
     // hooks and stores.
@@ -151,7 +153,12 @@ const makeQuote = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
     ({
         quoteId,
         provider: 'xo',
-        request: { sourceAddress: 'SENDER' },
+        request: {
+            sourceAddress: 'SENDER',
+            sourceAsset: { chainId: 'algorand' },
+        },
+        assetIn: { assetId: '0', unitName: 'ALGO' },
+        assetOut: { assetId: '31566704', unitName: 'USDC' },
         amountOut: new Decimal('1000'),
         minimumAmountOut: new Decimal('990'),
         fetchedAt: Date.now(),
@@ -215,6 +222,34 @@ describe('useSwapExecution', () => {
         expect(result.current.status).toBe('idle')
         expect(result.current.error).toBeNull()
         expect(result.current.txIds).toEqual([])
+    })
+
+    describe('refreshing the swap history', () => {
+        it('refreshes it after a completed swap', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockInvalidateHistory).toHaveBeenCalledTimes(1)
+        })
+
+        it('leaves it alone after a failed swap', async () => {
+            mockExecuteSwap.mockRejectedValue(new Error('router down'))
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockInvalidateHistory).not.toHaveBeenCalled()
+        })
+
+        it('leaves it alone after a swap the user declined', async () => {
+            resolveWith({ kind: 'cancelled' } as ExecuteSwapResult)
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockInvalidateHistory).not.toHaveBeenCalled()
+        })
     })
 
     describe('readying the destination first', () => {

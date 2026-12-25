@@ -15,6 +15,7 @@ import { NumberPad } from '@components/NumberPad'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { AssetIcon } from '@components/AssetIcon'
 import { useLanguage } from '@hooks/useLanguage'
+import { SwapQuoteError } from '@modules/swap'
 import { CardAmountInput } from '../../components/CardAmountInput'
 import { useCardAddFundsScreen } from './useCardAddFundsScreen'
 import { useStyles } from './styles'
@@ -30,6 +31,7 @@ export const CardAddFundsScreen = () => {
         amount,
         secondaryDisplay,
         rate,
+        quoteError,
         handleKey,
         onSelectAsset,
         isDepositDisabled,
@@ -123,6 +125,12 @@ export const CardAddFundsScreen = () => {
                             </PWView>
                         )}
                     </CardAmountInput>
+                    {quoteError && (
+                        <SwapQuoteError
+                            {...quoteError}
+                            style={styles.quoteError}
+                        />
+                    )}
                 </PWView>
 
                 <PWView style={styles.bottomGroup}>

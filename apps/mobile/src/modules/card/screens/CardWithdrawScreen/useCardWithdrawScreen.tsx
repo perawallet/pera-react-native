@@ -23,10 +23,7 @@ import { useCardScope } from '../../hooks/useCardScope'
 import { CardWithdrawConfirmationSheet } from '../../components/CardWithdrawConfirmationSheet'
 import { useCardEscrowBalance, useCardOwnerAccount } from '../../hooks'
 import type { PeraCardFlowParamList } from '../../routes/types'
-import {
-    USDC_DISPLAY_PRECISION,
-    USDC_FALLBACK_DECIMALS,
-} from '../../utils/usdc'
+import { toUsdcBalanceText, USDC_FALLBACK_DECIMALS } from '../../utils/usdc'
 
 type UseCardWithdrawScreenResult = {
     /** Where the contract releases the funds: always the card's owner. */
@@ -72,8 +69,9 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
 
     const balanceDisplay = useMemo(
         () =>
-            cardBalance?.toFixed(USDC_DISPLAY_PRECISION) ??
-            UNKNOWN_AMOUNT_PLACEHOLDER,
+            cardBalance === null
+                ? UNKNOWN_AMOUNT_PLACEHOLDER
+                : toUsdcBalanceText(cardBalance),
         [cardBalance],
     )
 

@@ -24,7 +24,6 @@ import {
 import {
     scopeOfSwapAsset,
     useEnsureSwapDestination,
-    useSwapHistoryInvalidator,
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
 import { logger } from '@perawallet/wallet-core-shared'
@@ -48,7 +47,6 @@ export const useSwapConfirmationActions = ({
     canChooseProvider,
 }: UseSwapConfirmationActionsParams): UseSwapConfirmationActionsResult => {
     const { resolve, dismiss } = useBottomSheetResult<SwapConfirmationResult>()
-    const { invalidate: invalidateSwapHistory } = useSwapHistoryInvalidator()
     const destinationScope = scopeOfSwapAsset(quote.request.destinationAsset)
     const { ensureReceivable } = useEnsureSwapDestination(destinationScope)
     // Also readies the payout account for an opt-in the order itself asks
@@ -97,13 +95,6 @@ export const useSwapConfirmationActions = ({
             if (outcome.kind === 'success') {
                 // With the sheet's confirmed state, which the same status flip renders.
                 playSuccess()
-                // The pair chips and the "see all" list are both derived from
-                // the account's swap record, which this swap just changed.
-                // Nothing else refreshes them and the swap screen stays mounted
-                // for the life of the tab, so without this they keep showing
-                // whatever was cached — across restarts, since the result is
-                // persisted.
-                invalidateSwapHistory()
                 successCloseTimer.schedule(() => {
                     resolve({
                         kind: 'confirm',
@@ -158,7 +149,6 @@ export const useSwapConfirmationActions = ({
         resolve,
         t,
         infoToast,
-        invalidateSwapHistory,
         playSuccess,
     ])
 

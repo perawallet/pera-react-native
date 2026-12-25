@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MissingEntropyError, zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import { useMnemonicForAddress, usePassphraseAccount } from '@modules/backup'
@@ -34,6 +34,9 @@ export const useViewPassphraseContent = ({
 }: UseViewPassphraseContentParams): UseViewPassphraseContentResult => {
     const account = usePassphraseAccount(address, accountId)
     const { executeWithMnemonic } = useMnemonicForAddress(address, account)
+    // React runs no `setState` updater for a component being unmounted, so the
+    // cleanup reaches the buffer through a ref.
+    const bufferRef = useRef<Nullable<Uint16Array>>(null)
     const [indices, setIndices] = useState<Nullable<Uint16Array>>(null)
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<Nullable<Error>>(null)
@@ -41,10 +44,9 @@ export const useViewPassphraseContent = ({
     // Zero the retained index buffer before dropping it so the phrase doesn't
     // linger in memory waiting on GC.
     const clearIndices = useCallback(() => {
-        setIndices(previous => {
-            zeroBytes(previous)
-            return null
-        })
+        zeroBytes(bufferRef.current)
+        bufferRef.current = null
+        setIndices(null)
     }, [])
 
     useEffect(() => {
@@ -53,7 +55,10 @@ export const useViewPassphraseContent = ({
         setError(null)
         executeWithMnemonic(src => {
             // Retain a zeroable copy; words are derived at render, never stored.
-            if (!cancelled) setIndices(src.slice())
+            if (cancelled) return
+            const retained = src.slice()
+            bufferRef.current = retained
+            setIndices(retained)
         })
             .catch(err => {
                 logger.error('ViewPassphrase: failed to retrieve mnemonic', {

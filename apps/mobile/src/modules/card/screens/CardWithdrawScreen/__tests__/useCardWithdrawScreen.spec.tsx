@@ -90,6 +90,13 @@ describe('useCardWithdrawScreen', () => {
         expect(result.current.destinationAccount).toBe(owner)
     })
 
+    it('never shows more than can be withdrawn', () => {
+        mocks.cardBalance = '10.006'
+        const { result } = renderHook(() => useCardWithdrawScreen())
+
+        expect(result.current.balanceDisplay).toBe('10.00')
+    })
+
     it('enables Withdraw only for a positive amount within the card balance', () => {
         const { result } = renderHook(() => useCardWithdrawScreen())
         expect(result.current.isWithdrawDisabled).toBe(true)

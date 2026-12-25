@@ -267,8 +267,11 @@ const clientOver = (
     rpcUrls: readonly string[],
     ctx: Pick<ChainContext, 'timeouts'>,
     chain: EvmChain,
+    canReadOffchain = false,
 ): PublicClient =>
     createPublicClient({
+        // By default viem fetches any URL a called contract names (EIP-3668).
+        ccipRead: canReadOffchain ? undefined : false,
         chain: viemChainFor(scope, rpcUrls, chain),
         transport: endpointListTransport(rpcUrls, ctx.timeouts),
     })
@@ -283,7 +286,10 @@ export const createEvmClient = (
     scope: ChainScope,
     ctx: Pick<ChainContext, 'getEndpoints' | 'timeouts'>,
     chain: EvmChain,
-): PublicClient => clientOver(scope, usableRpcUrls(scope, ctx), ctx, chain)
+    /** Only for ENS, whose offchain names are answered by such a URL. */
+    { canReadOffchain = false }: { canReadOffchain?: boolean } = {},
+): PublicClient =>
+    clientOver(scope, usableRpcUrls(scope, ctx), ctx, chain, canReadOffchain)
 
 /** One client per usable RPC URL, each failing rather than failing over, for a read that must hear from every node a broadcast may have reached. */
 export const createEvmNodeClients = (

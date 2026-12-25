@@ -28,7 +28,6 @@
     "@perawallet/wallet-core-shared": "workspace:*",
     "@perawallet/wallet-extension-provider": "workspace:*",
     "decimal.js": "catalog:",
-    "drizzle-orm": "catalog:",
     "zod": "catalog:",
     "react": "catalog:",
     "zustand": "catalog:",
