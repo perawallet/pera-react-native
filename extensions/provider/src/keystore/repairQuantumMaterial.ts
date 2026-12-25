@@ -12,7 +12,11 @@
 
 import type { Key } from '@algorandfoundation/keystore-core'
 import { MATERIAL_PREFIX } from '@algorandfoundation/react-native-keystore'
-import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import {
+    bytesEqual,
+    logger,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     PQ_DERIVATION_LEGACY,
     PQ_DERIVATION_CANONICAL,
@@ -139,6 +143,3 @@ export const repairQuantumMaterial = async (
 
     return result
 }
-
-const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
-    a.length === b.length && a.every((byte, index) => byte === b[index])
