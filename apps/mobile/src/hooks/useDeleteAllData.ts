@@ -44,6 +44,7 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
+import { useWidgetWipeStore } from '@modules/widgets'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 
@@ -107,6 +108,13 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
     const wipeKindRef = useRef<WipeKind>('delete-all')
 
     const runWipe = useCallback(async () => {
+        // Holds the widget writer off until the wipe is over.
+        useWidgetWipeStore.getState().beginWipe()
+        // Cleared first as well as after the stores: the steps between wait on
+        // the network, and a kill among them would leave real balances on the
+        // home screen.
+        await getProvider().widgets.clearSnapshot()
+
         // Only steps whose leftovers could reopen the wallet fail the wipe and
         // keep the marker; a persistent failure anywhere else would otherwise
         // hold the app on the recovery screen for good.
@@ -261,6 +269,11 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // coercer that something was wiped.
         if (wipeKindRef.current === 'duress') denyAnalyticsConsent()
 
+        // The widget snapshot and NFT images live in the App Group, outside
+        // every store. After the stores, so nothing is left to write back.
+        // The service never throws.
+        await getProvider().widgets.clearSnapshot()
+
         // 11. Drop the React Query cache last. With the active account gone,
         // address-gated queries are disabled, so removing them can't make
         // React Query recreate and refetch against the now-deleted database.
@@ -308,6 +321,8 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
                 if (kind !== 'duress') useWipeRecoveryStore.setState(true)
                 clearAccountsStore()
                 throw error
+            } finally {
+                useWidgetWipeStore.getState().endWipe()
             }
         },
         [runWipe],

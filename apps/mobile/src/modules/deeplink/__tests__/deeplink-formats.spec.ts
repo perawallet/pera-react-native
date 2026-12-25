@@ -139,6 +139,14 @@ vi.mock('../handlers/useE2eFixtureDeeplink', () => ({
     useE2eFixtureDeeplink: () => vi.fn(),
 }))
 
+vi.mock('../handlers/usePassphraseBackupDeeplink', () => ({
+    usePassphraseBackupDeeplink: () => vi.fn(),
+}))
+
+vi.mock('@hooks/useIsCloudBackupAvailable', () => ({
+    useIsCloudBackupAvailable: () => true,
+}))
+
 vi.mock('@routes/navigationRef', () => ({
     navigationRef: {
         navigate: mockNavigate,
@@ -208,6 +216,11 @@ const mockMarkBackupComplete = vi.fn()
 
 const { mockEnableChain } = vi.hoisted(() => ({ mockEnableChain: vi.fn() }))
 
+vi.mock('@tanstack/react-query', async importOriginal => ({
+    ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+    useQueryClient: () => ({}),
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     accountsChainAdapters: { has: () => true },
     // A fixture without chain entries stands for an account already on the
@@ -228,6 +241,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     useSelectedAccount: () => mockWalletAccounts[0],
     useSelectedAccountId: () => ({
         setSelectedAccountId: mockSetSelectedAccountId,
+    }),
+    resolveAssetHolderAddress: vi.fn().mockResolvedValue(null),
+    useAccountsStore: Object.assign(vi.fn(), {
+        getState: () => ({ accounts: mockWalletAccounts }),
     }),
     getAllAccounts: () => mockWalletAccounts,
     getSelectedAccount: () => mockWalletAccounts[0],
@@ -376,6 +393,10 @@ vi.mock('@modules/transactions', () => ({
             setPendingAmountBaseUnits: mockSetPendingAmountBaseUnits,
         }),
     },
+}))
+
+vi.mock('@hooks/useCapableChainIds', () => ({
+    useCapableChainId: () => 'algorand',
 }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({

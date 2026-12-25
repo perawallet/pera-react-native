@@ -10,12 +10,39 @@
  limitations under the License
  */
 
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { Maybe } from '@perawallet/wallet-core-shared'
-import { isAccountRestorableFromLatestSync } from '../models'
+import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import { isAccountRestorableFromLatestSync, type SyncState } from '../models'
 import { useBackupSyncStateStore, useCloudBackupStore } from '../store'
 import { accountBackupAddresses } from '../sync'
+
+type CloudBackupCover = {
+    backupId: Nullable<string>
+    credentialsConfirmed: boolean
+    syncState: Nullable<SyncState>
+}
+
+const isCoveredByCloudBackup = (
+    { backupId, credentialsConfirmed, syncState }: CloudBackupCover,
+    addresses: readonly string[],
+): boolean =>
+    backupId !== null &&
+    credentialsConfirmed &&
+    syncState?.backupId === backupId &&
+    isAccountRestorableFromLatestSync(syncState, addresses)
+
+/** `useIsAccountCoveredByCloudBackup` for code that can't use a hook; reads the stores as they are now. */
+export const isAccountCoveredByCloudBackup = (
+    account: WalletAccount,
+): boolean => {
+    const { backupId, credentialsConfirmed } = useCloudBackupStore.getState()
+    const { syncState } = useBackupSyncStateStore.getState()
+    return isCoveredByCloudBackup(
+        { backupId, credentialsConfirmed, syncState },
+        accountBackupAddresses(account),
+    )
+}
 
 export const useIsAccountCoveredByCloudBackup = (
     account: Maybe<WalletAccount>,
@@ -28,13 +55,29 @@ export const useIsAccountCoveredByCloudBackup = (
         () => (account ? accountBackupAddresses(account) : []),
         [account],
     )
-    const isRestorableFromLatestSync = useBackupSyncStateStore(
-        state =>
-            state.syncState?.backupId === backupId &&
-            isAccountRestorableFromLatestSync(state.syncState, addresses),
+    return useBackupSyncStateStore(state =>
+        isCoveredByCloudBackup(
+            { backupId, credentialsConfirmed, syncState: state.syncState },
+            addresses,
+        ),
     )
+}
 
-    return (
-        backupId !== null && credentialsConfirmed && isRestorableFromLatestSync
+/** `useIsAccountCoveredByCloudBackup` as a check, for testing a list of accounts. */
+export const useCloudBackupCoverCheck = (): ((
+    account: WalletAccount,
+) => boolean) => {
+    const backupId = useCloudBackupStore(state => state.backupId)
+    const credentialsConfirmed = useCloudBackupStore(
+        state => state.credentialsConfirmed,
+    )
+    const syncState = useBackupSyncStateStore(state => state.syncState)
+    return useCallback(
+        (account: WalletAccount) =>
+            isCoveredByCloudBackup(
+                { backupId, credentialsConfirmed, syncState },
+                accountBackupAddresses(account),
+            ),
+        [backupId, credentialsConfirmed, syncState],
     )
 }

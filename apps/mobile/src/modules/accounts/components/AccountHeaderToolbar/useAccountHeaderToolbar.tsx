@@ -12,8 +12,14 @@
 
 import { useCallback } from 'react'
 import { useModalState } from '@hooks/useModalState'
+import { useScannerRequest } from '@hooks/useScannerRequest'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { PasteLinkContent } from '@modules/menu'
+
+export type UseAccountHeaderToolbarParams = {
+    /** Opens the scanner when asked from outside the app (scan link, Control Center, quick action). */
+    shouldOpenScannerOnRequest?: boolean
+}
 
 export type UseAccountHeaderToolbarResult = {
     isScannerOpen: boolean
@@ -23,9 +29,13 @@ export type UseAccountHeaderToolbarResult = {
 }
 
 /** The account header's QR scanner and paste-link actions. */
-export const useAccountHeaderToolbar = (): UseAccountHeaderToolbarResult => {
+export const useAccountHeaderToolbar = ({
+    shouldOpenScannerOnRequest = false,
+}: UseAccountHeaderToolbarParams = {}): UseAccountHeaderToolbarResult => {
     const scanner = useModalState()
     const { request } = useBottomSheet()
+    // Only Home takes the request: Discover's header can stay mounted behind it.
+    useScannerRequest(shouldOpenScannerOnRequest ? scanner.open : undefined)
 
     const openScanner = useCallback(() => {
         scanner.open()

@@ -368,3 +368,33 @@ describe('withTlsPinning', () => {
         })
     })
 })
+
+describe('widget extension Info.plist', () => {
+    // An extension's requests follow its own Info.plist, not the app's.
+    it('pins the same hosts and keys as the app', () => {
+        const infoPlist = fs.readFileSync(
+            path.resolve(__dirname, '../../targets/widget/Info.plist'),
+            'utf8',
+        )
+        const pinsIn = (xml: string) =>
+            Array.from(
+                xml.matchAll(
+                    /<key>SPKI-SHA256-BASE64<\/key>\s*<string>([^<]+)</g,
+                ),
+                match => match[1],
+            )
+        const [, ...domains] = infoPlist.split(
+            /<key>(?=[^<]+<\/key>\s*<dict>\s*<key>NSIncludesSubdomains<\/key>\s*<true\/>)/,
+        )
+
+        expect(
+            Object.fromEntries(
+                domains.map(xml => [xml.split('<')[0], pinsIn(xml)]),
+            ),
+        ).toEqual(
+            Object.fromEntries(
+                PINNED_DOMAINS.map(domain => [domain, PINNED_ROOT_SPKI_HASHES]),
+            ),
+        )
+    })
+})

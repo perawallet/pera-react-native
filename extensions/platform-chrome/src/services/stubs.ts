@@ -41,6 +41,7 @@ import type {
     WalletProvisioningCardStatus,
     WalletProvisioningService,
     WalletProvisioningTokenizationStatus,
+    WidgetsService,
 } from '@perawallet/wallet-extension-platform'
 import {
     readAbsent,
@@ -199,5 +200,20 @@ export class ChromeSecureItemService implements SecureItemService {
     }
     async remove(): Promise<void> {
         throw new Error('Secure items are not supported on this platform')
+    }
+}
+
+// Browsers have no home-screen widgets.
+export class ChromeWidgetsService implements WidgetsService {
+    async writeSnapshot(_json: string): Promise<void> {}
+    async clearSnapshot(): Promise<void> {}
+    async syncImages(): Promise<string[]> {
+        return []
+    }
+    async consumePendingScan(): Promise<boolean> {
+        return false
+    }
+    onScanRequested(): () => void {
+        return () => {}
     }
 }

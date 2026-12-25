@@ -33,6 +33,7 @@ export {
 export {
     upsertAssetPrices,
     getAssetPricesByIds,
+    getAssetPriceUpdatedAt,
     deleteAssetPrices,
     recordPriceMisses,
     clearPriceMisses,

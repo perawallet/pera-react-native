@@ -17,8 +17,8 @@ import { useTheme } from '@rneui/themed'
 import { Suspense, createRef, lazy, useCallback, useState } from 'react'
 import { type NotifierRoot, NotifierWrapper } from 'react-native-notifier'
 import { useLanguage } from '@hooks/useLanguage'
-import { useIsLockOverlayVisible } from '@hooks/useIsLockOverlayVisible'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
+import { useTrackOpenScanner } from '@hooks/useScannerRequest'
 import { BaseErrorBoundary } from '@components/BaseErrorBoundary'
 import { EmptyView } from '@components/EmptyView'
 import {
@@ -29,6 +29,7 @@ import {
     PWView,
 } from '@components/core'
 import { useQRScannerView } from './useQRScannerView'
+import { useQRScannerLockCheck } from './useQRScannerLockCheck'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -83,8 +84,11 @@ export const QRScannerView = (props: QRScannerViewProps) => {
     // `onClose` instead would be worse: it belongs to the parent screens and
     // several of them navigate, which must not happen under a locked app.
     // Leaving `props.isVisible` untouched brings the scanner back after the PIN.
-    const isLockOverlayVisible = useIsLockOverlayVisible()
-    const isScannerRequested = props.isVisible && !isLockOverlayVisible
+    const { isScannerRequested, isCoveredForLockCheck } = useQRScannerLockCheck(
+        props.isVisible,
+    )
+    // Counted while requested, even when suspended behind the PIN: it's still open.
+    useTrackOpenScanner(props.isVisible)
 
     // A framed QR can itself be the secret (the Pera Web transfer code carries
     // the raw secretbox key). Gated rather than held from mount: this stays
@@ -181,7 +185,10 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                             <Suspense fallback={null}>
                                 <QRCameraScanner
                                     device={device}
-                                    isActive={scanningEnabled}
+                                    isActive={
+                                        scanningEnabled &&
+                                        !isCoveredForLockCheck
+                                    }
                                     style={styles.camera}
                                     onBarcodeScanned={onBarcodeScanned}
                                     onError={onError}
@@ -229,6 +236,12 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                     )}
                 </NotifierWrapper>
             ) : null}
+            {isCoveredForLockCheck && (
+                <PWView
+                    testID='qr-scanner-lock-cover'
+                    style={styles.lockCover}
+                />
+            )}
         </Modal>
     )
 }

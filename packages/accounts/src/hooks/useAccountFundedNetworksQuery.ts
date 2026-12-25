@@ -57,7 +57,16 @@ const readScopeOf = (
     scope: ChainScope,
 ): ChainScope => (isHome ? scope : getSelectedScope(chainId))
 
-const fundedNetworksQueryOptions = (
+/** The last read missed something, though the row it left behind looks complete. */
+export const isHoldingsPartlyRead = (
+    entry: AccountChainEntry,
+    scope: ChainScope,
+    failedReads = useHoldingsRefreshStore.getState().failed,
+): boolean =>
+    failedReads[toScopeKey(readScopeOf(entry, scope))]?.[entry.address] === true
+
+/** One chain address's lookup; shared with the list hook and with code that fetches it outside React. */
+export const accountFundedNetworksQueryOptions = (
     entry: AccountChainEntry,
     scope: ChainScope,
 ) => {
@@ -125,7 +134,9 @@ export const useAccountFundedNetworksQuery = (
         : []
 
     return useQueries({
-        queries: entries.map(entry => fundedNetworksQueryOptions(entry, scope)),
+        queries: entries.map(entry =>
+            accountFundedNetworksQueryOptions(entry, scope),
+        ),
         combine: combineLookups,
     })
 }
@@ -149,11 +160,10 @@ export const useFundedAccountIdsQuery = (
         accountChainEntries(account, scope.chainId, otherChainIds).map(
             entry => {
                 owners.push(account.id)
-                const readScope = toScopeKey(readScopeOf(entry, scope))
                 isPartlyRead.push(
-                    failedReads[readScope]?.[entry.address] === true,
+                    isHoldingsPartlyRead(entry, scope, failedReads),
                 )
-                return fundedNetworksQueryOptions(entry, scope)
+                return accountFundedNetworksQueryOptions(entry, scope)
             },
         ),
     )

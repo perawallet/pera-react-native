@@ -24,7 +24,11 @@ import { WebViewOverlay } from '@modules/webview/shell'
 import { PromptContainer } from '@modules/prompts'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNetworkLabel } from '@hooks/useNetworkLabel'
-import { useNotificationDeeplinkListener } from '@modules/deeplink/shell'
+import {
+    useAppQuickActions,
+    useNotificationDeeplinkListener,
+    usePendingScanRequest,
+} from '@modules/deeplink/shell'
 import { useNotificationReceivedListener } from '@hooks/useNotificationReceivedListener'
 import { PairingProgressOverlay } from '@modules/walletconnect/shell'
 import { useTokenListener } from '@modules/token'
@@ -47,6 +51,8 @@ export const RootContentContainer = ({
     useNetworkStatusListener()
     useTokenListener(fcmToken)
     useNotificationDeeplinkListener()
+    useAppQuickActions()
+    usePendingScanRequest()
     // Refresh the notification badge/inbox as soon as a foreground push lands.
     useNotificationReceivedListener()
     usePhishingListRefresh()
