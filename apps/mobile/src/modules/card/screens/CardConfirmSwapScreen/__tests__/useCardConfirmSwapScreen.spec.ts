@@ -304,6 +304,34 @@ describe('useCardConfirmSwapScreen', () => {
         expect(mockSwapFunnel.leave).toHaveBeenCalledTimes(1)
     })
 
+    it('says so and stays ready when the balance read before the swap fails', async () => {
+        mockSwap.quote = QUOTE
+        const failure = new Error('algod down')
+        mockReadBalance.mockRejectedValueOnce(failure)
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        act(() => result.current.handleConfirm())
+
+        // Busy from the tap on, so a slow read can't be tapped past.
+        expect(result.current.isConfirmDisabled).toBe(true)
+        await waitFor(() =>
+            expect(mockDepositError).toHaveBeenCalledWith(failure),
+        )
+        expect(result.current.step).toBe('idle')
+        expect(result.current.isConfirmDisabled).toBe(false)
+        expect(mockExecuteSwap).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['4.99', false],
+        ['5', true],
+    ])('flags a price impact of %s%% as high: %s', (priceImpact, expected) => {
+        mockSwap.quote = { ...QUOTE, priceImpact: new Decimal(priceImpact) }
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        expect(result.current.isPriceImpactHigh).toBe(expected)
+    })
+
     it('offers a deposit retry without discarding the completed swap when the card owner check fails', async () => {
         mockSwap.quote = QUOTE
         const { CardOwnerMismatchError } = await vi.importActual<

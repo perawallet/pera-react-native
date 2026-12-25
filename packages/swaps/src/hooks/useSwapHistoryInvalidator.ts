@@ -19,9 +19,8 @@ import { getInvalidateSwapHistoryPredicate } from './querykeys'
  *
  * Nothing else invalidates it, and the swap screen stays mounted for the life of
  * the tab, so without this the history a session starts with is the history it
- * keeps: `refetchOnWindowFocus` is off, a mounted query never refetches on its
- * own, and the result is persisted to disk — so a stale list survives restarts
- * rather than correcting itself.
+ * keeps: `refetchOnWindowFocus` is off and a mounted query never refetches on
+ * its own.
  */
 export const useSwapHistoryInvalidator = () => {
     const queryClient = useQueryClient()

@@ -20,6 +20,7 @@ import {
     parseAbi,
     type Address,
     type Hex,
+    type PublicClient,
 } from 'viem'
 import type {
     ChainContext,
@@ -32,6 +33,9 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import type { TokenApprovalList } from '@perawallet/wallet-core-transactions'
+import { evmErrorCodeOf } from '../blockchain/errors/toEvmError'
+import { EvmErrorCode } from '../blockchain/errors/evmErrorCodes'
 import { toRpcTransportError } from '../blockchain/errors/toRpcTransportError'
 import { eip155ChainIdOf } from '../blockchain/utils/caip19'
 import { createEvmClient } from '../blockchain/utils/createEvmClient'
@@ -100,22 +104,91 @@ const nameCallOf = (collection: Address): Aggregate3Call => ({
 
 type CallResult = { success: boolean; returnData: Hex }
 
+// Null when the call fails even alone, other than by reverting.
+type Answer = Nullable<Hex>
+
+const LONE_READS_IN_FLIGHT = 50
+
+const isRevert = (reason: unknown): boolean => {
+    const code = evmErrorCodeOf(reason)
+    return (
+        code === EvmErrorCode.REVERTED ||
+        code === EvmErrorCode.REVERTED_WITH_REASON
+    )
+}
+
+// One contract that burns the gas it is given can fail the aggregate, or leave
+// too little for the calls after it, so whatever failed is asked again alone.
+// That contract then costs only its own answer. A revert when alone is the
+// contract's own verdict, which no retry changes: it holds no approval we can
+// read, like a target with no code.
+const readEach = async (
+    client: PublicClient,
+    calls: Aggregate3Call[],
+): Promise<Answer[]> => {
+    let answers: Answer[]
+    let aggregateFailure: Optional<{ reason: unknown }>
+    try {
+        const results = await aggregate3(client, calls)
+        answers = results.map(({ success, returnData }) =>
+            success ? returnData : null,
+        )
+    } catch (reason) {
+        const transportError = toRpcTransportError(reason)
+        if (transportError) throw transportError
+        aggregateFailure = { reason }
+        answers = calls.map(() => null)
+    }
+    const unanswered = answers.flatMap((answer, index) =>
+        answer === null ? [index] : [],
+    )
+    const reads = await mapWithConcurrency(
+        unanswered,
+        LONE_READS_IN_FLIGHT,
+        async index => {
+            const { target, callData } = calls[index]!
+            try {
+                const { data } = await client.call({
+                    to: target,
+                    data: callData,
+                })
+                return data ?? '0x'
+            } catch (reason) {
+                if (isRevert(reason)) return '0x'
+                throw reason
+            }
+        },
+    )
+    reads.forEach((read, position) => {
+        if (read.status === 'fulfilled') {
+            answers[unanswered[position]!] = read.value
+        }
+    })
+    // Not one contract's doing: the node refuses these reads.
+    if (aggregateFailure && answers.every(answer => answer === null)) {
+        throw aggregateFailure.reason
+    }
+    return answers
+}
+
 // The chain's own answer for one pair: the allowance left, or whether the
-// operator is approved. Null when the call reverted or answered with nothing
-// readable (a target with no code "succeeds" with empty return data).
+// operator is approved. Null when it could not be read, which says nothing
+// about whether the approval stands. Empty data is an answer: a target with
+// no code holds no approval.
 const answerOf = (
     candidate: EvmApprovalCandidate,
-    result: CallResult,
+    returnData: Answer,
     nowSeconds: number,
 ): Nullable<bigint | boolean> => {
-    if (!result.success) return null
+    if (returnData === null) return null
+    if (returnData === '0x') return false
     try {
         switch (candidate.kind) {
             case 'allowance': {
                 return decodeFunctionResult({
                     abi: erc20Abi,
                     functionName: 'allowance',
-                    data: result.returnData,
+                    data: returnData,
                 })
             }
             case 'permit2': {
@@ -124,7 +197,7 @@ const answerOf = (
                 const [amount, expiration] = decodeFunctionResult({
                     abi: PERMIT2_ABI,
                     functionName: 'allowance',
-                    data: result.returnData,
+                    data: returnData,
                 })
                 return expiration >= nowSeconds ? amount : 0n
             }
@@ -132,7 +205,7 @@ const answerOf = (
                 return decodeFunctionResult({
                     abi: erc721Abi,
                     functionName: 'isApprovedForAll',
-                    data: result.returnData,
+                    data: returnData,
                 })
             }
         }
@@ -153,6 +226,23 @@ const nameOf = (result: Optional<CallResult>): Optional<string> => {
     } catch {
         return undefined
     }
+}
+
+// Names only label the rows, so a failed read leaves them out.
+const readNames = async (
+    client: PublicClient,
+    collections: Address[],
+): Promise<Map<Address, Optional<string>>> => {
+    if (collections.length === 0) return new Map()
+    const results = await aggregate3(client, collections.map(nameCallOf)).catch(
+        () => [],
+    )
+    return new Map(
+        collections.map((collection, index) => [
+            collection,
+            nameOf(results[index]),
+        ]),
+    )
 }
 
 const spenderOf = (candidate: EvmApprovalCandidate): Address =>
@@ -187,56 +277,56 @@ const labelSpenders = async (
  * The approvals `owner` has given that the chain says still stand. Each
  * backend candidate is re-read in Multicall3 `aggregate3` calls, since a
  * later `transferFrom` spends an allowance down without a log; a pair that
- * reads zero or false, has expired in Permit2, reverts or answers nothing is
- * dropped. A collection's name is its contract's own `name()`. A failed read
- * rejects, so a lapsed approval is never listed as live.
+ * reads zero or false, has expired in Permit2, or whose contract has no code or
+ * reverts when read alone is dropped. A pair that could not be read, or
+ * answers with malformed data, is left out too and makes the list incomplete. A collection's name is its
+ * contract's own `name()`. An unreachable node or backend rejects, so a lapsed
+ * approval is never listed as live.
  */
 export const readEvmApprovals = async (
     ctx: ChainContext,
     chain: EvmChain,
     scope: ChainScope,
     owner: string,
-): Promise<TokenApproval[]> => {
-    const candidates = await fetchEvmApprovalCandidates(scope, chain, owner)
-    if (candidates.length === 0) return []
+): Promise<TokenApprovalList> => {
+    const { candidates, hasUnreadableRow } = await fetchEvmApprovalCandidates(
+        scope,
+        chain,
+        owner,
+    )
+    let isIncomplete = hasUnreadableRow
+    if (candidates.length === 0) return { approvals: [], isIncomplete }
     const holder = getAddress(owner)
-    const collections = [
-        ...new Set(
-            candidates.flatMap(candidate =>
-                candidate.kind === 'operator' ? [candidate.collection] : [],
-            ),
-        ),
-    ]
     const client = createEvmClient(scope, ctx, chain)
-    let results
-    try {
-        results = await aggregate3(client, [
-            ...candidates.map(candidate => callOf(candidate, holder)),
-            ...collections.map(nameCallOf),
-        ])
-    } catch (error) {
-        throw toRpcTransportError(error) ?? error
-    }
-    const names = new Map(
-        collections.map((collection, index) => [
-            collection,
-            nameOf(results[candidates.length + index]),
-        ]),
+    const answers = await readEach(
+        client,
+        candidates.map(candidate => callOf(candidate, holder)),
     )
     const nowSeconds = Math.floor(Date.now() / 1000)
     const live: { candidate: EvmApprovalCandidate; amount?: Decimal }[] = []
     candidates.forEach((candidate, index) => {
-        const answer = answerOf(candidate, results[index]!, nowSeconds)
-        if (candidate.kind === 'operator') {
+        const answer = answerOf(candidate, answers[index]!, nowSeconds)
+        if (answer === null) {
+            isIncomplete = true
+        } else if (candidate.kind === 'operator') {
             if (answer === true) live.push({ candidate })
         } else if (typeof answer === 'bigint' && answer > 0n) {
             live.push({ candidate, amount: toAllowanceAmount(answer) })
         }
     })
-    const labels = await labelSpenders(scope, chain, [
-        ...new Set(live.map(({ candidate }) => spenderOf(candidate))),
+    const [labels, names] = await Promise.all([
+        labelSpenders(scope, chain, [
+            ...new Set(live.map(({ candidate }) => spenderOf(candidate))),
+        ]),
+        readNames(client, [
+            ...new Set(
+                live.flatMap(({ candidate }) =>
+                    candidate.kind === 'operator' ? [candidate.collection] : [],
+                ),
+            ),
+        ]),
     ])
-    return live.map(({ candidate, amount }): TokenApproval => {
+    const approvals = live.map(({ candidate, amount }): TokenApproval => {
         const knownSpender = labels.get(spenderOf(candidate))
         if (candidate.kind === 'operator') {
             const collectionName = names.get(candidate.collection)
@@ -257,4 +347,5 @@ export const readEvmApprovals = async (
             ...(candidate.kind === 'permit2' && { via: PERMIT2_VIA }),
         }
     })
+    return { approvals, isIncomplete }
 }

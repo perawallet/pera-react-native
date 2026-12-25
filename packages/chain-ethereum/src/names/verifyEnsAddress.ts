@@ -136,6 +136,7 @@ export const verifyEnsAddress = async (
             { chainId: ENS_HOST_CHAIN_ID, networkId: hostNetwork.id },
             hostContext,
             host,
+            { canReadOffchain: true },
         )
         const read = async (coinType: bigint): Promise<Nullable<string>> => {
             try {

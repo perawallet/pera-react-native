@@ -211,7 +211,6 @@ IGNORED = (
     "apps/mobile/src/modules/settings/screens/developer/gallery-catalog/",
     "conformance/",
     "lanekeep/",
-    "specs/",
     "e2e/README.md",
     "e2e/tools/affected_flows.py",
     "e2e/tools/test_",

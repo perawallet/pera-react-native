@@ -358,6 +358,10 @@ A snapshot copies store blobs and keystore records only: a way back, not a backu
   Plaintext flat records, a `k/` record holding a secret name, the ledger, the layout stamp and the
   master key are left out. `clearKeystore()` calls `clearKeystoreSnapshots()`, which discards the copy
   and compacts the note store.
+  Removing an account calls `forgetRemovedKeys()` before its live keys go: its records leave the copy
+  and `::displaced`, except any a held account's key needs, by the links in the copy and the live
+  keystore. When a held key's parent can't be read, or the copy can't be rewritten, nothing leaves and
+  the removal's tombstone stays: each boot tries again until it works or the snapshot is released.
 
 ```text
 MigrationSubject  = { mechanism: MigrationMechanism; migrationId: MigrationId }

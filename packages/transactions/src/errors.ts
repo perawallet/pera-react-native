@@ -108,6 +108,7 @@ export class AlreadyOptedInError extends TransactionError {
         super('Account is already opted in to this asset', undefined, {
             titleKey: ALREADY_OPTED_IN_KEYS.titleKey,
             messageKey: ALREADY_OPTED_IN_KEYS.bodyKey,
+            expected: true,
         })
     }
 }
@@ -151,6 +152,7 @@ export class NonZeroBalanceError extends TransactionError {
             {
                 titleKey: NON_ZERO_BALANCE_KEYS.titleKey,
                 messageKey: NON_ZERO_BALANCE_KEYS.bodyKey,
+                expected: true,
             },
         )
     }

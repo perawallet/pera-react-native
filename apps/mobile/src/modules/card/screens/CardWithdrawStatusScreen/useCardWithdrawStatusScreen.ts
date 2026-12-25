@@ -23,7 +23,7 @@ import {
     useCardOwnerAccount,
     useCardWithdraw,
 } from '../../hooks'
-import { USDC_DISPLAY_PRECISION } from '../../utils/usdc'
+import { toExactAmountText } from '../../utils/usdc'
 
 type UseCardWithdrawStatusScreenResult = {
     /** Where the contract releases the funds: always the card's owner. */
@@ -69,7 +69,7 @@ export const useCardWithdrawStatusScreen =
         })
 
         const amountDisplay = useMemo(
-            () => pendingAmount.toFixed(USDC_DISPLAY_PRECISION),
+            () => toExactAmountText(pendingAmount),
             [pendingAmount],
         )
 

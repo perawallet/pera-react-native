@@ -12,6 +12,8 @@
 
 import React from 'react'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
+import { useDatabaseReadinessStore } from '@hooks/useDatabaseReadinessStore.web'
+import { useVaultLockState } from '@modules/vault'
 import { useDappRequest } from '../../hooks/useDappRequest.web'
 import { PasskeyApprovalScreen } from '../../screens/PasskeyApprovalScreen'
 import { SignRequestApprovalScreen } from '../../screens/SignRequestApprovalScreen'
@@ -22,6 +24,12 @@ import { WcErrorScreen } from '../../screens/WcErrorScreen'
 // is a self-contained flow, so there is nothing to navigate between.
 export const DappRequestSurface = (): React.JSX.Element => {
     const { approval, isLoading } = useDappRequest()
+    const databaseReadiness = useDatabaseReadinessStore(
+        state => state.readiness,
+    )
+
+    // Without a wallet the shell never opens the database.
+    const { isInitialized } = useVaultLockState()
 
     if (isLoading || !approval) {
         return <FullScreenLoadingView />
@@ -43,7 +51,14 @@ export const DappRequestSurface = (): React.JSX.Element => {
         // The pairing handshake, unlike 'connection-request' above, which is
         // one operation on a connection that already exists.
         case 'connection-proposal': {
-            return <WcConnectScreen />
+            // Its account rows read the database once and don't retry. 'failed'
+            // passes, so the user can still decide.
+            return databaseReadiness === 'pending' &&
+                isInitialized !== false ? (
+                <FullScreenLoadingView />
+            ) : (
+                <WcConnectScreen />
+            )
         }
         // The bridge is versioned independently of this bundle; an unknown
         // kind holds the spinner rather than rendering a blank window.

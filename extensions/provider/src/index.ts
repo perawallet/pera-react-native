@@ -46,6 +46,7 @@ export {
 } from './keystore/migrationsLedger'
 export {
     clearKeystoreSnapshots,
+    forgetRemovedKeys,
     restoreKeystoreSnapshot,
     takeKeystoreSnapshot,
 } from './keystore/migrations/keystoreSnapshot'
@@ -55,6 +56,7 @@ export {
     type KeystoreMigrationModuleDescriptor,
 } from './keystore/keystoreMigrationModules'
 export {
+    compactKeystoreStorage,
     hasKeyMaterial,
     isEarlierKeystoreReadable,
     isMasterKeyReadError,
