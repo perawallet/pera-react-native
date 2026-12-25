@@ -328,6 +328,25 @@ describe('queryClient query error policy', () => {
         expect(errorSpy).toHaveBeenCalledWith('Query failed', expect.anything())
     })
 
+    it('names only the module of the key when a query answers with nothing', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['test-module', 'list', { search: 'rent' }],
+                    queryFn: () => Promise.resolve(undefined),
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        const logged = errorSpy.mock.calls[0][1]?.error as Error
+        expect(logged.message).toBe('["test-module"] data is undefined')
+        expect(logged.stack).not.toContain('rent')
+    })
+
     it('still logs an unrelated query failure centrally', async () => {
         const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
 

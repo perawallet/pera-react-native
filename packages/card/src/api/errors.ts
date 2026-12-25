@@ -172,8 +172,13 @@ export const getCardApiError = async (
 
 const parseCardApiError = async (error: unknown): Promise<CardApiError> => {
     const status = getStatus(error)
-    const body = await resolveErrorBody(error)
+    return toCardApiError(status, await resolveErrorBody(error))
+}
 
+const toCardApiError = (
+    status: Optional<number>,
+    body: unknown,
+): CardApiError => {
     // A plain-text error body is itself the message, unless it is markup: an
     // Express 404 page is text/html and would otherwise be shown verbatim.
     if (typeof body === 'string') {
@@ -216,6 +221,16 @@ const parseCardApiError = async (error: unknown): Promise<CardApiError> => {
 
     return { status, code, message, ...otp }
 }
+
+/**
+ * {@link getCardApiError} for a caller that can't wait: reads only the body ky
+ * already parsed, so a failure without one has just its status.
+ */
+export const getParsedCardApiError = (error: unknown): CardApiError =>
+    toCardApiError(
+        getStatus(error),
+        (error as Optional<{ data?: unknown }>)?.data,
+    )
 
 /** HTTP statuses that mean "this value conflicts with an existing record". */
 const CONFLICT_STATUSES = new Set([409, 422])

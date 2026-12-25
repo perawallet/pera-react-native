@@ -18,7 +18,12 @@
 // exact instance so both realms hit one cache — but it is headless, and
 // pulling the provider component in made apps/browser's tsc program compile a
 // react-native file it has no aliases for.
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
+import {
+    MutationCache,
+    QueryCache,
+    QueryClient,
+    type Query,
+} from '@tanstack/react-query'
 import { config } from '@perawallet/wallet-core-config'
 import {
     describeError,
@@ -76,6 +81,19 @@ const isExpectedFailure = (
     }
 }
 
+/**
+ * React Query names a query by its whole key in its own errors, and a key can
+ * hold typed text or a user id. Only the module name is kept.
+ */
+const withoutQueryKey = (error: Error, query: Query<unknown, unknown>): Error =>
+    typeof error.message === 'string' && error.message.includes(query.queryHash)
+        ? new Error(
+              error.message
+                  .split(query.queryHash)
+                  .join(JSON.stringify(query.queryKey.slice(0, 1))),
+          )
+        : error
+
 const cache = new QueryCache({
     onError: (error, query) => {
         // A failure the query handles itself must not fire a crash report and
@@ -103,7 +121,7 @@ const cache = new QueryCache({
         }
         logger.error('Query failed', {
             errorSummary: describeError(error),
-            error,
+            error: withoutQueryKey(error, query),
         })
     },
 })
