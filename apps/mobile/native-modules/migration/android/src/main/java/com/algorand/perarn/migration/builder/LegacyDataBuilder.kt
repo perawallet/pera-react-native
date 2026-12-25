@@ -62,7 +62,7 @@ internal class LegacyDataBuilder(private val context: Context) {
             val passkeysRead = dbReader.passkeys.readPasskeys()
 
             val hdKeyRows = hdKeysRead.rowsOrEmpty()
-            val accountsArray = composeAccountsArray(
+            val composedAccounts = composeAccounts(
                 hdKeys = hdKeyRows.associateBy { it.address },
                 algo25 = algo25Read.rowsOrEmpty().associateBy { it.address },
                 noAuth = noAuthRead.rowsOrEmpty().toSet(),
@@ -71,6 +71,7 @@ internal class LegacyDataBuilder(private val context: Context) {
                 customInfo = customInfoRead.valueOrNull().orEmpty(), // allow-swallow: its status travels in `databases`
                 preSixxAccounts = preSixxRead.rowsOrEmpty(),
             )
+            val accountsArray = composedAccounts.accounts
 
             val hdWalletsArray = composeHdWalletsArray(
                 hdSeeds = hdSeedsRead.rowsOrEmpty(),
@@ -129,7 +130,7 @@ internal class LegacyDataBuilder(private val context: Context) {
                         addressDatabase = hdKeysRead.skippedOrZero() + algo25Read.skippedOrZero() +
                             noAuthRead.skippedOrZero() + ledgerRead.skippedOrZero() + jointsRead.skippedOrZero(),
                         hdSeeds = hdSeedsRead.skippedOrZero(),
-                        preSixxBlob = preSixxRead.skippedOrZero(),
+                        preSixxBlob = preSixxRead.skippedOrZero() + composedAccounts.unusedPreSixxKeys,
                     ),
                 ),
             )
