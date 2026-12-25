@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
     findAccountByAddressOn,
+    isMultisigAccount,
     isWatchAccount,
     useAllAccounts,
 } from '@perawallet/wallet-core-accounts'
@@ -21,9 +22,8 @@ import {
     ParticipantIsMultisigError,
     ParticipantSchemeUnsupportedError,
     ParticipantIsWatchError,
-    ParticipantVerdicts,
+    multisigChainAdapters,
     useIsMultisigAddressQuery,
-    useParticipantVerdictQuery,
     type MultisigValidationError,
 } from '@perawallet/wallet-core-multisig'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -73,14 +73,6 @@ export const useAddParticipantContent = ({
         enabled: !!selectedAddress && !isLocalAccount,
     })
 
-    // External addresses (QR scans included) hold no local key, so the chain
-    // classifies them; one it can't classify passes.
-    const verdictCheck = useParticipantVerdictQuery({
-        address: selectedAddress,
-        scope,
-        enabled: !!selectedAddress && !isLocalAccount,
-    })
-
     const showValidationError = useCallback(
         (error: MultisigValidationError) => {
             if (error.code === 'participant_is_multisig') {
@@ -110,12 +102,7 @@ export const useAddParticipantContent = ({
     )
 
     useEffect(() => {
-        if (
-            !selectedAddress ||
-            multisigCheck.isFetching ||
-            verdictCheck.isFetching
-        )
-            return
+        if (!selectedAddress || multisigCheck.isFetching) return
 
         if (multisigCheck.data?.isMultisig) {
             showValidationError(new ParticipantIsMultisigError())
@@ -124,7 +111,11 @@ export const useAddParticipantContent = ({
             return
         }
 
-        if (verdictCheck.verdict === ParticipantVerdicts.incompatibleScheme) {
+        if (
+            !multisigChainAdapters
+                .get(scope.chainId)
+                .acceptsParticipantAddress(selectedAddress)
+        ) {
             showValidationError(new ParticipantSchemeUnsupportedError())
             setSelectedAddress('')
             setSelectedNfdName(undefined)
@@ -139,8 +130,7 @@ export const useAddParticipantContent = ({
         selectedNfdName,
         multisigCheck.data?.isMultisig,
         multisigCheck.isFetching,
-        verdictCheck.verdict,
-        verdictCheck.isFetching,
+        scope.chainId,
         resolve,
         showValidationError,
     ])
@@ -155,6 +145,10 @@ export const useAddParticipantContent = ({
             if (localAccount) {
                 if (isWatchAccount(localAccount)) {
                     showValidationError(new ParticipantIsWatchError())
+                    return
+                }
+                if (isMultisigAccount(localAccount)) {
+                    showValidationError(new ParticipantIsMultisigError())
                     return
                 }
                 if (!signsWithParticipantScheme(localAccount, scope.chainId)) {

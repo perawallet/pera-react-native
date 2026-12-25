@@ -80,7 +80,7 @@ beforeEach(() => {
         validateSignRequest: vi.fn(),
         decodeTransaction: vi.fn(),
         acceptsParticipantScheme: vi.fn(),
-        classifyParticipant: vi.fn(),
+        acceptsParticipantAddress: vi.fn(),
     })
 })
 
