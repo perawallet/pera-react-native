@@ -12,11 +12,18 @@
 
 import {
     BACKUP_SECRETS_KEY_PREFIX,
+    BackupItemStatus,
     isAccountKey,
+    isPasskeyItemKey,
+    passkeyPartnerKey,
     type BackupItemKey,
     type SyncItemState,
 } from '../models'
-import type { ImportSummary } from './types'
+import type {
+    ImportSummary,
+    PasskeyImportSummary,
+    PasskeySkipReason,
+} from './types'
 
 /** Corrupt data or an import this client can't do fails the same way on every
  *  sync, so the re-read stops here until a chain becomes readable or the item
@@ -54,5 +61,48 @@ export const recordImportResults = (
             const { importFailures: _, ...succeeded } = item
             items[key] = succeeded
         }
+    }
+}
+
+/** Adding one later can work: its wallet or its key may arrive by then. Any
+ *  other skip is a credential already here, or one Add could never write. */
+const ADDABLE_SKIP_REASONS: readonly PasskeySkipReason[] = [
+    'seed-missing',
+    'secret-missing',
+]
+
+type PasskeyImportMisses = Pick<PasskeyImportSummary, 'skipped' | 'failed'>
+
+export const unwrittenPasskeys = ({
+    skipped,
+    failed,
+}: PasskeyImportMisses): PasskeyImportSummary['failed'] => [
+    ...failed,
+    ...skipped.filter(({ reason }) => ADDABLE_SKIP_REASONS.includes(reason)),
+]
+
+/** `items` is mutated in place. Holds each credential that was not written, so
+ *  review offers it; sync would not read it again. */
+export const holdUnwrittenPasskeys = (
+    items: Record<BackupItemKey, SyncItemState>,
+    misses: PasskeyImportMisses,
+): void => {
+    const unwritten = new Set(
+        unwrittenPasskeys(misses).map(({ credentialId }) => credentialId),
+    )
+    for (const [recordKey, record] of Object.entries(items)) {
+        if (!isPasskeyItemKey(recordKey)) continue
+        if (!record.address || !unwritten.has(record.address)) continue
+        if (record.status !== BackupItemStatus.ACTIVE) continue
+        const secretKey = passkeyPartnerKey(recordKey)
+        const secret = secretKey === null ? undefined : items[secretKey]
+        const hasSecret = secret?.status === BackupItemStatus.ACTIVE
+        items[recordKey] = {
+            ...record,
+            pendingImport: true,
+            isAwaitingSecret: !hasSecret,
+        }
+        if (secretKey !== null && hasSecret)
+            items[secretKey] = { ...secret, pendingImport: true }
     }
 }

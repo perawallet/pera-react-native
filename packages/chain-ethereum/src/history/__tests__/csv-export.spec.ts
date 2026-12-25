@@ -406,9 +406,9 @@ describe('exportStoredEvmHistoryCsv', () => {
     it('exports only the stored rows inside the date range', async () => {
         await storeEvmHistoryPage(
             [
-                ethSent(1, '2026-01-01T23:59:59Z'),
-                ethSent(2, '2026-01-02T12:00:00Z'),
-                ethSent(3, '2026-01-03T00:00:00Z'),
+                ethSent(1, new Date(2026, 0, 1, 23, 59, 59).toISOString()),
+                ethSent(2, new Date(2026, 0, 2, 0, 0, 1).toISOString()),
+                ethSent(3, new Date(2026, 0, 3).toISOString()),
             ],
             ME,
             SCOPE,

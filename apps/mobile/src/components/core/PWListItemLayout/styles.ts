@@ -16,9 +16,6 @@ import type { DimensionValue } from 'react-native'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 type StyleProps = {
-    leftFlex: number
-    leftMaxWidthRatio?: number
-    centerFlex: number
     rightMaxWidthRatio?: number
     align: 'center' | 'top'
 }
@@ -29,16 +26,7 @@ const toPercent = (ratio?: number): Optional<DimensionValue> =>
         : (`${Math.round(ratio * 100)}%` as DimensionValue)
 
 export const useStyles = makeStyles(
-    (
-        theme,
-        {
-            leftFlex,
-            leftMaxWidthRatio,
-            centerFlex,
-            rightMaxWidthRatio,
-            align,
-        }: StyleProps,
-    ) => {
+    (theme, { rightMaxWidthRatio, align }: StyleProps) => {
         // `top` pins the sticky slots to the first line (multi-line rows like
         // inbox/notifications); `center` is the default single-line behaviour.
         const crossAlign = align === 'top' ? 'flex-start' : 'center'
@@ -53,13 +41,9 @@ export const useStyles = makeStyles(
                 gap: theme.spacing.lg,
                 paddingVertical: theme.spacing.lg,
             },
-            // `leftFlex: 0` keeps the slot sticky (content-sized); a positive
-            // value lets it grow and — capped by `maxWidth` — truncate its
-            // own content.
             left: {
-                flexGrow: leftFlex,
-                flexShrink: leftFlex > 0 ? 1 : 0,
-                maxWidth: toPercent(leftMaxWidthRatio),
+                flexGrow: 0,
+                flexShrink: 0,
             },
             // Anchors the divider: the divider starts at this wrapper's leading
             // edge (the start of the center slot) and runs to the item's
@@ -73,7 +57,7 @@ export const useStyles = makeStyles(
                 gap: theme.spacing.lg,
             },
             center: {
-                flexGrow: centerFlex,
+                flexGrow: 1,
                 flexShrink: 1,
             },
             // Sticky trailing slot — never shrinks, so it always shows in full

@@ -12,6 +12,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 
 const mocks = vi.hoisted(() => {
     class MockInvalidPasswordError extends Error {
@@ -44,7 +45,14 @@ const mocks = vi.hoisted(() => {
             this.name = 'VaultLockedError'
         }
     }
+    class MockVaultLockedOutError extends Error {
+        constructor(readonly remainingSeconds: number) {
+            super('Vault unlock is temporarily locked out')
+            this.name = 'VaultLockedOutError'
+        }
+    }
     return {
+        getLockoutRemainingSeconds: vi.fn(),
         getAutoLockMinutes: vi.fn(),
         setAutoLockMinutes: vi.fn(),
         armAutoLock: vi.fn(),
@@ -60,9 +68,14 @@ const mocks = vi.hoisted(() => {
         MockPasskeyPrfUnsupportedError,
         MockVaultReauthRequiredError,
         MockVaultLockedError,
+        MockVaultLockedOutError,
     }
 })
-const { MockInvalidPasswordError, MockVaultCorruptedError } = mocks
+const {
+    MockInvalidPasswordError,
+    MockVaultCorruptedError,
+    MockVaultLockedOutError,
+} = mocks
 
 vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     getAutoLockMinutes: mocks.getAutoLockMinutes,
@@ -81,6 +94,8 @@ vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     PasskeyPrfUnsupportedError: mocks.MockPasskeyPrfUnsupportedError,
     VaultReauthRequiredError: mocks.MockVaultReauthRequiredError,
     VaultLockedError: mocks.MockVaultLockedError,
+    VaultLockedOutError: mocks.MockVaultLockedOutError,
+    getLockoutRemainingSeconds: mocks.getLockoutRemainingSeconds,
 }))
 vi.mock('@hooks/useLanguage')
 vi.mock('../../../hooks/useRequireVaultPassword', () => ({
@@ -92,6 +107,7 @@ import { useVaultSecuritySettingsScreen } from '../useVaultSecuritySettingsScree
 describe('useVaultSecuritySettingsScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mocks.getLockoutRemainingSeconds.mockResolvedValue(0)
         mocks.getAutoLockMinutes.mockResolvedValue(15)
         mocks.setAutoLockMinutes.mockResolvedValue(undefined)
         mocks.armAutoLock.mockResolvedValue(undefined)
@@ -249,6 +265,24 @@ describe('useVaultSecuritySettingsScreen', () => {
             expect(result.current.passkeySetupStatus).toBe('idle')
         })
 
+        it('during a lockout shows how long to wait and sends no further attempt', async () => {
+            mocks.enablePasskeyUnlock.mockRejectedValue(
+                new MockVaultLockedOutError(30),
+            )
+            const { result } = renderHook(() =>
+                useVaultSecuritySettingsScreen(),
+            )
+            await act(async () => {})
+            act(() => result.current.setPasskeyPassword('some-password'))
+
+            await act(() => result.current.handleEnablePasskey())
+            await act(() => result.current.handleEnablePasskey())
+
+            expect(result.current.lockoutSeconds).toBe(30)
+            expect(result.current.passkeySetupStatus).toBe('idle')
+            expect(mocks.enablePasskeyUnlock).toHaveBeenCalledOnce()
+        })
+
         it('surfaces a NotAllowedError as not-saved instead of staying silent', async () => {
             mocks.enablePasskeyUnlock.mockRejectedValue(
                 new DOMException('cancelled', 'NotAllowedError'),
@@ -376,6 +410,41 @@ describe('useVaultSecuritySettingsScreen', () => {
             expect(result.current.currentPassword).toBe('')
             expect(result.current.newPassword).toBe('new-password-123')
             expect(result.current.changePasswordSuccess).toBe(false)
+        })
+
+        it('during a lockout shows how long to wait instead of an error', async () => {
+            const logError = vi.spyOn(logger, 'error')
+            mocks.changePassword.mockRejectedValue(
+                new MockVaultLockedOutError(30),
+            )
+            const { result } = renderHook(() =>
+                useVaultSecuritySettingsScreen(),
+            )
+            await act(async () => {})
+            fillValidForm(result)
+
+            await act(() => result.current.handleChangePassword())
+
+            expect(result.current.lockoutSeconds).toBe(30)
+            expect(result.current.changePasswordError).toBeNull()
+            expect(result.current.canSubmitChangePassword).toBe(false)
+            expect(logError).not.toHaveBeenCalled()
+        })
+
+        it('shows the countdown right after the wrong password that starts a lockout', async () => {
+            mocks.changePassword.mockRejectedValue(
+                new MockInvalidPasswordError('nope'),
+            )
+            const { result } = renderHook(() =>
+                useVaultSecuritySettingsScreen(),
+            )
+            await act(async () => {})
+            mocks.getLockoutRemainingSeconds.mockResolvedValue(30)
+            fillValidForm(result)
+
+            await act(() => result.current.handleChangePassword())
+
+            expect(result.current.lockoutSeconds).toBe(30)
         })
 
         it('on VaultCorruptedError sets changePasswordError to corrupted', async () => {

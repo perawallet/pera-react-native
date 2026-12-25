@@ -19,10 +19,11 @@ import { vi } from 'vitest'
 vi.mock('@components/core/PWIcon/PWIcon', () => {
     const React = require('react')
     return {
-        PWIcon: ({ onPress, name, testID }: any) =>
+        PWIcon: ({ onPress, name, testID, accessibilityLabel }: any) =>
             React.createElement('div', {
                 onClick: onPress,
                 role: onPress ? 'button' : undefined,
+                'aria-label': accessibilityLabel,
                 'data-testid': testID || `icon-${name}`,
             }),
     }

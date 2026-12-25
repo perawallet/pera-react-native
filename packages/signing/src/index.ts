@@ -327,7 +327,6 @@ export {
     getSubmissionAttemptsWithHistoryEntry,
     getReplaceableSubmissionAttempt,
     DELEGATION_SUBMISSION_FLOW,
-    LANDABLE_SUBMISSION_STATUSES,
     markSubmissionUnknown,
     OPEN_SUBMISSION_STATUSES,
     pruneResolvedSubmissionAttempts,
@@ -351,11 +350,7 @@ export {
 
 export { useHardwareSigningStore } from './store/hardwareSigningStore'
 export { signTransactionsInBackground } from './background-signing'
-export {
-    isSignRequestPending,
-    rehydrateSigningStore,
-    wasRestoredFromStorage,
-} from './store'
+export { isSignRequestPending, rehydrateSigningStore } from './store'
 
 export {
     BLE_CLASS_ERROR_KINDS,

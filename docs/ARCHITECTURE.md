@@ -169,7 +169,7 @@ A feature that only works in some wallet modes (a chain's backend serves its mai
 test network only, say) declares the developer modes it is off in, in a chain module's
 `capabilityRestrictions` or in `routeCapabilityRestrictions`, rather than comparing a network. The
 restriction can only switch a capability off, and Feature Flags still overrides it. The UI gates through
-`useCapability` or `<CapabilityGuard>`, which follow the mode and per-chain network override live.
+`useCapability`, which follows the mode and per-chain network override live.
 A `routeCapabilityRestrictions` entry reads the mode of a `chain:` requirement's chain; any other
 requirement is restricted only while every registered chain's mode is.
 

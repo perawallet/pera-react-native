@@ -268,9 +268,10 @@ describe('ethereumReviewedAddresses', () => {
                 { data: withDirtyAddress(permit2Data(5n), 1) },
             ],
             ['ether', { data: permit2Data(0n), value: new Decimal(1) }],
-        ])('names its spender with %s', (_, fields) => {
+        ])('names its spender and token with %s', (_, fields) => {
             expect(reviewedOf({ ...permit2View, ...fields })).toEqual([
                 { address: SPENDER, role: 'spender' },
+                { address: TOKEN, role: 'target' },
                 { address: PERMIT2_ADDRESS, role: 'target' },
             ])
         })

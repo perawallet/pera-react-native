@@ -280,6 +280,8 @@ export const TransactionsFilterContent = ({
                 <PWTouchableOpacity
                     style={styles.headerAction}
                     onPress={() => setView('main')}
+                    accessibilityRole='button'
+                    accessibilityLabel={t('common.go_back.label')}
                 >
                     <PWIcon name='chevron-left' />
                 </PWTouchableOpacity>

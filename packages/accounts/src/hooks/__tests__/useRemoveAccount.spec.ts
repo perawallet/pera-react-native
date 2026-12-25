@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRemoveAccount } from '../useRemoveAccount'
 import { useAccountRemovalTombstoneStore, useAccountsStore } from '../../store'
 import {
+    forgetRemovedKeys,
     getKeystoreStore,
     getProvider,
 } from '@perawallet/wallet-extension-provider'
@@ -358,9 +359,26 @@ describe('useRemoveAccount', () => {
                     accountId: '1',
                     keyIds: ['kp-alice-ed25519'],
                     seedIds: ['kp-alice'],
+                    belowSeedIds: ['kp-alice-ed25519'],
                 },
             ])
             errorSpy.mockRestore()
+        })
+
+        test('cleans the copies of a key the keystore no longer has', async () => {
+            setKeystore()
+            useAccountsStore.setState({ accounts: [aliceAccount()] })
+            const { result } = renderWithClient()
+
+            await act(async () => result.current('1'))
+
+            expect(vi.mocked(forgetRemovedKeys)).toHaveBeenCalledWith(
+                ['kp-alice-ed25519'],
+                { keyIds: [], isHeld: expect.any(Function) },
+            )
+            expect(
+                useAccountRemovalTombstoneStore.getState().tombstones,
+            ).toEqual([])
         })
 
         test('survives a key removal that throws, with the account already gone', async () => {

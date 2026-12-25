@@ -144,6 +144,22 @@ export const AssetItemView = ({
             onPress={onPress}
             onLongPress={onCopyAssetId}
             accessibilityHint={onCopyAssetId ? 'Long press to copy' : undefined}
+            // An accessible row is one VoiceOver element: with nothing to press
+            // it would only bury the controls in its slots.
+            accessible={!!(onPress || onCopyAssetId)}
+            accessibilityActions={
+                isSuspicious
+                    ? [
+                          {
+                              name: 'showWarning',
+                              label: t(
+                                  'asset_details.token_warning.suspicious_title',
+                              ),
+                          },
+                      ]
+                    : undefined
+            }
+            onAccessibilityAction={handleSuspiciousPress}
             {...rest}
             style={[styles.itemContainer, style]}
         >

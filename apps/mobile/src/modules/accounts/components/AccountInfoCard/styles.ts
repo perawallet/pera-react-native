@@ -34,11 +34,6 @@ export const useStyles = makeStyles(theme => {
             gap: theme.spacing.md,
             minWidth: 0,
         },
-        accountTypeRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.spacing.sm,
-        },
         infoRowValue: {
             flexDirection: 'row',
             alignItems: 'center',

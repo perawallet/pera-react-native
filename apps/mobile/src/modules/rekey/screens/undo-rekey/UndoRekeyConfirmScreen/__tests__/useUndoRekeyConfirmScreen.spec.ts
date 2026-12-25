@@ -18,12 +18,18 @@ import {
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { seedAuthority } from '@test-utils/algorandAccountsAdapter'
+import {
+    registerAlgorandAccountsAdapter,
+    seedAuthority,
+} from '@test-utils/algorandAccountsAdapter'
+import { QuantumDowngradeWarningSheet } from '@modules/rekey/components/QuantumDowngradeWarningSheet'
 
 const mockNavigate = vi.fn()
+
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({
         navigate: mockNavigate,
+        goBack: vi.fn(),
     }),
 }))
 
@@ -77,7 +83,7 @@ let mockHasSource = true
 const mockAuthAccount = {
     chains: { algorand: { address: 'AUTH' } },
     name: 'Auth',
-    custody: { kind: 'local', seed: null },
+    custody: { kind: 'local', seed: null } as WalletAccount['custody'],
 }
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
@@ -94,6 +100,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
             if (address === 'AUTH') return mockAuthAccount
             return undefined
         },
+        useAllAccounts: () => [mockSourceAccount, mockAuthAccount],
     }
 })
 
@@ -143,9 +150,11 @@ describe('useUndoRekeyConfirmScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockHasSource = true
+        registerAlgorandAccountsAdapter()
         useAccountChainStateStore.getState().resetState()
         seedAuthority('SRC', 'AUTH')
         mockSourceAccount.custody = { kind: 'local', seed: null }
+        mockAuthAccount.custody = { kind: 'local', seed: null }
         mockSubmitAsync.mockReset()
         mockRequestBottomSheet.mockReset()
         mockHaptics.warning.mockClear()
@@ -174,12 +183,12 @@ describe('useUndoRekeyConfirmScreen', () => {
         expect(result.current.feeAlgos?.toString()).toBe('0.001')
     })
 
-    it('handleContinuePress always requests the warning sheet (no preview-rekey branch)', async () => {
+    it('handleConfirmPress always requests the warning sheet (no preview-rekey branch)', async () => {
         mockRequestBottomSheet.mockReturnValueOnce(new Promise(() => {}))
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
@@ -194,8 +203,8 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            void result.current.handleContinuePress()
-            void result.current.handleContinuePress()
+            void result.current.handleConfirmPress()
+            void result.current.handleConfirmPress()
         })
 
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
@@ -208,7 +217,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         await waitFor(() => {
@@ -223,6 +232,37 @@ describe('useUndoRekeyConfirmScreen', () => {
         })
     })
 
+    it('warns that a quantum authority is given up before submitting', async () => {
+        mockAuthAccount.custody = { kind: 'local', seed: 'quantum' }
+        mockRequestBottomSheet
+            .mockResolvedValueOnce(true)
+            .mockResolvedValueOnce(false)
+        const { result } = renderHook(() => useUndoRekeyConfirmScreen())
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+
+        expect(mockRequestBottomSheet).toHaveBeenCalledTimes(2)
+        expect(mockRequestBottomSheet.mock.calls[1][0].contents.type).toBe(
+            QuantumDowngradeWarningSheet,
+        )
+        expect(mockSubmitAsync).not.toHaveBeenCalled()
+    })
+
+    it('does not submit once the account already signs for itself', async () => {
+        seedAuthority('SRC', null)
+        mockRequestBottomSheet.mockResolvedValue(true)
+        const { result } = renderHook(() => useUndoRekeyConfirmScreen())
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+
+        expect(mockSubmitAsync).not.toHaveBeenCalled()
+        expect(mockShowError).toHaveBeenCalled()
+    })
+
     it('hands off to the pending-signatures flow on multisig propose without showing success', async () => {
         // Undoing the rekey of a shared account is a multisig propose:
         // submitAsync never resolves (it surfaces via the 'proposed' signing
@@ -233,7 +273,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         await waitFor(() => expect(mockSubmitAsync).toHaveBeenCalled())
@@ -262,7 +302,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         expect(mockSubmitAsync).not.toHaveBeenCalled()
@@ -274,7 +314,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         const { contents } = mockRequestBottomSheet.mock.calls[0][0]
@@ -288,7 +328,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         const { contents } = mockRequestBottomSheet.mock.calls[0][0]
@@ -308,7 +348,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         await waitFor(() => {
@@ -321,14 +361,14 @@ describe('useUndoRekeyConfirmScreen', () => {
         expect(mockNavigate).not.toHaveBeenCalled()
     })
 
-    it('exposes the underfunded state and blocks handleContinuePress when underfunded', async () => {
+    it('exposes the underfunded state and blocks handleConfirmPress when underfunded', async () => {
         mockIsUnderfunded = true
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         expect(result.current.isUnderfunded).toBe(true)
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         expect(mockRequestBottomSheet).not.toHaveBeenCalled()
@@ -342,7 +382,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
-            result.current.handleContinuePress()
+            result.current.handleConfirmPress()
         })
 
         await waitFor(() => {

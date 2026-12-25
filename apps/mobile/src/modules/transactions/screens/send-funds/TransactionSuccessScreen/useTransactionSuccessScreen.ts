@@ -22,6 +22,7 @@ import {
 } from '@modules/transactions/hooks'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useRoute } from '@react-navigation/native'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 type SuccessVariant =
@@ -34,6 +35,8 @@ type SuccessVariant =
 type SuccessRouteParams = {
     transactionId: string
     variant?: SuccessVariant
+    /** Set by a claim, whose network the send flow doesn't know. */
+    scope?: ChainScope
 }
 
 type UseTransactionSuccessScreenResult = {
@@ -62,11 +65,16 @@ export const useTransactionSuccessScreen =
             name: string
             params: SuccessRouteParams
         }>()
-        const { transactionId, variant: routeVariant } = route.params
+        const {
+            transactionId,
+            variant: routeVariant,
+            scope: routeScope,
+        } = route.params
         const { onFinished: sendFundsOnFinished, isCloseAccount } =
             useSendFunds()
         const { onFinished: claimOnFinished } = useClaimAssets()
-        const scope = useSendScope()
+        const sendScope = useSendScope()
+        const scope = routeScope ?? sendScope
         const descriptor = getChainDescriptor(scope.chainId)
         const explorerUrl = descriptor.explorer.transactionUrl(
             scope.networkId,

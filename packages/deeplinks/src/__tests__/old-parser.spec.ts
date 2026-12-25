@@ -268,6 +268,29 @@ describe('Deeplink Parser - Old Format', () => {
             expect(result?.type).toBe(DeeplinkType.CARDS)
         })
 
+        it.each(['staking', 'cards', 'discover'])(
+            'reads an address link whose note says "%s" as the payment it asks for',
+            word => {
+                const result = parseDeeplink(
+                    `perawallet://${TEST_ADDRESS}?amount=1000000&note=${word}%20rewards`,
+                )
+
+                expect(result).toMatchObject({
+                    type: DeeplinkType.TRANSFER,
+                    receiverAddress: TEST_ADDRESS,
+                    note: `${word} rewards`,
+                })
+            },
+        )
+
+        it('reads an address link whose note holds /app/ as the payment it asks for', () => {
+            const result = parseDeeplink(
+                `perawallet://${TEST_ADDRESS}?amount=1&note=https://x.com/app/staking`,
+            )
+
+            expect(result?.type).toBe(DeeplinkType.TRANSFER)
+        })
+
         it('parses staking path', () => {
             const result = parseDeeplink('perawallet://staking?path=test')
             expect(result).toBeDefined()

@@ -1585,6 +1585,108 @@ describe('createEip1193ConnectionHandler', () => {
         })
     })
 
+    describe('when something changes during the site check', () => {
+        const setupChecked = (
+            duringCheck: () => unknown,
+            options: SetupOptions = {},
+        ) => {
+            let isLocked = false
+            const site = setup([connectedOn('ethereum')], {
+                ...options,
+                siteWarningOf: async () => {
+                    await duringCheck()
+                    return 'clear'
+                },
+                isWalletLocked: () => isLocked,
+            })
+            return {
+                ...site,
+                lock: () => {
+                    isLocked = true
+                },
+            }
+        }
+        const NO_GESTURE = { hasUserActivation: false }
+
+        it.each([
+            ['eth_accounts', []],
+            ['wallet_getPermissions', []],
+            ['eth_requestAccounts', EIP1193_ERROR_CODE.unauthorized],
+        ])('%s answers no account after a lock', async (method, expected) => {
+            const site = setupChecked(() => site.lock())
+            await site.registry.initialize()
+
+            const response = await site.transport.send(
+                ORIGIN,
+                method,
+                undefined,
+                NO_GESTURE,
+            )
+
+            expect(errorOf(response)?.code ?? resultOf(response)).toEqual(
+                expected,
+            )
+        })
+
+        it.each([
+            ['eth_accounts', []],
+            ['wallet_getPermissions', []],
+            ['eth_requestAccounts', EIP1193_ERROR_CODE.unauthorized],
+        ])(
+            '%s answers no account after a disconnect',
+            async (method, expected) => {
+                const site = setupChecked(() => site.registry.disconnect(ID))
+                await site.registry.initialize()
+
+                const response = await site.transport.send(
+                    ORIGIN,
+                    method,
+                    undefined,
+                    NO_GESTURE,
+                )
+
+                expect(errorOf(response)?.code ?? resultOf(response)).toEqual(
+                    expected,
+                )
+            },
+        )
+
+        it('an unlock pushes no accounts to a site disconnected meanwhile', async () => {
+            const site = setupChecked(() => site.registry.disconnect(ID))
+            await site.registry.initialize()
+
+            await site.handler.notify?.(ID, {
+                type: 'lock-changed',
+                isLocked: false,
+            })
+
+            expect(JSON.stringify(site.transport.notifications)).not.toContain(
+                ADDR_X,
+            )
+        })
+
+        it('a switch to an approved chain is asked for again after a lock', async () => {
+            const site = setupChecked(() => site.lock(), {
+                shouldProposeEveryServedChain: true,
+            })
+            await site.store.upsert({
+                ...connectedOn('ethereum'),
+                metadata: {
+                    chainId: 'ethereum',
+                    approvedChainIds: ['ethereum', 'base'],
+                },
+            } as Connection)
+            await site.registry.initialize()
+
+            void site.transport.send(ORIGIN, 'wallet_switchEthereumChain', [
+                { chainId: '0x2105' },
+            ])
+            await flush()
+
+            expect(site.messages).toHaveLength(1)
+        })
+    })
+
     describe('wallet_getPermissions', () => {
         it('returns the site’s grant', async () => {
             const { transport, registry } = setup([
@@ -2900,6 +3002,60 @@ describe('createEip1193ConnectionHandler', () => {
             const { transport, handler, registry } = setup(
                 [connectedOn('ethereum', [ADDR_X, ADDR_Y])],
                 { isWalletLocked: () => true },
+            )
+            await registry.initialize()
+            await handler.notify?.(ID, {
+                type: 'accounts-changed',
+                chainId: 'ethereum',
+                accounts: [ADDR_X],
+                changed: [ADDR_Y],
+            })
+            expect(transport.notifications).toHaveLength(0)
+        })
+
+        it('reports an empty list once the wallet holds none of the site’s accounts', async () => {
+            const { transport, handler, registry, accounts } = setup([
+                connectedOn('ethereum', [ADDR_X]),
+            ])
+            await registry.initialize()
+            accounts.ethereum = []
+            await handler.notify?.(ID, {
+                type: 'accounts-changed',
+                chainId: 'ethereum',
+                accounts: [],
+                changed: [ADDR_X],
+            })
+            expect(notificationsOf(transport, 'accountsChanged')).toEqual([
+                { origin: ORIGIN, params: [] },
+            ])
+        })
+
+        it('pushes no account change to a site flagged since its approval', async () => {
+            const { transport, handler, registry } = setup(
+                [connectedOn('ethereum', [ADDR_X, ADDR_Y])],
+                { siteWarningOf: async () => 'blocked' },
+            )
+            await registry.initialize()
+            await handler.notify?.(ID, {
+                type: 'accounts-changed',
+                chainId: 'ethereum',
+                accounts: [ADDR_X],
+                changed: [ADDR_Y],
+            })
+            expect(transport.notifications).toHaveLength(0)
+        })
+
+        it('pushes no account change when the wallet locks during the site check', async () => {
+            let isLocked = false
+            const { transport, handler, registry } = setup(
+                [connectedOn('ethereum', [ADDR_X, ADDR_Y])],
+                {
+                    siteWarningOf: async () => {
+                        isLocked = true
+                        return 'clear'
+                    },
+                    isWalletLocked: () => isLocked,
+                },
             )
             await registry.initialize()
             await handler.notify?.(ID, {

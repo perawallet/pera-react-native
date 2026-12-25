@@ -20,6 +20,7 @@ import {
     isExpectedError,
     isPeraNetworkError,
     logger,
+    type Maybe,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
@@ -59,12 +60,32 @@ export const TITLE_KEY_BY_CATEGORY: Record<ErrorCategory, I18nKey> = {
 // An offline or timed-out request has no bespoke copy by design; the request
 // layer already accounted for it. Reporting it here would fire a second event
 // for every failure the severity policy just suppressed.
-const logGenericBannerFallback = (error: unknown, message: string): void => {
+const logGenericBannerFallback = (
+    error: unknown,
+    context: { message: string; code?: string | number },
+): void => {
     if (isExpectedError(error)) {
-        logger.debug('Expected error shown as generic banner', { message })
+        logger.debug('Expected error shown as generic banner', context)
         return
     }
-    logger.error('Unrecognized error shown as generic banner', { message })
+    logger.error('Unrecognized error shown as generic banner', context)
+}
+
+const NAMED_CODE = /^[a-z][a-z_./-]{0,39}$/i
+const MAX_NUMERIC_CODE = 99_999
+
+// The text of a thrown value can quote an address or what the user typed, so
+// only its type and a code that cannot hold either reach the report.
+const describeThrownValue = (
+    value: unknown,
+): { message: string; code?: string | number } => {
+    const message = `Thrown ${value === null ? 'null' : typeof value}`
+    const code = (value as Maybe<{ code?: unknown }>)?.code
+    const isSafeCode =
+        typeof code === 'number'
+            ? Math.abs(code) <= MAX_NUMERIC_CODE
+            : typeof code === 'string' && NAMED_CODE.test(code)
+    return isSafeCode ? { message, code: code as string | number } : { message }
 }
 
 /**
@@ -145,14 +166,14 @@ export const resolveErrorCopy = (
     }
 
     if (error instanceof Error) {
-        logGenericBannerFallback(error, error.message)
+        logGenericBannerFallback(error, { message: error.message })
         return {
             title: fallbackTitle ?? t('errors.general.title'),
             body: t('errors.general.body'),
         }
     }
 
-    logGenericBannerFallback(error, String(error))
+    logGenericBannerFallback(error, describeThrownValue(error))
     return {
         title: fallbackTitle ?? t('errors.general.title'),
         body: t('errors.general.body'),

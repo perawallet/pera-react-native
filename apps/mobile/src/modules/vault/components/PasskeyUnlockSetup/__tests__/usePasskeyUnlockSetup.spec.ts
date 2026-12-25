@@ -66,6 +66,7 @@ vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     PasskeyPrfUnsupportedError: mocks.MockPasskeyPrfUnsupportedError,
     VaultReauthRequiredError: mocks.MockVaultReauthRequiredError,
     VaultLockedError: mocks.MockVaultLockedError,
+    VaultLockedOutError: mocks.MockVaultLockedOutError,
 }))
 vi.mock('@hooks/useLanguage')
 vi.mock('@hooks/useToast', () => ({
@@ -365,15 +366,18 @@ describe('usePasskeyUnlockSetup', () => {
             expect(result.current.status).toBe('not-saved')
         })
 
-        it('maps a lockout to unexpected', async () => {
+        it('rethrows a lockout and returns to idle without a failure event', async () => {
             mocks.enablePasskeyUnlock.mockRejectedValueOnce(
                 new mocks.MockVaultLockedOutError(),
             )
             const { result } = renderSetup({})
 
-            await act(() => result.current.enableWithPassword('pw'))
+            await expect(
+                act(() => result.current.enableWithPassword('pw')),
+            ).rejects.toBeInstanceOf(mocks.MockVaultLockedOutError)
 
-            expect(result.current.status).toBe('unexpected')
+            expect(result.current.status).toBe('idle')
+            expect(warn).not.toHaveBeenCalled()
         })
     })
 })

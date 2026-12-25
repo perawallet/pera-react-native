@@ -24,7 +24,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
     }),
     // Read by WithPeraKeystorePreflight when it builds its migration context.
     readMasterKey: vi.fn(),
-    storage: {},
+    storage: { getString: () => undefined },
 }))
 
 import { Store } from '@tanstack/store'

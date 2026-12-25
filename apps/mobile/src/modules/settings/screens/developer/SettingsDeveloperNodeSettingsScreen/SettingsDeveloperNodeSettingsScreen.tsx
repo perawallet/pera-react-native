@@ -54,6 +54,9 @@ export const SettingsDeveloperNodeSettingsScreen = () => {
                         value={isDeveloperMode}
                         onValueChange={setDeveloperMode}
                         testID='node_settings_developer_mode_switch'
+                        accessibilityLabel={t(
+                            'settings.developer.node_settings.developer_mode_title',
+                        )}
                     />
                 </PWView>
             </PWView>

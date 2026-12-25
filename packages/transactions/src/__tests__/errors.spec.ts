@@ -193,7 +193,9 @@ describe('asset holding errors', () => {
     })
 
     it.each([
+        new AlreadyOptedInError(),
         new InsufficientBalanceForOptInError('0.1'),
+        new NonZeroBalanceError(),
         new CreatorCannotOptOutError(),
     ])('$name is an expected, user-caused outcome', error => {
         expect(isExpectedError(error)).toBe(true)

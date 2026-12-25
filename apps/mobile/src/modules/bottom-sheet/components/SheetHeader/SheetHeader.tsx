@@ -11,6 +11,7 @@
  */
 
 import { PWIcon, PWText, PWToolbar, PWView } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheetResult } from '../../hooks/useBottomSheetResult'
 import { useBottomSheetPanDownEnabled } from '../../hooks/useBottomSheetPanDownEnabled'
 import { useBottomSheetSize } from '../../hooks/useBottomSheetSize'
@@ -55,6 +56,7 @@ export const SheetHeader = ({
     style,
     testID,
 }: SheetHeaderProps) => {
+    const { t } = useLanguage()
     const { theme } = useTheme()
     const styles = useStyles()
     const { dismiss } = useBottomSheetResult()
@@ -74,6 +76,7 @@ export const SheetHeader = ({
                     onPress={onBack}
                     testID={testID ? `${testID}-back` : undefined}
                     hitSlop={theme.spacing.xl}
+                    accessibilityLabel={t('common.go_back.label')}
                 />
             )
         }
@@ -85,6 +88,7 @@ export const SheetHeader = ({
                 onPress={handleClose}
                 testID={testID ? `${testID}-close` : undefined}
                 hitSlop={theme.spacing.xl}
+                accessibilityLabel={t('common.close.label')}
             />
         )
     }

@@ -80,7 +80,7 @@ import { RekeyToQuantumSelectTargetScreen } from '@modules/rekey/screens/rekey-t
 import { AccountOptionsContent } from '@modules/accounts/components/AccountOptionsContent'
 import { useBottomSheet } from '@modules/bottom-sheet'
 
-import { isElementDisabled } from '@test-utils/rnw'
+import { isElementDisabled, waitPastDoublePressGuard } from '@test-utils/rnw'
 import {
     ALGO25_TEST_ADDRESS,
     ALGO25_TEST_MNEMONIC_INDICES,
@@ -511,6 +511,7 @@ describe('rekey quantum account', () => {
         expect(isElementDisabled(cta())).toBe(false)
 
         vi.mocked(Notifier.showNotification).mockClear()
+        await waitPastDoublePressGuard()
         fireEvent.click(cta())
         await waitFor(() => {
             expect(

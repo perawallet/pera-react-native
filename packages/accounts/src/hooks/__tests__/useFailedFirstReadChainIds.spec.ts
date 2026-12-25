@@ -14,7 +14,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { useAccountChainStateStore } from '../../store/accountChainState'
 import { useHoldingsRefreshStore } from '../../store/holdingsRefresh'
 import { useFailedFirstReadChainIds } from '../useFailedFirstReadChainIds'
 
@@ -28,18 +27,11 @@ const SOURCES = [
 const markFailed = (scope: ChainScope, hasFailed: boolean) =>
     useHoldingsRefreshStore
         .getState()
-        .setHoldingsRefreshFailed(scope, '0xA', hasFailed)
-
-const markRead = (scope: ChainScope) =>
-    useAccountChainStateStore.getState().setAccountChainState(scope, '0xA', {
-        family: 'evm',
-        nonce: { latest: 0, pending: 0 },
-    })
+        .setFirstReadFailed(scope, '0xA', hasFailed)
 
 describe('useFailedFirstReadChainIds', () => {
     beforeEach(() => {
         useHoldingsRefreshStore.getState().resetState()
-        useAccountChainStateStore.getState().resetState()
     })
 
     it('lists a chain whose read failed before any read landed, and drops it once one does', () => {
@@ -49,13 +41,14 @@ describe('useFailedFirstReadChainIds', () => {
         act(() => markFailed(BASE, true))
         expect([...result.current]).toEqual(['base'])
 
-        act(() => markRead(BASE))
+        act(() => markFailed(BASE, false))
         expect(result.current.size).toBe(0)
     })
 
     it('leaves out a chain whose balance was read but whose holdings refresh failed, as its zero is real', () => {
-        markRead(ETHEREUM)
-        markFailed(ETHEREUM, true)
+        useHoldingsRefreshStore
+            .getState()
+            .setHoldingsRefreshFailed(ETHEREUM, '0xA', true)
 
         const { result } = renderHook(() => useFailedFirstReadChainIds(SOURCES))
 

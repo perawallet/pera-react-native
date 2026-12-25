@@ -17,6 +17,7 @@ import { memoryScenarios } from './memory'
 import { signingScenarios } from './signing'
 import { startupScenarios } from './startup'
 import { syncScenarios } from './sync'
+import { unlockScenarios } from './unlock'
 
 const all: Scenario[] = [
     ...startupScenarios,
@@ -25,6 +26,7 @@ const all: Scenario[] = [
     ...importAndBackupScenarios,
     ...signingScenarios,
     ...memoryScenarios,
+    ...unlockScenarios,
 ]
 
 const duplicate = all.find(

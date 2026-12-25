@@ -275,6 +275,7 @@
         "account_label": "Conta",
         "success": "Ativo removido",
         "error": "Não foi possível remover o ativo",
+        "partial": "{{removed}} de {{total}} ativos removidos",
         "opt_out_cta": "Remover"
     },
     "remove_assets": {
@@ -305,6 +306,9 @@
         "error_title": "Não foi possível carregar as aprovações",
         "error_body": "Algo deu errado ao carregá-las. Tente novamente em instantes.",
         "offline_body": "Verifique sua conexão e tente novamente.",
+        "incomplete_title": "Não foi possível verificar algumas aprovações",
+        "incomplete_body": "Esta conta ainda pode ter uma aprovação em aberto. Tente novamente em instantes.",
+        "incomplete_notice": "Não foi possível verificar algumas aprovações, então esta lista está incompleta.",
         "unavailable_title": "As aprovações ainda não estão disponíveis nesta rede",
         "unavailable_body": "A Pera ainda não consegue consultar as aprovações de tokens desta conta nesta rede.",
         "revoke_error_title": "Revogação não confirmada",
@@ -490,6 +494,7 @@
             "status_rejected": "Recusado",
             "status_proposed": "Enviado aos cossignatários",
             "status_failed": "Falhou",
+            "status_unconfirmed": "Não confirmado",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitação não pôde ser concluída",
             "failed_title_other": "{{count}} solicitações não puderam ser concluídas",
@@ -673,7 +678,10 @@
             "sort_title_desc": "Nome (Z-A)",
             "sort_newest_first": "Mais recentes primeiro",
             "sort_oldest_first": "Mais antigos primeiro",
-            "sort_recently_added": "Adicionados recentemente"
+            "sort_recently_added": "Adicionados recentemente",
+            "grid_view": "Visualização em grade",
+            "list_view": "Visualização em lista",
+            "add": "Adicionar NFT"
         },
         "button_panel": {
             "swap": "Converter",
@@ -1446,6 +1454,45 @@
         },
         "add_account": {
             "label": "Adicionar conta"
+        },
+        "clear": {
+            "label": "Limpar"
+        },
+        "forward": {
+            "label": "Avançar"
+        },
+        "full_screen": {
+            "label": "Ver em tela cheia"
+        },
+        "hide": {
+            "label": "Ocultar"
+        },
+        "more_info": {
+            "label": "Mais informações"
+        },
+        "more_options": {
+            "label": "Mais opções"
+        },
+        "next": {
+            "label": "Próximo"
+        },
+        "pause": {
+            "label": "Pausar"
+        },
+        "play": {
+            "label": "Reproduzir"
+        },
+        "previous": {
+            "label": "Anterior"
+        },
+        "reorder": {
+            "label": "Reordenar"
+        },
+        "share": {
+            "label": "Compartilhar"
+        },
+        "show": {
+            "label": "Mostrar"
         }
     },
     "contacts": {
@@ -1515,6 +1562,10 @@
             "overspend": {
                 "title": "ALGO insuficiente",
                 "body": "Esta conta não tem ALGO suficiente para cobrir a transação e manter o saldo mínimo. Adicione mais ALGO e tente novamente."
+            },
+            "asset_overspend": {
+                "title": "Saldo do ativo insuficiente",
+                "body": "Esta conta não tem o suficiente deste ativo para cobrir a transação. O saldo pode ter mudado. Confira o valor e tente novamente."
             },
             "below_min_balance": {
                 "title": "Abaixo do saldo mínimo",
@@ -2543,7 +2594,9 @@
             "title": "Definir um limiar",
             "description": "Você precisa definir o número mínimo de contas necessárias para confirmar uma transação.",
             "number_of_accounts": "Número de contas",
-            "required_signatures": "Limiar"
+            "required_signatures": "Limiar",
+            "increase": "Aumentar limiar",
+            "decrease": "Diminuir limiar"
         },
         "before_you_create": {
             "title": "Antes de criar uma conta compartilhada",
@@ -3538,6 +3591,10 @@
             "error_body": "Digite um valor maior que {{min}}.",
             "exceeds_max_title": "Saldo insuficiente",
             "exceeds_max_body": "O valor excede seu saldo disponível.",
+            "not_held_title": "Ativo não está nesta conta",
+            "not_held_body": "Esta conta não tem o ativo que você está tentando enviar. Receba-o primeiro ou envie-o de uma conta que o tenha.",
+            "unreadable_title": "Não foi possível carregar o saldo",
+            "unreadable_body": "Não conseguimos ler o saldo deste ativo nesta conta. Verifique sua conexão e tente novamente.",
             "min_balance_title": "Saldo mínimo",
             "min_balance_amount": "Com base na configuração da sua conta, seu saldo mínimo é {{minBalance}}.",
             "min_balance_body": "Ao continuar, o valor da sua transação será ajustado para manter o saldo mínimo exigido pela blockchain Algorand. Você poderá ver essa alteração na próxima etapa.",
@@ -3752,7 +3809,9 @@
         },
         "rating": {
             "title": "Avalie sua experiência",
-            "body": "Como foi sua experiência?"
+            "body": "Como foi sua experiência?",
+            "like": "Gostei",
+            "dislike": "Não gostei"
         },
         "developer": {
             "node_settings_title": "Modo desenvolvedor",
@@ -5472,6 +5531,7 @@
             "error_invalid_password": "Senha incorreta. Tente novamente.",
             "corrupted_error": "Os dados do seu Vault estão corrompidos e não podem ser desbloqueados. Talvez seja necessário redefinir a extensão e restaurar a partir do seu backup.",
             "passkey_error": "Falha ao desbloquear com passkey. Use sua senha.",
+            "error_unexpected": "Algo deu errado ao desbloquear sua wallet. Tente novamente.",
             "lockout_countdown": "Muitas tentativas. Tente novamente em {{time}}",
             "forgot_password": "Esqueceu a senha?"
         },

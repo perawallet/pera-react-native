@@ -284,6 +284,22 @@ export class AssetPriceHistoryUnsupportedError extends AppError {
     }
 }
 
+/**
+ * The chain has no readable record of the asset: a wrong id, a deleted asset,
+ * or one whose record doesn't parse. Screens show it as unavailable, so asking
+ * is not a fault to report. A lookup that never got an answer keeps its own error.
+ */
+export class AssetUnavailableError extends AppError {
+    constructor(assetId: string, originalError?: Error) {
+        super(
+            `Asset ${assetId} is unavailable.`,
+            { category: ErrorCategory.ASSETS },
+            originalError,
+        )
+        this.name = 'AssetUnavailableError'
+    }
+}
+
 const NO_ASSET_AUTHORITIES: AssetAuthorities = {
     hasFreeze: false,
     hasClawback: false,

@@ -12,7 +12,7 @@
 
 import React from 'react'
 import { useWindowDimensions } from 'react-native'
-import { type PWIconSize, PWView } from '@components/core'
+import { PWView } from '@components/core'
 import { useStyles } from './styles'
 import { type MediaItem } from './resolveMediaImageUri'
 import PagerView from 'react-native-pager-view'
@@ -21,7 +21,6 @@ import { useMediaCarousel } from './useMediaCarousel'
 export type MediaCarouselProps = {
     media: MediaItem[]
     fallbackImageUrl?: string
-    placeholderIconSize?: PWIconSize
     onModelPress?: () => void
     onFullScreenPress?: (index: number) => void
 }
@@ -29,7 +28,6 @@ export type MediaCarouselProps = {
 export const MediaCarousel = ({
     media,
     fallbackImageUrl,
-    placeholderIconSize = 'xl',
     onModelPress,
     onFullScreenPress,
 }: MediaCarouselProps) => {
@@ -45,7 +43,6 @@ export const MediaCarousel = ({
     } = useMediaCarousel({
         media,
         fallbackImageUrl,
-        placeholderIconSize,
         onModelPress,
         onFullScreenPress,
     })

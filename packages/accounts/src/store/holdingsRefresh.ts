@@ -27,12 +27,19 @@ export type HoldingsRefreshStore = {
     /** Balances and fungible tokens. */
     failed: HoldingsRefreshFailures
     collectiblesFailed: HoldingsRefreshFailures
+    /** The first read failed, so the stored native zero is a placeholder. */
+    firstReadFailed: HoldingsRefreshFailures
     setHoldingsRefreshFailed(
         scope: ChainScope,
         address: string,
         hasFailed: boolean,
     ): void
     setCollectiblesRefreshFailed(
+        scope: ChainScope,
+        address: string,
+        hasFailed: boolean,
+    ): void
+    setFirstReadFailed(
         scope: ChainScope,
         address: string,
         hasFailed: boolean,
@@ -63,6 +70,7 @@ const withFlag = (
 export const useHoldingsRefreshStore = create<HoldingsRefreshStore>(set => ({
     failed: {},
     collectiblesFailed: {},
+    firstReadFailed: {},
     setHoldingsRefreshFailed: (scope, address, hasFailed) =>
         set(prev => {
             const failed = withFlag(prev.failed, scope, address, hasFailed)
@@ -80,7 +88,20 @@ export const useHoldingsRefreshStore = create<HoldingsRefreshStore>(set => ({
                 ? prev
                 : { collectiblesFailed }
         }),
-    resetState: () => set({ failed: {}, collectiblesFailed: {} }),
+    setFirstReadFailed: (scope, address, hasFailed) =>
+        set(prev => {
+            const firstReadFailed = withFlag(
+                prev.firstReadFailed,
+                scope,
+                address,
+                hasFailed,
+            )
+            return firstReadFailed === prev.firstReadFailed
+                ? prev
+                : { firstReadFailed }
+        }),
+    resetState: () =>
+        set({ failed: {}, collectiblesFailed: {}, firstReadFailed: {} }),
 }))
 
 registerStore({

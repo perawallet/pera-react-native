@@ -19,10 +19,11 @@
 // response channel. Mirrors relay-isolated.ts's anti-forgery (first-handshake-
 // wins) and dead-SW (no response -> MAIN's own timeout fires) discipline.
 import {
+    WEBAUTHN_CEREMONY_PORT_PREFIX,
     WEBAUTHN_RELAY_SCOPE,
     type WebauthnCeremonyResponse,
 } from '@perawallet/wallet-core-browser-runtime'
-import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
+import type { Maybe, Optional, Nullable } from '@perawallet/wallet-core-shared'
 import {
     WEBAUTHN_CHANNEL_HANDSHAKE_EVENT,
     WEBAUTHN_CHANNEL_RELAY_READY_EVENT,
@@ -90,8 +91,15 @@ const onRequest = async (e: Event): Promise<void> => {
 // script sent, and the service worker's own isWebauthnRelayMessage guard is
 // what narrows it. Re-asserting a shape here would be a claim we can't back.
 const forwardCeremony = (id: string, request: unknown): void => {
+    // A cancel ends a ceremony that already holds its port.
+    const isCancel = (request as Maybe<{ kind?: string }>)?.kind === 'cancel'
+    const port = isCancel
+        ? undefined
+        : chrome.runtime.connect({
+              name: `${WEBAUTHN_CEREMONY_PORT_PREFIX}${id}`,
+          })
     chrome.runtime.sendMessage(
-        { scope: WEBAUTHN_RELAY_SCOPE, request },
+        { scope: WEBAUTHN_RELAY_SCOPE, ceremonyId: id, request },
         (response: unknown) => {
             // Same SW-teardown-mid-call handling as relay-isolated.ts: read
             // (and discard) lastError to silence the "unchecked
@@ -99,6 +107,7 @@ const forwardCeremony = (id: string, request: unknown): void => {
             // dispatching anything — MAIN's own 120s timeout is the terminal
             // path for a request the SW never got to answer.
             const lastError = chrome.runtime.lastError
+            port?.disconnect()
             if (lastError || response === undefined) return
             respond(id, response as WebauthnCeremonyResponse)
         },

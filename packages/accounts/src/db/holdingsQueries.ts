@@ -173,6 +173,7 @@ async function queryHoldingRows<ExtraColumns extends SelectedFields>(
         hideUnapproved,
         excludeHidden,
         onlyUnapproved,
+        assetIds,
         limit,
         offset,
     }: GetAccountHoldingsLiteParams,
@@ -180,6 +181,9 @@ async function queryHoldingRows<ExtraColumns extends SelectedFields>(
 ) {
     const conditions = [isFromSources(sources)]
 
+    if (assetIds) {
+        conditions.push(inArray(AccountAssetHoldingsSchema.assetId, assetIds))
+    }
     if (hideZeroBalance) {
         const nativeAssetIds = keepZeroNative
             ? sources.flatMap(

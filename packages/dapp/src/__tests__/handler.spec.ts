@@ -26,7 +26,12 @@ import type { Connection } from '@perawallet/wallet-extension-connections'
 import { JsonRpcErrorCode, type JsonRpcResponse } from '../codec'
 import { createDappConnectionHandler } from '../handler'
 import type { SiteWarningLevel } from '../models'
-import { DAPP_KIND, DAPP_METHODS, DAPP_NOTIFICATIONS } from '../protocol'
+import {
+    DAPP_KIND,
+    DAPP_METHODS,
+    DAPP_NOTIFICATIONS,
+    type DappMethod,
+} from '../protocol'
 import { FakeDappTransport } from './fake-transport'
 
 const ORIGIN = 'https://app.example'
@@ -250,6 +255,7 @@ describe('DappConnectionHandler', () => {
         })
 
         it('answers an already-connected origin immediately with its accounts, no proposal, no activation needed', async () => {
+            vi.setSystemTime(1_000_000)
             const { transport, registry, proposals, store } = setup([
                 connected(),
             ])
@@ -268,6 +274,7 @@ describe('DappConnectionHandler', () => {
                 emptySignatures: {},
             })
             expect(proposals).toHaveLength(0)
+            await flush()
             expect((await store.get(ORIGIN))?.lastActiveAt).toBe(1_000_000)
         })
 
@@ -402,6 +409,66 @@ describe('DappConnectionHandler', () => {
 
             expect(resultOf(response)).toMatchObject({ network: 'mainnet' })
             expect(proposals).toHaveLength(0)
+        })
+
+        it('sends a connected site back through an approval while the wallet is locked, and keeps its grant when turned away', async () => {
+            const { transport, registry, proposals, store } = setup([
+                connected(),
+            ])
+            await registry.initialize()
+
+            const pending = transport.send(ORIGIN, 'connect', undefined, {
+                isWalletLocked: true,
+            })
+            await flush()
+            expect(proposals).toHaveLength(1)
+            await proposals[0].reject()
+
+            expect(errorOf(await pending)?.code).toBe(
+                JsonRpcErrorCode.UserRejected,
+            )
+            expect(await store.get(ORIGIN)).toEqual(connected())
+        })
+
+        it('refuses a gesture-free reconnect while the wallet is locked and answers it after the unlock', async () => {
+            const { transport, registry, proposals } = setup([connected()])
+            await registry.initialize()
+            const reconnect = (isWalletLocked: boolean) =>
+                transport.send(ORIGIN, 'connect', undefined, {
+                    hasUserActivation: false,
+                    isWalletLocked,
+                })
+
+            expect(errorOf(await reconnect(true))?.code).toBe(
+                JsonRpcErrorCode.Unauthorized,
+            )
+            expect(resultOf(await reconnect(false))).toMatchObject({
+                accounts: [{ address: ADDR_A, name: 'Main' }],
+            })
+            expect(proposals).toHaveLength(0)
+        })
+
+        it('does not restore a connection removed while its reconnect waits', async () => {
+            let disconnect = async (): Promise<void> => {}
+            const { transport, registry, store } = setup([connected()], {
+                siteWarningOf: async () => {
+                    await disconnect()
+                    return 'clear'
+                },
+            })
+            await registry.initialize()
+            disconnect = () => registry.disconnect(ORIGIN)
+
+            const response = await transport.send(
+                ORIGIN,
+                'connect',
+                undefined,
+                { hasUserActivation: false },
+            )
+            await flush()
+
+            expect(errorOf(response)?.code).toBe(JsonRpcErrorCode.Unauthorized)
+            expect(await store.get(ORIGIN)).toBeUndefined()
         })
 
         it("hands back the chain's empty signatures for exactly the accounts it returns, on approve and on reconnect", async () => {
@@ -877,6 +944,34 @@ describe('DappConnectionHandler', () => {
             expect(errorOf(response)?.code).toBe(JsonRpcErrorCode.Unauthorized)
         })
 
+        it('answers none while the wallet is locked', async () => {
+            const { transport, registry } = setup([connected()], {
+                adapter: signaturesAdapter(),
+            })
+            await registry.initialize()
+
+            const response = await transport.send(
+                ORIGIN,
+                'getEmptySignatures',
+                undefined,
+                { isWalletLocked: true },
+            )
+
+            expect(resultOf(response)).toEqual({})
+        })
+
+        it('refuses a site flagged since its approval', async () => {
+            const { transport, registry } = setup([connected()], {
+                adapter: signaturesAdapter(),
+                siteWarningOf: async () => 'blocked',
+            })
+            await registry.initialize()
+
+            const response = await transport.send(ORIGIN, 'getEmptySignatures')
+
+            expect(errorOf(response)?.code).toBe(JsonRpcErrorCode.Unauthorized)
+        })
+
         it("refuses a network other than the wallet's current one", async () => {
             const { transport, registry } = setup([connected()], {
                 adapter: signaturesAdapter(),
@@ -997,6 +1092,82 @@ describe('DappConnectionHandler', () => {
             ).toEqual([DAPP_NOTIFICATIONS.disconnect])
         })
 
+        describe('when something changes during the site check', () => {
+            const setupChecked = (duringCheck: () => unknown) => {
+                let isLocked = false
+                const site = setup([connected()], {
+                    siteWarningOf: async () => {
+                        await duringCheck()
+                        return 'clear'
+                    },
+                    isWalletLocked: () => isLocked,
+                })
+                return {
+                    ...site,
+                    lock: () => {
+                        isLocked = true
+                    },
+                }
+            }
+            const ask = (transport: FakeDappTransport, method: DappMethod) =>
+                transport.send(ORIGIN, method, undefined, {
+                    hasUserActivation: false,
+                })
+
+            it('a wallet locked meanwhile answers no account', async () => {
+                const site = setupChecked(() => site.lock())
+                await site.registry.initialize()
+
+                expect(
+                    errorOf(await ask(site.transport, 'connect'))?.code,
+                ).toBe(JsonRpcErrorCode.Unauthorized)
+                expect(
+                    resultOf(await ask(site.transport, 'getAddresses')),
+                ).toEqual([])
+                expect(
+                    resultOf(await ask(site.transport, 'getEmptySignatures')),
+                ).toEqual({})
+            })
+
+            it.each(['connect', 'getAddresses', 'getEmptySignatures'] as const)(
+                'a site disconnected meanwhile gets nothing from %s',
+                async method => {
+                    const site = setupChecked(() =>
+                        site.registry.disconnect(ORIGIN),
+                    )
+                    await site.registry.initialize()
+
+                    expect(
+                        errorOf(await ask(site.transport, method))?.code,
+                    ).toBe(JsonRpcErrorCode.Unauthorized)
+                },
+            )
+
+            it.each<Parameters<NonNullable<ConnectionHandler['notify']>>[1]>([
+                { type: 'lock-changed', isLocked: false },
+                {
+                    type: 'accounts-changed',
+                    chainId: 'algorand',
+                    accounts: [ADDR_A],
+                    changed: [ADDR_A],
+                },
+            ])(
+                'a site disconnected meanwhile is pushed no accounts on $type',
+                async notice => {
+                    const site = setupChecked(() =>
+                        site.registry.disconnect(ORIGIN),
+                    )
+                    await site.registry.initialize()
+
+                    await site.handler.notify?.(ORIGIN, notice)
+
+                    expect(
+                        JSON.stringify(site.transport.notifications),
+                    ).not.toContain(ADDR_A)
+                },
+            )
+        })
+
         describe('wallet notices', () => {
             const notified = async (
                 notice: Parameters<NonNullable<ConnectionHandler['notify']>>[1],
@@ -1099,6 +1270,42 @@ describe('DappConnectionHandler', () => {
                             changed: [ADDR_A],
                         },
                         { isWalletLocked: () => true },
+                    ),
+                ).toEqual([])
+            })
+
+            it('pushes no accounts to a site flagged since its approval', async () => {
+                expect(
+                    await notified(
+                        {
+                            type: 'accounts-changed',
+                            chainId: 'algorand',
+                            accounts: [ADDR_A, ADDR_B],
+                            changed: [ADDR_A],
+                        },
+                        { siteWarningOf: async () => 'blocked' },
+                    ),
+                ).toEqual([])
+            })
+
+            it('pushes no accounts when the wallet locks during the site check', async () => {
+                let isLocked = false
+
+                expect(
+                    await notified(
+                        {
+                            type: 'accounts-changed',
+                            chainId: 'algorand',
+                            accounts: [ADDR_A, ADDR_B],
+                            changed: [ADDR_A],
+                        },
+                        {
+                            siteWarningOf: async () => {
+                                isLocked = true
+                                return 'clear'
+                            },
+                            isWalletLocked: () => isLocked,
+                        },
                     ),
                 ).toEqual([])
             })

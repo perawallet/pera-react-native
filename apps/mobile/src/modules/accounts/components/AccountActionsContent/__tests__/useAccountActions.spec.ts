@@ -15,6 +15,10 @@ import { renderHook, act } from '@testing-library/react'
 import type { Contact } from '@perawallet/wallet-core-contacts'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
+import {
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 import { useAccountActions } from '../useAccountActions'
 
 const {
@@ -65,7 +69,8 @@ vi.mock('@modules/bottom-sheet', () => ({
     isRegisteredBottomSheetOpen: mockIsSheetOpen,
 }))
 
-vi.mock('@perawallet/wallet-core-contacts', () => ({
+vi.mock('@perawallet/wallet-core-contacts', async () => ({
+    ...(await vi.importActual<object>('@perawallet/wallet-core-contacts')),
     useContacts: () => ({
         contacts: contactsRef.contacts,
         setSelectedContact: mockSetSelectedContact,
@@ -132,6 +137,26 @@ describe('useAccountActions', () => {
             useAccountActions({ address: ADDRESS, onClose }),
         )
         expect(result.current.existingContacts).toEqual([alice, aliceAlgo])
+    })
+
+    it('recognises a saved EVM address written in another letter case', () => {
+        registerEthereumChain()
+        const alice: Contact = {
+            id: 'alice-id',
+            name: 'Alice',
+            addresses: { evm: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed' },
+        }
+        contactsRef.contacts = [alice]
+
+        const { result } = renderHook(() =>
+            useAccountActions({
+                address: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed',
+                onClose,
+            }),
+        )
+        restoreAlgorandOnlyChains()
+
+        expect(result.current.existingContacts).toEqual([alice])
     })
 
     it('addContact navigates to AddContact with the address prefilled', () => {

@@ -248,15 +248,10 @@ an open follow-up, not an oversight this doc is hiding.
    they hold no logic beyond wiring, which is why the logic was moved out of
    them.
 5. **A corrupted group id has no typed `AlgodErrorCode`.** It falls through
-   `parseAlgodMessage.ts` to `unknown_node_error`, which is one of
-   `classifySubmitFailure.ts`'s `NO_NODE_VERDICT_CODES`, so a definitive
-   node rejection gets misclassified as an indeterminate outcome and burns a
-   pointless `verifyLandedWithRetries` cycle before surfacing. This is an
-   open finding (`conformance/src/suites/submission/rejections.spec.ts`,
-   the "submit a group with a corrupted group id" case), deliberately left
-   unfixed here rather than inventing a new `AlgodErrorCode` enum member
-   under this PR's scope. In practice it needs a hand-corrupted group id to
-   trigger, which no normal signing flow produces.
+   `parseAlgodMessage.ts` to `unknown_node_error`. `classifySubmitFailure.ts`
+   still reads an HTTP 400 that starts with `TransactionPool.Remember:` as a
+   refusal, so only the copy is generic. In practice it needs a hand-corrupted group id to trigger, which no normal
+   signing flow produces.
 6. **Per-byte fee pricing is unprovable on LocalNet.** LocalNet's suggested
    params are `fee: 0, minFee: 1000`; stepping the declared fee down on a
    1-byte and a 900-byte note rejects identically at every value below the floor.
@@ -284,12 +279,11 @@ a regex written against one rendering silently stops matching: overspend has bee
 `txgroup had 1999 in fees, which is less than the minimum 2000` and as
 `txgroup with 5.999mA fees is less than 6mA (usage=6.000000 * base=1mA)`.
 
-**A silent non-match is expensive, not cosmetic.** An unmatched message falls through to
-`unknown_node_error`, which is one of `classifySubmitFailure.ts`'s `NO_NODE_VERDICT_CODES`. A
-definitive, immediate rejection is then treated as an indeterminate outcome: the user waits through
-`submitAndAutoRefreshCore`'s verification retry loop and still gets "outcome unknown" for a
-transaction algod refused on the first response. Overspend is the most common rejection a wallet
-produces, so this is a live user-facing cost.
+**A silent non-match costs the user the reason.** An unmatched message falls through to
+`unknown_node_error`. `classifySubmitFailure.ts` still reads an HTTP 400 that starts with
+`TransactionPool.Remember:` as a refusal, so the failure surfaces at once, but with generic copy
+instead of what to fix. Any other unmatched text counts as an unknown outcome and is checked on-chain. Overspend is the most common
+rejection a wallet produces, so this is a live user-facing cost.
 
 Two error types deliberately carry less than the message appears to offer:
 

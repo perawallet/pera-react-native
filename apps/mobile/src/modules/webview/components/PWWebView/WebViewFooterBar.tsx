@@ -16,6 +16,7 @@ import type WebView from 'react-native-webview'
 import type { WebViewNativeEvent } from 'react-native-webview/lib/RNCWebViewNativeComponent'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { WebViewFavorite } from '@modules/webview/hooks'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useWebViewFooterBar } from './useWebViewFooterBar'
 
@@ -35,6 +36,7 @@ export const WebViewFooterBar = ({
     favorite,
     bottomInset,
 }: WebViewFooterBarProps) => {
+    const { t } = useLanguage()
     const styles = useStyles({ bottomInset })
     const {
         isHome,
@@ -55,24 +57,32 @@ export const WebViewFooterBar = ({
                 onPress={onBackRequested}
                 variant='primary'
                 disabled={!canGoBack}
+                accessibilityLabel={t('common.go_back.label')}
             />
             <PWIcon
                 name='chevron-right'
                 onPress={onForwardRequested}
                 variant='primary'
                 disabled={!canGoForward}
+                accessibilityLabel={t('common.forward.label')}
             />
             <PWIcon
                 name='house'
                 onPress={onHomeRequested}
                 variant='primary'
                 disabled={isHome}
+                accessibilityLabel={t('tabbar.home')}
             />
             {showFavorite ? (
                 <PWIcon
                     name={isFavorite ? 'star-filled' : 'star'}
                     onPress={onFavoriteRequested}
                     variant={isFavorite ? 'favorite' : 'primary'}
+                    accessibilityLabel={t(
+                        isFavorite
+                            ? 'discover.dapp_row.unfavorite'
+                            : 'discover.dapp_row.favorite',
+                    )}
                 />
             ) : (
                 <PWView />

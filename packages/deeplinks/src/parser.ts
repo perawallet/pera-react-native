@@ -155,7 +155,7 @@ const parseUncheckedDeeplink = (url: string): Nullable<AnyParsedDeeplink> => {
         return parseUniversalLink(universalLinkPath)
     }
 
-    if (normalizedUrl.includes('/app/')) {
+    if (normalizedUrl.startsWith(`${PERAWALLET_SCHEME}://app/`)) {
         const result = parsePerawalletAppUri(url)
         if (result) return result
     }

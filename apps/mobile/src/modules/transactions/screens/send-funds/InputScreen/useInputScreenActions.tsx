@@ -118,11 +118,12 @@ export const useInputScreenActions = ({
                 <PWIcon
                     name='info'
                     onPress={openInfo}
+                    accessibilityLabel={t('common.more_info.label')}
                 />
                 <SendFlowCloseButton />
             </PWView>
         ),
-        [openInfo, styles],
+        [openInfo, styles, t],
     )
     const headerTitle = useMemo(
         () => (

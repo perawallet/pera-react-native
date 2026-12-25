@@ -19,7 +19,11 @@ import {
     type AccountHoldingSnapshot,
 } from '@perawallet/wallet-core-accounts'
 import { SignRequestProposedError } from '@perawallet/wallet-core-signing'
-import { CreatorCannotOptOutError, NonZeroBalanceError } from '../errors'
+import {
+    CreatorCannotOptOutError,
+    NonZeroBalanceError,
+    PartialAssetOptOutError,
+} from '../errors'
 import { sendFlowChainAdapters, sendFlowFeatureFor } from '../chain-adapter'
 import { useAssetHoldingMutation } from './useAssetHoldingMutation'
 
@@ -116,6 +120,8 @@ export const useAssetOptOutMutation = (
             })
 
             const txIds: string[] = []
+            const notRemoved = new Set(toSubmit.map(p => p.assetId))
+            let failure: unknown
             if (toSubmit.length > 0) {
                 const hasFeeApproval = toSubmit.some(
                     tx => tx.maxFee !== undefined,
@@ -133,40 +139,61 @@ export const useAssetOptOutMutation = (
                 )
                 // Groups arrive in `toSubmit` order, one transaction per entry.
                 let firstIndex = 0
-                let proposed: Nullable<SignRequestProposedError> = null
                 for (const group of groups) {
-                    const unsignedTxs = await assignFees(group)
-                    const reviewFee =
-                        hasFeeApproval &&
-                        unsignedTxs.some((tx, index) => {
-                            const maxFee = toSubmit[firstIndex + index]?.maxFee
-                            return (
-                                maxFee === undefined ||
-                                transactionFee(tx).gt(maxFee.toString())
-                            )
-                        })
+                    const optOuts = toSubmit.slice(
+                        firstIndex,
+                        firstIndex + group.length,
+                    )
                     firstIndex += group.length
                     try {
+                        const unsignedTxs = await assignFees(group)
+                        const reviewFee =
+                            hasFeeApproval &&
+                            unsignedTxs.some((tx, index) => {
+                                const maxFee = optOuts[index]?.maxFee
+                                return (
+                                    maxFee === undefined ||
+                                    transactionFee(tx).gt(maxFee.toString())
+                                )
+                            })
                         const result = await submit(unsignedTxs, reviewFee)
                         txIds.push(...result.txIds)
-                    } catch (error) {
-                        if (!(error instanceof SignRequestProposedError)) {
-                            throw error
+                        for (const { assetId } of optOuts) {
+                            notRemoved.delete(assetId)
                         }
-                        proposed = error
+                    } catch (error) {
+                        failure = error
+                        // Co-signers still have to sign, so the holdings stay.
+                        if (!(error instanceof SignRequestProposedError)) break
                     }
                 }
-                // Co-signers still have to sign, so the holdings stay.
-                if (proposed) throw proposed
+            }
+
+            const removedAssetIds = paramsList
+                .filter(p => !notRemoved.has(p.assetId))
+                .map(p => String(p.assetId))
+            if (failure !== undefined && removedAssetIds.length === 0) {
+                throw failure
             }
 
             await deleteAssetHoldings({
                 accountAddress: sender,
-                assetIds: paramsList.map(p => String(p.assetId)),
+                assetIds: removedAssetIds,
                 scope,
             })
 
-            return { txIds, sender }
+            return {
+                txIds,
+                sender,
+                ...(failure === undefined
+                    ? {}
+                    : {
+                          error: new PartialAssetOptOutError(
+                              removedAssetIds,
+                              failure,
+                          ),
+                      }),
+            }
         },
     })
 
@@ -193,5 +220,9 @@ export const useAssetOptOutMutation = (
     }
 }
 
-export { NonZeroBalanceError, CreatorCannotOptOutError } from '../errors'
+export {
+    NonZeroBalanceError,
+    CreatorCannotOptOutError,
+    PartialAssetOptOutError,
+} from '../errors'
 export type { AssetOptOutParams, UseAssetOptOutMutationResult }

@@ -19,6 +19,7 @@ import {
     erc20Abi,
     erc721Abi,
     getAddress,
+    maxUint160,
     maxUint256,
     parseAbi,
 } from 'viem'
@@ -1037,6 +1038,64 @@ describe("a dApp's standard token calls", () => {
         expect(
             ethereumViewOf(unsigned(permit2Approve(5n)), ETHEREUM),
         ).not.toHaveProperty('call')
+    })
+
+    describe('a non-zero Permit2 approve', () => {
+        const permit2Approve = (amount: bigint, spender: Address = ROUTER) =>
+            encodeFunctionData({
+                abi: PERMIT2_FUNCTIONS,
+                functionName: 'approve',
+                args: [TOKEN, spender, amount, 2 ** 48 - 1],
+            })
+        const reviewData = (data: Hex, value = 0n) =>
+            reviewOne(
+                unsigned({ ...APPROVE, to: PERMIT2_ADDRESS, data, value }),
+            )
+
+        it.each([
+            ['an unlimited amount', permit2Approve(maxUint160), 'danger'],
+            ['a limited amount', permit2Approve(5n), 'warning'],
+            [
+                'a trailing byte',
+                `${permit2Approve(maxUint160)}00` as Hex,
+                'danger',
+            ],
+        ])(
+            'stays an unknown call and warns of the approval with %s',
+            async (_, data, severity) => {
+                const { reviewed, summary, view } = await reviewData(data)
+
+                expect(summary.kind).toBe('contract-call')
+                expect(view.permit2Grant).toMatchObject({
+                    contract: TOKEN,
+                    spender: ROUTER,
+                })
+                expect(reviewed.warnings).toEqual([
+                    expect.objectContaining({
+                        type: 'token-approval',
+                        severity,
+                    }),
+                    expect.objectContaining({ type: 'unknown-contract' }),
+                ])
+            },
+        )
+
+        it('names a well-known spender', async () => {
+            const { view } = await reviewData(
+                permit2Approve(5n, PERMIT2_ADDRESS),
+            )
+
+            expect(view.knownSpender?.name).toBe('Permit2')
+        })
+
+        it('grants nothing when it sends ether, which Permit2 refuses', async () => {
+            const { reviewed, view } = await reviewData(permit2Approve(5n), 1n)
+
+            expect(view).not.toHaveProperty('permit2Grant')
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({ type: 'unknown-contract' }),
+            ])
+        })
     })
 
     it('name a well-known spender on the view, on mainnet only', () => {

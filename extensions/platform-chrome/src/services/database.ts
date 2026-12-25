@@ -20,6 +20,9 @@ import {
 import {
     AppError,
     ErrorCategory,
+    toError,
+    withTimeout as withSharedTimeout,
+    type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -42,6 +45,8 @@ const READY_POLL_INTERVAL_MS = 250
 const ENSURE_OFFSCREEN_RETRY_MS = 3000
 
 const READY_WAIT_TIMEOUT_MS = 15_000
+// Longer than the poll interval: a host busy with a statement answers late.
+const PING_TIMEOUT_MS = 2000
 
 type ChromeDatabaseServiceOptions = {
     execTimeoutMs?: number
@@ -50,26 +55,17 @@ type ChromeDatabaseServiceOptions = {
     ensureOffscreenRetryMs?: number
 }
 
-const withTimeout = async <T>(
+const withTimeout = <T>(
     promise: Promise<T>,
     timeoutMs: number,
     label: string,
-): Promise<T> => {
-    let timer: Optional<ReturnType<typeof setTimeout>>
-    try {
-        return await Promise.race([
-            promise,
-            new Promise<never>((_, reject) => {
-                timer = setTimeout(
-                    () => reject(new Error(`${label} timed out`)),
-                    timeoutMs,
-                )
-            }),
-        ])
-    } finally {
-        clearTimeout(timer)
-    }
-}
+): Promise<T> =>
+    withSharedTimeout(
+        promise,
+        timeoutMs,
+        label,
+        operation => new Error(`${operation} timed out`),
+    )
 
 const sleep = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms))
@@ -88,6 +84,21 @@ class DbExecFailedError extends AppError {
     constructor(message: string) {
         super(message, { category: ErrorCategory.STORAGE })
         this.name = 'DbExecFailedError'
+    }
+}
+
+// The cause is spelled out in the message because crash reports carry only that.
+class DatabaseHostUnavailableError extends AppError {
+    constructor(cause: Nullable<Error>) {
+        super(
+            'Offscreen database host unavailable: ' +
+                (cause
+                    ? `creating the offscreen document failed (${cause.message}).`
+                    : 'the offscreen document never reported ready.'),
+            { category: ErrorCategory.STORAGE },
+            cause ?? undefined,
+        )
+        this.name = 'DatabaseHostUnavailableError'
     }
 }
 
@@ -226,6 +237,7 @@ export class ChromeDatabaseService implements DatabaseService {
         // seconds of polling were spent waiting for something nothing would
         // ever recreate.
         let nextAskAt = 0
+        let creationError: Nullable<Error> = null
         while (Date.now() < deadline) {
             try {
                 // Timeout-wrapped like exec/delete: a listener that accepts
@@ -237,7 +249,7 @@ export class ChromeDatabaseService implements DatabaseService {
                         scope: DB_SCOPE,
                         kind: 'ping',
                     }),
-                    this.readyPollIntervalMs,
+                    Math.min(PING_TIMEOUT_MS, deadline - Date.now()),
                     'db ping',
                 )) as Optional<DbPingResponse>
                 if (pong?.ok && pong.ready) return
@@ -255,11 +267,16 @@ export class ChromeDatabaseService implements DatabaseService {
                     // idempotent (T5): the service worker's
                     // chrome.offscreen.createDocument call is a no-op/safe
                     // if a document already exists or is being created.
-                    await chrome.runtime.sendMessage({
+                    const answer = (await chrome.runtime.sendMessage({
                         scope: DB_CONTROL_SCOPE,
                         kind: 'ensure-offscreen',
-                    })
-                } catch {
+                    })) as Optional<{ ok: boolean; error?: string }>
+                    creationError =
+                        answer?.ok === false
+                            ? new Error(answer.error ?? 'no reason given')
+                            : null
+                } catch (error) {
+                    creationError = toError(error)
                     // SW asleep mid-restart: retry on the very next iteration
                     // rather than waiting out the backoff — sendMessage itself
                     // wakes the SW, so the next attempt usually lands.
@@ -268,10 +285,6 @@ export class ChromeDatabaseService implements DatabaseService {
             }
             await sleep(this.readyPollIntervalMs)
         }
-        throw new Error(
-            'Offscreen database host unavailable: the offscreen document ' +
-                'never reported ready. Check the background service worker ' +
-                'and offscreen bootstrap.',
-        )
+        throw new DatabaseHostUnavailableError(creationError)
     }
 }

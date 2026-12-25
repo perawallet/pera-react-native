@@ -27,6 +27,8 @@ export const useStyles = makeStyles(theme => ({
     },
     addressValue: {
         color: theme.colors.textMain,
+    },
+    addressContent: {
         flexShrink: 1,
     },
 }))

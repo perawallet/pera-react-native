@@ -179,6 +179,7 @@ export const useAccountAssetList = ({
     t,
 }: UseAccountAssetListParams): UseAccountAssetListResult => {
     const headerState = useModalState(true)
+    const { open: openHeader } = headerState
     // The account's own chain: opt-out and asset management act here.
     const scope = useSelectedScope(
         accountChainIdOf(account, useRegisteredChainIds()),
@@ -352,7 +353,7 @@ export const useAccountAssetList = ({
 
     const goToAssetScreen = useCallback(
         (item: AccountHoldingsLiteRow) => {
-            headerState.open()
+            openHeader()
             const { chainId } = item.scope
             const assetInfo = assetFromHoldingLiteRow(item, chainId)
             if (
@@ -371,7 +372,7 @@ export const useAccountAssetList = ({
                 })
             }
         },
-        [headerState, navigation, nftChainIds],
+        [openHeader, navigation, nftChainIds],
     )
 
     const handleOptOut = useCallback(

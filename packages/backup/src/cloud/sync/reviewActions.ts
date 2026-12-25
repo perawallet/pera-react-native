@@ -64,6 +64,7 @@ import {
     buildPulledAccounts,
     buildPulledContacts,
 } from '../restore/pullBackupItems'
+import { unwrittenPasskeys } from './importRetry'
 import { deleteItemIfPresent } from './pushDirty'
 import type {
     ContactImportFn,
@@ -821,7 +822,11 @@ export const keepPasskeyInBackup = (
             pendingDelete: false,
         }
     }
-    items[key] = { ...(items[key] as SyncItemState), label }
+    items[key] = {
+        ...(items[key] as SyncItemState),
+        label,
+        isAwaitingSecret: false,
+    }
     return { ...state, items }
 }
 
@@ -923,6 +928,10 @@ export const importPasskeyFromBackup = async ({
     }
 
     const summary = await deps.importPasskeys([{ payload, secret }])
+    // Still held, so the row stays and Add can work once its wallet or key is here.
+    const failed = unwrittenPasskeys(summary)
+    if (failed.length > 0) return { state, summary: { ...summary, failed } }
+
     const items = {
         ...state.items,
         [key]: {
@@ -936,5 +945,13 @@ export const importPasskeyFromBackup = async ({
             fetchedSecret,
         )
     }
-    return { state: { ...state, items }, summary }
+    // Any skip left but `already-present` wrote nothing and never can: the row
+    // goes, but it was not added.
+    const unwritable = summary.skipped.filter(
+        ({ reason }) => reason !== 'already-present',
+    )
+    return {
+        state: { ...state, items },
+        summary: { ...summary, failed: unwritable },
+    }
 }

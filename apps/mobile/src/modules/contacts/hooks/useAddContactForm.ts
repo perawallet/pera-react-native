@@ -11,27 +11,17 @@
  */
 
 import { useCallback, useMemo } from 'react'
-import {
-    useNavigation,
-    useRoute,
-    type ParamListBase,
-    type RouteProp,
-} from '@react-navigation/native'
-import {
-    contactFromFormValues,
-    useContacts,
-    type ContactFormValues,
-    type NewContact,
+import { useRoute, type RouteProp } from '@react-navigation/native'
+import type {
+    ContactFormValues,
+    NewContact,
 } from '@perawallet/wallet-core-contacts'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
-import { bottomSheetNotifier } from '@components/core'
-import { useLanguage } from '@hooks/useLanguage'
-import { useToast } from '@hooks/useToast'
 import { contactFamilyOf } from '../utils/contactFamily'
 import { useContactForm, type UseContactFormResult } from './useContactForm'
+import { useSaveNewContact } from './useSaveNewContact'
 
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { ContactsStackParamsList } from '@modules/contacts/routes'
 
 export type UseAddContactFormResult = UseContactFormResult & {
@@ -39,10 +29,7 @@ export type UseAddContactFormResult = UseContactFormResult & {
 }
 
 export const useAddContactForm = (): UseAddContactFormResult => {
-    const { t } = useLanguage()
-    const { successToast } = useToast()
-    const { addContact, setSelectedContact } = useContacts()
-    const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
+    const saveNewContact = useSaveNewContact()
     // Forwarded by ADD_CONTACT deeplinks and the AccountActions sheet so the
     // form opens with the address (and optional label → name) prefilled.
     const route = useRoute<RouteProp<ContactsStackParamsList, 'AddContact'>>()
@@ -59,20 +46,9 @@ export const useAddContactForm = (): UseAddContactFormResult => {
         (data: ContactFormValues) => {
             if (!form.isValid) return
 
-            const contact = contactFromFormValues(data)
-            addContact(contact)
-            // From the Send flow this runs inside a sheet, which covers the
-            // root notifier; the sheet's own one is null when no sheet is up.
-            successToast(
-                t('contacts.add_contact.added_title'),
-                t('contacts.add_contact.added_body', { name: contact.name }),
-                { notifier: bottomSheetNotifier.current ?? undefined },
-            )
-
-            setSelectedContact(null)
-            navigation.goBack()
+            saveNewContact(data)
         },
-        [form, addContact, setSelectedContact, navigation, successToast, t],
+        [form, saveNewContact],
     )
 
     return useMemo(() => ({ ...form, save }), [form, save])

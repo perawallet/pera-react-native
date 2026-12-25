@@ -26,16 +26,17 @@ describe('PWTouchableIcon', () => {
         vi.clearAllMocks()
     })
 
-    it('calls onPress when pressed', () => {
+    it('is a named button that calls onPress', () => {
         const onPress = vi.fn()
         render(
             <PWTouchableIcon
+                accessibilityLabel='Close'
                 name='cross'
                 onPress={onPress}
             />,
         )
 
-        fireEvent.click(screen.getByTestId('pw-icon'))
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }))
         expect(onPress).toHaveBeenCalledTimes(1)
     })
 
@@ -43,6 +44,7 @@ describe('PWTouchableIcon', () => {
         const onPress = vi.fn()
         render(
             <PWTouchableIcon
+                accessibilityLabel='Close'
                 name='check'
                 size='lg'
                 variant='secondary'
@@ -64,6 +66,7 @@ describe('PWTouchableIcon', () => {
         const onPress = vi.fn()
         render(
             <PWTouchableIcon
+                accessibilityLabel='Close'
                 name='eye'
                 onPress={onPress}
                 dismissKeyboardOnPress={false}
@@ -78,6 +81,7 @@ describe('PWTouchableIcon', () => {
         const onPress = vi.fn()
         render(
             <PWTouchableIcon
+                accessibilityLabel='Close'
                 name='cross'
                 onPress={onPress}
             />,

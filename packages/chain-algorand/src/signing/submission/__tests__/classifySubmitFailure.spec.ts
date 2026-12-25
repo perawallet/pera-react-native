@@ -17,6 +17,14 @@ import { classifySubmitFailure } from '../classifySubmitFailure'
 
 const TX_IDS = ['TXID_A', 'TXID_B']
 
+const algodHttpError = (status: number, message: string): Error =>
+    Object.assign(
+        new Error(
+            `Network request error. Received status ${status} (): ${message}`,
+        ),
+        { status, response: { status, text: JSON.stringify({ message }) } },
+    )
+
 describe('classifySubmitFailure', () => {
     it('reports an already-in-ledger duplicate as success rather than a failure', () => {
         const outcome = classifySubmitFailure(
@@ -60,6 +68,89 @@ describe('classifySubmitFailure', () => {
         if (outcome.kind !== 'classified') return
         expect(outcome.error.isUnanswered).toBe(isUnanswered)
     })
+
+    it.each([
+        'TransactionPool.Remember: transaction TXID_A: asset 123 does not exist or has been deleted',
+        'TransactionPool.Remember: transaction TXID_A: underflow on subtracting 50000000 from sender amount 30000000',
+    ])('classifies a 400 as rejected-by-node: %s', message => {
+        const outcome = classifySubmitFailure(
+            algodHttpError(400, message),
+            TX_IDS,
+            'test',
+        )
+
+        expect(outcome).toMatchObject({
+            kind: 'classified',
+            error: { classification: 'rejected-by-node', isUnanswered: false },
+        })
+    })
+
+    it.each([
+        [401, 'Invalid API Token'],
+        [403, 'Forbidden'],
+        [404, 'Not Found'],
+        [408, 'Request Timeout'],
+        [429, 'Too Many Requests'],
+        [500, 'internal error'],
+        [400, 'transaction already in ledger'],
+        [
+            400,
+            'failure broadcasting transaction to network: no peers - transaction group was []',
+        ],
+        [
+            400,
+            'TransactionPool.checkPendingQueueSize: transaction pool have reached capacity',
+        ],
+        [400, 'TransactionPool.ingest: no pending block evaluator'],
+        [
+            400,
+            'TransactionPool.Remember: fee 1000 below threshold 2000 (8 per byte * 250 bytes)',
+        ],
+        [
+            400,
+            'TransactionPool.Remember: transaction TXID_A using an overlapping lease (sender, lease):(ADDR, 01)',
+        ],
+        [400, 'some wording the app has never seen'],
+    ])(
+        'keeps a %i as unknown-outcome when the transaction may be in the pool: %s',
+        (status, message) => {
+            const outcome = classifySubmitFailure(
+                algodHttpError(status, message),
+                TX_IDS,
+                'test',
+            )
+
+            expect(outcome).toMatchObject({
+                kind: 'classified',
+                error: { classification: 'unknown-outcome' },
+            })
+        },
+    )
+
+    it.each([
+        '',
+        '<html><body>400 Bad Request</body></html>',
+        '<html><body>TransactionPool.Remember: transaction TXID_A: asset 123 does not exist</body></html>',
+    ])(
+        'keeps a 400 as unknown-outcome when the body is not from algod: "%s"',
+        text => {
+            const outcome = classifySubmitFailure(
+                Object.assign(
+                    new Error(
+                        `Network request error. Received status 400 (): ${text}`,
+                    ),
+                    { status: 400, response: { status: 400, text } },
+                ),
+                TX_IDS,
+                'test',
+            )
+
+            expect(outcome).toMatchObject({
+                kind: 'classified',
+                error: { classification: 'unknown-outcome' },
+            })
+        },
+    )
 
     it('flags a submit whose connection dropped as unanswered', () => {
         const outcome = classifySubmitFailure(

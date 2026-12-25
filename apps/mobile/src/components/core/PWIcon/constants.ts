@@ -17,7 +17,6 @@ import ArrowUpRightIcon from '@assets/icons/arrow-up-right.svg'
 import ArrowDownIcon from '@assets/icons/arrow-down.svg'
 import BellIcon from '@assets/icons/bell.svg'
 import BellOffIcon from '@assets/icons/bell-off.svg'
-import BellWithBadgeIcon from '@assets/icons/bell-with-badge.svg'
 import BuyIcon from '@assets/icons/buy.svg'
 import BuySellIcon from '@assets/icons/buy-sell.svg'
 import CameraIcon from '@assets/icons/camera.svg'
@@ -83,7 +82,6 @@ import PenSolidIcon from '@assets/icons/pen-solid.svg'
 import PendingIcon from '@assets/icons/pending.svg'
 import PlayIcon from '@assets/icons/play.svg'
 import ProgressIcon from '@assets/icons/progress.svg'
-import PlusWithBorderIcon from '@assets/icons/plus-with-border.svg'
 import PlusIcon from '@assets/icons/plus.svg'
 import QrIcon from '@assets/icons/qr.svg'
 import QuantumIcon from '@assets/icons/quantum.svg'
@@ -184,7 +182,6 @@ export const ICON_LIBRARY = {
     'account-rekeyed': AccountRekeyedIcon,
     bell: BellIcon,
     'bell-off': BellOffIcon,
-    'bell-with-badge': BellWithBadgeIcon,
     buy: BuyIcon,
     'buy-sell': BuySellIcon,
     camera: CameraIcon,
@@ -254,7 +251,6 @@ export const ICON_LIBRARY = {
     pending: PendingIcon,
     play: PlayIcon,
     progress: ProgressIcon,
-    'plus-with-border': PlusWithBorderIcon,
     plus: PlusIcon,
     qr: QrIcon,
     quantum: QuantumIcon,

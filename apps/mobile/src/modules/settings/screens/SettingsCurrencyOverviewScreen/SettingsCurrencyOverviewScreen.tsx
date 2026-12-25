@@ -57,6 +57,9 @@ export const SettingsCurrencyOverviewScreen = () => {
                         value={isCryptoEnabled}
                         onValueChange={setIsCryptoEnabled}
                         testID='settings_currency_secondary_crypto_toggle'
+                        accessibilityLabel={t(
+                            'settings.currency.secondary_crypto.title',
+                        )}
                     />
                 </PWView>
                 <PWText

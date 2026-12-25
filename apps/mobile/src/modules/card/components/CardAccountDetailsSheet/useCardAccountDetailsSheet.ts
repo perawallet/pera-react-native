@@ -10,13 +10,16 @@
  limitations under the License
  */
 
+import { useCallback } from 'react'
 import {
     VerificationState,
     useCardUserQuery,
     useRegistrationSettingsQuery,
 } from '@perawallet/wallet-core-card'
 import { type I18nKey, i18nKey } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
+import { useNetworkStatus } from '@modules/network'
 import { useCardScope } from '../../hooks/useCardScope'
 import { getCountryName } from '../../utils/getCountryName'
 
@@ -32,8 +35,13 @@ type AccountDetail = {
 
 type UseCardAccountDetailsSheetResult = {
     isLoading: boolean
+    isOffline: boolean
+    isError: boolean
+    isRetrying: boolean
+    onRetry: () => void
     details: AccountDetail[]
-    kyc: { label: string; tone: KycTone }
+    /** Null while the user is not known; never a guessed status. */
+    kyc: Nullable<{ label: string; tone: KycTone }>
 }
 
 const KYC_BY_STATE: Record<
@@ -62,7 +70,20 @@ export const useCardAccountDetailsSheet =
     (): UseCardAccountDetailsSheetResult => {
         const scope = useCardScope()
         const { t } = useLanguage()
-        const { data: user, isLoading } = useCardUserQuery(scope)
+        const { hasInternet } = useNetworkStatus()
+        const {
+            data: user,
+            isLoading,
+            isFetching,
+            isPaused,
+            refetch,
+        } = useCardUserQuery(scope)
+        const onRetry = useCallback(() => {
+            void refetch()
+        }, [refetch])
+        // A missing or unreadable record settles as null without an error.
+        const hasNoUser = !user && !isLoading
+        const isOffline = hasNoUser && (isPaused || !hasInternet)
         // Cached, long-lived list — used only to resolve the country code to a
         // name; the sheet doesn't block on it (falls back to the code).
         const { data: settings } = useRegistrationSettingsQuery(scope)
@@ -104,14 +125,18 @@ export const useCardAccountDetailsSheet =
             },
         ]
 
-        const kycEntry =
-            KYC_BY_STATE[
-                user?.verificationState ?? VerificationState.Unverified
-            ]
+        const kycEntry = user ? KYC_BY_STATE[user.verificationState] : null
 
         return {
             isLoading,
+            isOffline,
+            isError: hasNoUser,
+            isRetrying: isFetching,
+            onRetry,
             details,
-            kyc: { label: t(kycEntry.labelKey), tone: kycEntry.tone },
+            kyc: kycEntry && {
+                label: t(kycEntry.labelKey),
+                tone: kycEntry.tone,
+            },
         }
     }

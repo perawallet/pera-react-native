@@ -44,6 +44,9 @@ export const PrimaryCurrencyToggle = ({
                     value={value}
                     onValueChange={onValueChange}
                     testID={testID}
+                    accessibilityLabel={t(
+                        'swap.configuration.use_local_currency',
+                    )}
                 />
             </PWView>
         </PWView>

@@ -24,7 +24,6 @@ export const SigningActionButtons = () => {
     const {
         handleReject,
         handleSignAndSend,
-        slideResetKey,
         isLoading,
         currentRequest,
         isMultisigCosign,
@@ -43,7 +42,6 @@ export const SigningActionButtons = () => {
                 />
             ) : (
                 <ConfirmAction
-                    key={slideResetKey}
                     title={t('common.slide_to_confirm.label')}
                     onConfirm={handleSignAndSend}
                     isLoading={isLoading}

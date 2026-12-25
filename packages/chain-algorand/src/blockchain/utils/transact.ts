@@ -60,8 +60,40 @@ export const encodeTransactionRaw = (
     transaction: PeraTransaction,
 ): Uint8Array => encodeUnsignedTransaction(asAlgosdkTransaction(transaction))
 
-export const decodeTransaction = (encoded: Uint8Array): Transaction =>
-    decodeUnsignedTransaction(stripTxTag(encoded))
+// Twice the largest list the network accepts, so a protocol raise doesn't
+// refuse a valid call. Every re-encode scans the access list once per entry.
+const MAX_APP_REFERENCES = 32
+
+// Bounds what a peer's transaction can cost: each one is re-encoded several
+// times on the JS thread before the user sees it.
+const assertReasonableToEncode = ({
+    applicationCall,
+    stateProof,
+}: Transaction): void => {
+    // Only the network's own state proof sender can submit one.
+    if (stateProof) {
+        throw new Error('state proof transactions are not supported')
+    }
+    if (!applicationCall) return
+    const { accounts, foreignApps, foreignAssets, boxes, access } =
+        applicationCall
+    const largest = Math.max(
+        ...[accounts, foreignApps, foreignAssets, boxes, access].map(
+            list => list.length,
+        ),
+    )
+    if (largest > MAX_APP_REFERENCES) {
+        throw new Error(
+            `app call has ${largest} references in one list; max is ${MAX_APP_REFERENCES}`,
+        )
+    }
+}
+
+export const decodeTransaction = (encoded: Uint8Array): Transaction => {
+    const transaction = decodeUnsignedTransaction(stripTxTag(encoded))
+    assertReasonableToEncode(transaction)
+    return transaction
+}
 
 export const decodeTransactions = (encoded: Uint8Array[]): Transaction[] =>
     encoded.map(decodeTransaction)
@@ -76,7 +108,11 @@ export const encodeSignedTransactions = (
 
 export const decodeSignedTransaction = (
     encoded: Uint8Array,
-): SignedTransaction => algosdkDecodeSignedTransaction(encoded)
+): SignedTransaction => {
+    const signed = algosdkDecodeSignedTransaction(encoded)
+    assertReasonableToEncode(signed.txn)
+    return signed
+}
 
 export const decodeSignedTransactions = (
     encoded: Uint8Array[],

@@ -18,6 +18,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 export type SpotBannerCardProps = {
@@ -33,30 +34,33 @@ export const SpotBannerCard = ({
     onDismiss,
     testID = 'spot_banner_card',
 }: SpotBannerCardProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     return (
         <PWView
             style={styles.page}
             testID={testID}
         >
-            <PWTouchableOpacity
-                style={styles.card}
-                onPress={() => onPress(banner)}
-                testID={`${testID}_press`}
-            >
-                <PWView style={styles.iconWrapper}>
-                    <PWImage
-                        source={{ uri: banner.imageUrl }}
-                        style={styles.icon}
-                        resizeMode='cover'
-                    />
-                </PWView>
-                <PWText
-                    style={styles.text}
-                    numberOfLines={2}
+            <PWView style={styles.card}>
+                <PWTouchableOpacity
+                    style={styles.cardContent}
+                    onPress={() => onPress(banner)}
+                    testID={`${testID}_press`}
                 >
-                    {banner.text}
-                </PWText>
+                    <PWView style={styles.iconWrapper}>
+                        <PWImage
+                            source={{ uri: banner.imageUrl }}
+                            style={styles.icon}
+                            resizeMode='cover'
+                        />
+                    </PWView>
+                    <PWText
+                        style={styles.text}
+                        numberOfLines={2}
+                    >
+                        {banner.text}
+                    </PWText>
+                </PWTouchableOpacity>
                 <PWTouchableIcon
                     name='cross'
                     size='sm'
@@ -64,8 +68,9 @@ export const SpotBannerCard = ({
                     onPress={() => onDismiss(banner)}
                     containerStyle={styles.dismissButton}
                     testID={`${testID}_dismiss`}
+                    accessibilityLabel={t('common.close.label')}
                 />
-            </PWTouchableOpacity>
+            </PWView>
         </PWView>
     )
 }

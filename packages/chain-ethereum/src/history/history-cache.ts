@@ -151,9 +151,9 @@ export const storeEvmHistoryPage = async (
 export type ReadStoredEvmHistoryParams = {
     address: string
     scope: ChainScope
-    /** `YYYY-MM-DD`, inclusive, UTC. */
+    /** `YYYY-MM-DD`, inclusive, a day on the device's calendar. */
     afterTime?: string
-    /** `YYYY-MM-DD`, inclusive, UTC. */
+    /** `YYYY-MM-DD`, inclusive, a day on the device's calendar. */
     beforeTime?: string
     limit: number
 }

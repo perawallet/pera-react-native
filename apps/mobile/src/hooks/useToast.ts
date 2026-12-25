@@ -42,8 +42,8 @@ type ToastOptions = ShowNotificationParams & {
 }
 
 export const useToast = () => {
-    const insets = useSafeAreaInsets()
-    const styles = useToastStyles({ topInset: insets.top })
+    // The stable insets object, not a new literal: makeStyles memoises on it.
+    const styles = useToastStyles(useSafeAreaInsets())
 
     const showToast = useCallback(
         (message: ToastMessage, options?: ToastOptions) => {

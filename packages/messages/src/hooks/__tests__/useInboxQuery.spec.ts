@@ -21,6 +21,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { useInboxQuery } from '../useInboxQuery'
 import { fetchInbox } from '../../api/inbox'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import type { InboxResponse } from '../../api/inbox'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
@@ -86,6 +87,7 @@ beforeEach(() => {
         account('ADDR1'),
         account('ADDR2'),
     ])
+    vi.mocked(useDeploymentDeviceID).mockReturnValue('test-device-id')
     scopeState.current = ALGORAND_MAINNET
 })
 
@@ -284,6 +286,29 @@ describe('useInboxQuery', () => {
                 importItems[0].data.address,
         ).toBe('MSIG_ADDR_NEW')
         expect(signItems).toHaveLength(1)
+    })
+
+    it.each([
+        [
+            'no account can sign',
+            () => vi.mocked(useSigningAccounts).mockReturnValue([]),
+        ],
+        [
+            'the device is not registered',
+            () => vi.mocked(useDeploymentDeviceID).mockReturnValue(null),
+        ],
+    ])('is empty and asks for nothing when %s', async (_name, arrange) => {
+        arrange()
+        vi.mocked(fetchInbox).mockClear()
+
+        const { result } = renderHook(() => useInboxQuery(scopeState.current), {
+            wrapper: createWrapper(),
+        })
+
+        expect(result.current.isPending).toBe(false)
+        expect(result.current.data).toEqual([])
+        await expect(result.current.refetch()).resolves.toEqual([])
+        expect(fetchInbox).not.toHaveBeenCalled()
     })
 
     it('filters out asa_inbox items with no pending requests', async () => {

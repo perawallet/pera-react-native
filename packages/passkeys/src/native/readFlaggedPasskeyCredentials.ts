@@ -10,18 +10,12 @@
  limitations under the License
  */
 
-import {
-    MATERIAL_PREFIX,
-    METADATA_PREFIX,
-    readMasterKey,
-    storage as keystoreStorage,
-} from '@algorandfoundation/react-native-keystore'
-import type { Optional } from '@perawallet/wallet-core-shared'
 import { flatRecordToPasskey, type Passkey } from '../models/passkey'
 import {
     isNativeProviderRecordPayload,
     openNativeProviderRecord,
 } from './nativeProviderRecord'
+import { scanFlatKeystore, type ScanFlatKeystoreDeps } from './scanFlatKeystore'
 
 /**
  * Unlike its siblings in this folder, this module is **not** dependency-free
@@ -50,12 +44,7 @@ import {
  * only feeds the banner that lets the user decide.
  */
 
-export type FlaggedPasskeyStorage = {
-    getAllKeys: () => string[]
-    getString: (key: string) => Optional<string>
-}
-
-export type ReadFlaggedPasskeyCredentialsDeps = {
+export type ReadFlaggedPasskeyCredentialsDeps = ScanFlatKeystoreDeps & {
     /**
      * Callers supply this rather than the module importing it:
      * `react-native-quick-crypto` is not a dependency of this package (see its
@@ -63,8 +52,6 @@ export type ReadFlaggedPasskeyCredentialsDeps = {
      * `useFlaggedPasskeysQuery` passes `keystoreSubtle`, tests `globalThis.crypto`.
      */
     subtle: SubtleCrypto
-    storage?: FlaggedPasskeyStorage
-    readMasterKey?: () => Promise<Uint8Array>
 }
 
 export type FlaggedPasskeyScan = {
@@ -87,19 +74,6 @@ export type FlaggedPasskeyScan = {
 }
 
 /**
- * The keystore hands back a Buffer that stays live in the JS heap until it is
- * overwritten, and the caller only ever sees (and zeroes) the copy.
- */
-const readMasterKeyBytes = async (): Promise<Uint8Array> => {
-    const masterKey = await readMasterKey()
-    try {
-        return Uint8Array.from(masterKey)
-    } finally {
-        masterKey.fill(0)
-    }
-}
-
-/**
  * Every credential whose record carries the marker, plus whether the scan that
  * found them saw everything. Never rejects on a read failure: this feeds an
  * advisory banner on a settings screen, so a keychain that will not open must
@@ -109,68 +83,18 @@ const readMasterKeyBytes = async (): Promise<Uint8Array> => {
  */
 export const readFlaggedPasskeyCredentials = async ({
     subtle,
-    storage = keystoreStorage,
-    readMasterKey: readKey = readMasterKeyBytes,
+    ...scanDeps
 }: ReadFlaggedPasskeyCredentialsDeps): Promise<FlaggedPasskeyScan> => {
-    let bareIds: string[]
-    try {
-        bareIds = storage
-            .getAllKeys()
-            .filter(
-                key =>
-                    !key.startsWith(METADATA_PREFIX) &&
-                    !key.startsWith(MATERIAL_PREFIX),
+    const flagged: Passkey[] = []
+    const isComplete = await scanFlatKeystore(
+        scanDeps,
+        async (payload, masterKey) => {
+            if (!isNativeProviderRecordPayload(payload)) return
+            const passkey = flatRecordToPasskey(
+                await openNativeProviderRecord(subtle, masterKey, payload),
             )
-    } catch {
-        return { flagged: [], isComplete: false }
-    }
-
-    // Opening a record needs the master key, so answer "nothing to open"
-    // before asking for it.
-    if (bareIds.length === 0) return { flagged: [], isComplete: true }
-
-    let masterKey: Uint8Array
-    try {
-        masterKey = await readKey()
-    } catch {
-        return { flagged: [], isComplete: false }
-    }
-
-    try {
-        const flagged: Passkey[] = []
-        let isComplete = true
-        for (const id of bareIds) {
-            let payload: Optional<string>
-            try {
-                payload = storage.getString(id)
-            } catch {
-                isComplete = false
-                continue
-            }
-            // Listed a moment ago and unreadable now: an entry we cannot rule
-            // out, not one we ruled out.
-            if (payload === undefined) {
-                isComplete = false
-                continue
-            }
-            if (!isNativeProviderRecordPayload(payload)) continue
-
-            try {
-                const record = await openNativeProviderRecord(
-                    subtle,
-                    masterKey,
-                    payload,
-                )
-                const passkey = flatRecordToPasskey(record)
-                if (passkey?.needsMigration) flagged.push(passkey)
-            } catch {
-                // Shaped like a record but sealed with something this app
-                // cannot open, so its marker — if any — stays unread.
-                isComplete = false
-            }
-        }
-        return { flagged, isComplete }
-    } finally {
-        masterKey.fill(0)
-    }
+            if (passkey?.needsMigration) flagged.push(passkey)
+        },
+    )
+    return { flagged, isComplete }
 }

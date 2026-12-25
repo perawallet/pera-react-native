@@ -152,13 +152,13 @@ describe('evm history cache', () => {
             expect(read.map(i => i.hash)).toEqual([hash(2), hash(1)])
         })
 
-        it('keeps only the items inside the inclusive UTC days', async () => {
+        it('keeps only the items inside the inclusive days of the device', async () => {
             await storeEvmHistoryPage(
                 [
-                    sent(1, '2026-01-01T23:59:59Z'),
-                    sent(2, '2026-01-02T00:00:00Z'),
-                    sent(3, '2026-01-03T23:59:59Z'),
-                    sent(4, '2026-01-04T00:00:00Z'),
+                    sent(1, new Date(2026, 0, 1, 23, 59, 59).toISOString()),
+                    sent(2, new Date(2026, 0, 2).toISOString()),
+                    sent(3, new Date(2026, 0, 3, 23, 59, 59).toISOString()),
+                    sent(4, new Date(2026, 0, 4).toISOString()),
                 ],
                 ME,
                 SCOPE,

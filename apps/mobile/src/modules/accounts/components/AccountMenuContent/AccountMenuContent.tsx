@@ -69,6 +69,7 @@ export const AccountMenuContent = ({
                     name='cross'
                     onPress={dismiss}
                     testID='account_menu_close_button'
+                    accessibilityLabel={t('common.close.label')}
                 />
             </PWView>
             <AccountMenu

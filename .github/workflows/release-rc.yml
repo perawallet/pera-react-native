@@ -5,6 +5,8 @@ name: Release / RC
 # production + staging) — same path as the nightly alpha tags, just on the rc
 # channel and the same base version. Idempotent: tools/release/create-prerelease-tag.sh
 # exits without tagging when there are no new commits since the last rc tag.
+# Why the push uses an app token from the `release` environment:
+# docs/CI_AUTOMATION.md, "Release publishing".
 
 on:
   schedule:
@@ -14,7 +16,7 @@ on:
   # Allow cutting an rc on demand from the Actions tab.
   workflow_dispatch: {}
 
-# Least-privilege default; the mint job elevates to write so it can push.
+# Read is enough: the tag push uses the app token, not GITHUB_TOKEN.
 permissions:
   contents: read
 
@@ -56,17 +58,27 @@ jobs:
     if: needs.slot.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: release
     permissions:
-      contents: write
+      contents: read
     steps:
+      - name: Mint release app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          token: ${{ steps.app-token.outputs.token }}
           # Full history + tags: the script diffs against the last rc tag and
           # derives the next counter from existing v*-rc.* tags.
           fetch-depth: 0
           fetch-tags: true
-          # Keep the GITHUB_TOKEN credential so the script's `git push` works.
+          # Keep the app token credential so the script's `git push` works.
           persist-credentials: true
 
       - name: Mint and push rc tag

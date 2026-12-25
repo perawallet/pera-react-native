@@ -123,6 +123,72 @@ describe('buildLocalItems', () => {
             ].sort(),
         )
     })
+
+    describe('when two accounts share a record key', () => {
+        const hardware = {
+            chain: 'base',
+            type: 'hardware',
+            address: '0xk',
+            deviceId: 'd',
+        }
+        const serializeEntry = async (
+            account: unknown,
+        ): Promise<SerializedAccount> => {
+            const { name, entry } = account as {
+                name: string
+                entry: AccountRecordPayload['chains'][number]
+            }
+            return {
+                record: {
+                    key: accountRecordItemKey(hashAddress(entry.address)),
+                    type: BackupItemType.ACCOUNT,
+                    payload: { ...watchRecord([entry]), customName: name },
+                },
+                secrets: null,
+            }
+        }
+        const signer = { name: 'Ledger', entry: hardware }
+        const watcher = {
+            name: 'Watcher',
+            entry: { chain: 'ethereum', type: 'watch', address: '0xk' },
+        }
+
+        it.each([
+            ['after', [signer, watcher]],
+            ['before', [watcher, signer]],
+        ])(
+            'keeps the hardware account with a watch account listed %s it',
+            async (_order, accounts) => {
+                const { items } = await buildLocalItems(
+                    accounts as never,
+                    serializeEntry,
+                )
+
+                expect(items).toHaveLength(1)
+                expect(items[0]).toMatchObject({
+                    accountType: 'hardware',
+                    payload: { customName: 'Ledger', chains: [hardware] },
+                })
+            },
+        )
+
+        it('keeps the chains of both when neither is watched over the other', async () => {
+            const { items } = await buildLocalItems(
+                [
+                    watcher,
+                    {
+                        name: 'Other',
+                        entry: { chain: 'base', type: 'watch', address: '0xk' },
+                    },
+                ] as never,
+                serializeEntry,
+            )
+
+            expect(items[0]?.payload).toMatchObject({
+                chains: [{ chain: 'base' }, { chain: 'ethereum' }],
+            })
+        })
+    })
 })
 
 describe('withTrackedRecords', () => {

@@ -32,6 +32,8 @@ const APPROVAL: TokenApproval = {
     spender: '0x00000000000000000000000000000000000000bb',
 }
 
+const LIST = { approvals: [APPROVAL], isIncomplete: false }
+
 const listApprovals =
     vi.fn<NonNullable<TransferChainAdapter['listApprovals']>>()
 
@@ -64,7 +66,7 @@ describe('useTokenApprovalsQuery', () => {
     })
 
     it("returns the adapter's approvals for the account", async () => {
-        listApprovals.mockResolvedValue([APPROVAL])
+        listApprovals.mockResolvedValue(LIST)
 
         const { result } = renderQuery()
 
@@ -74,8 +76,17 @@ describe('useTokenApprovalsQuery', () => {
         expect(listApprovals).toHaveBeenCalledWith(ACCOUNT, SCOPE)
     })
 
+    it('says when an approval could not be read', async () => {
+        listApprovals.mockResolvedValue({ approvals: [], isIncomplete: true })
+
+        const { result } = renderQuery()
+
+        await waitFor(() => expect(result.current.isIncomplete).toBe(true))
+        expect(result.current.data).toEqual([])
+    })
+
     it('reads the chain again every time the list is opened', async () => {
-        listApprovals.mockResolvedValue([APPROVAL])
+        listApprovals.mockResolvedValue(LIST)
         const queryClient = new QueryClient()
         const wrap = ({ children }: { children: React.ReactNode }) => (
             <QueryClientProvider client={queryClient}>
@@ -120,7 +131,7 @@ describe('useTokenApprovalsQuery', () => {
     it('reports a failed read and reads again on refetch', async () => {
         const failure = new Error('rpc down')
         listApprovals.mockRejectedValueOnce(failure)
-        listApprovals.mockResolvedValueOnce([APPROVAL])
+        listApprovals.mockResolvedValueOnce(LIST)
 
         const { result } = renderQuery()
 
@@ -144,7 +155,7 @@ describe('useTokenApprovalsQuery', () => {
                     backendCode: 'approvals_not_ready',
                 }),
             )
-            listApprovals.mockResolvedValueOnce([APPROVAL])
+            listApprovals.mockResolvedValueOnce(LIST)
 
             const { result } = renderQuery()
 

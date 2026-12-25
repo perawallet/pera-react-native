@@ -44,6 +44,7 @@ import {
     toUnsignedAlgorandTransactions,
     withAlgorandAuthorizer,
 } from './unsignedTransaction'
+import { validateTransactionRoundTrip } from './validateTransactionRoundTrip'
 
 // Bridges an ARC-0001 resolver result to the signing pipeline: builds the
 // TransactionSignRequest, short-circuits when nothing is signable, and pads the
@@ -100,9 +101,18 @@ export const enqueueArc0001SignRequest = async (
                 signerOverrides.size > 0 ? signerOverrides : undefined,
             isExternallyPriced: true,
         })
+        // The review makes this check against the bytes on the request, which
+        // a raise replaces below with our own re-encoding.
+        if (assigned.adjustments.length > 0) {
+            validateTransactionRoundTrip(
+                toSign.map(t => t.decoded),
+                toSign.map(t => t.walletTxn.txn),
+            )
+        }
     } catch (err) {
-        // Incoming group was invalid as received (stale/tampered group ID).
-        // Surface it to the dApp; never enqueue.
+        // Incoming group was invalid as received (stale/tampered group ID, or
+        // a transaction we didn't decode in full). Surface it to the dApp;
+        // never enqueue.
         transport.respondWithError(toError(err))
         return null
     }

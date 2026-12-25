@@ -13,10 +13,12 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BannerCarousel } from '@modules/banners/components/BannerCarousel'
 import { PWIcon, PWTouchableOpacity, PWView } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useBannersCarouselModalScreen } from './useBannersCarouselModalScreen'
 import { useStyles } from './styles'
 
 export const BannersCarouselModalScreen = () => {
+    const { t } = useLanguage()
     const insets = useSafeAreaInsets()
     const styles = useStyles(insets)
     const {
@@ -48,6 +50,8 @@ export const BannersCarouselModalScreen = () => {
                     style={styles.closeButton}
                     onPress={onClose}
                     testID='banners_carousel_modal_close'
+                    accessibilityRole='button'
+                    accessibilityLabel={t('common.close.label')}
                 >
                     <PWIcon
                         name='cross'

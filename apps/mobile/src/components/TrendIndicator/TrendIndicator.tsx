@@ -35,8 +35,6 @@ export type TrendIndicatorProps = {
     variant?: TypographyVariant
     hasIconBackground?: boolean
     shouldHideIconWhenZero?: boolean
-    /** Neutral-colors the text only; the icon still reflects direction. */
-    hasNeutralText?: boolean
     absolute?: TrendIndicatorAbsolute
 }
 
@@ -58,7 +56,6 @@ export const TrendIndicator = ({
     variant = 'h4',
     hasIconBackground = false,
     shouldHideIconWhenZero = false,
-    hasNeutralText = false,
     absolute,
 }: TrendIndicatorProps) => {
     const styles = useStyles()
@@ -71,9 +68,6 @@ export const TrendIndicator = ({
         up: styles.itemUp,
         down: styles.itemDown,
     } satisfies Record<TrendDirection, typeof styles.itemNeutral>
-    const itemStyle = hasNeutralText
-        ? styles.itemNeutral
-        : itemStyleByDirection[direction]
 
     return (
         <PWView style={styles.container}>
@@ -96,7 +90,7 @@ export const TrendIndicator = ({
                     />
                 )}
                 <PWText
-                    style={itemStyle}
+                    style={itemStyleByDirection[direction]}
                     variant={variant}
                     truncate
                 >
