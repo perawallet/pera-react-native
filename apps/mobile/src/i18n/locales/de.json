@@ -275,6 +275,7 @@
         "account_label": "Konto",
         "success": "Asset entfernt",
         "error": "Asset konnte nicht entfernt werden",
+        "partial": "{{removed}} von {{total}} Assets entfernt",
         "opt_out_cta": "Abmelden"
     },
     "remove_assets": {
@@ -493,6 +494,7 @@
             "status_rejected": "Abgelehnt",
             "status_proposed": "An Mitsignierer gesendet",
             "status_failed": "Fehlgeschlagen",
+            "status_unconfirmed": "Nicht bestätigt",
             "status_cancelled": "Abgebrochen",
             "failed_title_one": "{{count}} Anfrage konnte nicht abgeschlossen werden",
             "failed_title_other": "{{count}} Anfragen konnten nicht abgeschlossen werden",

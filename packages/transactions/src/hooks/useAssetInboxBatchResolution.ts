@@ -17,6 +17,7 @@ import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     isLedgerError,
     SignRequestProposedError,
+    SubmissionError,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 import type { AssetInboxRequest } from '../chain-adapter'
@@ -34,6 +35,8 @@ export type AssetInboxBatchItemStatus =
     /** Handed to a shared account's co-signers, so neither done nor failed. */
     | 'proposed'
     | 'failed'
+    /** Sent without an answer, so it may still land. */
+    | 'unconfirmed'
     | 'cancelled'
 
 export type ResolveAssetInboxBatchParams = {
@@ -47,9 +50,11 @@ export type ResolveAssetInboxBatchParams = {
 export type AssetInboxBatchResult = {
     doneCount: number
     failedCount: number
+    /** One request may still land; the batch stopped at it. */
+    isUnconfirmed: boolean
     /** The first failure, for the caller to explain; a declined signature isn't one. */
     firstError: Nullable<unknown>
-    /** A declined signature or a Ledger device fault left the rest unsent. */
+    /** A declined signature, a Ledger device fault or an unanswered send left the rest unsent. */
     isCancelled: boolean
 }
 
@@ -61,8 +66,8 @@ export type UseAssetInboxBatchResolutionResult = {
 
 /**
  * Claims or rejects inbox requests one group at a time. A failure doesn't stop
- * the batch; a declined signature or a Ledger device fault does. Asset inbox queries are removed once
- * it ends, since every request it touched has changed.
+ * the batch; a declined signature, a Ledger device fault or an unanswered send
+ * does. Asset inbox queries are removed once it ends, since every request it touched has changed.
  */
 export const useAssetInboxBatchResolution = (
     scope: ChainScope,
@@ -80,6 +85,7 @@ export const useAssetInboxBatchResolution = (
             const result: AssetInboxBatchResult = {
                 doneCount: 0,
                 failedCount: 0,
+                isUnconfirmed: false,
                 firstError: null,
                 isCancelled: false,
             }
@@ -127,8 +133,19 @@ export const useAssetInboxBatchResolution = (
                         break
                     }
                     logger.warn('Asset inbox batch item failed', { error })
-                    result.failedCount += 1
                     result.firstError ??= error
+                    // Whether the inbox's native funds moved is unknown too, so
+                    // no later group can be built until the inbox is re-read.
+                    if (
+                        error instanceof SubmissionError &&
+                        error.classification === 'unknown-outcome'
+                    ) {
+                        result.isUnconfirmed = true
+                        onStatus(position, 'unconfirmed')
+                        cancelFrom(position + 1)
+                        break
+                    }
+                    result.failedCount += 1
                     onStatus(position, 'failed')
                     // The user has already been through the device's
                     // troubleshooting sheet; every later request would

@@ -275,6 +275,7 @@
         "account_label": "Cuenta",
         "success": "Activo eliminado",
         "error": "No se pudo eliminar el activo",
+        "partial": "{{removed}} de {{total}} activos eliminados",
         "opt_out_cta": "Eliminar"
     },
     "remove_assets": {
@@ -493,6 +494,7 @@
             "status_rejected": "Rechazado",
             "status_proposed": "Enviado a los cofirmantes",
             "status_failed": "Error",
+            "status_unconfirmed": "Sin confirmar",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitud no se pudo completar",
             "failed_title_other": "{{count}} solicitudes no se pudieron completar",

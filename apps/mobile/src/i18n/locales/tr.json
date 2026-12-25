@@ -275,6 +275,7 @@
         "account_label": "Hesap",
         "success": "Varlık kaldırıldı",
         "error": "Varlık kaldırılamadı",
+        "partial": "{{total}} varlıktan {{removed}} tanesi kaldırıldı",
         "opt_out_cta": "Opt-out"
     },
     "remove_assets": {
@@ -493,6 +494,7 @@
             "status_rejected": "Reddedildi",
             "status_proposed": "Diğer imzalayanlara gönderildi",
             "status_failed": "Başarısız",
+            "status_unconfirmed": "Doğrulanamadı",
             "status_cancelled": "İptal edildi",
             "failed_title_one": "Tamamlanamayan istek sayısı: {{count}}",
             "failed_title_other": "Tamamlanamayan istek sayısı: {{count}}",

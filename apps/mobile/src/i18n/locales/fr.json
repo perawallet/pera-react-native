@@ -275,6 +275,7 @@
         "account_label": "Compte",
         "success": "Actif supprimé",
         "error": "Impossible de supprimer l’actif",
+        "partial": "{{removed}} actifs supprimés sur {{total}}",
         "opt_out_cta": "Supprimer"
     },
     "remove_assets": {
@@ -493,6 +494,7 @@
             "status_rejected": "Refusé",
             "status_proposed": "Envoyé aux cosignataires",
             "status_failed": "Échec",
+            "status_unconfirmed": "Non confirmé",
             "status_cancelled": "Annulé",
             "failed_title_one": "{{count}} demande n’a pas pu aboutir",
             "failed_title_other": "{{count}} demandes n’ont pas pu aboutir",
