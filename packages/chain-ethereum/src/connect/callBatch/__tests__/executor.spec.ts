@@ -238,17 +238,6 @@ describe('call batch execution', () => {
         expect(callsStatusCodeOf(batch)).toBe(500)
     })
 
-    it('Given the swap cannot be estimated once reached, when the batch runs, then it fails there and sends nothing more', async () => {
-        const node = fakeNode({ unestimable: ROUTER })
-
-        await approve()
-        const batch = await settled()
-
-        expect(batch).toMatchObject({ outcome: 'failed', position: 1 })
-        expect(node.sentCount()).toBe(1)
-        expect(callsStatusCodeOf(batch)).toBe(600)
-    })
-
     it('Given the network fee spikes past twice what the review priced, when the swap is reached, then the batch fails there and the swap is never signed', async () => {
         const node = fakeNode({ baseFeeAfterFirstSend: '0x2540be400' })
         let signings = 0
@@ -573,6 +562,7 @@ describe('call batch execution', () => {
     })
 
     describe('resume', () => {
+        const LANDED = `0x${'aa'.repeat(32)}`
         const recordAt = (txIds: string[], position = 0, signedRaw?: string) =>
             recordTransactionBatch({
                 scope: MAINNET,
@@ -607,6 +597,49 @@ describe('call batch execution', () => {
             expect(batch.txIds[0]).toBe(approval)
             expect(node.sentCount()).toBe(1)
             expect(node.events[0]).toBe(`send:${batch.txIds[1]}`)
+        })
+
+        it('Given a rate-limited node when the swap is reached, when later ticks resume the batch, then it waits and the swap is sent once the node answers', async () => {
+            const node = fakeNode({ rateLimitedEstimates: 2 })
+            await recordAt([LANDED], 1)
+
+            for (let tick = 0; tick < 2; tick++) {
+                await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+                expect(await readBatch()).toMatchObject({
+                    outcome: 'running',
+                    position: 1,
+                    txIds: [LANDED],
+                })
+            }
+            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+
+            expect(await readBatch()).toMatchObject({ outcome: 'confirmed' })
+            expect(node.sentCount()).toBe(1)
+        })
+
+        it('Given a node that has not seen the approval yet, when the next tick resumes the batch, then the swap it refused to estimate is sent', async () => {
+            fakeNode({ unestimable: ROUTER })
+            await recordAt([LANDED], 1)
+            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+            expect(await readBatch()).toMatchObject({ outcome: 'running' })
+
+            fakeNode()
+            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+
+            expect(await readBatch()).toMatchObject({ outcome: 'confirmed' })
+        })
+
+        it('Given the swap still cannot be estimated on the next tick, when the batch resumes, then it fails there and sends nothing', async () => {
+            const node = fakeNode({ unestimable: ROUTER })
+            await recordAt([LANDED], 1)
+
+            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+
+            const batch = await readBatch()
+            expect(batch).toMatchObject({ outcome: 'failed', position: 1 })
+            expect(node.sentCount()).toBe(0)
+            expect(callsStatusCodeOf(batch)).toBe(600)
         })
 
         it('Given the approval was sent before the restart, when it resumes, then it is awaited, never re-sent', async () => {

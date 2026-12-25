@@ -92,6 +92,8 @@ type NodeOptions = {
     statusFor?: (to: Hex) => '0x1' | '0x0'
     /** Calls to this address fail gas estimation, as a reverting call does. */
     unestimable?: Hex
+    /** How many estimates are refused as rate limited before the node answers. */
+    rateLimitedEstimates?: number
     /** Mines each send at once; otherwise it stays pending. */
     isMining?: boolean
     /** The base fee per gas once a first call has been sent, as a spike. */
@@ -152,6 +154,7 @@ const holdReceipts = (rpcUrl: string): ReceiptHold => {
 export const fakeNode = ({
     statusFor = () => '0x1',
     unestimable,
+    rateLimitedEstimates = 0,
     isMining = true,
     baseFeeAfterFirstSend,
     gas = '0xfde8',
@@ -164,6 +167,7 @@ export const fakeNode = ({
     simulatedBlockGasLimit,
 }: NodeOptions = {}) => {
     const events: string[] = []
+    let refusalsLeft = rateLimitedEstimates
     const sent = new Map<Hex, Hex>()
     const toOf = new Map<Hex, Hex>()
     server.use(
@@ -217,6 +221,13 @@ export const fakeNode = ({
                     },
                     eth_estimateGas: params => {
                         const [call] = params as [{ to?: Hex }]
+                        if (refusalsLeft > 0) {
+                            refusalsLeft -= 1
+                            return new EvmRpcErrorFixture(
+                                -32005,
+                                'rate limit exceeded',
+                            )
+                        }
                         if (gasAfterFirstSend && sent.size > 0) {
                             return gasAfterFirstSend
                         }
