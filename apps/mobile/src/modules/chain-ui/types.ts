@@ -25,6 +25,7 @@ import type { WatchAccountCopy } from '@modules/onboarding'
 import type { CustomNodeDisplay } from '@modules/settings'
 import type { TransactionDisplay } from '@modules/signing'
 import type { SendConfirmationDisplay } from '@modules/transactions'
+import type { WatchChainUi } from '@modules/watch'
 
 /** Each slot's type belongs to its feature, which decides what a missing slot renders. */
 export type ChainUi = {
@@ -40,6 +41,8 @@ export type ChainUi = {
     accountOptions?: AccountOptionsDisplay
     /** Used while this family alone can watch accounts; otherwise the watch flow names no chain. */
     watchAccountCopy?: WatchAccountCopy
+    /** The Apple Watch app's approvals; not the watch-only accounts above. */
+    watch?: WatchChainUi
     /** Unset, an address of this family entered elsewhere reads as a search miss. */
     wrongNetworkAddress?: WrongNetworkAddressCopy
     /** How the family's wallets import a recovery passphrase; unset, the other-wallets explainer skips the family. */

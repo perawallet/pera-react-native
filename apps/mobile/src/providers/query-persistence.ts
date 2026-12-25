@@ -62,6 +62,8 @@ export const QUERY_PREFIX_POLICY: Record<string, 'persist' | 'never'> = {
     'site-safety': 'never',
     swaps: 'never',
     transactions: 'never',
+    // Keyed by the wallet's addresses, and rebuilt from SQLite on every launch.
+    watch: 'never',
     // Everything else is derived from the chain or public catalogs, so a copy
     // on disk exposes nothing that isn't already public, and it is what lets
     // the app render before the first fetch lands.

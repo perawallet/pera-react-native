@@ -5686,6 +5686,31 @@
         "inbox_assets": "Incoming assets",
         "inbox_invite": "Shared account invitation"
     },
+    "watch": {
+        "requests": "Requests",
+        "all_caught_up": "All caught up",
+        "review_on_phone": "Review on your phone",
+        "hold_to_approve": "Hold to approve",
+        "approve": "Approve",
+        "reject": "Reject",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "failed": "Something went wrong. Try on your phone.",
+        "changed": "This request changed. Review it on your phone.",
+        "open_phone": "Open Pera on your phone",
+        "read_only": "Set a watch passcode to approve",
+        "from": "From",
+        "to": "To",
+        "fee": "Fee",
+        "shared_account_request": "Shared account",
+        "dapp_request": "dApp request",
+        "receive": "Receive",
+        "favorites": "Favorites",
+        "favorites_empty": "Star assets in Pera to see them here",
+        "privacy": "Hidden in privacy mode",
+        "price_alert": "Price alert",
+        "last_24_hours": "Last 24 Hours"
+    },
     "chain_families": {
         "algorand": "Algorand",
         "evm": "Ethereum & EVM networks"

@@ -1,0 +1,12 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Incoming asset",
+            "body": "Someone sent you 10 USDC. Accept it in Pera to add it to your account."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    },
+    "url": "perawallet://app/asset-inbox/?address=REPLACE_WITH_YOUR_ACCOUNT_ADDRESS"
+}

@@ -1,0 +1,13 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Nova solicitação de assinatura para a conta partilhada Tesouraria da Equipa",
+            "body": "A conta partilhada Tesouraria da Equipa tem uma transação à espera da sua assinatura. Abra a Pera para rever os detalhes antes que o pedido expire."
+        },
+        "category": "pera.sign-request",
+        "sound": "default"
+    },
+    "notification_type": "multisig-new-sign-request",
+    "multisig_account_address": "REPLACE_WITH_THE_SHARED_ACCOUNT_ADDRESS"
+}

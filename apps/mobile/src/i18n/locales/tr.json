@@ -5686,6 +5686,31 @@
         "inbox_assets": "Gelen varlıklar",
         "inbox_invite": "Ortak hesap daveti"
     },
+    "watch": {
+        "requests": "İstekler",
+        "all_caught_up": "Bekleyen bir şey yok",
+        "review_on_phone": "Telefonda incele",
+        "hold_to_approve": "Onaylamak için basılı tut",
+        "approve": "Onayla",
+        "reject": "Reddet",
+        "approved": "Onaylandı",
+        "rejected": "Reddedildi",
+        "failed": "Bir şeyler ters gitti. Telefonunda dene.",
+        "changed": "Bu istek değişti. Telefonunda incele.",
+        "open_phone": "Telefonunda Pera’yı aç",
+        "read_only": "Onaylamak için saatine bir parola belirle",
+        "from": "Gönderen",
+        "to": "Alıcı",
+        "fee": "Ücret",
+        "shared_account_request": "Paylaşılan hesap",
+        "dapp_request": "dApp isteği",
+        "receive": "Al",
+        "favorites": "Favoriler",
+        "favorites_empty": "Burada görmek için Pera’da varlıkları yıldızla",
+        "privacy": "Gizlilik modunda gizlendi",
+        "price_alert": "Fiyat alarmı",
+        "last_24_hours": "Son 24 saat"
+    },
     "chain_families": {
         "algorand": "Algorand",
         "evm": "Ethereum ve EVM ağları"

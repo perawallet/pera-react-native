@@ -12,11 +12,7 @@
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { decodeFromBase64 } from '@perawallet/wallet-core-shared'
-import {
-    chainAccountOf,
-    authorityOf,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     multisigAdapterFor,
     type MultisigSignRequest,
@@ -25,6 +21,7 @@ import {
     plannerChainAdapters,
     type UnsignedTransactionSignRequest,
 } from '@perawallet/wallet-core-signing'
+import { validateCosignRequest } from './validateCosignRequest'
 
 type BuildMultisigCosignRequestParams = {
     signRequest: MultisigSignRequest
@@ -62,41 +59,7 @@ export const buildMultisigCosignRequest = ({
         adapter.decodeTransaction(decodeFromBase64(base64), scope, multisig),
     )
 
-    // The backend is a relay, not a trust anchor, for what we sign.
-    const { address } = signRequest.multisigAccount
-    const jointAuthorizedSenders = new Set([
-        address,
-        ...localAccounts
-            .filter(account => authorityOf(account, scope) === address)
-            .flatMap(
-                account =>
-                    chainAccountOf(account, scope.chainId)?.address ?? [],
-            ),
-    ])
-    const validation = adapter.validateSignRequest(
-        signRequest,
-        jointAuthorizedSenders,
-    )
-    switch (validation.kind) {
-        case 'valid': {
-            break
-        }
-        case 'address-mismatch': {
-            throw new Error(
-                `Sign request ${signRequest.id}: joint account address does not derive from its participant set`,
-            )
-        }
-        case 'no-transactions': {
-            throw new Error(
-                `Sign request ${signRequest.id} has no transaction lists`,
-            )
-        }
-        case 'unauthorized-sender': {
-            throw new Error(
-                `Sign request ${signRequest.id}: transaction ${validation.txIndex} is not authorized by the joint account ${address}`,
-            )
-        }
-    }
+    validateCosignRequest(signRequest, localAccounts, scope, adapter)
 
     return {
         // Deterministic per (signRequestId, signer): a participant's cosignature

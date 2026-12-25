@@ -34,6 +34,7 @@ import {
     type RemoteConfigService,
     type WalletProvisioningService,
     type CloudFileStorageService,
+    type WatchService,
     type WidgetsService,
 } from '@perawallet/wallet-extension-platform'
 import { readAbsent } from '@perawallet/wallet-core-shared'
@@ -189,6 +190,15 @@ const buildServices = (): PlatformServices => {
         read: async () => ({ status: 'cancelled' }),
     }
 
+    const watch: WatchService = {
+        isSupported: () => true,
+        pushState: async () => {},
+        clearState: async () => {},
+        syncQrCodes: async () => {},
+        onAction: () => () => {},
+        respond: async () => {},
+    }
+
     const widgets: WidgetsService = {
         writeSnapshot: async () => {},
         clearSnapshot: async () => {},
@@ -231,6 +241,7 @@ const buildServices = (): PlatformServices => {
         migration,
         walletProvisioning,
         cloudFileStorage,
+        watch,
         widgets,
         monotonicClock: new MemoryMonotonicClockService(),
         secureItem: new MemorySecureItemService(),

@@ -85,6 +85,19 @@ export const getAccountHeldAssetsQueryKey = (
 
 // One `{ address, scope }` element per address keeps the key inside the sync
 // tick's address-scoped invalidation, as for the holdings page.
+export const getFavoritedHoldingsQueryKey = (
+    addresses: readonly string[],
+    scope: ChainScope,
+    limit: number,
+): unknown[] => [
+    MODULE_PREFIX,
+    'favorited-holdings',
+    ...addresses.map(address => ({ address, scope })),
+    { limit },
+]
+
+// One `{ address, scope }` element per address keeps the key inside the sync
+// tick's address-scoped invalidation, as for the holdings page.
 export const getHeldAssetDetailsQueryKey = (
     addresses: readonly string[],
     scope: ChainScope,

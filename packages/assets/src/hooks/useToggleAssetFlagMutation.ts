@@ -53,6 +53,8 @@ type ToggleAssetFlagContext = {
 
 export type ToggleAssetFlagResult = {
     toggle: (params: ToggleAssetFlagParams) => void
+    /** Settles with the request; rejects on error, once the rollback is done. */
+    toggleAsync: (params: ToggleAssetFlagParams) => Promise<void>
     isLoading: boolean
     isError: boolean
     error: Nullable<Error>
@@ -192,14 +194,21 @@ export const useToggleAssetFlagMutation = ({
         },
     })
 
-    const { mutate } = mutation
+    const { mutate, mutateAsync } = mutation
     const toggle = useCallback(
         (params: ToggleAssetFlagParams) => mutate({ ...params, scope }),
         [mutate, scope],
     )
+    const toggleAsync = useCallback(
+        async (params: ToggleAssetFlagParams) => {
+            await mutateAsync({ ...params, scope })
+        },
+        [mutateAsync, scope],
+    )
 
     return {
         toggle,
+        toggleAsync,
         isLoading: mutation.isPending,
         isError: mutation.isError,
         error: mutation.error,
