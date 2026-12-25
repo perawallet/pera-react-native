@@ -12,9 +12,23 @@
 
 import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
 
+/**
+ * Signatures collected towards the threshold, never more than it. Counts signed
+ * slots, as the threshold does: one participant can hold several.
+ */
 export const getSignedResponseCount = (
-    signRequest: Pick<MultisigSignRequest, 'transactionLists'>,
+    signRequest: Pick<
+        MultisigSignRequest,
+        'multisigAccount' | 'transactionLists'
+    >,
 ): number => {
     const responses = signRequest.transactionLists[0]?.responses ?? []
-    return responses.filter(r => r.response === 'signed').length
+    const signed = new Set(
+        responses.filter(r => r.response === 'signed').map(r => r.address),
+    )
+    const { participantAddresses, threshold } = signRequest.multisigAccount
+    return Math.min(
+        participantAddresses.filter(address => signed.has(address)).length,
+        threshold,
+    )
 }

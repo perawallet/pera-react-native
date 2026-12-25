@@ -324,6 +324,32 @@ describe('useHandleMultisigSignTap', () => {
         expect(openSheetMock).not.toHaveBeenCalled()
     })
 
+    it('opens the pending sheet when no more signatures are needed', () => {
+        localUnsignedSignersMock.mockReturnValue([buildAccount('B')])
+
+        const { result } = renderHook(() => useHandleMultisigSignTap())
+        const base = buildSignRequest()
+        result.current(
+            buildSignRequest({
+                id: 'sr-enough',
+                status: 'ready',
+                multisigAccount: {
+                    ...base.multisigAccount,
+                    participantAddresses: ['A', 'B', 'A'],
+                },
+                transactionLists: [
+                    {
+                        ...base.transactionLists[0]!,
+                        responses: [{ address: 'A', response: 'signed' }],
+                    },
+                ],
+            }),
+        )
+
+        expect(addSignRequestMock).not.toHaveBeenCalled()
+        expect(openSheetMock).toHaveBeenCalledWith('sr-enough', 'algorand')
+    })
+
     it('opens the pending sheet WITHOUT dispatching anything when only hardware participants are unsigned', () => {
         localUnsignedSignersMock.mockReturnValue([buildHardwareAccount('L')])
 

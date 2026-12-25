@@ -127,6 +127,15 @@ describe('getLocalUnsignedSigners', () => {
         expect(result.map(x => x.chains.algorand?.address)).toEqual(['A', 'B'])
     })
 
+    it('returns a participant that holds several slots once', () => {
+        const a = buildAlgo25Account('A')
+        const signRequest = buildSignRequest(['A', 'B', 'A'])
+
+        const result = getLocalUnsignedSigners(signRequest, [a], 'algorand')
+
+        expect(result.map(x => x.chains.algorand?.address)).toEqual(['A'])
+    })
+
     it('excludes participants that already signed', () => {
         const a = buildAlgo25Account('A')
         const b = buildAlgo25Account('B')
