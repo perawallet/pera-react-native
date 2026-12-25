@@ -1355,6 +1355,26 @@ describe('logging', () => {
             expect(redactSensitiveUrl(input)).toBe(expected)
         })
 
+        test('keeps a web url whose question mark is in its fragment', () => {
+            const url = 'https://app.example/#/search?tab=nft'
+            expect(redactSensitiveUrl(url)).toBe(url)
+        })
+
+        test("drops the query of a web url inside another one's fragment", () => {
+            expect(
+                redactSensitiveUrl(
+                    'https://app.example/#https://b.example/?q=rent',
+                ),
+            ).toBe('https://app.example/#https://b.example/')
+        })
+
+        test('stays fast on a long run of url starts', () => {
+            const input = `?${'ws://'.repeat(60_000)}`
+            const start = performance.now()
+            redactSensitiveUrl(input)
+            expect(performance.now() - start).toBeLessThan(1000)
+        })
+
         test('keeps what a reported HTTP error and its stack say, without the query', () => {
             const reporter = vi.fn()
             logger.setErrorReporter(reporter)

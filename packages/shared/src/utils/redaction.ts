@@ -99,17 +99,25 @@ const SENSITIVE_JSON_REGEX = new RegExp(
     'gi',
 )
 
+const WEB_URL_REGEX = /((?:https?|wss?):\/\/[^\s?#"<>]*)(\?[^\s"<>]*)?/gi
+const STACK_POSITION_REGEX = /:\d+:\d+\)?$/
+
 // A web URL's query holds user ids and typed search text under names no key
 // list can keep up with, so the whole query goes. A trailing `:line:col` stays:
-// a dev bundle's stack frames carry a query too.
-const WEB_URL_QUERY_REGEX =
-    /((?:https?|wss?):\/\/[^\s?#"<>]+)\?[^\s"<>]*?((?::\d+:\d+\)?)?(?=[\s"<>]|$))/gi
+// a dev bundle's stack frames carry a query too. The query is optional in the
+// regex because requiring it backtracks quadratically on a long run of `ws://`.
+const dropWebUrlQueries = (input: string): string =>
+    input.replace(
+        WEB_URL_REGEX,
+        (_url, base: string, query: string = '') =>
+            base + (STACK_POSITION_REGEX.exec(query)?.[0] ?? ''),
+    )
 
 /** Idempotent on plain strings with no query or JSON syntax. */
 export const redactSensitiveUrl = (input: string): string => {
     let out = input
     if (out.includes('?')) {
-        out = out.replace(WEB_URL_QUERY_REGEX, '$1$2')
+        out = dropWebUrlQueries(out)
     }
     if (out.includes('=')) {
         out = out.replace(SENSITIVE_QUERY_REGEX, `$1${REDACTED}`)
