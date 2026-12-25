@@ -14,8 +14,9 @@ import Foundation
 // Foundation-only: the WatchCore package compiles this file for its unit tests.
 
 enum WatchNotificationCategory {
-    // Same ids as NotificationCategories in native-modules/watch/ios, which registers them
-    // on the phone: change both together.
+    // Same ids as NotificationCategory in targets/notification-service, which sets them on
+    // incoming pushes, and NotificationCategories in native-modules/watch/ios, which
+    // registers them on the phone: change all three together.
     static let signRequest = "pera.sign-request"
     static let general = "pera.general"
 }
