@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     request: vi.fn(),
     isRequesting: false,
     pending: null as unknown,
-    cardBalance: '150',
+    cardBalance: '150' as string | null,
     owner: null as unknown,
     resolve: vi.fn(),
     dismiss: vi.fn(),
@@ -39,7 +39,8 @@ vi.mock('../../../hooks', () => ({
         pending: mocks.pending,
     }),
     useCardEscrowBalance: () => ({
-        balance: new Decimal(mocks.cardBalance),
+        balance:
+            mocks.cardBalance === null ? null : new Decimal(mocks.cardBalance),
         isLoading: false,
     }),
     useCardOwnerAccount: () => mocks.owner,
@@ -114,6 +115,19 @@ describe('useCardWithdrawConfirmationSheet', () => {
 
         expect(mocks.showError).toHaveBeenCalledTimes(1)
         expect(mocks.resolve).not.toHaveBeenCalled()
+    })
+
+    it('sends nothing while the card balance is unknown', async () => {
+        mocks.cardBalance = null
+        const { result } = renderHook(() =>
+            useCardWithdrawConfirmationSheet({ amount: new Decimal('1') }),
+        )
+        await act(async () => {
+            result.current.onConfirm()
+        })
+
+        expect(mocks.request).not.toHaveBeenCalled()
+        expect(mocks.showError).toHaveBeenCalledTimes(1)
     })
 
     it('closes the sheet when the request was sent but not confirmed', async () => {

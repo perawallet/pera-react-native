@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Decimal } from 'decimal.js'
 import {
     getCardSettlementAssetId,
@@ -18,16 +18,22 @@ import {
 } from '@perawallet/wallet-core-card'
 import { useOnChainAccountStateQuery } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-shared'
+import {
+    baseUnitsToDisplayUnits,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import { useNetworkStatus } from '@modules/network'
 import { useCardScope } from './useCardScope'
 import { USDC_FALLBACK_DECIMALS } from '../utils/usdc'
 
 const ZERO_BALANCE = new Decimal(0)
 
 export type UseCardEscrowBalanceResult = {
-    /** USDC sitting on the card, in display units. */
-    balance: Decimal
+    /** USDC sitting on the card, in display units; null while not read yet. */
+    balance: Nullable<Decimal>
     isLoading: boolean
+    isOffline: boolean
+    refetch: () => void
 }
 
 /**
@@ -41,18 +47,24 @@ export const useCardEscrowBalance = (): UseCardEscrowBalanceResult => {
     const escrowCardAddress = useCardStore(state => state.escrowCardAddress)
     const usdcAssetId = useMemo(() => getCardSettlementAssetId(scope), [scope])
 
-    const { data: accountState, isPending } = useOnChainAccountStateQuery(
-        escrowCardAddress ?? '',
-        scope,
-    )
+    const { hasInternet } = useNetworkStatus()
+    const {
+        data: accountState,
+        isPending,
+        isPaused,
+        refetch: refetchAccountState,
+    } = useOnChainAccountStateQuery(escrowCardAddress ?? '', scope)
     const { data: assets } = useAssetsQuery(
         scope,
         usdcAssetId ? [usdcAssetId] : [],
     )
 
     const balance = useMemo(() => {
-        if (usdcAssetId === null) return ZERO_BALANCE
-        const holding = accountState?.holdings.find(
+        if (usdcAssetId === null || escrowCardAddress === null) {
+            return ZERO_BALANCE
+        }
+        if (accountState === undefined) return null
+        const holding = accountState.holdings.find(
             asset => asset.assetId === usdcAssetId,
         )
         if (holding === undefined) return ZERO_BALANCE
@@ -60,10 +72,16 @@ export const useCardEscrowBalance = (): UseCardEscrowBalanceResult => {
             holding.amount,
             assets.get(usdcAssetId)?.decimals ?? USDC_FALLBACK_DECIMALS,
         )
-    }, [accountState, assets, usdcAssetId])
+    }, [accountState, assets, usdcAssetId, escrowCardAddress])
+
+    const refetch = useCallback(() => {
+        void refetchAccountState()
+    }, [refetchAccountState])
 
     return {
         balance,
-        isLoading: escrowCardAddress !== null && isPending,
+        isLoading: escrowCardAddress !== null && isPending && !isPaused,
+        isOffline: isPaused || !hasInternet,
+        refetch,
     }
 }

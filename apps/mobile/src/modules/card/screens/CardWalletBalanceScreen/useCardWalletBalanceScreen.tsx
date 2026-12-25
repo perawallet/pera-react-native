@@ -79,8 +79,9 @@ export const useCardWalletBalanceScreen =
             useRoute<RouteProp<PeraCardFlowParamList, 'CardWalletBalance'>>()
         const kind = params?.kind ?? CardWalletKind.Reward
         const { copy, hero } = CARD_WALLET_PRESENTATION[kind]
-        const { wallet, isLoading, isError, refetch } =
-            useCardWalletBalanceQuery(scope, kind)
+        const balanceQuery = useCardWalletBalanceQuery(scope, kind)
+        const { wallet, isLoading, refetch } = balanceQuery
+        const isError = balanceQuery.isError || balanceQuery.isUnavailable
         const { entries, isFetchingNextPage, hasNextPage, fetchNextPage } =
             useCardWalletHistoryQuery(scope, kind, wallet?.id ?? null)
 
