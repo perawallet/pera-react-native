@@ -102,6 +102,7 @@ export const useClaimProcessingScreen = () => {
                 navigation.replace('ClaimSuccess', {
                     transactionId: txId,
                     variant: mode,
+                    scope,
                 })
             })
             .catch(error => {
