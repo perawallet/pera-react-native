@@ -9,3 +9,6 @@ where the widgets can read them; the schema lives in the app's `widgets` module 
   sides together.
 - iOS image downloads are https only, capped at 10 MB with a 15 s timeout, and downsampled to 600 px
   before being written, because the widget process is killed silently near 30 MB.
+- On Android this module also holds the Glance widgets themselves, which read the snapshot from
+  SharedPreferences `pera_widgets`. No Android widget renders an image, so `syncImages` downloads
+  nothing.
