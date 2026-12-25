@@ -30,7 +30,12 @@ export const useFreezeCardMutation = (
         mutationKey: cardMutationKeys.freeze,
         mutationFn: () => freezeCard({ scope }),
         throwOnError: false,
-        onSuccess: () => {
+        onSuccess: async () => {
+            // A status read already running can carry the status from before
+            // this change, and with no card cached the invalidation joins it.
+            await queryClient.cancelQueries({
+                queryKey: cardQueryKeys.status(scope),
+            })
             // On success, reflect the frozen state in the cache so dependent UI
             // (the Card Frozen banner) updates immediately; the invalidation
             // then reconciles with the server.

@@ -47,6 +47,8 @@ export const useCardStatusQuery = (
         queryKey: cardQueryKeys.status(scope),
         queryFn: async ({ signal }) => {
             const card = await fetchCardStatus({ scope, signal })
+            // The reply can land just as the read is cancelled.
+            if (signal.aborted) return card
             // Persisted so screens can show the card's last digits and state
             // before this query resolves on the next launch.
             useCardStore.getState().setCardSnapshot(
