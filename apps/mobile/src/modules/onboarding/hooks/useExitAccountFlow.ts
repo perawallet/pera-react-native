@@ -11,6 +11,7 @@
  */
 
 import { useCallback } from 'react'
+import { getAllAccounts } from '@perawallet/wallet-core-accounts'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useFinishCameraTab } from '@hooks/useFinishCameraTab'
 import type { PostCreateReturnTarget } from '@modules/onboarding/routes/types'
@@ -58,6 +59,13 @@ export const useExitAccountFlow = (): UseExitAccountFlowResult => {
                 )
             } else if (isOnboarding) {
                 setIsOnboarding(false)
+                // The wallet has no tabs to switch to until it has an account.
+                if (getAllAccounts().length === 0) {
+                    navigation.reset({
+                        index: 0,
+                        routes: [{ name: 'OnboardingHome' }],
+                    })
+                }
             } else {
                 navigation.reset({
                     index: 0,

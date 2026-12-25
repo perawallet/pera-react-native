@@ -29,9 +29,10 @@ import {
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { SwapScreenParams } from '@modules/swap/routes/types'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
+import { UserPreferences } from '@constants/user-preferences'
 import { useSeedSwapRouteAssets } from './useSeedSwapRouteAssets'
 import { useWebView } from '@modules/webview'
-import { useSwapIntroduction } from '@modules/swap/hooks'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { SwapIntroductionContent } from '@modules/swap/components'
 import { config } from '@perawallet/wallet-core-config'
@@ -177,7 +178,8 @@ export const useSwapScreen = (): UseSwapScreenResult => {
     )
 
     const { pushWebView } = useWebView()
-    const { isIntroductionSeen, markIntroductionSeen } = useSwapIntroduction()
+    const { isSet: isIntroductionSeen, set: markIntroductionSeen } =
+        usePreferenceFlag(UserPreferences.swapIntroductionSeen)
     const { request: requestBottomSheet } = useBottomSheet()
 
     const hasShownIntroRef = useRef(false)

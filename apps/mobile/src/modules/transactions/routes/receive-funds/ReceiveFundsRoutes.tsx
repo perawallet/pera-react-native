@@ -10,13 +10,14 @@
  limitations under the License
  */
 
-import {
-    createStackNavigator,
-    type StackHeaderProps,
-} from '@react-navigation/stack'
+import type { StackHeaderProps } from '@react-navigation/stack'
 
 import { PWIcon } from '@components/core'
 import { NavigationHeader } from '@components/NavigationHeader'
+import {
+    createSheetStackNavigator,
+    sheetScreenOptions,
+} from '@routes/createSheetStackNavigator'
 import { useReceiveFunds } from '@modules/transactions/hooks'
 import { useLanguage } from '@hooks/useLanguage'
 import { AccountSelectionScreen } from '../../screens/receive-funds/AccountSelectionScreen'
@@ -26,7 +27,7 @@ import { useStyles } from './styles'
 import type { ReceiveFundsStackParamList } from './types'
 import { useReceiveFundsRoutes } from './useReceiveFundsRoutes'
 
-const Stack = createStackNavigator<ReceiveFundsStackParamList>()
+const Stack = createSheetStackNavigator<ReceiveFundsStackParamList>()
 
 export const ReceiveFundsRoutes = () => {
     const { t } = useLanguage()
@@ -46,8 +47,7 @@ export const ReceiveFundsRoutes = () => {
                         safeArea={false}
                     />
                 ),
-                cardStyle: [styles.screenContent, styles.tabItem],
-                detachPreviousScreen: false,
+                ...sheetScreenOptions([styles.screenContent, styles.tabItem]),
             }}
         >
             <Stack.Screen

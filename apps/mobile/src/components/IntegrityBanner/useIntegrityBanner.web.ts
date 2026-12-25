@@ -12,14 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ViewStyle } from 'react-native'
-import {
-    type AnimatedStyle,
-    Easing,
-    interpolate,
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
-} from 'react-native-reanimated'
+import type { AnimatedStyle } from 'react-native-reanimated'
 import {
     INTEGRITY_PENDING_GRACE_MS,
     type IntegrityAccessState,
@@ -27,10 +20,6 @@ import {
 import { getSurface } from '@perawallet/wallet-extension-platform-chrome'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
-    OFFLINE_BANNER_COLLAPSE_MS,
-    OFFLINE_BANNER_COLLAPSE_TRANSLATE,
-    OFFLINE_BANNER_ENTER_MS,
-    OFFLINE_BANNER_ENTER_TRANSLATE,
     OFFLINE_BANNER_EXPANDED_MS,
     OFFLINE_BANNER_REEXPANDED_MS,
     OFFLINE_RECONNECT_DISPLAY_MS,
@@ -39,6 +28,7 @@ import { useIntegrityAccessState } from '@hooks/useIntegrityAccessState.web'
 import { useIntegrityAccessStore } from '@hooks/useIntegrityAccessStore.web'
 import { useIntegrityFeedbackStore } from '@hooks/useIntegrityFeedbackStore'
 import { useLanguage } from '@hooks/useLanguage'
+import { useStatusBannerMotion } from '@hooks/useStatusBannerMotion'
 
 /** How long a pressed action shows a spinner before the pill gives it back. */
 const ACTION_PENDING_MAX_MS = 10_000
@@ -84,16 +74,11 @@ export const useIntegrityBanner = (): UseIntegrityBannerResult => {
         store => store.emphasisNonce,
     )
     const [isRestoredVisible, setIsRestoredVisible] = useState(false)
-    const [isExpanded, setIsExpanded] = useState(false)
-    const [isExplanationRendered, setIsExplanationRendered] = useState(false)
     const [isActionPending, setIsActionPending] = useState(false)
     const previousProblem = useRef<Nullable<ProblemMode>>(null)
     const previousEmphasisNonce = useRef(emphasisNonce)
     const restoredTimer = useRef<Nullable<ReturnType<typeof setTimeout>>>(null)
-    const collapseTimer = useRef<Nullable<ReturnType<typeof setTimeout>>>(null)
     const pendingTimer = useRef<Nullable<ReturnType<typeof setTimeout>>>(null)
-    const entryProgress = useSharedValue(0)
-    const expandProgress = useSharedValue(0)
 
     // dApp approval windows carry their own inline notice.
     const isApprovalSurface = getSurface() === 'approval'
@@ -108,14 +93,14 @@ export const useIntegrityBanner = (): UseIntegrityBannerResult => {
         problem ?? (isRestoredVisible ? 'restored' : null)
     const isVisible = mode !== null
 
-    const expandFor = useCallback((durationMs: number) => {
-        if (collapseTimer.current) clearTimeout(collapseTimer.current)
-        setIsExpanded(true)
-        collapseTimer.current = setTimeout(() => {
-            setIsExpanded(false)
-            collapseTimer.current = null
-        }, durationMs)
-    }, [])
+    const {
+        isExpanded,
+        isExplanationRendered,
+        expandFor,
+        collapse,
+        entryAnimatedStyle,
+        explanationAnimatedStyle,
+    } = useStatusBannerMotion(isVisible)
 
     useEffect(() => {
         const previous = previousProblem.current
@@ -128,8 +113,7 @@ export const useIntegrityBanner = (): UseIntegrityBannerResult => {
             }
             return
         }
-        if (collapseTimer.current) clearTimeout(collapseTimer.current)
-        setIsExpanded(false)
+        collapse()
         // Only an outage earns a "restored"; a check that ran long was no outage.
         if (
             previous !== null &&
@@ -142,7 +126,7 @@ export const useIntegrityBanner = (): UseIntegrityBannerResult => {
                 restoredTimer.current = null
             }, OFFLINE_RECONNECT_DISPLAY_MS)
         }
-    }, [problem, state.status, expandFor])
+    }, [problem, state.status, expandFor, collapse])
 
     useEffect(() => {
         if (emphasisNonce === previousEmphasisNonce.current) return
@@ -157,38 +141,9 @@ export const useIntegrityBanner = (): UseIntegrityBannerResult => {
         setIsActionPending(false)
     }, [signature])
 
-    useEffect(() => {
-        if (!isVisible) {
-            entryProgress.value = 0
-            return
-        }
-        entryProgress.value = withTiming(1, {
-            duration: OFFLINE_BANNER_ENTER_MS,
-            easing: Easing.out(Easing.cubic),
-        })
-    }, [isVisible, entryProgress])
-
-    useEffect(() => {
-        if (isExpanded) {
-            setIsExplanationRendered(true)
-            expandProgress.value = withTiming(1, {
-                duration: OFFLINE_BANNER_COLLAPSE_MS,
-            })
-            return
-        }
-        expandProgress.value = withTiming(0, {
-            duration: OFFLINE_BANNER_COLLAPSE_MS,
-        })
-        const unmountTimer = setTimeout(
-            () => setIsExplanationRendered(false),
-            OFFLINE_BANNER_COLLAPSE_MS,
-        )
-        return () => clearTimeout(unmountTimer)
-    }, [isExpanded, expandProgress])
-
     useEffect(
         () => () => {
-            for (const timer of [restoredTimer, collapseTimer, pendingTimer]) {
+            for (const timer of [restoredTimer, pendingTimer]) {
                 if (timer.current) clearTimeout(timer.current)
             }
         },
@@ -204,32 +159,6 @@ export const useIntegrityBanner = (): UseIntegrityBannerResult => {
             pendingTimer.current = null
         }, ACTION_PENDING_MAX_MS)
     }, [])
-
-    const entryAnimatedStyle = useAnimatedStyle(() => ({
-        opacity: entryProgress.value,
-        transform: [
-            {
-                translateY: interpolate(
-                    entryProgress.value,
-                    [0, 1],
-                    [-OFFLINE_BANNER_ENTER_TRANSLATE, 0],
-                ),
-            },
-        ],
-    }))
-
-    const explanationAnimatedStyle = useAnimatedStyle(() => ({
-        opacity: expandProgress.value,
-        transform: [
-            {
-                translateY: interpolate(
-                    expandProgress.value,
-                    [0, 1],
-                    [-OFFLINE_BANNER_COLLAPSE_TRANSLATE, 0],
-                ),
-            },
-        ],
-    }))
 
     const copy = (() => {
         switch (mode) {

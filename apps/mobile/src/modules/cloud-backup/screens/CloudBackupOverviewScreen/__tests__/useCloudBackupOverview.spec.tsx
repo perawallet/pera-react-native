@@ -103,7 +103,7 @@ const {
     showSyncQrMock,
     requirePinVerificationMock,
     markIntroductionSeenMock,
-    useCloudBackupIntroductionMock,
+    usePreferenceFlagMock,
     storeCredentialsMock,
     provenPasskeysMock,
     navigationMock,
@@ -115,7 +115,7 @@ const {
     showSyncQrMock: vi.fn(),
     requirePinVerificationMock: vi.fn(),
     markIntroductionSeenMock: vi.fn(),
-    useCloudBackupIntroductionMock: vi.fn(),
+    usePreferenceFlagMock: vi.fn(),
     storeCredentialsMock: vi.fn(),
     provenPasskeysMock: { current: [] as { credentialId: string }[] },
     // The global mock hands out fresh vi.fn()s per call, so nothing can be
@@ -133,6 +133,9 @@ const {
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => navigationMock,
 }))
+vi.mock('@hooks/usePreferenceFlag', () => ({
+    usePreferenceFlag: usePreferenceFlagMock,
+}))
 vi.mock('../../../hooks', () => ({
     useDisableCloudBackup: () => ({
         disableBackup: disableBackupMock,
@@ -145,7 +148,6 @@ vi.mock('../../../hooks', () => ({
     useSyncDevicesQr: () => ({
         showSyncQr: showSyncQrMock,
     }),
-    useCloudBackupIntroduction: useCloudBackupIntroductionMock,
     useStoreBackupCredentials: () => ({
         storeCredentials: storeCredentialsMock,
     }),
@@ -277,9 +279,9 @@ beforeEach(() => {
     requirePinVerificationMock.mockResolvedValue(true)
     showSyncQrMock.mockResolvedValue(undefined)
     mockRequestBottomSheet.mockResolvedValue(undefined)
-    useCloudBackupIntroductionMock.mockReturnValue({
-        isIntroductionSeen: true,
-        markIntroductionSeen: markIntroductionSeenMock,
+    usePreferenceFlagMock.mockReturnValue({
+        isSet: true,
+        set: markIntroductionSeenMock,
     })
     storeCredentialsMock.mockResolvedValue(undefined)
 })
@@ -789,9 +791,9 @@ describe('useCloudBackupOverview', () => {
     })
 
     test('marks the intro seen when viewing the overview with it unseen', () => {
-        useCloudBackupIntroductionMock.mockReturnValue({
-            isIntroductionSeen: false,
-            markIntroductionSeen: markIntroductionSeenMock,
+        usePreferenceFlagMock.mockReturnValue({
+            isSet: false,
+            set: markIntroductionSeenMock,
         })
         mockStores({
             backupId: 'did:pera:abc',

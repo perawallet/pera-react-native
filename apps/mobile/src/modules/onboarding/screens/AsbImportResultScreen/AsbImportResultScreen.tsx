@@ -11,80 +11,43 @@
  */
 
 import React from 'react'
-import { PWResultView, PWText, PWView } from '@components/core'
-import { useLanguage } from '@hooks/useLanguage'
-import { useStyles } from './styles'
-import { useAsbImportResultScreen } from './useAsbImportResultScreen'
+import { type RouteProp, useRoute } from '@react-navigation/native'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import {
+    ImportResultView,
+    type ImportResultCopy,
+} from '@modules/onboarding/components/ImportResultView'
+import { useAsbImportFlowStore } from '@modules/onboarding/hooks'
+import type { OnboardingStackParamList } from '../../routes/types'
+
+const COPY: ImportResultCopy = {
+    successTitle: i18nKey('onboarding.asb_import.result.success_title'),
+    successBody: i18nKey('onboarding.asb_import.result.success_body'),
+    partialTitle: i18nKey('onboarding.asb_import.result.partial_title'),
+    partialBody: i18nKey('onboarding.asb_import.result.partial_body'),
+    nothingNewTitle: i18nKey('onboarding.asb_import.result.nothing_new_title'),
+    nothingNewBody: i18nKey('onboarding.asb_import.result.nothing_new_body'),
+    failedTitle: i18nKey('onboarding.asb_import.result.failed_title'),
+    failedBody: i18nKey('onboarding.asb_import.result.failed_body'),
+    importedCount: i18nKey('onboarding.asb_import.result.imported_count'),
+    skippedCount: i18nKey('onboarding.asb_import.result.skipped_count'),
+    failedCount: i18nKey('onboarding.asb_import.result.failed_count'),
+    done: i18nKey('onboarding.asb_import.result.done'),
+}
 
 export const AsbImportResultScreen = () => {
-    const styles = useStyles()
-    const { t } = useLanguage()
-    const {
-        importedCount,
-        skippedDuplicateCount,
-        failedCount,
-        variant,
-        title,
-        body,
-        handleDone,
-    } = useAsbImportResultScreen()
-
-    const lines: { key: string; text: string; testID: string }[] = []
-    if (importedCount > 0) {
-        lines.push({
-            key: 'imported',
-            text: t('onboarding.asb_import.result.imported_count', {
-                count: importedCount,
-            }),
-            testID: 'asb_import_result_imported',
-        })
-    }
-    if (skippedDuplicateCount > 0) {
-        lines.push({
-            key: 'skipped',
-            text: t('onboarding.asb_import.result.skipped_count', {
-                count: skippedDuplicateCount,
-            }),
-            testID: 'asb_import_result_skipped',
-        })
-    }
-    if (failedCount > 0) {
-        lines.push({
-            key: 'failed',
-            text: t('onboarding.asb_import.result.failed_count', {
-                count: failedCount,
-            }),
-            testID: 'asb_import_result_failed',
-        })
-    }
+    const { params } =
+        useRoute<RouteProp<OnboardingStackParamList, 'AsbImportResult'>>()
+    const reset = useAsbImportFlowStore(state => state.reset)
 
     return (
-        <PWView style={styles.root}>
-            <PWResultView
-                variant={variant}
-                title={title}
-                body={body}
-                primaryAction={{
-                    label: t('onboarding.asb_import.result.done'),
-                    onPress: handleDone,
-                }}
-                testID='asb_import_result'
-            >
-                {lines.length > 0 && (
-                    <PWView style={styles.counts}>
-                        {lines.map(line => (
-                            <PWText
-                                key={line.key}
-                                variant='body'
-                                testID={line.testID}
-                                style={styles.countLine}
-                            >
-                                {line.text}
-                            </PWText>
-                        ))}
-                    </PWView>
-                )}
-            </PWResultView>
-        </PWView>
+        <ImportResultView
+            copy={COPY}
+            importedCount={params?.importedCount ?? 0}
+            skippedDuplicateCount={params?.skippedDuplicateCount ?? 0}
+            failedCount={params?.failedCount ?? 0}
+            onReset={reset}
+            testID='asb_import_result'
+        />
     )
 }

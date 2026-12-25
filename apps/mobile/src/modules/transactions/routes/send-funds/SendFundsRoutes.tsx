@@ -10,12 +10,13 @@
  limitations under the License
  */
 
-import {
-    createStackNavigator,
-    type StackHeaderProps,
-} from '@react-navigation/stack'
+import type { StackHeaderProps } from '@react-navigation/stack'
 
 import { NavigationHeader } from '@components/NavigationHeader'
+import {
+    createSheetStackNavigator,
+    sheetScreenOptions,
+} from '@routes/createSheetStackNavigator'
 import { AddContactScreen } from '@modules/contacts/routes'
 import { AssetSelectionScreen } from '../../screens/send-funds/AssetSelectionScreen/AssetSelectionScreen'
 import { SendChainSelectionScreen } from '../../screens/send-funds/SendChainSelectionScreen'
@@ -32,7 +33,7 @@ import type { SendFundsStackParamList } from './types'
 import { sendFlowHeaderOptions } from './sendFlowHeaderOptions'
 import { useSendFundsRoutes } from './useSendFundsRoutes'
 
-const Stack = createStackNavigator<SendFundsStackParamList>()
+const Stack = createSheetStackNavigator<SendFundsStackParamList>()
 
 export const SendFundsRoutes = () => {
     const { initialRouteName } = useSendFundsRoutes()
@@ -51,8 +52,7 @@ export const SendFundsRoutes = () => {
                         paddingStyle='dense'
                     />
                 ),
-                cardStyle: [styles.screenContent, styles.tabItem],
-                detachPreviousScreen: false,
+                ...sheetScreenOptions([styles.screenContent, styles.tabItem]),
             })}
         >
             <Stack.Screen

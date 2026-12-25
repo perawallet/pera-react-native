@@ -15,6 +15,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useAccountFlowReturnStore } from '../useAccountFlowReturnStore'
 import { useExitAccountFlow } from '../useExitAccountFlow'
 
+const mocks = vi.hoisted(() => ({ accounts: [] as object[] }))
+
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    getAllAccounts: () => mocks.accounts,
+}))
+
 const mockNavigate = vi.fn()
 const mockReset = vi.fn()
 
@@ -45,6 +52,7 @@ describe('useExitAccountFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockIsOnboarding = false
+        mocks.accounts = [{}]
         useAccountFlowReturnStore.getState().clearReturnTo()
     })
 
@@ -88,6 +96,25 @@ describe('useExitAccountFlow', () => {
         })
         expect(mockFinishCameraTab).toHaveBeenCalledWith('failed')
     })
+
+    it.each(['exitAccountFlow', 'exitFailedAccountFlow'] as const)(
+        'starts onboarding over when %s leaves a wallet that is still empty',
+        exit => {
+            mockIsOnboarding = true
+            mocks.accounts = []
+            const { result } = renderHook(() => useExitAccountFlow())
+
+            act(() => result.current[exit]())
+
+            expect(mockReset).toHaveBeenCalledExactlyOnceWith({
+                index: 0,
+                routes: [{ name: 'OnboardingHome' }],
+            })
+            // An account a later backup sync brings in must open the wallet.
+            expect(mockSetIsOnboarding).toHaveBeenCalledWith(false)
+            expect(mockFinishCameraTab).toHaveBeenCalledOnce()
+        },
+    )
 
     it('sets isOnboarding to false when in onboarding flow', () => {
         mockIsOnboarding = true

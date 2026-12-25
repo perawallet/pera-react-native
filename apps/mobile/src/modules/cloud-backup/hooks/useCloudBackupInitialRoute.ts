@@ -11,7 +11,8 @@
  */
 
 import { useCloudBackupStore } from '@perawallet/wallet-core-backup'
-import { useCloudBackupIntroduction } from './useCloudBackupIntroduction'
+import { UserPreferences } from '@constants/user-preferences'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
 import type { CloudBackupStackParamList } from '../routes/types'
 
 // Via `Extract` rather than spelled out: renaming a route drops it from the
@@ -30,7 +31,9 @@ export type UseCloudBackupInitialRouteResult = Extract<
 export const useCloudBackupInitialRoute =
     (): UseCloudBackupInitialRouteResult => {
         const isConfigured = useCloudBackupStore(state => state.isConfigured())
-        const { isIntroductionSeen } = useCloudBackupIntroduction()
+        const { isSet: isIntroductionSeen } = usePreferenceFlag(
+            UserPreferences.cloudBackupIntroSeen,
+        )
 
         if (isConfigured) {
             return 'CloudBackupOverview'

@@ -20,7 +20,6 @@ export {
     useBackupSync,
     useBackupSyncLifecycle,
     useCloudBackupInitialRoute,
-    useCloudBackupIntroduction,
     useCloudBackupRestoreExit,
     useDisableCloudBackup,
     useEnableCloudBackup,

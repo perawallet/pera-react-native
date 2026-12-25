@@ -12,26 +12,19 @@
 
 import { useCallback } from 'react'
 import { usePreferences } from '@perawallet/wallet-core-settings'
-import { UserPreferences } from '@constants/user-preferences'
 
-type UseOnrampTermsResult = {
-    isTermsAccepted: boolean
-    markTermsAccepted: () => void
+export type UsePreferenceFlagResult = {
+    isSet: boolean
+    set: () => void
 }
 
-export const useOnrampTerms = (): UseOnrampTermsResult => {
+/** A "seen once" or "accepted once" preference: unset until `set`, then true. */
+export const usePreferenceFlag = (key: string): UsePreferenceFlagResult => {
     const { getPreference, setPreference } = usePreferences()
 
-    const isTermsAccepted = !!getPreference(
-        UserPreferences.onrampXoTermsAccepted,
-    )
+    const set = useCallback(() => {
+        setPreference(key, true)
+    }, [key, setPreference])
 
-    const markTermsAccepted = useCallback(() => {
-        setPreference(UserPreferences.onrampXoTermsAccepted, true)
-    }, [setPreference])
-
-    return {
-        isTermsAccepted,
-        markTermsAccepted,
-    }
+    return { isSet: !!getPreference(key), set }
 }
