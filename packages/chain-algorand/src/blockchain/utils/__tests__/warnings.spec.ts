@@ -84,6 +84,7 @@ describe('aggregateTransactionWarnings', () => {
         const txs = [
             makeTx({
                 assetTransferTransaction: {
+                    assetId: 7n,
                     closeTo: 'ASSET_CLOSE_ADDR',
                 } as any,
             }),
@@ -99,14 +100,14 @@ describe('aggregateTransactionWarnings', () => {
                 type: 'close-asset',
                 senderAddress: 'ADDR1',
                 targetAddress: 'ASSET_CLOSE_ADDR',
+                assetId: 7n,
             },
         ])
     })
 
     // the two close kinds are separate types so the review sheet can
     // describe them differently — an asset opt-out must not read as "this closes
-    // your account". `distinctWarnings` dedupes by type, so collapsing them
-    // would also hide one of the two in a group that does both.
+    // your account".
     test('keeps account close and asset opt-out as distinct warnings in one group', () => {
         const txs = [
             makeTx({
@@ -308,6 +309,7 @@ describe('aggregateTransactionWarnings', () => {
                 type: 'asset-freeze',
                 senderAddress: 'ADDR1',
                 targetAddress: 'FREEZE_TARGET_ADDR',
+                assetId: 123,
             },
         ])
     })

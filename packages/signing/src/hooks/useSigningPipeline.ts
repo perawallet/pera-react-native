@@ -29,7 +29,11 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import type { PipelineStage, TransactionSignRequest } from '../models'
+import type {
+    PipelineStage,
+    TransactionSignRequest,
+    TransactionWarning,
+} from '../models'
 import { reviewGroupOf } from '../models/reviewGroup'
 import {
     aggregateTransactionWarnings,
@@ -73,6 +77,16 @@ const addressesOn = (
             return address === undefined ? [] : [address]
         }),
     )
+
+const distinctKeyOf = (warning: TransactionWarning): string =>
+    warning.type === 'high-fee'
+        ? warning.type
+        : [
+              warning.type,
+              warning.senderAddress,
+              warning.targetAddress,
+              warning.assetId,
+          ].join('-')
 
 /**
  * Pure transform: a transaction request + the wallet's accounts → everything
@@ -152,10 +166,11 @@ const computeDisplayData = (
         ? [...addressWarnings, highFeeWarning]
         : addressWarnings
 
-    const distinctWarnings = warnings.filter(
-        (warning, index) =>
-            warnings.findIndex(w => w.type === warning.type) === index,
-    )
+    const distinctWarnings = [
+        ...new Map(
+            warnings.map(warning => [distinctKeyOf(warning), warning]),
+        ).values(),
+    ]
 
     const requestStructure = classifyRequestStructure(chainId, listItems)
 

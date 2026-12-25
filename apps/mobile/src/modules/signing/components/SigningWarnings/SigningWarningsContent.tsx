@@ -25,9 +25,9 @@ export const SigningWarningsContent = ({
     isGroup = false,
 }: SigningWarningsContentProps) => {
     const { t } = useLanguage()
-    const { distinctWarnings, warnings, currentRequest } = useSigningPipeline()
+    const { distinctWarnings, currentRequest } = useSigningPipeline()
     const scope = useSignRequestScope(currentRequest)
-    const warningCount = warnings.length
+    const warningCount = distinctWarnings.length
 
     return (
         <PWSheetLayout
@@ -44,7 +44,7 @@ export const SigningWarningsContent = ({
                     key={
                         warning.type === 'high-fee'
                             ? 'high-fee'
-                            : `${warning.type}-${warning.senderAddress}-${warning.targetAddress}`
+                            : `${warning.type}-${warning.senderAddress}-${warning.targetAddress}-${warning.assetId}`
                     }
                     warning={warning}
                     showDivider={index > 0}

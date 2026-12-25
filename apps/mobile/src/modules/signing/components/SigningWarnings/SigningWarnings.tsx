@@ -24,7 +24,7 @@ type SigningWarningsProps = { isGroup?: boolean }
 export const SigningWarnings = ({ isGroup = false }: SigningWarningsProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { distinctWarnings, warnings } = useSigningPipeline()
+    const { distinctWarnings } = useSigningPipeline()
     const { request: requestBottomSheet } = useBottomSheet()
 
     const handleOpen = useCallback(() => {
@@ -42,7 +42,7 @@ export const SigningWarnings = ({ isGroup = false }: SigningWarningsProps) => {
         return null
     }
 
-    const warningCount = warnings.length
+    const warningCount = distinctWarnings.length
 
     return (
         <PWView style={styles.warningContainer}>
