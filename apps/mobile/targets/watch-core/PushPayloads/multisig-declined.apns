@@ -1,0 +1,13 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Signature request declined",
+            "body": "A co-owner declined the transaction from your shared account."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    },
+    "notification_type": "multisig-declined",
+    "multisig_account_address": "REPLACE_WITH_THE_SHARED_ACCOUNT_ADDRESS"
+}

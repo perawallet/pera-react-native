@@ -112,8 +112,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         useWidgetWipeStore.getState().beginWipe()
         // Cleared first as well as after the stores: the steps between wait on
         // the network, and a kill among them would leave real balances on the
-        // home screen.
+        // home screen and the wrist.
         await getProvider().widgets.clearSnapshot()
+        await getProvider().watch.clearState()
 
         // Only steps whose leftovers could reopen the wallet fail the wipe and
         // keep the marker; a persistent failure anywhere else would otherwise
@@ -273,6 +274,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // every store. After the stores, so nothing is left to write back.
         // The service never throws.
         await getProvider().widgets.clearSnapshot()
+        // The watch holds its own copy of the state, QR codes and NFT art; cleared
+        // here for the same reason. The service never throws.
+        await getProvider().watch.clearState()
 
         // 11. Drop the React Query cache last. With the active account gone,
         // address-gated queries are disabled, so removing them can't make

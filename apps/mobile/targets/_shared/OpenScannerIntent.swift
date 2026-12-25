@@ -9,6 +9,8 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
+// `_shared` is compiled into the watch app too, which has no scanner to open.
+#if os(iOS)
 import AppIntents
 import Foundation
 
@@ -30,3 +32,4 @@ struct OpenScannerIntent: AppIntent {
         return .result()
     }
 }
+#endif

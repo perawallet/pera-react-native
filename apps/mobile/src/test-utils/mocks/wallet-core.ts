@@ -476,6 +476,8 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     })),
     useToggleAssetPriceAlertMutation: vi.fn(() => ({
         toggleAssetPriceAlert: vi.fn(),
+        toggleAssetPriceAlertAsync: vi.fn().mockResolvedValue(undefined),
+        isUnavailableOnNetwork: false,
         isLoading: false,
         isError: false,
         error: null,

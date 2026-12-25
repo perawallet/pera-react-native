@@ -76,6 +76,7 @@ def ios_signed_targets(scheme)
     [scheme, app, ""],
     ["PasskeyAutofillCredentialProvider", app + (production ? ".autofill-extension" : ".PasskeyAutofillCredentialProvider"), "AUTOFILL_"],
     ["PeraWidgetExtension", "#{app}.widget", "WIDGET_"],
+    ["PeraWatchApp", "#{app}.watchkitapp", "WATCH_"],
   ]
 end
 

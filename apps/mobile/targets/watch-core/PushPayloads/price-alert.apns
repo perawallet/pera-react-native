@@ -1,0 +1,12 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "ALGO is up 5.2%",
+            "body": "ALGO reached $0.2023 in the last 24 hours."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    },
+    "url": "perawallet://app/asset-detail/?address=REPLACE_WITH_YOUR_ACCOUNT_ADDRESS&assetId=0"
+}
