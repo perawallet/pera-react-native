@@ -20,6 +20,15 @@ import { useNameResolve } from '../useNameResolve'
 
 const { network } = vi.hoisted(() => ({ network: { id: 'mainnet' } }))
 
+// The shared mock answers at once; the window before it settles matters here.
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    useDebouncedValue: (
+        await vi.importActual<
+            typeof import('@packages/shared/src/hooks/useDebouncedValue')
+        >('@packages/shared/src/hooks/useDebouncedValue')
+    ).useDebouncedValue,
+}))
 vi.mock('@perawallet/wallet-core-names', () => ({
     useNameResolutionQuery: vi.fn(),
     nameServiceOf: vi.fn((scope: { chainId: string }) =>
@@ -146,6 +155,42 @@ describe('useNameResolve', () => {
         expect(result.current.isDirectAddress).toBe(false)
         expect(result.current.isNameResolved).toBe(false)
         expect(result.current.resolvedAddress).toBe('')
+    })
+
+    it.each([
+        ['bob.algo', true],
+        ['', false],
+    ])(
+        'drops the resolved address as soon as the name is edited to "%s"',
+        (edited, isNameResolving) => {
+            mockSearch({ name: 'alice.algo', address: NFD_ADDRESS })
+            const { result, rerender } = renderHook(
+                ({ input }) => useNameResolve(input, CHAIN_IDS),
+                { initialProps: { input: 'alice.algo' } },
+            )
+
+            rerender({ input: edited })
+
+            expect(result.current).toEqual({
+                resolvedAddress: '',
+                isDirectAddress: false,
+                isNameResolved: false,
+                isNameResolving,
+                resolvedName: undefined,
+            })
+        },
+    )
+
+    it('shows no lookup while an address is pasted', () => {
+        const { result, rerender } = renderHook(
+            ({ input }) => useNameResolve(input, CHAIN_IDS),
+            { initialProps: { input: '' } },
+        )
+
+        rerender({ input: ALGORAND_ADDRESS })
+
+        expect(result.current.isNameResolving).toBe(false)
+        expect(result.current.resolvedAddress).toBe(ALGORAND_ADDRESS)
     })
 
     it('reports an unresolvable name as unresolved with no address', () => {

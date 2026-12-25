@@ -11,7 +11,11 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { accountItemKey, passkeyItemKey } from '../../models'
+import {
+    accountItemKey,
+    accountRecordItemKey,
+    passkeyItemKey,
+} from '../../models'
 import { itemContentHash } from '../itemContentHash'
 
 const HASH = 'a'.repeat(64)
@@ -55,6 +59,38 @@ describe('itemContentHash', () => {
         expect(
             itemContentHash(key, { ...passkeyRecord, displayName: 'Bob' }),
         ).not.toBe(itemContentHash(key, passkeyRecord))
+    })
+
+    describe('on an account record', () => {
+        const key = accountRecordItemKey(HASH)
+        const entry = {
+            chain: 'ethereum',
+            type: 'hardware',
+            address: '0xa',
+            manufacturer: 'ledger',
+            accountIndex: 0,
+        }
+        const hashOf = (chain: Record<string, unknown>) =>
+            itemContentHash(key, { customName: 'Main', chains: [chain] })
+
+        it('ignores how each device enabled a chain and reaches the Ledger', () => {
+            expect(
+                hashOf({
+                    ...entry,
+                    enabledAt: 5,
+                    enabledBy: 'restore',
+                    deviceId: 'ble-1',
+                    deviceName: 'Nano X',
+                    transportType: 'ble',
+                }),
+            ).toBe(hashOf(entry))
+        })
+
+        it('still sees a change to what the entry is', () => {
+            expect(hashOf({ ...entry, accountIndex: 1 })).not.toBe(
+                hashOf(entry),
+            )
+        })
     })
 
     it('keeps those fields significant outside passkey records', () => {

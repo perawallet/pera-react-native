@@ -78,6 +78,7 @@ rather than a flat heap.
 | `backup`  | Restoring a cloud backup that a real push wrote, and pushing a wallet to an empty backup                                                                                                                                                    |
 | `signing` | One and sixteen Algorand payments, one Falcon payment, one secp256k1 signature                                                                                                                                                              |
 | `memory`  | Thirty sync passes back to back, a run of seconds, read for how much heap they kept; and a long soak (`memory.long-soak`) of sync passes for ten minutes with the heap read every ten passes, shown as a series and its MB-per-minute slope |
+| `unlock`  | One PIN key derivation (Argon2id) at the planned 64 MiB, 3-pass cost and two cheaper candidates; an unlock attempt runs it twice                                                                                                            |
 
 A long scenario (`memory.long-soak`) runs from its own button and is left out of Run all, so a
 normal run stays quick.

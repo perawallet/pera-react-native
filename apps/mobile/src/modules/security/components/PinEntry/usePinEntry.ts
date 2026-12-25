@@ -19,7 +19,6 @@ const COMPLETION_DELAY = 100
 
 type UsePinEntryParams = {
     onPinComplete: (pin: string) => void
-    onPinChange?: (pin: string) => void
     onErrorAnimationComplete?: () => void
     /** Must match the circle count the caller renders. */
     length?: number
@@ -37,7 +36,6 @@ type UsePinEntryResult = {
 
 export const usePinEntry = ({
     onPinComplete,
-    onPinChange,
     length = PIN_LENGTH,
     resetKey,
     hasError = false,
@@ -68,11 +66,7 @@ export const usePinEntry = ({
         (key: NumpadKey) => {
             if (key === 'delete') {
                 pinRef.current = pinRef.current.slice(0, -1)
-                setPin(prev => {
-                    const newPin = prev.slice(0, -1)
-                    onPinChange?.(newPin)
-                    return newPin
-                })
+                setPin(prev => prev.slice(0, -1))
                 return
             }
 
@@ -86,7 +80,6 @@ export const usePinEntry = ({
                 if (prev.length >= length) return prev
 
                 const newPin = prev + key
-                onPinChange?.(newPin)
 
                 if (newPin.length === length) {
                     setTimeout(() => {
@@ -97,7 +90,7 @@ export const usePinEntry = ({
                 return newPin
             })
         },
-        [onPinComplete, onPinChange, length, pinDigit],
+        [onPinComplete, length, pinDigit],
     )
 
     return {

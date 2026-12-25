@@ -14,6 +14,7 @@ import {
     MATERIAL_PREFIX,
     METADATA_PREFIX,
 } from '@algorandfoundation/react-native-keystore'
+import { FREED_SPACE_FILLER_KEY } from '../overwriteFreedSpace'
 import { LAYOUT_VERSION_KEY } from './preflight/0003-remove-layout-version-stamp'
 
 /**
@@ -26,12 +27,13 @@ export const MIGRATIONS_LEDGER_KEY = '@algorandfoundation/provider-migrations'
 
 /**
  * Whether a keystore storage key can hold a flat bare-id record: not a split
- * bucket, not the ledger, and not `migrateKeystoreLayout`'s retired completion
- * stamp. `preflight/0003` deletes the stamp, but a store holding only the
+ * bucket, not the ledger, not a filler a killed process left behind, and not
+ * `migrateKeystoreLayout`'s retired completion stamp. `preflight/0003` deletes the stamp, but a store holding only the
  * stamp must never become a decrypt attempt.
  */
 export const isFlatCandidate = (key: string): boolean =>
     !key.startsWith(MATERIAL_PREFIX) &&
     !key.startsWith(METADATA_PREFIX) &&
     key !== MIGRATIONS_LEDGER_KEY &&
-    key !== LAYOUT_VERSION_KEY
+    key !== LAYOUT_VERSION_KEY &&
+    key !== FREED_SPACE_FILLER_KEY

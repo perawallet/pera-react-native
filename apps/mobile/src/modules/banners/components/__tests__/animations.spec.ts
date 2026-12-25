@@ -74,12 +74,14 @@ describe('useBannerReveal', () => {
         expect(styleOf(result).height).toBe(0)
     })
 
-    it('keeps the first measured height when layout fires again', () => {
+    it('follows a later height change without the reveal delay', () => {
         const { result } = renderHook(() => useBannerReveal())
         act(() => result.current.onMeasureLayout(layoutEvent(120)))
+        mockWithDelay.mockClear()
 
-        act(() => result.current.onMeasureLayout(layoutEvent(300)))
+        act(() => result.current.onMeasureLayout(layoutEvent(140)))
 
-        expect(styleOf(result).height).toBe(120)
+        expect(styleOf(result)).toEqual({ height: 140, opacity: 1 })
+        expect(mockWithDelay).not.toHaveBeenCalled()
     })
 })

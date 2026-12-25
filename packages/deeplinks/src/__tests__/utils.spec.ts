@@ -41,6 +41,27 @@ describe('Deeplink Parser - Helper Functions', () => {
             expect(params.label).toBe('HELLO WORLD LABEL')
         })
 
+        it.each([
+            'https://x.com/?q=a%26b&r=100%2525',
+            '50%25 off',
+            'https://x.com/%D0%B0',
+        ])('decodes %s once', value => {
+            const encoded = encodeURIComponent(value)
+            expect(parseQueryParams(`perawallet://test?v=${encoded}`).v).toBe(
+                value,
+            )
+            expect(parseQueryParams(`invalid?v=${encoded}`).v).toBe(value)
+        })
+
+        it('still reads a link whose whole url was encoded twice', () => {
+            const twice = encodeURIComponent(
+                encodeURIComponent('https://x.com/?q=a'),
+            )
+            expect(parseQueryParams(`perawallet://test?url=${twice}`).url).toBe(
+                'https://x.com/?q=a',
+            )
+        })
+
         it('handles missing query string', () => {
             const params = parseQueryParams('perawallet://test')
             expect(params).toEqual({})

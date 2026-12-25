@@ -13,7 +13,11 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import React from 'react'
 import { Decimal } from 'decimal.js'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -84,6 +88,19 @@ describe('useOnChainAccountStateQuery', () => {
                 getOnChainAccountStateQueryKey(ADDRESS, TESTNET_SCOPE),
             ),
         ).toBe(result.current.data)
+    })
+
+    test('is paused while the first read waits for a connection', () => {
+        onlineManager.setOnline(false)
+        try {
+            const { result } = renderHook(
+                () => useOnChainAccountStateQuery(ADDRESS, MAINNET_SCOPE),
+                { wrapper },
+            )
+            expect(result.current.isPaused).toBe(true)
+        } finally {
+            onlineManager.setOnline(true)
+        }
     })
 
     test('serves the fresh cache on remount instead of refetching', async () => {

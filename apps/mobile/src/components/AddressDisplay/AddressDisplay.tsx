@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 import {
     type IconName,
     PWIcon,
+    type PWIconBaseProps,
     PWText,
     type PWTextProps,
     type PWTouchableOpacityProps,
@@ -26,8 +27,8 @@ import { ContactAvatar } from '@components/ContactAvatar'
 import type { ContactAvatarVariant } from '@components/ContactAvatar/styles'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { AccountIcon } from '@components/AccountIcon'
+import { useLanguage } from '@hooks/useLanguage'
 import { ChainAvatarBadge } from '@modules/chain-ui/icon'
-import type { SvgProps } from 'react-native-svg'
 import { useStyles } from './styles'
 import {
     useAddressDisplay,
@@ -49,7 +50,7 @@ export type AddressDisplayProps = {
     iconName?: IconName
     showSecondaryAddress?: boolean
     textProps?: PWTextProps
-    iconProps?: SvgProps
+    iconProps?: Partial<PWIconBaseProps>
     contactAvatarVariant?: ContactAvatarVariant
     /**
      * Node rendered to the right of the address content. When provided, the
@@ -95,6 +96,7 @@ export const AddressDisplay = ({
     unnamedAddressFormat,
     ...rest
 }: AddressDisplayProps) => {
+    const { t } = useLanguage()
     const styles = useStyles({ hugContent })
     const {
         chainId,
@@ -294,20 +296,25 @@ export const AddressDisplay = ({
     }
 
     return (
-        <CopyableText
+        <PWView
             {...rest}
-            copyValue={address}
             style={[styles.addressValueContainer, rest.style]}
         >
-            <PWView style={styles.contentContainer}>{content}</PWView>
+            <CopyableText
+                copyValue={address}
+                style={styles.contentContainer}
+            >
+                {content}
+            </CopyableText>
             <PWView style={styles.copyIconContainer}>
                 <PWIcon
                     name='copy'
                     variant='secondary'
                     {...iconProps}
                     {...copyIcon}
+                    accessibilityLabel={t('contacts.view_contact.copy')}
                 />
             </PWView>
-        </CopyableText>
+        </PWView>
     )
 }

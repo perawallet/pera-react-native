@@ -557,6 +557,20 @@ describe('isAuthorityDowngrade', () => {
         )
     })
 
+    it('is a downgrade from a quantum auth back to the own key of an Ed25519 account', () => {
+        const source = rekeyedTo(algo25('A'), 'FAUTH')
+        expect(isDowngrade(source, source, [source, quantum('FAUTH')])).toBe(
+            true,
+        )
+    })
+
+    it('is not a downgrade from a quantum auth back to the own key of a quantum account', () => {
+        const source = rekeyedTo(quantum('F'), 'FAUTH')
+        expect(isDowngrade(source, source, [source, quantum('FAUTH')])).toBe(
+            false,
+        )
+    })
+
     it('is not a downgrade when the source auth is not held locally', () => {
         const source = rekeyedTo(quantum('F'), 'MISSING')
         const target = algo25('B')

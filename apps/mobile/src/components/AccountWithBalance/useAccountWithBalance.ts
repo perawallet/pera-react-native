@@ -23,7 +23,6 @@ import {
     useAccountHoldingSources,
     useAccountValueBasis,
     useAccountValueTotalsQuery,
-    useFailedFirstReadChainIds,
     type AccountHoldingSource,
     type AccountValueTotalsMap,
     type WalletAccount,
@@ -90,19 +89,14 @@ export type UseAccountWithBalanceResult = {
     hasDuplicateName: boolean
 }
 
-const NO_CHAIN_IDS: ReadonlySet<ChainId> = new Set()
-
 /**
  * Matches the account overview's headline: test-network holdings stay out,
  * and one unknown chain makes the total unknown rather than understated.
- * `failedFirstReadChainIds`: chains whose first read failed, so a zero there
- * is a placeholder.
  */
 export const crossChainTotalOf = (
     sources: readonly AccountHoldingSource[],
     accountValueTotals: AccountValueTotalsMap,
     usdToPreferred: (usd: Maybe<Decimal>) => Nullable<Decimal>,
-    failedFirstReadChainIds: ReadonlySet<ChainId> = NO_CHAIN_IDS,
 ): CrossChainTotal => {
     if (sources.length === 0) return { kind: 'unavailable' }
     const counted = sources.filter(source =>
@@ -117,12 +111,6 @@ export const crossChainTotalOf = (
     if (values.some(value => !value || value.isPending)) {
         return { kind: 'fiat', value: undefined }
     }
-    const isPlaceholderZero = counted.some(
-        (source, index) =>
-            failedFirstReadChainIds.has(source.scope.chainId) &&
-            values[index]?.fiatValue?.isZero() === true,
-    )
-    if (isPlaceholderZero) return { kind: 'fiat', value: null }
     const usdTotal = values.reduce<Nullable<Decimal>>(
         (total, value) =>
             total === null || !value || value.fiatValue === null
@@ -146,7 +134,6 @@ export const useAccountWithBalance = (
     const availability = useChainAvailability(chainId)
     const isChainAgnostic = chainOverride === undefined
     const sources = useAccountHoldingSources(account)
-    const failedFirstReadChainIds = useFailedFirstReadChainIds(sources)
     const { accountValueTotals } = useAccountValueTotalsQuery(
         [account],
         homeScope,
@@ -160,20 +147,9 @@ export const useAccountWithBalance = (
     const crossChainTotal = useMemo(
         (): Optional<CrossChainTotal> =>
             isChainAgnostic
-                ? crossChainTotalOf(
-                      sources,
-                      accountValueTotals,
-                      usdToPreferred,
-                      failedFirstReadChainIds,
-                  )
+                ? crossChainTotalOf(sources, accountValueTotals, usdToPreferred)
                 : undefined,
-        [
-            isChainAgnostic,
-            sources,
-            accountValueTotals,
-            usdToPreferred,
-            failedFirstReadChainIds,
-        ],
+        [isChainAgnostic, sources, accountValueTotals, usdToPreferred],
     )
 
     const singleNetworkChainId =

@@ -16,6 +16,7 @@ import { AccountHeaderMenu } from '@components/AccountHeaderMenu'
 import { QRScannerView } from '@components/QRScannerView'
 import { NotificationsIcon } from '@modules/messages'
 import { routeCapabilities } from '@routes/capabilities'
+import { useLanguage } from '@hooks/useLanguage'
 import { AccountSelection } from '../AccountSelection'
 import { useAccountHeaderToolbar } from './useAccountHeaderToolbar'
 import { useStyles } from './styles'
@@ -34,6 +35,7 @@ export const AccountHeaderToolbar = ({
     testIDPrefix,
     style,
 }: AccountHeaderToolbarProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const toolbar = useAccountHeaderToolbar()
 
@@ -58,6 +60,8 @@ export const AccountHeaderToolbar = ({
                             <PWTouchableOpacity
                                 onPress={toolbar.openScanner}
                                 testID={`${testIDPrefix}_qr_scanner_button`}
+                                accessibilityRole='button'
+                                accessibilityLabel={t('address_entry.scan_qr')}
                             >
                                 <PWIcon name='camera' />
                             </PWTouchableOpacity>
@@ -66,6 +70,8 @@ export const AccountHeaderToolbar = ({
                             <PWTouchableOpacity
                                 onPress={toolbar.openPasteLink}
                                 testID={`${testIDPrefix}_paste_link_button`}
+                                accessibilityRole='button'
+                                accessibilityLabel={t('paste_link.title')}
                             >
                                 <PWIcon name='link' />
                             </PWTouchableOpacity>

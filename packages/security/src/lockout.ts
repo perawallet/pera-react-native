@@ -49,6 +49,34 @@ export const CLEARED_LOCKOUT: LockoutFields = {
     monotonicLockout: null,
 }
 
+const isNonNegativeInteger = (value: unknown): boolean =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+/**
+ * Shape check for persisted attempt fields. A NaN, Infinity or negative value
+ * would defeat the lockout comparison (fail open), so reject it.
+ * `monotonicLockout` may be absent: not every stored record carries one.
+ */
+export const hasValidAttemptFields = (
+    record: Record<string, unknown>,
+): boolean => {
+    const { failedAttempts, lockoutEndTime, monotonicLockout } = record
+    if (!isNonNegativeInteger(failedAttempts)) return false
+    if (lockoutEndTime !== null && !isNonNegativeInteger(lockoutEndTime)) {
+        return false
+    }
+    if (monotonicLockout === undefined || monotonicLockout === null) return true
+    if (typeof monotonicLockout !== 'object') return false
+    const { bootId, endElapsedMs } = monotonicLockout as Record<string, unknown>
+    return (
+        typeof bootId === 'string' &&
+        bootId.length > 0 &&
+        typeof endElapsedMs === 'number' &&
+        Number.isFinite(endElapsedMs) &&
+        endElapsedMs >= 0
+    )
+}
+
 export const calculateLockoutSeconds = (failedAttempts: number): number => {
     const lockoutBlock = Math.floor(
         failedAttempts / MAX_PIN_ATTEMPTS_BEFORE_LOCKOUT,

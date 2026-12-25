@@ -23,14 +23,14 @@ import {
 
 export type RoundButtonProps = {
     icon: IconName
-    title?: string
     /** Lines the title may wrap to before it truncates. */
     titleNumberOfLines?: number
     size?: 'sm' | 'md' | 'lg' | 'xl'
     variant?: 'primary' | 'secondary' | 'destructive'
     badgeIcon?: IconName
     testID?: string
-} & PWTouchableOpacityProps
+} & PWTouchableOpacityProps &
+    ({ title: string } | { title?: undefined; accessibilityLabel: string })
 
 export const RoundButton = (props: RoundButtonProps) => {
     const styles = useStyles()
@@ -55,6 +55,8 @@ export const RoundButton = (props: RoundButtonProps) => {
                 <PWTouchableOpacity
                     style={dimmed}
                     testID={testID}
+                    accessibilityRole='button'
+                    accessibilityLabel={title}
                     {...rest}
                 >
                     <PWRoundIcon

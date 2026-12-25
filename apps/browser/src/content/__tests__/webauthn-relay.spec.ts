@@ -54,11 +54,13 @@ const stubChrome = (opts: {
         opts.sendMessage ??
             ((_message, callback) => callback({ decline: true })),
     )
+    const disconnect = vi.fn()
+    const connect = vi.fn((_info: { name: string }) => ({ disconnect }))
     vi.stubGlobal('chrome', {
         storage: { local: { get: storageGet } },
-        runtime: { sendMessage, lastError: undefined as unknown },
+        runtime: { connect, sendMessage, lastError: undefined as unknown },
     } as unknown as typeof chrome)
-    return { storageGet, sendMessage }
+    return { storageGet, sendMessage, connect, disconnect }
 }
 
 describe('webauthn-relay', () => {
@@ -139,6 +141,57 @@ describe('webauthn-relay', () => {
         vi.unstubAllGlobals()
     })
 
+    it('forwards a cancel under the same ceremony id as the request it cancels', async () => {
+        const { sendMessage } = stubChrome({
+            storageRaw:
+                '{"state":{"preferences":{"webauthnInterceptionEnabled":true}}}',
+        })
+        await import('../webauthn-relay')
+
+        dispatchHandshake('req-cancel', 'res-cancel')
+        dispatchRequest('req-cancel', 'id-1')
+        dispatchRequest('req-cancel', 'id-1', { kind: 'cancel' })
+        await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
+
+        expect(sendMessage.mock.calls.map(([message]) => message)).toEqual([
+            expect.objectContaining({ ceremonyId: 'id-1' }),
+            {
+                scope: 'pera-webauthn-relay',
+                ceremonyId: 'id-1',
+                request: { kind: 'cancel' },
+            },
+        ])
+
+        vi.unstubAllGlobals()
+    })
+
+    it('holds one port per ceremony, so the wallet notices the page going away, and drops it once answered', async () => {
+        let answer: (response: unknown) => void = () => {}
+        const { sendMessage, connect, disconnect } = stubChrome({
+            storageRaw:
+                '{"state":{"preferences":{"webauthnInterceptionEnabled":true}}}',
+            sendMessage: (message, callback) => {
+                const { request } = message as { request: { kind: string } }
+                if (request.kind === 'create') answer = callback
+            },
+        })
+        await import('../webauthn-relay')
+
+        dispatchHandshake('req-port', 'res-port')
+        dispatchRequest('req-port', 'id-1')
+        dispatchRequest('req-port', 'id-1', { kind: 'cancel' })
+        await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
+
+        expect(connect).toHaveBeenCalledExactlyOnceWith({
+            name: 'pera-webauthn-ceremony:id-1',
+        })
+        expect(disconnect).not.toHaveBeenCalled()
+        answer({ decline: true })
+        expect(disconnect).toHaveBeenCalledTimes(1)
+
+        vi.unstubAllGlobals()
+    })
+
     it('toggle ON, SW declines: relays the decline back verbatim', async () => {
         stubChrome({
             storageRaw:
@@ -180,6 +233,7 @@ describe('webauthn-relay', () => {
                 },
             },
             runtime: {
+                connect: () => ({ disconnect: vi.fn() }),
                 sendMessage,
                 lastError: { message: 'The message port closed' },
             },

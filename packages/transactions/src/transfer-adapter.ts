@@ -179,12 +179,21 @@ export interface TransferChainAdapter {
      * The account's standing approvals, each re-read from the chain during the
      * call so none that has since lapsed is listed. Reads the network.
      */
-    listApprovals?(account: string, scope: ChainScope): Promise<TokenApproval[]>
+    listApprovals?(
+        account: string,
+        scope: ChainScope,
+    ): Promise<TokenApprovalList>
     /**
      * Read on every screening, so a chain can retune it remotely. Absent on a
      * chain that doesn't screen recipients for address poisoning.
      */
     addressPoisoning?(): AddressPoisoningRules
+}
+
+export type TokenApprovalList = {
+    approvals: TokenApproval[]
+    /** An approval that may still stand could not be read, so it isn't listed. */
+    isIncomplete: boolean
 }
 
 export const transferChainAdapters =

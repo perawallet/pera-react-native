@@ -69,18 +69,6 @@ export type MultisigSignRequestValidation =
     | { kind: 'no-transactions' }
     | { kind: 'unauthorized-sender'; txIndex: number }
 
-/** What a chain can tell about an address it holds no key for, as a would-be participant. */
-export const ParticipantVerdicts = {
-    eligible: 'eligible',
-    /** The address signs with a scheme a participant slot can't verify. */
-    incompatibleScheme: 'incompatible-scheme',
-    /** Nothing the chain exposes classifies it, e.g. it has never signed; callers accept it. */
-    unclassified: 'unclassified',
-} as const
-
-export type ParticipantVerdict =
-    (typeof ParticipantVerdicts)[keyof typeof ParticipantVerdicts]
-
 /** The chain-specific legs of a multisig account; registered by the chain package. */
 export interface MultisigChainAdapter {
     chainId: ChainId
@@ -117,14 +105,11 @@ export interface MultisigChainAdapter {
      */
     acceptsParticipantScheme(scheme: SigningScheme): boolean
     /**
-     * Classifies an external address (a contact, a scan, a typed address) the
-     * wallet holds no key for, so its scheme can't be read locally. Absent on
-     * a chain with one participant scheme: every address is `unclassified`.
+     * Whether `address` can fill a participant slot. Decided from the address
+     * alone, for one (a contact, a scan, a typed address) the wallet holds no
+     * key for: a slot that can never sign can lock the joint account's funds.
      */
-    classifyParticipant?(
-        address: string,
-        scope: ChainScope,
-    ): Promise<ParticipantVerdict>
+    acceptsParticipantAddress(address: string): boolean
 }
 
 export const multisigChainAdapters =

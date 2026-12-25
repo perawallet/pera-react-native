@@ -103,4 +103,23 @@ describe('contact form mapping', () => {
             }),
         ).toEqual({ name: 'Alice', addresses: { evm: EVM_ADDRESS } })
     })
+    test("contactFromFormValues stores each address in its family's canonical form", () => {
+        addressCodecs.reset()
+        addressCodecs.register({
+            ...fixtureCodec,
+            chainId: 'ethereum' as never,
+            isValid: (address: string) => /^0x[0-9a-fA-F]{40}$/.test(address),
+            normalize: (address: string) => address.toLowerCase(),
+        })
+
+        expect(
+            contactFromFormValues({
+                name: 'Alice',
+                addresses: {
+                    algorand: 'UNREGISTERED',
+                    evm: `0x${'B'.repeat(40)}`,
+                },
+            }).addresses,
+        ).toEqual({ algorand: 'UNREGISTERED', evm: EVM_ADDRESS })
+    })
 })

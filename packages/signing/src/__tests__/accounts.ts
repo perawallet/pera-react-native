@@ -167,7 +167,7 @@ export const registerTestMultisigAdapter = (): void => {
         validateSignRequest: notStubbed('validateSignRequest'),
         decodeTransaction: notStubbed('decodeTransaction'),
         acceptsParticipantScheme: notStubbed('acceptsParticipantScheme'),
-        classifyParticipant: notStubbed('classifyParticipant'),
+        acceptsParticipantAddress: notStubbed('acceptsParticipantAddress'),
     }
     multisigChainAdapters.reset()
     multisigChainAdapters.register(adapter)

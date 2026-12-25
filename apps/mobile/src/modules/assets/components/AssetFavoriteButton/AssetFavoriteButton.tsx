@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useAssetFavoriteButton } from './useAssetFavoriteButton'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -32,6 +33,7 @@ export const AssetFavoriteButton = ({
     style,
     ...rest
 }: AssetFavoriteButtonProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const {
         handleToggleFavorite,
@@ -51,6 +53,12 @@ export const AssetFavoriteButton = ({
             disabled={isDisabled && !isUnavailableOnNetwork}
             style={[isUnavailableOnNetwork && styles.unavailable, style]}
             {...rest}
+            accessibilityRole='button'
+            accessibilityLabel={t(
+                isFavorite
+                    ? 'discover.dapp_row.unfavorite'
+                    : 'discover.dapp_row.favorite',
+            )}
         >
             <PWRoundIcon
                 icon={isFavorite ? 'star-filled' : 'star'}

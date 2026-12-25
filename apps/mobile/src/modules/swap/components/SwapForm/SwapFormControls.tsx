@@ -57,6 +57,8 @@ export const SwapFormControls = ({
                     style={styles.maxIconContainer}
                     onPress={onConfigurePress}
                     testID='swap-configure-button'
+                    accessibilityRole='button'
+                    accessibilityLabel={t('swap.configuration.title')}
                 >
                     <PWIcon
                         name='sliders'

@@ -24,32 +24,46 @@ index 63bb99a7240aeea37547f5842bec90abd748b309..bc9ba2c15ad61751da8bdc480408e4d2
              android:exported="true"
              android:label="@string/passkey_autofill_label"
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a100a8cfd5a 100644
+index 9ef8371e77ab492558db5bfc048557edc669c813..7860085a742ed3ab368cccbb3f71eb993aee7d24 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-@@ -24,10 +24,13 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
+@@ -24,10 +24,16 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
  import androidx.credentials.webauthn.FidoPublicKeyCredential
  import androidx.credentials.webauthn.PublicKeyCredentialCreationOptions
  import co.algorand.passkeyautofill.auth.BiometricRequirement
 +import co.algorand.passkeyautofill.auth.CreateCeremony
  import co.algorand.passkeyautofill.auth.UserVerification
++import co.algorand.passkeyautofill.credentials.AssetLinks
++import co.algorand.passkeyautofill.credentials.AssetLinksVerifier
 +import co.algorand.passkeyautofill.credentials.BiometricWrapRequiredException
  import co.algorand.passkeyautofill.credentials.CredentialRepository
  import co.algorand.passkeyautofill.credentials.Credential
  import co.algorand.passkeyautofill.credentials.MasterKeyUnavailableException
++import co.algorand.passkeyautofill.credentials.RelyingParty
 +import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
  import co.algorand.passkeyautofill.utils.PasskeyUtils
  import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
  import java.security.KeyPair
-@@ -46,6 +49,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -37,7 +43,9 @@ import androidx.core.content.ContextCompat
+ import androidx.lifecycle.lifecycleScope
+ import kotlin.coroutines.resume
+ import kotlin.coroutines.suspendCoroutine
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ import org.json.JSONObject
+ 
+ @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+@@ -46,6 +54,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
  
      companion object {
          const val TAG = "CreatePasskeyActivity"
 +        private const val COSE_ALGORITHM_ES256 = -7
++        private const val BIOMETRIC_WRAP_FAILURE = "Passkey could not be protected by the device biometric key"
      }
  
      private var origin: String = "unknown-origin" // Derivation origin (rpId or hash)
-@@ -66,6 +70,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -66,6 +76,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
      private var isHandling: Boolean = false
  
      override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,8 +71,14 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
          super.onCreate(savedInstanceState)
          PasskeyLog.init(this)
          PasskeyLog.i(TAG, "onCreate started")
-@@ -301,28 +306,25 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -299,30 +310,31 @@ class CreatePasskeyActivity : AppCompatActivity() {
+         isHandling = true
+         PasskeyLog.d(TAG, "handleCreation started, userVerification=$userVerification")
          lifecycleScope.launch {
++            if (!isCallerAuthorized()) {
++                failCreation("This app isn't allowed to create passkeys for this site")
++                return@launch
++            }
              // A manual BiometricPrompt this activity showed succeeded.
              var manualVerified = false
 -            var cipherToUse = systemUnlockedCipher ?: run {
@@ -94,13 +114,13 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
 +                val result = try {
 +                    biometrics(true)
 +                } catch (e: BiometricWrapRequiredException) {
-+                    failCreation(e)
++                    failCreation(BIOMETRIC_WRAP_FAILURE, e)
 +                    return@launch
 +                }
                  if (result == null) {
                      PasskeyLog.w(TAG, "Biometrics failed or was canceled")
                      setupUI() // Show UI as fallback
-@@ -330,7 +332,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -330,7 +342,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
                      return@launch
                  }
                  manualVerified = true
@@ -109,7 +129,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
              } else if (!systemVerified) {
                  PasskeyLog.d(TAG, "userVerification is $userVerification, skipping manual biometrics")
              }
-@@ -417,6 +419,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -417,6 +429,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
              // android:apk-key-hash: identity. This is independent of `origin`,
              // which stays the derivation origin (rpId) so keys re-derive stably.
              val responseOrigin = privilegedOrigin ?: credentialRepository.getOrigin(req.callingAppInfo)
@@ -124,7 +144,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
              val response = AuthenticatorAttestationResponse(
                  requestOptions = requestOptions,
                  credentialId = credentialId,
-@@ -426,7 +436,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -426,7 +446,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  uv = verification.verified,
                  be = true,
                  bs = true,
@@ -134,7 +154,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
              )
  
              val fidoCredential = FidoPublicKeyCredential(
-@@ -439,30 +450,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -439,30 +460,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val fullJson = JSONObject(fidoCredential.json())
              val respJson = fullJson.getJSONObject("response")
  
@@ -191,7 +211,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
  
              WebAuthn.configuredAaguid(this@CreatePasskeyActivity)?.let { aaguid ->
                  try {
-@@ -473,6 +489,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -473,6 +499,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  }
              }
  
@@ -222,26 +242,49 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
              // WebAuthn `prf` extension (hmac-secret).
              // On registration we advertise `enabled = true` whenever the RP
              // asked for the extension, signalling that the credential can be
-@@ -502,6 +542,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -502,6 +552,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  putBoolean("success", true)
              })
              finish()
 +        } catch (e: BiometricWrapRequiredException) {
-+            failCreation(e)
++            failCreation(BIOMETRIC_WRAP_FAILURE, e)
          } catch (e: MasterKeyUnavailableException) {
              // Nothing was written. Retrying from the UI cannot help — only the
              // wallet calling setMasterKey can — so report a definite failure to
-@@ -522,6 +564,19 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -522,6 +574,42 @@ class CreatePasskeyActivity : AppCompatActivity() {
      }
      }
  
++    /** Whether the caller may act for [origin], by the same rule sign-in applies. Unreadable caller details refuse. */
++    private suspend fun isCallerAuthorized(): Boolean {
++        val info = request?.callingAppInfo ?: return false
++        return withContext(Dispatchers.IO) {
++            try {
++                RelyingParty.authorizedRpIdFor(
++                    origin,
++                    credentialRepository.getOrigin(info),
++                    isPrivilegedBrowser = privilegedOrigin != null,
++                ) { rpId ->
++                    AssetLinksVerifier.shared.isAssociated(
++                        rpId,
++                        info.packageName,
++                        info.signingInfo.apkContentsSigners.map { AssetLinks.certFingerprint(it.toByteArray()) }.toSet(),
++                    )
++                } != null
++            } catch (e: Exception) {
++                PasskeyLog.w(TAG, "Could not check the calling app", e)
++                false
++            }
++        }
++    }
++
 +    /** Nothing was written and a retry from the sheet cannot help: report a definite failure. */
-+    private fun failCreation(e: BiometricWrapRequiredException) {
-+        PasskeyLog.e(TAG, "Passkey creation aborted: no biometric cipher to wrap the key", e)
++    private fun failCreation(message: String, cause: Exception? = null) {
++        PasskeyLog.e(TAG, "Passkey creation aborted: $message", cause)
 +        val errorIntent = Intent()
 +        PendingIntentHandler.setCreateCredentialException(
 +            errorIntent,
-+            CreateCredentialUnknownException("Passkey could not be protected by the device biometric key"),
++            CreateCredentialUnknownException(message),
 +        )
 +        setResult(Activity.RESULT_OK, errorIntent)
 +        finish()
@@ -251,7 +294,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a10
      private suspend fun biometrics(needsCipher: Boolean): BiometricPrompt.AuthenticationResult? {
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
-@@ -553,13 +608,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -553,13 +641,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val promptInfo = promptInfoBuilder.build()
  
              if (needsCipher && requirement.isCryptoBound) {
@@ -2309,7 +2352,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      }
  
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
-index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4a882204019843a7e6fffa7d7465ff5866e6f5d7 100644
+index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..ccf6ec9f9016740078db457fbe47f5a48078c0bb 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
 @@ -18,6 +18,10 @@ import org.json.JSONObject
@@ -2323,7 +2366,7 @@ index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4a882204019843a7e6fffa7d7465ff58
   */
  object RelyingParty {
      private const val APK_KEY_HASH_PREFIX = "android:apk-key-hash:"
-@@ -40,13 +44,37 @@ object RelyingParty {
+@@ -40,13 +44,52 @@ object RelyingParty {
      }
  
      /**
@@ -2355,8 +2398,23 @@ index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4a882204019843a7e6fffa7d7465ff58
 +        isPrivilegedBrowser: Boolean,
 +        isAssociatedWith: (rpId: String) -> Boolean,
 +    ): String? {
++        val requested = targetRpId(requestJson, callingOrigin) ?: return null
++        return authorizedRpIdFor(requested, callingOrigin, isPrivilegedBrowser, isAssociatedWith)
++    }
++
++    /**
++     * [authorizedRpId] for a relying party that is already parsed out, as a
++     * creation request's is (`rp.id`, else the caller's own origin). A
++     * malformed [rpId] is never authorized. Same threading rule.
++     */
++    fun authorizedRpIdFor(
++        rpId: String,
++        callingOrigin: String?,
++        isPrivilegedBrowser: Boolean,
++        isAssociatedWith: (rpId: String) -> Boolean,
++    ): String? {
 +        val ownOrigin = callingOrigin?.let { normalize(it) }
-+        val requested = requestedRpId(requestJson) ?: return ownOrigin
++        val requested = normalize(rpId) ?: return null
 +        if (isPrivilegedBrowser || requested == ownOrigin) return requested
 +        if (requested.startsWith(APK_KEY_HASH_PREFIX)) return null
 +        return if (isAssociatedWith(requested)) requested else null
@@ -3713,10 +3771,10 @@ index 0000000000000000000000000000000000000000..3d0f465dc7a81a648c0a66135ca11c0f
 +}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e002a7528d633515cc740384a30def2306bba192
+index 0000000000000000000000000000000000000000..a6364fc54bef276bbdad0318de5205839dd6a68a
 --- /dev/null
 +++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,123 @@
 +package co.algorand.passkeyautofill.credentials
 +
 +import org.junit.Assert.assertEquals
@@ -3806,6 +3864,19 @@ index 0000000000000000000000000000000000000000..e002a7528d633515cc740384a30def23
 +        ) { true }
 +
 +        assertNull(rpId)
++    }
++
++    @Test
++    fun `a relying party already parsed out follows the same rules`() {
++        fun authorized(rpId: String, isPrivilegedBrowser: Boolean = false, associated: Boolean = false) =
++            RelyingParty.authorizedRpIdFor(rpId, ownOrigin, isPrivilegedBrowser) { associated }
++
++        assertNull(authorized("example.com"))
++        assertEquals("example.com", authorized("Example.com", associated = true))
++        assertEquals("example.com", authorized("example.com", isPrivilegedBrowser = true))
++        assertEquals(ownOrigin, authorized(ownOrigin))
++        assertNull(authorized(otherAppOrigin, associated = true))
++        assertNull(authorized("exam ple.com", isPrivilegedBrowser = true))
 +    }
 +
 +    @Test
@@ -3919,10 +3990,88 @@ index eff2a3e9241eca0e3f586cc30ac94c29bf1fcd33..7a383e0a6a205972adcf6be56d6a9116
    <dict>
      <key>ASCredentialProviderExtensionSupportedDomains</key>
 diff --git a/ios/AutofillCredentialProvider/CredentialProviderViewController.swift b/ios/AutofillCredentialProvider/CredentialProviderViewController.swift
-index 3c5ca74b8705ad37700082da41b8fbad77bcb7de..387ade1f8d3f7cc6ac1ee1aac6f164978ffceb15 100644
+index 3c5ca74b8705ad37700082da41b8fbad77bcb7de..22a5d6c3c33c9b2d68eff158922d1e4c91aa6786 100644
 --- a/ios/AutofillCredentialProvider/CredentialProviderViewController.swift
 +++ b/ios/AutofillCredentialProvider/CredentialProviderViewController.swift
-@@ -149,13 +149,11 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+@@ -13,6 +13,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+   private var pendingAssertionClientDataHash: Data?
+   private var pendingAssertionRelyingPartyIdentifier: String?
+   private var pendingAssertionPrfInput: PrfInput?
++  private var pendingAccountPicker: UIAlertController?
+   private var pendingRegistrationPrfInput: PrfInput?
+   private var isCompletingRegistration = false
+   private var isCompletingAssertion = false
+@@ -38,6 +39,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+         self.authenticateAndCompleteRegistration()
+       } else if self.pendingAssertionCredential != nil {
+         self.authenticateAndCompleteAssertion()
++      } else {
++        self.presentPendingAccountPicker()
+       }
+     }
+   }
+@@ -53,20 +56,51 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+ 
+     let relyingPartyIdentifier = requestParameters.relyingPartyIdentifier
+     let allowedCredentials = Set(requestParameters.allowedCredentials.map { $0.base64URLEncodedString() })
+-    guard let credential = store?.credentials(
+-            relyingPartyIdentifier: relyingPartyIdentifier
+-          ).first(where: { allowedCredentials.isEmpty || allowedCredentials.contains($0.credentialIdData.base64URLEncodedString()) })
+-    else {
++    let credentials = (store?.credentials(relyingPartyIdentifier: relyingPartyIdentifier) ?? [])
++      .filter { allowedCredentials.isEmpty || allowedCredentials.contains($0.credentialIdData.base64URLEncodedString()) }
++      .sorted { ($0.userName, $0.credentialId) < ($1.userName, $1.credentialId) }
++    guard let first = credentials.first else {
+       cancel(code: .credentialIdentityNotFound, message: "No passkey is available.")
+       return
+     }
+ 
+-    prepareAssertion(
+-      credential: credential,
+-      clientDataHash: requestParameters.clientDataHash,
+-      relyingPartyIdentifier: relyingPartyIdentifier,
+-      prfInput: Self.prfInput(fromAssertion: requestParameters)
++    let prfInput = Self.prfInput(fromAssertion: requestParameters)
++    let signIn: (StoredPasskeyCredential) -> Void = { [weak self] credential in
++      self?.prepareAssertion(
++        credential: credential,
++        clientDataHash: requestParameters.clientDataHash,
++        relyingPartyIdentifier: relyingPartyIdentifier,
++        prfInput: prfInput
++      )
++    }
++    guard credentials.count > 1 else {
++      signIn(first)
++      return
++    }
++
++    let picker = UIAlertController(
++      title: "Choose an account",
++      message: relyingPartyIdentifier,
++      preferredStyle: .alert
+     )
++    for credential in credentials {
++      picker.addAction(UIAlertAction(title: credential.userName, style: .default) { _ in signIn(credential) })
++    }
++    picker.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
++      self?.cancel(code: .userCanceled, message: "Account selection was canceled.")
++    })
++    pendingAccountPicker = picker
++    if hasPresentedInterface {
++      presentPendingAccountPicker()
++    }
++  }
++
++  private func presentPendingAccountPicker() {
++    guard let picker = pendingAccountPicker else {
++      return
++    }
++    pendingAccountPicker = nil
++    present(picker, animated: true)
+   }
+ 
+   override func provideCredentialWithoutUserInteraction(for credentialRequest: ASCredentialRequest) {
+@@ -149,16 +183,14 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
      do {
        guard let store else {
          self.store?.appendDiagnostic("missing wallet root-key state")
@@ -3937,8 +4086,12 @@ index 3c5ca74b8705ad37700082da41b8fbad77bcb7de..387ade1f8d3f7cc6ac1ee1aac6f16497
 +      // New credentials require the parent authorized by the wallet host.
        let parent = try store.parentSecret()
        let parentKeyId = parent.keyId
-       let userHandle = identity.userHandleString
-@@ -251,8 +249,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+-      let userHandle = identity.userHandleString
++      let userHandle = Self.derivationUserHandle(identity.userHandle)
+       let privateKey = try Self.domainSpecificKeyPair(
+         derivedParentSecret: parent.bytes,
+         origin: identity.relyingPartyIdentifier,
+@@ -251,8 +283,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
          credential: credential,
          relyingPartyIdentifier: relyingPartyIdentifier
        )
@@ -3950,7 +4103,7 @@ index 3c5ca74b8705ad37700082da41b8fbad77bcb7de..387ade1f8d3f7cc6ac1ee1aac6f16497
          self?.authContext = nil
          self?.isCompletingAssertion = false
          self?.pendingAssertionCredential = nil
-@@ -316,7 +316,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+@@ -316,7 +350,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
      }
  
      store?.appendDiagnostic("evaluatePolicy assertion start")
@@ -3959,7 +4112,7 @@ index 3c5ca74b8705ad37700082da41b8fbad77bcb7de..387ade1f8d3f7cc6ac1ee1aac6f16497
        DispatchQueue.main.async {
          guard let self else {
            return
-@@ -414,7 +414,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+@@ -414,7 +448,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
      }
  
      store?.appendDiagnostic("evaluatePolicy start")
@@ -3968,18 +4121,51 @@ index 3c5ca74b8705ad37700082da41b8fbad77bcb7de..387ade1f8d3f7cc6ac1ee1aac6f16497
        DispatchQueue.main.async {
          guard let self else {
            return
-@@ -545,7 +545,8 @@ extension CredentialProviderViewController {
+@@ -437,6 +471,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+     }
+   }
+ 
++  private static func derivationUserHandle(_ userHandle: Data) -> String {
++    String(data: userHandle, encoding: .utf8) ?? userHandle.base64URLEncodedString()
++  }
++
+   private static func domainSpecificKeyPair(
+     derivedParentSecret: Data,
+     origin: String,
+@@ -463,12 +501,6 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
+   }
+ }
+ 
+-private extension ASPasskeyCredentialIdentity {
+-  var userHandleString: String {
+-    String(data: userHandle, encoding: .utf8) ?? userHandle.base64URLEncodedString()
+-  }
+-}
+-
+ // MARK: - PRF extension helpers
+ 
+ extension CredentialProviderViewController {
+@@ -545,8 +577,16 @@ extension CredentialProviderViewController {
        // use the very parent this credential was created against — an unstamped
        // credential predates the dp256 main key and is pinned to the BIP32 root.
        let parent = try store.parentSecret(
 -        scheme: credential.derivationScheme ?? PasskeyKeystoreRecords.schemeBip32Ed25519
+-      )
 +        scheme: credential.derivationScheme ?? PasskeyKeystoreRecords.schemeBip32Ed25519,
 +        keyId: credential.parentKeyId
-       )
++      ) { root in
++        guard let key = try? Self.domainSpecificKeyPair(
++          derivedParentSecret: root,
++          origin: credential.relyingPartyIdentifier,
++          userHandle: Self.derivationUserHandle(credential.userHandleData).lowercased()
++        ) else { return false }
++        return key.publicKey.derRepresentation == credential.publicKey.flatMap { Data(base64URLEncoded: $0) }
++      }
        let userHandle = credential.userHandle
        let credRandom = Prf.credRandom(
+         hdRootSecret: parent.bytes,
 diff --git a/ios/AutofillCredentialProvider/PasskeyCredentialStore.swift b/ios/AutofillCredentialProvider/PasskeyCredentialStore.swift
-index 4da1aa9d33dc1b356e21289d3d9340cee463bc9f..0097004dbfc5a193357dc84d0bfa9469748fe100 100644
+index 4da1aa9d33dc1b356e21289d3d9340cee463bc9f..d41d8433a320a14605147ed055addfefa30b13a3 100644
 --- a/ios/AutofillCredentialProvider/PasskeyCredentialStore.swift
 +++ b/ios/AutofillCredentialProvider/PasskeyCredentialStore.swift
 @@ -121,6 +121,7 @@ final class PasskeyCredentialStore {
@@ -4065,7 +4251,7 @@ index 4da1aa9d33dc1b356e21289d3d9340cee463bc9f..0097004dbfc5a193357dc84d0bfa9469
    func mainKeyId() -> String? {
      defaults.string(forKey: Self.defaultMainKeyIdKey)
        ?? defaults.string(forKey: Self.defaultHdRootKeyIdKey)
-@@ -574,9 +610,9 @@ final class PasskeyCredentialStore {
+@@ -574,9 +610,18 @@ final class PasskeyCredentialStore {
    /// Resolves the parent secret the deterministic P-256 key and the PRF
    /// `credRandom` are derived from.
    ///
@@ -4074,11 +4260,20 @@ index 4da1aa9d33dc1b356e21289d3d9340cee463bc9f..0097004dbfc5a193357dc84d0bfa9469
 -  func parentSecret(scheme: String? = nil) throws -> PasskeyParentSecret {
 +  /// New credentials use the host-authorized registration parent. Existing
 +  /// credentials prefer their recorded parent and retain their scheme fallback.
-+  func parentSecret(scheme: String? = nil, keyId: String? = nil) throws -> PasskeyParentSecret {
++  ///
++  /// When the recorded parent `keyId` is gone (its wallet was removed, or
++  /// imported again under a new id), another root is accepted only if
++  /// `rederivesCredential` proves it: a different root would silently yield a
++  /// different PRF secret.
++  func parentSecret(
++    scheme: String? = nil,
++    keyId: String? = nil,
++    rederivesCredential: (Data) -> Bool = { _ in false }
++  ) throws -> PasskeyParentSecret {
      guard let masterKey = masterKey() else {
        throw PasskeyCredentialStoreError.masterKeyUnavailable
      }
-@@ -585,7 +621,16 @@ final class PasskeyCredentialStore {
+@@ -585,7 +630,21 @@ final class PasskeyCredentialStore {
        throw PasskeyCredentialStoreError.appGroupUnavailable
      }
  
@@ -4090,13 +4285,18 @@ index 4da1aa9d33dc1b356e21289d3d9340cee463bc9f..0097004dbfc5a193357dc84d0bfa9469
 +        throw PasskeyCredentialStoreError.parentKeyUnavailable(nil)
 +      }
 +      candidates = [(id, PasskeyKeystoreRecords.scheme(of: record))]
++    } else if let keyId, metadata(of: keyId, masterKey: masterKey, appGroup: appGroup) == nil {
++      candidates = parentKeyCandidates(masterKey: masterKey, appGroup: appGroup, keyId: nil).filter {
++        $0.scheme == scheme
++          && material(of: $0.keyId, masterKey: masterKey, appGroup: appGroup).map(rederivesCredential) == true
++      }
 +    } else {
 +      candidates = parentKeyCandidates(masterKey: masterKey, appGroup: appGroup, keyId: keyId)
 +    }
      guard let selected = PasskeyKeystoreRecords.selectParentKey(
        candidates: candidates,
        requestedScheme: scheme
-@@ -606,9 +651,11 @@ final class PasskeyCredentialStore {
+@@ -606,9 +665,11 @@ final class PasskeyCredentialStore {
    /// BIP32-Ed25519 root even once new keys use the dp256 main key.
    private func parentKeyCandidates(
      masterKey: Data,

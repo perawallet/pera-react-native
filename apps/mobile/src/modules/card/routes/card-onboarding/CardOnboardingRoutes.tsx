@@ -18,6 +18,7 @@ import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
 import { screenListeners } from '@routes/listeners'
 import { PWIcon } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { CardOnboardingEmailScreen } from '../../screens/CardOnboardingEmailScreen'
 import { CardOnboardingEmailVerifyScreen } from '../../screens/CardOnboardingEmailVerifyScreen'
 import { CardOnboardingPasswordScreen } from '../../screens/CardOnboardingPasswordScreen'
@@ -37,6 +38,7 @@ import type { CardOnboardingStackParamList } from './types'
 const Stack = createNativeStackNavigator<CardOnboardingStackParamList>()
 
 export const CardOnboardingStackNavigator = () => {
+    const { t } = useLanguage()
     return (
         <Stack.Navigator
             screenListeners={screenListeners}
@@ -132,6 +134,7 @@ export const CardOnboardingStackNavigator = () => {
                             name='cross'
                             onPress={() => navigation.goBack()}
                             testID='card-create-signing-close'
+                            accessibilityLabel={t('common.close.label')}
                         />
                     ),
                 })}

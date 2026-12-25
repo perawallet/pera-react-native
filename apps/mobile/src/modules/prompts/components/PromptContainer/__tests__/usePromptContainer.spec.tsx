@@ -524,6 +524,38 @@ describe('usePromptContainer', () => {
             )
         })
 
+        it('shows a forced banner that arrives after another banner was answered', async () => {
+            mockGetPreference.mockReturnValue(true)
+            const { result } = renderHook(() => usePromptContainer())
+            await act(async () => result.current.hidePrompt('banner_prompt'))
+            mockUseBannerPrompt.mockReturnValue({
+                isDue: true,
+                isForced: true,
+            })
+
+            const forced = renderHook(() => usePromptContainer())
+            await act(async () => {})
+
+            expect(forced.result.current.nextPrompt?.id).toBe('banner_prompt')
+        })
+
+        it('does not show another select banner after one was answered', async () => {
+            mockGetPreference.mockReturnValue(true)
+            usePromptStore.getState().dismiss('banner_prompt')
+            mockUseBannerPrompt.mockReturnValue({
+                isDue: true,
+                isForced: false,
+            })
+
+            const { result } = renderHook(() => usePromptContainer())
+            await act(async () => {})
+            act(() => {
+                vi.advanceTimersByTime(LONG_PROMPT_DISPLAY_DELAY)
+            })
+
+            expect(result.current.nextPrompt).toBeUndefined()
+        })
+
         it('keeps a dismissal across a container remount', async () => {
             mockUseTermsAcceptance.mockReturnValue({ needsAcceptance: true })
             // PIN already handled, so only the terms prompt is in play.

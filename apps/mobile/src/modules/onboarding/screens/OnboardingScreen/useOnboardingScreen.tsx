@@ -22,7 +22,10 @@ import { useIsOnboarding } from '@modules/onboarding/hooks'
 import { accountFunnel } from '@utils/accountFunnel'
 import { useTermsAcceptance } from '../../hooks/useTermsAcceptance'
 import { TermsAndConditionsSheet } from '../../components/TermsAndConditionsSheet'
-import { useCreateAccount } from '@perawallet/wallet-core-accounts'
+import {
+    consumePendingAccountRollback,
+    useCreateAccount,
+} from '@perawallet/wallet-core-accounts'
 import { deferToNextCycle } from '@perawallet/wallet-core-shared'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -141,7 +144,11 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
                         account: 0,
                         keyIndex: 0,
                     })
-                    if (!isMounted()) return
+                    if (!isMounted()) {
+                        // No naming screen will open to remove its keys.
+                        await consumePendingAccountRollback()
+                        return
+                    }
                     navigation.push('NameAccount', { account: newAccount })
                 } catch (error) {
                     accountFunnel.failed('create', error)

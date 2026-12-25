@@ -165,6 +165,7 @@ export const QRScannerContent = ({
                     name='cross'
                     variant='primary'
                     onPress={onClose}
+                    accessibilityLabel={t('common.close.label')}
                 />
             </PWView>
             <PWText

@@ -313,8 +313,8 @@ the offscreen document cannot reach, and the in-app browser reads the app lock.
 The flag is written and removed with the master key, so the worker never reads
 the key: every page request triggers the check, and a read would copy the key
 into the worker's heap. A state that can't be read counts as locked. While locked, `eth_accounts`,
-`wallet_getPermissions` and `window.pera`'s `getAddresses` return no account and a
-reconnect goes through the approval; reads still answer, since they reveal no
+`wallet_getPermissions` and `window.pera`'s `getAddresses` and `getEmptySignatures`
+return no account and a reconnect goes through the approval; reads still answer, since they reveal no
 account, and signing requests still open the approval, which unlocks first.
 
 Connected pages on both providers get `accountsChanged` with an empty list on lock

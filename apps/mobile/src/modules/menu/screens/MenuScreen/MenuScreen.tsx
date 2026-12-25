@@ -80,6 +80,8 @@ export const MenuScreen = () => {
                         <PWTouchableOpacity
                             onPress={openScanner}
                             testID='menu_button'
+                            accessibilityRole='button'
+                            accessibilityLabel={t('address_entry.scan_qr')}
                         >
                             <PWIcon
                                 name='camera'
@@ -91,6 +93,8 @@ export const MenuScreen = () => {
                         <PWTouchableOpacity
                             onPress={openPasteLink}
                             testID='menu_paste_link_button'
+                            accessibilityRole='button'
+                            accessibilityLabel={t('paste_link.title')}
                         >
                             <PWIcon
                                 name='link'
@@ -101,6 +105,8 @@ export const MenuScreen = () => {
                     <PWTouchableOpacity
                         onPress={goToSettings}
                         testID='menu_settings_button'
+                        accessibilityRole='button'
+                        accessibilityLabel={t('screens.settings')}
                     >
                         <PWIcon
                             name='gear'

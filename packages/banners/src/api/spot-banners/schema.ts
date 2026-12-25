@@ -12,6 +12,7 @@
 
 import { z } from 'zod'
 import { uint64IdSchema } from '@perawallet/wallet-core-shared'
+import { parseValidRows } from '../parseValidRows'
 
 export const spotBannerResponseSchema = z.object({
     // Backend ids exceed 2^53 — see bannerResponseSchema.
@@ -28,3 +29,13 @@ export type SpotBannerResponse = z.infer<typeof spotBannerResponseSchema>
 export type SpotBannerListResponse = z.infer<
     typeof spotBannerListResponseSchema
 >
+
+/** {@link spotBannerListResponseSchema} stays strict for mock fixtures. */
+export const parseSpotBannerListResponse = (
+    response: unknown,
+): SpotBannerListResponse =>
+    parseValidRows(
+        z.array(z.unknown()).parse(response),
+        spotBannerResponseSchema,
+        'spot-banners',
+    )

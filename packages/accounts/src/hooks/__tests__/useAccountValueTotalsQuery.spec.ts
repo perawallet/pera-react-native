@@ -11,7 +11,7 @@
  */
 
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
@@ -34,6 +34,8 @@ import type { WalletAccount } from '../../models/accounts'
 import { useAccountValueTotalsQuery } from '../useAccountValueTotalsQuery'
 import { testAccount } from '../../__tests__/accountFactory'
 import { TESTNET_SCOPE } from '../../__tests__/fakeAccountsChain'
+import { useAccountChainStateStore } from '../../store/accountChainState'
+import { useHoldingsRefreshStore } from '../../store/holdingsRefresh'
 
 const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 
@@ -106,6 +108,8 @@ describe('useAccountValueTotalsQuery', () => {
         vi.clearAllMocks()
         capability.pricing = true
         mockEnsureAccountFetched.mockResolvedValue(undefined)
+        useHoldingsRefreshStore.getState().resetState()
+        useAccountChainStateStore.getState().resetState()
     })
 
     it('derives per-account and portfolio values from the SQL totals', async () => {
@@ -286,6 +290,108 @@ describe('useAccountValueTotalsQuery', () => {
             const { result } = await renderTotals()
 
             expect(a1(result).fiatValue).toEqual(new Decimal(30))
+        })
+    })
+
+    describe('when the first read of an account failed', () => {
+        const setFailed = (address: string, hasFailed: boolean) => {
+            const store = useHoldingsRefreshStore.getState()
+            store.setHoldingsRefreshFailed(SCOPE, address, hasFailed)
+            store.setFirstReadFailed(SCOPE, address, hasFailed)
+        }
+        const renderTwo = async () => {
+            mockGetAccountPortfolioTotals.mockImplementation(
+                ({ accountAddress }: { accountAddress: string }) =>
+                    Promise.resolve(
+                        totals(accountAddress === 'A1' ? 10 : 0, 0),
+                    ),
+            )
+            const hook = renderHook(
+                () =>
+                    useAccountValueTotalsQuery(
+                        [makeAccount('A1'), makeAccount('A2')],
+                        SCOPE,
+                    ),
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() =>
+                expect(hook.result.current.isPending).toBe(false),
+            )
+            return hook
+        }
+
+        it('leaves its placeholder zero out of the portfolio total and says so, until a read lands', async () => {
+            setFailed('A2', true)
+            const { result } = await renderTwo()
+
+            const failed = result.current.accountValueTotals.get(valueKey('A2'))
+            expect(failed?.fiatValue).toBeNull()
+            expect(failed?.nativeValue).toBeNull()
+            expect(failed?.usdValue).toBeNull()
+            expect(result.current.portfolioFiatValue).toEqual(new Decimal(20))
+            expect(result.current.isPortfolioFiatValuePartial).toBe(true)
+
+            act(() => setFailed('A2', false))
+
+            expect(
+                result.current.accountValueTotals.get(valueKey('A2'))
+                    ?.fiatValue,
+            ).toEqual(new Decimal(0))
+            expect(result.current.isPortfolioFiatValuePartial).toBe(false)
+        })
+
+        it('keeps the real zero of another account on the same chain', async () => {
+            setFailed('A1', true)
+            const { result } = await renderTwo()
+
+            expect(
+                result.current.accountValueTotals.get(valueKey('A2'))
+                    ?.fiatValue,
+            ).toEqual(new Decimal(0))
+        })
+
+        it('leaves the placeholder zero out when discovery already recorded who signs for the account', async () => {
+            useAccountChainStateStore
+                .getState()
+                .setAccountChainState(SCOPE, 'A2', {
+                    family: 'algorand',
+                    authAddress: 'A1',
+                    minBalance: new Decimal(0),
+                    status: 'Offline',
+                    totalAssetsOptedIn: 0,
+                    totalCreatedAssets: 0,
+                    totalAppsOptedIn: 0,
+                })
+            setFailed('A2', true)
+            const { result } = await renderTwo()
+
+            expect(
+                result.current.accountValueTotals.get(valueKey('A2'))
+                    ?.fiatValue,
+            ).toBeNull()
+            expect(result.current.isPortfolioFiatValuePartial).toBe(true)
+        })
+
+        it('keeps the zero of an account that was read before its refresh failed', async () => {
+            useHoldingsRefreshStore
+                .getState()
+                .setHoldingsRefreshFailed(SCOPE, 'A2', true)
+            const { result } = await renderTwo()
+
+            expect(result.current.isPortfolioFiatValuePartial).toBe(false)
+        })
+
+        it('has no portfolio total when nothing was read', async () => {
+            setFailed('A1', true)
+            setFailed('A2', true)
+            mockGetAccountPortfolioTotals.mockResolvedValue(totals(0, 0))
+            const { result } = renderHook(
+                () => useAccountValueTotalsQuery([makeAccount('A2')], SCOPE),
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() => expect(result.current.isPending).toBe(false))
+
+            expect(result.current.portfolioFiatValue).toBeNull()
         })
     })
 

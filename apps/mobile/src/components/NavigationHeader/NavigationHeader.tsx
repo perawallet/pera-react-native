@@ -62,6 +62,8 @@ export const NavigationHeader = (props: NavigationHeaderProps) => {
                 <PWTouchableOpacity
                     onPress={props.navigation?.goBack}
                     testID='navigation_back_button'
+                    accessibilityRole='button'
+                    accessibilityLabel={t('common.go_back.label')}
                 >
                     <PWIcon
                         style={styles.backButton}
@@ -72,7 +74,7 @@ export const NavigationHeader = (props: NavigationHeaderProps) => {
         }
 
         return null
-    }, [props.navigation, styles.backButton, props.options])
+    }, [props.navigation, styles.backButton, props.options, t])
 
     return (
         props.options?.headerShown && (

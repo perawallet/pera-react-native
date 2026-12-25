@@ -272,8 +272,7 @@ Open Participant Search
     # A long participant list pushes the button below the fold, where an Android tap misses it.
     ${shown}=    Run Keyword And Return Status    Expect Element    ${ADD_PARTICIPANT_BUTTON}    visible    timeout=0s    loglevel=NONE
     IF    not ${shown}    Swipe By Percent    50    75    50    30
-    Tap    ${ADD_PARTICIPANT_BUTTON}
-    Wait Until Page Contains Element    ${ADDRESS_SEARCH_INPUT}    timeout=15s
+    Tap Until    ${ADD_PARTICIPANT_BUTTON}    ${ADDRESS_SEARCH_INPUT}
 
 Add Participant
     [Documentation]    The sheet closes only once the app has checked the address remotely.

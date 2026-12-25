@@ -14,7 +14,11 @@ import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
-import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import {
+    getQueryRenderState,
+    type Maybe,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import {
     sendFlowFeatureFor,
     type AssetInboxSendSummary,
@@ -26,6 +30,9 @@ export type UseAssetInboxSendSummaryQueryResult = {
     data: Maybe<AssetInboxSendSummary>
     isLoading: boolean
     isError: boolean
+    /** Waiting for a connection: neither loading nor failed. */
+    isPaused: boolean
+    isFetching: boolean
     error: Nullable<Error>
     /** True when the chain's active network has no inbox backend: this can never succeed here. */
     isUnavailableOnNetwork: boolean
@@ -75,10 +82,14 @@ export const useAssetInboxSendSummaryQuery = (
         if (enabled) void refetch()
     }, [enabled, refetch])
 
+    const { isPaused, isFetching } = getQueryRenderState(query)
+
     return {
         data: query.data,
         isLoading: isUnavailableOnNetwork ? false : query.isLoading,
         isError: query.isError,
+        isPaused,
+        isFetching,
         error: query.error,
         isUnavailableOnNetwork,
         refresh,

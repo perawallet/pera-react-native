@@ -24,7 +24,7 @@ import {
     assetItemResponseSchema,
     assetItemsResponseSchema,
     assetResponseSchema,
-    assetsResponseSchema,
+    assetsEnvelopeSchema,
     crossChainAssetGroupsResponseSchema,
     indexerAssetResponseSchema,
     publicAssetResponseSchema,
@@ -33,6 +33,7 @@ import {
     type AssetsResponse,
     type PublicAssetResponse,
 } from './schema'
+import { readableRowsOf } from '../../readable-rows'
 import { type AlgorandNetworkId, algorandScope } from '../../network-id'
 
 const fetchAssetsForDevice = (
@@ -71,7 +72,11 @@ export const fetchAssets = async (
         ? await fetchAssetsForDevice(assetIDs, network, deviceId)
         : await fetchAssetsUnscoped(assetIDs, network)
 
-    return assetsResponseSchema.parse(response.data)
+    const page = assetsEnvelopeSchema.parse(response.data)
+    return {
+        ...page,
+        results: readableRowsOf(page.results, assetResponseSchema, 'assets'),
+    }
 }
 
 // Keyed by CAIP-19, valued by ASA id; null when the network has no CAIP-2 id.

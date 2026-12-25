@@ -52,7 +52,7 @@ export const TxTypeDetails = ({ tx, isExternal }: TxTypeDetailsProps) => {
             format: 'long',
         },
     )
-    const { data: asset } = useSingleAssetDetailsQuery(
+    const { data: asset, isPending } = useSingleAssetDetailsQuery(
         tx.assetTransferTransaction?.assetId?.toString() ?? '',
         scope,
     )
@@ -83,16 +83,20 @@ export const TxTypeDetails = ({ tx, isExternal }: TxTypeDetailsProps) => {
         }
         case 'asset-transfer': {
             if (tx.assetTransferTransaction) {
-                // Just show the raw amount for now - asset decimals would need asset lookup
                 secondary = (
                     <AssetAmount
                         chainId={scope.chainId}
                         asset={asset}
                         density='compact'
-                        value={baseUnitsToDisplayUnits(
-                            tx.assetTransferTransaction.amount,
-                            asset?.decimals ?? 6,
-                        )}
+                        // Without the asset's decimals any figure is a guess.
+                        value={
+                            asset &&
+                            baseUnitsToDisplayUnits(
+                                tx.assetTransferTransaction.amount,
+                                asset.decimals,
+                            )
+                        }
+                        isLoading={isPending}
                         showSymbol
                         variant='caption'
                         style={styles.secondaryText}

@@ -68,6 +68,7 @@ export const SwapConfigurationContent = () => {
                         <PWIcon
                             name='cross'
                             onPress={dismiss}
+                            accessibilityLabel={t('common.close.label')}
                         />
                     }
                     center={

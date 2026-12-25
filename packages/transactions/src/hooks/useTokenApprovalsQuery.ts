@@ -30,6 +30,8 @@ export type UseTokenApprovalsQueryParams = {
 
 export type UseTokenApprovalsQueryResult = {
     data: TokenApproval[]
+    /** An approval that may still stand could not be read, so it isn't in `data`. */
+    isIncomplete: boolean
     isPending: boolean
     /** Still pending because the backend is setting up a newly watched account; it clears on its own. */
     isPreparing: boolean
@@ -42,6 +44,8 @@ export type UseTokenApprovalsQueryResult = {
 // starts watching an account, so that one error is waited out.
 const isNotReady = (error: Nullable<Error>): boolean =>
     isPeraNetworkError(error) && error.backendCode === 'approvals_not_ready'
+
+const NO_APPROVALS: TokenApproval[] = []
 
 const NOT_READY_RETRY_MS = 10_000
 const NOT_READY_RETRIES = 9
@@ -74,7 +78,8 @@ export const useTokenApprovalsQuery = ({
     })
 
     return {
-        data: query.data ?? [],
+        data: query.data?.approvals ?? NO_APPROVALS,
+        isIncomplete: query.data?.isIncomplete ?? false,
         // A disabled query reports pending too.
         isPending: isEnabled && query.isPending,
         isPreparing:

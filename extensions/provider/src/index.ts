@@ -46,6 +46,7 @@ export {
 } from './keystore/migrationsLedger'
 export {
     clearKeystoreSnapshots,
+    forgetRemovedKeys,
     restoreKeystoreSnapshot,
     takeKeystoreSnapshot,
 } from './keystore/migrations/keystoreSnapshot'
@@ -55,6 +56,7 @@ export {
     type KeystoreMigrationModuleDescriptor,
 } from './keystore/keystoreMigrationModules'
 export {
+    compactKeystoreStorage,
     hasKeyMaterial,
     isEarlierKeystoreReadable,
     isMasterKeyReadError,
@@ -65,6 +67,7 @@ export {
     returnToEarlierKeystore,
     writePasskeyCredential,
 } from './keystore/maintenance'
+export { KeystoreLockedError } from './keystore/keystoreLockedError'
 export { isPasskeyCredentialType } from './keystore/passkeyCredentials/passkeyCredentialTypes'
 export type { FlatProviderCredential } from './keystore/passkeyCredentials/splitProviderCredential'
 export type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'

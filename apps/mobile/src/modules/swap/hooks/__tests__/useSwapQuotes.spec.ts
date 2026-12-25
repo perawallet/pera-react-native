@@ -171,6 +171,18 @@ describe('useSwapQuotes', () => {
         expect(result.current.isQuoteFetching).toBe(false)
     })
 
+    it('quotes the unchanged inputs again after reset()', async () => {
+        mockCreateQuotes.mockResolvedValue([OFFER])
+        const { result } = renderHook(() => useSwapQuotes(baseParams))
+        await waitFor(() => expect(result.current.allQuotes).toEqual([OFFER]))
+
+        act(() => result.current.reset())
+
+        await waitFor(() => expect(result.current.isQuoteFetching).toBe(false))
+        expect(result.current.allQuotes).toEqual([OFFER])
+        expect(mockCreateQuotes).toHaveBeenCalledTimes(2)
+    })
+
     it('reset() clears the terminal 404 so the pair can be quoted again', async () => {
         mockCreateQuotes.mockRejectedValue({ response: { status: 404 } })
 
@@ -424,10 +436,15 @@ describe('useSwapQuotes', () => {
             )
             expect(mockCreateQuotes).toHaveBeenCalledTimes(1)
 
-            rerender({ ...baseParams, payAmount: new Decimal(12) })
-            act(() => result.current.reset())
-            rerender(baseParams)
-            act(() => result.current.reset())
+            // The form changes the amount and resets in one update.
+            act(() => {
+                rerender({ ...baseParams, payAmount: new Decimal(12) })
+                result.current.reset()
+            })
+            act(() => {
+                rerender(baseParams)
+                result.current.reset()
+            })
 
             await waitFor(
                 () =>

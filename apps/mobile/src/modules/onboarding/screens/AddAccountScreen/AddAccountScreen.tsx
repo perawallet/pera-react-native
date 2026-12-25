@@ -85,6 +85,7 @@ export const AddAccountScreen = () => {
                                 name='cross'
                                 onPress={handleClose}
                                 testID='add_account_close_button'
+                                accessibilityLabel={t('common.close.label')}
                             />
                         }
                     />

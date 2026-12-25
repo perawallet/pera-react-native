@@ -14,6 +14,8 @@ import { Decimal } from 'decimal.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     useAccountAssetBalanceQuery,
+    useIsHoldingsRefreshFailed,
+    useRefreshHeldAssetMutation,
     useSelectedAccount,
     chainAccountOf,
 } from '@perawallet/wallet-core-accounts'
@@ -27,6 +29,7 @@ import {
 import {
     roundAssetAmountForDisplay,
     type Maybe,
+    type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
     useSendFeeQuery,
@@ -42,6 +45,7 @@ import { useSendDestinationRouter } from '../useSendDestinationRouter'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useHaptics } from '@hooks/useHaptics'
+import { useSyncRefresh } from '@hooks/useSyncRefresh'
 import { bottomSheetNotifier, PWText, PWView } from '@components/core'
 import { useNavigation } from '@react-navigation/native'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -52,6 +56,9 @@ import type { StackNavigationProp } from '@react-navigation/stack'
 import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
 
 type CloseAccountChoice = 'close' | 'keepOpen'
+
+/** Why the amount can't be asked for: the account lacks the asset, or its balance couldn't be read. */
+type UnavailableReason = 'not-held' | 'unreadable'
 
 const ZERO = new Decimal(0)
 
@@ -156,7 +163,10 @@ export const useInputScreen = () => {
         () => (selectedAssetId ? [selectedAssetId] : []),
         [selectedAssetId],
     )
-    const { data: assets } = useAssetsQuery(scope, assetIDs)
+    const { data: assets, isRefetching: isAssetRefetching } = useAssetsQuery(
+        scope,
+        assetIDs,
+    )
 
     const asset = useMemo(() => {
         if (!selectedAssetId) return null
@@ -221,11 +231,46 @@ export const useInputScreen = () => {
     })
     const reservedFee = isFeeReserved ? maxFeeAmount : ZERO
     const isFeeFailed = isFeeError && reservedFee === undefined
-    const { data: accountAssetBalance } = useAccountAssetBalanceQuery(
+    const {
+        data: accountAssetBalance,
+        isFetched: isAssetBalanceFetched,
+        isRefetching: isAssetBalanceRefetching,
+        isError: isAssetBalanceError,
+    } = useAccountAssetBalanceQuery(
         selectedAccount ?? undefined,
         selectedAssetId,
         scope,
     )
+    const isHoldingsRefreshFailed = useIsHoldingsRefreshFailed(
+        scope,
+        selectedAddress ?? '',
+    )
+    const { isRefreshing: isAccountRefreshing, refresh: refreshAccount } =
+        useSyncRefresh({
+            addresses: useMemo(
+                () => (selectedAddress ? [selectedAddress] : []),
+                [selectedAddress],
+            ),
+            scope,
+        })
+    const { refreshHeldAsset, isRefreshing: isAssetRefreshing } =
+        useRefreshHeldAssetMutation()
+    const isRefreshing = isAccountRefreshing || isAssetRefreshing
+    const handleRetry = useCallback(() => {
+        refreshAccount()
+        if (!selectedAddress || !selectedAssetId) return
+        refreshHeldAsset({
+            accountAddress: selectedAddress,
+            assetId: selectedAssetId,
+            scope,
+        })
+    }, [
+        refreshAccount,
+        refreshHeldAsset,
+        selectedAddress,
+        selectedAssetId,
+        scope,
+    ])
 
     // The fee is a network read that pauses offline, so the balance is priced
     // without it until it lands; Next stays gated on it below.
@@ -491,6 +536,38 @@ export const useInputScreen = () => {
     // Next checks the amount against these balances; pressing it before they
     // load would reject a valid amount as exceeding a zero balance.
     const isBalanceReady = !!spendable
+
+    const unavailableReason = useMemo((): Nullable<UnavailableReason> => {
+        if (
+            !isAssetBalanceFetched ||
+            isAssetBalanceRefetching ||
+            isAssetRefetching ||
+            isRefreshing
+        ) {
+            return null
+        }
+        if (accountAssetBalance) {
+            return isAssetUnavailable || (!spendable && !isSpendablePending)
+                ? 'unreadable'
+                : null
+        }
+        // A failed first read settles too, with no more than a placeholder row.
+        return isAssetBalanceError || isHoldingsRefreshFailed
+            ? 'unreadable'
+            : 'not-held'
+    }, [
+        isAssetBalanceFetched,
+        isAssetBalanceRefetching,
+        isAssetRefetching,
+        isRefreshing,
+        accountAssetBalance,
+        isAssetUnavailable,
+        spendable,
+        isSpendablePending,
+        isAssetBalanceError,
+        isHoldingsRefreshFailed,
+    ])
+
     const canCheckAmount =
         !!asset &&
         isBalanceReady &&
@@ -598,6 +675,8 @@ export const useInputScreen = () => {
         asset,
         accountAssetBalance,
         isBalanceReady,
+        unavailableReason,
+        handleRetry,
         cryptoValue: value,
         isMaxReady,
         // A failed fee leaves MAX tappable so it can say why.

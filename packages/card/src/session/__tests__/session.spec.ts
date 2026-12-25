@@ -175,14 +175,126 @@ describe('card session', () => {
         expect(useCardSessionStore.getState().isAuthenticated).toBe(false)
     })
 
-    it('clears the session and returns false when the exchange fails', async () => {
-        secretStore.set('baanx-refresh-token', 'refresh-1')
-        refreshTokenRequest.mockRejectedValue(new Error('boom'))
+    describe('when the exchange fails', () => {
+        const httpError = (status: number) =>
+            Object.assign(new Error(`status ${status}`), {
+                response: { status },
+            })
 
-        const refreshed = await refreshSession(ALGORAND_MAINNET)
+        beforeEach(async () => {
+            await setCardSession({ accessToken: 'a1', refreshToken: 'r1' })
+        })
 
-        expect(refreshed).toBe(false)
-        expect(useCardSessionStore.getState().isAuthenticated).toBe(false)
+        it.each([400, 401])(
+            'clears the session when Baanx refuses the token with a %i',
+            async status => {
+                refreshTokenRequest.mockRejectedValue(httpError(status))
+
+                expect(await refreshSession(ALGORAND_MAINNET)).toBe(false)
+                expect(secretStore.size).toBe(0)
+                expect(useCardSessionStore.getState().isAuthenticated).toBe(
+                    false,
+                )
+            },
+        )
+
+        it.each([
+            ['a timeout', new DOMException('timed out', 'TimeoutError')],
+            ['a lost connection', new TypeError('Network request failed')],
+            ['a 403 from a proxy', httpError(403)],
+            ['a rate limit', httpError(429)],
+            ['an outage', httpError(503)],
+        ])('keeps the session after %s', async (_case, error) => {
+            refreshTokenRequest.mockRejectedValue(error)
+
+            expect(await refreshSession(ALGORAND_MAINNET)).toBe(false)
+            expect(secretStore.get('baanx-refresh-token')).toBe('r1')
+            expect(useCardSessionStore.getState().isAuthenticated).toBe(true)
+        })
+    })
+
+    describe('while an exchange is running', () => {
+        const NEW_TOKENS = { accessToken: 'a2', refreshToken: 'r2' }
+        const startRefresh = async () => {
+            await setCardSession({ accessToken: 'a1', refreshToken: 'r1' })
+            const exchange = Promise.withResolvers<typeof NEW_TOKENS>()
+            refreshTokenRequest.mockReturnValue(exchange.promise)
+            const refreshed = refreshSession(ALGORAND_MAINNET)
+            await vi.waitFor(() =>
+                expect(refreshTokenRequest).toHaveBeenCalled(),
+            )
+            return { exchange, refreshed }
+        }
+
+        it('lets requests that failed together share it, then allows another', async () => {
+            const { exchange, refreshed } = await startRefresh()
+            const second = refreshSession(ALGORAND_MAINNET)
+            exchange.resolve(NEW_TOKENS)
+
+            expect(await Promise.all([refreshed, second])).toEqual([true, true])
+            expect(refreshTokenRequest).toHaveBeenCalledTimes(1)
+
+            await refreshSession(ALGORAND_MAINNET)
+            expect(refreshTokenRequest).toHaveBeenCalledTimes(2)
+        })
+
+        it('does not sign the user back in after a logout', async () => {
+            const { exchange, refreshed } = await startRefresh()
+            await clearCardSession()
+            exchange.resolve(NEW_TOKENS)
+
+            expect(await refreshed).toBe(false)
+            expect(secretStore.size).toBe(0)
+            expect(useCardSessionStore.getState().isAuthenticated).toBe(false)
+        })
+
+        it('stays signed out after a logout while the new tokens are being stored', async () => {
+            const { exchange, refreshed } = await startRefresh()
+            const store = commitSecret.getMockImplementation()!
+            let finishWrite = () => {}
+            commitSecret.mockImplementationOnce(async secret => {
+                await new Promise<void>(resolve => {
+                    finishWrite = resolve
+                })
+                await store(secret)
+            })
+            const writesBefore = commitSecret.mock.calls.length
+            exchange.resolve(NEW_TOKENS)
+            await vi.waitFor(() =>
+                expect(commitSecret.mock.calls.length).toBe(writesBefore + 1),
+            )
+
+            const loggedOut = clearCardSession()
+            finishWrite()
+            await Promise.all([loggedOut, refreshed])
+
+            expect(secretStore.size).toBe(0)
+            expect(useCardSessionStore.getState().isAuthenticated).toBe(false)
+        })
+
+        it('keeps a session stored meanwhile when the old token is refused', async () => {
+            const { exchange, refreshed } = await startRefresh()
+            await setCardSession(NEW_TOKENS)
+            exchange.reject(
+                Object.assign(new Error('refused'), {
+                    response: { status: 400 },
+                }),
+            )
+
+            expect(await refreshed).toBe(true)
+            expect(secretStore.get('baanx-refresh-token')).toBe('r2')
+            expect(useCardSessionStore.getState().isAuthenticated).toBe(true)
+        })
+    })
+
+    it('returns false and keeps the session when the keystore cannot be read', async () => {
+        await setCardSession({ accessToken: 'a', refreshToken: 'r' })
+        withSecret.mockRejectedValueOnce(new Error('keystore unavailable'))
+
+        expect(await refreshSession(ALGORAND_MAINNET)).toBe(false)
+
+        expect(hasCardSession()).toBe(true)
+        expect(secretStore.get('baanx-refresh-token')).toBe('r')
     })
 
     it('clears the session when the transport reports a rejected refreshed token', async () => {

@@ -110,6 +110,7 @@ export const PWButton = ({
             disabled={isDisabled || isLoading}
             allowRapidPress={allowRapidPress}
             {...getTestProps(testID)}
+            accessibilityRole='button'
             {...props}
             accessibilityState={{ disabled: !!(isDisabled || isLoading) }}
         >

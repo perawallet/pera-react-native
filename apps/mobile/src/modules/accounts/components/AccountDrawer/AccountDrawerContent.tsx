@@ -33,7 +33,6 @@ export type AccountDrawerContentProps = {
     showSearch?: boolean
     accountFilter?: (account: WalletAccount) => boolean
     showPeraCardActivation?: boolean
-    isWithinSafeArea?: boolean
 }
 
 /**
@@ -53,13 +52,11 @@ export const AccountDrawerContent = ({
     showSearch = false,
     accountFilter,
     showPeraCardActivation = false,
-    isWithinSafeArea = false,
 }: AccountDrawerContentProps) => {
     const insets = useSafeAreaInsets()
-    const ownsInsets = !isWithinSafeArea
     const styles = useStyles({
-        topInset: ownsInsets ? insets.top : 0,
-        bottomInset: ownsInsets && isAndroid() ? insets.bottom : 0,
+        topInset: insets.top,
+        bottomInset: isAndroid() ? insets.bottom : 0,
     })
     const { t } = useLanguage()
 
@@ -87,7 +84,7 @@ export const AccountDrawerContent = ({
                 hideDefaultHeader={hideDefaultHeader}
                 accountFilter={accountFilter}
                 showPeraCardActivation={showPeraCardActivation}
-                hasBottomInset={ownsInsets && !isAndroid()}
+                hasBottomInset={!isAndroid()}
             />
         </PWView>
     )

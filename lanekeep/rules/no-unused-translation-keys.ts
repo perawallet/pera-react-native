@@ -12,24 +12,6 @@ import {
 import { resolveRelative } from '../shared/paths.js'
 import { productionSource } from '../shared/scope.js'
 
-// Built at run time from transaction enums (`transactions.type.${tx.type}`)
-// that no template head or literal path reaches. Never an escape hatch for
-// errors.*: an unclaimed error key is exactly the drift this rule stops.
-const EXCLUDED_KEYS = new Set([
-    'transactions.common.completed',
-    'transactions.common.failed',
-    'transactions.common.pending',
-    'transactions.type.pay',
-    'transactions.type.keyreg',
-    'transactions.type.acfg',
-    'transactions.type.axfer',
-    'transactions.type.afrz',
-    'transactions.type.appl',
-    'transactions.type.stpf',
-    'transactions.type.hb',
-    'transactions.type.unknown',
-])
-
 // A literal that could name a key: dotted, word characters and hyphens.
 const KEY_SHAPED = /^[A-Za-z][\w-]*(?:\.[\w-]+)+$/
 // A literal naming a key path claims the keys under it, e.g. a namespace
@@ -46,7 +28,7 @@ export default defineRule({
     card: {
         message: 'an en.json key is never used',
         remediation:
-            "Delete the key from en.json and every other locale, or use it. A key built at run time is claimed by a template head (`search.sections.${kind}`) or a literal naming its parent path; only non-error keys assembled from enums belong in EXCLUDED_KEYS in this rule. A top-level key with no dot can't be claimed, so keep keys namespaced.",
+            "Delete the key from en.json and every other locale, or use it. A key built at run time is claimed by a template head (`search.sections.${kind}`) or a literal naming its parent path. A top-level key with no dot can't be claimed, so keep keys namespaced.",
         examples: {
             bad: '"settings.old_banner" in en.json, referenced nowhere',
             good: "t('settings.old_banner') in the screen that shows it",
@@ -131,7 +113,6 @@ export default defineRule({
             }
             const base = pluralBase(key)
             if (base !== undefined && literals.has(base)) continue
-            if (EXCLUDED_KEYS.has(key)) continue
             ctx.report(jsonLocation(fact), `"${key}" is not used anywhere`)
         }
     },

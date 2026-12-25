@@ -68,6 +68,24 @@ check "an older stable leaves the Latest badge alone" no "$(says "$(run v1.0.0)"
 check "notes range starts at the previous stable" yes \
     "$(says "$stable" 'notes range: v1.0.0..v1.1.0')"
 
+# A stubbed gh whose create always fails; `view` finds the release only after
+# that, and only when RACE=1, as when a parallel run published it in between.
+mkdir "$REPO/bin"
+cat >"$REPO/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+    create) touch "$STATE"; exit 1 ;;
+    view) [ "$RACE" = 1 ] && [ -f "$STATE" ] ;;
+esac
+EOF
+chmod +x "$REPO/bin/gh"
+attempt() { # $1 RACE
+    rm -f "$REPO/state"
+    RACE="$1" STATE="$REPO/state" PATH="$REPO/bin:$PATH" "$SCRIPT" v1.1.0 2>&1
+}
+check "losing to a parallel run is not a warning" no "$(says "$(attempt 1)" '::warning::')"
+check "a real publish failure still warns" yes "$(says "$(attempt 0)" '::warning::')"
+
 if [ "$failures" -gt 0 ]; then
     echo "release-publish: ${failures} failure(s)"
     exit 1

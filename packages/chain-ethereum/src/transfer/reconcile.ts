@@ -92,8 +92,11 @@ export type ProbeFailureStreaks = Map<string, ProbeFailureStreak>
 /** One per broadcaster: the open row ids probed so far, least recently probed first. */
 export type ProbeRotation = Set<string>
 
+type AbsenceVerdict = 'failed' | 'replaced'
+
 /** A row's current run of passes on which no RPC URL held its transaction. */
 export interface AbsenceRun {
+    verdict: AbsenceVerdict
     misses: number
     firstMissAt: number
     lastMissAt: number
@@ -232,8 +235,7 @@ const probe = async (
     attempt: SubmissionAttempt,
     context: ProbeContext,
 ): Promise<Nullable<Verdict | Progress>> => {
-    const { client, nodes, scope, db, depth, receiptOf, headOf, absences } =
-        context
+    const { client, scope, db, depth, receiptOf, headOf } = context
     const hash = attempt.txIds[0] as Optional<Hex>
     if (hash === undefined) return null
 
@@ -272,7 +274,13 @@ const probe = async (
         // with a lagging receipt index on a load-balanced RPC is not a
         // replacement. A replaced one is gone from the node.
         if (await isTransactionKnownToNode(client, hash)) return null
-        return (await hasReorgableSibling(attempt, context)) ? null : 'replaced'
+        if (await hasReorgableSibling(attempt, context)) return null
+        if (await winnerAtNonce(attempt, context)) return 'replaced'
+        // The count can come from a node ahead of the one that missed the
+        // transaction, so without a known winner a single miss proves nothing.
+        return missedByEveryNode(attempt, context, 'replaced', node =>
+            isTransactionKnownToNode(node, hash),
+        )
     }
     // A re-priced original waits for its nonce to be mined, when the winner
     // decides between replaced and failed.
@@ -281,18 +289,29 @@ const probe = async (
     // while the transaction may still mine. A broadcast fails over to a later
     // URL when an earlier one errors, so any URL may be the only one holding
     // it: each is read on its own, and a not-found counts only from all of them.
-    const sightings = await Promise.allSettled(
-        nodes.map(
-            async node =>
-                (await isTransactionKnownToNode(node, hash)) ||
-                (nonce !== null &&
-                    sender !== null &&
-                    (await node.getTransactionCount({
-                        address: sender as Address,
-                        blockTag: 'pending',
-                    })) > nonce),
-        ),
+    return missedByEveryNode(
+        attempt,
+        context,
+        'failed',
+        async node =>
+            (await isTransactionKnownToNode(node, hash)) ||
+            (nonce !== null &&
+                sender !== null &&
+                (await node.getTransactionCount({
+                    address: sender as Address,
+                    blockTag: 'pending',
+                })) > nonce),
     )
+}
+
+/** `verdict` once a run of passes spanning the absence window found nothing on any URL that answers. */
+const missedByEveryNode = async <V extends AbsenceVerdict>(
+    attempt: SubmissionAttempt,
+    { nodes, absences }: ProbeContext,
+    verdict: V,
+    isSeenOn: (node: PublicClient) => Promise<boolean>,
+): Promise<Nullable<V>> => {
+    const sightings = await Promise.allSettled(nodes.map(isSeenOn))
     if (sightings.some(seen => seen.status === 'fulfilled' && seen.value)) {
         absences.delete(attempt.id)
         return null
@@ -307,28 +326,52 @@ const probe = async (
     ) {
         throw unanswered[0]!.reason
     }
-    return tallyMiss(attempt.id, absences)
+    return tallyMiss(attempt.id, absences, verdict)
 }
 
-const tallyMiss = (
+const tallyMiss = <V extends AbsenceVerdict>(
     id: string,
     absences: AbsenceSightings,
-): Nullable<'failed'> => {
+    verdict: V,
+): Nullable<V> => {
     const now = Date.now()
     const run = absences.get(id)
     const next: AbsenceRun =
-        run && now - run.lastMissAt <= ABSENCE_RUN_MAX_GAP_MS
+        run?.verdict === verdict &&
+        now - run.lastMissAt <= ABSENCE_RUN_MAX_GAP_MS
             ? { ...run, misses: run.misses + 1, lastMissAt: now }
-            : { misses: 1, firstMissAt: now, lastMissAt: now }
+            : { verdict, misses: 1, firstMissAt: now, lastMissAt: now }
     if (
         next.misses >= DROPPED_ABSENCE_PASSES &&
         now - next.firstMissAt >= DROPPED_ABSENCE_SPAN_MS
     ) {
         absences.delete(id)
-        return 'failed'
+        return verdict
     }
     absences.set(id, next)
     return null
+}
+
+const winnerAtNonce = async (
+    attempt: SubmissionAttempt,
+    { scope, db, receiptOf }: ProbeContext,
+): Promise<Optional<SubmissionAttempt>> => {
+    const { sender, nonce } = attempt
+    if (sender === null || nonce === null) return undefined
+    const siblings = (
+        await getSubmissionAttemptsAtNonce({ db, scope, sender, nonce })
+    ).filter(sibling => sibling.id !== attempt.id)
+    const confirmed = siblings.find(sibling => sibling.status === 'confirmed')
+    if (confirmed) return confirmed
+    // A sibling settled `failed` can still hold the nonce: a reverted
+    // transaction is mined, so only its receipt tells. One settled `replaced`
+    // already lost the nonce to another hash.
+    for (const sibling of siblings) {
+        const hash = sibling.txIds[0] as Optional<Hex>
+        if (hash === undefined || sibling.status === 'replaced') continue
+        if (await receiptOf(hash)) return sibling
+    }
+    return undefined
 }
 
 /**
@@ -340,23 +383,9 @@ const tallyMiss = (
  */
 const loserVerdict = async (
     attempt: SubmissionAttempt,
-    { scope, db, receiptOf }: ProbeContext,
+    context: ProbeContext,
 ): Promise<'replaced' | 'failed'> => {
-    const { sender, nonce } = attempt
-    if (sender === null || nonce === null) return 'replaced'
-    const siblings = (
-        await getSubmissionAttemptsAtNonce({ db, scope, sender, nonce })
-    ).filter(sibling => sibling.id !== attempt.id)
-    let winner = siblings.find(sibling => sibling.status === 'confirmed')
-    // A sibling settled `failed` can still hold the nonce: a reverted
-    // transaction is mined, so only its receipt tells. One settled `replaced`
-    // already lost the nonce to another hash.
-    for (const sibling of siblings) {
-        if (winner) break
-        const hash = sibling.txIds[0] as Optional<Hex>
-        if (hash === undefined || sibling.status === 'replaced') continue
-        if (await receiptOf(hash)) winner = sibling
-    }
+    const winner = await winnerAtNonce(attempt, context)
     return winner && isOlder(winner, attempt) ? 'failed' : 'replaced'
 }
 

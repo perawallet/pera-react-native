@@ -12,6 +12,7 @@
 
 import { PWTouchableIcon } from '@components/core'
 import { AddressListItem } from '@components/AddressListItem'
+import { useLanguage } from '@hooks/useLanguage'
 import type { Participant } from '../../hooks/useMultisigCreation'
 
 type ParticipantListItemProps = {
@@ -29,6 +30,7 @@ export const ParticipantListItem = ({
     onEdit,
     onRemove,
 }: ParticipantListItemProps) => {
+    const { t } = useLanguage()
     return (
         <AddressListItem
             address={participant.address}
@@ -42,6 +44,9 @@ export const ParticipantListItem = ({
                         variant='secondary'
                         onPress={() => onRemove(index)}
                         testID={`participant_remove_${index}_${participant.address}`}
+                        accessibilityLabel={t(
+                            'multisig.edit_participant.remove',
+                        )}
                     />
                 ) : (
                     <PWTouchableIcon
@@ -50,6 +55,9 @@ export const ParticipantListItem = ({
                         variant='positive'
                         onPress={() => onEdit(index)}
                         testID={`participant_edit_${index}_${participant.address}`}
+                        accessibilityLabel={t(
+                            'multisig.edit_participant.title',
+                        )}
                     />
                 )
             }

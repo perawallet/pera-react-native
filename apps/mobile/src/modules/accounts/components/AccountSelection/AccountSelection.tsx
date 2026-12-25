@@ -28,7 +28,7 @@ import type { AccountDisplayCard } from '@components/AccountDisplay'
 import { AccountHeaderDisplay } from '@components/AccountHeaderDisplay'
 import type { AccountIconProps } from '@components/AccountIcon'
 import {
-    type PWIconProps,
+    type PWIconBaseProps,
     type PWTextProps,
     PWTouchableOpacity,
 } from '@components/core'
@@ -45,7 +45,7 @@ export type AccountSelectionProps = {
     card?: AccountDisplayCard
     triggerStyle?: StyleProp<ViewStyle>
     triggerIconProps?: Omit<AccountIconProps, 'account'>
-    triggerChevronProps?: Partial<PWIconProps>
+    triggerChevronProps?: Partial<PWIconBaseProps>
     triggerTextProps?: PWTextProps
     hideDefaultHeader?: boolean
     showSearch?: boolean

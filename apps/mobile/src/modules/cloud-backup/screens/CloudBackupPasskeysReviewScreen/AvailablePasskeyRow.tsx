@@ -66,6 +66,7 @@ const AvailablePasskeyRowComponent = ({
                     paddingStyle='dense'
                     onPress={handleDelete}
                     testID='delete_passkey_from_backup_button'
+                    accessibilityLabel={t('common.delete.label')}
                 />
             }
             testID={`backup_review_available_passkey_${credentialId}`}

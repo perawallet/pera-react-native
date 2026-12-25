@@ -13,8 +13,10 @@
 import type { Decimal } from 'decimal.js'
 import type { TFunction } from 'i18next'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import { toAllowanceAmount } from '@perawallet/wallet-core-chain-ethereum'
 import {
     baseUnitsToDisplayUnits,
+    toBigInt,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -50,6 +52,15 @@ export const approvedContractOf = (
         ? standardCall.contract
         : undefined
 }
+
+/** The token whose record a permission read from the call is shown with. */
+export const permissionContractOf = (
+    presentation: Pick<
+        EthereumTransactionPresentation,
+        'standardCall' | 'view'
+    >,
+): Optional<string> =>
+    approvedContractOf(presentation) ?? presentation.view.permit2Grant?.contract
 
 export const permissionSymbolOf = (
     permission: EthereumPermission,
@@ -99,11 +110,14 @@ const amountGrantOf = (
 
 /**
  * The simulation's approvals when it has them; otherwise what a standard
- * approval call grants, read from its calldata. `tokenAsset` is the approved
+ * approval call or a Permit2 `approve` grants, read from its calldata. `tokenAsset` is the approved
  * token's record, when the store has it.
  */
 export const ethereumPermissionsOf = (
-    presentation: Pick<EthereumTransactionPresentation, 'standardCall'>,
+    presentation: Pick<
+        EthereumTransactionPresentation,
+        'standardCall' | 'view'
+    >,
     simulation: EthereumSimulationSectionState,
     tokenAsset: Nullable<PeraAsset>,
 ): EthereumPermission[] => {
@@ -118,7 +132,7 @@ export const ethereumPermissionsOf = (
             grant: approval.grant,
         }))
     }
-    const { standardCall } = presentation
+    const { standardCall, view } = presentation
     switch (standardCall?.kind) {
         case 'token-approval': {
             const approval = standardCall.spendApproval
@@ -171,7 +185,23 @@ export const ethereumPermissionsOf = (
             ]
         }
         default: {
-            return []
+            const grant = view.permit2Grant
+            if (!grant) return []
+            return [
+                {
+                    key: `${grant.contract}-${grant.spender}`,
+                    spender: grant.spender,
+                    spenderName: view.knownSpender?.name,
+                    contract: grant.contract,
+                    asset: tokenAsset,
+                    isCollectionWide: false,
+                    grant: amountGrantOf(
+                        toAllowanceAmount(toBigInt(grant.value)),
+                        tokenAsset,
+                        false,
+                    ),
+                },
+            ]
         }
     }
 }

@@ -257,6 +257,40 @@ describe('ethereumBatchBalanceChangeOf', () => {
         })
     })
 
+    it('Given an exact-out swap whose input is only a maximum, when read, then the output arrives and the change is incomplete', () => {
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                callTo(ROUTER, {
+                    action: {
+                        kind: 'swap',
+                        input: {
+                            asset: { kind: 'token', contract: TOKEN },
+                            amount: new Decimal(100),
+                            bound: 'at-most',
+                        },
+                        output: {
+                            asset: { kind: 'token', contract: WETH },
+                            amount: new Decimal(7),
+                            bound: 'exact',
+                        },
+                        fees: [],
+                    },
+                }),
+            ],
+            DECODING,
+        )
+
+        expect(change).toEqual({
+            moves: [
+                {
+                    asset: { kind: 'token', assetId: WETH },
+                    amount: new Decimal(7),
+                },
+            ],
+            isComplete: false,
+        })
+    })
+
     it('Given a wrap then a full unwrap, when read, then they cancel out', () => {
         const amount = new Decimal(5)
         const change = ethereumBatchBalanceChangeOf(

@@ -43,8 +43,7 @@
     "@walletconnect/core": "catalog:",
     "@walletconnect/utils": "catalog:",
     "react": "catalog:",
-    "zod": "catalog:",
-    "zustand": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@perawallet/wallet-core-devtools": "workspace:*",

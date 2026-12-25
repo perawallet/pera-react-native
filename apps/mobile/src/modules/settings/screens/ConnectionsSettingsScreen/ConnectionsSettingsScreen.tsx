@@ -43,6 +43,7 @@ export const ConnectionsSettingsScreen = () => {
                     <PWIcon
                         name='camera'
                         onPress={scannerState.open}
+                        accessibilityLabel={t('address_entry.scan_qr')}
                     />
                 </PWView>
             ) : null,
