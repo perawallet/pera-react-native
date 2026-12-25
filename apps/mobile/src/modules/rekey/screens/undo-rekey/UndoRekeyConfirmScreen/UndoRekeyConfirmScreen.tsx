@@ -38,7 +38,7 @@ export const UndoRekeyConfirmScreen = () => {
         feePending,
         isSubmitting,
         isUnderfunded,
-        handleContinuePress,
+        handleConfirmPress,
     } = useUndoRekeyConfirmScreen()
 
     const handleLearnMore = useCallback(() => {
@@ -105,7 +105,7 @@ export const UndoRekeyConfirmScreen = () => {
                     <PWButton
                         variant='primary'
                         title={t('rekey.undo.confirm.cta')}
-                        onPress={handleContinuePress}
+                        onPress={handleConfirmPress}
                         isLoading={isSubmitting}
                         isDisabled={feePending || isUnderfunded}
                         style={styles.cta}

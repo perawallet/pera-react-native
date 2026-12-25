@@ -171,6 +171,25 @@ describe('useLegacyQuantumNotice', () => {
         expect(result.current.shouldUseDependentAwareCopy).toBe(true)
     })
 
+    test('uses the dependent-aware copy while the lookup is paused offline', () => {
+        mockGetKey.mockReturnValue({
+            type: 'falcon-1024',
+            metadata: { pqDerivation: 'legacy' },
+        })
+        mockUseDelegatedAddressesQuery.mockReturnValue({
+            delegatedAddresses: undefined,
+            isLoading: false,
+            isError: false,
+            refetch: vi.fn(),
+        })
+
+        const { result } = renderHook(() =>
+            useLegacyQuantumNotice(LEGACY_ACCOUNT),
+        )
+
+        expect(result.current.shouldUseDependentAwareCopy).toBe(true)
+    })
+
     test('uses the plain copy once the lookup proves no dependents', () => {
         mockGetKey.mockReturnValue({
             type: 'falcon-1024',

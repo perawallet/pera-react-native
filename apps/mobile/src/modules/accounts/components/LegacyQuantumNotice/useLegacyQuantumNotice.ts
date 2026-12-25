@@ -52,19 +52,16 @@ export const useLegacyQuantumNotice = (
 
     // Only probe the indexer for a legacy account — canonical and non-quantum
     // accounts never need this check, and an empty address disables the query.
-    const {
-        delegatedAddresses,
-        isLoading: isRekeyLookupLoading,
-        isError: isRekeyLookupError,
-    } = useDelegatedAddressesQuery(
-        isLegacyQuantumAccount ? (addressOn(account, scope) ?? '') : '',
-        scope,
-    )
+    const { delegatedAddresses, isError: isRekeyLookupError } =
+        useDelegatedAddressesQuery(
+            isLegacyQuantumAccount ? (addressOn(account, scope) ?? '') : '',
+            scope,
+        )
 
+    // A lookup paused offline is neither loading nor failed; only its missing
+    // data says it never answered.
     const hasProvenNoDependents =
-        !isRekeyLookupLoading &&
-        !isRekeyLookupError &&
-        (delegatedAddresses?.length ?? 0) === 0
+        !isRekeyLookupError && delegatedAddresses?.length === 0
 
     return {
         isLegacyQuantumAccount,
