@@ -128,7 +128,6 @@ catalog:
   # this only with `pnpm fallow` green on the new release.
   # pin: hold 3.30.0
   fallow: 3.30.0
-  fast-glob: ^3.3.2
   htmlparser2: 12.0.0
   jsdom: ^30.0.1
   ky: ^2.0.2
