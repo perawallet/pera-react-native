@@ -14,6 +14,7 @@ import React from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { config } from '@perawallet/wallet-core-config'
+import type { PWInfoViewProps } from '@components/core'
 import type { AppInitError } from '../../../useAppBootstrap'
 import { AppContent } from '../AppContent'
 
@@ -47,6 +48,28 @@ vi.mock('@components/core', async importOriginal => ({
     ...(await importOriginal<typeof import('@components/core')>()),
     PWButton: ({ title, onPress }: { title: string; onPress: () => void }) => (
         <button onClick={onPress}>{title}</button>
+    ),
+    PWInfoView: ({
+        body,
+        footerExtras,
+        primaryAction,
+        secondaryAction,
+    }: PWInfoViewProps) => (
+        <div>
+            <p>{body}</p>
+            {footerExtras}
+            {[primaryAction, secondaryAction].map(
+                action =>
+                    action && (
+                        <button
+                            key={action.label}
+                            onClick={action.onPress}
+                        >
+                            {action.label}
+                        </button>
+                    ),
+            )}
+        </div>
     ),
     PWText: ({ children }: { children: React.ReactNode }) => (
         <span>{children}</span>
@@ -139,6 +162,31 @@ describe('AppContent without a surrounding theme', () => {
         expect(
             screen.getByText('app.initialization_failed.keystore_locked.body'),
         ).toBeTruthy()
+    })
+
+    it('asks for confirmation before going on without the wallet keys', () => {
+        mockInitError = 'keystore-missing'
+
+        render(<AppContent />)
+
+        expect(
+            screen.getByText('app.initialization_failed.keystore_missing.body'),
+        ).toBeTruthy()
+        fireEvent.click(
+            screen.getByText(
+                'app.initialization_failed.keystore_missing.continue',
+            ),
+        )
+        expect(
+            screen.getByText(
+                'app.initialization_failed.keystore_missing.confirm_body',
+            ),
+        ).toBeTruthy()
+        fireEvent.click(
+            screen.getByText('app.initialization_failed.keystore_missing.back'),
+        )
+        fireEvent.click(screen.getByText('app.initialization_failed.retry'))
+        expect(mockRetryBootstrap).toHaveBeenCalledTimes(1)
     })
 
     it('explains a startup that is taking too long and offers the retry', () => {

@@ -32,6 +32,8 @@ export const PromptPriority = {
     analyticsConsent: 350,
     /** May carry a forced update notice, so it outranks every nudge. */
     forcedBanner: 300,
+    /** Keys the user was told are missing can be used again, ahead of every other nudge. */
+    earlierKeystore: 250,
     /** A nudge; the user can carry on without answering. */
     securityPinSetup: 200,
     /**

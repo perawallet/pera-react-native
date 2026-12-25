@@ -47,6 +47,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 getDeviceCapability: vi.fn().mockResolvedValue('manual'),
             },
             biometrics: {
+                confirmDeviceOwner: vi.fn().mockResolvedValue('confirmed'),
                 getSupportedBiometricType: vi.fn().mockResolvedValue(null),
                 checkBiometricsAvailable: vi.fn().mockResolvedValue(false),
                 getAvailability: vi.fn().mockResolvedValue('unknown'),
@@ -209,6 +210,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
             getDeviceCapability: vi.fn().mockResolvedValue('manual'),
         },
         biometrics: {
+            confirmDeviceOwner: vi.fn().mockResolvedValue('confirmed'),
             getSupportedBiometricType: vi.fn().mockResolvedValue(null),
             checkBiometricsAvailable: vi.fn().mockResolvedValue(false),
             getAvailability: vi.fn().mockResolvedValue('unknown'),
@@ -309,6 +311,14 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
     return {
         getProvider: () => providerValue,
         isMasterKeyReadError: vi.fn(() => false),
+        canOpenReplacementKeystore: vi.fn(() => false),
+        hasKeyMaterial: vi.fn(() => false),
+        isEarlierKeystoreReadable: vi.fn().mockResolvedValue(false),
+        isReplacementKeystore: vi.fn(() => false),
+        nameInKeystore: (name: string) => name,
+        namesInEveryKeystore: (name: string) => [name],
+        returnToEarlierKeystore: vi.fn().mockResolvedValue(false),
+        startReplacementKeystore: vi.fn().mockResolvedValue('failed'),
         PeraWalletProvider: ({ children }: { children: React.ReactNode }) =>
             children,
         usePeraProvider: () => providerValue,
@@ -333,6 +343,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
 vi.mock('@perawallet/wallet-extension-passkey-autofill', () => {
     const passkeyAutofill = {
         setMasterKey: vi.fn().mockResolvedValue(undefined),
+        readMasterKey: vi.fn().mockResolvedValue(null),
         setHdRootKeyId: vi.fn().mockResolvedValue(undefined),
         setMainKeyId: vi.fn().mockResolvedValue(undefined),
         setRegistrationParentKeyId: vi.fn().mockResolvedValue(undefined),

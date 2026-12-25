@@ -13,7 +13,11 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    supportFailedText: {
+    screen: {
+        flex: 1,
+        backgroundColor: theme.colors.background,
+    },
+    footerText: {
         color: theme.colors.textGray,
         textAlign: 'center',
     },

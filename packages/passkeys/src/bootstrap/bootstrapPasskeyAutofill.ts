@@ -13,7 +13,9 @@
 import {
     decode,
     MasterKeyNotFoundError,
+    MATERIAL_PREFIX,
     METADATA_PREFIX,
+    openData,
     readMasterKey,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
@@ -26,6 +28,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     isMasterKeyReadError,
+    keystoreSubtle,
     masterKeyDeferReason,
     PASSKEY_MAIN_KEY_SCHEME,
 } from '@perawallet/wallet-extension-provider'
@@ -137,6 +140,56 @@ const warnMasterKeyUnreadable = (
     )
 }
 
+const opensRecord = async (
+    masterKey: Uint8Array,
+    sealed: string,
+): Promise<boolean> => {
+    try {
+        await openData(keystoreSubtle, masterKey, sealed)
+        return true
+    } catch {
+        return false
+    }
+}
+
+/**
+ * Whether the native side holds a key this one must not replace: one that opens
+ * a record this one doesn't, or an unreadable one while this one opens nothing.
+ * Records are opened only when the two differ, so no secret is read otherwise.
+ */
+const wouldReplaceGoodCopy = async (
+    service: PasskeyAutofillService,
+    masterKey: Uint8Array,
+): Promise<boolean> => {
+    let copy: Nullable<Uint8Array> = null
+    try {
+        try {
+            copy = await service.readMasterKey()
+            if (copy === null) return false
+        } catch {
+            // Unreadable, which on Android is for good, so it can't block forever.
+        }
+        if (
+            copy?.length === masterKey.length &&
+            copy.every((byte, index) => byte === masterKey[index])
+        ) {
+            return false
+        }
+        const sealed = keystoreStorage
+            .getAllKeys()
+            .filter(key => key.startsWith(MATERIAL_PREFIX))
+            .map(key => keystoreStorage.getString(key) ?? '')
+        let opened = 0
+        for (const record of sealed) {
+            if (await opensRecord(masterKey, record)) opened += 1
+            else if (copy && (await opensRecord(copy, record))) return true
+        }
+        return sealed.length > 0 && opened === 0
+    } finally {
+        copy?.fill(0)
+    }
+}
+
 let activeBootstrap: Nullable<Promise<PasskeyBootstrapOutcome>> = null
 let bootstrapPauseCount = 0
 
@@ -236,6 +289,13 @@ const runBootstrap = async (
                 return 'failed'
             }
             throw err
+        }
+
+        if (await wouldReplaceGoodCopy(service, masterKey)) {
+            abortStep(
+                'setMasterKey',
+                new Error('The copy to replace may still be needed'),
+            )
         }
 
         // Raw bytes, so no non-zeroable hex string is ever materialized in the

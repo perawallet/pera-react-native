@@ -21,6 +21,8 @@ import { KeystoreHydrationError, KeystoreMasterKeyError } from '../singleton'
 // The singleton builds the native keystore at import; only the error is under test.
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    KEYSTORE_GENERATION: 1,
+    nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({ key: { store: {} } }),
     createReactNativeKeyStore: () => ({ ready: Promise.resolve() }),
     METADATA_PREFIX: 'k/',

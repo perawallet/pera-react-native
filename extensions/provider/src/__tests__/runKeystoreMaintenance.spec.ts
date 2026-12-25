@@ -27,12 +27,17 @@ const mocks = vi.hoisted(() => ({
     hasSealedMaterial: vi.fn(),
     readMasterKeyStatus: vi.fn(),
     discardUnreadableMasterKey: vi.fn(),
+    isReplacementKeystore: vi.fn(() => false),
+    recoverMasterKeyFromSpare: vi.fn(),
+    openReplacementKeystore: vi.fn(),
     createEngine: vi.fn(() => ({ ready: Promise.resolve() })),
 }))
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    METADATA_PREFIX: 'k/',
+    nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({ key: { store: {} } }),
     createReactNativeKeyStore: mocks.createEngine,
     decode: vi.fn(),
@@ -46,6 +51,9 @@ vi.mock('../keystore/maintenance', () => ({
     hasSealedMaterial: mocks.hasSealedMaterial,
     readMasterKeyStatus: mocks.readMasterKeyStatus,
     discardUnreadableMasterKey: mocks.discardUnreadableMasterKey,
+    isReplacementKeystore: mocks.isReplacementKeystore,
+    recoverMasterKeyFromSpare: mocks.recoverMasterKeyFromSpare,
+    openReplacementKeystore: mocks.openReplacementKeystore,
 }))
 
 vi.mock('../keystore/migrations/keystoreSnapshot', async importOriginal => ({
@@ -82,8 +90,10 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     KeystoreMasterKeyError,
+    canOpenReplacementKeystore,
     getProvider,
     runKeystoreMaintenance,
+    startReplacementKeystore,
 } from '../singleton'
 
 const NO_REPAIR = { repaired: 0, failed: 0 }
@@ -299,6 +309,9 @@ describe('runKeystoreMaintenance master-key check', () => {
             copyFaults: [],
         })
         mocks.discardUnreadableMasterKey.mockReset().mockResolvedValue(false)
+        mocks.isReplacementKeystore.mockReset().mockReturnValue(false)
+        mocks.recoverMasterKeyFromSpare.mockReset().mockResolvedValue('absent')
+        mocks.openReplacementKeystore.mockReset().mockReturnValue(true)
     })
 
     afterEach(() => {
@@ -425,5 +438,129 @@ describe('runKeystoreMaintenance master-key check', () => {
         await expect(runKeystoreMaintenance(deps)).resolves.toBeDefined()
 
         expect(mocks.createEngine).toHaveBeenCalledTimes(enginesBuilt)
+    })
+
+    describe('spare key', () => {
+        const keyIs = (fault: 'missing' | 'locked' | 'undecryptable') =>
+            mocks.readMasterKeyStatus.mockResolvedValue({
+                result:
+                    fault === 'missing'
+                        ? { status: 'absent' }
+                        : { status: 'failed', reason: fault },
+                copyFaults: [fault],
+            })
+        const fail = () => runKeystoreMaintenance(deps).catch(error => error)
+
+        test.each(['restored', 'restored-some'])(
+            'carries on and reports a restore when it is %s',
+            async outcome => {
+                keyIs('missing')
+                mocks.recoverMasterKeyFromSpare.mockResolvedValue(outcome)
+
+                await runKeystoreMaintenance(deps)
+
+                expect(calls).toEqual(['reconcile', 'repair'])
+                expect(events).toEqual([
+                    expect.objectContaining({
+                        operation: 'restore',
+                        outcome: 'applied',
+                    }),
+                ])
+            },
+        )
+
+        test('is left alone while the key may still come back', async () => {
+            keyIs('locked')
+
+            const failure = await fail()
+
+            expect(mocks.recoverMasterKeyFromSpare).not.toHaveBeenCalled()
+            expect(canOpenReplacementKeystore(failure)).toBe(false)
+        })
+
+        test('is not used for a second store, whose key it never was', async () => {
+            keyIs('missing')
+            mocks.isReplacementKeystore.mockReturnValue(true)
+
+            const failure = await fail()
+
+            expect(mocks.recoverMasterKeyFromSpare).not.toHaveBeenCalled()
+            expect(failure.message).toContain('(replacement store)')
+        })
+
+        test('tells a whole lost Keychain from a spare that never existed', async () => {
+            keyIs('missing')
+            expect((await fail()).spareKey).toBe('absent')
+
+            vi.mocked(
+                getProvider().passkeyAutofill.getMainKeyId,
+            ).mockResolvedValueOnce('main-key')
+
+            const failure = await fail()
+            expect(failure.spareKey).toBe('lost')
+            expect(failure.message).toContain('(spare: lost)')
+        })
+    })
+
+    describe('second store', () => {
+        const platform = (os: 'ios' | 'android') =>
+            vi
+                .spyOn(getProvider().deviceInfo, 'getDevicePlatform')
+                .mockReturnValue(os)
+
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        test.each([
+            ['ios', 'missing', 'lost', true],
+            ['ios', 'missing', 'opens-none', true],
+            ['ios', 'missing', 'unreadable', false],
+            ['ios', 'missing', 'not-stored', false],
+            ['ios', 'undecryptable', 'absent', false],
+            ['android', 'missing', 'absent', false],
+        ] as const)(
+            'on %s with the key %s and the spare %s is offered: %s',
+            (os, reason, spare, isOffered) => {
+                platform(os)
+
+                expect(
+                    canOpenReplacementKeystore(
+                        new KeystoreMasterKeyError(reason, [reason], spare),
+                    ),
+                ).toBe(isOffered)
+            },
+        )
+
+        test('opens only after the caller has prepared for it', async () => {
+            mocks.readMasterKeyStatus.mockResolvedValue({
+                result: { status: 'absent' },
+                copyFaults: ['missing'],
+            })
+
+            expect(await startReplacementKeystore(() => false)).toBe('failed')
+            expect(mocks.openReplacementKeystore).not.toHaveBeenCalled()
+            expect(await startReplacementKeystore(() => true)).toBe('opened')
+        })
+
+        test('is not opened when the key reads again', async () => {
+            const beforeSwitch = vi.fn(() => true)
+
+            expect(await startReplacementKeystore(beforeSwitch)).toBe(
+                'key-readable',
+            )
+            expect(beforeSwitch).not.toHaveBeenCalled()
+            expect(mocks.openReplacementKeystore).not.toHaveBeenCalled()
+        })
+
+        test('is not opened when the key cannot be read right now', async () => {
+            mocks.readMasterKeyStatus.mockResolvedValue({
+                result: { status: 'failed', reason: 'locked' },
+                copyFaults: ['locked'],
+            })
+
+            expect(await startReplacementKeystore(() => true)).toBe('failed')
+            expect(mocks.openReplacementKeystore).not.toHaveBeenCalled()
+        })
     })
 })

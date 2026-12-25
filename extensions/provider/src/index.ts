@@ -56,8 +56,13 @@ export {
 } from './keystore/keystoreMigrationModules'
 export {
     hasKeyMaterial,
+    isEarlierKeystoreReadable,
     isMasterKeyReadError,
+    isReplacementKeystore,
     masterKeyDeferReason,
+    nameInKeystore,
+    namesInEveryKeystore,
+    returnToEarlierKeystore,
     writePasskeyCredential,
 } from './keystore/maintenance'
 export { isPasskeyCredentialType } from './keystore/passkeyCredentials/passkeyCredentialTypes'

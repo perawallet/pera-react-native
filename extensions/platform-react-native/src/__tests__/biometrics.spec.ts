@@ -16,6 +16,7 @@ const hasHardwareAsyncMock = vi.hoisted(() => vi.fn())
 const isEnrolledAsyncMock = vi.hoisted(() => vi.fn())
 const supportedAuthenticationTypesAsyncMock = vi.hoisted(() => vi.fn())
 const getEnrolledLevelAsyncMock = vi.hoisted(() => vi.fn())
+const authenticateAsyncMock = vi.hoisted(() => vi.fn())
 
 // AuthenticationType / SecurityLevel numeric values match
 // expo-local-authentication's enums.
@@ -35,6 +36,7 @@ vi.mock('expo-local-authentication', () => ({
     isEnrolledAsync: isEnrolledAsyncMock,
     supportedAuthenticationTypesAsync: supportedAuthenticationTypesAsyncMock,
     getEnrolledLevelAsync: getEnrolledLevelAsyncMock,
+    authenticateAsync: authenticateAsyncMock,
 }))
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
@@ -81,6 +83,34 @@ const PROMPT = { title: 'Unlock', cancelLabel: 'Cancel' }
 
 describe('RNBiometricsService', () => {
     const service = new RNBiometricsService()
+
+    describe('confirmDeviceOwner', () => {
+        test.each([
+            [{ success: true }, 'confirmed'],
+            [{ success: false, error: 'user_cancel' }, 'cancelled'],
+            [{ success: false, error: 'system_cancel' }, 'cancelled'],
+            [{ success: false, error: 'passcode_not_set' }, 'no-passcode'],
+            [{ success: false, error: 'lockout' }, 'failed'],
+        ])('maps %o to %s', async (native, expected) => {
+            authenticateAsyncMock.mockResolvedValue(native)
+
+            await expect(service.confirmDeviceOwner('Why')).resolves.toBe(
+                expected,
+            )
+            expect(authenticateAsyncMock).toHaveBeenCalledWith({
+                promptMessage: 'Why',
+                disableDeviceFallback: false,
+            })
+        })
+
+        test('never confirms when the check throws', async () => {
+            authenticateAsyncMock.mockRejectedValue(new Error('x'))
+
+            await expect(service.confirmDeviceOwner('Why')).resolves.toBe(
+                'failed',
+            )
+        })
+    })
 
     const setEnrolled = () => {
         hasHardwareAsyncMock.mockResolvedValue(true)

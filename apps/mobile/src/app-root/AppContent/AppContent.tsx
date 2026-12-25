@@ -55,11 +55,13 @@ export const AppContent = () => {
         return (
             <ThemeProvider theme={theme}>
                 <SafeAreaProvider>
-                    <LaunchErrorScreen
-                        initError={initError}
-                        onRetry={retryBootstrap}
-                        onKeepWaiting={keepWaiting}
-                    />
+                    <GestureHandlerRootView>
+                        <LaunchErrorScreen
+                            initError={initError}
+                            onRetry={retryBootstrap}
+                            onKeepWaiting={keepWaiting}
+                        />
+                    </GestureHandlerRootView>
                 </SafeAreaProvider>
             </ThemeProvider>
         )
@@ -76,7 +78,7 @@ export const AppContent = () => {
                     />
                 )}
                 {bootstrapped && persister && (
-                    // The app's only GestureHandlerRootView: gesture handlers
+                    // The running app's only GestureHandlerRootView: gesture handlers
                     // and bottom-sheet portals must all render beneath it.
                     <GestureHandlerRootView>
                         <AppProviders persister={persister}>

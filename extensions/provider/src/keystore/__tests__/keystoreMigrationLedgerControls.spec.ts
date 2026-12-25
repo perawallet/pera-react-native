@@ -10,13 +10,17 @@
  limitations under the License
  */
 
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { DEFAULT_LEDGER_KEY } from '@algorandfoundation/provider-migrations'
 import {
     peraMigrationNoteStore,
     readKeystoreMigrationLedger,
     resetKeystoreMigrationModule,
 } from '../migrationsLedger'
+
+vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    nameInGeneration: (name: string) => name,
+}))
 
 const PREFLIGHT = 'com.perawallet.wallet/keystore-preflight'
 const UPSTREAM = '@algorandfoundation/react-native-keystore'

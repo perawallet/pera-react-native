@@ -22,6 +22,8 @@ import type {
     PasskeyAutofillSubscription,
 } from './types'
 
+const MASTER_KEY_BYTES = 32
+
 const IDENTITY_STORE_WAIT_MS = 3000
 
 /**
@@ -37,6 +39,7 @@ const IDENTITY_STORE_WAIT_MS = 3000
  */
 export interface PasskeyAutofillNativeAPI {
     setMasterKey(secret: Uint8Array): Promise<void>
+    readMasterKey?(): Promise<Nullable<Uint8Array>>
     setMainKeyId(id: string): Promise<void>
     setRegistrationParentKeyId?(id: string): Promise<void>
     getMainKeyId?(): Promise<Nullable<string>>
@@ -110,6 +113,28 @@ export class PasskeyAutofillService {
         // Raw bytes cross the bridge (upstream `setMasterKey` takes a
         // `Uint8Array`) so a non-zeroable hex string is never materialized.
         return this.invoke('setMasterKey', [secret], undefined)
+    }
+
+    /**
+     * The credential provider's own copy of the master key, or `null` only when
+     * none was ever stored. Rejects on anything else, a native build without
+     * the reader included, so an unread copy never passes for an absent one.
+     * The caller zeroes the bytes.
+     */
+    async readMasterKey(): Promise<Nullable<Uint8Array>> {
+        if (typeof this.native.readMasterKey !== 'function') {
+            throw new Error('This build cannot read the stored master key')
+        }
+        const stored: unknown = await this.native.readMasterKey()
+        if (stored === null) return null
+        if (!(stored instanceof Uint8Array)) {
+            throw new Error('Stored master key is not bytes')
+        }
+        if (stored.length !== MASTER_KEY_BYTES) {
+            stored.fill(0)
+            throw new Error('Stored master key has the wrong length')
+        }
+        return stored
     }
 
     /**

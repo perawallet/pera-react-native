@@ -16,6 +16,8 @@ import { usePromptContainer } from '../usePromptContainer'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { usePinCode } from '@perawallet/wallet-core-security'
 import { useHasAccounts } from '@perawallet/wallet-core-accounts'
+import { isEarlierKeystoreReadable } from '@perawallet/wallet-extension-provider'
+import { EARLIER_KEYSTORE_PROMPT_ID } from '@modules/prompts/components/EarlierKeystorePrompt'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
 import { usePromptStore } from '@modules/prompts/store'
 import { UserPreferences } from '@constants/user-preferences'
@@ -707,6 +709,21 @@ describe('usePromptContainer', () => {
             vi.advanceTimersByTime(LONG_PROMPT_DISPLAY_DELAY)
         })
         expect(result.current.nextPrompt).toBeUndefined()
+    })
+
+    it('offers the way back to earlier wallets with no account left', async () => {
+        ;(useHasAccounts as Mock).mockReturnValue(false)
+        mockGetPreference.mockReturnValue(false)
+        vi.mocked(isEarlierKeystoreReadable).mockResolvedValueOnce(true)
+
+        const { result } = renderHook(() => usePromptContainer())
+        await act(async () => {})
+        await act(async () => {
+            vi.advanceTimersByTime(LONG_PROMPT_DISPLAY_DELAY)
+        })
+
+        expect(result.current.nextPrompt?.id).toBe(EARLIER_KEYSTORE_PROMPT_ID)
+        expect(usePromptStore.getState().hasPaidEntryDelay).toBe(false)
     })
 
     it('still waits before the first nudge once an account exists', async () => {

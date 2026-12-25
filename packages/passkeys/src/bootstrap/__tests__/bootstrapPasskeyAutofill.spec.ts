@@ -95,6 +95,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     isMasterKeyReadError: mocks.isMasterKeyReadError,
+    keystoreSubtle: globalThis.crypto.subtle,
     masterKeyDeferReason: mocks.masterKeyDeferReason,
     PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
 }))
@@ -124,6 +125,7 @@ const intentActions = {
 }
 
 const makeService = () => ({
+    readMasterKey: vi.fn().mockResolvedValue(null),
     setMasterKey: vi.fn().mockResolvedValue(undefined),
     setHdRootKeyId: vi.fn().mockResolvedValue(undefined),
     setMainKeyId: vi.fn().mockResolvedValue(undefined),
@@ -228,6 +230,81 @@ describe('bootstrapPasskeyAutofill', () => {
             'CREATE_ACTION',
         )
         expect(service.refreshCredentialIdentities).toHaveBeenCalled()
+    })
+
+    it.each([
+        ['another key', () => Promise.resolve(new Uint8Array(MASTER_KEY))],
+        ['an unreadable one', () => Promise.reject(new Error('locked'))],
+    ])('never replaces %s with a key that opens no record', async (_, copy) => {
+        const service = makeService()
+        service.readMasterKey.mockImplementation(copy)
+        await seedHdRoot()
+        mocks.readMasterKey.mockResolvedValue(Buffer.alloc(32, 9))
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+            }),
+        ).resolves.toBe('failed')
+
+        expect(service.setMasterKey).not.toHaveBeenCalled()
+    })
+
+    it('keeps the copy that opens the wallet once a record is sealed under another key', async () => {
+        const service = makeService()
+        const copy = new Uint8Array(32).fill(9)
+        service.readMasterKey.mockResolvedValue(copy)
+        await seedHdRoot()
+        mocks.store.set('m/old', 'opened by the copy only')
+        const openData = mocks.openData.getMockImplementation()!
+        mocks.openData.mockImplementation(async (crypto, key, payload) => {
+            if (payload !== 'opened by the copy only')
+                return openData(crypto, key, payload)
+            if (key[0] !== 9) throw new Error('wrong key')
+            return ''
+        })
+
+        const outcome = await bootstrapPasskeyAutofill({
+            service: service as never,
+            intentActions,
+        })
+        mocks.openData.mockImplementation(openData)
+
+        expect(outcome).toBe('failed')
+        expect(service.setMasterKey).not.toHaveBeenCalled()
+        expect(copy).toEqual(new Uint8Array(32))
+    })
+
+    it('replaces another key when this one opens a record beside a damaged one', async () => {
+        const service = makeService()
+        service.readMasterKey.mockResolvedValue(new Uint8Array(32).fill(9))
+        mocks.store.set('m/bad', '{"iv":"AA==","content":"AA=="}')
+        await seedHdRoot()
+
+        await bootstrapPasskeyAutofill({
+            service: service as never,
+            intentActions,
+        })
+
+        expect(service.setMasterKey).toHaveBeenCalledOnce()
+    })
+
+    it('opens no record while the native copy is the same key', async () => {
+        const service = makeService()
+        const copy = new Uint8Array(MASTER_KEY)
+        service.readMasterKey.mockResolvedValue(copy)
+        await seedHdRoot()
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+            }),
+        ).resolves.toBe('ready')
+
+        expect(mocks.openData).not.toHaveBeenCalled()
+        expect(copy).toEqual(new Uint8Array(32))
     })
 
     it('zeroes the master-key bytes after handing them to the native side', async () => {

@@ -20,18 +20,24 @@ import {
 const PIN_KEY = 'pera.pinCode'
 const BIO_KEY = 'pera.biometricUnlockToken'
 
-const { commitSecretMock, withSecretMock, biometricsMock, securityState } =
-    vi.hoisted(() => ({
-        commitSecretMock: vi.fn(),
-        withSecretMock: vi.fn(),
-        biometricsMock: { armBiometricBinding: vi.fn() },
-        securityState: {
-            legacyPinImport: null as null | 'owed' | 'settled',
-            oweLegacyPinImport: vi.fn(),
-            settleLegacyPinImport: vi.fn(),
-            setBiometricsDisabledReason: vi.fn(),
-        },
-    }))
+const {
+    commitSecretMock,
+    withSecretMock,
+    biometricsMock,
+    isReplacementKeystoreMock,
+    securityState,
+} = vi.hoisted(() => ({
+    commitSecretMock: vi.fn(),
+    isReplacementKeystoreMock: vi.fn(() => false),
+    withSecretMock: vi.fn(),
+    biometricsMock: { armBiometricBinding: vi.fn() },
+    securityState: {
+        legacyPinImport: null as null | 'owed' | 'settled',
+        oweLegacyPinImport: vi.fn(),
+        settleLegacyPinImport: vi.fn(),
+        setBiometricsDisabledReason: vi.fn(),
+    },
+}))
 
 vi.mock('@perawallet/wallet-core-security', () => ({
     PIN_RECORD_KEY_ID: 'pera.pinCode',
@@ -62,6 +68,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => ({
         biometrics: biometricsMock,
     }),
+    isReplacementKeystore: isReplacementKeystoreMock,
 }))
 
 import {
@@ -169,6 +176,15 @@ describe('migrateAuth', () => {
             ).toEqual([null])
         },
     )
+
+    it('keeps owing the PIN locked with a lost keystore', async () => {
+        securityState.legacyPinImport = 'owed'
+        isReplacementKeystoreMock.mockReturnValueOnce(true)
+
+        await migrateAuth({ pin: readAbsent() }, buildPreferences(), 'ios')
+
+        expect(securityState.legacyPinImport).toBe('owed')
+    })
 
     it.each([
         ['ios', true, 1],

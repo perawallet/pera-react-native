@@ -109,9 +109,11 @@ This is the contract the kit is built to, not a description of code that exists:
 The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial`, the passkey split and the
 master-key check run outside the ledger (`runKeystoreMaintenance` in
 `extensions/provider/src/singleton.ts`). They belong to `keystore` as `keystore-maintenance/<pass>`,
-are not locked, and their caller is their runner. The master-key check emits when sealed
-material exists and no copy of the key reads: `deferred` with the read's reason, or `undecryptable`
-when no copy exists. It then fails the boot instead of showing accounts that cannot sign. With no
+are not locked, and their caller is their runner. The master-key check acts when sealed material
+exists and no copy of the key reads. If every copy is gone or unusable, it tries the passkey module's
+copy and stores it back once it opens the records, emitting `restore` `applied`. Otherwise it emits
+`deferred` with the read's reason, or `undecryptable` when no copy exists, and fails the boot instead
+of showing accounts that cannot sign. "Keystore generations" has the way on from there. With no
 keystore record at all, an `undecryptable` or `corrupt` key seals nothing, so the check deletes every
 copy and emits `delete` `applied` (`failed` if the delete throws), and the next write mints a new key.
 
@@ -504,6 +506,34 @@ while the accounts store is untrusted or any keystore record failed to decode, a
 Found and keyless counts go out as `applied` with `counts.failed > 0` because that is what makes the
 sink record a non-fatal: they are what a lost wallet looks like. The web shell does not run the pass,
 since it keeps the keystore behind the vault unlock.
+
+## Keystore generations
+
+A master key that is gone from an iPhone's Keychain can come back, from an older phone's transfer or
+a restored backup, and until then it is the only thing that opens the sealed records. So the way past
+the launch error never clears them: it opens the next keystore generation beside the old one.
+
+- Generation 1 has the names every released version uses. Generation `n` adds `-n` to the keystore
+  and note-store MMKV ids and to the Keychain services. `KEYSTORE_GENERATION` is read once per
+  process, from a choice kept in two MMKV files because MMKV discards a damaged one.
+- `canOpenReplacementKeystore` allows it on iOS, for a key that is missing. A locked or unavailable
+  Keychain can still return the key. On Android the key and the records share the app's data.
+- The app PIN is a keystore record, so it can't be asked for. The device passcode or a biometric
+  stands in, and a wallet that had a PIN must set a new one (`oweNewPin`) before the switch.
+- `returnToEarlierKeystore` is offered when the old key reads again. It copies this generation's keys
+  into the old store without replacing any, checks each, and only then switches back. It goes back one
+  readable generation at a time and leaves behind only a record its own key can't open. One whose key
+  doesn't read is skipped with a note, and its keys are added to the store in use once it does. The old
+  PIN applies again, so nobody reaches the old keys with a PIN set after the loss.
+- State that belongs to a keystore secret takes its name from `nameInKeystore`, as the cloud backup's
+  id does. A backup id next to another generation's keys would show the wrong recovery phrase, or
+  upload the old wallets to a backup set up after the loss.
+- A later generation never uses the passkey module: its native side knows only generation 1, and
+  publishing another key would overwrite its copy of the first.
+- `wipeKeystoreStorage` clears every generation. Nothing else deletes from one that is not in use, so a
+  removed wallet's key stays in the other generation until a wipe. The wiped app keeps its generation:
+  switching needs a restart, and a wallet created before it would be hidden. So passkeys stay off until
+  the app is reinstalled.
 
 ## Key-value file
 

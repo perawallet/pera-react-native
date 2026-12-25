@@ -21,10 +21,27 @@ index 722a5ed990c2a1baa15546351d36928ec2b6d268..0e9220a7a90cd670ac3697d70f153237
      addCipherStorageToMap(CipherStorageKeystoreRsaEcb(reactContext))
    }
 diff --git a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageBase.kt b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageBase.kt
-index adc9c007c602481c5a202639294a34975e97f39b..c4b1e88a82b6ca2d4b05601d0a2ea01fdef3eada 100644
+index adc9c007c602481c5a202639294a34975e97f39b..806d4b951d407de31538b2d8a1002b22ad9aaa3f 100644
 --- a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageBase.kt
 +++ b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageBase.kt
-@@ -371,6 +371,9 @@ abstract class CipherStorageBase(protected val applicationContext: Context) : Ci
+@@ -173,6 +173,16 @@ abstract class CipherStorageBase(protected val applicationContext: Context) : Ci
+     }
+   }
+ 
++  /**
++   * The key that sealed a stored entry. Never generates or deletes one: `containsAlias` also
++   * answers false when the lookup itself failed, and a key generated then replaces the real one
++   * under its alias, so the entry can never be opened again.
++   */
++  @Throws(GeneralSecurityException::class)
++  protected fun extractExistingKey(safeAlias: String): Key =
++    getKeyStoreAndLoad().getKey(safeAlias, null)
++      ?: throw KeyStoreAccessException("No key for a stored entry")
++
+   /** Extract existing key or generate a new one. In case of problems raise exception. */
+   @Throws(GeneralSecurityException::class)
+   protected fun extractGeneratedKey(
+@@ -371,6 +381,9 @@ abstract class CipherStorageBase(protected val applicationContext: Context) : Ci
      }
    }
  
@@ -34,7 +51,7 @@ index adc9c007c602481c5a202639294a34975e97f39b..c4b1e88a82b6ca2d4b05601d0a2ea01f
    /** Get the most secured keystore */
    @Throws(GeneralSecurityException::class)
    fun generateKeyAndStoreUnderAlias(alias: String, requiredLevel: SecurityLevel) {
-@@ -378,7 +381,8 @@ abstract class CipherStorageBase(protected val applicationContext: Context) : Ci
+@@ -378,7 +391,8 @@ abstract class CipherStorageBase(protected val applicationContext: Context) : Ci
      // see https://developer.android.com/training/articles/keystore#HardwareSecurityModule
  
      var secretKey: Key? = null
@@ -44,8 +61,24 @@ index adc9c007c602481c5a202639294a34975e97f39b..c4b1e88a82b6ca2d4b05601d0a2ea01f
  
      if (supportsSecureHardware) {
        try {
+diff --git a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesCbc.kt b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesCbc.kt
+index 98c399fd872b4cf9fa556487863348b840226a96..ad25da91dd21c4de9f51bd2b31de860cde32a47b 100644
+--- a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesCbc.kt
++++ b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesCbc.kt
+@@ -119,10 +119,9 @@ class CipherStorageKeystoreAesCbc(reactContext: ReactApplicationContext) :
+         throwIfInsufficientLevel(level)
+ 
+         val safeAlias = getDefaultAliasIfEmpty(alias, getDefaultAliasServiceName())
+-        val retries = AtomicInteger(1)
+ 
+         try {
+-            val key = extractGeneratedKey(safeAlias, level, retries)
++            val key = extractExistingKey(safeAlias)
+ 
+             val results = CipherStorage.DecryptionResult(
+                 decryptBytes(key, username), decryptBytes(key, password), getSecurityLevel(key)
 diff --git a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesGcm.kt b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesGcm.kt
-index 6b6e626161945d21d2cf1392a5d16d41d1675b57..f68bbdef07cb0f36772f17a9e5585355bdd2539f 100644
+index 6b6e626161945d21d2cf1392a5d16d41d1675b57..478f1275d7c3d3ea5e94787e6a412230108d7ba3 100644
 --- a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesGcm.kt
 +++ b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesGcm.kt
 @@ -25,7 +25,9 @@ import javax.crypto.SecretKeyFactory
@@ -79,3 +112,34 @@ index 6b6e626161945d21d2cf1392a5d16d41d1675b57..f68bbdef07cb0f36772f17a9e5585355
      /** API23 is a requirement. */
      override fun getMinSupportedApiLevel(): Int = Build.VERSION_CODES.M
  
+@@ -123,11 +130,10 @@ class CipherStorageKeystoreAesGcm(
+         throwIfInsufficientLevel(level)
+ 
+         val safeAlias = getDefaultAliasIfEmpty(alias, getDefaultAliasServiceName())
+-        val retries = AtomicInteger(1)
+         var key: Key? = null
+ 
+         try {
+-            key = extractGeneratedKey(safeAlias, level, retries)
++            key = extractExistingKey(safeAlias)
+             val results = CipherStorage.DecryptionResult(
+                 decryptBytes(key, username), decryptBytes(key, password)
+             )
+diff --git a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreRsaEcb.kt b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreRsaEcb.kt
+index fc8ebf18c60c1efb5f2b44ec7d8e0762c519213c..fb67642e4def0079a837087d43bbcbdf80acd7d2 100644
+--- a/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreRsaEcb.kt
++++ b/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreRsaEcb.kt
+@@ -102,12 +102,11 @@ class CipherStorageKeystoreRsaEcb(reactContext: ReactApplicationContext) :
+         throwIfInsufficientLevel(level)
+ 
+         val safeAlias = getDefaultAliasIfEmpty(alias, getDefaultAliasServiceName())
+-        val retries = AtomicInteger(1)
+         var key: Key? = null
+ 
+         try {
+             // key is always NOT NULL otherwise GeneralSecurityException raised
+-            key = extractGeneratedKey(safeAlias, level, retries)
++            key = extractExistingKey(safeAlias)
+ 
+             val results =
+                 CipherStorage.DecryptionResult(

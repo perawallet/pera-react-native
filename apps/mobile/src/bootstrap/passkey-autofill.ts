@@ -26,6 +26,7 @@ import {
     getKeystoreStore,
     getProvider,
     reconcileKeystore,
+    isReplacementKeystore,
 } from '@perawallet/wallet-extension-provider'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { queryClient } from '@providers/queryClient'
@@ -48,6 +49,9 @@ const getService = (): Optional<PasskeyAutofillService> => {
  * Does nothing while the `liquidAuth` capability is off.
  */
 const configurePasskeyAutofill = async (): Promise<void> => {
+    // The native side reads only the first keystore, and publishing this one's
+    // key would overwrite its copy of the older key, the last one there may be.
+    if (isReplacementKeystore()) return
     // Read at call time: this runs outside React, on cold start and on every refresh.
     const { chains } = getProvider()
     if (!chains.list().some(({ id }) => chains.capabilities(id).liquidAuth)) {

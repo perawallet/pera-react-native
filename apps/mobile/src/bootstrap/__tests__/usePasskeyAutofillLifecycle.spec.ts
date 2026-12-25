@@ -55,6 +55,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
         state: { keys: [] },
         subscribe: () => ({ unsubscribe: vi.fn() }),
     }),
+    isReplacementKeystore: () => false,
     reconcileKeystore: mocks.reconcileKeystore,
 }))
 

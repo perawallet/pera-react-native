@@ -12,18 +12,29 @@
 
 import type { Key } from '@algorandfoundation/keystore-core'
 import {
+    KEYSTORE_GENERATION,
     MATERIAL_PREFIX,
     METADATA_PREFIX,
     decode,
     destroyMasterKey,
+    latestKeystoreGeneration,
+    nameInGeneration,
+    openData,
     readMasterKey,
+    readMasterKeyOfGeneration,
+    restoreMasterKey,
+    sealData,
+    selectKeystoreGeneration,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
+import { createMMKV, type MMKV } from 'react-native-mmkv'
 import {
     logger,
     readAbsent,
     readFailed,
     readValue,
+    type Nullable,
+    type Optional,
     type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -38,6 +49,9 @@ import {
     masterKeyReadReason,
     type MasterKeyFault,
 } from './migrations/keychainFault'
+import { wipeBytes } from './migrations/sealing'
+import type { SpareKeyOutcome } from './spareKey'
+import { PERA_MIGRATIONS_MMKV_ID } from './migrationsLedger'
 import { subtle } from './subtle'
 import {
     splitFlatPasskeyCredentials,
@@ -160,6 +174,282 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
     return { result: readValue(true), copyFaults: [] }
 }
 
+/**
+ * Puts the passkey module's copy of the master key back when the wallet's own
+ * copies can't be used. A copy that opens only part of the records is taken only
+ * when nothing else is stored, because it could hide a key that reads again
+ * later. Deletes nothing.
+ */
+export const recoverMasterKeyFromSpare = async (
+    readSpare: () => Promise<Nullable<Uint8Array>>,
+    copyFaults: readonly MasterKeyFault[],
+): Promise<SpareKeyOutcome> => {
+    let spare: Nullable<Uint8Array>
+    try {
+        spare = await readSpare()
+    } catch {
+        return 'unreadable'
+    }
+    if (spare === null) return 'absent'
+    try {
+        const payloads = keystoreStorage
+            .getAllKeys()
+            .filter(key => key.startsWith(MATERIAL_PREFIX))
+            .map(key => keystoreStorage.getString(key))
+        let opened = 0
+        for (const payload of payloads) {
+            try {
+                await openData(subtle, spare, payload ?? '')
+                opened += 1
+            } catch {
+                // Counted below: a record that doesn't open is what is being measured.
+            }
+        }
+        if (opened === 0) return 'opens-none'
+        const isPartial = opened < payloads.length
+        if (isPartial && copyFaults.some(fault => fault !== 'missing')) {
+            return 'opens-some'
+        }
+        try {
+            await restoreMasterKey(spare)
+        } catch {
+            return 'not-stored'
+        }
+        return isPartial ? 'restored-some' : 'restored'
+    } finally {
+        wipeBytes(spare)
+    }
+}
+
+/** Whether this wallet runs on a store opened because an earlier one lost its key. */
+export const isReplacementKeystore = (): boolean => KEYSTORE_GENERATION > 1
+
+/**
+ * The name under which state tied to keystore secrets, such as a backup's id, is
+ * stored, so it is never paired with the secrets of another store.
+ */
+export const nameInKeystore = (name: string): string => nameInGeneration(name)
+
+/** `nameInKeystore` for every store there has been, so a wipe reaches all. */
+export const namesInEveryKeystore = (name: string): string[] =>
+    Array.from({ length: latestKeystoreGeneration() }, (_, index) =>
+        nameInGeneration(name, index + 1),
+    )
+
+/**
+ * Opens the store after this one at the next launch: an empty one, or the one
+ * already in use when this key was lost before. Nothing in this store or its
+ * Keychain entries changes, so its records still open if the key returns.
+ */
+export const openReplacementKeystore = (): boolean =>
+    selectKeystoreGeneration(KEYSTORE_GENERATION + 1)
+
+const KEYSTORE_MMKV_ID = 'keystore'
+
+const openGeneration = (generation: number): MMKV =>
+    createMMKV({
+        id: nameInGeneration(KEYSTORE_MMKV_ID, generation),
+        mode: 'multi-process',
+    })
+
+const opensAnyRecord = async (
+    storage: Pick<MMKV, 'getAllKeys' | 'getString'>,
+    masterKey: Uint8Array,
+): Promise<boolean> => {
+    const sealed = storage
+        .getAllKeys()
+        .filter(key => key.startsWith(MATERIAL_PREFIX))
+    for (const key of sealed) {
+        try {
+            await openData(subtle, masterKey, storage.getString(key) ?? '')
+            return true
+        } catch {
+            // Tried on the next record: one damaged record doesn't mean a wrong key.
+        }
+    }
+    return false
+}
+
+type OtherKeystore = {
+    generation: number
+    storage: MMKV
+    masterKey: Uint8Array
+}
+
+const openReadableKeystore = async (
+    generation: number,
+): Promise<Optional<OtherKeystore>> => {
+    const masterKey = await readMasterKeyOfGeneration(generation)
+    if (masterKey === undefined) return undefined
+    const storage = openGeneration(generation)
+    if (await opensAnyRecord(storage, masterKey)) {
+        return { generation, storage, masterKey }
+    }
+    wipeBytes(masterKey)
+    return undefined
+}
+
+const notesOf = (generation: number): MMKV =>
+    createMMKV({ id: nameInGeneration(PERA_MIGRATIONS_MMKV_ID, generation) })
+
+// On a later store that a return had to skip because its key didn't read. Only
+// those are looked at again: one whose keys were brought along still holds the
+// keys of wallets removed since, and those must not come back.
+const LEFT_BEHIND_NOTE = 'left-behind'
+
+/**
+ * A store not in use whose keys can be had again. Earlier ones come first, newest
+ * to oldest, so a return steps back through every store that opens and each one's
+ * keys come along.
+ */
+const readOtherKeystore = async (): Promise<Optional<OtherKeystore>> => {
+    for (
+        let generation = KEYSTORE_GENERATION - 1;
+        generation >= 1;
+        generation -= 1
+    ) {
+        const earlier = await openReadableKeystore(generation)
+        if (earlier) return earlier
+    }
+    for (
+        let generation = KEYSTORE_GENERATION + 1;
+        generation <= latestKeystoreGeneration();
+        generation += 1
+    ) {
+        if (notesOf(generation).getString(LEFT_BEHIND_NOTE) === undefined) {
+            continue
+        }
+        const leftBehind = await openReadableKeystore(generation)
+        if (leftBehind) return leftBehind
+    }
+    return undefined
+}
+
+/** Whether a store this one replaced, or a return skipped, can be opened again. */
+export const isEarlierKeystoreReadable = async (): Promise<boolean> => {
+    const other = await readOtherKeystore()
+    wipeBytes(other?.masterKey)
+    return other !== undefined
+}
+
+// The app's own secrets, such as the PIN record and the biometric token, and the
+// card session: proof of who set the PIN, not wallet keys.
+const APP_SECRET_ID_PREFIXES = ['pera.', 'baanx-']
+// Useless without the backup id, which `nameInKeystore` keeps with this store.
+const CLOUD_BACKUP_ID_PREFIX = 'cloud-backup/'
+const APP_PIN_KEY = `${METADATA_PREFIX}pera.pinCode`
+
+const recordId = (key: string): string =>
+    key.startsWith(METADATA_PREFIX) || key.startsWith(MATERIAL_PREFIX)
+        ? key.slice(METADATA_PREFIX.length)
+        : key
+
+const isAppSecret = (key: string): boolean =>
+    APP_SECRET_ID_PREFIXES.some(prefix => recordId(key).startsWith(prefix))
+
+// Metadata after its material: the engine lists a key by it, so a stop in between
+// never lists a key whose secret isn't there. The PIN comes last of all, so a stop
+// seldom leaves one behind, which a retry would keep over a PIN changed since.
+const copyOrder = (key: string): number =>
+    (isAppSecret(key) ? 2 : 0) + (key.startsWith(METADATA_PREFIX) ? 1 : 0)
+
+/**
+ * Goes back to the earlier store at the next launch, taking the keys made since
+ * along. The earlier store keeps its own PIN: a PIN set here proves only the
+ * device passcode, so it must not open the older keys. Adds only what that store
+ * lacks and deletes nothing, and moves only once everything is there. With no
+ * earlier store to go back to, a skipped later one's keys are added to this one.
+ */
+export const returnToEarlierKeystore = async (): Promise<boolean> => {
+    const other = await readOtherKeystore()
+    if (other === undefined) return false
+    const isEarlier = other.generation < KEYSTORE_GENERATION
+    let currentKey: Optional<Uint8Array>
+    const readCurrentKey = async (): Promise<Uint8Array> => {
+        const key: Uint8Array = currentKey ?? (await readMasterKey())
+        currentKey = key
+        return key
+    }
+    const readOtherKey = async (): Promise<Uint8Array> => other.masterKey
+    const [source, target] = isEarlier
+        ? [keystoreStorage, other.storage]
+        : [other.storage, keystoreStorage]
+    const [readSourceKey, readTargetKey] = isEarlier
+        ? [readCurrentKey, readOtherKey]
+        : [readOtherKey, readCurrentKey]
+    try {
+        const keepsAppSecrets =
+            isEarlier && target.getString(APP_PIN_KEY) === undefined
+        const damagedIds = new Set<string>()
+        const staysBehind = (key: string): boolean =>
+            damagedIds.has(recordId(key)) ||
+            recordId(key).startsWith(CLOUD_BACKUP_ID_PREFIX) ||
+            (!keepsAppSecrets && isAppSecret(key))
+        const keysToBring = (): string[] =>
+            source
+                .getAllKeys()
+                .filter(
+                    key =>
+                        !staysBehind(key) &&
+                        target.getString(key) === undefined,
+                )
+                .sort((a, b) => copyOrder(a) - copyOrder(b))
+        // Listed again after each await: a wallet can be added meanwhile, and the
+        // switch must come in the same turn as a list with nothing left on it.
+        for (
+            let [key] = keysToBring();
+            key !== undefined;
+            [key] = keysToBring()
+        ) {
+            const value = source.getString(key)
+            if (value === undefined) return false
+            if (key.startsWith(METADATA_PREFIX) || !value.startsWith('{')) {
+                target.set(key, value)
+            } else {
+                const sourceKey = await readSourceKey()
+                let material: string
+                try {
+                    material = await openData(subtle, sourceKey, value)
+                } catch (error) {
+                    // No use in either store, so it must not keep the older keys
+                    // out of reach. A key that opens nothing is another matter.
+                    if (!(await opensAnyRecord(source, sourceKey))) {
+                        throw error
+                    }
+                    damagedIds.add(recordId(key))
+                    logger.warn('Left a damaged keystore record behind', {
+                        id: recordId(key),
+                    })
+                    continue
+                }
+                const targetKey = await readTargetKey()
+                const resealed = await sealData(subtle, targetKey, material)
+                const reopened = await openData(subtle, targetKey, resealed)
+                if (reopened !== material) return false
+                target.set(key, resealed)
+            }
+            if (target.getString(key) === undefined) return false
+        }
+        if (!isEarlier) {
+            notesOf(other.generation).remove(LEFT_BEHIND_NOTE)
+            return true
+        }
+        for (
+            let skipped = other.generation + 1;
+            skipped < KEYSTORE_GENERATION;
+            skipped += 1
+        ) {
+            notesOf(skipped).set(LEFT_BEHIND_NOTE, 'true')
+        }
+        // Set when an earlier return skipped this store; its keys are all across now.
+        notesOf(KEYSTORE_GENERATION).remove(LEFT_BEHIND_NOTE)
+        return selectKeystoreGeneration(other.generation)
+    } finally {
+        wipeBytes(other.masterKey)
+        wipeBytes(currentKey)
+    }
+}
+
 // Faults that mean a copy won't come back; `locked`, `unavailable` and
 // `unknown` can clear, so they never lead to a delete. A `missing` copy next to
 // one of them is fine, but missing alone is no unreadable key at all.
@@ -238,8 +528,9 @@ export const clearKeystoreStorage = (): boolean => {
 }
 
 /**
- * Empties the keystore's MMKV instance and deletes every copy of its master key, so
- * nothing sealed before a wipe can be opened after it. The engine's own
+ * Empties the keystore's MMKV instance, and those of every store opened beside
+ * it, and deletes every copy of their master keys, so nothing sealed
+ * before a wipe can be opened after it. The engine's own
  * `clear()` removes only `m/` and `k/` records and keeps the key, leaving
  * flat records a layout migration declined to adopt readable.
  *
@@ -252,8 +543,25 @@ export const wipeKeystoreStorage = async (): Promise<void> => {
     if (!clearKeystoreStorage()) {
         throw new Error('Keystore records remain after clearing storage')
     }
+    for (
+        let generation = 1;
+        generation <= latestKeystoreGeneration();
+        generation += 1
+    ) {
+        if (generation === KEYSTORE_GENERATION) continue
+        const other = openGeneration(generation)
+        other.clearAll()
+        other.trim()
+        if (other.getAllKeys().length > 0) {
+            throw new Error('Records of another keystore remain after a wipe')
+        }
+        // Its snapshot holds sealed copies of the same records.
+        const notes = notesOf(generation)
+        notes.clearAll()
+        notes.trim()
+    }
     try {
-        await destroyMasterKey()
+        await destroyMasterKey({ everyGeneration: true })
     } catch (error) {
         logger.warn('Keystore master key outlived the wipe', { error })
     }

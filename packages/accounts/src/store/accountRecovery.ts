@@ -16,6 +16,7 @@ import {
     type BaseStoreState,
 } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '../models'
+import { getAllAccounts } from './accountActions'
 
 export type AccountReconciliationResult = {
     foundAccounts: WalletAccount[]
@@ -45,6 +46,13 @@ export const useAccountRecoveryStore: UseBoundStore<
     clearFoundAccounts: () => set({ foundAccounts: [] }),
     resetState: () => set(initialState),
 }))
+
+/** Accounts still in the wallet without the key to sign. */
+export const countKeylessAccounts = (): number => {
+    const { keylessAccountIds } = useAccountRecoveryStore.getState()
+    return getAllAccounts().filter(({ id }) => keylessAccountIds.includes(id))
+        .length
+}
 
 registerStore({
     name: STORE_NAME,
