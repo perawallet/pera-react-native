@@ -10,11 +10,7 @@
  limitations under the License
  */
 
-import {
-    AppError,
-    ErrorCategory,
-    ErrorSeverity,
-} from '@perawallet/wallet-core-shared'
+import { AppError, ErrorCategory } from '@perawallet/wallet-core-shared'
 
 /**
  * Thrown when a passkey hook is invoked but the provider was constructed
@@ -28,21 +24,6 @@ export class PasskeyAutofillUnavailableError extends AppError {
             { category: ErrorCategory.UNKNOWN, recoverable: false },
         )
         this.name = 'PasskeyAutofillUnavailableError'
-    }
-}
-
-/**
- * Thrown when removing a passkey fails because the keystore reports the key
- * as missing. Surfaced from the remove-mutation so the UI can show a
- * "passkey was already deleted" state rather than an opaque error.
- */
-export class PasskeyKeyNotFoundError extends AppError {
-    constructor(public readonly keyId: string) {
-        super(`No keystore key found for credential id ${keyId}`, {
-            severity: ErrorSeverity.LOW,
-            category: ErrorCategory.KMS,
-        })
-        this.name = 'PasskeyKeyNotFoundError'
     }
 }
 

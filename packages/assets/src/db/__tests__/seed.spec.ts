@@ -25,7 +25,7 @@ import {
     getAssetsByIds,
     upsertAssets,
     updateAssetPeraMetadata,
-    getAssetPeraMetadata,
+    getAssetById,
 } from '../metadataRepository'
 import { assetsChainAdapters } from '../../chain-adapter'
 import { FAKE_NATIVE_ASSET } from '../../__tests__/fakeAssetsChain'
@@ -111,13 +111,13 @@ describe('seedNativeAssets', () => {
 
         await seedNativeAssets(db)
 
-        const meta = await getAssetPeraMetadata({
+        const asset = await getAssetById({
             db,
             assetId: NATIVE_ID,
             scope: MAINNET_SCOPE,
         })
-        expect(meta?.isFavorited).toBe(true)
-        expect(meta?.isPriceAlertEnabled).toBe(true)
+        expect(asset?.peraMetadata?.isFavorited).toBe(true)
+        expect(asset?.peraMetadata?.isPriceAlertEnabled).toBe(true)
     })
 
     it('overwrites a stale totalSupply already in the DB', async () => {

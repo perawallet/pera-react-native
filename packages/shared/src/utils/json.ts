@@ -121,26 +121,6 @@ export const parsePrecisionSafeJson = (text: string): unknown => {
 }
 
 /**
- * Converts a uint64 id (e.g. an Algorand asset id) into a JS number for
- * request payloads whose wire format requires a JSON number. Throws instead
- * of silently rounding when the id cannot be represented exactly
- * (> 2^53 - 1) — sending a rounded id would target a *different* asset.
- */
-export const uint64IdToNumber = (id: string | number): number => {
-    // Number('') and Number('  ') are 0 — reject blank input explicitly.
-    if (typeof id === 'string' && id.trim() === '') {
-        throw new RangeError('Cannot convert empty string to a uint64 id')
-    }
-    const value = typeof id === 'number' ? id : Number(id)
-    if (!Number.isSafeInteger(value) || value < 0) {
-        throw new RangeError(
-            `Cannot represent uint64 id "${id}" exactly as a JS number`,
-        )
-    }
-    return value
-}
-
-/**
  * Round-trip safe JSON serialization that preserves bigint, Map, Uint8Array
  * and Decimal types. Use with {@link parseTypedJson} to restore them.
  */

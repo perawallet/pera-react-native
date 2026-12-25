@@ -16,7 +16,6 @@ import {
     parsePrecisionSafeJson,
     parseTypedJson,
     stringifyTypedJson,
-    uint64IdToNumber,
 } from '../json'
 
 describe('parsePrecisionSafeJson', () => {
@@ -102,30 +101,6 @@ describe('parsePrecisionSafeJson', () => {
         expect(() =>
             parsePrecisionSafeJson('{"v":18446744073709551615,nope'),
         ).toThrow()
-    })
-})
-
-describe('uint64IdToNumber', () => {
-    it('converts string and number ids within the safe range', () => {
-        expect(uint64IdToNumber('31566704')).toBe(31566704)
-        expect(uint64IdToNumber(0)).toBe(0)
-        expect(uint64IdToNumber(String(Number.MAX_SAFE_INTEGER))).toBe(
-            Number.MAX_SAFE_INTEGER,
-        )
-    })
-
-    it('throws on ids above 2^53 - 1 instead of rounding', () => {
-        expect(() => uint64IdToNumber('9007199254740993')).toThrow(RangeError)
-        expect(() => uint64IdToNumber('18446744073709551615')).toThrow(
-            RangeError,
-        )
-    })
-
-    it('throws on negative, fractional, and non-numeric input', () => {
-        expect(() => uint64IdToNumber(-1)).toThrow(RangeError)
-        expect(() => uint64IdToNumber('1.5')).toThrow(RangeError)
-        expect(() => uint64IdToNumber('abc')).toThrow(RangeError)
-        expect(() => uint64IdToNumber('')).toThrow(RangeError)
     })
 })
 

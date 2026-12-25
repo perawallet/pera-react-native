@@ -15,8 +15,3 @@
  * This matches the Android implementation's ITEM_PER_PAGE constant.
  */
 export const DEFAULT_ITEMS_PER_PAGE = 25
-
-/**
- * Maximum number of pages to fetch when using getAllTransactions.
- */
-export const DEFAULT_MAX_PAGES = 10

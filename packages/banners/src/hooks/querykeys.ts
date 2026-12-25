@@ -11,7 +11,6 @@
  */
 
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
-import type { Query } from '@tanstack/react-query'
 
 export const BANNERS_MODULE_PREFIX = 'banners'
 
@@ -24,6 +23,3 @@ export const getSpotBannersQueryKey = (
     deployment: WalletMode,
     deviceID: string,
 ) => [BANNERS_MODULE_PREFIX, 'spot-list', { deployment, deviceID }]
-
-export const invalidateAllBannersPredicate = (query: Query) =>
-    query.queryKey.at(0) === BANNERS_MODULE_PREFIX

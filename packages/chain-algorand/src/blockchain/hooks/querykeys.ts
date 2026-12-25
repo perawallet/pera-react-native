@@ -11,12 +11,8 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { QueryKey } from '@tanstack/react-query'
 
 const MODULE_PREFIX = 'blockchain'
-
-export const isBlockchainQuery = (queryKey: QueryKey): boolean =>
-    queryKey[0] === MODULE_PREFIX
 
 export const getSuggestedParametersQueryKey = (scope: ChainScope) => [
     MODULE_PREFIX,

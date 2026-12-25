@@ -21,7 +21,6 @@ import {
     ParticipantIsMultisigError,
     ParticipantSchemeUnsupportedError,
     ParticipantIsWatchError,
-    ThresholdExceedsParticipantsError,
 } from '../errors'
 
 describe('MultisigValidationError', () => {
@@ -60,16 +59,6 @@ describe('ParticipantSchemeUnsupportedError', () => {
     })
 })
 
-describe('ThresholdExceedsParticipantsError', () => {
-    test('has the threshold_exceeds_participants code and includes counts in message', () => {
-        const error = new ThresholdExceedsParticipantsError(4, 3)
-
-        expect(error.code).toBe('threshold_exceeds_participants')
-        expect(error.message).toContain('4')
-        expect(error.message).toContain('3')
-    })
-})
-
 describe('multisig error copy', () => {
     test('ParticipantIsMultisigError declares the existing body key', () => {
         const error = new ParticipantIsMultisigError()
@@ -94,18 +83,6 @@ describe('multisig error copy', () => {
             'multisig.add_participant.cannot_add_quantum_error_body',
         )
     })
-
-    test('ThresholdExceedsParticipantsError declares its key and both params', () => {
-        const error = new ThresholdExceedsParticipantsError(4, 3)
-
-        expect(error.metadata.messageKey).toBe(
-            'multisig.threshold.exceeds_participants',
-        )
-        expect(error.metadata.params).toEqual({
-            threshold: 4,
-            participantCount: 3,
-        })
-    })
 })
 
 describe('discriminated union via code', () => {
@@ -114,7 +91,6 @@ describe('discriminated union via code', () => {
             new ParticipantIsMultisigError(),
             new ParticipantIsWatchError(),
             new ParticipantSchemeUnsupportedError(),
-            new ThresholdExceedsParticipantsError(2, 1),
         ]
         const codes = errors.map(e => e.code)
 
@@ -122,7 +98,6 @@ describe('discriminated union via code', () => {
             'participant_is_multisig',
             'participant_is_watch',
             'participant_is_quantum',
-            'threshold_exceeds_participants',
         ])
     })
 })

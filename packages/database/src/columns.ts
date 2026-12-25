@@ -11,8 +11,7 @@
  */
 
 import { Decimal } from 'decimal.js'
-import { sql, type SQL } from 'drizzle-orm'
-import { type SQLiteColumn, customType } from 'drizzle-orm/sqlite-core'
+import { customType } from 'drizzle-orm/sqlite-core'
 
 /**
  * A high-precision numeric column stored as TEXT in SQLite that maps to `Decimal` in TypeScript.
@@ -24,8 +23,8 @@ import { type SQLiteColumn, customType } from 'drizzle-orm/sqlite-core'
  * TEXT storage preserves full precision — SQLite's NUMERIC/REAL types and JS
  * drivers lose precision for values exceeding Number.MAX_SAFE_INTEGER (~9e15).
  *
- * For SQL-level aggregation, use the `decimalSum` / `decimalMax` / `decimalMin`
- * helpers which handle the CAST and type mapping automatically.
+ * Sum and compare in code with `Decimal`: SQL SUM goes through floating point,
+ * and MAX, MIN and ORDER BY compare the text.
  */
 export const decimalColumn = customType<{ data: Decimal }>({
     dataType() {
@@ -83,28 +82,3 @@ export const decimalJsonColumn = <T>(name: string) =>
             return stringifyDecimalJson(value)
         },
     })(name)
-
-/**
- * Precision-safe SUM aggregate for `decimalColumn` fields.
- *
- * Casts the result to TEXT before it reaches the JS driver, then routes
- * through the column's Decimal decoder.
- *
- * ```ts
- * db.select({ total: decimalSum(schema.amount) }).from(schema)
- * ```
- */
-export const decimalSum = (column: SQLiteColumn) =>
-    sql<string>`CAST(SUM(${column}) AS TEXT)`.mapWith(column) as SQL<Decimal>
-
-/**
- * Precision-safe MAX aggregate for `decimalColumn` fields.
- */
-export const decimalMax = (column: SQLiteColumn) =>
-    sql<string>`CAST(MAX(${column}) AS TEXT)`.mapWith(column) as SQL<Decimal>
-
-/**
- * Precision-safe MIN aggregate for `decimalColumn` fields.
- */
-export const decimalMin = (column: SQLiteColumn) =>
-    sql<string>`CAST(MIN(${column}) AS TEXT)`.mapWith(column) as SQL<Decimal>

@@ -15,8 +15,6 @@ import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 import {
     getSuggestedParametersQueryKey,
     getTransactionDetailQueryKey,
-    getGroupTransactionsQueryKey,
-    isBlockchainQuery,
 } from '../querykeys'
 
 const MAINNET = { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const
@@ -51,29 +49,6 @@ describe('querykeys', () => {
             const key2 = getTransactionDetailQueryKey('TXID123', TESTNET)
 
             expect(key1).not.toEqual(key2)
-        })
-    })
-
-    describe('isBlockchainQuery', () => {
-        test('returns true for keys built by the blockchain key factories', () => {
-            expect(
-                isBlockchainQuery(getSuggestedParametersQueryKey(MAINNET)),
-            ).toBe(true)
-            expect(
-                isBlockchainQuery(
-                    getTransactionDetailQueryKey('TXID123', MAINNET),
-                ),
-            ).toBe(true)
-            expect(
-                isBlockchainQuery(
-                    getGroupTransactionsQueryKey('GROUP123', MAINNET),
-                ),
-            ).toBe(true)
-        })
-
-        test('returns false for other module prefixes and an empty key', () => {
-            expect(isBlockchainQuery(['accounts', 'balance'])).toBe(false)
-            expect(isBlockchainQuery([])).toBe(false)
         })
     })
 })

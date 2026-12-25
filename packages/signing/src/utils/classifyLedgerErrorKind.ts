@@ -24,17 +24,12 @@ import {
     LedgerDisconnectedError,
     LedgerError,
     LedgerLocationServicesDisabledError,
-    LedgerNetworkError,
     LedgerNoAccountsFoundError,
     LedgerPermissionDeniedError,
     LedgerProviderNotFoundError,
-    LedgerPublicKeyReadError,
     LedgerScanTimeoutError,
     LedgerSigningError,
-    LedgerSigningFailedError,
     LedgerTimeoutError,
-    LedgerTransmissionError,
-    LedgerUnsupportedDeviceError,
     LedgerUsbMultipleDevicesError,
     LedgerUsbNoDeviceError,
     LedgerUserRejectedError,
@@ -75,14 +70,7 @@ export const classifyLedgerErrorKind = (
         return 'blind_signing_required'
     if (error instanceof LedgerAddressMismatchError) return 'address_mismatch'
     if (error instanceof LedgerSigningError) return 'signing_failed'
-    if (error instanceof LedgerSigningFailedError) return 'signing_failed'
-    if (error instanceof LedgerTransmissionError) return 'transmission_error'
-    if (error instanceof LedgerPublicKeyReadError)
-        return 'public_key_read_failed'
-    if (error instanceof LedgerNetworkError) return 'network_error'
     if (error instanceof LedgerAppOutdatedError) return 'app_outdated'
-    if (error instanceof LedgerUnsupportedDeviceError)
-        return 'unsupported_device'
     if (error instanceof LedgerDisconnectedError) return 'connection_lost'
     if (error instanceof LedgerTimeoutError) return 'timeout'
     if (error instanceof LedgerDeviceLockedError) return 'device_locked'

@@ -55,10 +55,6 @@ const asAlgosdkSignedTransaction = (
 export const encodeTransaction = (transaction: PeraTransaction): Uint8Array =>
     transaction.bytesToSign()
 
-export const encodeTransactions = (
-    transactions: PeraTransaction[],
-): Uint8Array[] => transactions.map(encodeTransaction)
-
 // WITHOUT the "TX" prefix — Ledger adds it on-device before hashing.
 export const encodeTransactionRaw = (
     transaction: PeraTransaction,

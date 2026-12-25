@@ -125,28 +125,6 @@ export const formatDisplayDate = (isoDate: string): string => {
 }
 
 /**
- * Creates an ISO 8601 date string for filtering transactions by date.
- */
-export const toISODateString = (date: Date): string => {
-    return date.toISOString()
-}
-
-/**
- * Creates date range parameters for the last N days.
- */
-export const getDateRangeParams = (
-    days: number,
-): { afterTime: string; beforeTime: string } => {
-    const now = new Date()
-    const pastDate = new Date(now.getTime() - days * ONE_DAY)
-
-    return {
-        afterTime: pastDate.toISOString(),
-        beforeTime: now.toISOString(),
-    }
-}
-
-/**
  * Formats the duration between `now` and `expiresAt` as a short,
  * human-readable "time left" string. Returns `null` when `expiresAt` is
  * in the past, so the caller can hide the badge entirely.

@@ -26,7 +26,6 @@ export {
     type PeraAssetJoinRow,
     getAssetsByIds,
     getAssetById,
-    getAssetPeraMetadata,
     updateAssetPeraMetadata,
     deleteAssets,
     expireAllAssets,

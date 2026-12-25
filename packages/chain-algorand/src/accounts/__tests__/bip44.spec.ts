@@ -11,107 +11,13 @@
  */
 
 import { describe, expect, test } from 'vitest'
-import {
-    ALGORAND_COIN_TYPE,
-    assertAlgorandBip44PathMatches,
-    hdPathMatchesIndex,
-    parseAlgorandBip44Path,
-} from '../bip44'
+import { ALGORAND_COIN_TYPE, assertAlgorandBip44PathMatches } from '../bip44'
 import {
     InvalidBip44PathError,
     type HdIndex,
 } from '@perawallet/wallet-core-accounts'
 
 const details: HdIndex = { account: 0, keyIndex: 3 }
-
-describe('parseAlgorandBip44Path', () => {
-    test('parses a canonical Algorand BIP44 path with apostrophe hardening', () => {
-        expect(parseAlgorandBip44Path("m/44'/283'/0'/0/3")).toEqual({
-            account: 0,
-            change: 0,
-            keyIndex: 3,
-        })
-    })
-
-    test('accepts the `h` hardened marker', () => {
-        expect(parseAlgorandBip44Path('m/44h/283h/7h/1/9')).toEqual({
-            account: 7,
-            change: 1,
-            keyIndex: 9,
-        })
-    })
-
-    test('accepts the leading `m/` being omitted', () => {
-        expect(parseAlgorandBip44Path("44'/283'/2'/0/0")).toEqual({
-            account: 2,
-            change: 0,
-            keyIndex: 0,
-        })
-    })
-
-    test('rejects paths with the wrong segment count', () => {
-        expect(() => parseAlgorandBip44Path("m/44'/283'/0'")).toThrow(
-            InvalidBip44PathError,
-        )
-    })
-
-    test('rejects paths with a non-44 purpose', () => {
-        expect(() => parseAlgorandBip44Path("m/49'/283'/0'/0/0")).toThrow(
-            InvalidBip44PathError,
-        )
-    })
-
-    test('rejects paths with a non-Algorand coin type', () => {
-        expect(() => parseAlgorandBip44Path("m/44'/60'/0'/0/0")).toThrow(
-            InvalidBip44PathError,
-        )
-    })
-
-    test('rejects paths where the account segment is not hardened', () => {
-        expect(() => parseAlgorandBip44Path("m/44'/283'/0/0/0")).toThrow(
-            InvalidBip44PathError,
-        )
-    })
-
-    test('rejects paths with non-integer segments', () => {
-        expect(() => parseAlgorandBip44Path("m/44'/283'/foo'/0/0")).toThrow(
-            InvalidBip44PathError,
-        )
-    })
-
-    test('exposes the malformed reason on the thrown error', () => {
-        try {
-            parseAlgorandBip44Path('garbage')
-        } catch (error) {
-            expect(error).toBeInstanceOf(InvalidBip44PathError)
-            expect((error as InvalidBip44PathError).reason).toBe('malformed')
-        }
-    })
-})
-
-describe('hdPathMatchesIndex', () => {
-    test('returns true for a matching path', () => {
-        expect(hdPathMatchesIndex("m/44'/283'/0'/0/3", details)).toBe(true)
-    })
-
-    test('returns false for a mismatching keyIndex', () => {
-        expect(hdPathMatchesIndex("m/44'/283'/0'/0/99", details)).toBe(false)
-    })
-
-    test('returns false for a mismatching account', () => {
-        expect(hdPathMatchesIndex("m/44'/283'/1'/0/3", details)).toBe(false)
-    })
-
-    test('returns false for a non-zero change level', () => {
-        expect(hdPathMatchesIndex("m/44'/283'/0'/1/3", details)).toBe(false)
-    })
-
-    test('propagates malformed-path errors', () => {
-        expect(() => hdPathMatchesIndex('bad', details)).toThrow(
-            InvalidBip44PathError,
-        )
-    })
-})
 
 describe('assertAlgorandBip44PathMatches', () => {
     test('does not throw on match', () => {
@@ -130,14 +36,15 @@ describe('assertAlgorandBip44PathMatches', () => {
         }
     })
 
-    test('throws malformed error for invalid paths', () => {
-        try {
-            assertAlgorandBip44PathMatches('nope', details)
-            throw new Error('expected throw')
-        } catch (error) {
-            expect(error).toBeInstanceOf(InvalidBip44PathError)
-            expect((error as InvalidBip44PathError).reason).toBe('malformed')
-        }
+    test.each([
+        ['nope', 'not a path'],
+        ["m/44'/60'/0'/0/3", 'another coin type'],
+        ["m/49'/283'/0'/0/3", 'another purpose'],
+        ["m/44'/283'/0/0/3", 'an unhardened account'],
+    ])('throws malformed error for %s (%s)', path => {
+        expect(() => assertAlgorandBip44PathMatches(path, details)).toThrow(
+            expect.objectContaining({ reason: 'malformed' }),
+        )
     })
 })
 

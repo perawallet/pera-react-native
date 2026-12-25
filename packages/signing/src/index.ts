@@ -257,7 +257,6 @@ export {
     ReviewRequiredError,
     SignerKeyMissingError,
     SigningError,
-    SourceError,
     StaleSignRequestError,
     SubmissionError,
     TransactionRoundTripError,

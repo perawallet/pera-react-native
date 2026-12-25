@@ -43,7 +43,6 @@ export type MultisigValidationCode =
     | 'participant_is_multisig'
     | 'participant_is_watch'
     | 'participant_is_quantum'
-    | 'threshold_exceeds_participants'
 
 export class MultisigValidationError extends AppError {
     public readonly code: MultisigValidationCode
@@ -101,19 +100,6 @@ export class ParticipantSchemeUnsupportedError extends MultisigValidationError {
                 messageKey: i18nKey(
                     'multisig.add_participant.cannot_add_quantum_error_body',
                 ),
-            },
-        )
-    }
-}
-
-export class ThresholdExceedsParticipantsError extends MultisigValidationError {
-    constructor(threshold: number, participantCount: number) {
-        super(
-            'threshold_exceeds_participants',
-            `Threshold (${threshold}) cannot exceed participant count (${participantCount}).`,
-            {
-                messageKey: i18nKey('multisig.threshold.exceeds_participants'),
-                params: { threshold, participantCount },
             },
         )
     }

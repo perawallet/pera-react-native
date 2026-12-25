@@ -489,8 +489,6 @@ export interface TransactionReceipt {
     id: string
     scope: ChainScope
     status: 'confirmed' | 'failed'
-    /** Unix ms. */
-    confirmedAt?: number
 }
 
 export interface DeriveOpts {

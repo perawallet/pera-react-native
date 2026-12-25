@@ -40,7 +40,7 @@ import {
  * count), so a phrase containing a non-wordlist token falls back to UTF-8
  * `Uint8Array` bytes — still scrubbable, just not obfuscated.
  *
- * `clear`/`consume`/`reset` overwrite whichever buffer is held with zeros via
+ * `consume`/`reset` overwrite whichever buffer is held with zeros via
  * `zeroBytes`. (The transient strings at the boundaries — the scanned URL going
  * in, and the decoded value handed to the Import screen — are still unwipeable,
  * but the value the store retains between set and consume is.)
@@ -93,14 +93,6 @@ export const setPendingImportMnemonic = (mnemonic: string): void => {
                   pendingRawBytes: new TextEncoder().encode(words.join(' ')),
               },
     )
-}
-
-export const clearPendingImportMnemonic = (): void => {
-    wipe(usePendingImportMnemonicStore.getState())
-    usePendingImportMnemonicStore.setState({
-        pendingIndices: null,
-        pendingRawBytes: null,
-    })
 }
 
 /**

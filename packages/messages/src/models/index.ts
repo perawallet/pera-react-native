@@ -34,10 +34,6 @@ export type NotificationsState = BaseStoreState & {
     isAccountNotificationEnabled: (address: string) => boolean
 }
 
-export type NotificationStatus = {
-    hasNewNotification: boolean
-}
-
 export type NotificationIcon = {
     logo: string
     shape: 'circle' | 'rectangle'

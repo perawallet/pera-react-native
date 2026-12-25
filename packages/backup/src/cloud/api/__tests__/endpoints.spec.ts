@@ -12,7 +12,7 @@
 
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { PeraNetworkError } from '@perawallet/wallet-core-shared'
-import type { BatchUpsertRequest, UpsertItemRequest } from '../types'
+import type { BatchUpsertRequest } from '../types'
 import { BackupResponseParseError } from '../responseParsers'
 import { isBackupDeletedError } from '../backupDeleted'
 
@@ -34,10 +34,8 @@ import {
     deleteItem,
     destroyBackup,
     fetchDelta,
-    fetchItem,
     fetchManifest,
     readItems,
-    upsertItem,
 } from '../endpoints'
 
 describe('fetchDelta', () => {
@@ -114,60 +112,6 @@ describe('fetchDelta', () => {
         await expect(
             fetchDelta('did:pera:ADDR', 'device-1', 42),
         ).rejects.not.toBeInstanceOf(FromSeqTooOldError)
-    })
-})
-
-describe('fetchItem', () => {
-    beforeEach(() => signedBackupRequestMock.mockReset())
-
-    it('issues a signed GET for the item key and returns the payload as text', async () => {
-        signedBackupRequestMock.mockResolvedValue('ENCRYPTED_PAYLOAD')
-
-        const result = await fetchItem(
-            'did:pera:ADDR',
-            'device-1',
-            'accounts/ADDR',
-        )
-
-        expect(signedBackupRequestMock).toHaveBeenCalledWith({
-            method: 'GET',
-            backupId: 'did:pera:ADDR',
-            pathSuffix: '/accounts/ADDR',
-            deviceId: 'device-1',
-            responseType: 'text',
-        })
-        expect(result).toBe('ENCRYPTED_PAYLOAD')
-    })
-})
-
-describe('upsertItem', () => {
-    beforeEach(() => signedBackupRequestMock.mockReset())
-
-    it('issues a signed PUT carrying the upsert request body', async () => {
-        const request: UpsertItemRequest = {
-            expected_ver: 1,
-            status: 'ACTIVE',
-            device_id: 'device-1',
-            type: 'ACCOUNT',
-            payload: 'ENCRYPTED_PAYLOAD',
-        }
-        signedBackupRequestMock.mockResolvedValue({ new_ver: 2, seq: 7 })
-
-        const result = await upsertItem(
-            'did:pera:ADDR',
-            'device-1',
-            'accounts/ADDR',
-            request,
-        )
-
-        expect(signedBackupRequestMock).toHaveBeenCalledWith({
-            method: 'PUT',
-            backupId: 'did:pera:ADDR',
-            pathSuffix: '/accounts/ADDR',
-            deviceId: 'device-1',
-            data: request,
-        })
-        expect(result).toEqual({ new_ver: 2, seq: 7 })
     })
 })
 

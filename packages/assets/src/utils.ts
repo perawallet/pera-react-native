@@ -46,20 +46,6 @@ export const isCollectible = (asset: PeraAsset): boolean => {
 export const isUniqueCollectible = (asset: PeraAsset): boolean =>
     isCollectible(asset) && asset.peraMetadata?.isUnique === true
 
-/**
- * Unique collectibles format to an empty string — their quantity is implicit.
- * Others get an "x" prefix, e.g. "x0.5".
- */
-export const formatCollectibleAmount = (
-    amount: Decimal,
-    asset: PeraAsset,
-): string => {
-    if (isUniqueCollectible(asset)) {
-        return ''
-    }
-    return `x${amount.toString()}`
-}
-
 /** Base units in, e.g. "1,234.56 ALGO" out. */
 export const formatAssetAmount = (
     amount: Decimal,

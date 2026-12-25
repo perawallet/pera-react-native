@@ -22,4 +22,4 @@ export {
     useNameResolutionQuery,
     type UseNameResolutionQueryResult,
 } from './useNameResolutionQuery'
-export { nameQueryKeys, invalidateNameQueries } from './querykeys'
+export { nameQueryKeys } from './querykeys'
