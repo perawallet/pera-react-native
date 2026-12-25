@@ -83,6 +83,7 @@ export const ConfirmTurnOffBackupSheet = ({
         isCheckingAccounts,
         accountsAtRisk,
         accountsAtRiskPreferredValue,
+        isPreferredValuePartial,
         handleTurnOff,
         handleBackUpFirst,
         handleCancel,
@@ -210,6 +211,15 @@ export const ConfirmTurnOffBackupSheet = ({
                     ]}
                 />
             </PWText>
+            {isPreferredValuePartial && (
+                <PWText
+                    testID='confirm_turn_off_backup_partial_notice'
+                    variant='caption'
+                    style={styles.partialNotice}
+                >
+                    {t('portfolio.partial_total')}
+                </PWText>
+            )}
             <PWView style={styles.accounts}>
                 {accountsAtRisk.map(account => (
                     <AccountWithBalance

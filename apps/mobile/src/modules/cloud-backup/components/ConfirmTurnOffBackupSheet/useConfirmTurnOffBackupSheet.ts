@@ -37,6 +37,8 @@ type UseConfirmTurnOffBackupSheetResult = {
     accountsAtRisk: WalletAccount[]
     /** In the preferred currency's display units; `null` while unknown. */
     accountsAtRiskPreferredValue: Nullable<Decimal>
+    /** The value is a number that leaves out holdings of unknown value. */
+    isPreferredValuePartial: boolean
     handleTurnOff: () => void
     handleBackUpFirst: () => void
     handleCancel: () => void
@@ -51,11 +53,12 @@ export const useConfirmTurnOffBackupSheet = (
     const accounts = useAccountsStore(state => state.accounts)
     const { accounts: accountsAtRisk, isPending } =
         useFundedAccountsRequiringMnemonicBackupQuery(accounts, scope)
-    const { portfolioFiatValue } = useAccountValueTotalsQuery(
-        accountsAtRisk,
-        scope,
-        accountsAtRisk.length > 0,
-    )
+    const { portfolioFiatValue, isPortfolioFiatValuePartial } =
+        useAccountValueTotalsQuery(
+            accountsAtRisk,
+            scope,
+            accountsAtRisk.length > 0,
+        )
     const { usdToPreferred } = useCurrency(scope)
     const accountsAtRiskPreferredValue = useMemo(
         () => usdToPreferred(portfolioFiatValue),
@@ -85,6 +88,9 @@ export const useConfirmTurnOffBackupSheet = (
         isCheckingAccounts: isPending,
         accountsAtRisk,
         accountsAtRiskPreferredValue,
+        isPreferredValuePartial:
+            isPortfolioFiatValuePartial &&
+            accountsAtRiskPreferredValue !== null,
         handleTurnOff,
         handleBackUpFirst,
         handleCancel: dismiss,

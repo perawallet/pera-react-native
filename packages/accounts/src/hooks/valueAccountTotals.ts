@@ -21,7 +21,7 @@ export type ValuedAccountTotals = {
      * Account value expressed in the native asset (display units); `null` when
      * priced non-native holdings can't be converted for want of a native
      * price, and the caller asked for that to be unknown — see
-     * `isUnconvertibleUnknown`.
+     * `isUnconvertibleUnknown` — or when the balance was never read.
      */
     nativeValue: Nullable<Decimal>
     /**
@@ -64,11 +64,15 @@ export type ValuedAccountTotals = {
  * With `isUnconvertibleUnknown`, a native total that would silently drop
  * priced non-native holdings is `null` instead. Callers set it only once a
  * second chain is registered, so single-chain wallets keep today's figures.
+ *
+ * With `isFirstReadFailed`, a zero is the placeholder that read left behind, so
+ * every value is `null`.
  */
 export const valueAccountTotals = (
     totals: Optional<AccountPortfolioTotals>,
     hasPricing: boolean,
     isUnconvertibleUnknown = false,
+    isFirstReadFailed = false,
 ): ValuedAccountTotals => {
     const nativeAmount = totals?.nativeAmount ?? new Decimal(0)
     const nonNativeUsd = totals?.nonNativeUsdValue ?? new Decimal(0)
@@ -76,7 +80,10 @@ export const valueAccountTotals = (
     const price = nativeUsdPrice ?? new Decimal(0)
 
     const usdTotal = nonNativeUsd.plus(nativeAmount.times(price))
+    const isPlaceholder =
+        isFirstReadFailed && nativeAmount.isZero() && usdTotal.isZero()
     const nativeValueOf = () => {
+        if (isPlaceholder) return null
         if (!price.isZero()) return nativeAmount.plus(nonNativeUsd.div(price))
         if (isUnconvertibleUnknown && !nonNativeUsd.isZero()) return null
         return nativeAmount
@@ -101,11 +108,14 @@ export const valueAccountTotals = (
         nativeAmount,
         nativeValue,
         usdValue:
-            price.isZero() && !nativeAmount.isZero() && hasPricing
+            isPlaceholder ||
+            (price.isZero() && !nativeAmount.isZero() && hasPricing)
                 ? null
                 : usdTotal,
         fiatValue:
-            nativeUsdPrice === null && !nativeAmount.isZero() ? null : usdTotal,
+            isPlaceholder || (nativeUsdPrice === null && !nativeAmount.isZero())
+                ? null
+                : usdTotal,
         pricedFiatValue: usdTotal,
         usdChange24h: nativeChange.plus(
             totals?.nonNativeUsdChange24h ?? new Decimal(0),

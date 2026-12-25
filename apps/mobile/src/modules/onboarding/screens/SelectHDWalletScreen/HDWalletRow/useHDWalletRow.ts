@@ -15,7 +15,6 @@ import type { Decimal } from 'decimal.js'
 import {
     chainAccountOf,
     useAccountValueTotalsQuery,
-    useFailedFirstReadChainIds,
     useRegisteredChainIds,
     type HdSeedGroup,
 } from '@perawallet/wallet-core-accounts'
@@ -47,22 +46,14 @@ export const useHDWalletRow = (group: HdSeedGroup): UseHDWalletRowResult => {
         homeScope,
     )
 
-    const failedFirstReadChainIds = useFailedFirstReadChainIds(fiatTotalSources)
-
     const total = useMemo(
         () =>
             crossChainTotalOf(
                 fiatTotalSources,
                 accountValueTotals,
                 usdToPreferred,
-                failedFirstReadChainIds,
             ),
-        [
-            fiatTotalSources,
-            accountValueTotals,
-            usdToPreferred,
-            failedFirstReadChainIds,
-        ],
+        [fiatTotalSources, accountValueTotals, usdToPreferred],
     )
 
     const chainIds = useMemo(
