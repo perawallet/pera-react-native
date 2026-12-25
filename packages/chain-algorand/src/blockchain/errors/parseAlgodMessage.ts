@@ -47,6 +47,14 @@ const matchOverspend: Matcher = message => {
     }
 }
 
+// "underflow on subtracting N from sender amount M"
+const ASSET_OVERSPEND_RE = /underflow on subtracting \S+ from sender amount/
+
+const matchAssetOverspend: Matcher = message => {
+    if (!ASSET_OVERSPEND_RE.test(message)) return null
+    return { code: AlgodErrorCode.ASSET_OVERSPEND, params: {} }
+}
+
 // "account ADDR balance N below min M[ (K assets)]"
 const BELOW_MIN_BALANCE_RE = new RegExp(
     `account (${ADDRESS}) balance (\\d+) below min (\\d+)(?: \\((\\d+) assets?\\))?`,
@@ -230,6 +238,7 @@ const matchGroupTooLarge: Matcher = message => {
 // last because it is the broadest match.
 const MATCHERS: readonly Matcher[] = [
     matchOverspend,
+    matchAssetOverspend,
     matchBelowMinBalance,
     matchMissingOptIn,
     matchAssetFrozen,

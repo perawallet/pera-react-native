@@ -1561,6 +1561,10 @@
                 "title": "Insufficient ALGO",
                 "body": "This account doesn't have enough ALGO to cover the transaction and keep its minimum balance. Add more ALGO and try again."
             },
+            "asset_overspend": {
+                "title": "Insufficient asset balance",
+                "body": "This account doesn't hold enough of the asset to cover the transaction. Its balance may have changed. Check the amount and try again."
+            },
             "below_min_balance": {
                 "title": "Below minimum balance",
                 "body": "This transaction would leave the account below its required minimum balance of {{required}} microALGO."

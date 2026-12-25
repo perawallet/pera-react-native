@@ -1561,6 +1561,10 @@
                 "title": "ALGO insuffisant",
                 "body": "Ce compte ne dispose pas d’assez d’ALGO pour couvrir la transaction et conserver son solde minimum. Ajoutez plus d’ALGO, puis réessayez."
             },
+            "asset_overspend": {
+                "title": "Solde de l’actif insuffisant",
+                "body": "Ce compte ne détient pas assez de cet actif pour couvrir la transaction. Son solde a peut-être changé. Vérifiez le montant, puis réessayez."
+            },
             "below_min_balance": {
                 "title": "Solde minimum non atteint",
                 "body": "Cette transaction ferait passer le compte sous son solde minimum requis de {{required}} microALGO."

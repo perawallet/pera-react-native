@@ -1561,6 +1561,10 @@
                 "title": "ALGO insuficiente",
                 "body": "Esta conta não tem ALGO suficiente para cobrir a transação e manter o saldo mínimo. Adicione mais ALGO e tente novamente."
             },
+            "asset_overspend": {
+                "title": "Saldo do ativo insuficiente",
+                "body": "Esta conta não tem o suficiente deste ativo para cobrir a transação. O saldo pode ter mudado. Confira o valor e tente novamente."
+            },
             "below_min_balance": {
                 "title": "Abaixo do saldo mínimo",
                 "body": "Esta transação deixaria a conta abaixo do saldo mínimo exigido de {{required}} microALGO."

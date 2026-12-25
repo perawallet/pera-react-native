@@ -1561,6 +1561,10 @@
                 "title": "Yetersiz ALGO",
                 "body": "Bu hesapta işlemi karşılamak ve minimum bakiyesini korumak için yeterli ALGO yok. Daha fazla ALGO ekle ve tekrar dene."
             },
+            "asset_overspend": {
+                "title": "Yetersiz varlık bakiyesi",
+                "body": "Bu hesapta işlemi karşılamak için bu varlıktan yeterli miktar yok. Bakiyesi değişmiş olabilir. Tutarı kontrol et ve tekrar dene."
+            },
             "below_min_balance": {
                 "title": "Minimum bakiyenin altında",
                 "body": "Bu işlem, hesabı gerekli olan {{required}} microALGO minimum bakiyesinin altına düşürür."

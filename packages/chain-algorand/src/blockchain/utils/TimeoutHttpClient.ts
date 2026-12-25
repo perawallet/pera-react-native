@@ -139,7 +139,7 @@ export class TimeoutHttpClient implements BaseHTTPClient {
      * `application/x-msgpack`) must fall through to `arrayBuffer()` —
      * unknown content types are slow-but-correct, never fast-but-wrong.
      */
-    private static async readBody(res: Response): Promise<Uint8Array> {
+    private static async readRawBody(res: Response): Promise<Uint8Array> {
         const contentType = res.headers.get('content-type') ?? ''
         const isTextual =
             contentType.includes('application/json') ||
@@ -158,16 +158,32 @@ export class TimeoutHttpClient implements BaseHTTPClient {
         )
     }
 
+    /**
+     * The native body read rejects with bare OS text, which would otherwise
+     * pass for a node reply that couldn't be parsed.
+     */
+    private static async readBody(res: Response): Promise<Uint8Array> {
+        try {
+            return await TimeoutHttpClient.readRawBody(res)
+        } catch (cause) {
+            throw new TypeError(
+                `Network request failed: ${toError(cause).message}`,
+                { cause },
+            )
+        }
+    }
+
     private static async checkHttpError(res: Response): Promise<void> {
         if (res.ok) {
             return
         }
 
-        let body: Optional<Uint8Array>
+        // Outside the try: without its text, a 400 says nothing about whether
+        // the node refused the transaction or already has it.
+        const body = await TimeoutHttpClient.readBody(res)
         let bodyErrorMessage: Optional<string>
 
         try {
-            body = await TimeoutHttpClient.readBody(res)
             const decoded: unknown = JSON.parse(new TextDecoder().decode(body))
             if (
                 typeof decoded === 'object' &&
@@ -187,7 +203,7 @@ export class TimeoutHttpClient implements BaseHTTPClient {
         }
 
         throw new TimeoutHttpClientError(message, {
-            body: body ?? new Uint8Array(),
+            body,
             status: res.status,
             headers: TimeoutHttpClient.formatFetchResponseHeaders(res.headers),
         })
@@ -197,18 +213,8 @@ export class TimeoutHttpClient implements BaseHTTPClient {
         res: Response,
     ): Promise<BaseHTTPClientResponse> {
         await TimeoutHttpClient.checkHttpError(res)
-        // The native body read rejects with bare OS text, which would otherwise
-        // pass for a node reply that couldn't be parsed.
-        const body = await TimeoutHttpClient.readBody(res).catch(
-            (cause: unknown) => {
-                throw new TypeError(
-                    `Network request failed: ${toError(cause).message}`,
-                    { cause },
-                )
-            },
-        )
         return {
-            body,
+            body: await TimeoutHttpClient.readBody(res),
             status: res.status,
             headers: TimeoutHttpClient.formatFetchResponseHeaders(res.headers),
         }

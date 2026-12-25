@@ -232,6 +232,17 @@ describe('parseAlgodMessage', () => {
         })
     })
 
+    describe('asset overspend', () => {
+        test('parses an asset transfer above the sender holding', () => {
+            const msg =
+                'TransactionPool.Remember: transaction ABC: underflow on subtracting 50000000 from sender amount 30000000'
+            expect(parseAlgodMessage(msg)).toEqual({
+                code: 'asset_overspend',
+                params: {},
+            })
+        })
+    })
+
     describe('group too large', () => {
         test.each([
             'Adding an additional transaction exceeds the maximum atomic group size of 16',
