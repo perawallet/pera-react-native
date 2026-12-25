@@ -21,7 +21,13 @@ import {
 } from 'vitest'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { keccak256, TimeoutError, type Hex } from 'viem'
+import {
+    encodeErrorResult,
+    keccak256,
+    parseAbi,
+    TimeoutError,
+    type Hex,
+} from 'viem'
 import { hasIntegrityRegistrationFailed } from '@perawallet/wallet-core-app-integrity'
 import type {
     ChainContext,
@@ -62,6 +68,9 @@ const PROXY_RPC = 'https://mainnet.api.perawallet.app/api/v3/evm/1/rpc'
 const MAINNET: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const SEPOLIA: ChainScope = { chainId: 'ethereum', networkId: 'sepolia' }
 const ADDRESS: Hex = '0x00000000000000000000000000000000000000aa'
+const OFFCHAIN_LOOKUP_ABI = parseAbi([
+    'error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)',
+])
 const RAW_TX: Hex = '0x02f86c0180843b9aca00'
 
 const contextWith = ({
@@ -131,6 +140,55 @@ describe('createEvmClient', () => {
                 reward: [[1_000_000_000n, 1_000_000_000n, 1_000_000_000n]],
             })
         })
+
+        it.each([
+            { canReadOffchain: undefined, fetched: 0 },
+            { canReadOffchain: true, fetched: 1 },
+        ])(
+            'fetches a URL named by a contract only when allowed (allowed: $canReadOffchain)',
+            async ({ canReadOffchain, fetched }) => {
+                const gateway = 'https://gateway.test/'
+                const onGateway = vi.fn()
+                server.use(
+                    http.all(gateway, () => {
+                        onGateway()
+                        return new HttpResponse(null, { status: 404 })
+                    }),
+                    ...evmRpcHandlers({
+                        rpcUrl: MAINNET_RPC,
+                        responses: {
+                            eth_call: () =>
+                                new EvmRpcErrorFixture(
+                                    3,
+                                    'execution reverted',
+                                    encodeErrorResult({
+                                        abi: OFFCHAIN_LOOKUP_ABI,
+                                        args: [
+                                            ADDRESS,
+                                            [gateway],
+                                            '0x',
+                                            '0x00000000',
+                                            '0x',
+                                        ],
+                                    }),
+                                ),
+                        },
+                    }),
+                )
+                const client = createEvmClient(
+                    MAINNET,
+                    contextWith(),
+                    ETHEREUM,
+                    { canReadOffchain },
+                )
+
+                await expect(
+                    client.call({ to: ADDRESS, data: '0x' }),
+                ).rejects.toThrow()
+
+                expect(onGateway).toHaveBeenCalledTimes(fetched)
+            },
+        )
 
         it('returns the eth_call payload', async () => {
             server.use(

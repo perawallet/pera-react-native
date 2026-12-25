@@ -32,6 +32,12 @@ export const approvalsPath = (
     address: string,
 ): string => `/api/v3/evm/${eip155ChainId}/accounts/${address}/approvals/`
 
+export type EvmApprovalCandidates = {
+    candidates: EvmApprovalCandidate[]
+    /** The backend sent a row this client can't read, so a pair is missing. */
+    hasUnreadableRow: boolean
+}
+
 const toCandidate = (
     row: ReturnType<typeof approvalCandidateSchema.parse>,
 ): EvmApprovalCandidate =>
@@ -60,7 +66,7 @@ const APPROVALS_TIMEOUT_MS = 60_000
 /**
  * Every (token, spender), (collection, operator) and Permit2 (token, spender)
  * pair `owner` has ever approved on the scope's chain, across all pages; a
- * row this client can't read is skipped. The pairs are logs, so they over-report: none says the
+ * row this client can't read is skipped and reported. The pairs are logs, so they over-report: none says the
  * approval still stands. Rejects with a `PeraNetworkError` on a failed page,
  * so a partial list never stands in for the whole.
  */
@@ -68,12 +74,13 @@ export const fetchEvmApprovalCandidates = async (
     scope: ChainScope,
     chain: EvmChain,
     owner: string,
-): Promise<EvmApprovalCandidate[]> => {
+): Promise<EvmApprovalCandidates> => {
     const url = approvalsPath(
         eip155ChainIdOf(scope, chain),
         owner.toLowerCase(),
     )
     const candidates = new Map<string, EvmApprovalCandidate>()
+    let hasUnreadableRow = false
     let cursor: Nullable<string> = null
     for (let page = 0; page < APPROVALS_MAX_PAGES; page++) {
         const { data } = await queryClient<unknown>({
@@ -89,11 +96,16 @@ export const fetchEvmApprovalCandidates = async (
         const { results, next } = approvalCandidatesPageSchema.parse(data)
         for (const row of results) {
             const parsed = approvalCandidateSchema.safeParse(row)
-            if (!parsed.success) continue
+            if (!parsed.success) {
+                hasUnreadableRow = true
+                continue
+            }
             const candidate = toCandidate(parsed.data)
             candidates.set(keyOf(candidate), candidate)
         }
-        if (next === null) return [...candidates.values()]
+        if (next === null) {
+            return { candidates: [...candidates.values()], hasUnreadableRow }
+        }
         cursor = next
     }
     throw new Error(

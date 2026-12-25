@@ -54,6 +54,7 @@ export {
     type TransactionGapRequest,
     type TransactionGapFillRequest,
     type AddressPoisoningRules,
+    type TokenApprovalList,
 } from './transfer-adapter'
 export {
     diffAddressCharacters,
