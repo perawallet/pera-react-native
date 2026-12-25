@@ -1,0 +1,69 @@
+diff --git a/cpp/HybridFalcon.hpp b/cpp/HybridFalcon.hpp
+index fdca4d59d2da1cf5184c821b8458ea0bae2d6cd5..7a5f0d019aa50b91169c84391e2799fc039cdb01 100644
+--- a/cpp/HybridFalcon.hpp
++++ b/cpp/HybridFalcon.hpp
+@@ -37,6 +37,7 @@ namespace margelo::nitro::falcon {
+         auto privateKeyBuffer = ArrayBuffer::allocate(FALCON_DET1024_PRIVKEY_SIZE);
+ 
+         int r = falcon_det1024_keygen(&rng, privateKeyBuffer->data(), publicKeyBuffer->data());
++        shake256_init(&rng); // the state can be run backwards to the seed
+         if (r != 0) {
+           throw std::runtime_error("Falcon keygen failed with error code " + std::to_string(r));
+         }
+diff --git a/falcon/deterministic.c b/falcon/deterministic.c
+index f912683cf4a860d50a6fea2690ec35a5044d2f2a..fcddef1dd2b55e1b20e7ae767c91ecec7522c898 100644
+--- a/falcon/deterministic.c
++++ b/falcon/deterministic.c
+@@ -12,13 +12,22 @@
+ #define FALCON_DET1024_SALTED_SIG_CT_SIZE FALCON_SIG_CT_SIZE(FALCON_DET1024_LOGN)
+ 
+ 
++// Volatile: a plain memset of a buffer that is about to go out of scope can be
++// optimised away.
++static void wipe(void *buf, size_t len) {
++	volatile uint8_t *p = buf;
++	while (len--) *p++ = 0;
++}
++
+ int falcon_det1024_keygen(shake256_context *rng, void *privkey, void *pubkey) {
+ 	uint8_t tmpkg[FALCON_DET1024_TMPSIZE_KEYGEN];
+ 
+-	return falcon_keygen_make(rng, FALCON_DET1024_LOGN,
++	int r = falcon_keygen_make(rng, FALCON_DET1024_LOGN,
+ 		privkey, FALCON_DET1024_PRIVKEY_SIZE,
+ 		pubkey, FALCON_DET1024_PUBKEY_SIZE,
+ 		tmpkg, FALCON_DET1024_TMPSIZE_KEYGEN);
++	wipe(tmpkg, sizeof tmpkg);
++	return r;
+ }
+ 
+ // Domain separator used to construct the fixed versioned salt string.
+@@ -64,6 +73,8 @@ int falcon_det1024_sign_compressed(void *sig, size_t *sig_len,
+ 	int r = falcon_sign_dyn_finish(&detrng, saltedsig, &saltedsig_len,
+ 		FALCON_SIG_COMPRESSED, privkey, FALCON_DET1024_PRIVKEY_SIZE,
+ 		&hd, salt, tmpsd, FALCON_DET1024_TMPSIZE_SIGNDYN);
++	wipe(tmpsd, sizeof tmpsd);
++	wipe(&detrng, sizeof detrng);
+ 	if (r != 0) {
+ 		return r;
+ 	}
+diff --git a/falcon/sign.c b/falcon/sign.c
+index 24fa8d677f749aa194d994a393a2539e68025b13..dcfd9f6c8f1d7ddff8d8e8ea67823054643e8ef3 100644
+--- a/falcon/sign.c
++++ b/falcon/sign.c
+@@ -1519,9 +1519,12 @@ Zf(sign_dyn)(int16_t *sig, inner_shake256_context *rng,
+ 		/*
+ 		 * Do the actual signature.
+ 		 */
+-		if (do_sign_dyn(samp, samp_ctx, sig,
+-			f, g, F, G, hm, logn, ftmp))
+-		{
++		int ok = do_sign_dyn(samp, samp_ctx, sig,
++			f, g, F, G, hm, logn, ftmp);
++		/* spc is the signature's randomness; volatile so it stays wiped. */
++		volatile uint8_t *spcp = (volatile uint8_t *)&spc;
++		for (size_t u = 0; u < sizeof spc; u ++) spcp[u] = 0;
++		if (ok) {
+ 			break;
+ 		}
+ 	}

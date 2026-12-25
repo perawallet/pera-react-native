@@ -17,6 +17,7 @@
 // This file lives INSIDE the Seam A dir (`crypto/pq/`), so importing the native
 // module here does NOT breach the PQ-library firewall (the lanekeep rule
 // pera/pq-library-seam). It is the sole sanctioned on-device home.
+import { zeroBytes } from '../secure-memory'
 import { getFalconModule } from './falconModule'
 import type { PQSignatureProvider } from './types'
 
@@ -55,12 +56,16 @@ export const createRNFalconProvider = (): PQSignatureProvider => {
         scheme: 'falcon1024',
         publicKeyLength: FalconModule.publicKeySize,
         generateKeypairFromSeed(seed) {
-            const { publicKey, privateKey } = FalconModule.generateKey(
-                toArrayBuffer(seed),
-            )
-            return {
-                publicKey: new Uint8Array(publicKey),
-                secretKey: new Uint8Array(privateKey),
+            const seedCopy = toArrayBuffer(seed)
+            try {
+                const { publicKey, privateKey } =
+                    FalconModule.generateKey(seedCopy)
+                return {
+                    publicKey: new Uint8Array(publicKey),
+                    secretKey: new Uint8Array(privateKey),
+                }
+            } finally {
+                zeroBytes(new Uint8Array(seedCopy))
             }
         },
     }

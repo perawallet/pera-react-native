@@ -86,7 +86,9 @@ describe('native Falcon matches the WASM build', () => {
     let fromWasm: FalconOutput[]
 
     beforeAll(async () => {
-        natives = await Promise.all(OPTIMISATIONS.map(buildNativeFalcon))
+        natives = await Promise.all(
+            OPTIMISATIONS.map(flag => buildNativeFalcon(flag)),
+        )
         fromWasm = runWasmFalcon(CASES)
     }, 60_000)
 
