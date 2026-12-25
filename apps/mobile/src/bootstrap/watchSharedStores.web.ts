@@ -13,7 +13,15 @@
 import {
     useAccountRemovalTombstoneStore,
     useAccountsStore,
+    useHiddenTokensStore,
+    useKeptTokensStore,
 } from '@perawallet/wallet-core-accounts'
+import {
+    useBackupSyncStateStore,
+    useCloudBackupStore,
+} from '@perawallet/wallet-core-backup'
+import { useContactsStore } from '@perawallet/wallet-core-contacts'
+import { useCurrenciesStore } from '@perawallet/wallet-core-currencies'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { logger } from '@perawallet/wallet-core-shared'
 import { onExternalKvChange } from '@perawallet/wallet-extension-platform-chrome'
@@ -22,6 +30,17 @@ import { refreshSharedKeys } from '@perawallet/wallet-extension-provider'
 // Written together with a keystore change: an account after its key is added,
 // a tombstone cleared after its keys are deleted.
 const KEY_STORES = [useAccountsStore, useAccountRemovalTombstoneStore]
+
+// A sync compares the backup's sync state with all the others: one left out
+// would look edited here, and its old value would replace the backup's.
+const PLAIN_STORES = [
+    useSettingsStore,
+    useContactsStore,
+    useCurrenciesStore,
+    useHiddenTokensStore,
+    useKeptTokensStore,
+    useBackupSyncStateStore,
+]
 
 // A page keeps the account it has open while that account still exists; another
 // page's selection must not move this one.
@@ -51,16 +70,19 @@ export const watchSharedStores = (): (() => void) => {
             persist: { getOptions: () => { name?: string } }
         }) => store.persist.getOptions().name === key
         const keyStore = KEY_STORES.find(isNamed)
-        const store =
-            keyStore ??
-            (isNamed(useSettingsStore) ? useSettingsStore : undefined)
+        const store = keyStore ?? PLAIN_STORES.find(isNamed)
         void store?.persist.rehydrate()
-        if (!keyStore) return
-        refreshSharedKeys().catch((error: unknown) => {
+        const isBackupSetUp = isNamed(useCloudBackupStore)
+        if (!keyStore && !isBackupSetUp) return
+        const refreshed = refreshSharedKeys().catch((error: unknown) => {
             logger.error('Could not re-read the keys another page changed', {
                 error,
             })
         })
+        // Its backup id is what starts the sync, which needs the keys by then.
+        if (isBackupSetUp) {
+            void refreshed.then(() => useCloudBackupStore.persist.rehydrate())
+        }
     })
     // Another page may have withdrawn analytics consent, or wiped, between this
     // page creating the store and listening.
