@@ -78,6 +78,9 @@ export const NftFilterContent = () => {
                     <PWSwitch
                         value={showOptedIn}
                         onValueChange={handleToggleOptedIn}
+                        accessibilityLabel={t(
+                            'account_details.nfts.filter_opted_in',
+                        )}
                     />
                 </PWView>
             )}
@@ -100,6 +103,9 @@ export const NftFilterContent = () => {
                     value={showSuspicious}
                     onValueChange={handleToggleSuspicious}
                     testID='nft_filter_suspicious'
+                    accessibilityLabel={t(
+                        'account_details.nfts.filter_suspicious',
+                    )}
                 />
             </PWView>
 
@@ -122,6 +128,9 @@ export const NftFilterContent = () => {
                         value={showHidden}
                         onValueChange={handleToggleHidden}
                         testID='nft_filter_hidden'
+                        accessibilityLabel={t(
+                            'account_details.nfts.filter_hidden',
+                        )}
                     />
                 </PWView>
             )}

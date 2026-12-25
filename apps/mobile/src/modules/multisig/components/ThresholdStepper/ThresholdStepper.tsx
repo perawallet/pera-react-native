@@ -11,6 +11,7 @@
  */
 
 import { PWButton, PWText, PWView } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 type ThresholdStepperProps = {
@@ -28,6 +29,7 @@ export const ThresholdStepper = ({
     onIncrement,
     onDecrement,
 }: ThresholdStepperProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
 
     return (
@@ -41,6 +43,7 @@ export const ThresholdStepper = ({
                 isDisabled={value <= min}
                 style={styles.button}
                 testID='threshold_decrement_button'
+                accessibilityLabel={t('multisig.threshold.decrease')}
             />
 
             <PWView style={styles.valueContainer}>
@@ -62,6 +65,7 @@ export const ThresholdStepper = ({
                 isDisabled={value >= max}
                 style={styles.button}
                 testID='threshold_increment_button'
+                accessibilityLabel={t('multisig.threshold.increase')}
             />
         </PWView>
     )

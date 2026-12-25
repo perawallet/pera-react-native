@@ -14,7 +14,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import {
     isSignRequestAwaitingPreflight,
-    wasRestoredFromStorage,
     useSigningPipeline,
     useSigningRequest,
     type SignRequest,
@@ -62,7 +61,6 @@ vi.mock('@perawallet/wallet-core-signing', async importOriginal => {
         useSigningRequest: vi.fn(),
         useSigningPipeline: vi.fn(),
         isSignRequestAwaitingPreflight: vi.fn(() => false),
-        wasRestoredFromStorage: vi.fn(() => false),
     }
 })
 
@@ -101,7 +99,6 @@ describe('useSignRequestDriver', () => {
         vi.mocked(isSignRequestAwaitingPreflight).mockReturnValue(false)
         hostCountState.current = 1
         lockState.isVisible = false
-        vi.mocked(wasRestoredFromStorage).mockReturnValue(false)
     })
 
     describe('the arrival haptic', () => {
@@ -128,16 +125,6 @@ describe('useSignRequestDriver', () => {
 
         it('stays silent for a request that did not come from a dApp', () => {
             mockQueue([cosignRequest])
-
-            renderHook(() => useSignRequestDriver())
-
-            expect(requestBottomSheetMock).toHaveBeenCalledTimes(1)
-            expect(mockHaptics.warning).not.toHaveBeenCalled()
-        })
-
-        it('stays silent for a request restored from storage at launch, though its sheet still opens', () => {
-            vi.mocked(wasRestoredFromStorage).mockReturnValue(true)
-            mockQueue([wcRequest])
 
             renderHook(() => useSignRequestDriver())
 

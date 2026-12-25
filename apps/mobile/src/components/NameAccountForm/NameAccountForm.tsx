@@ -21,6 +21,7 @@ import {
     PWTouchableIcon,
     PWView,
 } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 export type NameAccountFormProps = {
@@ -60,6 +61,7 @@ export const NameAccountForm = ({
     children,
     belowInput,
 }: NameAccountFormProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
 
     return (
@@ -108,6 +110,7 @@ export const NameAccountForm = ({
                                 dismissKeyboardOnPress={false}
                                 containerStyle={styles.clearButton}
                                 testID='name_account_clear_button'
+                                accessibilityLabel={t('common.clear.label')}
                             />
                         ) : undefined
                     }

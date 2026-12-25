@@ -13,12 +13,17 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { DeleteAuthorization } from '@perawallet/wallet-core-shared'
 import {
+    compactKeystoreStorage,
+    forgetRemovedKeys,
     getKeystoreStore,
     getProvider,
 } from '@perawallet/wallet-extension-provider'
 import type { PreservedAccountRecord, WalletAccount } from '../../models'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
-import { AccountsStorageUnavailableError } from '../../errors'
+import {
+    AccountKeyCopiesRemainError,
+    AccountsStorageUnavailableError,
+} from '../../errors'
 import { FAKE_CHAIN_ID } from '../../__tests__/fakeAccountsChain'
 import { useAccountRemovalTombstoneStore, useAccountsStore } from '../../store'
 import {
@@ -91,7 +96,12 @@ describe('planAccountKeyRemoval', () => {
             getKeystoreStore().state.keys,
         )
 
-        expect(plan).toEqual({ accountId: 'a', keyIds: ['key-a'], seedIds: [] })
+        expect(plan).toEqual({
+            accountId: 'a',
+            keyIds: ['key-a'],
+            seedIds: [],
+            belowSeedIds: [],
+        })
     })
 
     test('names the seed when no remaining account hangs off it', () => {
@@ -105,6 +115,7 @@ describe('planAccountKeyRemoval', () => {
             accountId: 'a',
             keyIds: ['key-a'],
             seedIds: ['seed'],
+            belowSeedIds: ['key-a', 'key-b'],
         })
     })
 
@@ -115,17 +126,19 @@ describe('planAccountKeyRemoval', () => {
             getKeystoreStore().state.keys,
         )
 
-        expect(plan).toEqual({ accountId: 'a', keyIds: [], seedIds: [] })
+        expect(plan.keyIds).toEqual([])
+        expect(plan.seedIds).toEqual([])
     })
 
-    test('leaves out keys the keystore no longer has', () => {
+    test('names a key the keystore no longer has, for the copies that may hold it', () => {
         const plan = planAccountKeyRemoval(
             accountOf('a', 'key-gone'),
             holders([]),
             getKeystoreStore().state.keys,
         )
 
-        expect(plan).toEqual({ accountId: 'a', keyIds: [], seedIds: [] })
+        expect(plan.keyIds).toEqual(['key-gone'])
+        expect(plan.seedIds).toEqual([])
     })
 })
 
@@ -153,6 +166,49 @@ describe('deleteAccountKeys', () => {
         expect(keyRemoval().mock.invocationCallOrder[0]).toBeLessThan(
             removeKeyTreeSpy.mock.invocationCallOrder[0],
         )
+    })
+
+    test('forgets the copies before the delete and compacts after it', async () => {
+        await deleteAccountKeys(
+            {
+                accountId: 'a',
+                keyIds: ['key-a'],
+                seedIds: ['seed'],
+                belowSeedIds: ['entropy'],
+            },
+            holders([accountOf('b', 'key-b')], [preservedNaming('key-c')]),
+        )
+
+        const [ids, { keyIds, isHeld }] =
+            vi.mocked(forgetRemovedKeys).mock.calls[0]
+        expect(ids).toEqual(['key-a', 'seed', 'entropy'])
+        expect(keyIds).toEqual(['key-b'])
+        expect(['key-a', 'key-b', 'key-c'].filter(isHeld)).toEqual([
+            'key-b',
+            'key-c',
+        ])
+        const order = [
+            vi.mocked(forgetRemovedKeys),
+            keyRemoval(),
+            removeKeyTreeSpy,
+            vi.mocked(compactKeystoreStorage),
+        ].map(mock => mock.mock.invocationCallOrder[0])
+        expect(order).toEqual([...order].sort((a, b) => a - b))
+    })
+
+    test('deletes the live keys, then throws when the copies could not be cleaned', async () => {
+        vi.mocked(forgetRemovedKeys).mockReturnValueOnce(false)
+
+        await expect(
+            deleteAccountKeys(
+                { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+                holders([]),
+            ),
+        ).rejects.toBeInstanceOf(AccountKeyCopiesRemainError)
+
+        expect(keyRemoval()).toHaveBeenCalledWith('key-a')
+        expect(removeKeyTreeSpy).toHaveBeenCalled()
+        expect(vi.mocked(compactKeystoreStorage)).toHaveBeenCalled()
     })
 
     test('keeps a key an account holds by now', async () => {
@@ -261,6 +317,23 @@ describe('finishAccountRemovals', () => {
         expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual([
             first,
         ])
+    })
+
+    test('keeps a tombstone while copies of its keys remain, and a later pass clears it', async () => {
+        vi.mocked(forgetRemovedKeys).mockReturnValueOnce(false)
+        await expect(
+            finishAccountRemovals(AUTHORIZATION, [first, second]),
+        ).rejects.toBeInstanceOf(AccountKeyCopiesRemainError)
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual([
+            first,
+        ])
+        setKeystore()
+
+        await finishAccountRemovals(AUTHORIZATION, [first])
+
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
+            [],
+        )
     })
 
     test('does not delete a key the accounts hold again', async () => {

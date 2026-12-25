@@ -452,6 +452,50 @@ export const discardSnapshot = (
 }
 
 /**
+ * Takes entries their owner discarded out of the snapshot and its displaced
+ * copy; a copy left with none, or one that no longer parses, goes whole.
+ * `selectKeys` gets every copy's entries. Throws, with the copy as it was, when
+ * one can't be read or rewritten.
+ */
+export const forgetSnapshotEntries = (
+    notes: QuarantinableStorage,
+    snapshotKey: string,
+    selectKeys: (
+        copies: readonly MigrationSnapshot['entries'][],
+    ) => ReadonlySet<string>,
+): void => {
+    const copies = [displacedKeyFor(snapshotKey), snapshotKey].flatMap(key => {
+        const blob = readBlob(notes, key)
+        if (blob.status === 'read') return [{ key, ...blob.value }]
+        if (blob.status === 'failed') {
+            if (blob.reason !== 'corrupt') throw new SnapshotWriteError()
+            notes.removeItem(key)
+        }
+        return []
+    })
+    if (copies.length === 0) return
+    const forgotten = selectKeys(copies.map(({ entries }) => entries))
+    for (const { key, takenAt, entries } of copies) {
+        const all = Object.entries(entries)
+        const kept = all.filter(([name]) => !forgotten.has(name))
+        if (kept.length === all.length) continue
+        if (kept.length > 0) {
+            const blob: SnapshotBlob = {
+                takenAt,
+                entries: Object.fromEntries(kept),
+            }
+            if (!writeAndVerify(notes, key, JSON.stringify(blob))) {
+                throw new SnapshotWriteError()
+            }
+        } else if (key === snapshotKey) {
+            discardSnapshot(notes, snapshotKey)
+        } else {
+            notes.removeItem(key)
+        }
+    }
+}
+
+/**
  * Discards the snapshot once its retention window has passed (age and
  * launches, counted from the latest migration that ran under it) and the
  * migration is done and the launch healthy. A clock set behind the window's

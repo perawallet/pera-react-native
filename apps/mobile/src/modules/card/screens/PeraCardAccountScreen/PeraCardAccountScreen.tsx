@@ -17,11 +17,13 @@ import { QRScannerView } from '@components/QRScannerView'
 import { AccountSelection } from '@modules/accounts'
 import { NotificationsIcon } from '@modules/messages'
 import { routeCapabilities } from '@routes/capabilities'
+import { useLanguage } from '@hooks/useLanguage'
 import { PeraCardTabNavigator } from '../../components/PeraCardTabNavigator'
 import { usePeraCardAccountScreen } from './usePeraCardAccountScreen'
 import { useStyles } from './styles'
 
 export const PeraCardAccountScreen = () => {
+    const { t } = useLanguage()
     const insets = useSafeAreaInsets()
     const styles = useStyles(insets)
     const {
@@ -57,6 +59,8 @@ export const PeraCardAccountScreen = () => {
                             <PWTouchableOpacity
                                 onPress={onScan}
                                 testID='pera_card_account_scan_button'
+                                accessibilityRole='button'
+                                accessibilityLabel={t('address_entry.scan_qr')}
                             >
                                 <PWIcon name='camera' />
                             </PWTouchableOpacity>

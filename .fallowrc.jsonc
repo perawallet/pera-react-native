@@ -48,8 +48,11 @@
         "**/test-utils/**",
         // Component/module index.ts barrels are intentional public API surface (mandated
         // by the component convention). Treating them as entry points stops flagging the
-        // barrels themselves and their `Component`/`XxxProps` re-exports as unused, while
-        // genuinely-dead exports in source files are still reported.
+        // barrels themselves and their `Component`/`XxxProps` re-exports as unused, but
+        // nothing a barrel re-exports, or only a spec imports, is reported either.
+        // Narrowing this glob alone changes nothing: fallow also counts every file under
+        // a path a package.json script names (`oxlint src`, `oxlint .`) as an entry, so
+        // unused files and exports in those folders go unreported.
         "**/index.ts",
         // React Native platform-base file: Metro resolves the `.ios`/`.android` variant
         // at runtime, but TypeScript resolves this base `.ts`, so it is not dead.

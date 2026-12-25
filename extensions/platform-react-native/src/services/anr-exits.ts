@@ -34,12 +34,14 @@ interface NativePeraAnrExits {
 const anrTypeOf = (description: Nullable<string>): string => {
     const text = description ?? ''
     if (/input dispatching timed out/i.test(text)) {
-        return /focused window|no window has focus/i.test(text)
+        return /focused window/i.test(text)
             ? 'no-focused-window'
             : 'input-dispatching'
     }
     if (/broadcast of/i.test(text)) return 'broadcast'
     if (/executing service|startForeground/i.test(text)) return 'service'
+    if (/failed to complete startup/i.test(text)) return 'startup'
+    if (/no response to on(start|stop)job/i.test(text)) return 'job'
     return 'other'
 }
 

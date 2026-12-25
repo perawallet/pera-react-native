@@ -11,7 +11,7 @@
  */
 
 import { describe, test, expect, vi, beforeEach, type Mock } from 'vitest'
-import { queryClient } from '@perawallet/wallet-core-shared'
+import { logger, queryClient } from '@perawallet/wallet-core-shared'
 import { fetchSpotBanners, closeSpotBanner } from '../endpoints'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -23,6 +23,7 @@ const DEVICE_ID = 'device-1'
 
 beforeEach(() => {
     vi.clearAllMocks()
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
 })
 
 describe('fetchSpotBanners', () => {
@@ -77,9 +78,35 @@ describe('fetchSpotBanners', () => {
         expect(result[0].id).toBe(bigId)
     })
 
+    test('drops only the spot banner that fails validation and keeps the rest', async () => {
+        const spotBanner = {
+            text: 'Try',
+            image: 'https://cdn.test/img.png',
+            url: 'pera://x',
+        }
+        ;(queryClient as Mock).mockResolvedValue({
+            data: [
+                { ...spotBanner, id: 1 },
+                { ...spotBanner, id: 2, image: '' },
+                { ...spotBanner, id: 3 },
+            ],
+        })
+
+        const result = await fetchSpotBanners('live', DEVICE_ID)
+
+        expect(result.map(banner => banner.id)).toEqual(['1', '3'])
+        expect(logger.error).toHaveBeenCalledWith(
+            'Dropping unparseable banner',
+            {
+                list: 'spot-banners',
+                issues: [expect.stringMatching(/^image/)],
+            },
+        )
+    })
+
     test('throws on schema failure', async () => {
         ;(queryClient as Mock).mockResolvedValue({
-            data: [{ id: 'not-a-number' }],
+            data: { results: 'not-an-array' },
         })
 
         await expect(fetchSpotBanners('developer', DEVICE_ID)).rejects.toThrow()

@@ -292,6 +292,7 @@ registerPreview({
                     node: (
                         <PWTouchableIcon
                             name='bell'
+                            accessibilityLabel='Notifications'
                             onPress={() => undefined}
                         />
                     ),
@@ -301,6 +302,7 @@ registerPreview({
                     node: (
                         <PWTouchableIcon
                             name='copy'
+                            accessibilityLabel='Copy'
                             size='sm'
                             variant='secondary'
                             onPress={() => undefined}
@@ -312,6 +314,7 @@ registerPreview({
                     node: (
                         <PWTouchableIcon
                             name='trash'
+                            accessibilityLabel='Remove'
                             size='lg'
                             variant='error'
                             onPress={() => undefined}
@@ -487,6 +490,7 @@ registerPreview({
                     label: 'on',
                     node: (
                         <PWSwitch
+                            accessibilityLabel='Switch'
                             value={true}
                             onValueChange={() => undefined}
                         />
@@ -496,6 +500,7 @@ registerPreview({
                     label: 'off',
                     node: (
                         <PWSwitch
+                            accessibilityLabel='Switch'
                             value={false}
                             onValueChange={() => undefined}
                         />
@@ -505,6 +510,7 @@ registerPreview({
                     label: 'disabled + on',
                     node: (
                         <PWSwitch
+                            accessibilityLabel='Switch'
                             value={true}
                             onValueChange={() => undefined}
                             disabled
@@ -515,6 +521,7 @@ registerPreview({
                     label: 'disabled + off',
                     node: (
                         <PWSwitch
+                            accessibilityLabel='Switch'
                             value={false}
                             onValueChange={() => undefined}
                             disabled
@@ -1193,6 +1200,8 @@ registerPreview({
             rightIcon='bell'
             onLeftPress={() => undefined}
             onRightPress={() => undefined}
+            leftLabel='Back'
+            rightLabel='Notifications'
         />
     ),
 })

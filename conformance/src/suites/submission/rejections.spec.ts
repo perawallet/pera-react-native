@@ -269,12 +269,8 @@ describe('typed rejection paths conformance', () => {
         // no dedicated AlgodErrorCode for a group-id mismatch today, and one
         // is deliberately NOT invented here — the fix for overspend/expired
         // above was to correct an existing code's matcher, not to grow the
-        // enum. This is not benign: unknown_node_error is one of
-        // classifySubmitFailure.ts's NO_NODE_VERDICT_CODES, so a corrupted
-        // group id also routes through the pointless unknown-outcome
-        // verification retry before surfacing (same mechanism as the
-        // overspend/expired bug). In practice this needs a hand-corrupted
-        // group id to trigger, which normal signing flows cannot produce.
+        // enum. classifySubmitFailure.ts still reads a pool 400 as a refusal,
+        // so only the copy is generic.
         expect(algodError.code).toBe(AlgodErrorCode.UNKNOWN_NODE_ERROR)
     })
 

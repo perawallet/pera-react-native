@@ -35,19 +35,27 @@ const STATUS_ICONS: Record<
     done: { name: 'check', variant: 'positive' },
     proposed: { name: 'check', variant: 'secondary' },
     failed: { name: 'error-circle', variant: 'error' },
+    unconfirmed: { name: 'info', variant: 'secondary' },
     cancelled: { name: 'cross', variant: 'secondary' },
 }
 
 export const BulkClaimProcessingScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { items, title, subtitle, hasFailed, statusLabel, handleDone } =
-        useBulkClaimProcessingScreen()
+    const {
+        items,
+        title,
+        subtitle,
+        isShowingProblem,
+        hasFailed,
+        statusLabel,
+        handleDone,
+    } = useBulkClaimProcessingScreen()
 
     return (
         <PWScreen
             footer={
-                hasFailed ? (
+                isShowingProblem ? (
                     <PWButton
                         variant='primary'
                         title={t('common.done')}
@@ -60,11 +68,11 @@ export const BulkClaimProcessingScreen = () => {
         >
             <PWView style={styles.header}>
                 <PWView style={styles.spinnerCircle}>
-                    {hasFailed ? (
+                    {isShowingProblem ? (
                         <PWIcon
-                            name='error-circle'
+                            name={hasFailed ? 'error-circle' : 'info'}
                             size='lg'
-                            variant='error'
+                            variant={hasFailed ? 'error' : 'secondary'}
                         />
                     ) : (
                         <PWLottie

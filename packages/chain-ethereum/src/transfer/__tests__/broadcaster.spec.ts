@@ -1362,12 +1362,9 @@ describe('Ethereum broadcaster adapter', () => {
 
         it('has nothing to check for an unsigned request', async () => {
             const request = {} as Parameters<
-                typeof adapter.isRequestGroupAlreadySubmitted
+                typeof adapter.findStaleGroupReason
             >[0]
 
-            await expect(
-                adapter.isRequestGroupAlreadySubmitted(request),
-            ).resolves.toBe(false)
             await expect(adapter.findStaleGroupReason(request)).resolves.toBe(
                 null,
             )

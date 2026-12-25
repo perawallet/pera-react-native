@@ -349,6 +349,7 @@ describe('reconcileEthereumSubmissions', () => {
         settleHandlers.set('pipeline', handler)
         await record({ txIds: [HASH, `0x${'cd'.repeat(32)}`] })
         node({ latest: 1 })
+        await missOnNode()
 
         await expect(reconcile()).resolves.toEqual({
             probed: 1,
@@ -362,6 +363,34 @@ describe('reconcileEthereumSubmissions', () => {
             'mainnet',
             'failed',
         )
+    })
+
+    it('confirms a mined row whose receipt and transaction one pass missed on a node behind the one that counted its nonce', async () => {
+        await record()
+        node({ latest: 1 })
+        await expect(reconcile()).resolves.toMatchObject({ failed: 0 })
+        expect(await statuses()).toEqual(['submitted'])
+
+        node({
+            latest: 1,
+            eth_getTransactionReceipt: evmTransactionReceipt({
+                transactionHash: HASH,
+            }),
+        })
+        await reconcile()
+
+        expect(await statuses()).toEqual(['confirmed'])
+    })
+
+    it('counts misses from before the nonce was mined toward a drop, not a replacement', async () => {
+        await record()
+        node()
+        pastGraceWindow()
+        await missOnNode()
+        node({ latest: 1 })
+
+        await expect(reconcile()).resolves.toMatchObject({ failed: 0 })
+        expect(await statuses()).toEqual(['submitted'])
     })
 
     it('does not call a row replaced while the node still holds its hash', async () => {
@@ -982,6 +1011,8 @@ describe('reconcileEthereumSubmissions', () => {
             const original = await record({ txIds: [ORIGINAL] })
             minedAs(HASH)
 
+            await missOnNode()
+            expect(await statusOf(original)).toBe('submitted')
             await reconcile()
 
             expect(await statusOf(original)).toBe('replaced')
@@ -1414,7 +1445,11 @@ describe('reconcileEthereumSubmissions', () => {
 
         it('escalates a non-viem failure under the escalation site, not evm.unknown', async () => {
             await record()
-            node({ latest: 1 })
+            node({
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                }),
+            })
 
             // The ledger write is the reachable non-viem failure: a closed or
             // corrupted DB throws a plain Error into this catch, where

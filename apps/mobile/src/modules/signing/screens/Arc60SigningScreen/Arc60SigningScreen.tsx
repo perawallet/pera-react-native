@@ -22,6 +22,7 @@ import { Arc60DataSigningSummaryView } from '@modules/signing/components/Arc60Da
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import { ReviewScrollHint } from '@modules/signing/components/ReviewScrollHint'
+import { SourceMetadataView } from '@modules/signing/components/SourceMetadataView'
 import { useStyles } from './styles'
 import { useArc60SigningScreen } from './useArc60SigningScreen'
 
@@ -124,6 +125,12 @@ export const Arc60SigningScreen = () => {
                 </PWView>
             }
         >
+            {!!request.sourceMetadata && (
+                <SourceMetadataView
+                    metadata={request.sourceMetadata}
+                    verifiedOrigin={request.verifiedOrigin}
+                />
+            )}
             <PWView style={styles.bodyContainer}>
                 {hasOriginMismatch && (
                     <PWView

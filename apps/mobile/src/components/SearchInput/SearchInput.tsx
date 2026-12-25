@@ -20,6 +20,7 @@ import {
     type PWInputRef,
     PWIcon,
 } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useSearchInput } from './useSearchInput'
 
@@ -29,6 +30,7 @@ export type SearchInputRef = PWInputRef
 
 export const SearchInput = forwardRef<SearchInputRef, SearchInputProps>(
     (props, ref) => {
+        const { t } = useLanguage()
         const styles = useStyles()
         const { theme } = useTheme()
         const { onChangeText, value } = props
@@ -60,6 +62,7 @@ export const SearchInput = forwardRef<SearchInputRef, SearchInputProps>(
                             variant='primary'
                             size='md'
                             onPress={handleClear}
+                            accessibilityLabel={t('common.clear.label')}
                         />
                     ) : undefined
                 }

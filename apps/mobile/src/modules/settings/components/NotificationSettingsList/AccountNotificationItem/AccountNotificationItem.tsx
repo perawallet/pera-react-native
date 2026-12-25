@@ -11,9 +11,14 @@
  */
 
 import { PWSwitch, type PWTextProps, PWView } from '@components/core'
-import { type WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    getAccountDisplayName,
+    useAccountChainId,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { useMemo } from 'react'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { AccountIconProps } from '@components/AccountIcon'
 import { useStyles } from '../styles'
 
@@ -35,6 +40,7 @@ export const AccountNotificationItem = ({
     onToggle,
 }: AccountNotificationItemProps) => {
     const styles = useStyles()
+    const chainId = useAccountChainId(account, useHomeChainScope().chainId)
 
     const textProps = useMemo<PWTextProps>(
         () => ({
@@ -60,6 +66,7 @@ export const AccountNotificationItem = ({
                     value={isEnabled}
                     onValueChange={onToggle}
                     disabled={isPending}
+                    accessibilityLabel={getAccountDisplayName(account, chainId)}
                 />
             </PWView>
         </PWView>

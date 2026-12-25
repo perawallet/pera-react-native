@@ -33,6 +33,10 @@ export const useStyles = makeStyles(theme => ({
     mutedLabel: {
         color: theme.colors.textGray,
     },
+    quoteError: {
+        paddingHorizontal: 0,
+        paddingTop: 0,
+    },
     rateRow: {
         flexDirection: 'row',
         alignItems: 'center',

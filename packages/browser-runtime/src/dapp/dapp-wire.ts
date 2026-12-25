@@ -95,7 +95,7 @@ export const isDappPageRequestAck = (
         (value.ok === false && isJsonRpcResponse(value.response)))
 
 /** Delivery receipt shared by every chrome.runtime hop in this transport. */
-export const isDappAck = (value: unknown): boolean =>
+export const isDappAck = (value: unknown): value is { ok: true } =>
     typeof value === 'object' &&
     value !== null &&
     (value as { ok?: unknown }).ok === true

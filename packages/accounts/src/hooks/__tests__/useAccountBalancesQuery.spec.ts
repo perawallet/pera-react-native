@@ -720,6 +720,33 @@ describe('useAccountAssetBalanceQuery', () => {
         expect(result.current.data).toBeNull()
     })
 
+    it('follows the asset when two assets were read at the same moment', async () => {
+        vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+        mockGetAccountHoldingsPage.mockImplementation(
+            async ({ assetIds }: { assetIds: string[] }) =>
+                [asaRow('123', 1, 0, 1), asaRow('456', 2, 0, 1)].filter(row =>
+                    assetIds.includes(row.assetId),
+                ),
+        )
+        const wrapper = createWrapper()
+        const { result, rerender } = renderHook(
+            ({ assetId }) => ({
+                shown: useAccountAssetBalanceQuery(account, assetId, SCOPE),
+                other: useAccountAssetBalanceQuery(account, '456', SCOPE),
+            }),
+            { wrapper, initialProps: { assetId: '123' } },
+        )
+        await waitFor(() => {
+            expect(result.current.shown.data?.assetId).toBe('123')
+            expect(result.current.other.data?.assetId).toBe('456')
+        })
+
+        rerender({ assetId: '456' })
+
+        expect(result.current.shown.data?.assetId).toBe('456')
+        vi.restoreAllMocks()
+    })
+
     it('does not query when account is undefined', () => {
         const { result } = renderHook(
             () => useAccountAssetBalanceQuery(undefined, '123', SCOPE),

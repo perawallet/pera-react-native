@@ -521,6 +521,65 @@ describe('restoreCloudBackup', () => {
         expect(deleteBackupKeysMock).not.toHaveBeenCalled()
     })
 
+    describe('when a passkey is not written', () => {
+        const PASSKEY_KEY = `passkeys/${'d'.repeat(64)}`
+        const PASSKEY_SECRET_KEY = `passkey-secrets/${'d'.repeat(64)}`
+
+        beforeEach(() => {
+            pullBackupItemsMock.mockResolvedValue({
+                ...pull,
+                manifestItems: {
+                    ...pull.manifestItems,
+                    [PASSKEY_KEY]: manifestItem({ type: 'PASSKEY' }),
+                    [PASSKEY_SECRET_KEY]: manifestItem({ type: 'PASSKEY' }),
+                },
+                trackedByKey: {
+                    ...pull.trackedByKey,
+                    [PASSKEY_KEY]: { address: 'cred-1', accountType: null },
+                },
+            })
+        })
+
+        const isOfferedAfterRestore = async () => {
+            const { syncState } = await restoreCloudBackup(params())
+            return [
+                syncState.items[PASSKEY_KEY]?.pendingImport === true,
+                syncState.items[PASSKEY_SECRET_KEY]?.pendingImport === true,
+            ]
+        }
+
+        test('offers it for review when its wallet was left out', async () => {
+            importPasskeys.mockResolvedValue({
+                imported: 0,
+                skipped: [{ credentialId: 'cred-1', reason: 'seed-missing' }],
+                failed: [],
+            })
+
+            await expect(isOfferedAfterRestore()).resolves.toEqual([true, true])
+        })
+
+        test('offers it for review when the whole import throws', async () => {
+            importPasskeys.mockRejectedValue(new Error('keystore busy'))
+
+            await expect(isOfferedAfterRestore()).resolves.toEqual([true, true])
+        })
+
+        test('leaves one this device already holds alone', async () => {
+            importPasskeys.mockResolvedValue({
+                imported: 0,
+                skipped: [
+                    { credentialId: 'cred-1', reason: 'already-present' },
+                ],
+                failed: [],
+            })
+
+            await expect(isOfferedAfterRestore()).resolves.toEqual([
+                false,
+                false,
+            ])
+        })
+    })
+
     test('does not call the passkey importer when the backup holds none', async () => {
         pullBackupItemsMock.mockResolvedValue({ ...pull, passkeys: [] })
 

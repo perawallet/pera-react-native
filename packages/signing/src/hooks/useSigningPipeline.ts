@@ -24,7 +24,11 @@ import {
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import {
+    isRetryableError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type {
     PipelineStage,
     TransactionSignRequest,
@@ -57,7 +61,6 @@ import {
     EMPTY_FEE_ADJUSTMENTS,
     ZERO_FEE,
     deriveStage,
-    isRetryableError,
     deriveEvent,
 } from './utils'
 import { useSigningRequest } from './useSigningRequest'

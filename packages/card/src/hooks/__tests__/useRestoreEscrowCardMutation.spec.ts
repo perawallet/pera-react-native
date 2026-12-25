@@ -189,6 +189,25 @@ describe.each(SCOPES)('useRestoreEscrowCardMutation ($chainId)', SCOPE => {
         expect(mockRestoreEscrowCard).not.toHaveBeenCalled()
     })
 
+    it('rejects when a lookup failed and the others found no card', async () => {
+        const failure = new Error('timeout')
+        fetchFundingAddressLink.mockImplementation(
+            async ({ address }: { address: string }) => {
+                if (address === 'OWNER') throw failure
+                return { state: 'unlinked', cardAddress: null }
+            },
+        )
+        const { result } = renderHook(
+            () => useRestoreEscrowCardMutation(SCOPE),
+            { wrapper },
+        )
+
+        await expect(
+            result.current.mutateAsync(['OTHER', 'OWNER']),
+        ).rejects.toBe(failure)
+        expect(mockRestoreEscrowCard).not.toHaveBeenCalled()
+    })
+
     it('skips the backend entirely when there are no addresses to check', async () => {
         const { result } = renderHook(
             () => useRestoreEscrowCardMutation(SCOPE),

@@ -1770,6 +1770,57 @@ describe('services/device/hooks', () => {
         })
     })
 
+    test('clearDevicePushToken and registrations on one deployment reach the backend in call order', async () => {
+        vi.resetModules()
+
+        const { useDeviceStore } = await import('../../store')
+        const useDevice = await importUseDevice()
+
+        useDeviceStore.getState().resetState()
+
+        const sent: string[] = []
+        let finishCreate: () => void = () => {}
+        let finishClear: () => void = () => {}
+        mockedRegisterDeviceMutation
+            .mockImplementationOnce(() => {
+                sent.push('create')
+                return new Promise(resolve => {
+                    finishCreate = () => resolve({ id: 'NEW-ID' })
+                })
+            })
+            .mockImplementationOnce(async () => {
+                sent.push('update')
+                return { id: 'NEW-ID' }
+            })
+        mockedRegisterDeviceEndpoint.mockImplementationOnce(
+            (_deployment, { id }) => {
+                sent.push(`clear ${id}`)
+                return new Promise<void>(resolve => {
+                    finishClear = resolve
+                })
+            },
+        )
+
+        const { result } = renderHook(() => useDevice(), {
+            wrapper: createWrapper(),
+        })
+        const attempts = [
+            result.current.registerDevice(accounts),
+            result.current.clearDevicePushToken('live'),
+            result.current.registerDevice(accounts),
+        ]
+
+        expect(sent).toEqual(['create'])
+        await act(async () => finishCreate())
+        // The clear carries the id the create in front of it just stored.
+        expect(sent).toEqual(['create', 'clear NEW-ID'])
+        await act(async () => {
+            finishClear()
+            await Promise.all(attempts)
+        })
+        expect(sent).toEqual(['create', 'clear NEW-ID', 'update'])
+    })
+
     test('clearDevicePushToken is a no-op when the target deployment has no device ID', async () => {
         vi.resetModules()
 

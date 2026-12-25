@@ -19,7 +19,7 @@ import {
     openData,
     serializeKey,
 } from '@algorandfoundation/react-native-keystore'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import { bytesEqual, type Optional } from '@perawallet/wallet-core-shared'
 import type { PeraMigrationContext } from '../migrations/types'
 import {
     createJournal,
@@ -36,9 +36,6 @@ export type SplitStorageDeps = Pick<PeraMigrationContext, 'storage' | 'subtle'>
 
 const padBase64Url = (value: string): string =>
     value + '='.repeat((4 - (value.length % 4)) % 4)
-
-const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
-    a.length === b.length && a.every((byte, index) => byte === b[index])
 
 /**
  * Opens a flat bare-id credential record the way the Android provider's

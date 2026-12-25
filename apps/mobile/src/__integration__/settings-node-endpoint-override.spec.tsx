@@ -27,7 +27,6 @@ import {
 } from '@perawallet/wallet-core-chain-shared'
 import { config } from '@perawallet/wallet-core-config'
 import { server } from '@test-utils/msw-server'
-import { pressIcon } from '@test-utils/pressIcon'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { waitPastDoublePressGuard } from '@test-utils/rnw'
 import { SettingsDeveloperNodeSettingsScreen } from '@modules/settings/screens/developer/SettingsDeveloperNodeSettingsScreen/SettingsDeveloperNodeSettingsScreen'
@@ -215,7 +214,9 @@ describe('Flow: Settings → Developer Mode → Override RPC', () => {
             target: { value: SEPOLIA_OVERRIDE },
         })
         await waitPastDoublePressGuard()
-        pressIcon('endpoint_override_sheet_header-close')
+        fireEvent.click(
+            screen.getByTestId('endpoint_override_sheet_header-close'),
+        )
 
         await waitFor(() => {
             expect(

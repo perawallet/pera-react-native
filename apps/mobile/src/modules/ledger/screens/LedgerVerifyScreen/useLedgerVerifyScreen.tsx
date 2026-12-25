@@ -61,6 +61,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
@@ -227,16 +228,25 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     )
     const [error, setError] = useState<Nullable<AppError>>(null)
     const hasStartedRef = useRef(false)
-    const hasLeftRef = useRef(false)
-    useEffect(() => {
-        hasLeftRef.current = false
-        return () => {
-            hasLeftRef.current = true
-        }
+    const isMounted = useIsMounted()
+    const transportRef = useRef<Nullable<HardwareWalletTransport>>(null)
+
+    // Once per transport: a late second disconnect could cut the link a
+    // re-opened screen is already using.
+    const releaseTransport = useCallback(async () => {
+        const transport = transportRef.current
+        transportRef.current = null
+        await transport?.disconnect().catch(() => {})
     }, [])
 
+    useEffect(
+        () => () => {
+            void releaseTransport()
+        },
+        [releaseTransport],
+    )
+
     const verify = useCallback(async () => {
-        let transport: Nullable<HardwareWalletTransport> = null
         try {
             setVerificationState('connecting')
             setError(null)
@@ -245,6 +255,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             const provider = requireLedgerProvider(transportType)
 
             const connectPromise = provider.connect(deviceId, chainId)
+            let transport: HardwareWalletTransport
             try {
                 transport = await withLedgerConnectionTimeout(
                     connectPromise,
@@ -258,9 +269,11 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
                     .catch(() => {})
                 throw connectError
             }
+            transportRef.current = transport
             setVerificationState('verifying')
 
             for (let i = 0; i < verifyTargets.length; i++) {
+                if (!isMounted()) return
                 // A silent BLE drop mid-verify otherwise leaves the screen
                 // in `verifying` forever — the confirmation ceiling turns it
                 // into a retryable error.
@@ -292,7 +305,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         } catch (err) {
             const verifyError = classifyLedgerError(err)
             // Going back cuts the connection, which is no failure to report.
-            if (!hasLeftRef.current)
+            if (isMounted())
                 accountFunnel.failed(
                     'hardware',
                     verifyError,
@@ -303,11 +316,16 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             setError(verifyError)
             setVerificationState('error')
         } finally {
-            if (transport) {
-                await transport.disconnect().catch(() => {})
-            }
+            await releaseTransport()
         }
-    }, [chainId, deviceId, transportType, verifyTargets])
+    }, [
+        chainId,
+        deviceId,
+        transportType,
+        verifyTargets,
+        isMounted,
+        releaseTransport,
+    ])
 
     // Run verify once on mount. The ref guards against React StrictMode's
     // dev-only double-invoke (a second call would race the first against a

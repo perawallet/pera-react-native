@@ -35,7 +35,7 @@ import {
     ensResolverCallResponder,
     type EnsRecordFixture,
 } from '../msw-handlers'
-import { verifyEnsAddress } from '../verifyEnsAddress'
+import { ENS_UNIVERSAL_RESOLVER, verifyEnsAddress } from '../verifyEnsAddress'
 
 const L1_MAINNET = 'https://l1.mainnet.rpc.test/'
 const L1_SEPOLIA = 'https://l1.sepolia.rpc.test/'
@@ -335,6 +335,33 @@ describe('verifyEnsAddress', () => {
             ),
         ).rejects.toMatchObject({ name: 'AbortError' })
         expect(requested).toEqual([])
+    })
+
+    it('asks the gateway an offchain name points to', async () => {
+        const gateway = 'https://gateway.test/'
+        const lookup = encodeErrorResult({
+            abi: parseAbi([
+                'error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)',
+            ]),
+            args: [ENS_UNIVERSAL_RESOLVER, [gateway], '0x', '0x00000000', '0x'],
+        })
+        server.use(
+            http.all(gateway, () => new HttpResponse(null, { status: 404 })),
+            ...evmRpcHandlers({
+                rpcUrl: L1_MAINNET,
+                responses: {
+                    eth_call: new EvmRpcErrorFixture(
+                        3,
+                        'execution reverted',
+                        lookup,
+                    ),
+                },
+            }),
+        )
+
+        await verify(ETHEREUM, 'alice.eth', ETHEREUM_ADDRESS)
+
+        expect(requested).toContain(gateway)
     })
 
     it('reports a read that never finishes as unavailable once the read ceiling passes', async () => {

@@ -9,5 +9,5 @@
 
 # Lists
 
-- `FlashList` from `@shopify/flash-list` for anything more than a screenful, with `estimatedItemSize` set
+- `FlashList` from `@shopify/flash-list` for anything more than a screenful
 - It ignores `contentContainerStyle` gap — use `ItemSeparatorComponent` or row padding for spacing

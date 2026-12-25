@@ -295,6 +295,54 @@ describe('useLedgerVerifyScreen', () => {
         ])
     })
 
+    describe('when the user leaves before every address is confirmed', () => {
+        beforeEach(() => {
+            routeParams.current = {
+                deviceId: 'dev',
+                deviceName: 'Nano',
+                transportType: 'ble',
+                selectedAccounts: [
+                    { kind: 'derived', account: derived('LEDGER0', 0) },
+                    { kind: 'derived', account: derived('LEDGER1', 1) },
+                ],
+            }
+        })
+
+        it('releases the device at once and asks for no further address', async () => {
+            let confirm: (value: unknown) => void = () => {}
+            mockVerify.mockReturnValueOnce(
+                new Promise(resolve => {
+                    confirm = resolve
+                }),
+            )
+            const { unmount } = renderHook(() => useLedgerVerifyScreen())
+            await act(async () => {})
+
+            unmount()
+            expect(mockDisconnect).toHaveBeenCalledTimes(1)
+
+            await act(async () => confirm({ address: 'LEDGER0' }))
+            expect(mockVerify).toHaveBeenCalledTimes(1)
+            expect(mockDisconnect).toHaveBeenCalledTimes(1)
+        })
+
+        it('asks for nothing when the device connects after they left', async () => {
+            let connect: (value: unknown) => void = () => {}
+            mockConnect.mockReturnValueOnce(
+                new Promise(resolve => {
+                    connect = resolve
+                }),
+            )
+            const { unmount } = renderHook(() => useLedgerVerifyScreen())
+
+            unmount()
+            await act(async () => connect({ disconnect: mockDisconnect }))
+
+            expect(mockVerify).not.toHaveBeenCalled()
+            expect(mockDisconnect).toHaveBeenCalledTimes(1)
+        })
+    })
+
     it('handleAdd imports derived as hardware, rekeyed as watch accounts under their Ledger authority, auto-includes auth, skips already-imported and invalid', async () => {
         const d0 = derived('LEDGER0', 0)
         useAccountsStore.getState().setAccounts([

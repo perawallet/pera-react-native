@@ -30,6 +30,11 @@ export type KeystoreSnapshotStores = {
     notes: KeychainStorage & { trim?: () => void }
 }
 
+export type HeldKeys = {
+    keyIds: readonly string[]
+    isHeld: (id: string) => boolean
+}
+
 export const keystoreSnapshotKeys = (_keystore: KeychainStorage): string[] => []
 
 export const takeKeystoreSnapshot = (
@@ -47,6 +52,12 @@ export const restoreKeystoreSnapshot = (
 export const clearKeystoreSnapshots = (
     _stores?: Partial<Pick<KeystoreSnapshotStores, 'notes'>>,
 ): void => {}
+
+export const forgetRemovedKeys = (
+    _removedIds: readonly string[],
+    _held: HeldKeys,
+    _stores?: Partial<KeystoreSnapshotStores>,
+): boolean => true
 
 export const maintainKeystoreSnapshot = (
     _checks: { isHealthy: boolean },

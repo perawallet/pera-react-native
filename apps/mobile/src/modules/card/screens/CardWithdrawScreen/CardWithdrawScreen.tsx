@@ -15,6 +15,7 @@ import { NumberPad } from '@components/NumberPad'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { useLanguage } from '@hooks/useLanguage'
 import { CardAmountInput } from '../../components/CardAmountInput'
+import { CardBalanceUnavailable } from '../../components/CardBalanceUnavailable'
 import { useCardWithdrawScreen } from './useCardWithdrawScreen'
 import { useStyles } from './styles'
 
@@ -24,6 +25,9 @@ export const CardWithdrawScreen = () => {
     const {
         destinationAccount,
         balanceDisplay,
+        isBalanceUnavailable,
+        isOffline,
+        onRetryBalance,
         amount,
         handleKey,
         isWithdrawDisabled,
@@ -71,6 +75,13 @@ export const CardWithdrawScreen = () => {
                         balanceTestID='card-withdraw-balance'
                         chip={<PWText variant='bodyLarge'>USDC</PWText>}
                     />
+
+                    {isBalanceUnavailable && (
+                        <CardBalanceUnavailable
+                            isOffline={isOffline}
+                            onRetry={onRetryBalance}
+                        />
+                    )}
 
                     {hasPendingWithdrawal && (
                         <PWText

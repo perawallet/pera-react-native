@@ -129,8 +129,6 @@ describe('useWebViewNavigationGuard', () => {
     it('loads a non-Pera https /app/ route instead of hijacking it as a deeplink', () => {
         const { result } = renderGuard(false)
 
-        // The applink parser keys off a permissive `/app/` match; a foreign
-        // host must still load as a page, never route to Pera's swap screen.
         expect(
             result.current.onShouldStartLoadWithRequest(
                 request('https://dapp.example/app/swap'),

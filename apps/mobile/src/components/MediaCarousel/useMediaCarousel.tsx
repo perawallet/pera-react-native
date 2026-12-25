@@ -15,7 +15,6 @@ import { useWindowDimensions } from 'react-native'
 import { useTheme } from '@rneui/themed'
 import {
     PWIcon,
-    type PWIconSize,
     PWImage,
     PWText,
     PWTouchableIcon,
@@ -32,7 +31,6 @@ import { resolveMediaImageUri, type MediaItem } from './resolveMediaImageUri'
 export type UseMediaCarouselProps = {
     media: MediaItem[]
     fallbackImageUrl?: string
-    placeholderIconSize?: PWIconSize
     onModelPress?: () => void
     onFullScreenPress?: (index: number) => void
 }
@@ -59,7 +57,6 @@ const carouselPagesOf = (
 export const useMediaCarousel = ({
     media,
     fallbackImageUrl,
-    placeholderIconSize = 'xl',
     onModelPress,
     onFullScreenPress,
 }: UseMediaCarouselProps): UseMediaCarouselResult => {
@@ -141,7 +138,7 @@ export const useMediaCarousel = ({
                         <PWIcon
                             name='image-off'
                             variant='secondary'
-                            size={placeholderIconSize ?? 'md'}
+                            size='xl'
                         />
                     </PWView>
                 )
@@ -189,6 +186,7 @@ export const useMediaCarousel = ({
                             name='full-view'
                             size='lg'
                             variant='white'
+                            accessibilityLabel={t('common.full_screen.label')}
                         />
                     )}
                 </PWView>
@@ -196,7 +194,6 @@ export const useMediaCarousel = ({
         },
         [
             styles,
-            placeholderIconSize,
             hasModel,
             hasMultiple,
             pageCount,

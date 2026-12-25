@@ -54,6 +54,7 @@ const wallet = {
 const query = {
     wallet,
     isLoading: false,
+    isUnavailable: false,
     isError: false,
     error: null,
     refetch: vi.fn(),
@@ -156,6 +157,18 @@ describe('useCardWalletBalanceScreen', () => {
             expect(result.current.copy.navigationTitle).toBe(navigationTitle)
         },
     )
+
+    it('is in error, not empty, when the balance could not be read offline', () => {
+        vi.mocked(useCardWalletBalanceQuery).mockReturnValue({
+            ...query,
+            wallet: null,
+            isUnavailable: true,
+        })
+
+        const { result } = renderHook(useCardWalletBalanceScreen)
+
+        expect(result.current.isError).toBe(true)
+    })
 
     it('carries the wallet kind into the claim screen', () => {
         mocks.routeParams = { kind: CardWalletKind.Credit }

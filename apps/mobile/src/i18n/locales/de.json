@@ -275,6 +275,7 @@
         "account_label": "Konto",
         "success": "Asset entfernt",
         "error": "Asset konnte nicht entfernt werden",
+        "partial": "{{removed}} von {{total}} Assets entfernt",
         "opt_out_cta": "Abmelden"
     },
     "remove_assets": {
@@ -305,6 +306,9 @@
         "error_title": "Freigaben konnten nicht geladen werden",
         "error_body": "Beim Laden ist etwas schiefgelaufen. Versuche es gleich noch einmal.",
         "offline_body": "Prüfe deine Verbindung und versuche es erneut.",
+        "incomplete_title": "Einige Freigaben konnten nicht geprüft werden",
+        "incomplete_body": "Auf diesem Konto kann noch eine Freigabe offen sein. Versuche es gleich noch einmal.",
+        "incomplete_notice": "Einige Freigaben konnten nicht geprüft werden. Diese Liste ist daher unvollständig.",
         "unavailable_title": "Freigaben sind in diesem Netzwerk noch nicht verfügbar",
         "unavailable_body": "Pera kann die Token-Freigaben dieses Kontos in diesem Netzwerk noch nicht abrufen.",
         "revoke_error_title": "Widerruf nicht bestätigt",
@@ -490,6 +494,7 @@
             "status_rejected": "Abgelehnt",
             "status_proposed": "An Mitsignierer gesendet",
             "status_failed": "Fehlgeschlagen",
+            "status_unconfirmed": "Nicht bestätigt",
             "status_cancelled": "Abgebrochen",
             "failed_title_one": "{{count}} Anfrage konnte nicht abgeschlossen werden",
             "failed_title_other": "{{count}} Anfragen konnten nicht abgeschlossen werden",
@@ -673,7 +678,10 @@
             "sort_title_desc": "Name (Z-A)",
             "sort_newest_first": "Neueste zuerst",
             "sort_oldest_first": "Älteste zuerst",
-            "sort_recently_added": "Zuletzt hinzugefügt"
+            "sort_recently_added": "Zuletzt hinzugefügt",
+            "grid_view": "Rasteransicht",
+            "list_view": "Listenansicht",
+            "add": "NFT hinzufügen"
         },
         "button_panel": {
             "swap": "Tauschen",
@@ -1438,6 +1446,45 @@
         },
         "add_account": {
             "label": "Konto hinzufügen"
+        },
+        "clear": {
+            "label": "Eingabe löschen"
+        },
+        "forward": {
+            "label": "Vorwärts"
+        },
+        "full_screen": {
+            "label": "Vollbild anzeigen"
+        },
+        "hide": {
+            "label": "Ausblenden"
+        },
+        "more_info": {
+            "label": "Weitere Informationen"
+        },
+        "more_options": {
+            "label": "Weitere Optionen"
+        },
+        "next": {
+            "label": "Nächstes"
+        },
+        "pause": {
+            "label": "Pausieren"
+        },
+        "play": {
+            "label": "Abspielen"
+        },
+        "previous": {
+            "label": "Vorheriges"
+        },
+        "reorder": {
+            "label": "Neu anordnen"
+        },
+        "share": {
+            "label": "Teilen"
+        },
+        "show": {
+            "label": "Anzeigen"
         }
     },
     "contacts": {
@@ -1507,6 +1554,10 @@
             "overspend": {
                 "title": "Unzureichendes ALGO",
                 "body": "Dieses Konto verfügt nicht über genügend ALGO, um die Transaktion zu decken und sein Mindestguthaben zu halten. Füge mehr ALGO hinzu und versuche es erneut."
+            },
+            "asset_overspend": {
+                "title": "Unzureichendes Asset-Guthaben",
+                "body": "Dieses Konto hält nicht genug von diesem Asset, um die Transaktion zu decken. Das Guthaben hat sich möglicherweise geändert. Prüfe den Betrag und versuche es erneut."
             },
             "below_min_balance": {
                 "title": "Unter dem Mindestguthaben",
@@ -2533,7 +2584,9 @@
             "description": "Du musst die Mindestanzahl an Konten festlegen, die zur Bestätigung einer Transaktion erforderlich sind.",
             "number_of_accounts": "Anzahl der Konten",
             "required_signatures": "Schwellenwert",
-            "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}})."
+            "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}}).",
+            "increase": "Schwellenwert erhöhen",
+            "decrease": "Schwellenwert verringern"
         },
         "before_you_create": {
             "title": "Bevor du ein Gemeinschafts\u00ADkonto erstellst",
@@ -3515,6 +3568,10 @@
             "error_body": "Bitte gib einen Betrag größer als {{min}} ein.",
             "exceeds_max_title": "Unzureichendes Guthaben",
             "exceeds_max_body": "Der Betrag übersteigt dein verfügbares Guthaben.",
+            "not_held_title": "Asset nicht in diesem Konto",
+            "not_held_body": "Dieses Konto hält das Asset, das du senden möchtest, nicht. Empfange es zuerst oder sende es von einem Konto, das es hält.",
+            "unreadable_title": "Guthaben konnte nicht geladen werden",
+            "unreadable_body": "Wir konnten das Guthaben dieses Kontos für dieses Asset nicht abrufen. Überprüfe deine Verbindung und versuche es erneut.",
             "min_balance_title": "Mindestguthaben",
             "min_balance_amount": "Basierend auf deiner Konto\u00ADkonfiguration beträgt dein Mindestguthaben {{minBalance}}.",
             "min_balance_body": "Wenn du auf Weiter tippst, wird dein Transaktions\u00ADbetrag angepasst, um das erforderliche Mindestguthaben der Algorand-Blockchain zu erhalten. Du kannst diese Änderung im nächsten Schritt in der Vorschau sehen.",
@@ -3729,7 +3786,9 @@
         },
         "rating": {
             "title": "Bewerte deine Erfahrung",
-            "body": "Erzähl uns von deiner Erfahrung"
+            "body": "Erzähl uns von deiner Erfahrung",
+            "like": "Gefällt mir",
+            "dislike": "Gefällt mir nicht"
         },
         "developer": {
             "node_settings_title": "Entwicklermodus",
@@ -5446,6 +5505,7 @@
             "error_invalid_password": "Falsches Passwort. Bitte versuche es erneut.",
             "corrupted_error": "Deine Vault-Daten sind beschädigt und können nicht entsperrt werden. Möglicherweise musst du die Erweiterung zurücksetzen und aus deinem Backup wiederherstellen.",
             "passkey_error": "Passkey-Entsperrung fehlgeschlagen. Verwende stattdessen dein Passwort.",
+            "error_unexpected": "Beim Entsperren deiner Wallet ist ein Fehler aufgetreten. Bitte versuche es erneut.",
             "lockout_countdown": "Zu viele Versuche. Erneut versuchen in {{time}}",
             "forgot_password": "Passwort vergessen?"
         },

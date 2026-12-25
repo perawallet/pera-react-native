@@ -133,6 +133,16 @@ describe('AddressDisplay', () => {
         expect(screen.getByText('0xf39F...2266')).toBeTruthy()
     })
 
+    it('keeps the copy button beside the long-press area, where VoiceOver can reach it', () => {
+        render(<AddressDisplay address={'A'.repeat(58)} />)
+
+        const copyButton = screen.getByRole('button', {
+            name: 'contacts.view_contact.copy',
+        })
+
+        expect(copyButton.parentElement?.closest('button')).toBeNull()
+    })
+
     describe('names on an Ethereum scope', () => {
         const ETH_SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
         const ETH_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'

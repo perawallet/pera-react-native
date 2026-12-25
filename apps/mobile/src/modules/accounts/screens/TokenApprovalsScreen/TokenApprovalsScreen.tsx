@@ -11,6 +11,7 @@
  */
 
 import { PWButton, PWFlatList, PWScreen } from '@components/core'
+import { ChainNotice } from '@components/ChainNotice'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
@@ -20,10 +21,12 @@ import {
     useTokenApprovalsScreen,
     type TokenApprovalItem,
 } from './useTokenApprovalsScreen'
+import { useStyles } from './styles'
 
 const SKELETON_ROWS = 6
 
 export const TokenApprovalsScreen = () => {
+    const styles = useStyles()
     const { t } = useLanguage()
     const {
         scope,
@@ -31,6 +34,7 @@ export const TokenApprovalsScreen = () => {
         isPending,
         isPreparing,
         loadError,
+        isIncomplete,
         canRevoke,
         revokingId,
         handleRevoke,
@@ -45,6 +49,15 @@ export const TokenApprovalsScreen = () => {
             isRevoking={revokingId === item.id}
             isRevokeDisabled={revokingId !== null && revokingId !== item.id}
             onRevoke={handleRevoke}
+        />
+    )
+
+    const retryButton = (
+        <PWButton
+            variant='secondary'
+            title={t('common.retry.label')}
+            onPress={handleRetry}
+            testID='token_approvals_retry'
         />
     )
 
@@ -77,14 +90,17 @@ export const TokenApprovalsScreen = () => {
                             ? 'token_approvals.offline_body'
                             : 'token_approvals.error_body',
                     )}
-                    button={
-                        <PWButton
-                            variant='secondary'
-                            title={t('common.retry.label')}
-                            onPress={handleRetry}
-                            testID='token_approvals_retry'
-                        />
-                    }
+                    button={retryButton}
+                />
+            )
+        }
+        if (isIncomplete) {
+            return (
+                <EmptyView
+                    title={t('token_approvals.incomplete_title')}
+                    body={t('token_approvals.incomplete_body')}
+                    button={retryButton}
+                    testID='token_approvals_incomplete'
                 />
             )
         }
@@ -107,6 +123,20 @@ export const TokenApprovalsScreen = () => {
                 data={items}
                 renderItem={renderItem}
                 keyExtractor={item => item.id}
+                ListHeaderComponent={
+                    isIncomplete && items.length > 0 ? (
+                        <ChainNotice
+                            kind='warning'
+                            titleKey='token_approvals.incomplete_notice'
+                            action={{
+                                labelKey: 'common.retry.label',
+                                onPress: handleRetry,
+                            }}
+                            style={styles.incompleteNotice}
+                            testID='token_approvals_incomplete'
+                        />
+                    ) : undefined
+                }
                 ListEmptyComponent={renderEmpty()}
             />
         </PWScreen>

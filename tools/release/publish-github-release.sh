@@ -14,7 +14,7 @@ set -uo pipefail
 # same answer for the same tag.
 #
 # Idempotent: an existing release is left untouched, so re-running is harmless
-# and a hand-pushed tag that also trips the tag workflow can't double-publish.
+# and a promotion that also trips the tag workflow can't double-publish.
 #
 # Env:
 #   GH_TOKEN  required, needs contents: write
@@ -84,6 +84,9 @@ fi
 # A missing release note must not fail the job that just minted the tag.
 if gh release create "$TAG" "${args[@]}"; then
     echo "published ${TAG}"
+# release-stable.yml and release-publish.yml can both get past the check above.
+elif gh release view "$TAG" >/dev/null 2>&1; then
+    echo "release ${TAG} was published by a parallel run"
 else
     echo "::warning::could not publish release ${TAG}"
 fi

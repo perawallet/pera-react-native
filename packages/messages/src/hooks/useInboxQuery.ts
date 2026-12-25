@@ -63,16 +63,17 @@ export const useInboxQueryOptions = (scope: ChainScope) => {
         [signingAccounts, scope],
     )
 
+    // A disabled query stays 'pending' for good, so callers must check this first.
+    const isEnabled =
+        !!deviceID.length && !!addresses.length && !isUnavailableOnNetwork
+
     const queryOptionsResult = useMemo(
         () =>
             queryOptions({
                 queryKey: getInboxQueryKey(scope, deviceID, addresses),
                 queryFn: (): Promise<InboxResponse> =>
                     fetchInbox(scope, deviceID, addresses),
-                enabled:
-                    !!deviceID.length &&
-                    !!addresses.length &&
-                    !isUnavailableOnNetwork,
+                enabled: isEnabled,
                 // Self-heal stale rows after a multisig sign action: poll only
                 // while the cached response still contains a non-terminal sign
                 // request, and stop automatically once everything settles.
@@ -96,10 +97,14 @@ export const useInboxQueryOptions = (scope: ChainScope) => {
                 // trip ky's Error subclass via Babel's `_construct` helper.
                 retry: false,
             }),
-        [scope, deviceID, addresses, isUnavailableOnNetwork],
+        [scope, deviceID, addresses, isEnabled],
     )
 
-    return { queryOptions: queryOptionsResult, isUnavailableOnNetwork }
+    return {
+        queryOptions: queryOptionsResult,
+        isEnabled,
+        isUnavailableOnNetwork,
+    }
 }
 
 export type UseInboxQueryResult = {
@@ -117,8 +122,11 @@ export type UseInboxQueryResult = {
 }
 
 export const useInboxQuery = (scope: ChainScope): UseInboxQueryResult => {
-    const { queryOptions: inboxQueryOptions, isUnavailableOnNetwork } =
-        useInboxQueryOptions(scope)
+    const {
+        queryOptions: inboxQueryOptions,
+        isEnabled,
+        isUnavailableOnNetwork,
+    } = useInboxQueryOptions(scope)
     const signingAccounts = useSigningAccounts(scope.chainId)
     const allAccounts = useAllAccounts()
 
@@ -152,23 +160,23 @@ export const useInboxQuery = (scope: ChainScope): UseInboxQueryResult => {
 
     const { isPaused } = getQueryRenderState(query)
 
-    // The observer's refetch() ignores `enabled` and would still fire the
-    // doomed Pera request on a non-backed network. Referentially stable so a
-    // consumer effect with `refetch` in its deps can't turn into a refetch
+    // The observer's refetch() ignores `enabled` and would still fire a request
+    // that can't succeed or has no address to ask for. Referentially stable so
+    // a consumer effect with `refetch` in its deps can't turn into a refetch
     // loop (the notifications focus-refetch did exactly that).
     const { refetch: refetchQuery } = query
     const refetch = useCallback(async () => {
-        if (isUnavailableOnNetwork) return []
+        if (!isEnabled) return []
         const { data } = await refetchQuery()
         return data ?? []
-    }, [isUnavailableOnNetwork, refetchQuery])
+    }, [isEnabled, refetchQuery])
 
     return {
         data: query.data ?? [],
         // A paused query (offline, nothing cached) never leaves `status:
         // 'pending'`, so raw `isPending` would spin the empty view for as long
         // as the device reports no internet.
-        isPending: isUnavailableOnNetwork || isPaused ? false : query.isPending,
+        isPending: isEnabled && !isPaused && query.isPending,
         isPaused,
         isRefetching: isUnavailableOnNetwork ? false : query.isRefetching,
         isError: query.isError,

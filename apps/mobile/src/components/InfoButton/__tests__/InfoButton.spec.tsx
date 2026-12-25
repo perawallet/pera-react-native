@@ -51,4 +51,19 @@ describe('InfoButton', () => {
         })
         expect(call.contents).toBeTruthy()
     })
+
+    it('names the bare icon but leaves a trigger to read its own text', () => {
+        const { getByRole, rerender } = render(<InfoButton title='Fees' />)
+        expect(
+            getByRole('button', { name: 'common.more_info.label: Fees' }),
+        ).toBeTruthy()
+
+        rerender(
+            <InfoButton
+                title='Fees'
+                trigger={<Text>Network fee</Text>}
+            />,
+        )
+        expect(getByRole('button', { name: 'Network fee' })).toBeTruthy()
+    })
 })

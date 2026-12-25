@@ -31,6 +31,10 @@ export const AssetInboxSendSummaryScreen = () => {
         isLoading,
         isUnavailableOnNetwork,
         isIntegrityBlocked,
+        isError,
+        isOffline,
+        isRetrying,
+        handleRetry,
         amount,
         assetId,
         recipientAddress,
@@ -50,13 +54,21 @@ export const AssetInboxSendSummaryScreen = () => {
     // direct/stale navigation where the disabled query resolves with no data.
     // A summary already in hand still wins over a failed refetch.
     const isBlockedWithoutSummary = isIntegrityBlocked && !summary
-    if (isUnavailableOnNetwork || isBlockedWithoutSummary) {
+    if (
+        isUnavailableOnNetwork ||
+        isBlockedWithoutSummary ||
+        isOffline ||
+        isError
+    ) {
         return (
             <PWScreen>
                 <OfflineTolerantView
-                    isOffline={false}
+                    isOffline={isOffline}
                     isUnavailable={isUnavailableOnNetwork}
                     isIntegrityBlocked={isBlockedWithoutSummary}
+                    isError={isError}
+                    onRetry={handleRetry}
+                    isRetrying={isRetrying}
                 >
                     <></>
                 </OfflineTolerantView>

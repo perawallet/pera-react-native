@@ -19,7 +19,6 @@ export type ExpandableTextProps = {
     text: string
     limit?: number
     textStyle?: StyleProp<TextStyle>
-    readMoreStyle?: StyleProp<TextStyle>
 }
 
 export const ExpandableText = ({

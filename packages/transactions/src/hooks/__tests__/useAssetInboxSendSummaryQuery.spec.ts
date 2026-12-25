@@ -12,7 +12,11 @@
 
 // @vitest-environment jsdom
 import React from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -145,6 +149,29 @@ describe('useAssetInboxSendSummaryQuery', () => {
         expect(result.current.isUnavailableOnNetwork).toBe(true)
         expect(result.current.isLoading).toBe(false)
         expect(fetchSendSummary).not.toHaveBeenCalled()
+    })
+
+    it('reports a fetch waiting for a connection as paused, not loading', () => {
+        onlineManager.setOnline(false)
+        try {
+            const { result } = renderHook(
+                () =>
+                    useAssetInboxSendSummaryQuery(
+                        scope,
+                        SENDER,
+                        RECEIVER,
+                        ASSET_ID,
+                        AMOUNT,
+                    ),
+                { wrapper },
+            )
+
+            expect(result.current.isPaused).toBe(true)
+            expect(result.current.isLoading).toBe(false)
+            expect(result.current.isError).toBe(false)
+        } finally {
+            onlineManager.setOnline(true)
+        }
     })
 
     it('surfaces a failed fetch as an error', async () => {

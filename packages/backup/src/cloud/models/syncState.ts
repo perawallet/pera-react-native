@@ -52,6 +52,9 @@ export type SyncItemState = {
      *  account, then another device backed it up again. Held for the user to
      *  Add or delete rather than silently re-imported. */
     pendingImport?: boolean
+    /** PASSKEY only: held because it could not be written before its secret was
+     *  uploaded, not by the user's choice. The secret's arrival releases it. */
+    isAwaitingSecret?: boolean
     /** Account family only: syncs in a row whose import of this remote version
      *  failed. Capped by `MAX_IMPORT_ATTEMPTS`. */
     importFailures?: number

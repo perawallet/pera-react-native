@@ -11,7 +11,7 @@
  */
 
 import type { StyleProp, ViewStyle } from 'react-native'
-import { PWIcon, type PWIconProps } from '../PWIcon'
+import { PWIcon, type PWIconBaseProps } from '../PWIcon'
 import { PWTouchableOpacity } from '../PWTouchableOpacity'
 
 export type PWTouchableIconProps = {
@@ -19,13 +19,15 @@ export type PWTouchableIconProps = {
     containerStyle?: StyleProp<ViewStyle>
     testID?: string
     dismissKeyboardOnPress?: boolean
-} & PWIconProps
+    accessibilityLabel: string
+} & PWIconBaseProps
 
 export const PWTouchableIcon = ({
     onPress,
     containerStyle,
     testID,
     dismissKeyboardOnPress,
+    accessibilityLabel,
     ...rest
 }: PWTouchableIconProps) => (
     <PWTouchableOpacity
@@ -33,6 +35,8 @@ export const PWTouchableIcon = ({
         onPress={onPress}
         testID={testID}
         dismissKeyboardOnPress={dismissKeyboardOnPress}
+        accessibilityRole='button'
+        accessibilityLabel={accessibilityLabel}
     >
         <PWIcon {...rest} />
     </PWTouchableOpacity>

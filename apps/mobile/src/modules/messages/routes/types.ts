@@ -49,6 +49,7 @@ export type MessagesStackParamList = {
     ClaimSuccess: {
         transactionId: string
         variant?: 'claim' | 'reject'
+        scope: ChainScope
     }
     MultisigInvitationName: { invitation: MultisigInvitationParam }
 }

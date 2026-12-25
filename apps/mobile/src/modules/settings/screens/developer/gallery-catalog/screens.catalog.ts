@@ -831,6 +831,10 @@ export const getScreenSections = (): GallerySection[] => [
                             params: {
                                 transactionId: MOCK_TX_ID,
                                 variant: 'claim',
+                                scope: {
+                                    chainId: ALGORAND_CHAIN_ID,
+                                    networkId: 'testnet',
+                                },
                             },
                         },
                     },

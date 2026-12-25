@@ -87,6 +87,9 @@ vi.mock('@perawallet/wallet-core-kms', async () => {
 })
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    getKeystoreStore: () => ({
+        state: { keys: [{ id: 'SEED1-sign' }, { id: 'WALLET1-sign' }] },
+    }),
     getProvider: () => ({
         deviceInfo: {
             getDevicePlatform: () => 'ios',

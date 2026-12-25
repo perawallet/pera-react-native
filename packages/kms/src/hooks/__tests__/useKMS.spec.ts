@@ -60,6 +60,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     }),
     PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
     passkeyMainKeyId: (seedKeyId: string) => `${seedKeyId}-passkey-main`,
+    compactKeystoreStorage: vi.fn(),
     hasKeyMaterial: (id: string) => mockMaterialIds.has(id),
     isPasskeyCredentialType: (type: unknown) =>
         type === 'hd-derived-p256' || type === 'xhd-derived-p256',

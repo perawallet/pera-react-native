@@ -13,11 +13,13 @@
 import { queryClient } from '@perawallet/wallet-core-shared'
 import {
     arc59SendSummaryResponseSchema,
-    arc59AssetRequestsResponseSchema,
+    arc59AssetRequestSchema,
+    arc59AssetRequestsEnvelopeSchema,
     mapArc59AssetRequest,
     type Arc59SendSummaryResponse,
     type Arc59AssetRequest,
 } from './schema'
+import { readableRowsOf } from '../../readable-rows'
 import { type AlgorandNetworkId, algorandScope } from '../../network-id'
 
 const getArc59SendSummaryEndpoint = (
@@ -54,7 +56,15 @@ export const fetchArc59AssetRequests = async (
         url: getArc59AssetRequestsEndpoint(address),
     })
 
-    const parsed = arc59AssetRequestsResponseSchema.parse(response.data)
-    const inboxAddress = parsed.inbox_address ?? null
-    return parsed.results.map(raw => mapArc59AssetRequest(raw, inboxAddress))
+    const page = arc59AssetRequestsEnvelopeSchema.parse(response.data)
+    const requests = readableRowsOf(
+        page.results,
+        arc59AssetRequestSchema,
+        'asset requests',
+    )
+    if (requests.length === 0 && page.results.length > 0) {
+        throw new Error('No readable asset request')
+    }
+    const inboxAddress = page.inbox_address ?? null
+    return requests.map(raw => mapArc59AssetRequest(raw, inboxAddress))
 }

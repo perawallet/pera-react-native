@@ -164,6 +164,9 @@ export const AccountAssetList = ({
                             {canOpenManage && (
                                 <PWButton
                                     testID='manage_assets_button'
+                                    accessibilityLabel={t(
+                                        'manage_assets.title',
+                                    )}
                                     icon='sliders'
                                     variant='helper'
                                     paddingStyle='none'

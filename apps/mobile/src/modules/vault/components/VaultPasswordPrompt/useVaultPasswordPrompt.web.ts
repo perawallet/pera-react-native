@@ -10,18 +10,17 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { useCallback, useState } from 'react'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     PasskeyUnlockError,
     VaultCorruptedError,
     VaultLockedOutError,
-    getLockoutRemainingSeconds,
-    isPasskeyUnlockEnabled,
-    isPasskeyUnlockSupported,
     verifyPasskey,
     verifyVaultPassword,
 } from '@perawallet/wallet-extension-vault-chrome'
+import { usePasskeyAutoLaunch } from '../../hooks/usePasskeyAutoLaunch.web'
+import { useVaultLockout } from '../../hooks/useVaultLockout.web'
 
 type UseVaultPasswordPromptParams = {
     onVerified: () => void
@@ -54,110 +53,12 @@ export const useVaultPasswordPrompt = ({
     const [password, setPassword] = useState('')
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [hasError, setHasError] = useState(false)
-    // On performance.now(), like the vault's own lockout, so moving the system
-    // clock can't clear the countdown.
-    const [lockoutEndTime, setLockoutEndTime] = useState<Nullable<number>>(null)
-    const [lockoutSeconds, setLockoutSeconds] = useState(0)
+    const { lockoutSeconds, isLockoutChecked, startLockout, refreshLockout } =
+        useVaultLockout()
     // Tracked separately from isSubmitting so the password stays submittable
-    // while a passkey prompt is outstanding — see the auto-launch effect below.
+    // while a passkey prompt is outstanding.
     const [isPasskeyPending, setIsPasskeyPending] = useState(false)
     const [hasPasskeyError, setHasPasskeyError] = useState(false)
-    const [canUsePasskey, setCanUsePasskey] = useState(false)
-    const [isPasskeySupportChecked, setIsPasskeySupportChecked] =
-        useState(false)
-    const [isLockoutChecked, setIsLockoutChecked] = useState(false)
-    // Burned on the first DECISION the auto-launch effect can make, not on a
-    // successful launch — see that effect's comment.
-    const hasAutoLaunchedRef = useRef(false)
-    // A manual "Use Passkey" tap can land before both probes resolve; if the
-    // user already tried and cancelled, auto-launch must not fire a second
-    // prompt once it becomes ready to decide.
-    const hasAttemptedPasskeyRef = useRef(false)
-
-    useEffect(() => {
-        let cancelled = false
-        const check = async (): Promise<void> => {
-            const [supported, enabled] = await Promise.all([
-                isPasskeyUnlockSupported(),
-                isPasskeyUnlockEnabled(),
-            ])
-            if (!cancelled) {
-                setCanUsePasskey(supported && enabled)
-                setIsPasskeySupportChecked(true)
-            }
-        }
-        void check()
-        return () => {
-            cancelled = true
-        }
-    }, [])
-
-    useEffect(() => {
-        if (isPasskeyPending) hasAttemptedPasskeyRef.current = true
-    }, [isPasskeyPending])
-
-    // A lockout accrued elsewhere (a failed unlock, a failed password change)
-    // applies here too — they all share one counter — so seed it on mount
-    // rather than only discovering it on the first rejected attempt.
-    useEffect(() => {
-        let cancelled = false
-        void getLockoutRemainingSeconds().then(seconds => {
-            if (cancelled) return
-            if (seconds > 0) {
-                setLockoutEndTime(performance.now() + seconds * 1000)
-                // Set lockoutSeconds in the same batch as isLockoutChecked.
-                // Otherwise it only gets its first value from the countdown
-                // effect reacting to lockoutEndTime, one commit later — and the
-                // auto-launch effect would see isLockoutChecked: true beside a
-                // stale lockoutSeconds: 0 and launch anyway.
-                setLockoutSeconds(seconds)
-            }
-            setIsLockoutChecked(true)
-        })
-        return () => {
-            cancelled = true
-        }
-    }, [])
-
-    // Single interval keyed off the absolute end time (not the tick count) so
-    // it isn't torn down and recreated every second — mirrors useUnlockScreen.
-    useEffect(() => {
-        if (lockoutEndTime === null) {
-            setLockoutSeconds(0)
-            return
-        }
-        let cancelled = false
-        let isRereading = false
-        const tick = (): void => {
-            const remaining = Math.max(
-                0,
-                Math.ceil((lockoutEndTime - performance.now()) / 1000),
-            )
-            setLockoutSeconds(remaining)
-            if (remaining > 0 || isRereading) return
-            // The vault clears a served lockout only when a read finds it
-            // past this context's deadline, so reading at 0 is what keeps a
-            // closed popup from serving the full window again on reopen.
-            isRereading = true
-            getLockoutRemainingSeconds()
-                .then(seconds => {
-                    if (cancelled) return
-                    setLockoutEndTime(
-                        seconds > 0 ? performance.now() + seconds * 1000 : null,
-                    )
-                })
-                .catch(() => {
-                    // The next attempt checks the lockout itself.
-                    if (!cancelled) setLockoutEndTime(null)
-                })
-        }
-        tick()
-        const interval = setInterval(tick, 1000)
-        return () => {
-            cancelled = true
-            clearInterval(interval)
-        }
-    }, [lockoutEndTime])
 
     const handleSubmit = useCallback(async (): Promise<void> => {
         if (!password || isSubmitting || lockoutSeconds > 0) return
@@ -172,11 +73,10 @@ export const useVaultPasswordPrompt = ({
                 return
             }
             setHasError(true)
+            await refreshLockout()
         } catch (error) {
             if (error instanceof VaultLockedOutError) {
-                setLockoutEndTime(
-                    performance.now() + error.remainingSeconds * 1000,
-                )
+                startLockout(error.remainingSeconds)
                 return
             }
             // Corruption or a storage failure — surface as a generic failure
@@ -186,7 +86,14 @@ export const useVaultPasswordPrompt = ({
         } finally {
             setIsSubmitting(false)
         }
-    }, [password, isSubmitting, lockoutSeconds, onVerified])
+    }, [
+        password,
+        isSubmitting,
+        lockoutSeconds,
+        startLockout,
+        refreshLockout,
+        onVerified,
+    ])
 
     const handlePasskeyVerify = useCallback(async (): Promise<void> => {
         if (isPasskeyPending || isSubmitting || lockoutSeconds > 0) return
@@ -198,10 +105,7 @@ export const useVaultPasswordPrompt = ({
             onVerified()
         } catch (error) {
             if (error instanceof VaultLockedOutError) {
-                setLockoutEndTime(
-                    performance.now() + error.remainingSeconds * 1000,
-                )
-                setLockoutSeconds(error.remainingSeconds)
+                startLockout(error.remainingSeconds)
             } else if (
                 error instanceof DOMException &&
                 error.name === 'NotAllowedError'
@@ -222,34 +126,21 @@ export const useVaultPasswordPrompt = ({
         } finally {
             setIsPasskeyPending(false)
         }
-    }, [isPasskeyPending, isSubmitting, lockoutSeconds, onVerified])
-
-    // Launch the challenge as soon as we know a passkey is available, rather
-    // than making the user tap "Use Passkey" first.
-    //
-    // hasAutoLaunchedRef is burned on the first DECISION, not on a successful
-    // launch: once both mount probes have resolved this effect commits to
-    // launching now or never launching automatically again this mount. That is
-    // what stops a user who arrives already locked out from getting an
-    // unprompted biometric dialog when the countdown reaches zero.
-    //
-    // The password stays fully available while the prompt is outstanding —
-    // handleSubmit gates on isSubmitting only.
-    useEffect(() => {
-        if (hasAutoLaunchedRef.current) return
-        if (!isLockoutChecked || !isPasskeySupportChecked) return
-        hasAutoLaunchedRef.current = true
-        if (hasAttemptedPasskeyRef.current) return
-        if (!canUsePasskey || lockoutSeconds > 0 || isSubmitting) return
-        void handlePasskeyVerify()
     }, [
+        isPasskeyPending,
+        isSubmitting,
+        lockoutSeconds,
+        startLockout,
+        onVerified,
+    ])
+
+    const { canUsePasskey } = usePasskeyAutoLaunch({
         isLockoutChecked,
-        isPasskeySupportChecked,
-        canUsePasskey,
         lockoutSeconds,
         isSubmitting,
-        handlePasskeyVerify,
-    ])
+        isPasskeyPending,
+        launch: handlePasskeyVerify,
+    })
 
     return {
         password,

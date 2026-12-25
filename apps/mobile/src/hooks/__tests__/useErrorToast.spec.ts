@@ -206,7 +206,7 @@ describe('useErrorToast', () => {
         expect(mockShowToast).toHaveBeenCalledWith(expect.any(Object), options)
     })
 
-    it('logs the raw value when falling back to the generic banner for a non-Error input', () => {
+    it('logs only the type when falling back to the generic banner for a non-Error input', () => {
         const { result } = renderHook(() => useErrorToast())
 
         act(() => {
@@ -215,7 +215,7 @@ describe('useErrorToast', () => {
 
         expect(logger.error).toHaveBeenCalledWith(
             'Unrecognized error shown as generic banner',
-            { message: 'null' },
+            { message: 'Thrown null' },
         )
     })
 

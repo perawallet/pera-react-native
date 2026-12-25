@@ -30,9 +30,17 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import { areEvmAddressesEqual } from '../accounts/address-codec'
 import { evmChainOfEip155Id } from '../chains/table'
 import type { EvmChain } from '../chains/types'
-import type { EvmActionAsset, EvmContractAction } from './contract-action-types'
+import type {
+    EvmActionAsset,
+    EvmContractAction,
+    EvmPermit2Grant,
+} from './contract-action-types'
 import type { KnownEvmContract } from './known-contracts'
-import { addressArgumentOf, readFunction } from './read-function'
+import {
+    addressArgumentOf,
+    argumentWordOf,
+    readFunction,
+} from './read-function'
 import { decodeUniswapV4PositionAction } from './uniswap-v4-positions'
 import { decodeUniversalRouterSwap } from './universal-router'
 import { toDecimal } from './to-decimal'
@@ -564,11 +572,15 @@ export const decodePermit2Approval = (call: {
     }
 }
 
-/** Who a Permit2 `approve` lets in, whatever its encoding, amount or ether: for screening only. */
-export const readPermit2Spender = (data: Hex): Optional<Address> =>
+/** What a Permit2 `approve` lets in, whatever its encoding or ether: for warning and screening only. */
+export const readPermit2Approval = (data: Hex): Optional<EvmPermit2Grant> =>
     size(data) >= 4 &&
     slice(data, 0, 4).toLowerCase() === toFunctionSelector(PERMIT2_FUNCTIONS[0])
-        ? addressArgumentOf(data, 1)
+        ? {
+              contract: addressArgumentOf(data, 0),
+              spender: addressArgumentOf(data, 1),
+              value: toDecimal(BigInt(argumentWordOf(data, 2))),
+          }
         : undefined
 
 /** The review and history title for an action: `transactions.list_item.<kind>`. */

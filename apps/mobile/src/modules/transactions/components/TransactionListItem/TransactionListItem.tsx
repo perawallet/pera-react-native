@@ -80,6 +80,12 @@ const TransactionListItemView = (props: TransactionListItemProps) => {
             rightMaxWidthRatio={AMOUNT_MAX_WIDTH_RATIO}
             onPress={handlePress}
             onLongPress={handleLongPress}
+            accessibilityActions={
+                isSuspicious && suspicionTitle
+                    ? [{ name: 'showWarning', label: suspicionTitle }]
+                    : undefined
+            }
+            onAccessibilityAction={handleSuspiciousPress}
             left={
                 <TransactionLeadingIcon
                     iconName={iconName}

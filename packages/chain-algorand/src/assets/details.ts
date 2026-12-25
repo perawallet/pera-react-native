@@ -10,7 +10,9 @@
  limitations under the License
  */
 
+import { ZodError } from 'zod'
 import {
+    AssetUnavailableError,
     DEFAULT_ASSET_METADATA,
     DEFAULT_ASSET_VALUES,
     upsertNodeAssets,
@@ -19,6 +21,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
+    getHttpStatus,
     logger,
     stripNulls,
     type Nullable,
@@ -66,6 +69,12 @@ const withChainIntrinsics = (
     creator: indexerData.creator ?? merged.creator,
 })
 
+// The indexer answered or refused, with no asset to show. It hides deleted ones by default.
+const isUnavailableAnswer = (reason: unknown): reason is Error => {
+    const status = getHttpStatus(reason) ?? 0
+    return reason instanceof ZodError || (status >= 400 && status < 500)
+}
+
 export const fetchAssetFromApis = async (
     assetId: string,
     scope: ChainScope,
@@ -88,6 +97,14 @@ export const fetchAssetFromApis = async (
     const publicData =
         publicResult.status === 'fulfilled' ? publicResult.value : undefined
 
+    // The defaults alone would pass for an asset with 0 decimals, and its
+    // amounts would show undivided.
+    if (indexerResult.status === 'rejected' && !peraData && !publicData) {
+        throw isUnavailableAnswer(indexerResult.reason)
+            ? new AssetUnavailableError(assetId, indexerResult.reason)
+            : indexerResult.reason
+    }
+
     const merged: PeraAsset = {
         ...DEFAULT_ASSET_VALUES,
         assetId,
@@ -109,8 +126,7 @@ export const fetchAssetFromApis = async (
     // re-fanning these three requests. Node half ONLY: the detail endpoint is
     // not device-scoped, so its pera opinion (is_favorited et al) must never
     // overwrite assets_pera — the device-scoped bulk sync owns that table.
-    // Guarded on an authoritative lane so an all-defaults merge (e.g. every
-    // endpoint failed offline) can't poison decimals in the DB.
+    // Guarded on an authoritative lane.
     if (peraData || indexerData) {
         try {
             await upsertNodeAssets({ items: [asset], scope })

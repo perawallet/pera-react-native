@@ -46,13 +46,14 @@ import type {
     ContactImportSummary,
     ImportSummary,
     PasskeyImportFn,
+    PasskeyImportSummary,
     PulledContact,
     PulledPasskey,
     SettingsImportFn,
     SyncImportFn,
 } from '../sync/types'
 import { readableBackupChains } from '../sync/backupChains'
-import { recordImportResults } from '../sync/importRetry'
+import { holdUnwrittenPasskeys, recordImportResults } from '../sync/importRetry'
 import { holdAccountsInBackup } from '../sync/reviewActions'
 import { mergeRemoteSettings } from '../sync/settingsDocument'
 import type { BackupKeys } from '../crypto/deriveBackupKeys'
@@ -241,8 +242,8 @@ const trackedItemsFromPull = (
 const importPasskeysSafely = async (
     importPasskeys: PasskeyImportFn,
     passkeys: PulledPasskey[],
-): Promise<void> => {
-    if (passkeys.length === 0) return
+): Promise<PasskeyImportSummary> => {
+    if (passkeys.length === 0) return { imported: 0, skipped: [], failed: [] }
     try {
         const summary = await importPasskeys(passkeys)
         if (summary.skipped.length > 0 || summary.failed.length > 0) {
@@ -251,10 +252,20 @@ const importPasskeysSafely = async (
                 failed: summary.failed.length,
             })
         }
+        return summary
     } catch (error) {
+        const reason = toError(error).message
         logger.warn('restoreCloudBackup: passkey import failed', {
-            error: toError(error).message,
+            error: reason,
         })
+        return {
+            imported: 0,
+            skipped: [],
+            failed: passkeys.map(({ payload }) => ({
+                credentialId: payload.credentialId,
+                reason,
+            })),
+        }
     }
 }
 
@@ -313,12 +324,14 @@ const partition = <T>(
 const syncStateFromPull = (
     backupId: BackupId,
     pull: PullBackupItemsResult,
+    passkeySummary: PasskeyImportSummary,
     imported: readonly PulledAccount[],
     failed: ImportSummary['failed'],
     isOnDevice: (address: string) => boolean,
 ): SyncState => {
     const items = trackedItemsFromPull(pull)
     recordImportResults(items, Object.keys(items), failed)
+    holdUnwrittenPasskeys(items, passkeySummary)
     const restored = new Set(imported)
     const [kept, held] = partition(
         pull.accounts,
@@ -523,7 +536,10 @@ export const completeCloudBackupRestore = async ({
             importContacts,
             pull.contacts,
         )
-        await importPasskeysSafely(importPasskeys, pull.passkeys)
+        const passkeySummary = await importPasskeysSafely(
+            importPasskeys,
+            pull.passkeys,
+        )
         importSettingsSafely(importSettings, pull.settings)
 
         return {
@@ -531,6 +547,7 @@ export const completeCloudBackupRestore = async ({
             syncState: syncStateFromPull(
                 prepared.backupId,
                 pull,
+                passkeySummary,
                 accounts,
                 summary.failed,
                 isOnDevice,

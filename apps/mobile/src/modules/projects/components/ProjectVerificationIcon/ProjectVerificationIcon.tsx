@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { type IconName, PWIcon, type PWIconProps } from '@components/core'
+import { type IconName, PWIcon, type PWIconBaseProps } from '@components/core'
 import type { VerificationTier } from '@perawallet/wallet-core-projects'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
@@ -22,7 +22,7 @@ const verificationMap: Record<VerificationTier, Optional<IconName>> = {
 
 type ProjectVerificationIconProps = {
     tier: VerificationTier
-} & Omit<PWIconProps, 'name'>
+} & Omit<PWIconBaseProps, 'name'>
 
 export const ProjectVerificationIcon = ({
     tier,

@@ -40,6 +40,7 @@ import {
     MemoryAppLifecycleService,
     MemoryKeyValueStorage,
     MemoryMonotonicClockService,
+    MemorySecureItemService,
 } from '@perawallet/wallet-extension-platform/test-utils'
 import { testDatabaseService } from './sqlite-database'
 
@@ -222,6 +223,7 @@ const buildServices = (): PlatformServices => {
         walletProvisioning,
         cloudFileStorage,
         monotonicClock: new MemoryMonotonicClockService(),
+        secureItem: new MemorySecureItemService(),
     }
 }
 

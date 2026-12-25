@@ -48,6 +48,8 @@ export const WebViewTitleBar = ({
                 <PWTouchableOpacity
                     testID='webview_close_button'
                     onPress={onCloseRequested}
+                    accessibilityRole='button'
+                    accessibilityLabel={t('common.close.label')}
                 >
                     <PWIcon
                         name='cross'
@@ -79,6 +81,7 @@ export const WebViewTitleBar = ({
                         onPress={onReload}
                         variant='primary'
                         size='md'
+                        accessibilityLabel={t('common.webview.reload')}
                     />
                 </PWView>
             </PWView>

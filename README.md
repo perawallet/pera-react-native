@@ -159,7 +159,6 @@ pera-react-native/
 ├── conformance/             # LocalNet conformance suite
 ├── conformance-evm/         # EVM conformance suite (Anvil)
 ├── tools/                   # Development and CI scripts
-├── specs/                   # OpenAPI specifications
 └── docs/                    # Project documentation
 ```
 

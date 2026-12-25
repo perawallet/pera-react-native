@@ -122,19 +122,6 @@ vi.mock('react-native-notifier', () => {
     }
 })
 
-// Mock react-native-advanced-input-mask
-vi.mock('react-native-advanced-input-mask', () => {
-    const React = require('react')
-    return {
-        MaskedTextInput: (props: any) =>
-            React.createElement('input', {
-                ...props,
-                'data-testid': 'masked-text-input',
-                type: 'text',
-            }),
-    }
-})
-
 // Mock react-native-svg as simple components
 vi.mock('react-native-svg', () => {
     const React = require('react')

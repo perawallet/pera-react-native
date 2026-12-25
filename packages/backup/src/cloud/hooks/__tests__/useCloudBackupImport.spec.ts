@@ -1190,6 +1190,7 @@ describe('useCloudBackupImport on another chain', () => {
             const account = {
                 id: `acc-${address}`,
                 address,
+                custody: { kind: 'local', seed: 'bip39' },
                 chains: { ethereum: { address } },
             }
             storeState.accounts = [...storeState.accounts, account]
@@ -1201,6 +1202,106 @@ describe('useCloudBackupImport on another chain', () => {
         addChainAccountMock.mockReset()
         importAccountFromPrivateKeyMock.mockReset()
         storeCreatesAccountAt('0xeth')
+    })
+
+    describe('a watch record listed before the account that signs', () => {
+        const watching = (
+            address: string,
+            chain: 'algorand' | 'ethereum',
+        ): PulledAccount => ({
+            address,
+            group: address,
+            chain,
+            addressPayload: { type: 'watch', address, customName: 'Watched' },
+            secretsPayload: null,
+        })
+        const ledgerEthEntry = {
+            ...hardwareEntry('0xledger', 'ethereum'),
+            group: 'LEDGER_ALGO',
+        }
+
+        test.each([
+            ['hdWallet', watching('ADDR-0-1', 'algorand'), hdWalletEntry()],
+            ['hdChain', watching('0xeth', 'ethereum'), hdChainEntry()],
+            ['hardware', watching('0xledger', 'ethereum'), ledgerEthEntry],
+        ])(
+            'restores the %s account and skips the watch entry, leaving its name',
+            async (_kind, watch, signer) => {
+                const { current } = renderImport()
+
+                const summary = await current.importAccounts([
+                    watch,
+                    hdSeedEntry(),
+                    signer,
+                ])
+
+                expect(summary).toMatchObject({
+                    imported: 1,
+                    skippedDuplicate: 1,
+                    failed: [],
+                })
+                expect(storeState.accounts).toHaveLength(1)
+                expect(storeState.accounts[0]?.custody?.kind).not.toBe('watch')
+                expect(storeState.accounts[0]?.name).not.toBe('Watched')
+            },
+        )
+    })
+
+    test('keeps the name of a watch account when the account that signs is pulled', async () => {
+        storeState.accounts = [
+            {
+                id: 'watching',
+                name: 'Cold wallet',
+                custody: { kind: 'watch' },
+                chains: { ethereum: { address: '0xledger' } },
+            },
+        ]
+        const entry = hardwareEntry('0xledger', 'ethereum')
+        const { current } = renderImport()
+
+        await current.importAccounts([
+            {
+                ...entry,
+                addressPayload: { ...entry.addressPayload, customName: 'Main' },
+            } as PulledAccount,
+        ])
+
+        expect(storeState.accounts.map(({ name }) => name)).toEqual([
+            'Cold wallet',
+        ])
+    })
+
+    test('restores a watch record on several chains as one account when an account that signs holds one of them', async () => {
+        for (const chainId of ['arbitrum', 'base'])
+            addressCodecs.register({
+                chainId,
+                isValid: isValidAddressMock,
+            } as never)
+        const { current } = renderImport()
+
+        await current.importAccounts([
+            ...(['ethereum', 'arbitrum', 'base'] as const).map(chain => ({
+                address: '0xeth',
+                group: '0xeth',
+                chain,
+                addressPayload: {
+                    type: 'watch' as const,
+                    address: '0xeth',
+                    customName: 'Watched',
+                },
+                secretsPayload: null,
+            })),
+            hdSeedEntry(),
+            hdChainEntry(),
+        ])
+
+        expect(storeState.accounts.map(({ chains }) => chains)).toEqual([
+            { ethereum: { address: '0xeth' } },
+            {
+                arbitrum: { address: '0xeth', ...CREATED },
+                base: { address: '0xeth', ...CREATED },
+            },
+        ])
     })
 
     describe('hdChain', () => {
@@ -1693,6 +1794,7 @@ describe('useCloudBackupImport on another chain', () => {
                 {
                     id: 'held',
                     address: 'ALGO',
+                    custody: { kind: 'watch' },
                     chains: {
                         algorand: { address: 'ALGO' },
                         ethereum: { address: '0xwatch' },

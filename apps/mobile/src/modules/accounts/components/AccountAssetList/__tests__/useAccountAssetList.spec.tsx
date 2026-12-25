@@ -48,12 +48,17 @@ const mockAccount: WalletAccount = {
 
 const mockT = (key: string) => key
 
-const { mockNavigate } = vi.hoisted(() => ({
-    mockNavigate: vi.fn(),
-}))
+const { mockNavigation, mockNavigate } = vi.hoisted(() => {
+    const mockNavigate = vi.fn()
+    return {
+        // One object, as the real hook returns the same navigation on every render.
+        mockNavigation: { navigate: mockNavigate },
+        mockNavigate,
+    }
+})
 
 vi.mock('@react-navigation/native', () => ({
-    useNavigation: () => ({ navigate: mockNavigate }),
+    useNavigation: () => mockNavigation,
     createNavigationContainerRef: () => ({
         isReady: () => false,
         navigate: vi.fn(),
@@ -310,6 +315,18 @@ describe('useAccountAssetList', () => {
                 'account_details.assets.nomatch_body',
             )
         })
+    })
+
+    it('keeps the row props while a search is typed, so mounted rows stay memoised', () => {
+        const { result } = renderHook(() =>
+            useAccountAssetList({ account: mockAccount, t: mockT }),
+        )
+        const { renderItemProps } = result.current
+
+        act(() => result.current.setSearchFilter('a'))
+
+        expect(result.current.searchFilter).toBe('a')
+        expect(result.current.renderItemProps).toBe(renderItemProps)
     })
 
     it('offers asset management only while the manageAssets capability is on', () => {
