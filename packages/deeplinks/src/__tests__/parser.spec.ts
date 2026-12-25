@@ -22,6 +22,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { deeplinkAdapters } from '../chain-adapter'
 import { DeeplinkType } from '../links'
+import { parsePerawalletAppUri } from '../new-parser'
 import { parseDeeplink } from '../parser'
 import { fakeDeeplinkAdapter } from './fakeDeeplinkAdapter'
 import { registerPeraLinkChain } from './peraLinkChain'
@@ -169,6 +170,15 @@ describe('parseDeeplink', () => {
             expect(parseDeeplink('')).toBeNull()
             expect(parseDeeplink('https://example.com')).toBeNull()
             expect(parseDeeplink('{"mnemonic":""}')).toBeNull()
+        })
+
+        it.each([
+            'https://example.com/app/',
+            'https://example.com/app/staking',
+            'https://example.com/app/?x=1',
+        ])('leaves the website %s alone', url => {
+            expect(parseDeeplink(url)).toBeNull()
+            expect(parsePerawalletAppUri(url)).toBeNull()
         })
     })
 })
