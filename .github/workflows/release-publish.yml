@@ -1,8 +1,8 @@
 name: Release / Publish
 
 # Publishes a GitHub Release for a stable vX.Y.Z tag, and only for those.
-# Nightly (-alpha.N) and rc (-rc.N) tags never get a release: their workflows
-# only push the tag, which is all Bitrise needs to build.
+# Nightly (-alpha.N) and rc (-rc.N) tags start this workflow too but never get a
+# release: the tag is all Bitrise needs to build.
 #
 # Both entry points below funnel through tools/release/publish-github-release.sh, which
 # owns the stable-only rule — so a hand-pushed prerelease tag and a manual
