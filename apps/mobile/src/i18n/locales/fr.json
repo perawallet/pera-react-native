@@ -3046,6 +3046,7 @@
                 "already_imported": "Déjà importé",
                 "continue": "Récupérer les comptes",
                 "importing": "Récupération des comptes…",
+                "interrupted": "L’importation a été interrompue. Choisissez à nouveau votre fichier de sauvegarde pour continuer.",
                 "errors": {
                     "title": "Échec de la récupération",
                     "body": "Certains comptes n’ont pas pu être récupérés. Veuillez réessayer."

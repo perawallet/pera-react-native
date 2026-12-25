@@ -3052,6 +3052,7 @@
                 "already_imported": "Já importada",
                 "continue": "Recuperar contas",
                 "importing": "Recuperando contas…",
+                "interrupted": "A importação foi interrompida. Escolha seu arquivo de backup novamente para continuar.",
                 "errors": {
                     "title": "Falha na recuperação",
                     "body": "Não foi possível recuperar algumas contas. Tente novamente."

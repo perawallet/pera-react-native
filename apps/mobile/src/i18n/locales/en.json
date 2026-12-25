@@ -3046,6 +3046,7 @@
                 "already_imported": "Already imported",
                 "continue": "Recover accounts",
                 "importing": "Recovering accounts…",
+                "interrupted": "The import was interrupted. Choose your backup file again to continue.",
                 "errors": {
                     "title": "Recovery failed",
                     "body": "Some accounts could not be recovered. Please try again."

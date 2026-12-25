@@ -3038,6 +3038,7 @@
                 "already_imported": "Bereits importiert",
                 "continue": "Konten wiederherstellen",
                 "importing": "Konten werden wiederhergestellt…",
+                "interrupted": "Der Import wurde unterbrochen. Wähle deine Backup-Datei erneut aus, um fortzufahren.",
                 "errors": {
                     "title": "Wiederherstellung fehlgeschlagen",
                     "body": "Einige Konten konnten nicht wiederhergestellt werden. Bitte versuche es erneut."
