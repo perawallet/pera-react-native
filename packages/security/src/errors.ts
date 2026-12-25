@@ -29,3 +29,16 @@ export class PinMatchesDuressPinError extends AppError {
         })
     }
 }
+
+/** A duress PIN refused because it is the regular PIN, which would always unlock first. */
+export class DuressPinMatchesPinError extends AppError {
+    constructor() {
+        super('The new duress PIN matches the regular PIN', {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+            messageKey: i18nKey('settings.security.duress_pin_matches_regular'),
+            recoverable: true,
+            expected: true,
+        })
+    }
+}

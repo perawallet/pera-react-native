@@ -24,6 +24,7 @@ import type {
     PushNotificationService,
 } from './push-notifications'
 import type { RemoteConfigService } from './remote-config'
+import type { SecureItemService } from './secure-item'
 import type { DatabaseService } from './database'
 import type { CrashReportingService } from './reporting'
 import type { KeyValueStorageService } from './storage'
@@ -45,6 +46,7 @@ export interface PlatformServices {
     walletProvisioning: WalletProvisioningService
     cloudFileStorage: CloudFileStorageService
     monotonicClock: MonotonicClockService
+    secureItem: SecureItemService
 }
 
 /**
