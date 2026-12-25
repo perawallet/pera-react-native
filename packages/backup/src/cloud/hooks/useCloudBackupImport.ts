@@ -588,6 +588,13 @@ const adoptBackupName = (
     { addressPayload }: PulledAccount,
 ): void => {
     if (!('customName' in addressPayload)) return
+    // Watching an address and signing for it are two accounts, each with its
+    // own name.
+    if (
+        (addressPayload.type === BackupAccountType.watch) !==
+        hasCustody(holder, 'watch')
+    )
+        return
     const name = addressPayload.customName
     if (!name || holder.name === name) return
     context.replaceAccount({ ...holder, name })
@@ -754,10 +761,12 @@ const IMPORT_STAGE_BY_FORMAT_KIND: Partial<Record<BackupAccountType, number>> =
     {
         [BackupAccountType.hdChain]: 1,
         [BackupAccountType.standaloneKey]: 2,
+        [BackupAccountType.watch]: 3,
     }
 
 /** An `hdChain` entry derives against the seed the pre-pass restored, and an
- *  entry of an earlier stage claims an address a later one shares. */
+ *  entry of an earlier stage claims an address a later one shares: a watch
+ *  entry goes last, or the account that signs would be the duplicate. */
 const importStageOf = ({ addressPayload }: PulledAccount): number => {
     // A chain kind is the backup file's own string, so it never indexes the map.
     if (isChainAddressPayload(addressPayload)) return 0
@@ -831,12 +840,21 @@ const importBatch = async (
 
     const restoredAccountIds = new Set<string>()
     for (const entries of groups) {
+        // A watch account joins only another: one that signs may hold just one
+        // of its chains, and the rest would each become an account.
+        const isWatchGroup = entries.every(
+            ({ addressPayload }) =>
+                addressPayload.type === BackupAccountType.watch,
+        )
+        const canJoin = (holder: Optional<WalletAccount>): boolean =>
+            holder !== undefined &&
+            (!isWatchGroup || hasCustody(holder, 'watch'))
         // Any entry the wallet already holds names the account, wherever the
         // record lists it. Kept by id: each entry can rename or extend the
         // account, and a join spreads the copy it is handed.
         let groupHolderId = entries
             .map(account => holderOf(context, account))
-            .find(holder => holder !== undefined)?.id
+            .find(canJoin)?.id
         const restoredChains: ChainId[] = []
         let hasRestoredEntry = false
         for (const account of entries) {
@@ -866,7 +884,7 @@ const importBatch = async (
                     summary.failed.push({ address: account.address, reason })
                 }
             }
-            groupHolderId ??= holderOf(context, account)?.id
+            groupHolderId ??= [holderOf(context, account)].find(canJoin)?.id
         }
         // An account already on the device restored nothing, so it is left
         // to the probes it had when it was added.

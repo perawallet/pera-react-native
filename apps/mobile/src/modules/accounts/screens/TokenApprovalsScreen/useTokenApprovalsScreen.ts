@@ -71,6 +71,8 @@ export type UseTokenApprovalsScreenResult = {
     isPreparing: boolean
     /** Null unless the list read failed; `unavailable` can't be fixed by retrying. */
     loadError: Nullable<TokenApprovalsLoadError>
+    /** Some approvals could not be read, so one missing from `items` may still be open. */
+    isIncomplete: boolean
     /** A watch account's list is shown, but it holds no key to revoke with. */
     canRevoke: boolean
     revokingId: Nullable<string>
@@ -193,6 +195,9 @@ export const useTokenApprovalsScreen = (): UseTokenApprovalsScreenResult => {
         isPending: approvals.isPending,
         isPreparing: approvals.isPreparing,
         loadError: loadErrorOf(approvals.error),
+        // A failed refresh leaves the rows of the last read on screen.
+        isIncomplete:
+            approvals.isIncomplete || (approvals.isError && items.length > 0),
         canRevoke,
         revokingId: revokingApproval ? approvalIdOf(revokingApproval) : null,
         handleRevoke,

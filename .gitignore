@@ -2,6 +2,7 @@
 node_modules
 .turbo
 *.log
+*.orig
 dist
 dist-ssr
 *.local

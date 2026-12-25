@@ -129,4 +129,6 @@ export const writePasskeyCredential = async (
 /** keystore-web's IndexedDB is reachable only through its engine. */
 export const clearKeystoreStorage = (): boolean => false
 
+export const compactKeystoreStorage = (): void => {}
+
 export const wipeKeystoreStorage = async (): Promise<void> => {}

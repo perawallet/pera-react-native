@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { StyleProp, ViewStyle } from 'react-native'
 import { PWButton, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import {
@@ -22,11 +23,13 @@ export type SwapQuoteErrorProps = UseSwapQuoteErrorParams & {
     onRetry: () => void
     /** Absent when the account can't reach the router's minimum. */
     onUseMinimum?: () => void
+    style?: StyleProp<ViewStyle>
 }
 
 export const SwapQuoteError = ({
     onRetry,
     onUseMinimum,
+    style,
     ...params
 }: SwapQuoteErrorProps) => {
     const { t } = useLanguage()
@@ -35,7 +38,7 @@ export const SwapQuoteError = ({
 
     return (
         <PWView
-            style={styles.container}
+            style={[styles.container, style]}
             testID='swap_quote_error'
         >
             <PWText

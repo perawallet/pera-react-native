@@ -489,7 +489,9 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
     // windowToRequest. A pre-registration stash would be unsafe: Chrome reuses ids.
     private async openApprovalWindow(requestId: string): Promise<void> {
         const before = this.pending.get(requestId)
-        if (before) before.surface = 'window'
+        // Settled while the popup attempt was still running.
+        if (!before) return
+        before.surface = 'window'
         const options: chrome.windows.CreateData = {
             url: this.chromeLike.runtime.getURL(
                 `approval.html?requestId=${encodeURIComponent(requestId)}`,
@@ -501,11 +503,10 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
         }
         let win: Optional<chrome.windows.Window>
         try {
+            const position = await this.approvalWindowPosition()
+            if (this.pending.get(requestId) !== before) return
             win = await this.chromeLike.windows
-                .create({
-                    ...options,
-                    ...(await this.approvalWindowPosition()),
-                })
+                .create({ ...options, ...position })
                 // Chrome refuses a position mostly off-screen, which a moved or
                 // resized anchor window produces; its own cascade always fits.
                 .catch(() => this.chromeLike.windows.create(options))
@@ -515,11 +516,15 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
             this.finish(requestId, null)
             throw error
         }
+        if (typeof win?.id !== 'number') return
         const entry = this.pending.get(requestId)
-        if (entry && typeof win?.id === 'number') {
-            entry.windowId = win.id
-            this.windowToRequest.set(win.id, requestId)
+        if (!entry) {
+            // Settled while Chrome was opening the window.
+            void this.chromeLike.windows.remove?.(win.id).catch(() => {})
+            return
         }
+        entry.windowId = win.id
+        this.windowToRequest.set(win.id, requestId)
     }
 
     // Top-right of the focused browser window, next to the toolbar icon the

@@ -14,11 +14,11 @@ concurrency:
 
 jobs:
   pr-title:
-    uses: perawallet/.github/.github/workflows/pr-title.yml@v1
+    uses: perawallet/.github/.github/workflows/pr-title.yml@4336f310e318231c2150f4048bda255194101622 # v1
     permissions: {}
 
   cla:
-    uses: perawallet/.github/.github/workflows/cla.yml@v1
+    uses: perawallet/.github/.github/workflows/cla.yml@4336f310e318231c2150f4048bda255194101622 # v1
     permissions: {}
 
   pr-meta-passed:

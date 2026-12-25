@@ -23,6 +23,7 @@ import {
     swapOrderRefusalOf,
     useCreateQuotesMutation,
     useExecuteSwapMutation,
+    useSwapHistoryInvalidator,
     SwapDestinationNotReadyError,
     type EnsureSwapReceivable,
     type ExecuteSwapResult,
@@ -396,7 +397,7 @@ export const useSwapExecution = ({
         [t, getMessage, canChooseProvider, describeDestinationFailure],
     )
 
-    const execute = useCallback(
+    const runSwap = useCallback(
         async (
             quote: SwapQuote,
             prepareDestination?: () => Promise<boolean>,
@@ -609,6 +610,18 @@ export const useSwapExecution = ({
             playFailure,
             setStatus,
         ],
+    )
+
+    const { invalidate: invalidateSwapHistory } = useSwapHistoryInvalidator()
+    const execute = useCallback<UseSwapExecutionResult['execute']>(
+        async (quote, prepareDestination) => {
+            const outcome = await runSwap(quote, prepareDestination)
+            // The swap screen stays mounted for the life of its tab, so nothing
+            // else refreshes its pair chips and "see all" list.
+            if (outcome.kind === 'success') invalidateSwapHistory()
+            return outcome
+        },
+        [runSwap, invalidateSwapHistory],
     )
 
     const reset = useCallback(() => {

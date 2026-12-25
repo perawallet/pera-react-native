@@ -93,6 +93,23 @@ describe('useViewPassphraseContent', () => {
         expect(result.current.isEntropyMissing).toBe(true)
     })
 
+    it('zeroes the retained buffer when the sheet closes', async () => {
+        mockUseMnemonicForAddress.mockReturnValue({
+            executeWithMnemonic: async (
+                handler: (indices: Uint16Array) => void,
+            ) => handler(new Uint16Array([10, 20, 30])),
+        })
+        const { result, unmount } = renderHook(() =>
+            useViewPassphraseContent({ address: 'HD_ADDR' }),
+        )
+        await waitFor(() => expect(result.current.wordIndices).not.toBeNull())
+        const retained = result.current.wordIndices!
+
+        unmount()
+
+        expect(Array.from(retained)).toEqual([0, 0, 0])
+    })
+
     it('treats any other failure as a plain error', async () => {
         accounts.current = [
             { id: 'hd', chains: { algorand: { address: 'HD_ADDR' } } },
