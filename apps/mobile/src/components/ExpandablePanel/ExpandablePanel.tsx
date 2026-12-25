@@ -24,21 +24,16 @@ import { useExpandablePanel } from './useExpandablePanel'
 export type ExpandablePanelProps = {
     isExpanded: boolean
     containerStyle?: StyleProp<ViewStyle>
-    onStateChangeEnd?: (isExpanded: boolean) => void
 } & PropsWithChildren
 
 export const ExpandablePanel = ({
     children,
     isExpanded,
-    onStateChangeEnd,
     containerStyle,
 }: ExpandablePanelProps) => {
     const styles = useStyles()
     const isParentHidden = useIsInHiddenContainer()
-    const { collapsableStyle, onLayout } = useExpandablePanel({
-        isExpanded,
-        onStateChangeEnd,
-    })
+    const { collapsableStyle, onLayout } = useExpandablePanel({ isExpanded })
 
     return (
         <Animated.View

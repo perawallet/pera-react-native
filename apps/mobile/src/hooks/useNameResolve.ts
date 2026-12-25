@@ -79,7 +79,7 @@ export const useNameResolve = (
         })
     }, [capableScopes])
 
-    const { data: match, isLoading: isNameResolving } = useNameResolutionQuery(
+    const { data, isLoading } = useNameResolutionQuery(
         searchScopes,
         debouncedInput,
         {
@@ -87,6 +87,12 @@ export const useNameResolve = (
                 enabled && debouncedInput.includes('.') && !isDirectAddress,
         },
     )
+    // Until the debounce settles, the search still answers for the last name.
+    const isSettled = input === debouncedInput
+    const match = isSettled ? data : undefined
+    const isNameResolving = isSettled
+        ? isLoading
+        : enabled && !isDirectAddress && input.includes('.')
 
     return {
         resolvedAddress: isDirectAddress ? input : (match?.address ?? ''),

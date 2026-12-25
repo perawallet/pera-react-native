@@ -83,7 +83,7 @@ describe('fetchEvmApprovalCandidates', () => {
             }),
         )
 
-        const candidates = await fetchCandidates()
+        const { candidates } = await fetchCandidates()
 
         expect(requested).toEqual([approvalsPath(1, OWNER.toLowerCase())])
         expect(candidates).toEqual([
@@ -100,7 +100,7 @@ describe('fetchEvmApprovalCandidates', () => {
         ])
     })
 
-    it('skips a row it cannot read and keeps the rest', async () => {
+    it('skips a row it cannot read, says so and keeps the rest', async () => {
         server.use(
             http.get(
                 `${PERA_URL}${approvalsPath(':chainId', ':address')}`,
@@ -120,10 +120,11 @@ describe('fetchEvmApprovalCandidates', () => {
             ),
         )
 
-        const candidates = await fetchCandidates()
+        const { candidates, hasUnreadableRow } = await fetchCandidates()
 
         expect(candidates).toHaveLength(1)
         expect(candidates[0]).toMatchObject({ kind: 'operator' })
+        expect(hasUnreadableRow).toBe(true)
     })
 
     it('keeps a Permit2 pair apart from the same pair approved on the token', async () => {
@@ -143,7 +144,7 @@ describe('fetchEvmApprovalCandidates', () => {
             }),
         )
 
-        const candidates = await fetchCandidates()
+        const { candidates } = await fetchCandidates()
 
         expect(candidates.map(candidate => candidate.kind)).toEqual([
             'allowance',
@@ -164,7 +165,10 @@ describe('fetchEvmApprovalCandidates', () => {
             }),
         )
 
-        await expect(fetchCandidates()).resolves.toHaveLength(1)
+        const { candidates, hasUnreadableRow } = await fetchCandidates()
+
+        expect(candidates).toHaveLength(1)
+        expect(hasUnreadableRow).toBe(false)
         expect(requested).toHaveLength(2)
     })
 

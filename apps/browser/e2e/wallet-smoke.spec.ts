@@ -17,6 +17,7 @@ import {
     test,
     chromium,
     type BrowserContext,
+    type Locator,
     type Page,
 } from '@playwright/test'
 import path from 'node:path'
@@ -76,10 +77,10 @@ const dismissSheet = async (targetPage: Page): Promise<void> => {
 // click the touchable directly. A pixel offset above the label doesn't work:
 // the web page-stack lays the card out at a different vertical offset.
 const clickRoundButtonByLabel = async (
-    targetPage: Page,
+    container: Locator,
     label: string,
 ): Promise<void> => {
-    const text = targetPage.getByText(label, { exact: true })
+    const text = container.getByText(label, { exact: true })
     await expect(text).toBeVisible({ timeout: 20_000 })
     await text.locator('xpath=../*[1]').first().click()
 }
@@ -340,8 +341,9 @@ test('the receive address wraps instead of overflowing the sheet', async () => {
 })
 
 // Same nested-navigator collapse as the Receive sheet above; guards
-// SendFundsRoutes.web. Driven via an asset's own Send action because the home
-// tab's Send button is gated behind a funded account, unreachable here.
+// SendFundsRoutes.web. Driven via the asset's own Send action, scoped to its screen:
+// Home stays mounted behind it and has a Send button too when a chain's first
+// read failed, as it does in this network-less run.
 test('the Send sheet (nested navigator) renders real content, not blank', async () => {
     await dismissPinPromptIfPresent(page)
     const home = page.getByText('Home', { exact: true })
@@ -363,9 +365,10 @@ test('the Send sheet (nested navigator) renders real content, not blank', async 
     await algoRow.click()
     await dismissPinPromptIfPresent(page)
 
-    const sendButton = page.getByText('Send', { exact: true })
-    await expect(sendButton).toBeVisible({ timeout: 20_000 })
-    await clickRoundButtonByLabel(page, 'Send')
+    await clickRoundButtonByLabel(
+        page.getByTestId('asset_details_screen'),
+        'Send',
+    )
 
     // Dismiss the "Transacting Tips" interstitial so the check below isn't
     // just asserting on the interstitial's own content.

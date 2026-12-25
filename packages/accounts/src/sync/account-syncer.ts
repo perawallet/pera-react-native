@@ -230,6 +230,7 @@ async function seedUnreadNetwork(
     const refreshStore = useHoldingsRefreshStore.getState()
     refreshStore.setHoldingsRefreshFailed(scope, address, true)
     refreshStore.setCollectiblesRefreshFailed(scope, address, true)
+    refreshStore.setFirstReadFailed(scope, address, true)
 }
 
 // Read before the chain call, beside the prior row, never between the chain's
@@ -389,6 +390,7 @@ async function applyAccountState(
             }),
     })
     const refreshStore = useHoldingsRefreshStore.getState()
+    refreshStore.setFirstReadFailed(scope, address, false)
     refreshStore.setHoldingsRefreshFailed(
         scope,
         address,

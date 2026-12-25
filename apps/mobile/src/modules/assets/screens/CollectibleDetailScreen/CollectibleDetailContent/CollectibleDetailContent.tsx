@@ -81,10 +81,14 @@ export const CollectibleDetailContent = ({
                     name='share'
                     variant='primary'
                     onPress={handleSharePressed}
+                    accessibilityLabel={t('common.share.label')}
                 />
                 {headerMenuItems.length > 0 && (
                     <PWView testID='collectible_detail_menu'>
-                        <PWDropdown items={headerMenuItems}>
+                        <PWDropdown
+                            items={headerMenuItems}
+                            accessibilityLabel={t('common.more_options.label')}
+                        >
                             <PWIcon name='ellipsis' />
                         </PWDropdown>
                     </PWView>

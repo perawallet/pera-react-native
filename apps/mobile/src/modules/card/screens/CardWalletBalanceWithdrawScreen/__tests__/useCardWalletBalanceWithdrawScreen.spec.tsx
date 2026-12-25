@@ -116,6 +116,16 @@ describe('useCardWalletBalanceWithdrawScreen', () => {
         expect(result.current.copy.withdrawNavigationTitle).toBe(title)
     })
 
+    it('never shows more than can be claimed', () => {
+        mocks.wallet = { ...rewardWallet, balance: new Decimal('10.006') }
+
+        const { result } = renderHook(() =>
+            useCardWalletBalanceWithdrawScreen(),
+        )
+
+        expect(result.current.balanceDisplay).toBe('10.00')
+    })
+
     // The request carries two decimals, so the pad must not accept more:
     // otherwise 0.005 typed would be claimed as 0.01.
     it('caps the typed fraction at display precision', () => {

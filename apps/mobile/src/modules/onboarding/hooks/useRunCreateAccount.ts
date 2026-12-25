@@ -12,6 +12,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import {
+    consumePendingAccountRollback,
     ensureAccountsWritable,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -92,7 +93,11 @@ export const useRunCreateAccount = (): UseRunCreateAccountResult => {
                     // Before any key is minted: an account the store cannot save would be lost on restart.
                     await ensureAccountsWritable()
                     const newAccount = await create()
-                    if (!isMounted()) return
+                    if (!isMounted()) {
+                        // No naming screen will open to remove its keys.
+                        await consumePendingAccountRollback()
+                        return
+                    }
                     if (!newAccount) return
                     const params = { account: newAccount, returnTo, chainId }
                     // push, not navigate: an AddAccount stack already open below would be reused.

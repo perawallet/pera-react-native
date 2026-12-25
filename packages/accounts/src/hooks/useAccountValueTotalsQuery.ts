@@ -38,6 +38,10 @@ import {
 import { getAccountSummaryQueryKey } from './querykeys'
 import { readAccountSummary } from './useAccountSummaryQuery'
 import {
+    holdingSourceKeyOf,
+    useFailedFirstReadKeys,
+} from './useFailedFirstReadChainIds'
+import {
     priceChange24hOf,
     valueAccountTotals,
     type PriceChange24h,
@@ -51,13 +55,14 @@ export type AccountValueTotals = {
     nativeValue: Nullable<Decimal>
     /**
      * Account value in USD (display units); `null` when the native asset is
-     * held but its price has never synced, so the value is genuinely unknown —
-     * not 0.
+     * held but its price has never synced, or the balance has never been read,
+     * so the value is genuinely unknown — not 0.
      */
     usdValue: Nullable<Decimal>
     /**
      * Same contract as `AccountBalance.fiatValue`. Unlike `usdValue`, an
-     * unpriced native balance is `null` on every network.
+     * unpriced native balance is `null` on every network, and so is a balance
+     * whose first read failed.
      */
     fiatValue: Nullable<Decimal>
     /** See `ValuedAccountTotals.usdChange24h`. */
@@ -95,7 +100,7 @@ export type UseAccountValueTotalsQueryResult = {
      * is unknown and nothing counted is priced.
      */
     portfolioFiatValue: Nullable<Decimal>
-    /** `portfolioFiatValue` is a number that leaves out the unpriced native balance of a counted account. */
+    /** `portfolioFiatValue` is a number that leaves out a counted account's unpriced or never-read native balance. */
     isPortfolioFiatValuePartial: boolean
     /** The 24h price move of what `portfolioFiatValue` sums, in USD; `null` when no counted holding has a stored 24h change. */
     portfolioFiatChange24h: Nullable<PriceChange24h>
@@ -205,6 +210,8 @@ export const useAccountValueTotalsQuery = (
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [valuedOn, scope, otherNetworksKey])
 
+    const failedFirstReadKeys = useFailedFirstReadKeys(entries)
+
     // Their own memos, so a refetch of the values doesn't hand charts new lists.
     const nativeTotalSources = useMemo(
         () =>
@@ -288,6 +295,7 @@ export const useAccountValueTotalsQuery = (
                     r?.data,
                     pricedChains.has(accountScope.chainId),
                     isUnconvertibleUnknown,
+                    failedFirstReadKeys.has(holdingSourceKeyOf(entry)),
                 )
 
                 // One unknown account makes a portfolio total unknown —
@@ -361,6 +369,7 @@ export const useAccountValueTotalsQuery = (
     }, [
         resultsSig,
         entries,
+        failedFirstReadKeys,
         hasAccounts,
         pricedChainsKey,
         otherChainIds,

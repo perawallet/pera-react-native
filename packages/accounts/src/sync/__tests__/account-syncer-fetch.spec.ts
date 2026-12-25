@@ -119,6 +119,43 @@ describe('fetchAndPersistAccount', () => {
         const refresh = useHoldingsRefreshStore.getState()
         expect(refresh.failed['algorand/mainnet']?.ADDR1).toBe(true)
         expect(refresh.collectiblesFailed['algorand/mainnet']?.ADDR1).toBe(true)
+        expect(refresh.firstReadFailed['algorand/mainnet']?.ADDR1).toBe(true)
+    })
+
+    it('takes the seeded zero for a placeholder until a read has stored its holdings', async () => {
+        const isPlaceholder = () =>
+            useHoldingsRefreshStore.getState().firstReadFailed[
+                'algorand/mainnet'
+            ]?.ADDR1 === true
+        const read = () =>
+            fetchAndPersistAccount('ADDR1', MAINNET_SCOPE).catch(() => {})
+        fetchAccountState().mockRejectedValueOnce(new Error('429'))
+        await read()
+
+        mockRefreshAccountHoldings.mockRejectedValueOnce(new Error('db locked'))
+        await read()
+        expect(isPlaceholder()).toBe(true)
+
+        await read()
+        expect(isPlaceholder()).toBe(false)
+    })
+
+    it('keeps a stored balance as real when a later read fails', async () => {
+        mockGetAccountChainStateRow.mockResolvedValue({
+            nativeBalance: new Decimal(0),
+            chainData: snapshot().chainState,
+        })
+        fetchAccountState().mockRejectedValue(new Error('429'))
+
+        await expect(
+            fetchAndPersistAccount('ADDR1', MAINNET_SCOPE),
+        ).rejects.toThrow('429')
+
+        expect(
+            useHoldingsRefreshStore.getState().firstReadFailed[
+                'algorand/mainnet'
+            ]?.ADDR1,
+        ).toBeUndefined()
     })
 
     it('still rejects with the read error when the seed itself fails', async () => {

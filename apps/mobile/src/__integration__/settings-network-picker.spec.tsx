@@ -31,7 +31,6 @@ import {
     allCapabilities,
     fixtureEthereumDescriptor,
 } from '@test-utils/chain-fixtures'
-import { pressIcon } from '@test-utils/pressIcon'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { registerChainAdapters } from '../bootstrap/chain-adapters'
 import { SettingsDeveloperNodeSettingsScreen } from '@modules/settings/screens/developer/SettingsDeveloperNodeSettingsScreen/SettingsDeveloperNodeSettingsScreen'
@@ -203,7 +202,7 @@ describe('Flow: Settings → Developer Mode', () => {
                 screen.getByTestId('custom_network_sheet_header-title'),
             ).toBeTruthy()
         })
-        pressIcon('custom_network_sheet_header-close')
+        fireEvent.click(screen.getByTestId('custom_network_sheet_header-close'))
 
         await waitFor(() => {
             expect(

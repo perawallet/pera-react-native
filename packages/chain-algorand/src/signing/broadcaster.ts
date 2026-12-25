@@ -32,7 +32,6 @@ import {
 } from './submission'
 import {
     deriveSubmissionAttemptFromBytes,
-    isRequestGroupAlreadySubmitted,
     reconcileOpenSubmissions,
     setSubmissionSettledHandler,
 } from './submission-ledger'
@@ -67,7 +66,6 @@ export const algorandBroadcasterAdapter: BroadcasterChainAdapter = {
             options,
         )
     },
-    isRequestGroupAlreadySubmitted,
     findStaleGroupReason: request => findStaleGroupReason(request),
     // The test-only params stay off the adapter.
     reconcileOpenSubmissions: () => reconcileOpenSubmissions(),

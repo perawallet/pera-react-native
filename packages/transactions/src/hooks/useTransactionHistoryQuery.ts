@@ -13,7 +13,12 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useInfiniteQuery, onlineManager, hashKey } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
-import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import {
+    localDayRange,
+    type Maybe,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     getOpenSubmissionAttempts,
@@ -78,6 +83,31 @@ type ApiPageParam = {
     beforeRoundTxIds?: string[]
 }
 
+/** The day-grain date the API filters by. */
+const toUtcDay = (seconds: number): string =>
+    new Date(seconds * 1000).toISOString().split('T')[0]
+
+/** Drops what the API's UTC days hold outside `from` (inclusive) to `until`. */
+const trimToRange = (
+    result: TransactionHistoryResult,
+    from: Optional<number>,
+    until: Optional<number>,
+): TransactionHistoryResult => {
+    const isBefore = (tx: TransactionHistoryItem) =>
+        from !== undefined && tx.roundTime < from
+    return {
+        ...result,
+        transactions: result.transactions.filter(
+            tx =>
+                !isBefore(tx) && (until === undefined || tx.roundTime < until),
+        ),
+        // Newest first: past the range start, no later page has a row to show.
+        pagination: result.transactions.some(isBefore)
+            ? { ...result.pagination, hasNextPage: false, nextUrl: null }
+            : result.pagination,
+    }
+}
+
 /** `null` = initial DB read; otherwise a DB cursor page or an API page. */
 type PageParam = Nullable<DbPageParam | ApiPageParam>
 
@@ -107,9 +137,9 @@ export type UseTransactionHistoryQueryParams = {
     scope: ChainScope
     /** Optional: Filter transactions to only show those involving a specific asset */
     assetId?: string
-    /** Optional: Only return transactions confirmed after this time (ISO 8601) */
+    /** Optional: First day to include, on the device's calendar (YYYY-MM-DD) */
     afterTime?: string
-    /** Optional: Only return transactions confirmed before this time (ISO 8601) */
+    /** Optional: Last day to include, on the device's calendar (YYYY-MM-DD) */
     beforeTime?: string
     /** Optional: rows per page. Defaults to the endpoint's 100-row ceiling. */
     limit?: number
@@ -242,6 +272,50 @@ export const useTransactionHistoryQuery = (
         afterTime === undefined &&
         beforeTime === undefined
 
+    const from = localDayRange(afterTime)?.start
+    const until = localDayRange(beforeTime)?.end
+    const apiAfterTime = from === undefined ? undefined : toUtcDay(from)
+    const apiBeforeTime = until === undefined ? undefined : toUtcDay(until - 1)
+
+    const fetchMoreInRange = async (
+        url: string,
+    ): Promise<TransactionHistoryResult> => {
+        const result = await fetchMoreTransactions({
+            url,
+            scope,
+            // Only meaningful on indexer-backed networks (see
+            // `hasPeraBackend`), which have no replayable
+            // pagination URL and need the address alongside the
+            // cursor. Harmless to pass on Pera-backed networks.
+            accountAddress,
+            // Indexer-backed networks only: the indexer's
+            // next-token does not encode these filters the way the
+            // Pera path's absolute `url` does — omitting them here
+            // would silently widen a filtered list (one asset, or a
+            // date range) back to everything from page 2 onward.
+            // Harmless to pass on Pera-backed networks.
+            assetId,
+            afterTime: apiAfterTime,
+            beforeTime: apiBeforeTime,
+            limit,
+        })
+        return keepInRange(result)
+    }
+
+    // An empty list never asks for its next page, so a page trimmed down to
+    // nothing is read past here.
+    const keepInRange = (
+        result: TransactionHistoryResult,
+    ): TransactionHistoryResult | Promise<TransactionHistoryResult> => {
+        const kept = trimToRange(result, from, until)
+        const { nextUrl } = kept.pagination
+        const isAllTrimmed =
+            result.transactions.length > 0 && kept.transactions.length === 0
+        return isAllTrimmed && nextUrl !== null
+            ? fetchMoreInRange(nextUrl)
+            : kept
+    }
+
     const query = useInfiniteQuery({
         queryKey,
         queryFn: async ({
@@ -337,25 +411,7 @@ export const useTransactionHistoryQuery = (
 
             // Subsequent pages: fetch from API
             if (pageParam.url !== API_CURSOR) {
-                const result = await fetchMoreTransactions({
-                    url: pageParam.url,
-                    scope,
-                    // Only meaningful on indexer-backed networks (see
-                    // `hasPeraBackend`), which have no replayable
-                    // pagination URL and need the address alongside the
-                    // cursor. Harmless to pass on Pera-backed networks.
-                    accountAddress,
-                    // Indexer-backed networks only: the indexer's
-                    // next-token does not encode these filters the way the
-                    // Pera path's absolute `url` does — omitting them here
-                    // would silently widen a filtered list (one asset, or a
-                    // date range) back to everything from page 2 onward.
-                    // Harmless to pass on Pera-backed networks.
-                    assetId,
-                    afterTime,
-                    beforeTime,
-                    limit,
-                })
+                const result = await fetchMoreInRange(pageParam.url)
 
                 // Unfiltered pages only: SQLite is read back as contiguous
                 // history, and a filtered page skips the rows in between.
@@ -377,19 +433,19 @@ export const useTransactionHistoryQuery = (
             const beforeRound = pageParam.beforeRound
             const beforeTimeForApi =
                 pageParam.beforeRoundTime !== undefined
-                    ? new Date(pageParam.beforeRoundTime * 1000)
-                          .toISOString()
-                          .split('T')[0]
-                    : beforeTime
+                    ? toUtcDay(pageParam.beforeRoundTime)
+                    : apiBeforeTime
 
-            const result = await fetchTransactionHistory({
-                accountAddress,
-                scope,
-                assetId,
-                afterTime,
-                beforeTime: beforeTimeForApi,
-                limit,
-            })
+            const result = await keepInRange(
+                await fetchTransactionHistory({
+                    accountAddress,
+                    scope,
+                    assetId,
+                    afterTime: apiAfterTime,
+                    beforeTime: beforeTimeForApi,
+                    limit,
+                }),
+            )
 
             const beforeRoundTxIds = new Set(pageParam.beforeRoundTxIds ?? [])
             const dedupedTransactions =

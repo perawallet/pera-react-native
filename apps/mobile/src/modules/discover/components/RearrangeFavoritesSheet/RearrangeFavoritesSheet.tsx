@@ -93,6 +93,8 @@ export const RearrangeFavoritesSheet = () => {
                     <PWTouchableOpacity
                         onPressIn={drag}
                         style={[styles.square, styles.handle]}
+                        accessibilityRole='button'
+                        accessibilityLabel={t('common.reorder.label')}
                     >
                         <PWIcon
                             name='horizontal-line-stack'

@@ -189,6 +189,8 @@ describe('Flow: prompt arbiter', () => {
         )
 
         await act(async () => {
+            // The banner view does both when it closes.
+            useBannersStore.getState().markAutoOpened('21')
             result.current.hidePrompt(BANNER_PROMPT_ID)
         })
 

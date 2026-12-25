@@ -19,6 +19,7 @@ const mockRefresh = vi.hoisted(() => vi.fn())
 const mockStatus = vi.hoisted(() => ({ value: 'idle' as string }))
 const mockQuotes = vi.hoisted(() => ({
     allQuotes: [] as unknown[],
+    quoteFailure: null as unknown,
     isQuoteFetching: false,
 }))
 
@@ -31,6 +32,7 @@ vi.mock('@modules/swap/hooks', () => ({
         allQuotes: mockQuotes.allQuotes,
         quotedAmount: null,
         isQuoteFetching: mockQuotes.isQuoteFetching,
+        quoteFailure: mockQuotes.quoteFailure,
         isQuoteError: false,
         reset: vi.fn(),
         refresh: mockRefresh,
@@ -67,6 +69,7 @@ describe('useCardAddFundsSwap', () => {
         mockStatus.value = 'idle'
         mockQuotes.allQuotes = []
         mockQuotes.isQuoteFetching = false
+        mockQuotes.quoteFailure = null
         mockExecute.mockResolvedValue({ kind: 'success' })
     })
 
@@ -85,6 +88,18 @@ describe('useCardAddFundsSwap', () => {
 
         expect(result.current.isQuoteFetching).toBe(true)
         expect(result.current.quote).toBeNull()
+    })
+
+    it('hands out why there is no quote, with a retry', () => {
+        mockQuotes.quoteFailure = { kind: 'unsupported' }
+        const { result } = renderHook(() => useCardAddFundsSwap(baseParams))
+
+        expect(result.current.quoteError).toMatchObject({
+            failure: { kind: 'unsupported' },
+            payAssetId: '0',
+            receiveAssetId: '31566704',
+            onRetry: mockRefresh,
+        })
     })
 
     it('executeSwap runs the best quote and maps the outcome', async () => {

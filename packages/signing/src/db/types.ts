@@ -79,16 +79,6 @@ export const OPEN_SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
 ]
 
 /**
- * Statuses under which the group's bytes may be — or provably are — on chain.
- * `failed` is excluded on purpose: a node-rejected group is provably absent,
- * so the user is entitled to approve a fresh attempt.
- */
-export const LANDABLE_SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
-    ...OPEN_SUBMISSION_STATUSES,
-    'confirmed',
-]
-
-/**
  * Age past which an *unevaluatable* open row — one with no chain data,
  * which the reconciler can therefore never prove either way —
  * stops blocking new activity, so it cannot wedge a flow for the life of the

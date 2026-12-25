@@ -33,8 +33,7 @@
     "@perawallet/wallet-core-shared": "workspace:*",
     "@scure/bip39": "catalog:",
     "react": "catalog:",
-    "tweetnacl": "catalog:",
-    "zustand": "catalog:"
+    "tweetnacl": "catalog:"
   },
   "devDependencies": {
     "@perawallet/wallet-core-devtools": "workspace:*",
@@ -42,7 +41,6 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "falcon-1024": "catalog:",
-    "fast-glob": "catalog:",
     "react-dom": "catalog:",
     "react-native-nitro-modules": "0.37.1",
     "typescript": "catalog:",

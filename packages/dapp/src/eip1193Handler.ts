@@ -100,8 +100,9 @@ export type Eip1193HandlerDeps = {
      */
     siteWarningOf?: (origin: string) => Promise<SiteWarningLevel>
     /**
-     * Read when the wallet pushes accounts to a page; a request carries its own
-     * reading on its context. A realm that never pushes passes `() => true`.
+     * Read again after every site check, and when the wallet pushes accounts to
+     * a page; a request carries the reading it arrived with on its context. A
+     * realm that never answers a page passes `() => true`.
      */
     isWalletLocked: () => boolean | Promise<boolean>
     /**
@@ -285,19 +286,35 @@ export const createEip1193ConnectionHandler = (
         return connection.accounts.filter(address => held.has(address))
     }
 
+    /** The connection as it stands now, when its site may see accounts. */
+    const visibleConnection = async (
+        connection: Optional<Eip1193Connection>,
+        isWalletLocked: boolean,
+    ): Promise<Optional<Eip1193Connection>> => {
+        if (
+            !connection ||
+            !(await canSiteSeeAccounts(
+                isWalletLocked,
+                connection,
+                connection.origin.requesterOrigin,
+                deps.siteWarningOf,
+            ))
+        ) {
+            return undefined
+        }
+        // The site check can wait on the network: a disconnect or a lock that
+        // landed during it has already told the page, so both are read again.
+        const current = await getConnectionById(connection.id)
+        return (await deps.isWalletLocked()) ? undefined : current
+    }
+
     const visibleAccounts = async (
         connection: Optional<Eip1193Connection>,
         isWalletLocked: boolean,
-    ): Promise<string[]> =>
-        connection &&
-        (await canSiteSeeAccounts(
-            isWalletLocked,
-            connection,
-            connection.origin.requesterOrigin,
-            deps.siteWarningOf,
-        ))
-            ? reportedAccounts(connection)
-            : []
+    ): Promise<string[]> => {
+        const current = await visibleConnection(connection, isWalletLocked)
+        return current ? reportedAccounts(current) : []
+    }
 
     const deliver = (
         respond: DappRespond,
@@ -414,8 +431,11 @@ export const createEip1193ConnectionHandler = (
             return deliver(respond, response)
         }
 
-        const existing = await getConnection(origin)
         const siteWarning = await readSiteWarning(deps.siteWarningOf, origin)
+        // Read last: the site check can wait on the network, and the user may
+        // disconnect the site or lock the wallet meanwhile.
+        const existing = await getConnection(origin)
+        const isLocked = ctx.isWalletLocked || (await deps.isWalletLocked())
         const isFlaggedReconnect =
             existing !== undefined &&
             isWorseSiteWarning(siteWarning, acknowledgedSiteWarningOf(existing))
@@ -425,7 +445,7 @@ export const createEip1193ConnectionHandler = (
         if (
             existing &&
             !isFlaggedReconnect &&
-            !ctx.isWalletLocked &&
+            !isLocked &&
             !shouldAlwaysPrompt
         ) {
             const accounts = reportedAccounts(existing)
@@ -825,7 +845,9 @@ export const createEip1193ConnectionHandler = (
                 connection,
                 ctx.origin,
                 deps.siteWarningOf,
-            ))
+            )) &&
+            // Again: the site check can wait on the network.
+            !(await deps.isWalletLocked())
         if (isPreApproved) {
             await switchSite(entry, target, assertLive)
             kit.recordActivity(connection.id)
@@ -1563,9 +1585,7 @@ export const createEip1193ConnectionHandler = (
                 await deps.transport.notify(origin, {
                     jsonrpc: '2.0',
                     method: EIP1193_EVENT.accountsChanged,
-                    // The site check is a network call: a lock that landed
-                    // during it has already sent `[]`, which this must not overtake.
-                    params: (await deps.isWalletLocked()) ? [] : accounts,
+                    params: accounts,
                 })
                 return
             }
@@ -1573,11 +1593,15 @@ export const createEip1193ConnectionHandler = (
             if (!connection.accounts.some(a => notice.changed.includes(a))) {
                 return
             }
-            if (await deps.isWalletLocked()) return
+            const current = await visibleConnection(
+                connection,
+                await deps.isWalletLocked(),
+            )
+            if (!current) return
             await deps.transport.notify(origin, {
                 jsonrpc: '2.0',
                 method: EIP1193_EVENT.accountsChanged,
-                params: reportedAccounts(connection),
+                params: reportedAccounts(current),
             })
         },
     }

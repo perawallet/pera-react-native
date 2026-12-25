@@ -19,6 +19,7 @@ import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { useLanguage } from '@hooks/useLanguage'
+import { ReviewDetailRow } from '../ReviewDetailRow'
 import { useSummaryViewStyles } from './styles'
 
 export type Arc60DataSigningSummaryViewProps = {
@@ -38,6 +39,12 @@ export const Arc60DataSigningSummaryView = ({
     const { t } = useLanguage()
 
     const siwx = parsed.type === 'siwx' ? parsed.siwx : undefined
+    // A rekeyed account signs in with its auth account's key, so the account
+    // shown as signing is not the one being signed in.
+    const otherAddress =
+        siwx && siwx.address !== request.authData.signer
+            ? siwx.address
+            : undefined
 
     return (
         <PWView style={styles.container}>
@@ -52,10 +59,28 @@ export const Arc60DataSigningSummaryView = ({
                     variant='body'
                     style={styles.description}
                 >
-                    {t('signing.arc60_view.description', {
-                        domain: request.authData.domain,
-                    })}
+                    {t('signing.arc60_view.description')}
                 </PWText>
+                <PWView style={styles.rows}>
+                    <ReviewDetailRow
+                        label={t('signing.sign_in.domain')}
+                        testID='arc60_domain'
+                    >
+                        <PWText style={styles.rowValue}>
+                            {request.authData.domain}
+                        </PWText>
+                    </ReviewDetailRow>
+                    {!!otherAddress && (
+                        <ReviewDetailRow
+                            label={t('signing.sign_in.address')}
+                            testID='arc60_address'
+                        >
+                            <PWText style={styles.rowValue}>
+                                {otherAddress}
+                            </PWText>
+                        </ReviewDetailRow>
+                    )}
+                </PWView>
                 {!!siwx?.statement && (
                     <PWView style={styles.statementContainer}>
                         <PWText

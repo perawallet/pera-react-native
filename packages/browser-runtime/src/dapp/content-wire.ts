@@ -19,6 +19,7 @@
 // barrel and stay small.
 export * from '../webview/bridge-wire'
 export {
+    WEBAUTHN_CEREMONY_PORT_PREFIX,
     WEBAUTHN_RELAY_SCOPE,
     type WebauthnCeremonyRequest,
     type WebauthnCeremonyResponse,

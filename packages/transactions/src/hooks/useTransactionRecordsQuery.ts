@@ -26,13 +26,12 @@ import type {
     TransactionRecord,
 } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
-import { SECONDS_PER_DAY } from '@perawallet/wallet-core-config'
 import {
     readPositiveIntegerConfig,
     RemoteConfigKeys,
 } from '@perawallet/wallet-core-remote-config'
 import {
-    isoDateToUnixSeconds,
+    localDayRange,
     PeraNetworkError,
     toError,
     type Nullable,
@@ -64,9 +63,9 @@ export type UseTransactionRecordsQueryParams = {
     scope: ChainScope
     /** Sent to the chain, which may ignore it, and kept client-side either way. */
     assetId?: string
-    /** `YYYY-MM-DD`, inclusive, UTC. */
+    /** `YYYY-MM-DD`, inclusive, a day on the device's calendar. */
     afterTime?: string
-    /** `YYYY-MM-DD`, inclusive, UTC. */
+    /** `YYYY-MM-DD`, inclusive, a day on the device's calendar. */
     beforeTime?: string
     /**
      * Applied to the loaded pages, which every type shares, so switching types
@@ -205,10 +204,8 @@ type TypedScan = { key: string; startPage: number }
 const readsFrom = (pages: readonly RecordsPage[], startPage: number): number =>
     pages.slice(startPage).reduce((sum, page) => sum + (page.reads ?? 1), 0)
 
-const unixMsOf = (isoDate?: string): Optional<number> => {
-    const seconds = isoDateToUnixSeconds(isoDate)
-    return Number.isFinite(seconds) ? seconds * 1000 : undefined
-}
+const toMs = (seconds?: number): Optional<number> =>
+    seconds === undefined ? undefined : seconds * 1000
 
 /**
  * History for a chain that keeps no cached rows (see `hasCachedHistoryRows`),
@@ -231,12 +228,8 @@ export const useTransactionRecordsQuery = ({
     typedScanShare = 1,
     isEnabled = true,
 }: UseTransactionRecordsQueryParams): UseTransactionRecordsQueryResult => {
-    const fromMs = unixMsOf(afterTime)
-    const beforeDayMs = unixMsOf(beforeTime)
-    const untilMs =
-        beforeDayMs === undefined
-            ? undefined
-            : beforeDayMs + SECONDS_PER_DAY * 1000
+    const fromMs = toMs(localDayRange(afterTime)?.start)
+    const untilMs = toMs(localDayRange(beforeTime)?.end)
 
     // A record with no timestamp has no time to rule it out by, so the date range keeps it.
     const isInScope = useCallback(

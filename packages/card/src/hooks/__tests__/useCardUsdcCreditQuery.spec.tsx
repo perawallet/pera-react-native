@@ -13,7 +13,11 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { renderHook } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -54,6 +58,7 @@ describe.each(SCOPES)('useCardUsdcCreditQuery ($chainId)', SCOPE => {
     })
     afterEach(() => {
         vi.useRealTimers()
+        onlineManager.setOnline(true)
     })
 
     it('reads the USDC holding fresh each time', async () => {
@@ -154,7 +159,23 @@ describe.each(SCOPES)('useCardUsdcCreditQuery ($chainId)', SCOPE => {
         await expect(outcome).resolves.toBeInstanceOf(UsdcCreditTimeoutError)
     })
 
-    it('surfaces a failed read at once instead of polling past it', async () => {
+    it('keeps waiting past a failed read', async () => {
+        mocks.getAssetBalance
+            .mockRejectedValueOnce(new Error('algod down'))
+            .mockResolvedValueOnce(5_000_000n)
+        const { result } = renderCredit(SCOPE)
+
+        const pending = result.current.waitForUsdcCredit({
+            address: 'ADDR',
+            before: 1_000_000n,
+            minimum: 1n,
+        })
+        await vi.advanceTimersByTimeAsync(1600)
+
+        await expect(pending).resolves.toBe(4_000_000n)
+    })
+
+    it('surfaces what kept the reads failing once the deadline passes', async () => {
         mocks.getAssetBalance.mockRejectedValue(new Error('algod down'))
         const { result } = renderCredit(SCOPE)
 
@@ -168,9 +189,36 @@ describe.each(SCOPES)('useCardUsdcCreditQuery ($chainId)', SCOPE => {
                 () => 'resolved',
                 (error: unknown) => error,
             )
-        await vi.advanceTimersByTimeAsync(5000)
+        await vi.advanceTimersByTimeAsync(46_000)
 
         await expect(outcome).resolves.toMatchObject({ message: 'algod down' })
-        expect(mocks.getAssetBalance).toHaveBeenCalledTimes(1)
+    })
+
+    it('fails an offline balance read instead of holding it until reconnect', async () => {
+        onlineManager.setOnline(false)
+        mocks.getAssetBalance.mockRejectedValue(new Error('offline'))
+        const { result } = renderCredit(SCOPE)
+        const onSettled = vi.fn()
+
+        result.current
+            .readUsdcBalance('ADDR')
+            .then(onSettled, (error: Error) => onSettled(error.message))
+        await vi.advanceTimersByTimeAsync(10)
+
+        expect(onSettled).toHaveBeenCalledWith('offline')
+    })
+
+    it('ends an offline wait at the deadline', async () => {
+        onlineManager.setOnline(false)
+        mocks.getAssetBalance.mockRejectedValue(new Error('offline'))
+        const { result } = renderCredit(SCOPE)
+        const onSettled = vi.fn()
+
+        result.current
+            .waitForUsdcCredit({ address: 'ADDR', before: 0n, minimum: 1n })
+            .then(onSettled, (error: Error) => onSettled(error.message))
+        await vi.advanceTimersByTimeAsync(46_000)
+
+        expect(onSettled).toHaveBeenCalledWith('offline')
     })
 })

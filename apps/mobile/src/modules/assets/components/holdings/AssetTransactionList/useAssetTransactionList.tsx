@@ -115,10 +115,8 @@ export const useAssetTransactionList = ({
     const [customRange, setCustomRange] = useState<CustomDateRange>()
     const { request: requestBottomSheet } = useBottomSheet()
 
-    const { afterTime, beforeTime } = useMemo(
-        () => getFilterTimes(activeFilter, customRange),
-        [activeFilter, customRange],
-    )
+    // Not memoized: the days move on at midnight with the same filter picked.
+    const { afterTime, beforeTime } = getFilterTimes(activeFilter, customRange)
 
     const assetId = asset.assetId
 

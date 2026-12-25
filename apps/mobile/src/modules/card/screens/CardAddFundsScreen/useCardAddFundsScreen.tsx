@@ -39,6 +39,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useNumberPadAmount } from '@components/NumberPad'
 import { useToast } from '@hooks/useToast'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import type { SwapQuoteErrorProps } from '@modules/swap'
 import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import { CardSelectAssetContent } from '../../components/CardSelectAssetContent'
@@ -48,7 +49,12 @@ import {
     useCardManualDeposit,
 } from '../../hooks'
 import type { PeraCardFlowParamList } from '../../routes/types'
-import { USDC_DISPLAY_PRECISION } from '../../utils/usdc'
+import {
+    EMPTY_VALUE,
+    toExactAmountText,
+    toUsdcBalanceText,
+    USDC_DISPLAY_PRECISION,
+} from '../../utils/usdc'
 import { useCardAddFundsSwap } from './useCardAddFundsSwap'
 
 type UseCardAddFundsScreenResult = {
@@ -69,6 +75,8 @@ type UseCardAddFundsScreenResult = {
     secondaryDisplay: string
     /** Swap rate ("1 ALGO ≈ 0.30 USDC"), only in swap mode. */
     rate: Nullable<string>
+    /** Why the typed amount has no quote, only in swap mode. */
+    quoteError: Nullable<SwapQuoteErrorProps>
     handleKey: (key?: string) => void
     onSelectAsset: () => Promise<void>
     isDepositDisabled: boolean
@@ -162,14 +170,16 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
     }, [requestBottomSheet, setAmount])
 
     const balanceDisplay = useMemo(
-        () => sourceBalance.toFixed(USDC_DISPLAY_PRECISION),
-        [sourceBalance],
+        () =>
+            isUsdc
+                ? toUsdcBalanceText(sourceBalance)
+                : toExactAmountText(sourceBalance),
+        [sourceBalance, isUsdc],
     )
 
-    const usdcOutValue = isUsdc
-        ? amountDecimal
-        : (swap.usdcOut ?? new Decimal(0))
-    const secondaryDisplay = `${usdcOutValue.toFixed(USDC_DISPLAY_PRECISION)} ${usdcUnit}`
+    const usdcOutValue =
+        isUsdc || amountDecimal.isZero() ? amountDecimal : swap.usdcOut
+    const secondaryDisplay = `${usdcOutValue?.toFixed(USDC_DISPLAY_PRECISION) ?? EMPTY_VALUE} ${usdcUnit}`
 
     const isValidAmount =
         amountDecimal.gt(0) && amountDecimal.lte(sourceBalance)
@@ -248,6 +258,7 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         amount: value,
         secondaryDisplay,
         rate: isUsdc ? null : swap.rate,
+        quoteError: isUsdc ? null : swap.quoteError,
         handleKey,
         onSelectAsset,
         isDepositDisabled,

@@ -21,6 +21,7 @@ import { ethereumPermissionsOf } from '../ethereumPermissions'
 type StandardCall = EthereumTransactionPresentation['standardCall']
 
 const HIDDEN: EthereumSimulationSectionState = { status: 'hidden' }
+const NO_GRANT = {} as EthereumTransactionPresentation['view']
 const USDC = { assetId: '0xusdc', decimals: 6 } as PeraAsset
 
 const approvalOf = (amount?: Decimal): SpendApproval => ({
@@ -47,7 +48,12 @@ const grantOf = (
     standardCall: StandardCall,
     asset: PeraAsset | null = null,
     simulation: EthereumSimulationSectionState = HIDDEN,
-) => ethereumPermissionsOf({ standardCall }, simulation, asset)[0]?.grant
+) =>
+    ethereumPermissionsOf(
+        { standardCall, view: NO_GRANT },
+        simulation,
+        asset,
+    )[0]?.grant
 
 describe('ethereumPermissionsOf', () => {
     it('reads a token approval with no spend approval as a revoke', () => {
@@ -172,7 +178,7 @@ describe('ethereumPermissionsOf', () => {
 
         expect(
             ethereumPermissionsOf(
-                { standardCall: collection(true) },
+                { standardCall: collection(true), view: NO_GRANT },
                 HIDDEN,
                 null,
             )[0],
@@ -205,7 +211,7 @@ describe('ethereumPermissionsOf', () => {
         }
 
         const permissions = ethereumPermissionsOf(
-            { standardCall: tokenApproval(approvalOf()) },
+            { standardCall: tokenApproval(approvalOf()), view: NO_GRANT },
             simulation,
             USDC,
         )
@@ -218,9 +224,40 @@ describe('ethereumPermissionsOf', () => {
         })
     })
 
+    it.each([
+        [
+            new Decimal(1_500_000),
+            { kind: 'amount', amount: new Decimal('1.5'), isBaseUnits: false },
+        ],
+        [new Decimal(2).pow(160).minus(1), { kind: 'unlimited' }],
+    ])('names who a Permit2 approve of %s lets in', (value, grant) => {
+        const view = {
+            permit2Grant: { contract: '0xusdc', spender: '0xspender', value },
+            knownSpender: { name: 'Uniswap' },
+        } as unknown as EthereumTransactionPresentation['view']
+
+        expect(
+            ethereumPermissionsOf({ standardCall: null, view }, HIDDEN, USDC),
+        ).toEqual([
+            {
+                key: '0xusdc-0xspender',
+                spender: '0xspender',
+                spenderName: 'Uniswap',
+                contract: '0xusdc',
+                asset: USDC,
+                isCollectionWide: false,
+                grant,
+            },
+        ])
+    })
+
     it('has nothing to show for a call that grants no permission', () => {
         expect(
-            ethereumPermissionsOf({ standardCall: null }, HIDDEN, null),
+            ethereumPermissionsOf(
+                { standardCall: null, view: NO_GRANT },
+                HIDDEN,
+                null,
+            ),
         ).toEqual([])
     })
 })

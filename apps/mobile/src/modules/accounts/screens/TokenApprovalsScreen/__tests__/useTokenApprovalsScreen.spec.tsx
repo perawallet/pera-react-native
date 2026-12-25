@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
         revokingApproval: null as unknown,
         approvals: {
             data: [] as unknown[],
+            isIncomplete: false,
             isPending: false,
             isPreparing: false,
             isError: false,
@@ -138,6 +139,7 @@ describe('useTokenApprovalsScreen', () => {
         mocks.revokingApproval = null
         mocks.approvals = {
             data: [],
+            isIncomplete: false,
             isPending: false,
             isPreparing: false,
             isError: false,
@@ -327,6 +329,22 @@ describe('useTokenApprovalsScreen', () => {
 
     it('reports no load error while the list is readable', () => {
         expect(render().current.loadError).toBeNull()
+    })
+
+    it('says the list is incomplete when an approval could not be read', () => {
+        expect(render().current.isIncomplete).toBe(false)
+
+        mocks.approvals.isIncomplete = true
+
+        expect(render().current.isIncomplete).toBe(true)
+    })
+
+    it('says the rows of an earlier read are incomplete once a refresh fails', () => {
+        mocks.approvals.data = [unlimited]
+        mocks.approvals.isError = true
+        mocks.approvals.error = new Error('boom')
+
+        expect(render().current.isIncomplete).toBe(true)
     })
 
     it.each([

@@ -11,7 +11,11 @@
  */
 
 import { zeroBytes } from '@perawallet/wallet-core-kms'
-import { bytesToHex, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    bytesToHex,
+    hexToBytes,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import { randomBytes } from 'crypto'
 import type { MonotonicLockout } from './lockout'
 import { pbkdf2Hash } from './pbkdf2'
@@ -50,14 +54,6 @@ export type PinRecord = {
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-
-const hexToBytes = (hex: string): Uint8Array => {
-    const bytes = new Uint8Array(hex.length / 2)
-    for (let i = 0; i < bytes.length; i += 1) {
-        bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-    }
-    return bytes
-}
 
 const hashPin = (pin: string, salt: Uint8Array): Promise<Uint8Array> =>
     pbkdf2Hash(pin, salt, PBKDF2_ITERATIONS, HASH_LENGTH_BYTES, PBKDF2_DIGEST)

@@ -16,9 +16,14 @@ import type { Contact, NewContact } from '@perawallet/wallet-core-contacts'
 import type { BackupActionOutcome } from '@perawallet/wallet-core-backup'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
+import {
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 import { useEditContactForm } from '../useEditContactForm'
 
 const editContactMock = vi.fn()
+const addContactMock = vi.fn()
 const deleteContactMock = vi.fn(() => true)
 const setSelectedContactMock = vi.fn()
 const goBackMock = vi.fn()
@@ -27,6 +32,7 @@ const replaceMock = vi.fn()
 // selected in the app, no route params); deeplink tests override the return.
 const useContactsMock = vi.fn()
 const errorToastMock = vi.fn()
+const successToastMock = vi.fn()
 const isContactBackedUpMock = vi.fn((_id: string) => false)
 const isCloudBackupEnabledMock = vi.fn(() => false)
 const deleteContactFromBackupMock = vi.fn(
@@ -85,7 +91,10 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
 }))
 
 vi.mock('@hooks/useToast', () => ({
-    useToast: () => ({ errorToast: errorToastMock }),
+    useToast: () => ({
+        errorToast: errorToastMock,
+        successToast: successToastMock,
+    }),
 }))
 
 // Stub the underlying form hook so tests can control `isValid` / observe
@@ -127,6 +136,7 @@ describe('useEditContactForm', () => {
         // params. Deeplink tests override useRouteMock / useContactsMock.
         useContactsMock.mockReturnValue({
             editContact: editContactMock,
+            addContact: addContactMock,
             deleteContact: deleteContactMock,
             selectedContact,
             setSelectedContact: setSelectedContactMock,
@@ -159,6 +169,7 @@ describe('useEditContactForm', () => {
             // Alice is selected in-app, but the link is for Bob's address.
             useContactsMock.mockReturnValue({
                 editContact: editContactMock,
+                addContact: addContactMock,
                 deleteContact: deleteContactMock,
                 selectedContact,
                 setSelectedContact: setSelectedContactMock,
@@ -182,6 +193,7 @@ describe('useEditContactForm', () => {
         it('saves the contact the deeplink address names, by its id', () => {
             useContactsMock.mockReturnValue({
                 editContact: editContactMock,
+                addContact: addContactMock,
                 deleteContact: deleteContactMock,
                 selectedContact,
                 setSelectedContact: setSelectedContactMock,
@@ -213,6 +225,7 @@ describe('useEditContactForm', () => {
             // Cold-start / force-quit case: nothing selected, contact absent.
             useContactsMock.mockReturnValue({
                 editContact: editContactMock,
+                addContact: addContactMock,
                 deleteContact: deleteContactMock,
                 selectedContact: null,
                 setSelectedContact: setSelectedContactMock,
@@ -232,6 +245,59 @@ describe('useEditContactForm', () => {
             expect(useContactFormMock).toHaveBeenCalledWith(expected)
         })
 
+        it('adds the contact when the link names an address no contact holds', () => {
+            useRouteMock.mockReturnValue({
+                params: { address: 'CAROL789', label: 'Carol' },
+            })
+            formState.isValid = true
+            const { result } = renderHook(() => useEditContactForm())
+
+            act(() => {
+                result.current.save({
+                    name: 'Carol',
+                    addresses: { algorand: 'CAROL789' },
+                })
+            })
+
+            expect(addContactMock).toHaveBeenCalledWith({
+                name: 'Carol',
+                addresses: { algorand: 'CAROL789' },
+            })
+            expect(successToastMock).toHaveBeenCalled()
+            expect(editContactMock).not.toHaveBeenCalled()
+            expect(goBackMock).toHaveBeenCalled()
+        })
+
+        it('targets a saved EVM contact the link writes in another letter case', () => {
+            registerEthereumChain()
+            const saved: Contact = {
+                id: 'eve',
+                name: 'Eve',
+                addresses: {
+                    evm: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
+                },
+            }
+            useContactsMock.mockReturnValue({
+                editContact: editContactMock,
+                addContact: addContactMock,
+                deleteContact: deleteContactMock,
+                selectedContact: null,
+                setSelectedContact: setSelectedContactMock,
+                contacts: [saved],
+            })
+            useRouteMock.mockReturnValue({
+                params: {
+                    address: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed',
+                    chainId: 'ethereum',
+                },
+            })
+
+            const { result } = renderHook(() => useEditContactForm())
+            restoreAlgorandOnlyChains()
+
+            expect(result.current.contact).toEqual(saved)
+        })
+
         it("matches the link's address against its chain's family entry", () => {
             const saved = {
                 id: 'eve',
@@ -245,6 +311,7 @@ describe('useEditContactForm', () => {
             }
             useContactsMock.mockReturnValue({
                 editContact: editContactMock,
+                addContact: addContactMock,
                 deleteContact: deleteContactMock,
                 selectedContact: other,
                 setSelectedContact: setSelectedContactMock,
@@ -305,6 +372,7 @@ describe('useEditContactForm', () => {
     it('saves only the families the form holds, so a removed one is dropped', () => {
         useContactsMock.mockReturnValue({
             editContact: editContactMock,
+            addContact: addContactMock,
             deleteContact: deleteContactMock,
             selectedContact: {
                 ...selectedContact,

@@ -24,7 +24,7 @@ import {
     it,
     vi,
 } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { SENDER } from '@packages/chain-ethereum/src/__tests__/testing'
 import {
@@ -40,6 +40,8 @@ import {
     teardownTestDatabase,
 } from '@test-utils/database-setup'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import { useDatabaseReadinessStore } from '@hooks/useDatabaseReadinessStore.web'
+import { DappRequestSurface } from '@modules/dapp/routes/DappRequestSurface'
 import { WcConnectScreen } from '@modules/dapp/screens/WcConnectScreen'
 import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
 
@@ -68,6 +70,14 @@ vi.mock('@modules/dapp/hooks/useDappRequest.web', () => ({
         approve: dappRequest.approve,
         reject: dappRequest.reject,
         deliveryError: false,
+    }),
+}))
+const vault = vi.hoisted(() => ({ isInitialized: true }))
+vi.mock('@modules/vault/hooks/useVaultLockState.web', () => ({
+    useVaultLockState: () => ({
+        isInitialized: vault.isInitialized,
+        isUnlocked: vault.isInitialized,
+        refresh: vi.fn(),
     }),
 }))
 vi.mock('@hooks/useApprovalArming.web', () => ({
@@ -135,6 +145,7 @@ describe("Flow: the extension's connect window lists accounts on the dApp's chai
         await resetTestDatabase()
         resetTestKeystore()
         dappRequest.approval = null
+        vault.isInitialized = true
         useAccountsStore
             .getState()
             .setAccounts([UNIVERSAL_ACCOUNT, ALGO25_ACCOUNT])
@@ -216,5 +227,44 @@ describe("Flow: the extension's connect window lists accounts on the dApp's chai
         expect(
             screen.queryByTestId(`wc_account_row_${ALGO25_ACCOUNT.id}`),
         ).toBeNull()
+    })
+
+    // The rows read the wallet database, which this window opens after it
+    // first renders.
+    it('Given the database is still opening, when the window opens, then the accounts appear only once it is open', async () => {
+        useDatabaseReadinessStore.getState().resetState()
+        dappRequest.approval = proposalApproval('pera-dapp', 'algorand')
+
+        render(<DappRequestSurface />)
+
+        expect(screen.queryByTestId('wc-connect-connect')).toBeNull()
+
+        act(() => useDatabaseReadinessStore.getState().setReadiness('ready'))
+
+        await waitFor(() => rowOf(UNIVERSAL_ACCOUNT))
+    })
+
+    // Nothing opens the database before a wallet exists.
+    it('Given no wallet is set up, when the window opens, then it says there is no account and the user can cancel', async () => {
+        useDatabaseReadinessStore.getState().resetState()
+        useAccountsStore.getState().setAccounts([])
+        vault.isInitialized = false
+        dappRequest.approval = proposalApproval('pera-dapp', 'algorand')
+
+        render(<DappRequestSurface />)
+
+        await waitFor(() => screen.getByTestId('dapp_connect_no_accounts'))
+        fireEvent.click(screen.getByTestId('wc-connect-cancel'))
+        expect(dappRequest.reject).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given the database failed to open, when the window opens, then the user can still decide', async () => {
+        act(() => useDatabaseReadinessStore.getState().setReadiness('failed'))
+        dappRequest.approval = proposalApproval('pera-dapp', 'algorand')
+
+        render(<DappRequestSurface />)
+
+        await waitFor(() => rowOf(UNIVERSAL_ACCOUNT))
+        expect(screen.getByTestId('wc-connect-cancel')).toBeTruthy()
     })
 })

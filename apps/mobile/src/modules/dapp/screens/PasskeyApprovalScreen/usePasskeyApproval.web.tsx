@@ -36,11 +36,12 @@ import {
     getKeystoreStore,
 } from '@perawallet/wallet-extension-provider'
 import {
+    getPendingApproval,
     rejectPasskey,
     resolvePasskey,
     type PendingApproval,
 } from '@perawallet/wallet-core-browser-runtime'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequireVaultPassword } from '@modules/vault'
 import {
@@ -97,6 +98,28 @@ const asPasskeyApproval = (
     return null
 }
 
+/**
+ * False once the page stopped waiting. A passkey minted or signed after that
+ * would reach nobody, so an unanswered check counts as "no".
+ */
+const isStillPending = async (requestId: string): Promise<boolean> => {
+    try {
+        return (await getPendingApproval(requestId)) !== null
+    } catch {
+        return false
+    }
+}
+
+// A request that was already withdrawn, or whose service worker is gone, has
+// nobody left to tell: the refusal still stands and the window may close.
+const refuse = async (requestId: string, reason: string): Promise<void> => {
+    try {
+        await rejectPasskey(requestId, reason)
+    } catch (error) {
+        logger.warn('Passkey refusal was not delivered', { error })
+    }
+}
+
 type UsePasskeyApprovalResult = {
     isLoading: boolean
     isCreate: boolean
@@ -107,7 +130,10 @@ type UsePasskeyApprovalResult = {
     isBusy: boolean
     /** The credential reached the page; shown briefly before the window closes. */
     isConfirmed: boolean
-    /** False until the window is armed (see useApprovalArming) or while busy. */
+    /**
+     * False until the window is armed (see useApprovalArming), while busy, and
+     * after an error: the page has its answer by then, so a retry can't reach it.
+     */
     canApprove: boolean
     error: Nullable<string>
     approve: () => Promise<void>
@@ -128,9 +154,8 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
 
     const approve = useCallback(async (): Promise<void> => {
         const current = asPasskeyApproval(approval)
-        if (!requestId || !current || !isArmed || isConfirmed) return
+        if (!requestId || !current || !isArmed || isConfirmed || error) return
         setIsBusy(true)
-        setError(null)
         // CRITICAL: `current.origin` is the browser-stamped frame origin the
         // service worker read off `chrome.runtime.MessageSender` —
         // never a value asserted by the intercepted page itself. Passing
@@ -150,7 +175,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
                 // Declining the check is declining the ceremony — never fall
                 // through and assert with UV off, since the RP said required.
                 setIsBusy(false)
-                await rejectPasskey(requestId, 'NotAllowedError')
+                await refuse(requestId, 'NotAllowedError')
                 window.close()
                 return
             }
@@ -179,10 +204,16 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
                         enableCloseOnBackdropPress: false,
                     },
                 })
-                return chosen ?? null
+                return chosen && (await isStillPending(requestId))
+                    ? chosen
+                    : null
             },
         }
         try {
+            if (!(await isStillPending(requestId))) {
+                setError(t('dapp.passkey.error'))
+                return
+            }
             // Both halves of the same keystore: the engine mints and signs,
             // the reactive store is where the freshly derived public key and
             // the credential list are read back from.
@@ -213,7 +244,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
             // DOMException instead of a generic cancellation.
             const reason = e instanceof Error ? e.name : 'UnknownError'
             setError(t('dapp.passkey.error'))
-            await rejectPasskey(requestId, reason)
+            await refuse(requestId, reason)
             return
         } finally {
             setIsBusy(false)
@@ -224,6 +255,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
         approval,
         isArmed,
         isConfirmed,
+        error,
         requireVaultPassword,
         requestBottomSheet,
         t,
@@ -231,7 +263,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
 
     const decline = useCallback(async (): Promise<void> => {
         if (!requestId) return
-        await rejectPasskey(requestId, 'declined')
+        await refuse(requestId, 'declined')
         window.close()
     }, [requestId])
 
@@ -243,7 +275,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
         origin: passkeyApproval?.origin ?? '',
         isBusy,
         isConfirmed,
-        canApprove: isArmed && !isBusy,
+        canApprove: isArmed && !isBusy && !error,
         error,
         approve,
         decline,

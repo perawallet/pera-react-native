@@ -27,7 +27,10 @@ const mockKeyStoreGenerate = vi.fn(
     async (options: any) => options?.params?.id ?? 'generated-key',
 )
 
+const mockCompact = vi.fn()
+
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    compactKeystoreStorage: () => mockCompact(),
     getKeystoreStore: () => ({
         get state() {
             return { keys: mockKeystoreKeys, status: 'idle' as const }
@@ -134,6 +137,18 @@ describe('removeKeyTree', () => {
         vi.clearAllMocks()
         mockKeystoreKeys = []
         mockMaterialIds = new Set()
+    })
+
+    it('compacts the storage once the last key is gone', async () => {
+        seedBip39Root('hd-1')
+        childOf('child-1', 'hd-1')
+        mockCompact.mockImplementationOnce(() => {
+            expect(mockKeystoreKeys).toEqual([])
+        })
+
+        await removeKeyTree('hd-1')
+
+        expect(mockCompact).toHaveBeenCalledOnce()
     })
 
     it('removes the seed and any keys whose parentKeyId points to it', async () => {

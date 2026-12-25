@@ -11,6 +11,7 @@
  */
 
 import type { Decimal } from 'decimal.js'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     PWIcon,
     PWImage,
@@ -22,6 +23,7 @@ import {
 import { CurrencyAmount } from '@components/CurrencyAmount'
 import peraCardImage from '@assets/images/pera-card.png'
 import { useLanguage } from '@hooks/useLanguage'
+import { CardBalanceUnavailable } from '../CardBalanceUnavailable'
 import { useStyles } from './styles'
 
 // lanekeep-ignore-next-line pera/no-numeric-sizes reason: balance skeleton placeholder width
@@ -30,10 +32,15 @@ const BALANCE_SKELETON_WIDTH = 160
 const BALANCE_SKELETON_HEIGHT = 34
 
 type PeraCardBalanceSectionProps = {
-    /** On-card balance, plus the linked account's balance when auto-funding. */
-    balance: Decimal
+    /**
+     * On-card balance, plus the linked account's balance when auto-funding.
+     * Null when it could not be read.
+     */
+    balance: Nullable<Decimal>
     /** True while the balances are still being fetched. */
     isLoading: boolean
+    isOffline: boolean
+    onRetry: () => void
     currency: string
     /** Localised "Auto/Manual Funding enabled" status. */
     fundingTypeLabel: string
@@ -43,6 +50,8 @@ type PeraCardBalanceSectionProps = {
 export const PeraCardBalanceSection = ({
     balance,
     isLoading,
+    isOffline,
+    onRetry,
     currency,
     fundingTypeLabel,
     onChangeFundingType,
@@ -80,6 +89,12 @@ export const PeraCardBalanceSection = ({
                     precision='compact'
                     symbolPosition='end'
                     variant='h1'
+                />
+            )}
+            {!isLoading && balance === null && (
+                <CardBalanceUnavailable
+                    isOffline={isOffline}
+                    onRetry={onRetry}
                 />
             )}
 

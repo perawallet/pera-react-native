@@ -24,7 +24,6 @@ import { useLanguage } from '@hooks/useLanguage'
 
 import { TotalWithSecondaryCrypto } from '@components/TotalWithSecondaryCrypto'
 import { WealthChart } from '@components/WealthChart'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import {
     EXPANDABLE_PANEL_ANIMATION_DURATION,
@@ -39,13 +38,10 @@ import { UserPreferences } from '@constants/user-preferences'
 import { InfoButton } from '@components/InfoButton'
 import { usePortfolioChange } from './usePortfolioChange'
 import { usePortfolioView } from './usePortfolioView'
-import { usePortfolioChart } from './usePortfolioChart'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { ValueChangeLine } from '@components/ValueChangeLine'
 
-export type PortfolioViewProps = {
-    onDataSelected?: (selected: Nullable<PortfolioValueHistoryItem>) => void
-} & PWViewProps
+export type PortfolioViewProps = PWViewProps
 
 export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
     const {
@@ -83,11 +79,6 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
         selectedValue: selectedPoint?.preferredValue,
         currentValue: chartEndValue,
         priceChange,
-    })
-
-    const { chartSelectionChanged } = usePortfolioChart({
-        setSelectedPoint,
-        onDataSelected: props.onDataSelected,
     })
 
     // Timed to the ExpandablePanel below so the toggle chevron moves together
@@ -185,7 +176,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
                                 period={period}
                                 enabled={isChartShown && isDrawerOpen}
                                 currentValue={chartEndValue}
-                                onSelectionChanged={chartSelectionChanged}
+                                onSelectionChanged={setSelectedPoint}
                             />
                             <ChartPeriodSelection
                                 value={period}

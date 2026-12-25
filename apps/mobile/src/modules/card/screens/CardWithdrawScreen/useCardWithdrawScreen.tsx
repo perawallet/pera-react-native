@@ -17,21 +17,23 @@ import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useNumberPadAmount } from '@components/NumberPad'
+import { UNKNOWN_AMOUNT_PLACEHOLDER } from '@constants/ui'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useCardScope } from '../../hooks/useCardScope'
 import { CardWithdrawConfirmationSheet } from '../../components/CardWithdrawConfirmationSheet'
 import { useCardEscrowBalance, useCardOwnerAccount } from '../../hooks'
 import type { PeraCardFlowParamList } from '../../routes/types'
-import {
-    USDC_DISPLAY_PRECISION,
-    USDC_FALLBACK_DECIMALS,
-} from '../../utils/usdc'
+import { toUsdcBalanceText, USDC_FALLBACK_DECIMALS } from '../../utils/usdc'
 
 type UseCardWithdrawScreenResult = {
     /** Where the contract releases the funds: always the card's owner. */
     destinationAccount: Nullable<WalletAccount>
-    /** USDC on the card, formatted. */
+    /** USDC on the card, formatted; a placeholder while not read yet. */
     balanceDisplay: string
+    /** The balance could not be read, which blocks the form. */
+    isBalanceUnavailable: boolean
+    isOffline: boolean
+    onRetryBalance: () => void
     /** Raw typed amount string, or null/undefined when empty. */
     // lanekeep-ignore-next-line pera/amount-types reason: the keypad's raw text, which can be a partial entry like `0.`; the Decimal is derived from it
     amount: Maybe<string>
@@ -51,7 +53,12 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
     const { request: requestBottomSheet } = useBottomSheet()
 
     const destinationAccount = useCardOwnerAccount()
-    const { balance: cardBalance } = useCardEscrowBalance()
+    const {
+        balance: cardBalance,
+        isLoading: isBalanceLoading,
+        isOffline,
+        refetch: onRetryBalance,
+    } = useCardEscrowBalance()
     const { pending } = useCardPendingWithdrawalQuery(scope)
 
     const {
@@ -61,12 +68,18 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
     } = useNumberPadAmount({ decimals: USDC_FALLBACK_DECIMALS })
 
     const balanceDisplay = useMemo(
-        () => cardBalance.toFixed(USDC_DISPLAY_PRECISION),
+        () =>
+            cardBalance === null
+                ? UNKNOWN_AMOUNT_PLACEHOLDER
+                : toUsdcBalanceText(cardBalance),
         [cardBalance],
     )
 
     const hasPendingWithdrawal = pending !== null
-    const isValidAmount = amountDecimal.gt(0) && amountDecimal.lte(cardBalance)
+    const isValidAmount =
+        cardBalance !== null &&
+        amountDecimal.gt(0) &&
+        amountDecimal.lte(cardBalance)
     const isWithdrawDisabled =
         !destinationAccount || !isValidAmount || hasPendingWithdrawal
 
@@ -102,6 +115,9 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
     return {
         destinationAccount,
         balanceDisplay,
+        isBalanceUnavailable: cardBalance === null && !isBalanceLoading,
+        isOffline,
+        onRetryBalance,
         amount: value,
         handleKey,
         isWithdrawDisabled,

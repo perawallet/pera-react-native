@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     setDestination: vi.fn(),
     isValidAddress: vi.fn<(address: string) => boolean>(),
     screenRecipient: vi.fn<(address: string) => Promise<boolean>>(),
+    useAccountBalancesQuery: vi.fn(),
 }))
 
 const RECEIVER = 'R'.repeat(58)
@@ -47,10 +48,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         chainId: string,
         address: string,
     ) => accounts.find(a => a.chains[chainId]?.address === address),
-    useAccountBalancesQuery: () => ({
-        accountBalances: new Map(),
-        isPending: false,
-    }),
+    useAccountBalancesQuery: mocks.useAccountBalancesQuery,
     useOnChainAccountStateQuery: () => ({
         data: undefined,
         isFetching: false,
@@ -88,6 +86,10 @@ describe('useSendDestinationRouter', () => {
         useRemoteConfigStore.getState().resetState()
         mocks.isValidAddress.mockReturnValue(true)
         mocks.screenRecipient.mockResolvedValue(true)
+        mocks.useAccountBalancesQuery.mockReturnValue({
+            accountBalances: new Map(),
+            isPending: false,
+        })
         addressCodecs.register({
             ...fixtureCodec,
             chainId: 'algorand',
@@ -125,6 +127,36 @@ describe('useSendDestinationRouter', () => {
 
         await act(() => result.current.resolveDestination(RECEIVER))
 
+        expect(mocks.setSendMode).toHaveBeenCalledWith('normal')
+        expect(mocks.navigate).toHaveBeenCalledWith('ConfirmTransaction')
+    })
+
+    it('sends normally to a local receiver that holds the asset, reading only that asset', async () => {
+        mocks.useAccountBalancesQuery.mockImplementation(
+            (_accounts, _scope, _enabled, filters) => ({
+                accountBalances: new Map([
+                    [
+                        RECEIVER,
+                        {
+                            assetBalances: filters.assetIds.map(
+                                (assetId: string) => ({ assetId }),
+                            ),
+                        },
+                    ],
+                ]),
+                isPending: false,
+            }),
+        )
+        const { result } = renderHook(() => useSendDestinationRouter())
+
+        await act(() => result.current.resolveDestination(RECEIVER))
+
+        expect(mocks.useAccountBalancesQuery).toHaveBeenLastCalledWith(
+            expect.anything(),
+            expect.anything(),
+            undefined,
+            { assetIds: ['123'] },
+        )
         expect(mocks.setSendMode).toHaveBeenCalledWith('normal')
         expect(mocks.navigate).toHaveBeenCalledWith('ConfirmTransaction')
     })

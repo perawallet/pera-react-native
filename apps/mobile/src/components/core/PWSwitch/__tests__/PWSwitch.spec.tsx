@@ -21,10 +21,25 @@ vi.mock('@hooks/useHaptics', () => ({
 }))
 
 describe('PWSwitch', () => {
+    it('hands its name to the switch', () => {
+        const { getByRole } = render(
+            <PWSwitch
+                accessibilityLabel='Haptics'
+                value={false}
+                onValueChange={vi.fn()}
+            />,
+        )
+
+        expect(getByRole('switch').getAttribute('accessibilitylabel')).toBe(
+            'Haptics',
+        )
+    })
+
     it('calls onValueChange when toggled', () => {
         const onValueChange = vi.fn()
         const { getByRole } = render(
             <PWSwitch
+                accessibilityLabel='Haptics'
                 value={false}
                 onValueChange={onValueChange}
             />,
@@ -38,6 +53,7 @@ describe('PWSwitch', () => {
         mockHaptics.selection.mockClear()
         const { getByRole } = render(
             <PWSwitch
+                accessibilityLabel='Haptics'
                 value={false}
                 onValueChange={vi.fn()}
             />,

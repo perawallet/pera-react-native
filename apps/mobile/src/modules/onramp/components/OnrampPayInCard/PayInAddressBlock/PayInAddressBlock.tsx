@@ -12,6 +12,7 @@
 
 import { PWText, PWTouchableIcon, PWView } from '@components/core'
 import { CopyableText } from '@components/CopyableText'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useClipboard } from '@hooks/useClipboard'
 
@@ -21,6 +22,7 @@ export type PayInAddressBlockProps = {
 }
 
 export const PayInAddressBlock = ({ label, value }: PayInAddressBlockProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const { copyToClipboard } = useClipboard()
 
@@ -32,23 +34,26 @@ export const PayInAddressBlock = ({ label, value }: PayInAddressBlockProps) => {
             >
                 {label}
             </PWText>
-            <CopyableText
-                copyValue={value}
-                style={styles.addressRow}
-            >
-                <PWText
-                    variant='body'
-                    style={styles.addressValue}
+            <PWView style={styles.addressRow}>
+                <CopyableText
+                    copyValue={value}
+                    style={styles.addressContent}
                 >
-                    {value}
-                </PWText>
+                    <PWText
+                        variant='body'
+                        style={styles.addressValue}
+                    >
+                        {value}
+                    </PWText>
+                </CopyableText>
                 <PWTouchableIcon
                     name='copy'
                     size='sm'
                     variant='secondary'
                     onPress={() => void copyToClipboard(value)}
+                    accessibilityLabel={t('contacts.view_contact.copy')}
                 />
-            </CopyableText>
+            </PWView>
         </PWView>
     )
 }

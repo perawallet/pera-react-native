@@ -51,7 +51,11 @@ import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
-import { formatSwapFee } from '@modules/swap'
+import {
+    formatSwapFee,
+    hasHighPriceImpact,
+    type SwapQuoteErrorProps,
+} from '@modules/swap'
 import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import {
@@ -60,11 +64,13 @@ import {
     useCardManualDeposit,
 } from '../../hooks'
 import type { CardStepStatus } from '../../components/CardStepRow'
-import { USDC_DISPLAY_PRECISION } from '../../utils/usdc'
+import {
+    EMPTY_VALUE,
+    toExactAmountText,
+    USDC_DISPLAY_PRECISION,
+} from '../../utils/usdc'
 import type { PeraCardFlowParamList } from '../../routes/types'
 import { useCardAddFundsSwap } from '../CardAddFundsScreen/useCardAddFundsSwap'
-
-const EMPTY_VALUE = '—'
 
 /**
  * `swapping` covers the swap itself, `depositing` the wait for the USDC to
@@ -149,11 +155,14 @@ type UseCardConfirmSwapScreenResult = {
     priceDisplay: string
     slippageDisplay: string
     priceImpactDisplay: string
+    isPriceImpactHigh: boolean
     minimumReceivedDisplay: string
     exchangeFeeDisplay: string
     peraFeeDisplay: string
     /** True while the (re-fetched) quote is still loading. */
     isQuoteLoading: boolean
+    /** Why there is no quote to confirm. */
+    quoteError: Nullable<SwapQuoteErrorProps>
     isConfirmDisabled: boolean
     isConfirming: boolean
     handleConfirm: () => void
@@ -174,6 +183,11 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     const showDepositError = useCardErrorToast({
         titleKey: i18nKey('peraCard.add_funds.swap_deposit_failed_title'),
         bodyKey: i18nKey('peraCard.add_funds.swap_deposit_failed_body'),
+        shouldUseBackendMessage: false,
+    })
+    const showSwapError = useCardErrorToast({
+        titleKey: i18nKey('peraCard.add_funds.swap_error_title'),
+        bodyKey: i18nKey('peraCard.account.error_body'),
         shouldUseBackendMessage: false,
     })
     const [step, setStep] = useState<CardConfirmSwapStep>('idle')
@@ -215,19 +229,25 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
 
     // Re-quote at confirm time so we sign the freshest rate (no need to pass the
     // non-serializable quote through navigation).
-    const { quote, isQuoteFetching, isSwapping, executeSwap, refreshQuote } =
-        useCardAddFundsSwap({
-            account,
-            sourceAssetId: params.sourceAssetId,
-            sourceDecimals,
-            usdcAssetId: usdcAssetId ?? '',
-            usdcDecimals,
-            amount: amountDecimal,
-            // No known USDC id on this network — nothing to swap into. In
-            // practice this screen is unreachable in that case (Add Funds
-            // never offers the swap), but the type still admits it.
-            enabled: usdcAssetId !== null,
-        })
+    const {
+        quote,
+        isQuoteFetching,
+        quoteError,
+        isSwapping,
+        executeSwap,
+        refreshQuote,
+    } = useCardAddFundsSwap({
+        account,
+        sourceAssetId: params.sourceAssetId,
+        sourceDecimals,
+        usdcAssetId: usdcAssetId ?? '',
+        usdcDecimals,
+        amount: amountDecimal,
+        // No known USDC id on this network — nothing to swap into. In
+        // practice this screen is unreachable in that case (Add Funds
+        // never offers the swap), but the type still admits it.
+        enabled: usdcAssetId !== null,
+    })
 
     // The swap earns the same fee here as on the Swap tab, so it reports the
     // same steps; the quote is on screen as soon as it arrives.
@@ -325,7 +345,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             successToast(
                 t('peraCard.add_funds.deposit_success_title'),
                 t('peraCard.add_funds.swap_deposit_success_body', {
-                    amount: amount.toFixed(USDC_DISPLAY_PRECISION),
+                    amount: toExactAmountText(amount),
                 }),
             )
             invalidateBalances()
@@ -371,11 +391,21 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
 
     const handleConfirm = useCallback(() => {
         const run = async () => {
+            setStep('swapping')
             if (accountAddress) {
-                balanceBeforeRef.current = await readUsdcBalance(accountAddress)
+                try {
+                    balanceBeforeRef.current =
+                        await readUsdcBalance(accountAddress)
+                } catch (error) {
+                    setStep('idle')
+                    logger.error('Card balance read before swap failed', {
+                        error,
+                    })
+                    await showSwapError(error)
+                    return
+                }
             }
             creditedRef.current = null
-            setStep('swapping')
             hasConsentHeldRef.current = watchConsent()
             const outcome = await executeSwap()
             if (outcome.kind === 'success') {
@@ -421,6 +451,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         executeSwap,
         refreshQuote,
         depositCredit,
+        showSwapError,
         successToast,
         errorToast,
         infoToast,
@@ -439,10 +470,12 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         priceDisplay,
         slippageDisplay,
         priceImpactDisplay,
+        isPriceImpactHigh: quote !== null && hasHighPriceImpact(quote),
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
         isQuoteLoading: isQuoteFetching && !quote,
+        quoteError,
         isConfirmDisabled: !quote || isQuoteFetching || isBusy,
         isConfirming: isBusy,
         step,

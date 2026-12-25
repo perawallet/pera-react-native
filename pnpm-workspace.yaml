@@ -94,14 +94,16 @@ catalog:
   # out of step with core's would build sessions core then rejects.
   # pin: follows @walletconnect/core
   "@walletconnect/utils": 2.26.1
-  # 3.7.0 is a floor, not a preference: the `pqsig` field and the
-  # scheme-agnostic PQ signer surface Pera's quantum accounts sign with landed
-  # in that release (algorand/js-algorand-sdk PR #1102). 3.6.x still resolves
-  # and type-checks, it just silently cannot sign a quantum account — so
-  # tools/check-single-algosdk.mjs enforces this range against the *resolved*
+  # Exact, like algokit-utils: it builds and signs every Algorand transaction, so
+  # an upgrade is a deliberate change, never a side effect of an install.
+  # Never go below 3.7.0: the `pqsig` field and the scheme-agnostic PQ signer
+  # surface Pera's quantum accounts sign with landed in that release
+  # (algorand/js-algorand-sdk PR #1102). 3.6.x still resolves and type-checks,
+  # it just silently cannot sign a quantum account — so
+  # tools/check-single-algosdk.mjs enforces this pin against the *resolved*
   # version, and packages/chain-algorand/src/blockchain/pq/__tests__/algosdkPqSupport.spec.ts
   # asserts the surface itself.
-  algosdk: ^3.7.0
+  algosdk: 3.9.0
   before-after-hook: ^4.0.0
   buffer: ^6.0.3
   decimal.js: ^10.6.0
@@ -128,7 +130,6 @@ catalog:
   # this only with `pnpm fallow` green on the new release.
   # pin: hold 3.30.0
   fallow: 3.30.0
-  fast-glob: ^3.3.2
   htmlparser2: 12.0.0
   jsdom: ^30.0.1
   ky: ^2.0.2
@@ -177,12 +178,6 @@ auditConfig:
     # @expo/metro-file-map, which match our own build globs, never user input,
     # and never ship to a device. Drop this entry once braces publishes a fix.
     - GHSA-vfj7-8cjw-p6xm # braces: stack exhaustion via deeply nested patterns
-    # picomatch has no patched release (first_patched_version: null; npm's
-    # latest is 4.0.7). Its consumers are metro, vite, vitest, @expo/cli and the
-    # glob helpers under them, which match our own build globs, never user
-    # input, and never ship to a device. Drop this entry once picomatch
-    # publishes a fix.
-    - GHSA-fc5q-39xc-vjpf # picomatch: ReDoS through single-branch repeated extglobs
     # zod 3.x has no patched release (fixed only in 4.6.6). The only 3.x copy is
     # @expo/cli's, which never ships to a device; the zod override floors every
     # 4.x copy. Drop this entry once @expo/cli moves to zod 4.
@@ -220,33 +215,15 @@ auditConfig:
     - GHSA-rwwr-mcmf-whxp # plist: exponential recursion in the binary parser
 
 minimumReleaseAgeExclude:
-  # @algorandfoundation/keystore is deliberately NOT listed: nothing in the
-  # workspace depends on it, so it needs no freshness exemption of its own.
-  # keystore-core and keystore-web ARE direct dependencies that share the
-  # keystore canary publish date, so they keep their exemption independent of
-  # the removed keystore pin: keystore-core is consumed by
-  # extensions/provider, extensions/passkey-autofill, extensions/vault-chrome,
-  # packages/kms and packages/passkeys; keystore-web only by extensions/provider.
-  # keystore-node is not listed: it arrives transitively, and its own
-  # canary.3 publish (2026-08-13) already clears the 7-day minimumReleaseAge
-  # window unaided, so no exclude entry is needed for it either.
-  - '@algorandfoundation/keystore-core'
-  - '@algorandfoundation/keystore-web'
-  - '@algorandfoundation/provider-migrations'
-  - '@algorandfoundation/react-native-keystore'
-  - '@algorandfoundation/react-native-passkey-autofill'
-  - '@joe-p/react-native-falcon'
-  - '@perawallet/walletconnect'
-  - falcon-1024
+  # Packages that handle keys or signing are never exempted by bare name: that
+  # would let any future release skip the wait. Pin the exact version if one is
+  # needed early.
+
   # First-party: sole maintainer fredamsouza, SLSA provenance on the launcher and
   # all four platform packages, no install scripts (checked for 0.12.0). Repeat
   # those checks before adopting a release younger than the gate.
   - lanekeep
   - '@lanekeep/*'
-  - expo
-  - expo-*
-  - '@expo/*'
-  - babel-preset-expo
   # Expo's Rust transformer, a hard dependency of @expo/metro-config. Published
   # from expo/noxcturnal by GitHub Actions trusted publishing, sole maintainer
   # philpl (also an `expo` maintainer), no install scripts in it or its
@@ -327,7 +304,7 @@ patchedDependencies:
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Nine unrelated reasons, none configurable through plugin options:
+  # Ten unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -361,6 +338,8 @@ patchedDependencies:
   #   Reading or unwrapping it only looks a Keystore key up (upstream generates
   #   one, replacing a key a failed lookup missed), and iOS updates its copy in
   #   place, where upstream deletes it before adding the new one.
+  # - iOS asks which account to use when a site has several passkeys, and
+  #   answers PRF only from the root the credential was derived from.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value
@@ -398,10 +377,6 @@ patchedDependencies:
   # there shows a classic scrollbar that narrows the list, and the wrapper
   # takes the tail of an animated wheel scroll. The patch pins it to `hidden`.
   "react-native-web@0.21.4": patches/react-native-web@0.21.4.patch
-  # RN 0.88 removed the legacy `RCTBaseTextInputView.h`; the Swift bridging
-  # header still imports it though no source uses the class. Drop once
-  # upstream ships a release without the import.
-  "react-native-advanced-input-mask@1.4.6": patches/react-native-advanced-input-mask@1.4.6.patch
   # Android: adds the `KeystoreAESGCM_NoAuth_TEE` storage, whose key is never
   # generated in StrongBox; upstream always prefers StrongBox when the device
   # has it (oblador/react-native-keychain#817). Only chosen by name, never by
@@ -460,8 +435,8 @@ patchedDependencies:
   "expo-sqlite@58.0.18": patches/expo-sqlite@58.0.18.patch
 
 overrides:
-  # No `algosdk` override: official 3.7.0 satisfies @algorandfoundation/
-  # algokit-utils' `^3.5.2` peer on its own, so the catalog range alone yields a
+  # No `algosdk` override: official releases satisfy @algorandfoundation/
+  # algokit-utils' `^3.5.2` peer on their own, so the catalog pin alone yields a
   # single copy. (A prerelease never satisfied that peer by semver, which is why
   # the vendored build had to be forced here.) One copy is still load-bearing —
   # two break cross-boundary `instanceof Transaction`/`instanceof Address` and

@@ -24,7 +24,7 @@ import {
     useCardOwnerAccount,
     useCardWithdraw,
 } from '../../hooks'
-import { USDC_DISPLAY_PRECISION } from '../../utils/usdc'
+import { toExactAmountText } from '../../utils/usdc'
 
 type UseCardWithdrawConfirmationSheetParams = {
     /** Withdraw amount in display units (whole USDC). */
@@ -61,10 +61,7 @@ export const useCardWithdrawConfirmationSheet = ({
         shouldUseBackendMessage: false,
     })
 
-    const amountDisplay = useMemo(
-        () => amount.toFixed(USDC_DISPLAY_PRECISION),
-        [amount],
-    )
+    const amountDisplay = useMemo(() => toExactAmountText(amount), [amount])
 
     const confirm = useCallback(async () => {
         // Guard re-entry so a double-tap can't fire a second request.
@@ -76,6 +73,7 @@ export const useCardWithdrawConfirmationSheet = ({
             !destinationAccount ||
             pending !== null ||
             amount.lte(0) ||
+            cardBalance === null ||
             amount.gt(cardBalance)
         ) {
             await showError(null)

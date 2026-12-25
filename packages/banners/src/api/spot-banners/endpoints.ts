@@ -13,7 +13,7 @@
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import { queryClient } from '@perawallet/wallet-core-shared'
 import {
-    spotBannerListResponseSchema,
+    parseSpotBannerListResponse,
     type SpotBannerListResponse,
 } from './schema'
 
@@ -34,7 +34,7 @@ export const fetchSpotBanners = async (
         url: getSpotBannersEndpoint(deviceID),
     })
 
-    return spotBannerListResponseSchema.parse(response.data)
+    return parseSpotBannerListResponse(response.data)
 }
 
 export const closeSpotBanner = async (

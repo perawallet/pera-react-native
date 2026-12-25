@@ -12,7 +12,7 @@
 
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { ThemeProvider, type Theme } from '@rneui/themed'
-import { render } from '@test-utils/render'
+import { fireEvent, render, screen } from '@test-utils/render'
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { getTheme } from '@theme/theme'
 import { getIconPixelSize } from '../types'
@@ -121,18 +121,28 @@ describe('PWIcon forwarded props', () => {
         expect(getCapturedProps().importantForAccessibility).toBeUndefined()
     })
 
-    it('leaves a pressable icon in the accessibility tree', () => {
+    it('makes a pressable icon a named button and hides the drawing inside it', () => {
+        const onPress = vi.fn()
         render(
             <ThemeProvider theme={theme}>
                 <RealPWIcon
                     name='algo'
-                    onPress={vi.fn()}
+                    onPress={onPress}
+                    accessibilityLabel='Close'
+                    testID='close-icon'
                 />
             </ThemeProvider>,
             { bare: true },
         )
 
-        expect(getCapturedProps().importantForAccessibility).toBeUndefined()
+        const button = screen.getByRole('button', { name: 'Close' })
+        expect(button.getAttribute('data-testid')).toBe('close-icon')
+        expect(getCapturedProps().importantForAccessibility).toBe(
+            'no-hide-descendants',
+        )
+
+        fireEvent.click(button)
+        expect(onPress).toHaveBeenCalledTimes(1)
     })
 
     it('does not forward disabled to an icon with no onPress of its own', () => {
@@ -159,18 +169,21 @@ describe('PWIcon forwarded props', () => {
         expect('disabled' in getCapturedProps()).toBe(false)
     })
 
-    it('forwards disabled to a pressable icon', () => {
+    it('does not press a disabled pressable icon', () => {
+        const onPress = vi.fn()
         render(
             <ThemeProvider theme={theme}>
                 <RealPWIcon
                     name='algo'
-                    onPress={vi.fn()}
+                    onPress={onPress}
+                    accessibilityLabel='Close'
                     disabled
                 />
             </ThemeProvider>,
             { bare: true },
         )
 
-        expect(getCapturedProps().disabled).toBe(true)
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+        expect(onPress).not.toHaveBeenCalled()
     })
 })

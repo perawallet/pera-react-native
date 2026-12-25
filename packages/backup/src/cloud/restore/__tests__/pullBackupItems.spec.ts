@@ -48,12 +48,15 @@ import {
     settingsItemKey,
     SETTINGS_ITEM_ID,
     BackupAccountType,
+    chainBackupKind,
+    type SecretsBackupPayload,
 } from '../../models'
 import {
     buildPulledAccounts,
     fetchBackupItems,
     previewBackupAccounts,
     pullBackupItems,
+    type PulledAccount,
 } from '../pullBackupItems'
 import {
     registerAlgorandAccountsAdapter,
@@ -843,6 +846,47 @@ describe('pullBackupItems', () => {
         ).toBe('Y3JlZC1pZA==')
     })
 
+    it.each([
+        ['its display name', { displayName: 'Ada' }, 'Ada'],
+        ['its site when it has no display name', {}, 'webauthn.io'],
+    ])('labels a tracked passkey with %s', async (_name, extra, label) => {
+        const key = 'passkeys/Y3JlZC1pZA=='
+        fetchManifest.mockResolvedValue({
+            backupGlobalHash: 'sha256:global',
+            lastSeq: 1,
+            items: {
+                [key]: {
+                    type: 'PASSKEY',
+                    ver: 1,
+                    status: 'ACTIVE',
+                    hash: 'h1',
+                    lastSeq: 1,
+                },
+            },
+        })
+        readItems.mockResolvedValue([
+            {
+                key,
+                ver: 1,
+                hash: 'h1',
+                payload: enc(
+                    key,
+                    JSON.stringify({
+                        credentialId: 'Y3JlZC1pZA==',
+                        origin: 'webauthn.io',
+                        publicKeySpkiDer: 'cHVi',
+                        createdAt: 1,
+                        ...extra,
+                    }),
+                ),
+            },
+        ])
+
+        const result = await pull()
+
+        expect(result.trackedByKey[key]?.label).toBe(label)
+    })
+
     it('records an unparseable passkey as skipped rather than throwing', async () => {
         fetchManifest.mockResolvedValue({
             backupGlobalHash: 'sha256:global',
@@ -1121,6 +1165,79 @@ describe('buildPulledAccounts', () => {
         expect(result[0]).toMatchObject({
             group: 'F/0/0',
             secretsPayload: { type: 'hdSeed' },
+        })
+    })
+
+    describe('on a watch entry whose address has a secret', () => {
+        const pulledFrom = (
+            chain: string,
+            secret: SecretsBackupPayload,
+        ): PulledAccount[] => {
+            registerFakeBackupAdapter()
+            registerAlgorandAccountsAdapter()
+            registerEthereumBackupChain()
+            registerEthereumAccountsAdapter()
+            return buildPulledAccounts({
+                records: [
+                    {
+                        formatVersion: 2,
+                        customName: 'Mine',
+                        chains: [
+                            { chain, type: 'watch', address: secret.address },
+                        ],
+                    },
+                ],
+                addressPayloads: new Map(),
+                secretsPayloads: new Map([[secret.address, secret]]),
+            })
+        }
+
+        it.each([
+            [
+                'algorand',
+                {
+                    type: chainBackupKind('algo25'),
+                    mnemonic: 'm',
+                    address: 'A',
+                },
+            ],
+            [
+                'algorand',
+                {
+                    type: chainBackupKind('quantum'),
+                    mnemonic: 'm',
+                    address: 'A',
+                },
+            ],
+            [
+                'ethereum',
+                {
+                    type: BackupAccountType.standaloneKey,
+                    chain: 'ethereum',
+                    address: '0xk',
+                    privateKey: 'aa',
+                },
+            ],
+        ])('restores the %s key account of %o', (chain, secret) => {
+            expect(pulledFrom(chain, secret)).toEqual([
+                {
+                    address: secret.address,
+                    group: secret.address,
+                    chain,
+                    addressPayload: {
+                        type: secret.type,
+                        address: secret.address,
+                        customName: 'Mine',
+                    },
+                    secretsPayload: secret,
+                },
+            ])
+        })
+
+        it('leaves it a watch account when the secret is an HD seed', () => {
+            const [account] = pulledFrom('algorand', seedSecret)
+
+            expect(account?.addressPayload.type).toBe(BackupAccountType.watch)
         })
     })
 })

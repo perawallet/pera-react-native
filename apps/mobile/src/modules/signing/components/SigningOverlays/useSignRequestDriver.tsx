@@ -21,7 +21,6 @@ import {
     isSignRequestAwaitingPreflight,
     useSigningPipeline,
     useSigningRequest,
-    wasRestoredFromStorage,
 } from '@perawallet/wallet-core-signing'
 import { SignRequestContent } from '../SignRequestContent'
 
@@ -82,14 +81,8 @@ export const useSignRequestDriver = () => {
 
     // Once per request id: a host remount re-opens the same sheet, and the
     // sheet is held back under the lock screen, so the cue waits for unlock.
-    // Only requests that arrive this session are announced: a persisted one
-    // coming back after a relaunch is not an arrival.
     useEffect(() => {
-        if (
-            !nextRequest ||
-            !isExternalCallbackSource(nextRequest.sourceType) ||
-            wasRestoredFromStorage(nextRequest.id)
-        ) {
+        if (!nextRequest || !isExternalCallbackSource(nextRequest.sourceType)) {
             return
         }
         if (

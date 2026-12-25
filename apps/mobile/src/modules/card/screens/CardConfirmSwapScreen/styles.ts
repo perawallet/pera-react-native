@@ -39,6 +39,19 @@ export const useStyles = makeStyles(theme => ({
     note: {
         color: theme.colors.textGray,
     },
+    quoteError: {
+        paddingHorizontal: 0,
+        paddingTop: theme.spacing.lg,
+    },
+    warningBanner: {
+        marginTop: theme.spacing.lg,
+        padding: theme.spacing.md,
+        backgroundColor: theme.colors.negativeLighter,
+        borderRadius: theme.spacing.sm,
+    },
+    warningText: {
+        color: theme.colors.negative,
+    },
     detailsTitle: {
         marginTop: theme.spacing.xxl,
         marginBottom: theme.spacing.xs,

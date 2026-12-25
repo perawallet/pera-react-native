@@ -118,15 +118,17 @@ describe('useUnlockScreen', () => {
         expect(result.current.password).toBe('')
     })
 
-    it('rethrows unexpected errors', async () => {
-        const unexpectedError = new Error('network failure')
-        mocks.unlockVault.mockRejectedValue(unexpectedError)
+    it('shows a general error, not a wrong password, when unlocking fails unexpectedly', async () => {
+        mocks.unlockVault.mockRejectedValueOnce(new Error('storage failure'))
         const { result } = renderHook(() => useUnlockScreen())
         act(() => result.current.setPassword('somepassword'))
-        await expect(act(() => result.current.handleUnlock())).rejects.toThrow(
-            'network failure',
-        )
+        await act(() => result.current.handleUnlock())
+        expect(result.current.hasUnexpectedError).toBe(true)
         expect(result.current.hasError).toBe(false)
+        expect(result.current.isSubmitting).toBe(false)
+
+        await act(() => result.current.handleUnlock())
+        expect(result.current.hasUnexpectedError).toBe(false)
     })
 
     it('does nothing when password is empty', async () => {
@@ -214,15 +216,13 @@ describe('useUnlockScreen', () => {
             expect(result.current.hasError).toBe(false)
         })
 
-        it('handlePasskeyUnlock rethrows unexpected errors', async () => {
+        it('handlePasskeyUnlock shows the passkey error on an unexpected failure', async () => {
             mocks.unlockWithPasskey.mockRejectedValue(
                 new Error('unexpected network error'),
             )
             const { result } = renderHook(() => useUnlockScreen())
-            await expect(
-                act(() => result.current.handlePasskeyUnlock()),
-            ).rejects.toThrow('unexpected network error')
-            expect(result.current.hasPasskeyError).toBe(false)
+            await act(() => result.current.handlePasskeyUnlock())
+            expect(result.current.hasPasskeyError).toBe(true)
             expect(result.current.hasError).toBe(false)
         })
     })
