@@ -22,6 +22,7 @@ import {
     lockVault,
     setAutoLockMinutes,
     VaultCorruptedError,
+    VaultLockedOutError,
     AUTO_LOCK_MINUTES_OPTIONS,
 } from '@perawallet/wallet-extension-vault-chrome'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
@@ -34,6 +35,7 @@ import {
     type PasswordScore,
     type PasswordStrengthError,
 } from '../../hooks/usePasswordStrength.web'
+import { useVaultLockout } from '../../hooks/useVaultLockout.web'
 
 // null covers both "not yet checked" and "unsupported" — either way the
 // passkey section doesn't render.
@@ -80,6 +82,7 @@ type UseVaultSecuritySettingsScreenResult = {
     changePasswordError: ChangePasswordError
     changePasswordSuccess: boolean
     canSubmitChangePassword: boolean
+    lockoutSeconds: number
     handleChangePassword: () => Promise<void>
 }
 
@@ -97,6 +100,8 @@ export const useVaultSecuritySettingsScreen =
                     setPasskeyPassword('')
                 },
             })
+        const { lockoutSeconds, startLockout, refreshLockout } =
+            useVaultLockout()
         const isEnablingPasskey = passkeySetupStatus === 'pending'
 
         // Guards against the mount-time read landing after a user has already
@@ -150,7 +155,12 @@ export const useVaultSecuritySettingsScreen =
         }, [])
 
         const handleEnablePasskey = useCallback(async (): Promise<void> => {
-            if (passkeyPassword.length === 0 || isEnablingPasskey) return
+            if (
+                passkeyPassword.length === 0 ||
+                isEnablingPasskey ||
+                lockoutSeconds > 0
+            )
+                return
             setHasPasskeyError(false)
             try {
                 await enableWithPassword(passkeyPassword)
@@ -158,13 +168,25 @@ export const useVaultSecuritySettingsScreen =
                 if (error instanceof InvalidPasswordError) {
                     setHasPasskeyError(true)
                     setPasskeyPassword('')
+                    await refreshLockout()
+                    return
+                }
+                if (error instanceof VaultLockedOutError) {
+                    startLockout(error.remainingSeconds)
                     return
                 }
                 // Unreachable by the hook's contract; keeps this handler
                 // honest if that contract changes.
                 throw error
             }
-        }, [passkeyPassword, isEnablingPasskey, enableWithPassword])
+        }, [
+            passkeyPassword,
+            isEnablingPasskey,
+            lockoutSeconds,
+            enableWithPassword,
+            startLockout,
+            refreshLockout,
+        ])
 
         const handleDisablePasskey = useCallback(async (): Promise<void> => {
             await disablePasskeyUnlock()
@@ -193,7 +215,8 @@ export const useVaultSecuritySettingsScreen =
             currentPassword.length > 0 &&
             !newPasswordStrengthError &&
             confirmNewPassword === newPassword &&
-            !isChangingPassword
+            !isChangingPassword &&
+            lockoutSeconds === 0
 
         const handleChangePassword = useCallback(async (): Promise<void> => {
             if (!canSubmitChangePassword) return
@@ -210,6 +233,9 @@ export const useVaultSecuritySettingsScreen =
                 if (error instanceof InvalidPasswordError) {
                     setChangePasswordError('invalid_current')
                     setCurrentPassword('')
+                    await refreshLockout()
+                } else if (error instanceof VaultLockedOutError) {
+                    startLockout(error.remainingSeconds)
                 } else if (error instanceof VaultCorruptedError) {
                     setChangePasswordError('corrupted')
                 } else {
@@ -221,7 +247,13 @@ export const useVaultSecuritySettingsScreen =
             } finally {
                 setIsChangingPassword(false)
             }
-        }, [canSubmitChangePassword, currentPassword, newPassword])
+        }, [
+            canSubmitChangePassword,
+            currentPassword,
+            newPassword,
+            startLockout,
+            refreshLockout,
+        ])
 
         return {
             autoLockMinutes,
@@ -248,6 +280,7 @@ export const useVaultSecuritySettingsScreen =
             changePasswordError,
             changePasswordSuccess,
             canSubmitChangePassword,
+            lockoutSeconds,
             handleChangePassword,
         }
     }

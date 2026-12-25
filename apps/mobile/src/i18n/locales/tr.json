@@ -5457,6 +5457,7 @@
             "error_invalid_password": "Hatalı şifre. Lütfen tekrar dene.",
             "corrupted_error": "Vault verilerin bozulmuş ve kilidi açılamıyor. Uzantıyı sıfırlayıp yedeklemenden geri yüklemen gerekebilir.",
             "passkey_error": "Passkey ile kilit açma başarısız oldu. Bunun yerine şifreni kullan.",
+            "error_unexpected": "Cüzdanının kilidi açılırken bir şeyler ters gitti. Lütfen tekrar dene.",
             "lockout_countdown": "Çok fazla deneme yapıldı. {{time}} sonra tekrar dene",
             "forgot_password": "Şifreni mi unuttun?"
         },

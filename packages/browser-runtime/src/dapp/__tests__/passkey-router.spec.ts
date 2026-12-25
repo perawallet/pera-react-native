@@ -10,9 +10,13 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { PasskeyRouter } from '../passkey-router'
-import { WEBAUTHN_RELAY_SCOPE } from '../webauthn-router-protocol'
+import {
+    WEBAUTHN_APPROVAL_TTL_MS,
+    WEBAUTHN_CEREMONY_PORT_PREFIX,
+    WEBAUTHN_RELAY_SCOPE,
+} from '../webauthn-router-protocol'
 
 const CREATE_OPTIONS = {
     rp: { name: 'Example' },
@@ -30,12 +34,16 @@ const senderFor = (origin: string): chrome.runtime.MessageSender =>
 
 const call = (
     router: PasskeyRouter,
-    message: unknown,
+    message: object,
     origin: string,
     sender: chrome.runtime.MessageSender = senderFor(origin),
 ) =>
     new Promise<any>(resolve => {
-        const kept = router.handleMessage(message, sender, resolve)
+        const kept = router.handleMessage(
+            { ceremonyId: '0', ...message },
+            sender,
+            resolve,
+        )
         expect(kept).toBe(true)
     })
 
@@ -334,5 +342,125 @@ describe('PasskeyRouter', () => {
             'https://webauthn.io',
         )
         expect(res).toEqual({ decline: true })
+    })
+
+    describe('when the page stops waiting', () => {
+        const origin = 'https://webauthn.io'
+        const documentSender = (documentId: string) =>
+            ({ ...senderFor(origin), documentId }) as never
+        const createMessage = {
+            scope: WEBAUTHN_RELAY_SCOPE,
+            request: { kind: 'create', origin, options: CREATE_OPTIONS },
+        }
+        const cancelMessage = {
+            scope: WEBAUTHN_RELAY_SCOPE,
+            request: { kind: 'cancel' },
+        }
+
+        const setupPending = () => {
+            const settles = new Map<string, (decision: null) => void>()
+            const open = ({ requestId }: { requestId: string }) =>
+                new Promise(resolve => settles.set(requestId, resolve))
+            const withdrawPasskey = vi.fn((requestId: string) =>
+                settles.get(requestId)?.(null),
+            )
+            const router = new PasskeyRouter({
+                openPasskeyCreate: open,
+                openPasskeyGet: open,
+                withdrawPasskey,
+            } as never)
+            return { router, withdrawPasskey }
+        }
+
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        it('withdraws the approval and declines once its time is up', async () => {
+            vi.useFakeTimers()
+            const { router, withdrawPasskey } = setupPending()
+            const answer = call(router, createMessage, origin)
+
+            await vi.advanceTimersByTimeAsync(WEBAUTHN_APPROVAL_TTL_MS - 1)
+            expect(withdrawPasskey).not.toHaveBeenCalled()
+            await vi.advanceTimersByTimeAsync(1)
+
+            expect(withdrawPasskey).toHaveBeenCalledTimes(1)
+            expect(await answer).toEqual({ decline: true })
+        })
+
+        it('withdraws the approval when the page cancels the ceremony', async () => {
+            const { router, withdrawPasskey } = setupPending()
+            const sender = documentSender('doc-1')
+            const answer = call(router, createMessage, origin, sender)
+
+            await call(router, cancelMessage, origin, sender)
+
+            expect(withdrawPasskey).toHaveBeenCalledTimes(1)
+            expect(await answer).toEqual({ decline: true })
+        })
+
+        const connect = (
+            router: PasskeyRouter,
+            name: string,
+            sender: chrome.runtime.MessageSender,
+        ) => {
+            let onDisconnect = () => {}
+            router.handleConnect({
+                name,
+                sender,
+                onDisconnect: {
+                    addListener: (listener: () => void) =>
+                        (onDisconnect = listener),
+                },
+            } as never)
+            return { disconnect: () => onDisconnect() }
+        }
+
+        it('withdraws the approval when the page that asked is gone', async () => {
+            const { router, withdrawPasskey } = setupPending()
+            const sender = documentSender('doc-1')
+            const port = connect(
+                router,
+                `${WEBAUTHN_CEREMONY_PORT_PREFIX}0`,
+                sender,
+            )
+            const answer = call(router, createMessage, origin, sender)
+
+            port.disconnect()
+
+            expect(withdrawPasskey).toHaveBeenCalledTimes(1)
+            expect(await answer).toEqual({ decline: true })
+        })
+
+        it.each([
+            ['another document', `${WEBAUTHN_CEREMONY_PORT_PREFIX}0`, 'doc-2'],
+            ['an unrelated port', 'other:0', 'doc-1'],
+        ])(
+            'leaves the approval alone when %s disconnects',
+            (_label, name, documentId) => {
+                const { router, withdrawPasskey } = setupPending()
+                const port = connect(router, name, documentSender(documentId))
+                void call(
+                    router,
+                    createMessage,
+                    origin,
+                    documentSender('doc-1'),
+                )
+
+                port.disconnect()
+
+                expect(withdrawPasskey).not.toHaveBeenCalled()
+            },
+        )
+
+        it('leaves the approval alone when another document cancels', async () => {
+            const { router, withdrawPasskey } = setupPending()
+            void call(router, createMessage, origin, documentSender('doc-1'))
+
+            await call(router, cancelMessage, origin, documentSender('doc-2'))
+
+            expect(withdrawPasskey).not.toHaveBeenCalled()
+        })
     })
 })

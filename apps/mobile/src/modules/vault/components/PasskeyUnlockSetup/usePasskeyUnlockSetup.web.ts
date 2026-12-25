@@ -17,6 +17,7 @@ import {
     InvalidPasswordError,
     PasskeyPrfUnsupportedError,
     VaultLockedError,
+    VaultLockedOutError,
     VaultReauthRequiredError,
 } from '@perawallet/wallet-extension-vault-chrome'
 import {
@@ -94,7 +95,10 @@ export type UsePasskeyUnlockSetupParams = {
 export type UsePasskeyUnlockSetupResult = {
     status: PasskeyUnlockSetupStatus
     enableWithSession: () => Promise<void>
-    /** Rethrows InvalidPasswordError; every other failure lands in `status`. */
+    /**
+     * Rethrows InvalidPasswordError and VaultLockedOutError; every other
+     * failure lands in `status`.
+     */
     enableWithPassword: (password: string) => Promise<void>
 }
 
@@ -208,7 +212,10 @@ export const usePasskeyUnlockSetup = ({
             try {
                 await enablePasskeyUnlock(password)
             } catch (error) {
-                if (error instanceof InvalidPasswordError) {
+                if (
+                    error instanceof InvalidPasswordError ||
+                    error instanceof VaultLockedOutError
+                ) {
                     setStatus('idle')
                     throw error
                 }

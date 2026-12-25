@@ -5457,6 +5457,7 @@
             "error_invalid_password": "Mot de passe incorrect. Veuillez réessayer.",
             "corrupted_error": "Les données de votre Vault sont corrompues et ne peuvent pas être déverrouillées. Vous devrez peut-être réinitialiser l’extension et restaurer depuis votre sauvegarde.",
             "passkey_error": "Le déverrouillage par passkey a échoué. Utilisez votre mot de passe à la place.",
+            "error_unexpected": "Une erreur s’est produite lors du déverrouillage de votre wallet. Veuillez réessayer.",
             "lockout_countdown": "Trop de tentatives. Réessayez dans {{time}}",
             "forgot_password": "Mot de passe oublié ?"
         },

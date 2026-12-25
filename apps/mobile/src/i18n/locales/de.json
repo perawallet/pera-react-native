@@ -5449,6 +5449,7 @@
             "error_invalid_password": "Falsches Passwort. Bitte versuche es erneut.",
             "corrupted_error": "Deine Vault-Daten sind beschädigt und können nicht entsperrt werden. Möglicherweise musst du die Erweiterung zurücksetzen und aus deinem Backup wiederherstellen.",
             "passkey_error": "Passkey-Entsperrung fehlgeschlagen. Verwende stattdessen dein Passwort.",
+            "error_unexpected": "Beim Entsperren deiner Wallet ist ein Fehler aufgetreten. Bitte versuche es erneut.",
             "lockout_countdown": "Zu viele Versuche. Erneut versuchen in {{time}}",
             "forgot_password": "Passwort vergessen?"
         },

@@ -5457,6 +5457,7 @@
             "error_invalid_password": "Contraseña incorrecta. Vuelve a intentarlo.",
             "corrupted_error": "Los datos de tu Vault están dañados y no se pueden desbloquear. Puede que tengas que restablecer la extensión y restaurarla desde tu copia de seguridad.",
             "passkey_error": "El desbloqueo con passkey falló. Usa tu contraseña en su lugar.",
+            "error_unexpected": "Se produjo un error al desbloquear tu wallet. Vuelve a intentarlo.",
             "lockout_countdown": "Demasiados intentos. Vuelve a intentarlo en {{time}}",
             "forgot_password": "¿Olvidaste tu contraseña?"
         },

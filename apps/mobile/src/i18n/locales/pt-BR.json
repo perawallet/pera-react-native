@@ -5484,6 +5484,7 @@
             "error_invalid_password": "Senha incorreta. Tente novamente.",
             "corrupted_error": "Os dados do seu Vault estão corrompidos e não podem ser desbloqueados. Talvez seja necessário redefinir a extensão e restaurar a partir do seu backup.",
             "passkey_error": "Falha ao desbloquear com passkey. Use sua senha.",
+            "error_unexpected": "Algo deu errado ao desbloquear sua wallet. Tente novamente.",
             "lockout_countdown": "Muitas tentativas. Tente novamente em {{time}}",
             "forgot_password": "Esqueceu a senha?"
         },
