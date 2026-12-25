@@ -1657,6 +1657,12 @@
                 "body": "Wir konnten nicht bestätigen, ob deine Transaktion durchgegangen ist. Warte einen Moment und prüfe deinen Transaktions\u00ADverlauf, bevor du es erneut versuchst."
             }
         },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Status der Anfrage unbekannt",
+                "body": "Wir konnten nicht bestätigen, ob deine Signaturanfrage erstellt wurde. Warte einen Moment und prüfe deinen Posteingang, bevor du es erneut versuchst."
+            }
+        },
         "deeplink": {
             "invalid_url_title": "Ungültiger Link",
             "invalid_url_body": "Der erkannte Link scheint ungültig zu sein. Bitte überprüfe den Link und versuche es erneut.",

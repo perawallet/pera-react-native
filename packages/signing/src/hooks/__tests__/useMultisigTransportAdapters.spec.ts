@@ -287,6 +287,24 @@ describe('useMultisigTransportAdapters', () => {
             })
         })
 
+        test('names this device, so a lost reply can be looked up', async () => {
+            mocks.proposeSignRequest.mockResolvedValue(baseSignRequestResponse)
+            mocks.addSignature.mockResolvedValue(baseSignRequestResponse)
+            const { result } = renderTransportFns()
+
+            await result.current.adaptersFor(SCOPE).proposeSignRequest({
+                multisigAddress: 'MSIG',
+                ...buildTxnSigningResult(),
+                type: 'async',
+            })
+
+            expect(mocks.proposeSignRequest).toHaveBeenCalledWith(
+                SCOPE,
+                expect.anything(),
+                'device-1',
+            )
+        })
+
         test('with N local signers: 1 propose (proposer-only) + (N-1) cosigns', async () => {
             mocks.proposeSignRequest.mockResolvedValue(baseSignRequestResponse)
             mocks.addSignature.mockResolvedValue({

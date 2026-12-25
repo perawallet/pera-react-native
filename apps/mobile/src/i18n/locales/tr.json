@@ -1665,6 +1665,12 @@
                 "body": "İşleminin gerçekleşip gerçekleşmediğini doğrulayamadık. Bir süre bekle ve tekrar denemeden önce işlem geçmişini kontrol et."
             }
         },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "İstek durumu bilinmiyor",
+                "body": "İmza isteğinin oluşturulup oluşturulmadığını doğrulayamadık. Bir süre bekle ve tekrar denemeden önce gelen kutunu kontrol et."
+            }
+        },
         "deeplink": {
             "invalid_url_title": "Geçersiz bağlantı",
             "invalid_url_body": "Algılanan bağlantı geçerli görünmüyor. Bağlantıyı kontrol et ve tekrar dene.",

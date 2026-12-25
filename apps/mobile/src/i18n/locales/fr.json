@@ -1665,6 +1665,12 @@
                 "body": "Nous n’avons pas pu confirmer si votre transaction a abouti. Patientez un instant et vérifiez votre historique de transactions avant de réessayer."
             }
         },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Statut de la demande inconnu",
+                "body": "Nous n’avons pas pu confirmer si votre demande de signature a été créée. Patientez un instant et vérifiez votre boîte de réception avant de réessayer."
+            }
+        },
         "deeplink": {
             "invalid_url_title": "Lien invalide",
             "invalid_url_body": "Le lien détecté ne semble pas valide. Veuillez vérifier le lien et réessayer.",

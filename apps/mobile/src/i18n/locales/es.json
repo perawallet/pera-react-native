@@ -1665,6 +1665,12 @@
                 "body": "No pudimos confirmar si tu transacción se realizó. Espera un momento y revisa tu historial de transacciones antes de intentarlo de nuevo."
             }
         },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Estado de la solicitud desconocido",
+                "body": "No pudimos confirmar si se creó tu solicitud de firma. Espera un momento y revisa tu bandeja antes de intentarlo de nuevo."
+            }
+        },
         "deeplink": {
             "invalid_url_title": "Enlace no válido",
             "invalid_url_body": "El enlace detectado no parece ser válido. Revisa el enlace y vuelve a intentarlo.",

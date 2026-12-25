@@ -26,6 +26,7 @@ export {
 export { DeeplinkTimeoutError } from './handlers/timeout'
 export {
     navigateToAccountHistory,
+    navigateToInbox,
     navigateToScreen,
     pushScreen,
 } from './navigateToScreen'

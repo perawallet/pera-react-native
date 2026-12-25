@@ -13,7 +13,10 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { toError, type Optional } from '@perawallet/wallet-core-shared'
 import { assertScopeUnchanged } from '@perawallet/wallet-core-chain-shared'
-import type { MultisigProposeMode } from '@perawallet/wallet-core-multisig'
+import {
+    ProposalOutcomeUnknownError,
+    type MultisigProposeMode,
+} from '@perawallet/wallet-core-multisig'
 import {
     isExternalCallbackSource,
     TransportError,
@@ -208,7 +211,12 @@ export const createMultisigProposeTransport = (
                     sourceType: source.type,
                 }
             } catch (error) {
-                if (error instanceof TransportError) throw error
+                if (
+                    error instanceof TransportError ||
+                    error instanceof ProposalOutcomeUnknownError
+                ) {
+                    throw error
+                }
                 const err = toError(error)
                 throw new TransportError(err.message, err)
             }

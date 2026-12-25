@@ -13,6 +13,7 @@ import {
     failureReasonOf,
     type FailureReason,
 } from '@perawallet/wallet-core-device'
+import { ProposalOutcomeUnknownError } from '@perawallet/wallet-core-multisig'
 import {
     SubmissionError,
     UserRejectedSigningError,
@@ -21,6 +22,7 @@ import {
 /** Why a transaction the user confirmed did not go through. */
 export const submitFailureReasonOf = (error: unknown): FailureReason => {
     if (error instanceof UserRejectedSigningError) return 'cancelled'
+    if (error instanceof ProposalOutcomeUnknownError) return 'unconfirmed'
     if (!(error instanceof SubmissionError)) return failureReasonOf(error)
     if (error.classification === 'unknown-outcome') return 'unconfirmed'
     const reason = failureReasonOf(error)

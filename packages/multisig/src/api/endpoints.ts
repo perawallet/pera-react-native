@@ -11,16 +11,27 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { queryClient, getHttpStatus } from '@perawallet/wallet-core-shared'
+import {
+    getHttpStatus,
+    isPeraNetworkError,
+    logger,
+    queryClient,
+    toError,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import { IN_FLIGHT_SIGN_REQUEST_STATUSES } from '../constants'
+import { ProposalOutcomeUnknownError } from '../errors'
 import {
     createMultisigAccountResponseSchema,
     getSignRequestsWithSignaturesResponseSchema,
+    inboxSignRequestsResponseSchema,
     searchSignRequestsResponseSchema,
     signRequestDetailResponseSchema,
     type CreateMultisigAccountRequest,
     type CreateMultisigAccountResponse,
     type GetSignRequestsWithSignaturesRequest,
     type GetSignRequestsWithSignaturesResponse,
+    type InboxSignRequestsResponse,
     type MarkSignRequestsConfirmedRequest,
     type ProposeSignRequest,
     type AddSignatureRequest,
@@ -73,19 +84,75 @@ export const checkIsMultisigAddress = async (
     }
 }
 
-export const proposeSignRequest = async (
+const mayHaveReachedBackend = (error: unknown): boolean =>
+    isPeraNetworkError(error) &&
+    (error.status === undefined || error.status === 408 || error.status >= 500)
+
+// Through the inbox: the search endpoint needs the id the lost reply carried.
+const findProposedSignRequest = async (
     scope: ChainScope,
-    params: ProposeSignRequest,
-): Promise<SignRequestDetailResponse> => {
-    const response = await queryClient<SignRequestDetailResponse>({
+    { joint_account_address, raw_transaction_lists }: ProposeSignRequest,
+    deviceId: string,
+): Promise<Optional<SignRequestDetailResponse>> => {
+    const response = await queryClient<InboxSignRequestsResponse>({
         backend: 'pera',
         scope,
         method: 'POST',
-        url: '/v1/joint-accounts/sign-requests/',
-        data: params,
+        url: `/v1/inbox/${deviceId}/`,
+        data: { addresses: [joint_account_address] },
     })
+    const { joint_account_sign_requests } =
+        inboxSignRequestsResponseSchema.parse(response.data)
+    const proposed = JSON.stringify(raw_transaction_lists)
+    return joint_account_sign_requests.find(
+        ({ status, transaction_lists }) =>
+            IN_FLIGHT_SIGN_REQUEST_STATUSES.has(status) &&
+            JSON.stringify(
+                transaction_lists.map(list => list.raw_transactions),
+            ) === proposed,
+    )
+}
 
-    return signRequestDetailResponseSchema.parse(response.data)
+/**
+ * A lost reply is looked up through `deviceId`, and the stored request is
+ * returned as if it had been answered. With none found it throws
+ * {@link ProposalOutcomeUnknownError}: the backend may still be storing it.
+ */
+export const proposeSignRequest = async (
+    scope: ChainScope,
+    params: ProposeSignRequest,
+    deviceId?: string,
+): Promise<SignRequestDetailResponse> => {
+    let cause: unknown
+    try {
+        const response = await queryClient<SignRequestDetailResponse>({
+            backend: 'pera',
+            scope,
+            method: 'POST',
+            url: '/v1/joint-accounts/sign-requests/',
+            data: params,
+        })
+        const parsed = signRequestDetailResponseSchema.safeParse(response.data)
+        if (parsed.success) return parsed.data
+        cause = parsed.error
+    } catch (error) {
+        if (!mayHaveReachedBackend(error)) throw error
+        cause = error
+    }
+
+    if (deviceId !== undefined) {
+        try {
+            const stored = await findProposedSignRequest(
+                scope,
+                params,
+                deviceId,
+            )
+            if (stored) return stored
+        } catch (error) {
+            logger.warn('Looking up a proposed sign request failed', { error })
+        }
+    }
+    throw new ProposalOutcomeUnknownError(toError(cause))
 }
 
 export const addSignature = async (
