@@ -17,10 +17,8 @@ set -euo pipefail
 #   DRY_RUN  when "1": resolve and print, but create nothing (used by tests).
 #   NO_PUSH  when "1": create the tag locally but do not push (used by tests).
 #
-# The caller publishes the GitHub Release itself rather than leaving it to
-# release-publish.yml: a tag pushed with GITHUB_TOKEN does not trigger further
-# workflows, so that workflow's `push: tags` trigger never sees this one.
-# create-prerelease-tag.sh carries the same caveat.
+# The caller publishes the GitHub Release. The tag push also triggers
+# release-publish.yml, which skips a release that already exists.
 
 # Deletes one stable version's alpha/rc tags, locally and on origin. The glob
 # pins the version; the anchored shape check then drops hand-cut lookalikes

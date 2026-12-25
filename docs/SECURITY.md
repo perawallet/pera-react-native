@@ -181,7 +181,8 @@ See `.github/workflows/ci-pr-checks.yml`.
   hand, so a change to a shared workflow reaches this repository only when its pin moves.
 - Default permissions are read-only and jobs elevate only what they need. Every `actions/checkout`
   uses `persist-credentials: false`, except in `release-nightly.yml`, `release-rc.yml` and
-  `release-stable.yml`, which push a tag.
+  `release-stable.yml`, which push a tag with the
+  [release app's token](./CI_AUTOMATION.md#release-publishing).
 
 ### Scheduled
 
