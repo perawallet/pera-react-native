@@ -57,6 +57,7 @@ export {
     type TokenApprovalList,
 } from './transfer-adapter'
 export {
+    assessAddressPoisoning,
     diffAddressCharacters,
     type AddressPoisoningInput,
     type AddressPoisoningRisk,

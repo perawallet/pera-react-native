@@ -11,10 +11,13 @@
  */
 
 import { useHeldAssetDetailsQuery } from '@perawallet/wallet-core-accounts'
-import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { Maybe, Optional } from '@perawallet/wallet-core-shared'
-import { MAX_WIDGET_NFTS, type WidgetNftCandidate } from '../snapshot'
+import type { Maybe } from '@perawallet/wallet-core-shared'
+import {
+    MAX_WIDGET_NFTS,
+    toWidgetNftCandidate,
+    type WidgetNftCandidate,
+} from '../snapshot'
 
 export type UseWidgetNftCandidatesQueryResult = {
     /** `undefined` while loading or disabled; null when the read failed. */
@@ -24,21 +27,6 @@ export type UseWidgetNftCandidatesQueryResult = {
 
 // Some collectibles have no image (audio, 3D), so read past the cap to still fill it.
 const LOOKUP_HEADROOM = 3
-
-const toCandidate = (asset: PeraAsset): Optional<WidgetNftCandidate> => {
-    const collectible = asset.peraMetadata?.collectible
-    const imageUrl =
-        collectible?.primaryImage ??
-        collectible?.media?.find(media => media.type === 'image')?.previewUrl
-    if (!imageUrl) return undefined
-    const collectionName = collectible?.collection?.name
-    return {
-        assetId: asset.assetId,
-        title: collectible?.title ?? asset.name ?? asset.assetId,
-        ...(collectionName ? { collectionName } : {}),
-        imageUrl,
-    }
-}
 
 export const useWidgetNftCandidatesQuery = (
     addresses: string[],
@@ -57,7 +45,7 @@ export const useWidgetNftCandidatesQuery = (
     return {
         isError: false,
         candidates: assets
-            ?.map(toCandidate)
+            ?.map(toWidgetNftCandidate)
             .filter((candidate): candidate is WidgetNftCandidate => !!candidate)
             .slice(0, MAX_WIDGET_NFTS),
     }

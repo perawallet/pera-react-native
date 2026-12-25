@@ -112,6 +112,8 @@ export type UseInboxQueryResult = {
     isPending: boolean
     /** Paused by offline `networkMode: 'online'` gating with nothing cached — render the offline surface, not a spinner (docs/OFFLINE_PAUSED_STATE.md). */
     isPaused: boolean
+    /** No read has succeeded for these accounts yet, so an empty `data` proves nothing. */
+    isUnread: boolean
     isRefetching: boolean
     isError: boolean
     error: Nullable<Error>
@@ -178,6 +180,10 @@ export const useInboxQuery = (scope: ChainScope): UseInboxQueryResult => {
         // as the device reports no internet.
         isPending: isEnabled && !isPaused && query.isPending,
         isPaused,
+        isUnread:
+            !isUnavailableOnNetwork &&
+            signingAddresses.length > 0 &&
+            query.data === undefined,
         isRefetching: isUnavailableOnNetwork ? false : query.isRefetching,
         isError: query.isError,
         error: query.error,

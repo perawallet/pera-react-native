@@ -57,6 +57,7 @@ class IOSFirebaseLaneTest < Minitest::Test
     ENV['IOS_FIREBASE_PROVISIONING_PROFILE_NAME'] = 'Firebase App'
     ENV['IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME'] = 'Firebase AutoFill'
     ENV['IOS_FIREBASE_WIDGET_PROVISIONING_PROFILE_NAME'] = 'Firebase Widget'
+    ENV['IOS_FIREBASE_WATCH_PROVISIONING_PROFILE_NAME'] = 'Firebase WATCH'
     ENV['FIREBASE_IOS_SERVICE_CREDENTIALS_FILE'] = File.join(@work, 'credentials.json')
     File.write(ENV['FIREBASE_IOS_SERVICE_CREDENTIALS_FILE'], '{"client_email":"ci@example.iam","project_id":"pera-test"}')
     ENV['RELEASE_NOTES'] = "Features:\n- Real changelog"
@@ -81,7 +82,8 @@ class IOSFirebaseLaneTest < Minitest::Test
     assert_equal 'Pera7Staging-firebase.ipa', export[:output_name]
     assert_equal({ 'com.algorandllc.perarn.staging' => 'Firebase App',
                    'com.algorandllc.perarn.staging.PasskeyAutofillCredentialProvider' => 'Firebase AutoFill',
-                   'com.algorandllc.perarn.staging.widget' => 'Firebase Widget' }, export[:export_options][:provisioningProfiles])
+                   'com.algorandllc.perarn.staging.widget' => 'Firebase Widget',
+                   'com.algorandllc.perarn.staging.watchkitapp' => 'Firebase WATCH' }, export[:export_options][:provisioningProfiles])
     upload = @host.actions.find { |name, _| name == :firebase_app_distribution }.last
     assert_equal ENV['RELEASE_NOTES'], upload[:release_notes]
     assert_equal 'qa-team', upload[:groups]
@@ -93,7 +95,7 @@ class IOSFirebaseLaneTest < Minitest::Test
     ENV['FIREBASE_APP_ID_IOS'] = '1:1:ios:abcd'
     @host.invoke(:distribute_firebase, scheme: 'PeraAlgoWallet')
     export = @host.actions.find { |name, _| name == :gym }.last
-    assert_equal %w[com.algorandllc.algorand com.algorandllc.algorand.autofill-extension com.algorandllc.algorand.widget], export[:export_options][:provisioningProfiles].keys
+    assert_equal %w[com.algorandllc.algorand com.algorandllc.algorand.autofill-extension com.algorandllc.algorand.widget com.algorandllc.algorand.watchkitapp], export[:export_options][:provisioningProfiles].keys
     assert_equal '1:1:ios:abcd', @host.actions.last.last[:app]
   end
   def test_every_generated_target_is_signed_for_the_app_store

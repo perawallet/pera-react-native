@@ -17,7 +17,7 @@ ios_firebase_validate() {
       # Build-only runs need neither extra signing material nor upload access.
       if [ "${CI_UPLOADS_ENABLED:-false}" = true ]; then
         [ -n "${FIREBASE_SERVICE_ACCOUNT_BASE64:-}" ] || missing=" FIREBASE_SERVICE_ACCOUNT_BASE64"
-        for prefix in "" AUTOFILL_ WIDGET_; do
+        for prefix in "" AUTOFILL_ WIDGET_ WATCH_; do
           for name in "IOS_FIREBASE_${prefix}PROVISIONING_PROFILE_BASE64" "IOS_FIREBASE_${prefix}PROVISIONING_PROFILE_NAME"; do
             [ -n "${!name:-}" ] || missing="$missing $name"
           done

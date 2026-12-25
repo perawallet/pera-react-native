@@ -20,8 +20,11 @@ import {
 
 type UseToggleAssetPriceAlertMutationResult = Omit<
     ToggleAssetFlagResult,
-    'toggle'
-> & { toggleAssetPriceAlert: (params: ToggleAssetFlagParams) => void }
+    'toggle' | 'toggleAsync'
+> & {
+    toggleAssetPriceAlert: (params: ToggleAssetFlagParams) => void
+    toggleAssetPriceAlertAsync: ToggleAssetFlagResult['toggleAsync']
+}
 
 type UseToggleAssetPriceAlertMutationOptions = {
     scope: ChainScope
@@ -30,7 +33,7 @@ type UseToggleAssetPriceAlertMutationOptions = {
 export const useToggleAssetPriceAlertMutation = (
     options: UseToggleAssetPriceAlertMutationOptions,
 ): UseToggleAssetPriceAlertMutationResult => {
-    const { toggle, ...rest } = useToggleAssetFlagMutation({
+    const { toggle, toggleAsync, ...rest } = useToggleAssetFlagMutation({
         ...options,
         field: 'isPriceAlertEnabled',
         capability: 'priceAlerts',
@@ -38,5 +41,9 @@ export const useToggleAssetPriceAlertMutation = (
         source: 'useToggleAssetPriceAlertMutation',
         failureMessage: 'Failed to toggle asset price alert',
     })
-    return { ...rest, toggleAssetPriceAlert: toggle }
+    return {
+        ...rest,
+        toggleAssetPriceAlert: toggle,
+        toggleAssetPriceAlertAsync: toggleAsync,
+    }
 }
