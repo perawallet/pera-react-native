@@ -21,6 +21,7 @@ import {
     getDatabase,
     type Database,
 } from '@perawallet/wallet-core-database'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { AssetPricesSchema, AssetPriceMissesSchema } from './schema'
 
 export type AssetPriceRow = {
@@ -120,6 +121,29 @@ export async function getAssetPricesByIds({
         ...row,
         ...(usdChange24hPercent !== null && { usdChange24hPercent }),
     }))
+}
+
+/** When the stored price was last synced, in epoch ms; null without one. */
+export async function getAssetPriceUpdatedAt({
+    db = getDatabase(),
+    assetId,
+    scope,
+}: {
+    db?: Database
+    assetId: string
+    scope: ChainScope
+}): Promise<Nullable<number>> {
+    const row = await db
+        .select({ updatedAt: AssetPricesSchema.updatedAt })
+        .from(AssetPricesSchema)
+        .where(
+            and(
+                eq(AssetPricesSchema.assetId, assetId),
+                eq(AssetPricesSchema.scope, toScopeKey(scope)),
+            ),
+        )
+        .get()
+    return row?.updatedAt ?? null
 }
 
 type PriceMissesParams = {

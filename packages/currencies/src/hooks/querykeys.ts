@@ -31,6 +31,8 @@ export const currencyQueryKeys = {
         [MODULE_PREFIX, 'history', { deployment, currencyId, period }] as const,
     nativeUsdPrice: (scope: ChainScope) =>
         ['assets', 'prices', 'native-usd', { scope }] as const,
+    nativeUsdPriceUpdatedAt: (scope: ChainScope) =>
+        ['assets', 'prices', 'native-usd', 'updated-at', { scope }] as const,
 }
 
 // Aliases for backward compatibility

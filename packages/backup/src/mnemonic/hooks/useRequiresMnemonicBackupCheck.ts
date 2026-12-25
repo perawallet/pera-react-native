@@ -22,6 +22,43 @@ import {
 } from '@perawallet/wallet-core-kms'
 import { useMnemonicBackupStore } from '../store'
 
+type KeystoreKeys = ReturnType<typeof useKeystoreKeys>
+
+// A mark made under a signing child key counts for its seed; a mark whose key
+// is gone matches no seed. `upgrades` maps each such child key to its seed so
+// the mark can be saved under the seed instead.
+export const resolveBackedUpSeeds = (
+    keys: KeystoreKeys,
+    backedUpKeyIds: Readonly<Record<string, boolean>>,
+): {
+    backedUpSeedIds: ReadonlySet<string>
+    upgrades: Record<string, string>
+} => {
+    const seedIds = new Set<string>()
+    const seedIdByKeyId: Record<string, string> = {}
+    for (const markedId of Object.keys(backedUpKeyIds)) {
+        try {
+            const seedId = resolveSeedKeyFrom(keys, markedId).id
+            seedIds.add(seedId)
+            if (seedId !== markedId) seedIdByKeyId[markedId] = seedId
+        } catch {
+            continue
+        }
+    }
+    return { backedUpSeedIds: seedIds, upgrades: seedIdByKeyId }
+}
+
+/** `useRequiresMnemonicBackupCheck`'s rule, for code that can't use a hook. */
+export const requiresMnemonicBackupOf = (
+    account: WalletAccount,
+    keys: KeystoreKeys,
+    backedUpSeedIds: ReadonlySet<string>,
+): boolean => {
+    if (!hasRecoverySeed(account)) return false
+    const seedId = seedOf(account, keys)
+    return seedId !== undefined && !backedUpSeedIds.has(seedId)
+}
+
 // Backup state lives on the seed, so every account one recovery phrase
 // restores shares it, whichever chains it holds. An account with no phrase
 // (watch, hardware, multisig, a raw private key) never requires one.
@@ -34,23 +71,10 @@ export const useRequiresMnemonicBackupCheck = (): ((
     )
     const keys = useKeystoreKeys()
 
-    // A mark made under a signing child key counts for its seed; a mark whose
-    // key is gone matches no seed. `upgrades` maps each such child key to its
-    // seed so the mark can be saved under the seed instead.
-    const { backedUpSeedIds, upgrades } = useMemo(() => {
-        const seedIds = new Set<string>()
-        const seedIdByKeyId: Record<string, string> = {}
-        for (const markedId of Object.keys(backedUpKeyIds)) {
-            try {
-                const seedId = resolveSeedKeyFrom(keys, markedId).id
-                seedIds.add(seedId)
-                if (seedId !== markedId) seedIdByKeyId[markedId] = seedId
-            } catch {
-                continue
-            }
-        }
-        return { backedUpSeedIds: seedIds, upgrades: seedIdByKeyId }
-    }, [backedUpKeyIds, keys])
+    const { backedUpSeedIds, upgrades } = useMemo(
+        () => resolveBackedUpSeeds(keys, backedUpKeyIds),
+        [backedUpKeyIds, keys],
+    )
 
     // A child-key mark dies with its key when the account is removed, so it is
     // rewritten under the seed as soon as the keystore can resolve it. This
@@ -61,11 +85,8 @@ export const useRequiresMnemonicBackupCheck = (): ((
     }, [upgrades, upgradeBackedUpKeyIds])
 
     return useCallback(
-        (account: WalletAccount) => {
-            if (!hasRecoverySeed(account)) return false
-            const seedId = seedOf(account, keys)
-            return seedId !== undefined && !backedUpSeedIds.has(seedId)
-        },
+        (account: WalletAccount) =>
+            requiresMnemonicBackupOf(account, keys, backedUpSeedIds),
         [backedUpSeedIds, keys],
     )
 }

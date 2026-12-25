@@ -66,3 +66,20 @@ export const useAuthorityAccountIds = (
     }, [candidates, accounts, chainId, chainStates])
     return useStableIdList(authorityIds)
 }
+
+/** The addresses in `addresses` that some account in `accounts` delegates to, for code that can't use a hook; reads the chain-state store as it is now. */
+export const delegationAuthoritiesOf = (
+    addresses: readonly string[],
+    accounts: WalletAccount[],
+    chainId: ChainId,
+): ReadonlySet<string> => {
+    if (!accountsChainAdapters.has(chainId)) return new Set<string>()
+    const authority = accountsChainAdapters.get(chainId).authority
+    if (!authority) return new Set<string>()
+    return new Set(
+        addresses.filter(
+            address =>
+                authority.accountsDelegatedTo(address, accounts).length > 0,
+        ),
+    )
+}

@@ -569,6 +569,10 @@ overrides:
   # The 4.x consumers already resolve to 5.x through this open range; the floor
   # names the patched 5.x so a stale lock entry cannot hold them below it.
   js-yaml@>=4.0.0 <4.3.1: '>=5.4.1'
+  # Its range, ^10.4.2, has no release with the fix for GHSA-3g3m-2fjr-6pw4
+  # (moderate). The plugin only calls globSync, at prebuild, on our own folders.
+  # Drop this once it moves to glob 13.0.7 or later.
+  '@bacons/apple-targets>glob': 13.0.7
   # Keep the production-proven resolution: in the tree since #996 and shipped in
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0

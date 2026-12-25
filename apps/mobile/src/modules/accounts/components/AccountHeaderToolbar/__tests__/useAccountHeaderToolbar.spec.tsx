@@ -12,6 +12,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useScannerRequestStore } from '@hooks/useScannerRequest'
 import { useAccountHeaderToolbar } from '../useAccountHeaderToolbar'
 
 const request = vi.fn()
@@ -21,7 +22,33 @@ vi.mock('@modules/bottom-sheet', async () => ({
 }))
 
 describe('useAccountHeaderToolbar', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => {
+        vi.clearAllMocks()
+        useScannerRequestStore.setState({
+            isRequested: false,
+            openScannerCount: 0,
+        })
+    })
+
+    it('opens the scanner on an outside request when it is the target', () => {
+        useScannerRequestStore.getState().requestScanner()
+
+        const { result } = renderHook(() =>
+            useAccountHeaderToolbar({ shouldOpenScannerOnRequest: true }),
+        )
+
+        expect(result.current.isScannerOpen).toBe(true)
+        expect(useScannerRequestStore.getState().isRequested).toBe(false)
+    })
+
+    it('leaves an outside request for the header that is its target', () => {
+        useScannerRequestStore.getState().requestScanner()
+
+        const { result } = renderHook(() => useAccountHeaderToolbar())
+
+        expect(result.current.isScannerOpen).toBe(false)
+        expect(useScannerRequestStore.getState().isRequested).toBe(true)
+    })
 
     it('opens and closes the QR scanner', () => {
         const { result } = renderHook(() => useAccountHeaderToolbar())

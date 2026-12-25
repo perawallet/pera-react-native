@@ -34,6 +34,7 @@ import { useCardSession, useCardStore } from '@perawallet/wallet-core-card'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
 import type { PWFlatList } from '@components/core'
+import { useFirstAccountRequest } from '@hooks/useAccountDrawerRequest'
 import { isAndroid } from '@utils/platform'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { AccountMenuProps } from './AccountMenu'
@@ -91,6 +92,12 @@ export const useAccountMenu = (
         filteredAccounts,
         accountValueTotals,
         scope.chainId,
+    )
+
+    // Only the global list: a controlled or filtered picker isn't the portfolio.
+    useFirstAccountRequest(
+        isControlled || props.accountFilter ? undefined : sortedAccounts[0]?.id,
+        setSelectedAccountId,
     )
 
     const flatListRef = useRef<ComponentRef<typeof PWFlatList>>(null)

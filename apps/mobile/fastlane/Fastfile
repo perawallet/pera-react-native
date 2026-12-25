@@ -62,26 +62,34 @@ def get_xcworkspace_path
   raise "Could not find any .xcworkspace file. CWD: #{Dir.pwd}"
 end
 
-# App and AutoFill extension bundle ids, which must match app.config.builder.js.
-# Production's extension is renamed to the legacy native id by
+# Every signed target: its name in the Xcode project, its bundle id and the
+# prefix of its profile secrets. Bundle ids must match app.config.builder.js and
+# targets/*/expo-target.config.js, and each needs its own provisioning profile.
+# Production's AutoFill extension is renamed to the legacy native id by
 # withAutofillExtensionBundleId.js so iOS keeps the user's password-manager
 # selection across the native→RN upgrade; staging/dev keep the passkey
-# plugin's default. Each id needs its own provisioning profile.
-def ios_bundle_ids(scheme)
+# plugin's default.
+def ios_signed_targets(scheme)
   production = scheme == "PeraAlgoWallet"
   app = production ? "com.algorandllc.algorand" : "com.algorandllc.perarn.staging"
-  [app, app + (production ? ".autofill-extension" : ".PasskeyAutofillCredentialProvider")]
+  [
+    [scheme, app, ""],
+    ["PasskeyAutofillCredentialProvider", app + (production ? ".autofill-extension" : ".PasskeyAutofillCredentialProvider"), "AUTOFILL_"],
+    ["PeraWidgetExtension", "#{app}.widget", "WIDGET_"],
+  ]
 end
 
 # The ad-hoc profile names, service credentials file, app id and tester groups
 # the Firebase export needs, raising on whichever is missing, so a
 # misconfiguration fails before the build rather than after TestFlight
 # accepted it.
-def ios_firebase_settings
-  app_profile = ENV["IOS_FIREBASE_PROVISIONING_PROFILE_NAME"].to_s.strip
-  extension_profile = ENV["IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME"].to_s.strip
+def ios_firebase_settings(scheme)
+  profiles = ios_signed_targets(scheme).to_h do |target, bundle_id, prefix|
+    profile = ENV["IOS_FIREBASE_#{prefix}PROVISIONING_PROFILE_NAME"].to_s.strip
+    UI.user_error!("Firebase needs separate ad-hoc profiles for the app and each extension: none for #{target}") if profile.empty?
+    [bundle_id, profile]
+  end
   credentials = ENV["FIREBASE_IOS_SERVICE_CREDENTIALS_FILE"].to_s
-  UI.user_error!("Firebase needs separate ad-hoc profiles for the app and AutoFill extension") if app_profile.empty? || extension_profile.empty?
   UI.user_error!("Firebase service credentials were not prepared by the iOS job") unless File.file?(credentials)
   UI.user_error!("Firebase service credentials are not a service-account key") unless service_account_key?(credentials)
   # Tester groups belong to each Firebase app, so the Android lanes' alias may not exist here.
@@ -96,7 +104,7 @@ def ios_firebase_settings
   end
   UI.user_error!("Firebase needs the selected environment's iOS GOOGLE_APP_ID") unless app_id.match?(/\A1:\d+:ios:[0-9a-f]+\z/)
 
-  [app_profile, extension_profile, credentials, app_id, groups]
+  [profiles, credentials, app_id, groups]
 end
 
 def service_account_key?(path)
@@ -177,40 +185,29 @@ platform :ios do
       xcodeproj: get_xcodeproj_path
     )
 
-    bundle_id, extension_bundle_id = ios_bundle_ids(options[:scheme])
-
-    app_profile = ENV["IOS_PROVISIONING_PROFILE_NAME"]
-    extension_profile = ENV["IOS_AUTOFILL_PROVISIONING_PROFILE_NAME"]
-
     export_options = {}
     xcargs_list = ["CODE_SIGN_STYLE='Manual'"]
 
-    if app_profile
+    if ENV["IOS_PROVISIONING_PROFILE_NAME"]
       # Per-target profiles: a single global PROVISIONING_PROFILE_SPECIFIER
-      # xcarg would force the app profile onto the extension, so pin each
-      # target to its own profile on the project, then map both for export.
-      update_code_signing_settings(
-        path: get_xcodeproj_path,
-        use_automatic_signing: false,
-        team_id: ENV["IOS_TEAM_ID"],
-        code_sign_identity: "Apple Distribution",
-        targets: [options[:scheme]],
-        profile_name: app_profile
-      )
-      export_options[:provisioningProfiles] = { bundle_id => app_profile }
-
-      if extension_profile
+      # xcarg would force the app profile onto the extensions, so pin each
+      # target to its own profile on the project, then map them all for export.
+      export_options[:provisioningProfiles] = {}
+      ios_signed_targets(options[:scheme]).each do |target, bundle_id, prefix|
+        profile = ENV["IOS_#{prefix}PROVISIONING_PROFILE_NAME"]
+        unless profile
+          UI.important("IOS_#{prefix}PROVISIONING_PROFILE_NAME not set — #{target} won't be signed and the archive will fail.")
+          next
+        end
         update_code_signing_settings(
           path: get_xcodeproj_path,
           use_automatic_signing: false,
           team_id: ENV["IOS_TEAM_ID"],
           code_sign_identity: "Apple Distribution",
-          targets: ["PasskeyAutofillCredentialProvider"],
-          profile_name: extension_profile
+          targets: [target],
+          profile_name: profile
         )
-        export_options[:provisioningProfiles][extension_bundle_id] = extension_profile
-      else
-        UI.important("IOS_AUTOFILL_PROVISIONING_PROFILE_NAME not set — the AutoFill extension target won't be signed and the archive will fail.")
+        export_options[:provisioningProfiles][bundle_id] = profile
       end
 
       xcargs_list << "CODE_SIGN_IDENTITY='Apple Distribution'"
@@ -242,7 +239,7 @@ platform :ios do
 
     # Before the build: found only at the export, a Firebase misconfiguration
     # fails a job whose build TestFlight has already accepted.
-    ios_firebase_settings if options[:firebase].to_s == "true" && options[:skip_upload].to_s != "true"
+    ios_firebase_settings(scheme) if options[:firebase].to_s == "true" && options[:skip_upload].to_s != "true"
 
     # The prebuilt project only has Debug and Release. An unknown name falls
     # back to Release for the projects but not for Swift packages, which then
@@ -303,9 +300,8 @@ platform :ios do
     scheme = options[:scheme] || "Pera7Staging"
     archive = options[:archive_path] || lane_context[SharedValues::XCODEBUILD_ARCHIVE]
     UI.user_error!("Firebase needs the archive produced by the TestFlight build") unless archive && File.directory?(archive)
-    app_profile, extension_profile, credentials, app_id, groups = ios_firebase_settings
+    profiles, credentials, app_id, groups = ios_firebase_settings(scheme)
 
-    bundle_id, extension_id = ios_bundle_ids(scheme)
     # gym resolves a workspace and scheme even when only exporting, and the
     # workspace is under ./ios, out of its auto-detection's reach.
     ipa = gym(
@@ -320,7 +316,7 @@ platform :ios do
         signingStyle: "manual",
         signingCertificate: "Apple Distribution",
         teamID: ENV["IOS_TEAM_ID"],
-        provisioningProfiles: { bundle_id => app_profile, extension_id => extension_profile }
+        provisioningProfiles: profiles
       }
     )
     notes = unescape_changelog(ENV["RELEASE_NOTES"].to_s)

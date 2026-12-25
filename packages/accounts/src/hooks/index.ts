@@ -81,6 +81,12 @@ export {
     getOnChainAccountStateQueryKey,
 } from './querykeys'
 export * from './useAccountFundedNetworksQuery'
+export {
+    accountChainEntries,
+    otherRegisteredChainIds,
+    useOtherRegisteredChainIds,
+    type AccountChainEntry,
+} from './accountChainEntries'
 export * from './useAccountSummaryQuery'
 export * from './useAccountHoldingsCountQuery'
 export * from './useAccountValueTotalsQuery'
@@ -88,6 +94,7 @@ export { priceChange24hOf, type PriceChange24h } from './valueAccountTotals'
 export * from './useAccountAssetsQuery'
 export * from './useTokenInboxQuery'
 export * from './useAccountHeldAssetsQuery'
+export * from './useHeldAssetDetailsQuery'
 export * from './useAccountAddedTokensQuery'
 export * from './useAddTokenMutation'
 export * from './useAddIncomingTokenMutation'

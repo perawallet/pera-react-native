@@ -14,9 +14,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 import {
     getAssetPricesByIds,
+    getAssetPriceUpdatedAt,
     nativeAssetFor,
 } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { currencyQueryKeys } from './querykeys'
 
 async function getNativeUsdPriceFromDb(scope: ChainScope): Promise<Decimal> {
@@ -41,4 +43,29 @@ export const useNativeUsdPriceQuery = (
         networkMode: 'always',
         enabled,
     })
+}
+
+export type UseNativeUsdPriceUpdatedAtQueryResult = {
+    /** Epoch ms; 0 without a stored price, `undefined` while loading. */
+    updatedAt: Optional<number>
+}
+
+/**
+ * When the stored native price was synced. The price query's `dataUpdatedAt` is
+ * only when SQLite was read, so it says "now" after an offline launch.
+ */
+export const useNativeUsdPriceUpdatedAtQuery = (
+    scope: ChainScope,
+): UseNativeUsdPriceUpdatedAtQueryResult => {
+    const { data, isPending } = useQuery({
+        queryKey: currencyQueryKeys.nativeUsdPriceUpdatedAt(scope),
+        queryFn: () =>
+            getAssetPriceUpdatedAt({
+                assetId: nativeAssetFor(scope.chainId).assetId,
+                scope,
+            }),
+        staleTime: Infinity,
+        networkMode: 'always',
+    })
+    return { updatedAt: isPending ? undefined : (data ?? 0) }
 }

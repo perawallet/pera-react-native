@@ -27,7 +27,10 @@ import {
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
-import { useNativeUsdPriceQuery } from '../useNativeUsdPriceQuery'
+import {
+    useNativeUsdPriceQuery,
+    useNativeUsdPriceUpdatedAtQuery,
+} from '../useNativeUsdPriceQuery'
 
 const NATIVE_ASSET_ID = '0'
 
@@ -167,5 +170,28 @@ describe('useNativeUsdPriceQuery', () => {
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
         expect(result.current.data).toEqual(new Decimal(0))
+    })
+
+    it('reports when the stored price was synced, not when it was read', async () => {
+        const syncedAt = Date.now() - 60_000
+        vi.spyOn(Date, 'now').mockReturnValueOnce(syncedAt)
+        await storePrice('0.15')
+
+        const { result } = renderHook(
+            () => useNativeUsdPriceUpdatedAtQuery(MAINNET),
+            { wrapper },
+        )
+
+        expect(result.current.updatedAt).toBeUndefined()
+        await waitFor(() => expect(result.current.updatedAt).toBe(syncedAt))
+    })
+
+    it('reports 0 without a stored price', async () => {
+        const { result } = renderHook(
+            () => useNativeUsdPriceUpdatedAtQuery(MAINNET),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.updatedAt).toBe(0))
     })
 })

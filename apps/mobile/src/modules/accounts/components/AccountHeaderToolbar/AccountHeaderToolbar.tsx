@@ -24,6 +24,8 @@ import { useStyles } from './styles'
 export type AccountHeaderToolbarProps = {
     /** Prefix of every button's test id, e.g. `account_screen`. Render it edge to edge. */
     testIDPrefix: string
+    /** Opens the scanner when asked from outside the app; only the Home header should. */
+    shouldOpenScannerOnRequest?: boolean
     style?: StyleProp<ViewStyle>
 }
 
@@ -33,11 +35,12 @@ export type AccountHeaderToolbarProps = {
  */
 export const AccountHeaderToolbar = ({
     testIDPrefix,
+    shouldOpenScannerOnRequest,
     style,
 }: AccountHeaderToolbarProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const toolbar = useAccountHeaderToolbar()
+    const toolbar = useAccountHeaderToolbar({ shouldOpenScannerOnRequest })
 
     return (
         <>

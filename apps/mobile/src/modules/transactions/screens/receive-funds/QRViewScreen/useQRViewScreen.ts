@@ -13,20 +13,16 @@
 import { useCallback, useEffect, useMemo } from 'react'
 
 import {
-    addressOn,
-    getAccountDisplayName,
     unreachableChainsNoteOf,
     useAccountCapabilityScope,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import {
-    addressCodecs,
-    type ChainId,
-} from '@perawallet/wallet-core-chain-contract'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { track } from '@perawallet/wallet-core-device'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { shareText } from '@utils/shareText'
+import { receiveTargetOf, type ReceiveTarget } from '@utils/receiveTarget'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useClipboard } from '@hooks/useClipboard'
 import { useLanguage } from '@hooks/useLanguage'
@@ -60,16 +56,9 @@ type UseQRViewScreenResult = {
     handleShareAddress: () => Promise<void>
 }
 
-type ReceiveTarget = {
-    accountName: string
-    address: string
-    chainId: Optional<ChainId>
-}
-
 const NO_RECEIVE_TARGET: ReceiveTarget = {
     accountName: '',
     address: '',
-    chainId: undefined,
 }
 
 export const useQRViewScreen = (): UseQRViewScreenResult => {
@@ -84,25 +73,14 @@ export const useQRViewScreen = (): UseQRViewScreenResult => {
         chainId,
     )
 
-    const {
-        accountName,
-        address,
-        chainId: qrChainId,
-    } = useMemo((): ReceiveTarget => {
-        if (!selectedAccount || !scope || !addressCodecs.has(scope.chainId)) {
-            return NO_RECEIVE_TARGET
-        }
-        const codec = addressCodecs.get(scope.chainId)
-        const rawAddress = addressOn(selectedAccount, scope)
-        if (!rawAddress || !codec.isValid(rawAddress, scope.networkId)) {
-            return NO_RECEIVE_TARGET
-        }
-        return {
-            accountName: getAccountDisplayName(selectedAccount, scope.chainId),
-            address: codec.normalize(rawAddress),
-            chainId: scope.chainId,
-        }
-    }, [selectedAccount, scope])
+    const receiveTarget = useMemo(
+        () =>
+            (selectedAccount && receiveTargetOf(selectedAccount, scope)) ??
+            null,
+        [selectedAccount, scope],
+    )
+    const { accountName, address } = receiveTarget ?? NO_RECEIVE_TARGET
+    const qrChainId = receiveTarget ? scope?.chainId : undefined
     const canReceive = address !== ''
 
     const receiveCaption = qrChainId
