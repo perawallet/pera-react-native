@@ -100,7 +100,7 @@ export const buildSteps = (
         {
             cwd: join(MOBILE_DIR, 'android'),
             command: './gradlew',
-            args: ['installRelease'],
+            args: [':app:installRelease'],
             env: { ...env, ANDROID_SERIAL: deviceId },
         },
     ]

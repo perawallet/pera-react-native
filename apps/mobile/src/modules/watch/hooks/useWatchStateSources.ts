@@ -82,7 +82,7 @@ export const useWatchStateSources = (): BuildWatchStateInput => {
         },
         isPrivacyMode: privacyMode,
         hasAccounts: portfolioAccounts.length > 0,
-        // Keys are read by the watch app.
+        // Keys are read by both watch apps.
         strings: {
             requests: t('watch.requests'),
             allCaughtUp: t('watch.all_caught_up'),

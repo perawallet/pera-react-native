@@ -1,0 +1,6 @@
+<resources>
+  <!-- How the watch app finds this phone; WatchLink.PHONE_CAPABILITY. -->
+  <string-array name="android_wear_capabilities" translatable="false">
+    <item>pera_phone</item>
+  </string-array>
+</resources>

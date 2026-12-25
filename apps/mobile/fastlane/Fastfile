@@ -376,7 +376,8 @@ platform :android do
     artifact_type = options[:artifact_type] || "aab"
 
     version = resolve_marketing_version
-    gradle_task = artifact_type == "apk" ? "assemble" : "bundle"
+    # Only the phone app: `:wear` is a second application in the same project.
+    gradle_task = artifact_type == "apk" ? ":app:assemble" : ":app:bundle"
     task = clean ? "clean #{gradle_task}" : gradle_task
 
     gradle(

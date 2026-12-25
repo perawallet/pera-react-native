@@ -70,7 +70,7 @@ describe('buildSteps', () => {
 
         expect(install).toMatchObject({
             command: './gradlew',
-            args: ['installRelease'],
+            args: [':app:installRelease'],
             env: { ANDROID_SERIAL: 'emulator-5554' },
         })
         expect(install?.cwd.endsWith('apps/mobile/android')).toBe(true)

@@ -146,7 +146,7 @@ if [ "${CI_UPLOADS_ENABLED:-false}" != "true" ]; then
   # A standard Expo prebuild project has no product flavors — see the
   # Fastfile's build_android, which passes only a build type. assembleRelease
   # is the only release task gradle actually defines.
-  (cd apps/mobile/android && CI=true ./gradlew assembleRelease)
+  (cd apps/mobile/android && CI=true ./gradlew :app:assembleRelease)
   collect_artifacts
   exit 0
 fi
