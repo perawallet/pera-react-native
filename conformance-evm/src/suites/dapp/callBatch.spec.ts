@@ -459,15 +459,29 @@ describe('evm dapp wallet_sendCalls against a node', () => {
             ]
         }
 
-        it("is refused by the node's estimate before signing: the batch fails there and the third call is never sent", async () => {
+        it("is refused by the node's estimate before signing: the batch fails there on the second refusal and the third call is never sent", async () => {
             const setup = await setUp()
             const { env, owner, token } = setup
             const warn = vi.spyOn(logger, 'warn')
 
             // A dApp's calls carry no gas, so every later call is estimated.
-            const { prepared, raws, positions } = await startBatch(
+            const { prepared, raws, positions, deps } = await startBatch(
                 setup,
                 validatedBatch(owner.address, await revertingBatch(setup)),
+            )
+            // One refusal leaves the batch running for the next sync tick, which
+            // the suite plays here.
+            await vi.waitFor(
+                async () => {
+                    await resumeEthereumCallBatches(env.ctx, env.evmChain, deps)
+                    expect(
+                        warningsAbout(
+                            warn,
+                            '[ethereum] a batched call could not be built',
+                        ),
+                    ).toHaveLength(2)
+                },
+                { timeout: SETTLE_DEADLINE_MS },
             )
             const batch = await settledBatch(
                 env,
@@ -482,7 +496,7 @@ describe('evm dapp wallet_sendCalls against a node', () => {
             // Node acceptance: the estimate's refusal carries the contract's reason.
             const [refusal] = warningsAbout(
                 warn,
-                '[ethereum] a batched call could not be signed',
+                '[ethereum] a batched call could not be built',
             )
             expect(refusal.position).toBe(1)
             expect(refusal.error).toBeInstanceOf(EvmError)
