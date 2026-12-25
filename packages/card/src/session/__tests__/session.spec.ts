@@ -248,6 +248,30 @@ describe('card session', () => {
             expect(useCardSessionStore.getState().isAuthenticated).toBe(false)
         })
 
+        it('stays signed out after a logout while the new tokens are being stored', async () => {
+            const { exchange, refreshed } = await startRefresh()
+            const store = commitSecret.getMockImplementation()!
+            let finishWrite = () => {}
+            commitSecret.mockImplementationOnce(async secret => {
+                await new Promise<void>(resolve => {
+                    finishWrite = resolve
+                })
+                await store(secret)
+            })
+            const writesBefore = commitSecret.mock.calls.length
+            exchange.resolve(NEW_TOKENS)
+            await vi.waitFor(() =>
+                expect(commitSecret.mock.calls.length).toBe(writesBefore + 1),
+            )
+
+            const loggedOut = clearCardSession()
+            finishWrite()
+            await Promise.all([loggedOut, refreshed])
+
+            expect(secretStore.size).toBe(0)
+            expect(useCardSessionStore.getState().isAuthenticated).toBe(false)
+        })
+
         it('keeps a session stored meanwhile when the old token is refused', async () => {
             const { exchange, refreshed } = await startRefresh()
             await setCardSession(NEW_TOKENS)

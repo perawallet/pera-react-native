@@ -45,6 +45,16 @@ const commitTokenSecret = async (id: string, token: string): Promise<void> => {
     }
 }
 
+// Storing or clearing a session takes several keystore writes. Interleaved, a
+// logout during a token refresh would leave the user half signed in.
+let sessionWrites: Promise<unknown> = Promise.resolve()
+
+const inTurn = <T>(write: () => Promise<T>): Promise<T> => {
+    const run = sessionWrites.then(write)
+    sessionWrites = run.catch(() => {})
+    return run
+}
+
 /**
  * Persists tokens to the encrypted keystore and flips the auth flag. The tokens
  * are never cached in app memory — they are read back from the keystore on
@@ -56,9 +66,10 @@ const commitTokenSecret = async (id: string, token: string): Promise<void> => {
  * one from an earlier session must never be exchanged against this session's
  * access token.
  */
-export const setCardSession = async (
-    tokens: CardSessionTokens,
-): Promise<void> => {
+export const setCardSession = (tokens: CardSessionTokens): Promise<void> =>
+    inTurn(() => storeSession(tokens))
+
+const storeSession = async (tokens: CardSessionTokens): Promise<void> => {
     await commitTokenSecret(ACCESS_TOKEN_SECRET_ID, tokens.accessToken)
     if (tokens.refreshToken) {
         await commitTokenSecret(REFRESH_TOKEN_SECRET_ID, tokens.refreshToken)
@@ -76,7 +87,9 @@ export const setCardSession = async (
 export const hasCardSession = (): boolean => hasSecret(ACCESS_TOKEN_SECRET_ID)
 
 /** Removes the tokens from the keystore and resets the auth flag. */
-export const clearCardSession = async (): Promise<void> => {
+export const clearCardSession = (): Promise<void> => inTurn(removeSession)
+
+const removeSession = async (): Promise<void> => {
     await removeSecret(ACCESS_TOKEN_SECRET_ID)
     await removeSecret(REFRESH_TOKEN_SECRET_ID)
     useCardSessionStore.getState().resetState()
@@ -105,17 +118,21 @@ const exchangeRefreshToken = async (scope: ChainScope): Promise<boolean> => {
                     refreshToken: textDecoder.decode(exchanged),
                     scope,
                 })
-                if (await isStillStored()) {
-                    await setCardSession(tokens)
+                const isStored = await inTurn(async () => {
+                    if (!(await isStillStored())) return false
+                    await storeSession(tokens)
                     return true
-                }
+                })
+                if (isStored) return true
             } catch (error) {
                 logger.warn('Baanx session refresh failed', { error })
                 if (!(await isRefreshTokenRefused(error))) return false
-                if (await isStillStored()) {
-                    await clearCardSession()
-                    return false
-                }
+                const isCleared = await inTurn(async () => {
+                    if (!(await isStillStored())) return false
+                    await removeSession()
+                    return true
+                })
+                if (isCleared) return false
             }
             return hasCardSession()
         },
