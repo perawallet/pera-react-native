@@ -17,7 +17,7 @@ import {
     type ImageContentFit,
 } from 'expo-image'
 
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import {
     type ImageSourcePropType,
     type StyleProp,
@@ -28,7 +28,6 @@ import {
 
 import { useStyles } from './styles'
 import { SHORT_PROMPT_DISPLAY_DELAY } from '@constants/ui'
-import { PWLoadingIndicator } from '../PWLoadingIndicator'
 
 export type PWImageProps = {
     source: ImageSource | ImageSourcePropType
@@ -39,11 +38,16 @@ export type PWImageProps = {
     testID?: string
     onLoad?: ImageProps['onLoad']
     onError?: ImageProps['onError']
+    /**
+     * Replaces the plain tint a remote image shows while it loads. It mounts
+     * even for a cached image, so keep animations such as `PWLoadingIndicator`
+     * out of list rows.
+     */
     PlaceholderContent?: React.ReactElement
     /**
-     * Show the built-in loading overlay (spinner or `PlaceholderContent`) while
-     * the image loads. Defaults to `true`. Pass `false` when the caller owns the
-     * pending UI and any overlay would flash over the content — e.g. the card
+     * Show the built-in loading state (tint or `PlaceholderContent`) while the
+     * image loads. Defaults to `true`. Pass `false` when the caller owns the
+     * pending UI and a placeholder would flash over the content — e.g. the card
      * secure-view, where the reveal button is the sole loading indicator.
      */
     showLoadingIndicator?: boolean
@@ -89,19 +93,17 @@ export const PWImage = ({
     testID,
 }: PWImageProps) => {
     const styles = useStyles()
-    const [isLoading, setIsLoading] = useState(true)
+    const [settled, setSettled] = useState<{ uri?: string }>()
 
     const sourceUri =
         typeof source === 'object' && source !== null && 'uri' in source
             ? (source as ImageSource).uri
             : undefined
 
-    // List cells recycle PWImage instances into new items: without this reset
-    // a recycled cell keeps its stale "loaded" state and shows no indicator
-    // while the next image downloads.
-    useEffect(() => {
-        setIsLoading(true)
-    }, [sourceUri])
+    // List cells recycle PWImage instances into new items, so loading is tied to
+    // the uri. Resetting a flag in an effect instead would undo the load event
+    // of a cached image that arrives before the effect runs.
+    const isLoading = settled === undefined || settled.uri !== sourceUri
 
     const contentFit = resizeMode
         ? RESIZE_MODE_TO_CONTENT_FIT[resizeMode]
@@ -110,21 +112,25 @@ export const PWImage = ({
 
     const handleLoad = useCallback<NonNullable<ImageProps['onLoad']>>(
         event => {
-            setIsLoading(false)
+            setSettled({ uri: sourceUri })
             onLoad?.(event)
         },
-        [onLoad],
+        [onLoad, sourceUri],
     )
 
     const handleError = useCallback<NonNullable<ImageProps['onError']>>(
         event => {
-            setIsLoading(false)
+            setSettled({ uri: sourceUri })
             onError?.(event)
         },
-        [onError],
+        [onError, sourceUri],
     )
 
+    const isPending = showLoadingIndicator && isLoading
+    const isTinted = isPending && !PlaceholderContent && sourceUri !== undefined
+
     const imageStyle = [
+        isTinted && styles.loadingTint,
         style,
         containerStyle as StyleProp<ImageStyle>,
         width ? { width } : undefined,
@@ -146,10 +152,8 @@ export const PWImage = ({
                 cachePolicy={cachePolicy}
                 recyclingKey={sourceUri}
             />
-            {showLoadingIndicator && isLoading && (
-                <View style={styles.loadingOverlay}>
-                    {PlaceholderContent ?? <PWLoadingIndicator />}
-                </View>
+            {isPending && PlaceholderContent && (
+                <View style={styles.loadingOverlay}>{PlaceholderContent}</View>
             )}
         </View>
     )

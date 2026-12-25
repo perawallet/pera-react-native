@@ -13,7 +13,7 @@
 import React from 'react'
 import { GestureDetector } from 'react-native-gesture-handler'
 import Animated from 'react-native-reanimated'
-import { PWImage } from '@components/core'
+import { PWImage, PWLoadingIndicator } from '@components/core'
 import { useZoomableImage } from './useZoomableImage'
 import { useStyles } from './styles'
 import { useWindowDimensions } from 'react-native'
@@ -34,6 +34,7 @@ export const ZoomableImage = ({ uri }: ZoomableImageProps) => {
                     source={{ uri }}
                     style={styles.image}
                     resizeMode='contain'
+                    PlaceholderContent={<PWLoadingIndicator />}
                 />
             </Animated.View>
         </GestureDetector>

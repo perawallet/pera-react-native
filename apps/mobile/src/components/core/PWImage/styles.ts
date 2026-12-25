@@ -12,10 +12,13 @@
 
 import { makeStyles } from '@rneui/themed'
 
-export const useStyles = makeStyles(() => ({
+export const useStyles = makeStyles(theme => ({
     image: {
         width: '100%',
         height: '100%',
+    },
+    loadingTint: {
+        backgroundColor: theme.colors.layerGrayLighter,
     },
     loadingOverlay: {
         position: 'absolute',

@@ -16,6 +16,7 @@ import { useTheme } from '@rneui/themed'
 import {
     PWIcon,
     PWImage,
+    PWLoadingIndicator,
     PWText,
     PWTouchableIcon,
     PWTouchableOpacity,
@@ -129,6 +130,7 @@ export const useMediaCarousel = ({
                             source={{ uri: imageUri }}
                             style={styles.image}
                             resizeMode='contain'
+                            PlaceholderContent={<PWLoadingIndicator />}
                             onError={() => handleImageError(imageUri)}
                         />
                     )
