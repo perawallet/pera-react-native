@@ -276,27 +276,33 @@ export const removePinSlot = (): Promise<void> =>
         }),
     )
 
-/** `null` disarms. Arming needs a PIN slot: no lock screen could reach duress without one. */
+/**
+ * `null` disarms. Arming needs a PIN slot: no lock screen could reach duress
+ * without one. Needs the master key only as proof of an unlock: while locked,
+ * the match error would tell a caller the PIN without charging an attempt.
+ */
 export const setDuressSlot = (pin: Nullable<string>): Promise<void> =>
-    withPinRecordLock(async () => {
-        const file = requireSlotFile()
-        if (pin !== null && !file.pin) {
-            throw new Error('a duress PIN needs a regular PIN first')
-        }
-        await withHardwareSecret(async hardwareSecret => {
-            if (
-                pin !== null &&
-                file.pin &&
-                (await opensPinSlot(hardwareSecret, pin, file.pin))
-            ) {
-                throw new DuressPinMatchesPinError()
+    withPinRecordLock(() =>
+        withMasterKeyCopy(async () => {
+            const file = requireSlotFile()
+            if (pin !== null && !file.pin) {
+                throw new Error('a duress PIN needs a regular PIN first')
             }
-            patchSlotFile({
-                duress: await sealDuressSlot(hardwareSecret, pin),
-                duressEnabled: pin === null ? 0 : 1,
+            await withHardwareSecret(async hardwareSecret => {
+                if (
+                    pin !== null &&
+                    file.pin &&
+                    (await opensPinSlot(hardwareSecret, pin, file.pin))
+                ) {
+                    throw new DuressPinMatchesPinError()
+                }
+                patchSlotFile({
+                    duress: await sealDuressSlot(hardwareSecret, pin),
+                    duressEnabled: pin === null ? 0 : 1,
+                })
             })
-        })
-    })
+        }),
+    )
 
 export const isDuressArmed = (): boolean => readSlotFile()?.duressEnabled === 1
 

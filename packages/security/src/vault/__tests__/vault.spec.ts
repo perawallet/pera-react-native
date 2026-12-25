@@ -83,6 +83,13 @@ const createWithPin = async () => {
     dropMasterKey()
 }
 
+const createWithDuress = async () => {
+    await createVault(masterKey())
+    await setPinSlot(PIN)
+    await setDuressSlot(DURESS_PIN)
+    dropMasterKey()
+}
+
 const biometricToken = () => new Uint8Array(32).fill(3)
 
 const createWithBiometrics = async () => {
@@ -206,8 +213,7 @@ describe('vault', () => {
     })
 
     it('refuses the right pin during a lockout but still takes the duress pin for free', async () => {
-        await createWithPin()
-        await setDuressSlot(DURESS_PIN)
+        await createWithDuress()
         await failTimes(5)
 
         expect(await openWithPin(PIN)).toMatchObject({ kind: 'locked-out' })
@@ -283,8 +289,7 @@ describe('vault', () => {
     })
 
     it('still reports duress when the attempt revert cannot be written', async () => {
-        await createWithPin()
-        await setDuressSlot(DURESS_PIN)
+        await createWithDuress()
         const { writeSlotFile: realWrite } =
             await vi.importActual<typeof import('../slotFile')>('../slotFile')
         vi.mocked(writeSlotFile)
@@ -298,8 +303,7 @@ describe('vault', () => {
     })
 
     it('reverts a duress match to the count before it, not to zero', async () => {
-        await createWithPin()
-        await setDuressSlot(DURESS_PIN)
+        await createWithDuress()
         await failTimes(2)
 
         expect(await openWithPin(DURESS_PIN)).toEqual({ kind: 'duress' })
@@ -344,12 +348,34 @@ describe('vault', () => {
     })
 
     it('refuses a duress pin equal to the regular pin', async () => {
-        await createWithPin()
+        await createVault(masterKey())
+        await setPinSlot(PIN)
 
         await expect(setDuressSlot(PIN)).rejects.toThrow(
             DuressPinMatchesPinError,
         )
         expect(isDuressArmed()).toBe(false)
+    })
+
+    it('refuses to arm duress while locked, the same way for any pin', async () => {
+        await createWithPin()
+        vi.mocked(deriveSlotKey).mockClear()
+
+        await expect(setDuressSlot(PIN)).rejects.toThrow(KeystoreLockedError)
+        await expect(setDuressSlot(WRONG_PIN)).rejects.toThrow(
+            KeystoreLockedError,
+        )
+        expect(deriveSlotKey).not.toHaveBeenCalled()
+        expect(isDuressArmed()).toBe(false)
+    })
+
+    it('refuses to disarm duress while locked', async () => {
+        await createWithDuress()
+
+        await expect(setDuressSlot(null)).rejects.toThrow(KeystoreLockedError)
+
+        expect(isDuressArmed()).toBe(true)
+        expect(await openWithPin(DURESS_PIN)).toEqual({ kind: 'duress' })
     })
 
     it('refuses a regular pin equal to the armed duress pin', async () => {
@@ -375,7 +401,8 @@ describe('vault', () => {
     })
 
     it('disarms and re-randomizes the duress slot when given null', async () => {
-        await createWithPin()
+        await createVault(masterKey())
+        await setPinSlot(PIN)
         await setDuressSlot(DURESS_PIN)
         const armedSalt = readSlotFile()?.duress.salt
 
