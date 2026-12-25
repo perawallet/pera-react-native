@@ -42,6 +42,7 @@ import m0026 from './0026_name_cache.sql?raw'
 import m0027 from './0027_name_cache_verified_only.sql?raw'
 import m0028 from './0028_asset_prices_usd_change_24h.sql?raw'
 import m0029 from './0029_rewalk_algorand_history.sql?raw'
+import m0030 from './0030_account_transactions_transaction_index.sql?raw'
 
 // Rows cached before the close_amount column heal in place via the chain
 // backfill (chain-algorand's history-cache/close-amount-backfill.ts) — no
@@ -120,4 +121,6 @@ export const migrations: MigrationConfig = {
     // Older syncs left holes in this history. An untimed link is not listed, so the history is read again from the newest page;
     // the rows stay, because the recipient checks read them.
     '0029_rewalk_algorand_history': m0029,
+    // Index only, rows are untouched. Removing an account looks up the links of every cached transaction.
+    '0030_account_transactions_transaction_index': m0030,
 }
