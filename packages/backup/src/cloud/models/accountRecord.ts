@@ -17,8 +17,10 @@ import {
     accountEntryPayloadSchema,
     accountIdentityOf,
     accountRecordPayloadSchema,
+    hardwareAddressPayloadSchema,
     hdPositionOf,
     isChainBackupKind,
+    multisigAddressPayloadSchema,
     type AccountEntryPayload,
     type AccountRecordChain,
     type AccountRecordPayload,
@@ -37,12 +39,31 @@ export type AccountRecordEntry = {
     payload: AccountEntryPayload
 }
 
+const isWatchEntry = (entry: { type: string }): boolean =>
+    entry.type === BackupAccountType.watch
+
+/** Older clients wrote a watch account over another kind by replacing only its
+ *  type, so the fields left behind say what the entry was. */
+const entryTypeOf = (entry: { type: string }): string => {
+    if (!isWatchEntry(entry)) return entry.type
+    const replaced = [
+        hardwareAddressPayloadSchema,
+        multisigAddressPayloadSchema,
+    ].find(
+        schema =>
+            schema.safeParse({ ...entry, type: schema.shape.type.value })
+                .success,
+    )
+    return replaced?.shape.type.value ?? entry.type
+}
+
 /** Every entry that parses, named and stamped from the record. One this build
  *  can't parse is simply absent: it stays in the record untouched. */
 const parsedEntries = (record: AccountRecordPayload): AccountRecordEntry[] =>
     record.chains.flatMap(({ chain, ...entry }) => {
         const parsed = accountEntryPayloadSchema.safeParse({
             ...entry,
+            type: entryTypeOf(entry),
             customName: record.customName,
             updatedAt: record.updatedAt,
         })
@@ -104,7 +125,8 @@ export const accountRecordType = (
     record: AccountRecordPayload,
 ): Nullable<BackupItemKind> => {
     const owned = record.chains.find(entry => isChainBackupKind(entry.type))
-    return asItemKind((owned ?? record.chains[0])?.type ?? '')
+    const shown = owned ?? record.chains[0]
+    return asItemKind(shown ? entryTypeOf(shown) : '')
 }
 
 /** Chain-id order, so two devices holding the same account write the same
@@ -113,12 +135,31 @@ export const orderAccountRecordChains = <T extends { chain: string }>(
     chains: readonly T[],
 ): T[] => [...chains].sort((a, b) => a.chain.localeCompare(b.chain))
 
+/** `chains` less the watch entries for a chain or address `held` has as any
+ *  other kind. */
+const withoutWatchOver = (
+    chains: readonly AccountRecordChain[],
+    held: readonly AccountRecordChain[],
+): AccountRecordChain[] =>
+    chains.filter(
+        entry =>
+            !isWatchEntry(entry) ||
+            !held.some(
+                other =>
+                    !isWatchEntry(other) &&
+                    (other.chain === entry.chain ||
+                        other.address === entry.address),
+            ),
+    )
+
 /**
  * This device's record laid over the last one it saw remotely. A field or chain
  * this build does not know is kept, and so is a chain the account lacks here:
  * an import that failed leaves the chain off this device, and dropping it on
  * the next write would erase it from the backup. Removing a chain is therefore
- * never a side effect of a write.
+ * never a side effect of a write. Nor is losing a key: a local watch entry adds
+ * nothing where the backup holds the address as any other kind, and a watch
+ * account that gives way like that doesn't rename the account it watches.
  */
 export const mergeAccountRecord = (
     remote: Maybe<Record<string, unknown>>,
@@ -133,21 +174,37 @@ export const mergeAccountRecord = (
             entry !== null &&
             typeof (entry as { chain?: unknown }).chain === 'string',
     )
-    const localByChain = new Map(
-        local.chains.map(entry => [entry.chain, entry]),
-    )
+    const localChains = withoutWatchOver(local.chains, remoteChains)
+    const localByChain = new Map(localChains.map(entry => [entry.chain, entry]))
     const remoteIds = new Set(remoteChains.map(entry => entry.chain))
+    const isWatchingHeld =
+        localChains.length < local.chains.length &&
+        local.chains.every(isWatchEntry)
     return {
-        ...remote,
-        ...local,
+        ...(isWatchingHeld ? { ...local, ...remote } : { ...remote, ...local }),
         chains: orderAccountRecordChains([
             ...remoteChains.map(entry => ({
                 ...entry,
                 ...localByChain.get(entry.chain),
             })),
-            ...local.chains.filter(entry => !remoteIds.has(entry.chain)),
+            ...localChains.filter(entry => !remoteIds.has(entry.chain)),
         ]),
     }
+}
+
+/** One record for two accounts on this device that share an address on
+ *  different chains, whichever is listed first. A watch account gives way. */
+export const joinAccountRecords = (
+    first: AccountRecordPayload,
+    second: AccountRecordPayload,
+): AccountRecordPayload => {
+    const [under, over] = second.chains.every(isWatchEntry)
+        ? [second, first]
+        : [first, second]
+    return mergeAccountRecord(
+        { ...under, chains: withoutWatchOver(under.chains, over.chains) },
+        over,
+    )
 }
 
 /** The seed of cached record content; null when it is not a readable HD

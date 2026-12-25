@@ -133,7 +133,10 @@ const throughTheWire = (accounts: WalletAccount[], hdFirstAddress: string) =>
             }),
         ),
     ).then(serialized => {
-        const records: ReturnType<typeof parseAccountRecordPayload>[] = []
+        const records = new Map<
+            string,
+            ReturnType<typeof parseAccountRecordPayload>
+        >()
         const secrets = new Map<
             string,
             ReturnType<typeof parseSecretsPayload>
@@ -150,14 +153,14 @@ const throughTheWire = (accounts: WalletAccount[], hdFirstAddress: string) =>
         for (const item of items as SerializedItem[]) {
             const wire = canonicalJson(item.payload)
             if (isAccountRecordKey(item.key)) {
-                records.push(parseAccountRecordPayload(wire))
+                records.set(item.key, parseAccountRecordPayload(wire))
             } else {
                 const payload = parseSecretsPayload(wire)
                 secrets.set(payload.address, payload)
             }
         }
         return buildPulledAccounts({
-            records,
+            records: [...records.values()],
             addressPayloads: new Map(),
             secretsPayloads: secrets,
         })
@@ -302,6 +305,46 @@ describe('chain accounts through serialize and restore', () => {
                 prehash: false,
             }),
         ).toBe(true)
+    })
+
+    test('an imported key whose record a watch account overwrote comes back able to sign', async () => {
+        const imported = await store().importAccountFromPrivateKey(
+            'ethereum',
+            hexToBytes(HARDHAT_0_KEY_HEX),
+            'Imported',
+        )
+        const { address, keyPairId } = imported.chains!.ethereum!
+        const signatureBefore = await kmsCore.sign(
+            keyPairId!,
+            DIGEST,
+            SIGNING_ACCESS_DOMAIN,
+        )
+        const watching = {
+            id: 'watch',
+            name: 'Imported',
+            custody: { kind: 'watch' },
+            chains: { ethereum: { address } },
+        } as unknown as WalletAccount
+        const pulled = await throughTheWire([imported, watching], 'FIRST')
+
+        store().resetState()
+        testKeystore.store = createSecp256k1TestKeyStore()
+        const { result } = renderHook(() =>
+            useCloudBackupImport({ chainId: 'algorand', networkId: 'mainnet' }),
+        )
+        await result.current.importAccounts(pulled)
+
+        expect(store().accounts).toHaveLength(1)
+        const restoredKeyPairId =
+            store().accounts[0]?.chains.ethereum?.keyPairId
+        expect(restoredKeyPairId).toBeDefined()
+        expect(
+            await kmsCore.sign(
+                restoredKeyPairId!,
+                DIGEST,
+                SIGNING_ACCESS_DOMAIN,
+            ),
+        ).toEqual(signatureBefore)
     })
 
     test('a Ledger account on Algorand and Ethereum comes back as one account with both entries', async () => {

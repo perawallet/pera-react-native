@@ -35,10 +35,9 @@ import { useHapticOnCrossing } from '@hooks/useHapticOnCrossing'
 import { useLanguage } from '@hooks/useLanguage'
 import type { SwapExecutionStatus } from '../../hooks/useSwapExecution'
 import { formatSwapFee, formatSwapSlippage } from '../../utils/formatSwapFee'
+import { hasHighPriceImpact } from '../../utils/priceImpact'
 import { useStyles } from './styles'
 import { useSwapNetworkFeeWarning } from './useSwapNetworkFeeWarning'
-
-const PRICE_IMPACT_HIGH_THRESHOLD = new Decimal(5)
 
 type UseSwapConfirmationParams = {
     scope: ChainScope
@@ -201,15 +200,9 @@ export const useSwapConfirmation = ({
         [quote, t],
     )
 
-    const hasHighPriceImpact = useMemo(
-        () =>
-            quote.priceImpact?.greaterThanOrEqualTo(
-                PRICE_IMPACT_HIGH_THRESHOLD,
-            ) ?? false,
-        [quote.priceImpact],
-    )
+    const isPriceImpactHigh = hasHighPriceImpact(quote)
 
-    useHapticOnCrossing(hasHighPriceImpact, haptics.warning)
+    useHapticOnCrossing(isPriceImpactHigh, haptics.warning)
 
     const priceImpactDisplay = useMemo(() => {
         if (!quote.priceImpact) return null
@@ -219,10 +212,9 @@ export const useSwapConfirmation = ({
     const priceImpactStyle = useMemo(() => {
         if (!quote.priceImpact) return styles.detailValue
         if (quote.priceImpact.lessThan(1)) return styles.priceImpactLow
-        if (quote.priceImpact.lessThan(PRICE_IMPACT_HIGH_THRESHOLD))
-            return styles.priceImpactMedium
+        if (!isPriceImpactHigh) return styles.priceImpactMedium
         return styles.priceImpactHigh
-    }, [quote.priceImpact, styles])
+    }, [quote.priceImpact, styles, isPriceImpactHigh])
 
     const crossChainNote = useMemo(() => {
         if (!receiveScope) return null
@@ -251,7 +243,7 @@ export const useSwapConfirmation = ({
         insufficientFeeMessage,
         highNetworkFeeMessage,
         slippageDisplay,
-        hasHighPriceImpact,
+        hasHighPriceImpact: isPriceImpactHigh,
         priceImpactDisplay,
         priceImpactStyle,
         crossChainNote,

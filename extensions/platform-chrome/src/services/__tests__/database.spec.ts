@@ -178,6 +178,48 @@ describe('ChromeDatabaseService', () => {
         )
     })
 
+    it('names why the offscreen document could not be created when the host never becomes ready', async () => {
+        fake.messageListeners.add((message, _s, sendResponse) => {
+            const msg = message as { scope?: string }
+            if (msg?.scope !== DB_CONTROL_SCOPE) return undefined
+            sendResponse({ ok: false, error: 'Error: Page failed to load.' })
+            return undefined
+        })
+        const service = new ChromeDatabaseService({
+            readyPollIntervalMs: 5,
+            readyWaitTimeoutMs: 30,
+        })
+
+        await expect(service.getDatabase('pera.db')).rejects.toMatchObject({
+            name: 'DatabaseHostUnavailableError',
+            message: expect.stringContaining('Page failed to load.'),
+        })
+    })
+
+    it('waits for a busy host that answers later than one poll interval', async () => {
+        fake.messageListeners.add((message, _s, sendResponse) => {
+            const msg = message as DbMessage
+            if (msg?.scope !== DB_SCOPE || msg.kind !== 'ping') return undefined
+            setTimeout(() => sendResponse({ ok: true, ready: true }), 20)
+            return true
+        })
+        const controlCalls: unknown[] = []
+        fake.messageListeners.add((message, _s, sendResponse) => {
+            const msg = message as { scope?: string }
+            if (msg?.scope !== DB_CONTROL_SCOPE) return undefined
+            controlCalls.push(msg)
+            sendResponse({ ok: true })
+            return undefined
+        })
+        const service = new ChromeDatabaseService({
+            readyPollIntervalMs: 5,
+            readyWaitTimeoutMs: 100,
+        })
+
+        await expect(service.getDatabase('pera.db')).resolves.toBeDefined()
+        expect(controlCalls).toEqual([])
+    })
+
     it('rejects within the deadline when the host accepts the ping but never responds', async () => {
         installScriptedHost(fake, { pingHangs: true })
         fake.messageListeners.add((message, _s, sendResponse) => {

@@ -26,7 +26,11 @@ import {
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { useSwapExecution, useSwapQuotes } from '@modules/swap'
+import {
+    useSwapExecution,
+    useSwapQuotes,
+    type SwapQuoteErrorProps,
+} from '@modules/swap'
 import { useCardScope } from '../../hooks/useCardScope'
 
 const SWAPPING_STATUSES = new Set([
@@ -70,6 +74,8 @@ type UseCardAddFundsSwapResult = {
     /** Quoted USDC output in display units. */
     usdcOut: Nullable<Decimal>
     isQuoteFetching: boolean
+    /** Set when the last attempt for these inputs gave no quote. */
+    quoteError: Nullable<SwapQuoteErrorProps>
     isSwapping: boolean
     executeSwap: () => Promise<CardAddFundsSwapOutcome>
     /** Re-fetches the quote for the same inputs. */
@@ -94,6 +100,7 @@ export const useCardAddFundsSwap = ({
     const {
         allQuotes,
         isQuoteFetching,
+        quoteFailure,
         refresh: refreshQuote,
     } = useSwapQuotes({
         scope: cardScope,
@@ -149,6 +156,14 @@ export const useCardAddFundsSwap = ({
         rate,
         usdcOut,
         isQuoteFetching,
+        quoteError: quoteFailure && {
+            failure: quoteFailure,
+            scope: cardScope,
+            payAssetId: sourceAssetId,
+            receiveScope: cardScope,
+            receiveAssetId: usdcAssetId,
+            onRetry: refreshQuote,
+        },
         isSwapping,
         executeSwap,
         refreshQuote,

@@ -164,8 +164,8 @@ Vulnerable transitives we can't upgrade directly are pinned under `pnpm.override
 `pkg@>=a <b` don't actually rewrite pnpm's resolution when the caller requests a narrower range.
 
 ```sh
-pnpm audit                            # Fails on any advisory
-pnpm audit --prod --audit-level=high  # What CI runs to block PRs
+pnpm audit                                # Fails on any advisory
+pnpm audit --prod --audit-level=moderate  # What CI runs to block PRs
 ```
 
 ### CI-enforced
@@ -176,10 +176,12 @@ See `.github/workflows/ci-pr-checks.yml`.
 - Lockfile drift: `pnpm-lock.yaml` must be in sync with every `package.json`.
 - Gitleaks scans the PR diff for committed secrets. The local allowlist lives in
   [`.gitleaks.toml`](../.gitleaks.toml); add an entry rather than disabling a rule globally.
-- Every GitHub Action is pinned to a full commit SHA with a trailing version comment. No floating
-  tags (`@v4`, `@main`); Dependabot handles SHA bumps.
-- `contents: read` is the default permission and jobs elevate only what they need. Every
-  `actions/checkout` uses `persist-credentials: false`.
+- Every GitHub Action and every shared workflow from `perawallet/.github` is pinned to a full commit
+  SHA with a trailing version comment. No floating tags (`@v4`, `@main`). Version bumps are made by
+  hand, so a change to a shared workflow reaches this repository only when its pin moves.
+- Default permissions are read-only and jobs elevate only what they need. Every `actions/checkout`
+  uses `persist-credentials: false`, except in `release-nightly.yml`, `release-rc.yml` and
+  `release-stable.yml`, which push a tag.
 
 ### Scheduled
 
@@ -189,9 +191,8 @@ See `.github/workflows/ci-pr-checks.yml`.
   public Scorecard API.
 - [SBOM](../.github/workflows/security-sbom.yml) generates a CycloneDX SBOM on every push to `main` and
   weekly, retained 90 days.
-- [Dependabot](../.github/dependabot.yml) opens weekly grouped updates for npm and github-actions.
-  Framework-tier majors (React, React Native, Expo, TypeScript, ESLint) are ignored and bumped by
-  hand.
+- [Dependabot](../.github/dependabot.yml) opens pull requests for security fixes only, in npm,
+  bundler and github-actions. Version updates are off, so those bumps are made by hand.
 
 ### Pre-push
 

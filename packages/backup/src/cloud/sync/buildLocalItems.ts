@@ -20,6 +20,7 @@ import {
     isContactRecordKey,
     isNewerAccountRecord,
     isNewerContactRecord,
+    joinAccountRecords,
     mergeAccountRecord,
     mergeContactRecord,
     type AccountRecordPayload,
@@ -89,7 +90,8 @@ export const buildLocalItems = async (
 ): Promise<LocalSnapshot> => {
     // Keyed map dedupes shared items (the hdSeed secret repeats across every
     // child of a seed with identical content). Last write wins; safe because
-    // duplicate keys only ever carry byte-identical payloads.
+    // duplicate keys only ever carry byte-identical payloads, except records:
+    // two accounts can hold one address on different chains.
     const byKey = new Map<string, LocalItem>()
     let skipped = 0
     for (const account of accounts) {
@@ -105,7 +107,15 @@ export const buildLocalItems = async (
         ]
         for (const item of items) {
             if (!item) continue
-            const local = withContentHash(item)
+            const { payload } = item
+            const held = byKey.get(item.key)?.payload
+            const local = withContentHash(
+                held &&
+                    isAccountRecordPayload(held) &&
+                    isAccountRecordPayload(payload)
+                    ? { ...item, payload: joinAccountRecords(held, payload) }
+                    : item,
+            )
             byKey.set(local.key, local)
         }
     }

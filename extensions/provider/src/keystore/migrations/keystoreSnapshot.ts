@@ -19,21 +19,25 @@ import {
 } from '@algorandfoundation/react-native-keystore'
 import {
     discardSnapshot,
+    forgetSnapshotEntries,
     migrationId,
     noteSnapshotLaunch,
     releaseSnapshotIfDue,
     restoreSnapshot,
     takeSnapshot,
     type MigrationSubject,
+    type Optional,
     type QuarantinableStorage,
     type ReadResult,
     type TakeSnapshotResult,
 } from '@perawallet/wallet-core-shared'
+import { isPasskeyCredentialType } from '../passkeyCredentials/passkeyCredentialTypes'
 import { peraMigrationNoteStore } from '../migrationsLedger'
 import { isModuleDeferred } from './deferredRevisions'
 import { KEYSTORE_MIGRATION_MODULES } from '../keystoreMigrationModules'
 import { carriesSecretName, wipeSecrets } from './canary13'
 import { isFlatCandidate } from './flatCandidate'
+import { metadataOf } from './recordKinds'
 import { safeWarn } from './safeLog'
 
 export const KEYSTORE_SNAPSHOT_KEY = 'com.perawallet.wallet/snapshots/keystore'
@@ -190,6 +194,166 @@ export const clearKeystoreSnapshots = (
     discardSnapshot(asStorage(notes), KEYSTORE_SNAPSHOT_KEY)
     // MMKV keeps removed bytes until compaction.
     notes.trim?.()
+}
+
+/** `keyIds`: the signing keys of every account that stays, on disk or not. */
+export type HeldKeys = {
+    keyIds: readonly string[]
+    isHeld: (id: string) => boolean
+}
+
+type RecordLink = {
+    id: string
+    parentId: unknown
+    isEntropy: boolean
+    isPasskey: boolean
+}
+
+const linkOf = (id: string, value: string): Optional<RecordLink> => {
+    let decoded: Optional<ReturnType<typeof decode>>
+    try {
+        decoded = decode(value)
+        const metadata = metadataOf(decoded)
+        return {
+            id,
+            parentId: metadata.parentKeyId,
+            isEntropy: metadata.entropyKey === true,
+            isPasskey: isPasskeyCredentialType(decoded.type),
+        }
+    } catch {
+        // allow-swallow: the caller stops when a held key needs this record
+        return undefined
+    } finally {
+        wipeSecrets(decoded)
+    }
+}
+
+const recordIdOf = (key: string): string =>
+    [MATERIAL_PREFIX, METADATA_PREFIX].reduce(
+        (id, prefix) =>
+            key.startsWith(prefix) ? key.slice(prefix.length) : id,
+        key,
+    )
+
+/**
+ * The entries of `removedIds`, of their parents and of every record below
+ * those, by the links the copies and the live records hold: a migration may
+ * have moved a record under another parent. Left out: what a held key needs,
+ * meaning its ancestors and their entropy records, and passkey credentials
+ * that carry their own key. Undefined when a held key's ancestors can't be
+ * read, since any record may then be one it needs.
+ */
+const removableEntries = (
+    copies: readonly Readonly<Record<string, string>>[],
+    keystore: KeychainStorage,
+    removedIds: readonly string[],
+    held: HeldKeys,
+): Optional<ReadonlySet<string>> => {
+    const { keyIds, isHeld } = held
+    const copied = copies.flatMap(entries => Object.entries(entries))
+    const copiedKeys = new Set(copied.map(([key]) => key))
+    const live = keystore
+        .getAllKeys()
+        .map((key): [string, string] => [key, keystore.getString(key) ?? ''])
+    const records = [...copied, ...live]
+    const links: RecordLink[] = []
+    const unreadableIds = new Set<string>()
+    for (const [key, value] of records) {
+        if (!key.startsWith(METADATA_PREFIX)) continue
+        const id = recordIdOf(key)
+        const link = linkOf(id, value)
+        if (link) links.push(link)
+        else unreadableIds.add(id)
+    }
+    const linkedIds = new Set(links.map(({ id }) => id))
+    const recordIds = new Set(records.map(([key]) => recordIdOf(key)))
+
+    if (keyIds.some(id => !recordIds.has(id))) return undefined
+    const needed = new Set([...recordIds].filter(isHeld))
+    for (const id of needed) {
+        if (
+            unreadableIds.has(id) ||
+            (recordIds.has(id) && !linkedIds.has(id))
+        ) {
+            return undefined
+        }
+        for (const link of links) {
+            // A Set visits what is added while it is iterated.
+            if (link.id === id && typeof link.parentId === 'string') {
+                needed.add(link.parentId)
+            }
+        }
+    }
+    const neededEntropy = links.filter(
+        ({ parentId, isEntropy }) =>
+            isEntropy && typeof parentId === 'string' && needed.has(parentId),
+    )
+    for (const { id } of neededEntropy) needed.add(id)
+
+    const holdsOwnKey = (id: string) =>
+        copiedKeys.has(id) ||
+        copiedKeys.has(MATERIAL_PREFIX + id) ||
+        keystore.getString(MATERIAL_PREFIX + id) !== undefined
+    const isKept = (id: string) =>
+        needed.has(id) ||
+        isHeld(id) ||
+        (links.some(link => link.id === id && link.isPasskey) &&
+            holdsOwnKey(id))
+    const parentIds = links.flatMap(({ id, parentId }) =>
+        removedIds.includes(id) && typeof parentId === 'string' ? parentId : [],
+    )
+    const removable = new Set(
+        [...removedIds, ...parentIds].filter(id => !isKept(id)),
+    )
+    for (const parentId of removable) {
+        for (const link of links) {
+            if (link.parentId === parentId && !isKept(link.id)) {
+                removable.add(link.id)
+            }
+        }
+    }
+    return new Set(
+        [...removable].flatMap(id => [
+            MATERIAL_PREFIX + id,
+            METADATA_PREFIX + id,
+            id,
+        ]),
+    )
+}
+
+/**
+ * Takes the keys of an account its owner removed out of the snapshot. Call it
+ * before the live records go: they name the records below a removed seed.
+ * Never throws. False when a copy was left whole and has to be tried again.
+ */
+export const forgetRemovedKeys = (
+    removedIds: readonly string[],
+    held: HeldKeys,
+    stores?: Partial<KeystoreSnapshotStores>,
+): boolean => {
+    try {
+        const { keystore, notes } = resolveStores(stores)
+        let isDecided = true
+        forgetSnapshotEntries(
+            asStorage(notes),
+            KEYSTORE_SNAPSHOT_KEY,
+            copies => {
+                const removable = removableEntries(
+                    copies,
+                    keystore,
+                    removedIds,
+                    held,
+                )
+                isDecided = removable !== undefined
+                return removable ?? new Set()
+            },
+        )
+        return isDecided
+    } catch {
+        // allow-swallow: returns false, which keeps the removal pending
+        safeWarn('[provider] keystore snapshot could not be updated')
+        return false
+    }
 }
 
 /** Counts this launch and releases the snapshot once due. Never throws. */

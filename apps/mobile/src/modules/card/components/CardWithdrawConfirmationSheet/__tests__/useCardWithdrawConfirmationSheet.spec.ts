@@ -86,6 +86,23 @@ describe('useCardWithdrawConfirmationSheet', () => {
         expect(result.current.destinationAccount).toBe(owner)
     })
 
+    it.each(['10.006', '0.004', '10.123456'])(
+        'names exactly the %s it requests',
+        async amount => {
+            const { result } = renderHook(() =>
+                useCardWithdrawConfirmationSheet({
+                    amount: new Decimal(amount),
+                }),
+            )
+            await act(async () => {
+                result.current.onConfirm()
+            })
+
+            expect(result.current.amountDisplay).toBe(amount)
+            expect(mocks.request).toHaveBeenCalledWith(new Decimal(amount))
+        },
+    )
+
     it('keeps the sheet open and toasts when the request fails', async () => {
         mocks.request.mockRejectedValue(new Error('boom'))
         const { result } = renderHook(() =>

@@ -16,6 +16,8 @@ import type {
     Optional,
 } from '@perawallet/wallet-core-shared'
 import {
+    compactKeystoreStorage,
+    forgetRemovedKeys,
     getKeystoreStore,
     getProvider,
 } from '@perawallet/wallet-extension-provider'
@@ -23,10 +25,14 @@ import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import {
     accountKeyIds,
     heldKeyIds,
+    keyAncestors,
     parentKeyIdOf,
     type AccountKeyHolders,
 } from '../credentials/keyAncestry'
-import { AccountsStorageUnavailableError } from '../errors'
+import {
+    AccountKeyCopiesRemainError,
+    AccountsStorageUnavailableError,
+} from '../errors'
 import { requirePasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 import type { AccountRemovalTombstone, WalletAccount } from '../models'
 import {
@@ -34,6 +40,7 @@ import {
     useAccountRemovalTombstoneStore,
     useAccountsStore,
 } from '../store'
+import { isNamedByPreservedRecord } from '../store/preservedRecords'
 
 const parentOfKeyId = (
     keyId: string,
@@ -43,7 +50,7 @@ const parentOfKeyId = (
 /**
  * What removing `account` deletes: the keys nothing in `remaining` holds, and
  * their parent seeds when nothing else hangs off them. Ids the keystore no
- * longer has are left out, since there is nothing to delete.
+ * longer has are named too: the pre-migration copy may still hold them.
  */
 export const planAccountKeyRemoval = (
     account: WalletAccount,
@@ -51,19 +58,26 @@ export const planAccountKeyRemoval = (
     keys: KeystoreSnapshot,
 ): AccountRemovalTombstone => {
     const held = heldKeyIds(remaining, keys)
-    const isPresent = (id: string) => keys.some(key => key.id === id)
-    const isDeletable = (id: string) => isPresent(id) && !held.has(id)
+    const isDeletable = (id: string) => !held.has(id)
     const keyIds = [...new Set(accountKeyIds([account]))].filter(isDeletable)
     const seedIds = [
         ...new Set(keyIds.flatMap(keyId => parentOfKeyId(keyId, keys) ?? [])),
     ].filter(isDeletable)
-    return { accountId: account.id, keyIds, seedIds }
+    const belowSeedIds = keys
+        .map(({ id }) => id)
+        .filter(
+            id =>
+                !seedIds.includes(id) &&
+                seedIds.some(seedId => keyAncestors([id], keys).has(seedId)),
+        )
+    return { accountId: account.id, keyIds, seedIds, belowSeedIds }
 }
 
 /**
  * Deletes what the tombstone names, except anything `holders` hold by now.
  * Throws before deleting anything while the accounts store cannot be trusted,
  * and on the first failed delete after that; what is left is for the next boot.
+ * Copies that could not be cleaned throw too, once the live keys are gone.
  */
 export const deleteAccountKeys = async (
     tombstone: AccountRemovalTombstone,
@@ -76,6 +90,21 @@ export const deleteAccountKeys = async (
     const held = heldKeyIds(holders, keys)
     const isDeletable = (id: string) =>
         keys.some(key => key.id === id) && !held.has(id)
+    const areCopiesForgotten = forgetRemovedKeys(
+        [
+            ...new Set([
+                ...tombstone.keyIds,
+                ...tombstone.seedIds,
+                ...(tombstone.belowSeedIds ?? []),
+            ]),
+        ],
+        {
+            keyIds: accountKeyIds(holders.accounts),
+            isHeld: id =>
+                held.has(id) ||
+                isNamedByPreservedRecord(id, holders.preservedRecords),
+        },
+    )
     for (const keyId of tombstone.keyIds.filter(isDeletable)) {
         await getProvider().key.store.remove(keyId)
     }
@@ -84,6 +113,8 @@ export const deleteAccountKeys = async (
     for (const seedId of tombstone.seedIds.filter(isDeletable)) {
         await removeKeyTree(seedId, requirePasskeyAnchorSeedIds)
     }
+    compactKeystoreStorage()
+    if (!areCopiesForgotten) throw new AccountKeyCopiesRemainError()
 }
 
 /**

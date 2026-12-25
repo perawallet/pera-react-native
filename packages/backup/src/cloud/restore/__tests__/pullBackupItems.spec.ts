@@ -48,12 +48,15 @@ import {
     settingsItemKey,
     SETTINGS_ITEM_ID,
     BackupAccountType,
+    chainBackupKind,
+    type SecretsBackupPayload,
 } from '../../models'
 import {
     buildPulledAccounts,
     fetchBackupItems,
     previewBackupAccounts,
     pullBackupItems,
+    type PulledAccount,
 } from '../pullBackupItems'
 import {
     registerAlgorandAccountsAdapter,
@@ -1121,6 +1124,79 @@ describe('buildPulledAccounts', () => {
         expect(result[0]).toMatchObject({
             group: 'F/0/0',
             secretsPayload: { type: 'hdSeed' },
+        })
+    })
+
+    describe('on a watch entry whose address has a secret', () => {
+        const pulledFrom = (
+            chain: string,
+            secret: SecretsBackupPayload,
+        ): PulledAccount[] => {
+            registerFakeBackupAdapter()
+            registerAlgorandAccountsAdapter()
+            registerEthereumBackupChain()
+            registerEthereumAccountsAdapter()
+            return buildPulledAccounts({
+                records: [
+                    {
+                        formatVersion: 2,
+                        customName: 'Mine',
+                        chains: [
+                            { chain, type: 'watch', address: secret.address },
+                        ],
+                    },
+                ],
+                addressPayloads: new Map(),
+                secretsPayloads: new Map([[secret.address, secret]]),
+            })
+        }
+
+        it.each([
+            [
+                'algorand',
+                {
+                    type: chainBackupKind('algo25'),
+                    mnemonic: 'm',
+                    address: 'A',
+                },
+            ],
+            [
+                'algorand',
+                {
+                    type: chainBackupKind('quantum'),
+                    mnemonic: 'm',
+                    address: 'A',
+                },
+            ],
+            [
+                'ethereum',
+                {
+                    type: BackupAccountType.standaloneKey,
+                    chain: 'ethereum',
+                    address: '0xk',
+                    privateKey: 'aa',
+                },
+            ],
+        ])('restores the %s key account of %o', (chain, secret) => {
+            expect(pulledFrom(chain, secret)).toEqual([
+                {
+                    address: secret.address,
+                    group: secret.address,
+                    chain,
+                    addressPayload: {
+                        type: secret.type,
+                        address: secret.address,
+                        customName: 'Mine',
+                    },
+                    secretsPayload: secret,
+                },
+            ])
+        })
+
+        it('leaves it a watch account when the secret is an HD seed', () => {
+            const [account] = pulledFrom('algorand', seedSecret)
+
+            expect(account?.addressPayload.type).toBe(BackupAccountType.watch)
         })
     })
 })

@@ -27,10 +27,6 @@ updates:
         - "@algorandfoundation/keystore-web"
         - "@algorandfoundation/react-native-keystore"
         - "@algorandfoundation/react-native-passkey-autofill"
-        - "expo"
-        - "expo-*"
-        - "@expo/*"
-        - "babel-preset-expo"
         - "noxcturnal"
         - "@noxcturnal/*"
     labels:

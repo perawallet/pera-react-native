@@ -123,10 +123,15 @@ export interface PreservedAccountRecord {
  */
 export interface AccountRemovalTombstone {
     accountId: string
-    /** Signing keys the removal deletes. */
+    /** The account's signing keys, also those only a copy may still hold. */
     keyIds: string[]
     /** Their parent seeds, which go with their whole tree. */
     seedIds: string[]
+    /**
+     * Records below those seeds. Once the live ones are gone, nothing else
+     * names their copies. Absent on tombstones older builds wrote.
+     */
+    belowSeedIds?: string[]
 }
 
 export type AccountsState = BaseStoreState & {
