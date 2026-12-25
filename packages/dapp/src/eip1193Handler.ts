@@ -286,10 +286,11 @@ export const createEip1193ConnectionHandler = (
         return connection.accounts.filter(address => held.has(address))
     }
 
-    const visibleAccounts = async (
+    /** The connection as it stands now, when its site may see accounts. */
+    const visibleConnection = async (
         connection: Optional<Eip1193Connection>,
         isWalletLocked: boolean,
-    ): Promise<string[]> => {
+    ): Promise<Optional<Eip1193Connection>> => {
         if (
             !connection ||
             !(await canSiteSeeAccounts(
@@ -299,14 +300,20 @@ export const createEip1193ConnectionHandler = (
                 deps.siteWarningOf,
             ))
         ) {
-            return []
+            return undefined
         }
         // The site check can wait on the network: a disconnect or a lock that
         // landed during it has already told the page, so both are read again.
         const current = await getConnectionById(connection.id)
-        return current && !(await deps.isWalletLocked())
-            ? reportedAccounts(current)
-            : []
+        return (await deps.isWalletLocked()) ? undefined : current
+    }
+
+    const visibleAccounts = async (
+        connection: Optional<Eip1193Connection>,
+        isWalletLocked: boolean,
+    ): Promise<string[]> => {
+        const current = await visibleConnection(connection, isWalletLocked)
+        return current ? reportedAccounts(current) : []
     }
 
     const deliver = (
@@ -1586,11 +1593,15 @@ export const createEip1193ConnectionHandler = (
             if (!connection.accounts.some(a => notice.changed.includes(a))) {
                 return
             }
-            if (await deps.isWalletLocked()) return
+            const current = await visibleConnection(
+                connection,
+                await deps.isWalletLocked(),
+            )
+            if (!current) return
             await deps.transport.notify(origin, {
                 jsonrpc: '2.0',
                 method: EIP1193_EVENT.accountsChanged,
-                params: reportedAccounts(connection),
+                params: reportedAccounts(current),
             })
         },
     }

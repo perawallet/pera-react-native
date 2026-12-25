@@ -3013,6 +3013,60 @@ describe('createEip1193ConnectionHandler', () => {
             expect(transport.notifications).toHaveLength(0)
         })
 
+        it('reports an empty list once the wallet holds none of the site’s accounts', async () => {
+            const { transport, handler, registry, accounts } = setup([
+                connectedOn('ethereum', [ADDR_X]),
+            ])
+            await registry.initialize()
+            accounts.ethereum = []
+            await handler.notify?.(ID, {
+                type: 'accounts-changed',
+                chainId: 'ethereum',
+                accounts: [],
+                changed: [ADDR_X],
+            })
+            expect(notificationsOf(transport, 'accountsChanged')).toEqual([
+                { origin: ORIGIN, params: [] },
+            ])
+        })
+
+        it('pushes no account change to a site flagged since its approval', async () => {
+            const { transport, handler, registry } = setup(
+                [connectedOn('ethereum', [ADDR_X, ADDR_Y])],
+                { siteWarningOf: async () => 'blocked' },
+            )
+            await registry.initialize()
+            await handler.notify?.(ID, {
+                type: 'accounts-changed',
+                chainId: 'ethereum',
+                accounts: [ADDR_X],
+                changed: [ADDR_Y],
+            })
+            expect(transport.notifications).toHaveLength(0)
+        })
+
+        it('pushes no account change when the wallet locks during the site check', async () => {
+            let isLocked = false
+            const { transport, handler, registry } = setup(
+                [connectedOn('ethereum', [ADDR_X, ADDR_Y])],
+                {
+                    siteWarningOf: async () => {
+                        isLocked = true
+                        return 'clear'
+                    },
+                    isWalletLocked: () => isLocked,
+                },
+            )
+            await registry.initialize()
+            await handler.notify?.(ID, {
+                type: 'accounts-changed',
+                chainId: 'ethereum',
+                accounts: [ADDR_X],
+                changed: [ADDR_Y],
+            })
+            expect(transport.notifications).toHaveLength(0)
+        })
+
         it('withdraws the accounts when the wallet locks and hands them back when it unlocks', async () => {
             const { transport, handler, registry } = setup([
                 connectedOn('ethereum', [ADDR_X]),
