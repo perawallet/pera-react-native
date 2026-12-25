@@ -94,6 +94,11 @@ for pin in $(cat "$ROOT/e2e/requirements.txt" "$ROOT/e2e/requirements-browsersta
     check "$pin is in the lock" 1 "$(grep -ciF "$pin " "$LOCK")"
 done
 
+DEV_LOCK="$ROOT/e2e/requirements-dev.lock"
+for pin in $(cat "$ROOT/e2e/requirements.txt" "$ROOT/e2e/requirements-dev.txt" | grep '=='); do
+    check "$pin is in the dev lock" 1 "$(grep -ciF "$pin " "$DEV_LOCK")"
+done
+
 for tool in pip setuptools wheel; do
     check "$tool is in the lock with its hash" 1 "$(grep -A1 "^$tool==" "$LOCK" | grep -c -- '--hash=sha256:')"
 done

@@ -733,7 +733,7 @@ jobs:
       - name: Install harness dependencies
         run: |
           python3 -m venv e2e/.venv
-          e2e/.venv/bin/pip install --quiet -r e2e/requirements-dev.txt
+          e2e/.venv/bin/pip install --quiet --require-hashes -r e2e/requirements-dev.lock
 
       - name: Check scenario contracts, runner regressions and both adapters
         run: e2e/tools/check.sh

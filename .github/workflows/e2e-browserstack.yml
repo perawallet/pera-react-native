@@ -156,9 +156,14 @@ jobs:
 
             - name: Install the e2e venv
               if: steps.app.outputs.app != ''
+              # browserstack-sdk builds from source, and only a newer pip than the runner's can hold
+              # its build tools to the lock, so the locked pip goes in first.
               run: |
+                  lock=e2e/requirements-browserstack.lock
                   python3 -m venv e2e/.venv
-                  e2e/.venv/bin/pip install --quiet -r e2e/requirements-browserstack.txt
+                  sed -n '/^pip==/,/# via/p' "$lock" >"$RUNNER_TEMP/pip.txt"
+                  e2e/.venv/bin/pip install --quiet --require-hashes -r "$RUNNER_TEMP/pip.txt"
+                  e2e/.venv/bin/pip install --quiet --require-hashes --build-constraint "$lock" -r "$lock"
 
             - name: Restore duration samples
               if: steps.app.outputs.app != ''
