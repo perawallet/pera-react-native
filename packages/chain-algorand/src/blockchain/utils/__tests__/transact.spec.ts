@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
     Address,
     encodeMsgpack,
@@ -20,6 +20,7 @@ import {
     SignedTransaction,
     makePaymentTxnWithSuggestedParamsFromObject,
     decodeSignedTransaction,
+    decodeUnsignedTransaction,
 } from 'algosdk'
 import { generateKey, signCompressed } from 'falcon-1024'
 import {
@@ -225,5 +226,30 @@ describe('transactions the wallet refuses to decode', () => {
         const bytes = encodeTransactionRaw(appCallWith(LISTS[list](max)))
 
         expect(encodeTransactionRaw(decodeTransaction(bytes))).toEqual(bytes)
+    })
+})
+
+describe('algosdk msgpack decoding', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
+
+    it('never sizes an array from the length the bytes claim', () => {
+        const claimed = 0x01ffffff
+        const header = new Uint8Array([0xdd, 0x01, 0xff, 0xff, 0xff])
+        const requested: unknown[] = []
+        vi.stubGlobal(
+            'Array',
+            new Proxy(Array, {
+                construct: (target, args, newTarget) => {
+                    requested.push(args[0])
+                    return Reflect.construct(target, args, newTarget)
+                },
+            }),
+        )
+
+        expect(() => decodeUnsignedTransaction(header)).toThrow()
+
+        expect(requested).not.toContain(claimed)
     })
 })

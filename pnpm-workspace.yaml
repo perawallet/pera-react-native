@@ -352,6 +352,10 @@ patchedDependencies:
   # more on the WASM stack, so every operation ends by putting the module's
   # memory back to its just-loaded contents. Keep that part until upstream wipes.
   "falcon-1024@0.2.0": patches/falcon-1024@0.2.0.patch
+  # Decoded arrays grow as their items are read instead of being sized up front,
+  # in both builds (`dist` for Node and Metro, `dist.es5+esm` for bundlers that
+  # read `module`). Drop once upstream's decoder does the same.
+  "algorand-msgpack@1.1.0": patches/algorand-msgpack@1.1.0.patch
   # The C code leaves the secret polynomials, the hash state they came from and
   # each signature's randomness in its dead stack frames; the patch wipes them. Signatures are unchanged
   # (falconBuildParity.spec.ts). Drop once upstream wipes them itself.
