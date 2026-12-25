@@ -122,8 +122,10 @@ list is a deliberate change.
 ### Notifications with actions
 
 Multisig signature requests already arrive as backend pushes (`multisig-new-sign-request`), so they
-get Approve and Reject. The buttons need an iOS notification category (`aps.category`); a push without one
-reaches the watch in the system's plain style and without buttons. dApp requests have no push (they live in the phone's
+get Approve and Reject. The buttons need an iOS notification category; a notification service
+extension on the phone sets it, so the backend payload doesn't change. The extension only runs for
+pushes that carry `mutable-content: 1`; one without it reaches the watch with no category, so in the
+system's plain style and without buttons. dApp requests have no push (they live in the phone's
 memory while Pera is open), so they appear in the watch's Requests list only.
 
 The phone registers the categories without actions, so the phone shows no buttons. The watch's
@@ -200,15 +202,16 @@ widget extension. Its name differs from the phone's `PeraWatch` native module on
 build a Swift module named after themselves.
 
 1. `pnpm --filter mobile expo:prebuild`. Commit what it generates, as the widget's is: the
-   `Assets.xcassets` in `apps/mobile/targets/watch/` (colours, logo and icon).
+   `Assets.xcassets` in `apps/mobile/targets/watch/` (colours, logo and icon) and the `Info.plist`
+   in `apps/mobile/targets/notification-service/`.
 2. Pair an iPhone simulator with a watch simulator: in Xcode's Devices and Simulators window, or
    with `xcrun simctl pair <watch> <phone>`.
 3. Run the app's scheme (`Pera7Dev` for the dev variant) on that iPhone simulator and open Pera,
    then run the `PeraWatchApp` scheme on the paired watch. If Xcode doesn't list that scheme, add it
    under Product > Scheme > New Scheme.
 
-A device build also needs an App ID and provisioning profile for the watch app's bundle id: the
-app's own id with `.watchkitapp` appended.
+A device build also needs App IDs and provisioning profiles for the two new bundle ids: the app's
+own id with `.watchkitapp` appended, and with `.notification-service` appended.
 
 Until Pera has sent its first state, the watch shows only "Open Pera on your phone". The watch's
 Foundation-only logic has unit tests in `apps/mobile/targets/watch-core`: run `swift test` there.
@@ -225,8 +228,8 @@ xcrun simctl push <watch udid> com.algorandllc.perarn.staging.watchkitapp <paylo
 ```
 
 Replace `REPLACE_WITH_THE_SHARED_ACCOUNT_ADDRESS` with a shared account that has a pending request,
-and `REPLACE_WITH_YOUR_ACCOUNT_ADDRESS` with one of your accounts. Each payload sets
-`aps.category` by hand. The field
+and `REPLACE_WITH_YOUR_ACCOUNT_ADDRESS` with one of your accounts. A simulated push skips the phone
+and its notification service extension, so each payload sets `aps.category` by hand. The field
 names are the ones the app reads from real pushes; the alert texts of the non-signing payloads are
 samples, not the backend's copy.
 
@@ -239,13 +242,13 @@ samples, not the backend's copy.
 | `sign-request-long-text.apns`                                                                                                                                 | A long Portuguese title and body                                                  | Wraps without clipping                                        |
 | `multisig-declined.apns`, `multisig-expired.apns`, `multisig-invite.apns`, `incoming-asset.apns`, `received-payment.apns`, `price-alert.apns`, `general.apns` | Pushes the watch can't act on                                                     | Pera styling, no buttons                                      |
 | `title-only.apns`                                                                                                                                             | No body                                                                           | The title alone, laid out cleanly                             |
-| `no-category.apns`                                                                                                                                            | The push names no category                                                        | watchOS's default look, no Pera styling or buttons            |
+| `no-category.apns`                                                                                                                                            | The phone's extension didn't run (no `mutable-content`)                           | watchOS's default look, no Pera styling or buttons            |
 
 `sign-request.apns` also covers the app's states: with Pera closed on the phone, Approve answers
 "Open Pera on your phone"; in privacy mode, and with two pending requests for the account, it
 shows the push text only; for a request the watch can't approve, only Review on your phone.
 
-The real path (backend, Firebase, Apple's push service) needs a QA or
+The real path (backend, Firebase, Apple's push service, the phone's extension) needs a QA or
 TestFlight build, since local builds can't receive pushes.
 
 ## Later

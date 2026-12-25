@@ -235,9 +235,9 @@ final class SignRequestNotificationTests: XCTestCase {
         XCTAssertNil(NotificationAction(rawValue: "com.apple.UNNotificationDefaultActionIdentifier"))
     }
 
-    func testCategoriesAreTheOnesThePhoneRegisters() {
-        XCTAssertEqual(WatchNotificationCategory.signRequest, NotificationCategories.signRequestId)
-        XCTAssertEqual(WatchNotificationCategory.general, NotificationCategories.generalId)
+    func testCategoriesAreTheOnesThePhoneSets() {
+        XCTAssertEqual(WatchNotificationCategory.signRequest, NotificationCategory.signRequest)
+        XCTAssertEqual(WatchNotificationCategory.general, NotificationCategory.general)
     }
 
     func testApproveSendsTheDigestTheNotificationShowed() {
