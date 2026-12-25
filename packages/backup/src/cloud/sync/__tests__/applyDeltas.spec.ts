@@ -20,6 +20,9 @@ import {
 import { applyDeltas } from '../applyDeltas'
 import { reconcileSettings } from '../reconcileSettings'
 import { TEST_SETTINGS } from './testSettings'
+import type { SyncState } from '../../models'
+import type { ApplyDeltasDeps } from '../applyDeltas'
+import type { PasskeyImportSummary } from '../types'
 
 const encryptionKey = new Uint8Array(32).fill(7)
 const baseDeps = () => ({
@@ -852,6 +855,123 @@ describe('applyDeltas: passkeys', () => {
             expect(deps.importPasskeys).toHaveBeenCalledWith([
                 { payload: passkeyPayload(), secret },
             ])
+        })
+
+        const importReporting = async (
+            outcome: Partial<PasskeyImportSummary>,
+        ) => {
+            const deps = servingBoth()
+            const next = await applyDeltas({
+                state: createEmptySyncState('b'),
+                deltas: [passkeyDelta(), passkeyDelta({ key: SECRET_KEY })],
+                deps: {
+                    ...deps,
+                    importPasskeys: vi.fn(async () => ({
+                        imported: 0,
+                        skipped: [],
+                        failed: [],
+                        ...outcome,
+                    })),
+                },
+            })
+            return [
+                next.items['passkeys/P1']?.pendingImport,
+                next.items[SECRET_KEY]?.pendingImport,
+            ]
+        }
+
+        it('offers a credential that could not be written for review', async () => {
+            await expect(
+                importReporting({
+                    failed: [{ credentialId: 'P1', reason: 'native' }],
+                }),
+            ).resolves.toEqual([true, true])
+        })
+
+        it.each([
+            ['seed-missing', true],
+            ['secret-missing', true],
+            ['already-present', false],
+            ['pubkey-mismatch', false],
+            ['underivable', false],
+        ] as const)(
+            'offers a credential skipped as %s for review: %s',
+            async (reason, isOffered) => {
+                await expect(
+                    importReporting({
+                        skipped: [{ credentialId: 'P1', reason }],
+                    }),
+                ).resolves.toEqual([isOffered, isOffered])
+            },
+        )
+
+        describe('when the record is pulled before its secret is uploaded', () => {
+            const depsWithoutSeed = () => ({
+                ...servingBoth(),
+                importPasskeys: vi.fn(
+                    async (
+                        passkeys: { secret: unknown }[],
+                    ): Promise<PasskeyImportSummary> => ({
+                        imported: passkeys[0]?.secret ? 1 : 0,
+                        skipped: passkeys[0]?.secret
+                            ? []
+                            : [{ credentialId: 'P1', reason: 'seed-missing' }],
+                        failed: [],
+                    }),
+                ),
+            })
+            const pullSecret = (state: SyncState, deps: ApplyDeltasDeps) =>
+                applyDeltas({
+                    state,
+                    deltas: [passkeyDelta({ key: SECRET_KEY, seq: 10 })],
+                    deps,
+                })
+
+            it('offers it, then imports it once the secret arrives', async () => {
+                const deps = depsWithoutSeed()
+
+                const held = await applyDeltas({
+                    state: createEmptySyncState('b'),
+                    deltas: [passkeyDelta()],
+                    deps,
+                })
+                const next = await pullSecret(held, deps)
+
+                expect(held.items['passkeys/P1']?.pendingImport).toBe(true)
+                expect(deps.importPasskeys).toHaveBeenLastCalledWith([
+                    { payload: passkeyPayload(), secret },
+                ])
+                expect(next.items['passkeys/P1']?.pendingImport).toBe(false)
+            })
+
+            it('keeps holding one the user has since deleted from the backup', async () => {
+                const deps = depsWithoutSeed()
+                const held = await applyDeltas({
+                    state: createEmptySyncState('b'),
+                    deltas: [passkeyDelta()],
+                    deps,
+                })
+                const uploadedAgain = await applyDeltas({
+                    state: {
+                        ...held,
+                        items: {
+                            'passkeys/P1': {
+                                ...held.items['passkeys/P1']!,
+                                status: BackupItemStatus.IGNORED,
+                                pendingImport: false,
+                            },
+                        },
+                    },
+                    deltas: [passkeyDelta({ ver: 4 })],
+                    deps,
+                })
+                deps.importPasskeys.mockClear()
+
+                const next = await pullSecret(uploadedAgain, deps)
+
+                expect(deps.importPasskeys).not.toHaveBeenCalled()
+                expect(next.items['passkeys/P1']?.pendingImport).toBe(true)
+            })
         })
 
         it('reads the unchanged half of a pair alongside the one that changed', async () => {

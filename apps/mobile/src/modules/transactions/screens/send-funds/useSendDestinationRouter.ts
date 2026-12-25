@@ -58,8 +58,6 @@ export const useSendDestinationRouter = () => {
     const { selectedAssetId, setDestination, setSendMode } = useSendFunds()
     const isNativeAssetId = useIsNativeAssetId(scope)
     const accounts = useAllAccounts()
-    const { accountBalances, isPending: isBalancesPending } =
-        useAccountBalancesQuery(accounts, scope)
     const [pendingExternalAddress, setPendingExternalAddress] =
         useState<Nullable<string>>(null)
 
@@ -67,6 +65,9 @@ export const useSendDestinationRouter = () => {
         () => (selectedAssetId ? [selectedAssetId] : []),
         [selectedAssetId],
     )
+    const holdingFilters = useMemo(() => ({ assetIds: assetIDs }), [assetIDs])
+    const { accountBalances, isPending: isBalancesPending } =
+        useAccountBalancesQuery(accounts, scope, undefined, holdingFilters)
     const { data: assets, isFetched: isAssetFetched } = useAssetsQuery(
         scope,
         assetIDs,

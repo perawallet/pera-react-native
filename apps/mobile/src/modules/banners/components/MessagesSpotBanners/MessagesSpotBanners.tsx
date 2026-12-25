@@ -48,7 +48,10 @@ const MessagesSpotBannersComponent = () => {
                 </PWView>
             )}
             <Animated.View style={[styles.wrapper, animatedStyle]}>
-                {isMeasured && content}
+                {isMeasured && (
+                    // Still measured: a second banner adds the pager dots.
+                    <PWView onLayout={onMeasureLayout}>{content}</PWView>
+                )}
             </Animated.View>
         </>
     )

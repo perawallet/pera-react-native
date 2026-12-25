@@ -67,6 +67,7 @@ export {
     returnToEarlierKeystore,
     writePasskeyCredential,
 } from './keystore/maintenance'
+export { KeystoreLockedError } from './keystore/keystoreLockedError'
 export { isPasskeyCredentialType } from './keystore/passkeyCredentials/passkeyCredentialTypes'
 export type { FlatProviderCredential } from './keystore/passkeyCredentials/splitProviderCredential'
 export type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'

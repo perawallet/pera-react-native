@@ -10,80 +10,28 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import { deploymentOf } from '@perawallet/wallet-core-config'
-import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import { useToggleAssetPriceAlertMutation } from '@perawallet/wallet-core-assets'
+import { useAssetToggle } from '../../hooks/useAssetToggle'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import {
-    useChainCapability,
-    useIsCapabilityRestricted,
-} from '@perawallet/wallet-core-chain-shared'
-import {
-    useIsAssetTrackable,
-    useToggleAssetPriceAlertMutation,
-} from '@perawallet/wallet-core-assets'
-import {
-    PeraServiceUnavailableError,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
-import { useErrorToast } from '@hooks/useErrorToast'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 export const useAssetNotificationButton = (
     assetId: string,
     isNotificationsEnabled: Optional<boolean>,
     scope: ChainScope,
 ) => {
-    const deviceId = useDeploymentDeviceID(deploymentOf(scope))
-    const { showError } = useErrorToast()
-    const hasPriceAlerts = useChainCapability(scope.chainId, 'priceAlerts')
-    // Off for the chain outright hides the control; off only because of the
-    // chain's current network mode keeps it, to explain why.
-    const isRestricted = useIsCapabilityRestricted(scope.chainId, 'priceAlerts')
-    const {
-        toggleAssetPriceAlert,
-        isLoading,
-        isUnavailableOnNetwork: isMutationUnavailable,
-    } = useToggleAssetPriceAlertMutation({ scope })
-    const isTrackable = useIsAssetTrackable(scope, assetId)
-    const isUnavailableOnNetwork = isMutationUnavailable || !hasPriceAlerts
-    // Where the network has price alerts, an asset the backend refuses (a 404)
-    // hides the bell; one still loading keeps it, disabled.
-    const isVisible = isUnavailableOnNetwork
-        ? isRestricted
-        : isTrackable !== false
+    const { toggleAssetPriceAlert, isLoading, isUnavailableOnNetwork } =
+        useToggleAssetPriceAlertMutation({ scope })
+    const { handleToggle: handleToggleNotifications, ...toggleState } =
+        useAssetToggle({
+            assetId,
+            scope,
+            capability: 'priceAlerts',
+            isOn: isNotificationsEnabled,
+            toggle: toggleAssetPriceAlert,
+            isLoading,
+            isMutationUnavailable: isUnavailableOnNetwork,
+        })
 
-    const handleToggleNotifications = useCallback(() => {
-        // Stays reachable (not truly disabled) so the tap can explain why,
-        // instead of the press being silently swallowed.
-        if (isUnavailableOnNetwork) {
-            showError(new PeraServiceUnavailableError(scope))
-            return
-        }
-        if (deviceId && isNotificationsEnabled !== undefined) {
-            toggleAssetPriceAlert({
-                assetID: assetId,
-                deviceId: `${deviceId}`,
-                enabled: !isNotificationsEnabled,
-            })
-        }
-    }, [
-        assetId,
-        deviceId,
-        isNotificationsEnabled,
-        toggleAssetPriceAlert,
-        scope,
-        isUnavailableOnNetwork,
-        showError,
-    ])
-
-    return {
-        handleToggleNotifications,
-        isVisible,
-        isDisabled:
-            !deviceId ||
-            isNotificationsEnabled === undefined ||
-            isLoading ||
-            isTrackable === undefined,
-        isUnavailableOnNetwork,
-    }
+    return { handleToggleNotifications, ...toggleState }
 }

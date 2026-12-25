@@ -334,6 +334,36 @@ describe('assets endpoints', () => {
         )
     })
 
+    test('fetchAssets keeps the readable assets of an answer and logs the one it drops', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        queryClientMock.mockResolvedValue({
+            data: {
+                ...validAssetsResponse,
+                results: [
+                    validAsset,
+                    {
+                        ...validAsset,
+                        asset_id: 456,
+                        collectible: {
+                            media_type: 'hologram',
+                            explorer_url: 'https://example.com',
+                        },
+                    },
+                ],
+            },
+        })
+
+        const { results } = await fetchAssets(['123', '456'], 'mainnet', '1')
+
+        expect(results.map(asset => asset.asset_id)).toEqual(['123'])
+        expect(warn).toHaveBeenCalledTimes(1)
+        expect(warn).toHaveBeenCalledWith(
+            'Unreadable backend rows dropped',
+            expect.objectContaining({ list: 'assets', dropped: 1, of: 2 }),
+        )
+        warn.mockRestore()
+    })
+
     test('fetchAssetDetails calls /v1/assets/:id', async () => {
         queryClientMock.mockResolvedValue({ data: validAsset })
 

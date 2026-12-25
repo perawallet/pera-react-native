@@ -14,13 +14,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
     accountChainOptions,
     accountNameKindOf,
-    clearPendingAccountRollback,
     consumePendingAccountRollback,
     chainAccountOf,
     findAccountByAddressOn,
     isUnnamed,
     nextAccountName,
     preferDefaultChain,
+    takePendingAccountRollback,
     getAllAccounts,
     hdIndexOf,
     useAllAccounts,
@@ -52,7 +52,7 @@ import {
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { displayChainOption } from '@utils/chainOptionDisplay'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
@@ -115,6 +115,10 @@ export const useNameAccountScreen = () => {
     const scope = useSelectedScope(chainId)
     const { buildHdWalletAccount, saveAccount } = useCreateAccount(scope)
     const didFinishRef = useRef(false)
+    const hasLeftRef = useRef(false)
+    // Set when the screen is left during a save, which then decides whether the
+    // new account's keys go.
+    const leftRollbackRef = useRef<Nullable<() => Promise<void>>>(null)
     const [account] = useState<Optional<WalletAccount>>(routeAccount)
 
     // The stored record, once there is one: discovery can add chains to it
@@ -195,9 +199,11 @@ export const useNameAccountScreen = () => {
     }
 
     useEffect(() => {
+        hasLeftRef.current = false
         return () => {
+            hasLeftRef.current = true
             if (didFinishRef.current) {
-                clearPendingAccountRollback()
+                leftRollbackRef.current = takePendingAccountRollback()
             } else {
                 void consumePendingAccountRollback()
             }
@@ -210,15 +216,21 @@ export const useNameAccountScreen = () => {
         // Set once a new account is being saved: one already stored was
         // reported by the import that stored it.
         let method: Optional<AccountMethod>
+        let draft: Optional<WalletAccount>
         try {
             setIsCreating(true)
+            // Leaving now must not delete the keys of the account being saved.
+            didFinishRef.current = true
 
             // Wait for the next frame to ensure UI updates (overlay appears) before heavy work
             await new Promise(resolve => requestAnimationFrame(resolve))
 
-            const draft: WalletAccount =
+            draft =
                 account ||
                 (await buildHdWalletAccount({ account: 0, keyIndex: 0 }))
+            if (!account && hasLeftRef.current) {
+                leftRollbackRef.current = takePendingAccountRollback()
+            }
 
             const stored = storedRecordOf(getAllAccounts(), draft, chainId)
             const targetAccount =
@@ -265,11 +277,15 @@ export const useNameAccountScreen = () => {
             // Set confetti state - AccountScreen will read this and play the animation
             setShouldPlayConfetti(true)
 
-            didFinishRef.current = true
             // Resume the caller's flow if one asked to be returned to (e.g. the
             // Pera Card Connect Funds picker); otherwise exit to Home as usual.
             exitAccountFlow(route.params?.returnTo)
         } catch (error) {
+            didFinishRef.current = false
+            // A step after the save can fail too, and a stored account needs its keys.
+            if (draft && !storedRecordOf(getAllAccounts(), draft, chainId)) {
+                void leftRollbackRef.current?.()
+            }
             if (method) accountFunnel.failed(method, error)
             showError(error, t('onboarding.create_account.error_title'))
         } finally {

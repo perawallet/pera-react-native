@@ -11,7 +11,7 @@
  */
 
 import type { TransactionNative } from '@perawallet/wallet-core-chain-contract'
-import { AppError, type Nullable } from '@perawallet/wallet-core-shared'
+import { isRetryableError, type Nullable } from '@perawallet/wallet-core-shared'
 import { Decimal } from 'decimal.js'
 
 import type { SigningMachineContext } from '../machine/context'
@@ -48,11 +48,6 @@ export const deriveStage = (snapshot: MachineSnapshot): PipelineStage => {
     if (snapshot.matches('validating')) return 'validating'
     if (snapshot.matches('idle')) return 'idle'
     return 'idle'
-}
-
-export const isRetryableError = (error: Nullable<Error>): boolean => {
-    if (!error || !(error instanceof AppError)) return false
-    return error.metadata.retryable === true
 }
 
 export const derivePrimarySignerType = (

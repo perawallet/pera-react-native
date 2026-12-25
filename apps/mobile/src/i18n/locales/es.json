@@ -275,6 +275,7 @@
         "account_label": "Cuenta",
         "success": "Activo eliminado",
         "error": "No se pudo eliminar el activo",
+        "partial": "{{removed}} de {{total}} activos eliminados",
         "opt_out_cta": "Eliminar"
     },
     "remove_assets": {
@@ -493,6 +494,7 @@
             "status_rejected": "Rechazado",
             "status_proposed": "Enviado a los cofirmantes",
             "status_failed": "Error",
+            "status_unconfirmed": "Sin confirmar",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitud no se pudo completar",
             "failed_title_other": "{{count}} solicitudes no se pudieron completar",
@@ -676,7 +678,10 @@
             "sort_title_desc": "Nombre (Z-A)",
             "sort_newest_first": "Del más nuevo al más antiguo",
             "sort_oldest_first": "Del más antiguo al más nuevo",
-            "sort_recently_added": "Añadidos recientemente"
+            "sort_recently_added": "Añadidos recientemente",
+            "grid_view": "Vista de cuadrícula",
+            "list_view": "Vista de lista",
+            "add": "Añadir NFT"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1449,6 +1454,45 @@
         },
         "add_account": {
             "label": "Añadir cuenta"
+        },
+        "clear": {
+            "label": "Borrar"
+        },
+        "forward": {
+            "label": "Adelante"
+        },
+        "full_screen": {
+            "label": "Ver en pantalla completa"
+        },
+        "hide": {
+            "label": "Ocultar"
+        },
+        "more_info": {
+            "label": "Más información"
+        },
+        "more_options": {
+            "label": "Más opciones"
+        },
+        "next": {
+            "label": "Siguiente"
+        },
+        "pause": {
+            "label": "Pausar"
+        },
+        "play": {
+            "label": "Reproducir"
+        },
+        "previous": {
+            "label": "Anterior"
+        },
+        "reorder": {
+            "label": "Reordenar"
+        },
+        "share": {
+            "label": "Compartir"
+        },
+        "show": {
+            "label": "Mostrar"
         }
     },
     "contacts": {
@@ -1518,6 +1562,10 @@
             "overspend": {
                 "title": "ALGO insuficiente",
                 "body": "Esta cuenta no tiene suficiente ALGO para cubrir la transacción y mantener su saldo mínimo. Añade más ALGO y vuelve a intentarlo."
+            },
+            "asset_overspend": {
+                "title": "Saldo del activo insuficiente",
+                "body": "Esta cuenta no tiene suficiente cantidad del activo para cubrir la transacción. Es posible que su saldo haya cambiado. Comprueba el importe y vuelve a intentarlo."
             },
             "below_min_balance": {
                 "title": "Por debajo del saldo mínimo",
@@ -2544,7 +2592,9 @@
             "description": "Debes definir el número mínimo de cuentas necesarias para confirmar una transacción.",
             "number_of_accounts": "Número de cuentas",
             "required_signatures": "Umbral",
-            "exceeds_participants": "El umbral ({{threshold}}) no puede ser mayor que el número de participantes ({{participantCount}})."
+            "exceeds_participants": "El umbral ({{threshold}}) no puede ser mayor que el número de participantes ({{participantCount}}).",
+            "increase": "Aumentar umbral",
+            "decrease": "Reducir umbral"
         },
         "before_you_create": {
             "title": "Antes de crear una cuenta compartida",
@@ -3526,6 +3576,10 @@
             "error_body": "Introduce una cantidad mayor que {{min}}.",
             "exceeds_max_title": "Saldo insuficiente",
             "exceeds_max_body": "La cantidad supera tu saldo disponible.",
+            "not_held_title": "Este activo no está en la cuenta",
+            "not_held_body": "Esta cuenta no tiene el activo que intentas enviar. Recíbelo primero o envíalo desde una cuenta que lo tenga.",
+            "unreadable_title": "No se pudo cargar el saldo",
+            "unreadable_body": "No pudimos consultar el saldo de este activo en la cuenta. Revisa tu conexión y vuelve a intentarlo.",
             "min_balance_title": "Saldo mínimo",
             "min_balance_amount": "Según la configuración de tu cuenta, tu saldo mínimo es {{minBalance}}.",
             "min_balance_body": "Al tocar continuar, la cantidad de tu transacción se ajustará para mantener el saldo mínimo requerido por la blockchain de Algorand. Podrás ver este cambio en el siguiente paso.",
@@ -3740,7 +3794,9 @@
         },
         "rating": {
             "title": "Valora tu experiencia",
-            "body": "¿Cómo ha sido tu experiencia?"
+            "body": "¿Cómo ha sido tu experiencia?",
+            "like": "Me gusta",
+            "dislike": "No me gusta"
         },
         "developer": {
             "node_settings_title": "Modo desarrollador",
@@ -5457,6 +5513,7 @@
             "error_invalid_password": "Contraseña incorrecta. Vuelve a intentarlo.",
             "corrupted_error": "Los datos de tu Vault están dañados y no se pueden desbloquear. Puede que tengas que restablecer la extensión y restaurarla desde tu copia de seguridad.",
             "passkey_error": "El desbloqueo con passkey falló. Usa tu contraseña en su lugar.",
+            "error_unexpected": "Se produjo un error al desbloquear tu wallet. Vuelve a intentarlo.",
             "lockout_countdown": "Demasiados intentos. Vuelve a intentarlo en {{time}}",
             "forgot_password": "¿Olvidaste tu contraseña?"
         },

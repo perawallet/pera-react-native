@@ -145,6 +145,21 @@ describe('useConfirmTurnOffBackupSheet', () => {
         )
     })
 
+    test('says when the total leaves out holdings of unknown value', () => {
+        atRiskMock.mockReturnValue({
+            accounts: [storeAccounts[0]],
+            isPending: false,
+        })
+        totalsMock.mockReturnValue({
+            portfolioFiatValue: new Decimal('6.2'),
+            isPortfolioFiatValuePartial: true,
+        })
+
+        const { result } = renderHook(() => useConfirmTurnOffBackupSheet(false))
+
+        expect(result.current.isPreferredValuePartial).toBe(true)
+    })
+
     test('does not read totals when nothing is at risk', () => {
         renderHook(() => useConfirmTurnOffBackupSheet(false))
 

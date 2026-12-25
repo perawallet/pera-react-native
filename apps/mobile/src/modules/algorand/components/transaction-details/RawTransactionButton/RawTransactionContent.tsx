@@ -55,6 +55,7 @@ export const RawTransactionContent = ({
                             name='copy'
                             variant='secondary'
                             onPress={copyText}
+                            accessibilityLabel={t('common.copy')}
                         />
                     }
                 />

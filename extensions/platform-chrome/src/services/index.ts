@@ -22,6 +22,7 @@ export {
     ChromeBiometricsService,
     ChromeCloudFileStorageService,
     ChromeMigrationService,
+    ChromeSecureItemService,
     ChromeWalletProvisioningService,
 } from './stubs'
 export { ChromePushNotificationService } from './push-notifications'

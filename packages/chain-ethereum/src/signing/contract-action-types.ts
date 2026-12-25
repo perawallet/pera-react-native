@@ -111,3 +111,10 @@ export type EvmContractLabel = Pick<
     KnownEvmContract,
     'kind' | 'name' | 'projectDomain'
 >
+
+/** An allowance Permit2 itself keeps for `spender`: `contract` is the token, `value` its base units. */
+export type EvmPermit2Grant = {
+    contract: Address
+    spender: Address
+    value: Decimal
+}

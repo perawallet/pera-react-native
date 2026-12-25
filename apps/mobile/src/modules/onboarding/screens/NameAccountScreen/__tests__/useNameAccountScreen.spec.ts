@@ -12,6 +12,10 @@
 
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    consumePendingAccountRollback,
+    takePendingAccountRollback,
+} from '@perawallet/wallet-core-accounts'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useNameAccountScreen } from '../useNameAccountScreen'
 
@@ -80,7 +84,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     withSelectedChains: (...args: unknown[]) => mockWithSelectedChains(...args),
     accountChainOptions: mockAccountChainOptions,
     consumePendingAccountRollback: vi.fn(),
-    clearPendingAccountRollback: vi.fn(),
+    takePendingAccountRollback: vi.fn(() => null),
     getAllAccounts: () => mockStoredAccounts.accounts,
     useSelectedAccountId: () => ({
         selectedAccountId: null,
@@ -952,6 +956,92 @@ describe('useNameAccountScreen', () => {
         expect(mockExitAccountFlow).not.toHaveBeenCalled()
         expect(result.current.isCreating).toBe(false)
     })
+
+    it.each([
+        { fails: false, rollbacks: 0 },
+        { fails: true, rollbacks: 1 },
+    ])(
+        'leaving rolls the account back unless it is being saved (failed: $fails)',
+        async ({ fails, rollbacks }) => {
+            mockRouteParams = { account: { id: 'new', name: '', chains: {} } }
+            let settle = () => {}
+            mockSaveAccount.mockImplementationOnce(
+                () =>
+                    new Promise<void>((resolve, reject) => {
+                        settle = () =>
+                            fails ? reject(new Error('full')) : resolve()
+                    }),
+            )
+            const { result, unmount } = renderHook(() => useNameAccountScreen())
+            const finishing = result.current.handleFinish()
+            await vi.waitFor(() => expect(mockSaveAccount).toHaveBeenCalled())
+            if (fails) {
+                await act(async () => {
+                    settle()
+                    await finishing
+                })
+            }
+
+            unmount()
+
+            expect(consumePendingAccountRollback).toHaveBeenCalledTimes(
+                rollbacks,
+            )
+            settle()
+            await finishing
+        },
+    )
+
+    it.each([
+        { outcome: 'fails', hasRouteAccount: true, rollbacks: 1 },
+        { outcome: 'fails', hasRouteAccount: false, rollbacks: 1 },
+        { outcome: 'succeeds', hasRouteAccount: true, rollbacks: 0 },
+        { outcome: 'fails once stored', hasRouteAccount: true, rollbacks: 0 },
+    ])(
+        'leaving during a save that $outcome (route account: $hasRouteAccount) rolls back $rollbacks times',
+        async ({ outcome, hasRouteAccount, rollbacks }) => {
+            const draft = { id: 'new', name: '', chains: {} }
+            if (hasRouteAccount) mockRouteParams = { account: draft }
+            const rollback = vi.fn(async () => {})
+            vi.mocked(takePendingAccountRollback).mockReturnValueOnce(rollback)
+            let settle = () => {}
+            const step = hasRouteAccount
+                ? mockSaveAccount
+                : mockBuildHdWalletAccount
+            step.mockImplementationOnce(
+                () =>
+                    new Promise((resolve, reject) => {
+                        settle = () => {
+                            if (outcome === 'fails once stored') {
+                                mockStoredAccounts.accounts = [draft]
+                            }
+                            if (hasRouteAccount && outcome !== 'succeeds') {
+                                reject(new Error('full'))
+                            } else resolve(draft)
+                        }
+                    }),
+            )
+            if (!hasRouteAccount) {
+                // Nothing is pending until the build ends, after the screen is left.
+                vi.mocked(takePendingAccountRollback)
+                    .mockReset()
+                    .mockReturnValueOnce(null)
+                    .mockReturnValueOnce(rollback)
+                    .mockReturnValue(null)
+                mockSaveAccount.mockRejectedValueOnce(new Error('full'))
+            }
+            const { result, unmount } = renderHook(() => useNameAccountScreen())
+            const finishing = result.current.handleFinish()
+            await vi.waitFor(() => expect(step).toHaveBeenCalled())
+
+            unmount()
+            expect(rollback).not.toHaveBeenCalled()
+            settle()
+            await finishing
+
+            expect(rollback).toHaveBeenCalledTimes(rollbacks)
+        },
+    )
 
     it('handleFinish resets isCreating after completion', async () => {
         mockBuildHdWalletAccount.mockResolvedValue({

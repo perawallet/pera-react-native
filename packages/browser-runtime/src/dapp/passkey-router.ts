@@ -20,9 +20,11 @@
 // page's real `navigator.credentials`, which rejects with its own SecurityError.
 import { resolveRpId } from '@perawallet/wallet-core-passkeys/webauthn'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type { PasskeyApprovalOpener } from './passkey-opener'
+import type { PasskeyApprovalOpener, PasskeyDecision } from './passkey-opener'
 import { isSecureDappOrigin } from './secure-origin'
 import {
+    WEBAUTHN_APPROVAL_TTL_MS,
+    WEBAUTHN_CEREMONY_PORT_PREFIX,
     isWebauthnRelayMessage,
     type WebauthnCeremonyRequest,
     type WebauthnCeremonyResponse,
@@ -39,7 +41,16 @@ export type {
 
 const DECLINE: WebauthnCeremonyResponse = { decline: true }
 
+// The document id is browser-stamped, so one page can't withdraw another's approval.
+const ceremonyKeyFor = (
+    sender: Optional<chrome.runtime.MessageSender>,
+    ceremonyId: string,
+): string => `${sender?.documentId}:${ceremonyId}`
+
 export class PasskeyRouter {
+    // Document and ceremony -> requestId of the approval open for it.
+    private readonly openApprovals = new Map<string, string>()
+
     constructor(
         private readonly approvals: PasskeyApprovalOpener,
         // Optional (not defaulted) — tests never call listen(), so the
@@ -48,9 +59,22 @@ export class PasskeyRouter {
     ) {}
 
     listen(): void {
-        ;(this.chromeLike ?? chrome).runtime.onMessage.addListener(
-            this.handleMessage,
+        const { runtime } = this.chromeLike ?? chrome
+        runtime.onMessage.addListener(this.handleMessage)
+        runtime.onConnect.addListener(this.handleConnect)
+    }
+
+    handleConnect = (port: chrome.runtime.Port): void => {
+        if (!port.name.startsWith(WEBAUTHN_CEREMONY_PORT_PREFIX)) return
+        const ceremonyId = port.name.slice(WEBAUTHN_CEREMONY_PORT_PREFIX.length)
+        port.onDisconnect.addListener(() =>
+            this.withdraw(ceremonyKeyFor(port.sender, ceremonyId)),
         )
+    }
+
+    private withdraw(ceremonyKey: string): void {
+        const requestId = this.openApprovals.get(ceremonyKey)
+        if (requestId) this.approvals.withdrawPasskey(requestId)
     }
 
     // Arrow property so `this` is bound when used as an onMessage listener.
@@ -77,7 +101,14 @@ export class PasskeyRouter {
             return true
         }
 
-        void this.route(message.request, origin).then(
+        const ceremonyKey = ceremonyKeyFor(sender, message.ceremonyId)
+        if (message.request.kind === 'cancel') {
+            this.withdraw(ceremonyKey)
+            sendResponse(DECLINE)
+            return true
+        }
+
+        void this.route(message.request, origin, ceremonyKey).then(
             sendResponse,
             () => sendResponse(DECLINE), // never let a thrown error hang the page promise
         )
@@ -87,6 +118,7 @@ export class PasskeyRouter {
     private async route(
         request: WebauthnCeremonyRequest,
         origin: string,
+        ceremonyKey: string,
     ): Promise<WebauthnCeremonyResponse> {
         let rpId: string
         try {
@@ -99,21 +131,32 @@ export class PasskeyRouter {
         }
 
         const requestId = globalThis.crypto.randomUUID()
-        const decision =
-            request.kind === 'create'
-                ? await this.approvals.openPasskeyCreate({
-                      requestId,
-                      origin,
-                      rpId,
-                      userName: request.options.user.name,
-                      options: request.options,
-                  })
-                : await this.approvals.openPasskeyGet({
-                      requestId,
-                      origin,
-                      rpId,
-                      options: request.options,
-                  })
+        this.openApprovals.set(ceremonyKey, requestId)
+        const expiry = setTimeout(
+            () => this.approvals.withdrawPasskey(requestId),
+            WEBAUTHN_APPROVAL_TTL_MS,
+        )
+        let decision: PasskeyDecision
+        try {
+            decision =
+                request.kind === 'create'
+                    ? await this.approvals.openPasskeyCreate({
+                          requestId,
+                          origin,
+                          rpId,
+                          userName: request.options.user.name,
+                          options: request.options,
+                      })
+                    : await this.approvals.openPasskeyGet({
+                          requestId,
+                          origin,
+                          rpId,
+                          options: request.options,
+                      })
+        } finally {
+            clearTimeout(expiry)
+            this.openApprovals.delete(ceremonyKey)
+        }
 
         if (decision && 'credential' in decision) {
             return { credential: decision.credential }

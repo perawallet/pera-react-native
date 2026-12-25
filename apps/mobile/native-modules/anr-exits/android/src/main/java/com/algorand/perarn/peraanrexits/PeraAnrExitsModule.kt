@@ -30,7 +30,8 @@ class PeraAnrExitsModule : Module() {
   }
 
   private fun anrExitsSinceUpdate(context: Context): List<Map<String, Any?>> {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+    // Android 11 and 12 list the exit but not what caused the ANR.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
     val updatedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
     val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     return activityManager.getHistoricalProcessExitReasons(null, 0, 0)

@@ -63,7 +63,7 @@ describe('useCardEscrowBalance', () => {
 
         const { result } = renderHook(() => useCardEscrowBalance())
 
-        expect(result.current.balance.toFixed(2)).toBe('1.50')
+        expect(result.current.balance?.toFixed(2)).toBe('1.50')
     })
 
     it('is zero when the escrow account holds no USDC', () => {
@@ -74,7 +74,44 @@ describe('useCardEscrowBalance', () => {
 
         const { result } = renderHook(() => useCardEscrowBalance())
 
-        expect(result.current.balance.toString()).toBe('0')
+        expect(result.current.balance?.toString()).toBe('0')
+    })
+
+    it('has no balance when the account could not be read', () => {
+        const refetchAccount = vi.fn()
+        vi.mocked(useOnChainAccountStateQuery).mockReturnValue({
+            data: undefined,
+            isPending: false,
+            isError: true,
+            isPaused: false,
+            refetch: refetchAccount,
+        } as unknown as ReturnType<typeof useOnChainAccountStateQuery>)
+
+        const { result } = renderHook(() => useCardEscrowBalance())
+
+        expect(result.current).toMatchObject({
+            balance: null,
+            isLoading: false,
+            isOffline: false,
+        })
+        result.current.refetch()
+        expect(refetchAccount).toHaveBeenCalledTimes(1)
+    })
+
+    it('is offline, not loading, while the first read waits for a connection', () => {
+        vi.mocked(useOnChainAccountStateQuery).mockReturnValue({
+            data: undefined,
+            isPending: true,
+            isPaused: true,
+        } as ReturnType<typeof useOnChainAccountStateQuery>)
+
+        const { result } = renderHook(() => useCardEscrowBalance())
+
+        expect(result.current).toMatchObject({
+            balance: null,
+            isLoading: false,
+            isOffline: true,
+        })
     })
 
     // With no card there is nothing to query, so the screen must not sit on a
@@ -86,6 +123,6 @@ describe('useCardEscrowBalance', () => {
         const { result } = renderHook(() => useCardEscrowBalance())
 
         expect(result.current.isLoading).toBe(false)
-        expect(result.current.balance.toString()).toBe('0')
+        expect(result.current.balance?.toString()).toBe('0')
     })
 })

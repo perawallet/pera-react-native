@@ -11,12 +11,14 @@
  */
 
 import type { MultisigChainAdapter } from '@perawallet/wallet-core-multisig'
-import { acceptsAlgorandParticipantScheme } from '../accounts/multisig-participants'
+import {
+    acceptsAlgorandParticipantAddress,
+    acceptsAlgorandParticipantScheme,
+} from '../accounts/multisig-participants'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { decodeUnsignedAlgorandTransaction } from '../signing/unsignedTransaction'
 import { generateMultisigAddress } from './address'
 import { assembleSignedMultisigTransactions } from './assemble'
-import { classifyAlgorandParticipant } from './classify'
 import { validateAlgorandSignRequest } from './validate'
 
 export const algorandMultisigAdapter = {
@@ -27,5 +29,5 @@ export const algorandMultisigAdapter = {
     validateSignRequest: validateAlgorandSignRequest,
     decodeTransaction: decodeUnsignedAlgorandTransaction,
     acceptsParticipantScheme: acceptsAlgorandParticipantScheme,
-    classifyParticipant: classifyAlgorandParticipant,
+    acceptsParticipantAddress: acceptsAlgorandParticipantAddress,
 } satisfies MultisigChainAdapter

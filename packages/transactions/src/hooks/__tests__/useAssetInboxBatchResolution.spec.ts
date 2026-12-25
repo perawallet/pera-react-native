@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     SignRequestProposedError,
+    SubmissionError,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 import type { AssetInboxRequest } from '../../chain-adapter'
@@ -104,6 +105,7 @@ describe('useAssetInboxBatchResolution', () => {
         expect(outcome).toEqual({
             doneCount: 3,
             failedCount: 0,
+            isUnconfirmed: false,
             firstError: null,
             isCancelled: false,
         })
@@ -171,6 +173,7 @@ describe('useAssetInboxBatchResolution', () => {
         expect(outcome).toEqual({
             doneCount: 0,
             failedCount: 0,
+            isUnconfirmed: false,
             firstError: null,
             isCancelled: false,
         })
@@ -191,6 +194,31 @@ describe('useAssetInboxBatchResolution', () => {
         expect(outcome).toMatchObject({
             failedCount: 1,
             firstError: fault,
+            isCancelled: true,
+        })
+    })
+
+    it('stops at a send that got no answer, counting it as neither done nor failed', async () => {
+        const unanswered = new SubmissionError(
+            ['TX'],
+            'unknown-outcome',
+            Object.assign(new Error('timeout'), { code: 'network' }),
+        )
+        mocks.execute.mockRejectedValueOnce(unanswered).mockResolvedValue('tx')
+
+        const { outcome, statuses } = await run()
+
+        expect(mocks.execute).toHaveBeenCalledTimes(1)
+        expect(statuses.map(each => each.at(-1))).toEqual([
+            'unconfirmed',
+            'cancelled',
+            'cancelled',
+        ])
+        expect(outcome).toEqual({
+            doneCount: 0,
+            failedCount: 0,
+            isUnconfirmed: true,
+            firstError: unanswered,
             isCancelled: true,
         })
     })

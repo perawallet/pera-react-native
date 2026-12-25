@@ -48,8 +48,7 @@ export const useRestoreEscrowCardMutation = (
                 throw new CardUserUnavailableError()
             }
             // One failed lookup must not hide a card linked to another
-            // address, so each is settled on its own. When every one failed
-            // nothing was learned, which is not the same as "no card".
+            // address, so each is settled on its own.
             const settled = await Promise.allSettled(
                 addresses.map(address =>
                     fetchFundingAddressLink({
@@ -59,9 +58,6 @@ export const useRestoreEscrowCardMutation = (
                     }),
                 ),
             )
-            if (settled.every(result => result.status === 'rejected')) {
-                throw settled[0].reason
-            }
             const links = settled.map(result =>
                 result.status === 'fulfilled' ? result.value : null,
             )
@@ -71,7 +67,15 @@ export const useRestoreEscrowCardMutation = (
                     link.cardAddress !== null,
             )
             const cardAddress = links[index]?.cardAddress ?? null
-            if (cardAddress === null) return null
+            if (cardAddress === null) {
+                // The failed lookup may be the card's own address, so this is
+                // not "no card".
+                const failed = settled.find(
+                    result => result.status === 'rejected',
+                )
+                if (failed) throw failed.reason
+                return null
+            }
 
             const ownerAddress = addresses[index]
             // The backend's link is only a claim; a restored card exists on

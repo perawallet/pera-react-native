@@ -26,6 +26,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useModelViewerBottomSheet } from './useModelViewerBottomSheet'
 
@@ -42,6 +43,7 @@ export const ModelViewerBottomSheet = ({
     onClose,
     modelUrl,
 }: ModelViewerBottomSheetProps) => {
+    const { t } = useLanguage()
     const dimensions = useWindowDimensions()
     const insets = useSafeAreaInsets()
     const styles = useStyles({ height: dimensions.height, insets })
@@ -97,6 +99,8 @@ export const ModelViewerBottomSheet = ({
                     style={styles.closeButton}
                     onPress={onClose}
                     testID='model-viewer-close'
+                    accessibilityRole='button'
+                    accessibilityLabel={t('common.close.label')}
                 >
                     <PWIcon
                         name='cross'

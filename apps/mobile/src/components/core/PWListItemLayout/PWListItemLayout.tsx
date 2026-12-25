@@ -16,13 +16,21 @@ import { getTestProps } from '@utils/test-id-helper'
 import { useStyles } from './styles'
 
 import type { ReactNode } from 'react'
-import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native'
+import type {
+    AccessibilityProps,
+    GestureResponderEvent,
+    StyleProp,
+    ViewStyle,
+} from 'react-native'
 
+/**
+ * VoiceOver reads a pressable row as one element, so a control in one of its
+ * slots is only reachable there through `accessibilityActions`.
+ */
 export type PWListItemLayoutProps = {
     /**
      * Sticky leading slot (icon, avatar, overlapping logos). Sized to its
-     * content by default; set `leftFlex`/`leftMaxWidthRatio` to let it grow and
-     * truncate.
+     * content.
      */
     left?: ReactNode
     /** Flexible main slot. Fills the space the sticky slots leave behind. */
@@ -38,22 +46,10 @@ export type PWListItemLayoutProps = {
      */
     showDivider?: boolean
     /**
-     * Flex-grow weight for the left slot. `0` (default) keeps it sticky
-     * (content-sized); a positive value lets it grow alongside the center.
-     */
-    leftFlex?: number
-    /**
-     * Caps the left slot to this fraction (0–1) of the row width so its content
-     * truncates past the cap. Omit to size the slot to its content.
-     */
-    leftMaxWidthRatio?: number
-    /** Flex-grow weight for the center slot (default `1`). */
-    centerFlex?: number
-    /**
      * Caps the right slot to this fraction (0–1) of the space beside `left`
-     * (unlike `leftMaxWidthRatio`, which takes the full row) so its content
-     * truncates past the cap, for a trailing value with no length cap such as
-     * an amount in a token's own unit. Omit to size the slot to its content.
+     * so its content truncates past the cap, for a trailing value with no
+     * length cap such as an amount in a token's own unit. Omit to size the
+     * slot to its content.
      */
     rightMaxWidthRatio?: number
     /**
@@ -73,27 +69,23 @@ export type PWListItemLayoutProps = {
     onLongPress?: (event: GestureResponderEvent) => void
     style?: StyleProp<ViewStyle>
     testID?: string
-}
+} & Pick<AccessibilityProps, 'accessibilityActions' | 'onAccessibilityAction'>
 
 export const PWListItemLayout = ({
     left,
     children,
     right,
     showDivider = false,
-    leftFlex = 0,
-    leftMaxWidthRatio,
-    centerFlex = 1,
     rightMaxWidthRatio,
     align = 'center',
     onPress,
     onLongPress,
     style,
     testID,
+    accessibilityActions,
+    onAccessibilityAction,
 }: PWListItemLayoutProps) => {
     const styles = useStyles({
-        leftFlex,
-        leftMaxWidthRatio,
-        centerFlex,
         rightMaxWidthRatio,
         align,
     })
@@ -136,6 +128,8 @@ export const PWListItemLayout = ({
             style={[styles.row, style]}
             onPress={onPress}
             onLongPress={onLongPress}
+            accessibilityActions={accessibilityActions}
+            onAccessibilityAction={onAccessibilityAction}
             {...getTestProps(testID)}
         >
             {content}

@@ -13,14 +13,18 @@
 import { useNavigation } from '@react-navigation/native'
 
 import { PWIcon, PWTouchableOpacity } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 
 export const CloudBackupCloseButton = () => {
+    const { t } = useLanguage()
     const navigation = useNavigation()
 
     return (
         <PWTouchableOpacity
             onPress={navigation.goBack}
             testID='cloud_backup_close_button'
+            accessibilityRole='button'
+            accessibilityLabel={t('common.close.label')}
         >
             <PWIcon name='cross' />
         </PWTouchableOpacity>

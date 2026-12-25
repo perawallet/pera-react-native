@@ -12,7 +12,7 @@
 
 import { describe, test, expect, vi, beforeEach, Mock } from 'vitest'
 import { fetchArc59SendSummary, fetchArc59AssetRequests } from '../endpoints'
-import { queryClient } from '@perawallet/wallet-core-shared'
+import { logger, queryClient } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -188,7 +188,7 @@ describe('fetchArc59AssetRequests', () => {
         expect(result[0].senders.results[0].sender.address).toBe('SENDER1')
     })
 
-    test('throws when the response fails schema validation', async () => {
+    test('throws when no request in the response is readable, so it never reads as empty', async () => {
         ;(queryClient as Mock).mockResolvedValue({
             data: { results: [{ asset: 'wrong-shape' }] },
         })
@@ -196,6 +196,61 @@ describe('fetchArc59AssetRequests', () => {
         await expect(
             fetchArc59AssetRequests('mainnet', 'ADDR1'),
         ).rejects.toThrow()
+    })
+
+    test('reads a request for an asset with no name, unit name or title', async () => {
+        ;(queryClient as Mock).mockResolvedValue({
+            data: {
+                results: [
+                    {
+                        ...validAssetRequest,
+                        asset: {
+                            ...validAssetRequest.asset,
+                            name: null,
+                            unit_name: null,
+                            collectible: { title: null, primary_image: null },
+                        },
+                    },
+                ],
+            },
+        })
+
+        const [request] = await fetchArc59AssetRequests('mainnet', 'ADDR1')
+
+        expect(request.id).toBe('12345')
+        expect(request.asset.name).toBeUndefined()
+        expect(request.asset.unitName).toBeUndefined()
+        expect(request.asset.peraMetadata?.collectible?.title).toBeUndefined()
+    })
+
+    test('keeps the other requests when one is unreadable', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        ;(queryClient as Mock).mockResolvedValue({
+            data: {
+                results: [
+                    {
+                        ...validAssetRequest,
+                        asset: { ...validAssetRequest.asset, type: 'other' },
+                    },
+                    validAssetRequest,
+                ],
+                inbox_address: 'INBOX',
+            },
+        })
+
+        const result = await fetchArc59AssetRequests('mainnet', 'ADDR1')
+
+        expect(result).toHaveLength(1)
+        expect(result[0].inboxAddress).toBe('INBOX')
+        expect(warn).toHaveBeenCalledWith(
+            'Unreadable backend rows dropped',
+            expect.objectContaining({
+                list: 'asset requests',
+                dropped: 1,
+                of: 2,
+            }),
+        )
+        warn.mockRestore()
     })
 
     test('maps collectible asset with primary_image', async () => {

@@ -27,7 +27,7 @@ vi.mock('expo', () => ({
 }))
 
 const NO_FOCUSED_WINDOW =
-    'user request after error: Input dispatching timed out (com.algorand.android/com.algorand.android.MainActivity does not have a focused window)'
+    'user request after error: Input dispatching timed out (Application does not have a focused window).'
 
 describe('reportAnrExits', () => {
     const recordNonFatalError =
@@ -60,10 +60,6 @@ describe('reportAnrExits', () => {
     it.each([
         [NO_FOCUSED_WINDOW, 'no-focused-window'],
         [
-            'Input dispatching timed out (Waiting because no window has focus but there is a focused application)',
-            'no-focused-window',
-        ],
-        [
             'Input dispatching timed out (a.b/a.b.MainActivity (server) is not responding. Waited 5001ms for MotionEvent)',
             'input-dispatching',
         ],
@@ -76,6 +72,11 @@ describe('reportAnrExits', () => {
             'Context.startForegroundService() did not then call Service.startForeground()',
             'service',
         ],
+        [
+            'bg anr: Process ProcessRecord{1 2:a.b/u0a1} failed to complete startup',
+            'startup',
+        ],
+        ['bg anr: No response to onStartJob', 'job'],
         ['something new', 'other'],
         [null, 'other'],
     ])('reports %j as %s', async (description, type) => {

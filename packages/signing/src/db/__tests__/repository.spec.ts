@@ -34,7 +34,7 @@ import {
     getUnsyncedSubmissionSpends,
     pruneResolvedSubmissionAttempts,
     subscribeToSubmissionLedger,
-    LANDABLE_SUBMISSION_STATUSES,
+    OPEN_SUBMISSION_STATUSES,
 } from '..'
 import { SubmissionAttemptsSchema } from '../schema'
 import type { SubmissionHistoryEntry } from '../types'
@@ -386,7 +386,7 @@ describe('submission ledger repository', () => {
             db,
             scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             txIds: ['TXID-REKEY-1'],
-            statuses: LANDABLE_SUBMISSION_STATUSES,
+            statuses: [...OPEN_SUBMISSION_STATUSES, 'confirmed'],
         })
         expect(byTxId).toHaveLength(0)
     })

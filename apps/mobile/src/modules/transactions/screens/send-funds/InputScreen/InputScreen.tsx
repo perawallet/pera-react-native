@@ -19,6 +19,7 @@ import { useStyles } from './styles'
 import { AccountAssetItemView } from '@modules/assets'
 import { NumberPad } from '@components/NumberPad'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
+import { EmptyView } from '@components/EmptyView'
 import { LoadingView } from '@components/LoadingView'
 import { useInputScreen } from './useInputScreen'
 import { useInputScreenActions } from './useInputScreenActions'
@@ -31,6 +32,8 @@ export const InputScreen = () => {
         asset,
         accountAssetBalance,
         isBalanceReady,
+        unavailableReason,
+        handleRetry,
         isMaxDisabled,
         cryptoValue,
         isFeeReserveHintVisible,
@@ -62,6 +65,36 @@ export const InputScreen = () => {
         right: headerRight,
         title: headerTitle,
     })
+
+    if (unavailableReason === 'not-held') {
+        return (
+            <EmptyView
+                title={t('send_funds.input.not_held_title')}
+                body={t('send_funds.input.not_held_body')}
+                shouldTruncateBody={false}
+                testID='send_input_not_held'
+            />
+        )
+    }
+
+    if (unavailableReason === 'unreadable') {
+        return (
+            <EmptyView
+                title={t('send_funds.input.unreadable_title')}
+                body={t('send_funds.input.unreadable_body')}
+                shouldTruncateBody={false}
+                button={
+                    <PWButton
+                        variant='primary'
+                        title={t('common.retry.label')}
+                        onPress={handleRetry}
+                        testID='send_input_retry_button'
+                    />
+                }
+                testID='send_input_unreadable'
+            />
+        )
+    }
 
     // The min fee is deliberately NOT gated here: it derives from suggested
     // params, a network-only fetch that pauses offline, and it's only needed

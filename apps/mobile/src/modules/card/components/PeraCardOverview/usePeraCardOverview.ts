@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 import {
     getCardSettlementAssetId,
@@ -18,13 +19,17 @@ import {
     CardWalletKind,
     useCardWalletBalanceQuery,
     useCardTransactionsQuery,
+    type UseCardWalletBalanceQueryResult,
 } from '@perawallet/wallet-core-card'
 import {
+    chainAccountOf,
+    invalidateAccountQueriesForAddresses,
     useAccountAssetBalanceQuery,
     useSelectedAccountId,
 } from '@perawallet/wallet-core-accounts'
 import { useNativeAsset } from '@perawallet/wallet-core-assets'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSwapScope, useSwapsStore } from '@perawallet/wallet-core-swaps'
@@ -46,11 +51,22 @@ import {
 } from '../../utils/cardTransactions'
 
 export type PeraCardCredits = {
-    rewards: Decimal
-    refunds: Decimal
+    /** Null while not read yet. */
+    rewards: Nullable<Decimal>
+    /** Null while not read yet. */
+    refunds: Nullable<Decimal>
 }
 
 const ZERO_BALANCE = new Decimal(0)
+
+// Baanx has no wallet until the first credit lands, so a loaded query with no
+// wallet is zero.
+const creditAmountOf = ({
+    wallet,
+    isLoading,
+    isUnavailable,
+}: UseCardWalletBalanceQueryResult): Nullable<Decimal> =>
+    isLoading || isUnavailable ? null : (wallet?.balance ?? ZERO_BALANCE)
 
 export type CardWithdrawState = 'idle' | 'waiting' | 'ready'
 
@@ -60,9 +76,14 @@ type UsePeraCardOverviewResult = {
     fundingTypeLabel: string
     onChangeFundingType: () => void
     currency: string
-    /** On-card balance, plus the linked account's balance when auto-funding. */
-    balance: Decimal
+    /**
+     * On-card balance, plus the linked account's balance when auto-funding.
+     * Null when either could not be read.
+     */
+    balance: Nullable<Decimal>
     isBalanceLoading: boolean
+    isBalanceOffline: boolean
+    onRetryBalance: () => void
     credits: PeraCardCredits
     transactionSections: CardTransactionSection[]
     isLoadingTransactions: boolean
@@ -100,8 +121,13 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
         [transactions],
     )
 
-    const { balance: cardBalance, isLoading: isCardBalanceLoading } =
-        useCardEscrowBalance()
+    const queryClient = useQueryClient()
+    const {
+        balance: cardBalance,
+        isLoading: isCardBalanceLoading,
+        isOffline: isBalanceOffline,
+        refetch: refetchCardBalance,
+    } = useCardEscrowBalance()
     // Auto funding never moves USDC onto the card: it is drawn from the linked
     // account at spend time, so that account's own holding is the spendable
     // figure. Reading it from the chain also keeps it right on platforms Baanx
@@ -131,27 +157,40 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
     const canFundLinkedAccount = canSwapToUsdc || canBuy
 
     // Both live in their own Baanx wallets, null until something is credited.
-    const { wallet: rewardWallet } = useCardWalletBalanceQuery(
-        scope,
-        CardWalletKind.Reward,
-    )
-    const { wallet: creditWallet } = useCardWalletBalanceQuery(
-        scope,
-        CardWalletKind.Credit,
-    )
-    const credits = useMemo<PeraCardCredits>(
-        () => ({
-            rewards: rewardWallet?.balance ?? ZERO_BALANCE,
-            refunds: creditWallet?.balance ?? ZERO_BALANCE,
-        }),
-        [rewardWallet, creditWallet],
-    )
+    const rewardQuery = useCardWalletBalanceQuery(scope, CardWalletKind.Reward)
+    const creditQuery = useCardWalletBalanceQuery(scope, CardWalletKind.Credit)
+    const credits: PeraCardCredits = {
+        rewards: creditAmountOf(rewardQuery),
+        refunds: creditAmountOf(creditQuery),
+    }
 
+    // A synced account always holds a native row, so neither holding means the
+    // account was never read, not that it is empty.
+    const isLinkedBalanceUnknown =
+        canReadLinkedBalance && linkedUsdc === null && linkedAlgo === null
     const linkedBalance = canReadLinkedBalance
         ? (linkedUsdc?.amount ?? ZERO_BALANCE)
         : ZERO_BALANCE
 
-    const balance = cardBalance.plus(linkedBalance)
+    const balance = isLinkedBalanceUnknown
+        ? null
+        : (cardBalance?.plus(linkedBalance) ?? null)
+
+    const linkedAddress = fundingAccount
+        ? chainAccountOf(fundingAccount, scope.chainId)?.address
+        : undefined
+    const onRetryBalance = useCallback(() => {
+        if (cardBalance === null) refetchCardBalance()
+        if (isLinkedBalanceUnknown && linkedAddress) {
+            invalidateAccountQueriesForAddresses(queryClient, [linkedAddress])
+        }
+    }, [
+        cardBalance,
+        refetchCardBalance,
+        isLinkedBalanceUnknown,
+        linkedAddress,
+        queryClient,
+    ])
 
     const { setSelectedAccountId } = useSelectedAccountId()
     const setSwapAccountId = useSwapsStore(state => state.setAccountId)
@@ -244,6 +283,8 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
         isBalanceLoading:
             isCardBalanceLoading ||
             (canReadLinkedBalance && isLinkedBalancePending),
+        isBalanceOffline,
+        onRetryBalance,
         credits,
         transactionSections,
         isLoadingTransactions: isLoading,

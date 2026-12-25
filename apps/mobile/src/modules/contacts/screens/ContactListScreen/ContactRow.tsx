@@ -20,6 +20,7 @@ import {
     PWView,
 } from '@components/core'
 import { ContactAvatar } from '@components/ContactAvatar'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useContactRow } from './useContactRow'
 
@@ -34,6 +35,7 @@ export const ContactRow = ({
     onShowQR,
     onSelect,
 }: ContactRowProps) => {
+    const { t } = useLanguage()
     const styles = useStyles()
     const { primaryAddress, subtitle } = useContactRow(contact)
     const handlePress = useCallback(
@@ -49,6 +51,10 @@ export const ContactRow = ({
         <PWListItemLayout
             onPress={handlePress}
             showDivider
+            accessibilityActions={[
+                { name: 'showQR', label: t('contacts.view_contact.show_qr') },
+            ]}
+            onAccessibilityAction={handleShowQR}
             testID={`contact_row_${primaryAddress}`}
             left={
                 <ContactAvatar
@@ -62,6 +68,7 @@ export const ContactRow = ({
                     variant='primary'
                     onPress={handleShowQR}
                     testID={`contact_row_qr_button_${primaryAddress}`}
+                    accessibilityLabel={t('contacts.view_contact.show_qr')}
                 />
             }
         >

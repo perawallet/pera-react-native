@@ -78,6 +78,9 @@ export const SettingsSecurityScreen = () => {
                                         void handlePinToggle(value)
                                     }
                                     testID='settings_security_pin_toggle'
+                                    accessibilityLabel={t(
+                                        'settings.security.enable_pin_security',
+                                    )}
                                 />
                             </PWView>
                         </PWView>
@@ -123,6 +126,9 @@ export const SettingsSecurityScreen = () => {
                                             void handleBiometricToggle(value)
                                         }
                                         testID='settings_security_biometric_toggle'
+                                        accessibilityLabel={t(
+                                            'settings.security.enable_biometrics',
+                                        )}
                                     />
                                 </PWView>
                             </PWView>
@@ -156,6 +162,9 @@ export const SettingsSecurityScreen = () => {
                                             value={isRekeySupportEnabled}
                                             onValueChange={handleRekeyToggle}
                                             testID='settings_security_rekey_toggle'
+                                            accessibilityLabel={t(
+                                                'settings.security.enable_rekey_support',
+                                            )}
                                         />
                                     </PWView>
                                 </PWView>
@@ -185,6 +194,9 @@ export const SettingsSecurityScreen = () => {
                                                 handleAssetFreezeToggle
                                             }
                                             testID='settings_security_asset_freeze_toggle'
+                                            accessibilityLabel={t(
+                                                'settings.security.enable_asset_freeze_support',
+                                            )}
                                         />
                                     </PWView>
                                 </PWView>
@@ -237,6 +249,9 @@ export const SettingsSecurityScreen = () => {
                                                 }
                                                 disabled={!isPinEnabled}
                                                 testID='settings_security_shake_to_lock_toggle'
+                                                accessibilityLabel={t(
+                                                    'settings.security.shake_to_lock',
+                                                )}
                                             />
                                         </PWView>
                                     </PWView>
@@ -296,6 +311,9 @@ export const SettingsSecurityScreen = () => {
                                                 }
                                                 disabled={!isPinEnabled}
                                                 testID='settings_security_duress_pin_toggle'
+                                                accessibilityLabel={t(
+                                                    'settings.security.duress_pin',
+                                                )}
                                             />
                                         </PWView>
                                     </PWView>

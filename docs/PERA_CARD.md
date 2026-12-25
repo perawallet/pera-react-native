@@ -120,13 +120,14 @@ An address step that answers no token leaves the older order in place: KYC on
 the pre-auth endpoint, then a login. In that order the checklist screen runs
 the login once KYC reports `VERIFIED`, using the password from `email/verify`
 or from a mid-onboarding sign-in. That password is
-held in the card store in memory only (never in `partialize`, never in the
-keystore) and cleared once the login settles, on logout, on a fresh sign-up and
-when the onboarding navigator unmounts.
+held only in the encrypted keystore, so a restarted app can still finish; the
+card store persists whether one is held, never the password. It is removed once
+a login succeeds, is refused or finds the account locked, on logout and on a
+fresh sign-up.
 
 Baanx counts every login that yields no session as a failed attempt and locks
 the account after repeated ones, so a credential call never runs in a loop.
-`loginAttempts` (same lifetime as the password, rules in
+`loginAttempts` (counted per app run, rules in
 `packages/card/src/models/login-attempts.ts`) allows two automatic logins per
 onboarding session, at least two minutes after the previous login of any kind.
 The first runs on the verdict; a login that answers with a `phase` but no
@@ -137,8 +138,8 @@ exists (phase `ACCOUNT`, or the record no longer resolves). Meanwhile the
 checklist says the account is being set up (after about ten minutes, that it
 is taking longer than usual, with the support link) and offers "Try again",
 one login per tap within the same spacing. A sign-in that returns a phase
-counts as a login too. A locked answer (423, 429, or any answer that says
-"locked"; Baanx documents a 403 with the support address) stops every retry and
+counts as a login too. A locked answer (a 423, or a 403 whose message says
+"locked" or carries the support address) stops every retry and
 shows the locked message on the checklist and the sign-in screen.
 
 Only a refused password or a 2FA request sends the user to sign-in, with the

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { addressFromPQKey, FALCON_1024_SCHEME, generateAccount } from 'algosdk'
 import { describe, expect, it } from 'vitest'
 import {
     hardwareAccount,
@@ -20,10 +21,36 @@ import {
 } from '../../__tests__/algorandAccounts'
 import { algorandLocalKeyKinds } from '../local-key-kinds'
 import {
+    acceptsAlgorandParticipantAddress,
     acceptsAlgorandParticipantScheme,
     canSignViaParticipants,
     signableParticipantAt,
 } from '../multisig-participants'
+
+describe('acceptsAlgorandParticipantAddress', () => {
+    it('accepts the address of an Ed25519 key', () => {
+        expect(
+            acceptsAlgorandParticipantAddress(
+                generateAccount().addr.toString(),
+            ),
+        ).toBe(true)
+    })
+
+    it('refuses a post-quantum address', () => {
+        const { address } = addressFromPQKey(
+            FALCON_1024_SCHEME,
+            new Uint8Array(1793).fill(1),
+        )
+
+        expect(acceptsAlgorandParticipantAddress(address.toString())).toBe(
+            false,
+        )
+    })
+
+    it('refuses a malformed address', () => {
+        expect(acceptsAlgorandParticipantAddress('NOT_AN_ADDRESS')).toBe(false)
+    })
+})
 
 describe('signableParticipantAt', () => {
     it('returns a held local-key or hardware participant', () => {

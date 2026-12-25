@@ -37,21 +37,24 @@ import { useHandleRekeyError } from './useHandleRekeyError'
 import { useRekeyProposeHandoff } from './useRekeyProposeHandoff'
 import {
     PreviousRekeyWarningSheet,
+    type PreviousRekeyWarningSheetProps,
     type RekeyWarningCopy,
 } from '../components/PreviousRekeyWarningSheet'
 import { QuantumDowngradeWarningSheet } from '../components/QuantumDowngradeWarningSheet'
 
 import type { Decimal } from 'decimal.js'
 
-// Shared by the rekey-to-{ledger,shared,standard} confirm screens, which differ
-// only in the target stack they navigate to, the support URL, and the warning
-// sheet's copy / testID.
+// Shared by the rekey-to-{ledger,quantum,shared,standard} and undo confirm
+// screens, which differ only in the target stack they navigate to, the support
+// URL, and the warning sheet's copy / testID / confirm variant.
 export type RekeyConfirmConfig = {
     sourceAddress: string
+    /** The source's own address undoes its rekey. */
     targetAddress: string
     supportUrl: string
     warningCopy: RekeyWarningCopy
     warningTestID: string
+    warningConfirmVariant?: PreviousRekeyWarningSheetProps['confirmVariant']
     /** Navigate to the variant's success screen after a confirmed rekey. */
     onSubmitSuccess: (sourceAddress: string) => void
 }
@@ -74,6 +77,7 @@ export const useRekeyConfirmScreen = ({
     supportUrl,
     warningCopy,
     warningTestID,
+    warningConfirmVariant,
     onSubmitSuccess,
 }: RekeyConfirmConfig): UseRekeyConfirmScreenResult => {
     const navigation = useAppNavigation()
@@ -134,10 +138,10 @@ export const useRekeyConfirmScreen = ({
         }
         if (isUnderfunded) return
 
-        if (targetAddress === sourceAuthority) {
+        if (targetAddress === (sourceAuthority ?? sourceAddress)) {
             // Unreachable via the select-target screens (eligibility excludes
-            // the current auth), but guard against a stale route param
-            // producing a fee-burning no-op rekey.
+            // the current auth), but guard against a stale route param, or a
+            // rekey undone elsewhere, producing a fee-burning no-op rekey.
             handleRekeyError(
                 new Error('Rekey target is already the current auth address'),
             )
@@ -201,6 +205,7 @@ export const useRekeyConfirmScreen = ({
                         currentAuthName={currentAuthName}
                         sourceName={sourceName}
                         onLearnMore={handleLearnMore}
+                        confirmVariant={warningConfirmVariant}
                     />
                 ),
                 options: { size: 'auto', enablePanDownToClose: true },
@@ -249,6 +254,7 @@ export const useRekeyConfirmScreen = ({
         submit,
         warningCopy,
         warningTestID,
+        warningConfirmVariant,
         scope.chainId,
     ])
 

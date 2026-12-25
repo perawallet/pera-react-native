@@ -13,7 +13,7 @@
 import { z } from 'zod'
 import { CHAIN_FAMILIES } from '@perawallet/wallet-core-chain-contract'
 import type { ContactAddresses, NewContact } from '../models'
-import { isValidFamilyAddress } from '../utils/addressFamily'
+import { addressFamilyOf, isValidFamilyAddress } from '../utils/addressFamily'
 
 const heldAddresses = (addresses: ContactAddresses): ContactAddresses =>
     Object.fromEntries(
@@ -64,11 +64,20 @@ export const contactToFormValues = ({
     addresses: heldAddresses(addresses),
 })
 
-/** The form edits every family, so a family it lacks is one the user removed. */
+/**
+ * The form edits every family, so a family it lacks is one the user removed.
+ * A linked or scanned address reaches the form as written, so each is put in
+ * its family's canonical form here.
+ */
 export const contactFromFormValues = ({
     addresses,
     ...rest
 }: ContactFormValues): NewContact => ({
     ...rest,
-    addresses: heldAddresses(addresses),
+    addresses: Object.fromEntries(
+        Object.entries(heldAddresses(addresses)).map(([family, address]) => [
+            family,
+            addressFamilyOf(address)?.address ?? address,
+        ]),
+    ),
 })

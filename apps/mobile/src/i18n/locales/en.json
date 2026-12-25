@@ -275,6 +275,7 @@
         "account_label": "Account",
         "success": "Asset removed",
         "error": "Unable to remove asset",
+        "partial": "Removed {{removed}} of {{total}} assets",
         "opt_out_cta": "Opt-out"
     },
     "remove_assets": {
@@ -493,6 +494,7 @@
             "status_rejected": "Rejected",
             "status_proposed": "Sent to co-signers",
             "status_failed": "Failed",
+            "status_unconfirmed": "Not confirmed",
             "status_cancelled": "Cancelled",
             "failed_title_one": "{{count}} request couldn’t be completed",
             "failed_title_other": "{{count}} requests couldn’t be completed",
@@ -676,7 +678,10 @@
             "sort_title_desc": "Name (Z-A)",
             "sort_newest_first": "Newest to Oldest",
             "sort_oldest_first": "Oldest to Newest",
-            "sort_recently_added": "Recently Added"
+            "sort_recently_added": "Recently Added",
+            "grid_view": "Grid view",
+            "list_view": "List view",
+            "add": "Add NFT"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1449,6 +1454,45 @@
         },
         "add_account": {
             "label": "Add Account"
+        },
+        "clear": {
+            "label": "Clear"
+        },
+        "forward": {
+            "label": "Forward"
+        },
+        "full_screen": {
+            "label": "View full screen"
+        },
+        "hide": {
+            "label": "Hide"
+        },
+        "more_info": {
+            "label": "More information"
+        },
+        "more_options": {
+            "label": "More options"
+        },
+        "next": {
+            "label": "Next"
+        },
+        "pause": {
+            "label": "Pause"
+        },
+        "play": {
+            "label": "Play"
+        },
+        "previous": {
+            "label": "Previous"
+        },
+        "reorder": {
+            "label": "Reorder"
+        },
+        "share": {
+            "label": "Share"
+        },
+        "show": {
+            "label": "Show"
         }
     },
     "contacts": {
@@ -1518,6 +1562,10 @@
             "overspend": {
                 "title": "Insufficient ALGO",
                 "body": "This account doesn't have enough ALGO to cover the transaction and keep its minimum balance. Add more ALGO and try again."
+            },
+            "asset_overspend": {
+                "title": "Insufficient asset balance",
+                "body": "This account doesn't hold enough of the asset to cover the transaction. Its balance may have changed. Check the amount and try again."
             },
             "below_min_balance": {
                 "title": "Below minimum balance",
@@ -2544,7 +2592,9 @@
             "description": "You need to set the minimum number of accounts required to confirm a transaction.",
             "number_of_accounts": "Number of accounts",
             "required_signatures": "Threshold",
-            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}})."
+            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}}).",
+            "increase": "Increase threshold",
+            "decrease": "Decrease threshold"
         },
         "before_you_create": {
             "title": "Before You Create a Shared Account",
@@ -3526,6 +3576,10 @@
             "error_body": "Please enter an amount greater than {{min}}.",
             "exceeds_max_title": "Insufficient Balance",
             "exceeds_max_body": "The amount exceeds your available balance.",
+            "not_held_title": "Asset not in this account",
+            "not_held_body": "This account doesn't hold the asset you're trying to send. Receive some first, or send it from an account that holds it.",
+            "unreadable_title": "Couldn't load the balance",
+            "unreadable_body": "We couldn't read this account's balance for this asset. Check your connection and try again.",
             "min_balance_title": "Min Balance",
             "min_balance_amount": "Based on your account configuration, your minimum balance is {{minBalance}}.",
             "min_balance_body": "By hitting continue, your transaction amount will be updated to maintain the Algorand Blockchain's minimum required balance. You'll be able to preview this change in the next step.",
@@ -3740,7 +3794,9 @@
         },
         "rating": {
             "title": "Rate your experience",
-            "body": "Tell us how your experience has been?"
+            "body": "Tell us how your experience has been?",
+            "like": "I like it",
+            "dislike": "I don't like it"
         },
         "developer": {
             "node_settings_title": "Developer Mode",
@@ -5457,6 +5513,7 @@
             "error_invalid_password": "Incorrect password. Please try again.",
             "corrupted_error": "Your vault data is corrupted and cannot be unlocked. You may need to reset the extension and restore from your backup.",
             "passkey_error": "Passkey unlock failed. Use your password instead.",
+            "error_unexpected": "Something went wrong unlocking your wallet. Please try again.",
             "lockout_countdown": "Too many attempts. Try again in {{time}}",
             "forgot_password": "Forgot password?"
         },

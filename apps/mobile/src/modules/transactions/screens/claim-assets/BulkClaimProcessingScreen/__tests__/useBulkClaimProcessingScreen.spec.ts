@@ -93,10 +93,15 @@ const resolveWith =
             onStatus(position, status as 'done' | 'failed')
         })
         const failedCount = outcome.filter(status => status === 'failed').length
+        const isUnconfirmed = outcome.includes('unconfirmed')
         return {
-            doneCount: outcome.length - failedCount,
+            doneCount: outcome.filter(status => status === 'done').length,
             failedCount,
-            firstError: failedCount > 0 ? new Error('overspend') : null,
+            isUnconfirmed,
+            firstError:
+                failedCount > 0 || isUnconfirmed
+                    ? new Error('overspend')
+                    : null,
             isCancelled: false,
         }
     }
@@ -179,6 +184,36 @@ describe('useBulkClaimProcessingScreen', () => {
         act(() => result.current.handleDone())
 
         expect(mocks.goBack).toHaveBeenCalled()
+    })
+
+    it('says a request with no answer may still land, without calling it failed', async () => {
+        mocks.resolve.mockImplementation(resolveWith(['done', 'unconfirmed']))
+
+        const { result } = renderHook(() => useBulkClaimProcessingScreen())
+
+        await waitFor(() => expect(result.current.isShowingProblem).toBe(true))
+        expect(result.current).toMatchObject({
+            hasFailed: false,
+            title: 'errors.submission.unknown_outcome.title',
+            subtitle: 'errors.submission.unknown_outcome.body',
+        })
+        expect(result.current.statusLabel('unconfirmed')).toBe(
+            'asset_inbox.bulk.status_unconfirmed',
+        )
+        expect(mocks.showToast).not.toHaveBeenCalled()
+        expect(mocks.goBack).not.toHaveBeenCalled()
+    })
+
+    it('warns against trying again too soon when one failed and another got no answer', async () => {
+        mocks.resolve.mockImplementation(resolveWith(['failed', 'unconfirmed']))
+
+        const { result } = renderHook(() => useBulkClaimProcessingScreen())
+
+        await waitFor(() => expect(result.current.hasFailed).toBe(true))
+        expect(result.current).toMatchObject({
+            title: 'asset_inbox.bulk.failed_title',
+            subtitle: 'errors.submission.unknown_outcome.body',
+        })
     })
 
     it('shows no success toast when nothing went through', async () => {

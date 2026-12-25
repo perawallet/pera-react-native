@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import { ensureAccountsWritable } from '@perawallet/wallet-core-accounts'
+import {
+    consumePendingAccountRollback,
+    ensureAccountsWritable,
+} from '@perawallet/wallet-core-accounts'
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useRunCreateAccount } from '../useRunCreateAccount'
@@ -137,6 +140,27 @@ describe('useRunCreateAccount', () => {
         })
 
         expect(mockPush).toHaveBeenCalledTimes(1)
+    })
+
+    it('removes the keys of an account created after its screen was left', async () => {
+        let resolveCreate: (account: unknown) => void = () => {}
+        const create = () =>
+            new Promise(resolve => {
+                resolveCreate = resolve
+            }) as never
+        const { result, unmount } = renderHook(() => useRunCreateAccount())
+        await act(async () => {
+            result.current.runCreateAccount(create)
+        })
+
+        unmount()
+        expect(consumePendingAccountRollback).not.toHaveBeenCalled()
+        await act(async () => {
+            resolveCreate(ACCOUNT)
+        })
+
+        expect(consumePendingAccountRollback).toHaveBeenCalledTimes(1)
+        expect(mockPush).not.toHaveBeenCalled()
     })
 
     it('pushes nothing when the create returns no account', async () => {

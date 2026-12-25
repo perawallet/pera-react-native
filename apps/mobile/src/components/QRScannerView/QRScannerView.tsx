@@ -193,6 +193,7 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                                 variant='white'
                                 onPress={props.onClose}
                                 containerStyle={styles.icon}
+                                accessibilityLabel={t('common.close.label')}
                             />
                             <PWText
                                 variant='h2'

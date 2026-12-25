@@ -68,6 +68,6 @@ export const fakeMultisigAdapter = (
             payload: { sender: new TextDecoder().decode(bytes) },
         }) as unknown as UnsignedTransaction,
     acceptsParticipantScheme: scheme => scheme === 'ed25519',
-    classifyParticipant: async () => 'unclassified',
+    acceptsParticipantAddress: () => true,
     ...overrides,
 })

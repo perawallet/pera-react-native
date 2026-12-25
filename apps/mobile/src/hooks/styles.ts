@@ -12,10 +12,10 @@
 
 import { makeStyles } from '@rneui/themed'
 
-type ToastStyleProps = { topInset: number }
+type ToastStyleProps = { top: number }
 
 export const useToastStyles = makeStyles(
-    (theme, { topInset }: ToastStyleProps) => {
+    (theme, { top: topInset }: ToastStyleProps) => {
         return {
             notifierContainer: {
                 zIndex: theme.zIndex.toast,

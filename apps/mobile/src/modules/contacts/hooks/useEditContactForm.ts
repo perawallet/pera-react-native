@@ -20,6 +20,7 @@ import {
 import {
     contactFromFormValues,
     ContactNotFoundError,
+    findContactByAddress,
     useContacts,
     type ContactFormValues,
     type NewContact,
@@ -34,6 +35,7 @@ import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
 import { useIsContactBackedUp } from '@modules/cloud-backup'
 import { contactFamilyOf } from '../utils/contactFamily'
 import { useContactForm, type UseContactFormResult } from './useContactForm'
+import { useSaveNewContact } from './useSaveNewContact'
 
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { ContactsStackParamsList } from '@modules/contacts/routes'
@@ -80,9 +82,7 @@ export const useEditContactForm = (): UseEditContactFormResult => {
     const targetContact = useMemo<Nullable<NewContact>>(() => {
         if (!routeAddress) return selectedContact
         return (
-            contacts.find(
-                contact => contact.addresses[family] === routeAddress,
-            ) ?? {
+            findContactByAddress(contacts, routeAddress, family) ?? {
                 addresses: { [family]: routeAddress },
                 name: routeLabel ?? '',
             }
@@ -92,6 +92,7 @@ export const useEditContactForm = (): UseEditContactFormResult => {
     const form = useContactForm(targetContact)
     const targetId = targetContact?.id ?? ''
 
+    const saveNewContact = useSaveNewContact()
     const { errorToast } = useToast()
     const isCloudBackupAvailable = useIsCloudBackupAvailable()
     const isBackedUp = useIsContactBackedUp(targetId)
@@ -100,6 +101,10 @@ export const useEditContactForm = (): UseEditContactFormResult => {
     const save = useCallback(
         (data: ContactFormValues) => {
             if (!form.isValid || !targetContact) return
+            if (!targetContact.id) {
+                saveNewContact(data)
+                return
+            }
 
             const contact = {
                 ...contactFromFormValues(data),
@@ -128,6 +133,7 @@ export const useEditContactForm = (): UseEditContactFormResult => {
         [
             form,
             editContact,
+            saveNewContact,
             targetContact,
             targetId,
             setSelectedContact,

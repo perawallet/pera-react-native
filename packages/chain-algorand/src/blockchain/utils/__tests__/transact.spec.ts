@@ -14,6 +14,10 @@ import { describe, it, expect } from 'vitest'
 import {
     Address,
     encodeMsgpack,
+    makeApplicationCallTxnFromObject,
+    msgpackRawEncode,
+    OnApplicationComplete,
+    SignedTransaction,
     makePaymentTxnWithSuggestedParamsFromObject,
     decodeSignedTransaction,
 } from 'algosdk'
@@ -21,7 +25,10 @@ import { generateKey, signCompressed } from 'falcon-1024'
 import {
     asAlgosdkTransaction,
     compactSignedResults,
+    decodeSignedTransaction as decodeSigned,
+    decodeTransaction,
     encodeSignedTransaction,
+    encodeTransactionRaw,
     groupTransactions,
 } from '..'
 import {
@@ -123,5 +130,100 @@ describe('utils/transact — algosdk narrowing', () => {
         expect(grouped).toBe(input)
         expect(grouped[0].group).toBeDefined()
         expect(grouped[0].group).toEqual(grouped[1].group)
+    })
+})
+
+describe('transactions the wallet refuses to decode', () => {
+    const PARAMS = {
+        fee: 1000n,
+        minFee: 1000n,
+        firstValid: 1n,
+        lastValid: 1000n,
+        genesisHash: new Uint8Array(32).fill(7),
+        genesisID: 'mainnet-v1.0',
+    }
+    const appCallWith = (
+        references: Partial<
+            Parameters<typeof makeApplicationCallTxnFromObject>[0]
+        >,
+    ) =>
+        makeApplicationCallTxnFromObject({
+            sender: new Address(new Uint8Array(32).fill(1)),
+            appIndex: 77n,
+            onComplete: OnApplicationComplete.NoOpOC,
+            suggestedParams: PARAMS,
+            ...references,
+        })
+    const ids = (count: number) =>
+        Array.from({ length: count }, (_, i) => BigInt(i + 300))
+    const LISTS = {
+        accounts: (count: number) => ({
+            accounts: ids(count).map(
+                () => new Address(new Uint8Array(32).fill(2)),
+            ),
+        }),
+        foreignApps: (count: number) => ({ foreignApps: ids(count) }),
+        foreignAssets: (count: number) => ({ foreignAssets: ids(count) }),
+        boxes: (count: number) => ({
+            boxes: ids(count).map(() => ({
+                appIndex: 77n,
+                name: new Uint8Array([1]),
+            })),
+        }),
+        access: (count: number) => ({
+            access: ids(count).map(appIndex => ({ appIndex })),
+        }),
+    }
+
+    it.each(Object.entries(LISTS))(
+        'refuses an app call with an oversized %s list, signed or not',
+        (_, listOf) => {
+            const txn = appCallWith(listOf(33))
+
+            expect(() => decodeTransaction(encodeTransactionRaw(txn))).toThrow(
+                'references',
+            )
+            expect(() =>
+                decodeSigned(
+                    encodeMsgpack(
+                        new SignedTransaction({
+                            txn,
+                            sig: new Uint8Array(64).fill(1),
+                        }),
+                    ),
+                ),
+            ).toThrow('references')
+        },
+    )
+
+    it('refuses a state proof, signed or not', () => {
+        const txn = {
+            type: 'stpf',
+            snd: new Uint8Array(32).fill(1),
+            fv: 1,
+            lv: 1000,
+            gh: PARAMS.genesisHash,
+        }
+
+        expect(() => decodeTransaction(msgpackRawEncode(txn))).toThrow(
+            'state proof',
+        )
+        expect(() =>
+            decodeSigned(
+                msgpackRawEncode({ sig: new Uint8Array(64).fill(1), txn }),
+            ),
+        ).toThrow('state proof')
+    })
+
+    it.each([
+        ['accounts', 8],
+        ['foreignApps', 8],
+        ['foreignAssets', 8],
+        ['boxes', 8],
+        ['access', 16],
+    ] as const)('decodes the %s the network allows', (list, max) => {
+        const bytes = encodeTransactionRaw(appCallWith(LISTS[list](max)))
+
+        expect(encodeTransactionRaw(decodeTransaction(bytes))).toEqual(bytes)
     })
 })

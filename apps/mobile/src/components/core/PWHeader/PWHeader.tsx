@@ -18,11 +18,19 @@ import type { PropsWithChildren } from 'react'
 
 export type PWHeaderProps = {
     title?: string
-    leftIcon?: IconName
-    rightIcon?: IconName
-    onLeftPress?: () => void
-    onRightPress?: () => void
-} & PropsWithChildren
+} & (
+    | { leftIcon?: undefined; onLeftPress?: undefined; leftLabel?: undefined }
+    | { leftIcon: IconName; onLeftPress: () => void; leftLabel: string }
+) &
+    (
+        | {
+              rightIcon?: undefined
+              onRightPress?: undefined
+              rightLabel?: undefined
+          }
+        | { rightIcon: IconName; onRightPress: () => void; rightLabel: string }
+    ) &
+    PropsWithChildren
 
 export const PWHeader = ({
     title,
@@ -30,6 +38,8 @@ export const PWHeader = ({
     rightIcon,
     onLeftPress,
     onRightPress,
+    leftLabel,
+    rightLabel,
     children,
 }: PWHeaderProps) => {
     const styles = useStyles()
@@ -41,6 +51,7 @@ export const PWHeader = ({
                     <PWIcon
                         name={leftIcon}
                         onPress={onLeftPress}
+                        accessibilityLabel={leftLabel}
                     />
                 )}
             </PWView>
@@ -60,6 +71,7 @@ export const PWHeader = ({
                     <PWIcon
                         name={rightIcon}
                         onPress={onRightPress}
+                        accessibilityLabel={rightLabel}
                     />
                 )}
             </PWView>

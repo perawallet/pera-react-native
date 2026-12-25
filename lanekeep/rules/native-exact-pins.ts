@@ -53,7 +53,6 @@ const NATIVE_MODULES: ReadonlyMap<string, string> = new Map([
     ['@expensify/react-native-wallet', NATIVE],
     ['@ledgerhq/react-native-hid', NATIVE],
     ['@walletconnect/react-native-compat', NATIVE],
-    ['react-native-advanced-input-mask', NATIVE],
     ['react-native-ble-plx', NATIVE],
     ['react-native-cloud-storage', NATIVE],
     ['react-native-get-random-values', NATIVE],

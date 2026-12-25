@@ -46,6 +46,7 @@ import {
 import { config } from '@perawallet/wallet-core-config'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { useNetworkStatus, useNetworkStatusStore } from '@modules/network'
 import { useWebView } from '@modules/webview'
 import {
     useRecipientSafety,
@@ -65,6 +66,12 @@ type UseAssetInboxSendSummaryScreenResult = {
     isLoading: boolean
     isUnavailableOnNetwork: boolean
     isIntegrityBlocked: boolean
+    /** No summary, because the request failed or its token could not be read. */
+    isError: boolean
+    /** No summary, because there is no connection. */
+    isOffline: boolean
+    isRetrying: boolean
+    handleRetry: () => void
     assetId: string
     recipientAddress: string
     scope: ChainScope
@@ -104,8 +111,13 @@ export const useAssetInboxSendSummaryScreen =
             scope,
         })
 
-        const { data: asset, isLoading: assetLoading } =
-            useSingleAssetDetailsQuery(assetId, scope)
+        const {
+            data: asset,
+            isLoading: assetLoading,
+            isError: isAssetError,
+            isFetching: isAssetFetching,
+            refetch: refetchAsset,
+        } = useSingleAssetDetailsQuery(assetId, scope)
         const amountBaseUnits =
             amount && asset
                 ? displayUnitsToBaseUnitsBigInt(amount, asset.decimals)
@@ -115,6 +127,8 @@ export const useAssetInboxSendSummaryScreen =
             isLoading: summaryLoading,
             isError: isSummaryError,
             error: summaryError,
+            isPaused: isSummaryPaused,
+            isFetching: isSummaryFetching,
             isUnavailableOnNetwork,
             refresh,
         } = useAssetInboxSendSummaryQuery(
@@ -129,6 +143,21 @@ export const useAssetInboxSendSummaryScreen =
         // Query data is Maybe<T> (null while unavailable); this screen only
         // distinguishes "have a summary" from "don't", so collapse to undefined.
         const summary = summaryData ?? undefined
+
+        const { hasInternet } = useNetworkStatus()
+        // A quote already in hand outranks a failed or paused refresh. The
+        // summary waits for the asset's decimals, so a failed asset read
+        // leaves it missing too.
+        const hasFailed = !summary && (isSummaryError || isAssetError)
+        const isOffline =
+            (!summary && isSummaryPaused) || (hasFailed && !hasInternet)
+
+        const handleRetry = useCallback(() => {
+            // A request made offline only fails again.
+            if (!useNetworkStatusStore.getState().hasInternet) return
+            if (isAssetError) void refetchAsset()
+            refresh()
+        }, [isAssetError, refetchAsset, refresh])
 
         // No fee: the inbox quote's network fee is added to the funding below.
         const spendableInput = useMemo(
@@ -237,6 +266,10 @@ export const useAssetInboxSendSummaryScreen =
             isLoading,
             isUnavailableOnNetwork,
             isIntegrityBlocked,
+            isError: hasFailed,
+            isOffline,
+            isRetrying: isSummaryFetching || isAssetFetching,
+            handleRetry,
             assetId,
             recipientAddress: receiverAddress,
             scope,

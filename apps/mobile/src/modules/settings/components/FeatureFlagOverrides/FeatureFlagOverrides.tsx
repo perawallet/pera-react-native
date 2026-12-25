@@ -59,6 +59,7 @@ export const FeatureFlagOverrides = () => {
                             value={expanded?.includes(key) ?? false}
                             onValueChange={() => toggleExpand(key)}
                             testID={`feature_flag_expand_${key}`}
+                            accessibilityLabel={prettifyKey(key)}
                         />
                     </PWView>
 
@@ -74,6 +75,7 @@ export const FeatureFlagOverrides = () => {
                                 value={configOverrides[key] === true}
                                 onValueChange={() => toggleOverride(key)}
                                 testID={`feature_flag_override_${key}`}
+                                accessibilityLabel={`${prettifyKey(key)} ${t('settings.developer.overridden')}`}
                             />
                         </PWView>
                     )}

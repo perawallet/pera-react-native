@@ -35,50 +35,55 @@ export const ConnectionRow = ({ connection, onRevoke }: ConnectionRowProps) => {
     const copy = connectionKindCopy(connection.kind)
 
     return (
-        <PWTouchableOpacity
-            style={styles.connectionRow}
-            onPress={connection.onOpen}
-            testID={`connection_row_${connection.id}`}
-        >
-            {connection.iconUrl ? (
-                <PWImage
-                    source={{ uri: connection.iconUrl }}
-                    style={styles.icon}
-                />
-            ) : (
-                <PWIcon
-                    name={copy.fallbackIcon}
-                    style={styles.icon}
-                />
-            )}
-            <PWView style={styles.connectionInfo}>
-                <PWView style={styles.titleRow}>
-                    <PWText
-                        variant='h4'
-                        numberOfLines={1}
-                        style={styles.title}
-                    >
-                        {connection.title}
-                    </PWText>
-                    <PWBadge
-                        variant='secondary'
-                        value={connection.badgeLabel ?? t(copy.badgeKey)}
+        <PWView style={styles.connectionRow}>
+            <PWTouchableOpacity
+                style={styles.rowContent}
+                onPress={connection.onOpen}
+                testID={`connection_row_${connection.id}`}
+            >
+                {connection.iconUrl ? (
+                    <PWImage
+                        source={{ uri: connection.iconUrl }}
+                        style={styles.icon}
                     />
+                ) : (
+                    <PWIcon
+                        name={copy.fallbackIcon}
+                        style={styles.icon}
+                    />
+                )}
+                <PWView style={styles.connectionInfo}>
+                    <PWView style={styles.titleRow}>
+                        <PWText
+                            variant='h4'
+                            numberOfLines={1}
+                            style={styles.title}
+                        >
+                            {connection.title}
+                        </PWText>
+                        <PWBadge
+                            variant='secondary'
+                            value={connection.badgeLabel ?? t(copy.badgeKey)}
+                        />
+                    </PWView>
+                    <PWText
+                        variant='caption'
+                        numberOfLines={1}
+                        style={styles.subtitle}
+                    >
+                        {connection.subtitle}
+                    </PWText>
                 </PWView>
-                <PWText
-                    variant='caption'
-                    numberOfLines={1}
-                    style={styles.subtitle}
-                >
-                    {connection.subtitle}
-                </PWText>
-            </PWView>
+            </PWTouchableOpacity>
             <PWTouchableIcon
                 name='trash'
                 variant='secondary'
                 onPress={() => onRevoke(connection)}
                 testID={`connection_revoke_${connection.id}`}
+                accessibilityLabel={t(
+                    'settings.connected_sites.revoke_confirm',
+                )}
             />
-        </PWTouchableOpacity>
+        </PWView>
     )
 }

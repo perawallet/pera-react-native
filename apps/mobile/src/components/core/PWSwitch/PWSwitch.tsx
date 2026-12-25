@@ -19,6 +19,8 @@ import type { StyleProp, ViewStyle } from 'react-native'
 
 export type PWSwitchProps = {
     value: boolean
+    /** Names the setting: the row's text is not part of the switch. */
+    accessibilityLabel: string
     onValueChange: (value: boolean) => void
     disabled?: boolean
     style?: StyleProp<ViewStyle>

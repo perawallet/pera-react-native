@@ -43,7 +43,6 @@ import {
     teardownTestDatabase,
 } from '@test-utils/database-setup'
 import { server } from '@test-utils/msw-server'
-import { pressIcon } from '@test-utils/pressIcon'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { isElementDisabled } from '@test-utils/rnw'
 import { useOnboardingStore } from '@modules/onboarding/hooks/useOnboardingStore'
@@ -346,7 +345,7 @@ describe('Flow: adding an account lands it on its default chains', () => {
         expect(screen.getByTestId('name_account_network_base')).toBeTruthy()
         expect(screen.queryByTestId('name_account_network_ethereum')).toBeNull()
         expect(screen.queryByTestId('name_account_network_algorand')).toBeNull()
-        pressIcon('choose_networks_header-close')
+        fireEvent.click(screen.getByTestId('choose_networks_header-close'))
 
         await finishNaming()
 
@@ -390,7 +389,7 @@ describe('Flow: adding an account lands it on its default chains', () => {
             screen.queryByTestId('choose_networks_toggle_ethereum'),
         ).toBeNull()
         expect(screen.queryByTestId('choose_networks_toggle_base')).toBeNull()
-        pressIcon('choose_networks_header-close')
+        fireEvent.click(screen.getByTestId('choose_networks_header-close'))
         await waitFor(() =>
             expect(
                 screen.queryByTestId('name_account_network_algorand'),

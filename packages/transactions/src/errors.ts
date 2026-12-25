@@ -16,6 +16,7 @@ import {
     type ErrorMetadata,
     ErrorSeverity,
     type ErrorMessageKeys,
+    isExpectedError,
     toError,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -170,6 +171,19 @@ export class CreatorCannotOptOutError extends TransactionError {
             messageKey: CREATOR_CANNOT_OPT_OUT_KEYS.bodyKey,
             expected: true,
         })
+    }
+}
+
+/** Some of the picked assets are off the account and `cause` kept the rest on it. */
+export class PartialAssetOptOutError extends TransactionError {
+    constructor(
+        readonly removedAssetIds: readonly string[],
+        override readonly cause: unknown,
+    ) {
+        super('Only some of the assets were removed', toError(cause), {
+            expected: isExpectedError(cause),
+        })
+        this.name = 'PartialAssetOptOutError'
     }
 }
 

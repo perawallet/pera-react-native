@@ -57,7 +57,6 @@ export const fakeBroadcasterAdapter = (
     submit: vi.fn(async () => []),
     waitForConfirmation: vi.fn(async () => undefined),
     submitAndAutoRefresh: vi.fn(async () => []),
-    isRequestGroupAlreadySubmitted: vi.fn(async () => false),
     findStaleGroupReason: vi.fn(async () => null),
     reconcileOpenSubmissions: vi.fn(async () => ({
         probed: 0,

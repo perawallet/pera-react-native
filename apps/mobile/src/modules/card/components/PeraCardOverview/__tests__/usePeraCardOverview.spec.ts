@@ -11,7 +11,7 @@
  */
 
 import { takeEntryPoint } from '@perawallet/wallet-core-device'
-import { renderHook } from '@test-utils/render'
+import { createQueryClientWrapper, renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
@@ -19,6 +19,7 @@ import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import type { CardTransaction } from '@perawallet/wallet-core-card'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
+    invalidateAccountQueriesForAddresses,
     useAccountAssetBalanceQuery,
     useAccountCapabilityScope,
     useFindAccountByAddress,
@@ -31,11 +32,13 @@ const mockState = vi.hoisted(() => ({
     connectedAddress: null as string | null,
     transactions: [] as CardTransaction[],
     isLoading: false,
-    cardBalance: '0',
+    cardBalance: '0' as string | null,
     isWalletsLoading: false,
+    isRewardUnavailable: false,
     rewardBalance: null as string | null,
     creditBalance: null as string | null,
 }))
+const mockRefetchCardBalance = vi.fn()
 const mockInfoToast = vi.fn()
 const mockSuccessToast = vi.fn()
 const mockOpenFundingTypeSheet = vi.hoisted(() => vi.fn())
@@ -98,6 +101,8 @@ vi.mock('@perawallet/wallet-core-card', async () => {
                               isWithdrawable: false,
                           },
                 isLoading: false,
+                isUnavailable:
+                    kind === 'reward' && mockState.isRewardUnavailable,
                 isError: false,
                 error: null,
                 refetch: vi.fn(),
@@ -121,8 +126,13 @@ vi.mock('../../../hooks', async () => ({
     ...(await vi.importActual<object>('../../../hooks')),
     useSyncCardFundingTypeFromChain: mockSyncFundingType,
     useCardEscrowBalance: () => ({
-        balance: new Decimal(mockState.cardBalance),
+        balance:
+            mockState.cardBalance === null
+                ? null
+                : new Decimal(mockState.cardBalance),
         isLoading: mockState.isWalletsLoading,
+        isOffline: false,
+        refetch: mockRefetchCardBalance,
     }),
     useCardWithdraw: () => ({
         pending: mockWithdraw.pending,
@@ -190,6 +200,11 @@ vi.mock('react-i18next', async () => {
 import { usePeraCardOverview } from '../usePeraCardOverview'
 import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
 import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
+
+const renderOverview = () =>
+    renderHook(() => usePeraCardOverview(), {
+        wrapper: createQueryClientWrapper(),
+    })
 
 const tx = (id: string, dateTime: string): CardTransaction =>
     ({ id, dateTime }) as unknown as CardTransaction
@@ -278,6 +293,7 @@ describe('usePeraCardOverview', () => {
         mockState.isLoading = false
         mockState.cardBalance = '0'
         mockState.isWalletsLoading = false
+        mockState.isRewardUnavailable = false
         mockState.rewardBalance = null
         mockState.creditBalance = null
         setLinkedUsdc(null)
@@ -297,23 +313,23 @@ describe('usePeraCardOverview', () => {
     it('reports the balance as loading while the card balance is in flight', () => {
         mockState.isWalletsLoading = true
 
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         expect(result.current.isBalanceLoading).toBe(true)
     })
 
     it('defaults to manual funding with zero balance and stubbed credits', () => {
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         expect(result.current.isAutoFunding).toBe(false)
         expect(result.current.currency).toBe('USDC')
-        expect(result.current.balance.toString()).toBe('0')
-        expect(result.current.credits.rewards.toString()).toBe('0')
-        expect(result.current.credits.refunds.toString()).toBe('0')
+        expect(result.current.balance?.toString()).toBe('0')
+        expect(result.current.credits.rewards?.toString()).toBe('0')
+        expect(result.current.credits.refunds?.toString()).toBe('0')
     })
 
     it('brings the stored funding type in line with the chain', () => {
-        renderHook(() => usePeraCardOverview())
+        renderOverview()
 
         expect(mockSyncFundingType).toHaveBeenCalled()
     })
@@ -321,22 +337,59 @@ describe('usePeraCardOverview', () => {
     it("exposes the escrow account's USDC as the card balance", () => {
         mockState.cardBalance = '150.25'
 
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
-        expect(result.current.balance.toFixed(2)).toBe('150.25')
+        expect(result.current.balance?.toFixed(2)).toBe('150.25')
+    })
+
+    it('has no balance, only a retry, when the card balance could not be read', () => {
+        mockState.cardBalance = null
+        mockState.selectedFundingType = 'AUTO'
+        setLinkedUsdc('500')
+
+        const { result } = renderOverview()
+
+        expect(result.current.balance).toBeNull()
+        result.current.onRetryBalance()
+        expect(mockRefetchCardBalance).toHaveBeenCalledTimes(1)
+        expect(invalidateAccountQueriesForAddresses).not.toHaveBeenCalled()
+    })
+
+    it('has no balance when the linked account was never read', () => {
+        mockState.cardBalance = '1'
+        mockState.selectedFundingType = 'AUTO'
+
+        const { result } = renderOverview()
+
+        expect(result.current.balance).toBeNull()
+        result.current.onRetryBalance()
+        expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledWith(
+            expect.anything(),
+            ['LINKED_ADDR'],
+        )
+        expect(mockRefetchCardBalance).not.toHaveBeenCalled()
+    })
+
+    it('has no rewards figure when the rewards could not be read', () => {
+        mockState.isRewardUnavailable = true
+
+        const { result } = renderOverview()
+
+        expect(result.current.credits.rewards).toBeNull()
+        expect(result.current.credits.refunds?.toString()).toBe('0')
     })
 
     it('reports auto funding when the selected type is AUTO', () => {
         mockState.selectedFundingType = 'AUTO'
 
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         expect(result.current.isAutoFunding).toBe(true)
     })
 
     describe('funding type status', () => {
         it('labels manual funding as enabled by default', () => {
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             expect(result.current.fundingTypeLabel).toBe(
                 'peraCard.account.funding_type_enabled_manual',
@@ -346,7 +399,7 @@ describe('usePeraCardOverview', () => {
         it('labels auto funding as enabled when it is active', () => {
             mockState.selectedFundingType = 'AUTO'
 
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             expect(result.current.fundingTypeLabel).toBe(
                 'peraCard.account.funding_type_enabled_auto',
@@ -354,7 +407,7 @@ describe('usePeraCardOverview', () => {
         })
 
         it('opens the funding type sheet from the status row', () => {
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             result.current.onChangeFundingType()
 
@@ -375,23 +428,23 @@ describe('usePeraCardOverview', () => {
                 ) ?? null,
         )
 
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         expect(result.current.isAutoFunding).toBe(false)
         expect(result.current.fundingTypeLabel).toBe(
             'peraCard.account.funding_type_enabled_manual',
         )
-        expect(result.current.balance.toString()).toBe('0')
+        expect(result.current.balance?.toString()).toBe('0')
     })
 
     it('shows each Baanx wallet balance as its credits row', () => {
         mockState.rewardBalance = '12.34'
         mockState.creditBalance = '5.5'
 
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
-        expect(result.current.credits.rewards.toFixed(2)).toBe('12.34')
-        expect(result.current.credits.refunds.toFixed(2)).toBe('5.50')
+        expect(result.current.credits.rewards?.toFixed(2)).toBe('12.34')
+        expect(result.current.credits.refunds?.toFixed(2)).toBe('5.50')
     })
 
     it('groups transactions by month, newest first', () => {
@@ -400,7 +453,7 @@ describe('usePeraCardOverview', () => {
             tx('b', '2026-07-15T10:00:00Z'),
         ]
 
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         expect(result.current.transactionSections.map(s => s.key)).toEqual([
             '2026-07',
@@ -409,7 +462,7 @@ describe('usePeraCardOverview', () => {
     })
 
     it('navigates to the Add Funds screen', () => {
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onAddFunds()
 
@@ -417,7 +470,7 @@ describe('usePeraCardOverview', () => {
     })
 
     it('navigates to the full Transactions screen from "Show all"', () => {
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onShowAllTransactions()
 
@@ -425,7 +478,7 @@ describe('usePeraCardOverview', () => {
     })
 
     it('navigates to the Withdraw screen', () => {
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onWithdraw()
 
@@ -437,7 +490,7 @@ describe('usePeraCardOverview', () => {
     it.each(['reward', 'credit'] as const)(
         'opens the %s wallet screen from its credits row',
         kind => {
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             result.current.onCreditPress(kind)
 
@@ -454,7 +507,7 @@ describe('usePeraCardOverview', () => {
     it('selects the linked account and opens the Fund tab when it holds no ALGO', () => {
         mockState.selectedFundingType = 'AUTO'
         setLinkedAlgo('0')
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onFundLinkedAccount()
 
@@ -472,7 +525,7 @@ describe('usePeraCardOverview', () => {
     it('opens the Swap tab from ALGO to USDC when the linked account holds ALGO', () => {
         mockState.selectedFundingType = 'AUTO'
         setLinkedAlgo('12.5')
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onFundLinkedAccount()
 
@@ -493,7 +546,7 @@ describe('usePeraCardOverview', () => {
         mockState.selectedFundingType = 'AUTO'
         setLinkedAlgo('12.5')
         setCapabilityOverrides({ swap: false })
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onFundLinkedAccount()
 
@@ -508,7 +561,7 @@ describe('usePeraCardOverview', () => {
         mockState.selectedFundingType = 'AUTO'
         setLinkedAlgo('12.5')
         setCapabilityOverrides({ swap: false, onramp: false })
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onFundLinkedAccount()
 
@@ -518,7 +571,7 @@ describe('usePeraCardOverview', () => {
 
     it('does nothing when the linked account is not in the wallet', () => {
         mockState.connectedAddress = null
-        const { result } = renderHook(() => usePeraCardOverview())
+        const { result } = renderOverview()
 
         result.current.onFundLinkedAccount()
 
@@ -532,9 +585,9 @@ describe('usePeraCardOverview', () => {
             mockState.cardBalance = '240'
             setLinkedUsdc('1000')
 
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
-            expect(result.current.balance.toFixed()).toBe('240')
+            expect(result.current.balance?.toFixed()).toBe('240')
         })
 
         it('adds the linked balance on auto funding', () => {
@@ -542,26 +595,26 @@ describe('usePeraCardOverview', () => {
             mockState.cardBalance = '240'
             setLinkedUsdc('1000')
 
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
-            expect(result.current.balance.toFixed()).toBe('1240')
+            expect(result.current.balance?.toFixed()).toBe('1240')
         })
 
         it('waits for the linked balance only when auto funding is on', () => {
             setLinkedUsdc(null, true)
 
             mockState.selectedFundingType = 'MANUAL'
-            const manual = renderHook(() => usePeraCardOverview())
+            const manual = renderOverview()
             expect(manual.result.current.isBalanceLoading).toBe(false)
 
             mockState.selectedFundingType = 'AUTO'
-            const auto = renderHook(() => usePeraCardOverview())
+            const auto = renderOverview()
             expect(auto.result.current.isBalanceLoading).toBe(true)
         })
     })
     describe('withdraw button state', () => {
         it('opens the withdraw form while no request is open', () => {
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             expect(result.current.withdrawState).toBe('idle')
             result.current.onWithdraw()
@@ -571,7 +624,7 @@ describe('usePeraCardOverview', () => {
         it('leads to the open request while it is still maturing', () => {
             mockWithdraw.pending = { amount: 250_000n }
 
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             expect(result.current.withdrawState).toBe('waiting')
             result.current.onWithdraw()
@@ -582,7 +635,7 @@ describe('usePeraCardOverview', () => {
             mockWithdraw.pending = { amount: 250_000n }
             mockWithdraw.isReady = true
 
-            const { result } = renderHook(() => usePeraCardOverview())
+            const { result } = renderOverview()
 
             expect(result.current.withdrawState).toBe('ready')
         })

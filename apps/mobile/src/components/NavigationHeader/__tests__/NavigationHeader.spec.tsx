@@ -41,6 +41,14 @@ describe('NavigationHeader', () => {
         ).toBe('2')
     })
 
+    it('names the back button', () => {
+        render(<NavigationHeader {...mockProps} />)
+
+        expect(
+            screen.getByRole('button', { name: 'common.go_back.label' }),
+        ).toBeTruthy()
+    })
+
     it('prioritizes headerTitle over title', () => {
         const props = {
             ...mockProps,

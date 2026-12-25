@@ -21,6 +21,7 @@ import {
     AppError,
     ErrorCategory,
     toError,
+    withTimeout as withSharedTimeout,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -54,26 +55,17 @@ type ChromeDatabaseServiceOptions = {
     ensureOffscreenRetryMs?: number
 }
 
-const withTimeout = async <T>(
+const withTimeout = <T>(
     promise: Promise<T>,
     timeoutMs: number,
     label: string,
-): Promise<T> => {
-    let timer: Optional<ReturnType<typeof setTimeout>>
-    try {
-        return await Promise.race([
-            promise,
-            new Promise<never>((_, reject) => {
-                timer = setTimeout(
-                    () => reject(new Error(`${label} timed out`)),
-                    timeoutMs,
-                )
-            }),
-        ])
-    } finally {
-        clearTimeout(timer)
-    }
-}
+): Promise<T> =>
+    withSharedTimeout(
+        promise,
+        timeoutMs,
+        label,
+        operation => new Error(`${operation} timed out`),
+    )
 
 const sleep = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms))

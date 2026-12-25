@@ -30,6 +30,7 @@ import {
 } from '@rneui/themed'
 import { getTypography, type TypographyVariant } from '@theme/typography'
 import { isAndroid } from '@utils/platform'
+import { useLanguage } from '@hooks/useLanguage'
 import { PWInputLabel } from '../PWInputLabel'
 import { PWTouchableIcon } from '../PWTouchableIcon'
 import { computeFitFontSize } from './computeFitFontSize'
@@ -164,6 +165,7 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
         },
         ref,
     ) => {
+        const { t } = useLanguage()
         const { theme } = useTheme()
         const inputRef = useRef<TextInput>(null)
         const [isRevealed, setIsRevealed] = useState(false)
@@ -228,6 +230,9 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                 dismissKeyboardOnPress={false}
                 onPress={() => setIsRevealed(prev => !prev)}
                 testID={testID ? `${testID}-visibility-toggle` : undefined}
+                accessibilityLabel={t(
+                    isRevealed ? 'common.hide.label' : 'common.show.label',
+                )}
             />
         ) : (
             rightIcon

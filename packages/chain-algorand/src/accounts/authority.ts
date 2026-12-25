@@ -225,6 +225,8 @@ const hasQuantumAuthority = (
  *   back to Ed25519, even though it is still an algo25 account.
  * - A quantum account already rekeyed away to Ed25519 has no protection
  *   left, so rekeying it further is NOT a downgrade.
+ * - Rekeying an account back to itself hands signing to its own key, whatever
+ *   its authority is until then.
  */
 const isAuthorityDowngrade = (
     source: WalletAccount,
@@ -233,7 +235,9 @@ const isAuthorityDowngrade = (
     scope: ChainScope,
 ): boolean =>
     hasQuantumAuthority(source, accounts, scope) &&
-    !hasQuantumAuthority(target, accounts, scope)
+    !(algorandAddressOf(target) === algorandAddressOf(source)
+        ? isQuantumAccount(source)
+        : hasQuantumAuthority(target, accounts, scope))
 
 const TARGET_KINDS: readonly AuthorityTargetKind[] = [
     {

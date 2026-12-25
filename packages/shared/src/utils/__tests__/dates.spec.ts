@@ -19,7 +19,7 @@ import {
     toISODateString,
     getDateRangeParams,
     formatTimeRemaining,
-    isoDateToUnixSeconds,
+    localDayRange,
 } from '../dates'
 
 describe('isValidISODate', () => {
@@ -178,16 +178,40 @@ describe('formatTimeRemaining', () => {
     })
 })
 
-describe('isoDateToUnixSeconds', () => {
-    it('converts a YYYY-MM-DD date to UTC start-of-day unix seconds', () => {
-        expect(isoDateToUnixSeconds('2024-01-02')).toBe(
-            Date.UTC(2024, 0, 2) / 1000,
-        )
+describe('localDayRange', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals()
     })
 
-    it('returns NaN for undefined, empty, or unparseable input', () => {
-        expect(isoDateToUnixSeconds(undefined)).toBeNaN()
-        expect(isoDateToUnixSeconds('')).toBeNaN()
-        expect(isoDateToUnixSeconds('not-a-date')).toBeNaN()
+    it.each([
+        ['three hours ahead of UTC', 3, '2024-01-01T21:00:00Z'],
+        ['five hours behind UTC', -5, '2024-01-02T05:00:00Z'],
+    ])('spans the local day %s', (_name, offsetHours, start) => {
+        // `process.env.TZ` can't move a vm worker's zone.
+        vi.stubGlobal(
+            'Date',
+            class extends Date {
+                constructor(...args: number[]) {
+                    super(
+                        args.length > 1
+                            ? Date.UTC(args[0], args[1], args[2]) -
+                                  offsetHours * 60 * 60 * 1000
+                            : args[0],
+                    )
+                }
+            },
+        )
+
+        const startSeconds = Date.parse(start) / 1000
+        expect(localDayRange('2024-01-02')).toEqual({
+            start: startSeconds,
+            end: startSeconds + 24 * 60 * 60,
+        })
+    })
+
+    it('has no range for undefined, empty, or unparseable input', () => {
+        expect(localDayRange(undefined)).toBeUndefined()
+        expect(localDayRange('')).toBeUndefined()
+        expect(localDayRange('not-a-date')).toBeUndefined()
     })
 })

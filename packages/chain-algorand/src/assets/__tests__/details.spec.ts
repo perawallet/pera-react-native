@@ -11,7 +11,11 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PeraAssetVerificationTier } from '@perawallet/wallet-core-assets'
+import { ZodError } from 'zod'
+import {
+    AssetUnavailableError,
+    PeraAssetVerificationTier,
+} from '@perawallet/wallet-core-assets'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
@@ -180,18 +184,44 @@ describe('fetchAssetFromApis', () => {
         } as const)
     })
 
-    it('does not persist a merge built only from defaults (every lane failed)', async () => {
-        mocks.fetchAssetDetails.mockRejectedValue(new Error('down'))
-        mocks.fetchIndexerAssetDetails.mockRejectedValue(new Error('down'))
+    it('rejects when every lane failed, instead of returning an asset with 0 decimals', async () => {
+        const failure = new Error('down')
+        mocks.fetchAssetDetails.mockRejectedValue(new Error('no backend'))
+        mocks.fetchIndexerAssetDetails.mockRejectedValue(failure)
 
-        const asset = await fetchAssetFromApis('10458941', {
-            chainId: ALGORAND_CHAIN_ID,
-            networkId: 'testnet',
-        } as const)
-
-        expect(asset.assetId).toBe('10458941')
+        await expect(
+            fetchAssetFromApis('10458941', {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'testnet',
+            } as const),
+        ).rejects.toBe(failure)
         expect(mocks.upsertNodeAssets).not.toHaveBeenCalled()
     })
+
+    it.each([
+        [
+            'has no such asset',
+            Object.assign(new Error('Not Found'), {
+                name: 'HTTPError',
+                response: { status: 404 },
+            }),
+        ],
+        ['sends a record that does not parse', new ZodError([])],
+    ])(
+        'says the asset is unavailable when the indexer %s',
+        async (_, reason) => {
+            mocks.fetchAssetDetails.mockRejectedValue(new Error('no backend'))
+            mocks.fetchIndexerAssetDetails.mockRejectedValue(reason)
+
+            const error = await fetchAssetFromApis('10458941', {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'testnet',
+            } as const).catch((thrown: unknown) => thrown)
+
+            expect(error).toBeInstanceOf(AssetUnavailableError)
+            expect((error as AssetUnavailableError).originalError).toBe(reason)
+        },
+    )
 
     it('still returns the merged asset when the persist itself fails', async () => {
         mocks.upsertNodeAssets.mockRejectedValue(new Error('db locked'))

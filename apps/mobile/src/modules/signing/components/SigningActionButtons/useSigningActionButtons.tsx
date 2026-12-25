@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
@@ -49,7 +49,6 @@ import {
 export type UseSigningActionButtonsResult = {
     handleSignAndSend: () => void
     handleReject: () => void
-    slideResetKey: number
     isLoading: boolean
     hasMultipleTransactions: boolean
     currentRequest: Optional<SignRequest>
@@ -99,9 +98,6 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
     const { isConfirmBlocked: isRiskConfirmBlocked } = useReviewRiskGate()
     const isConfirmBlocked =
         isAddressConfirmBlocked || isSiteConfirmBlocked || isRiskConfirmBlocked
-
-    // Bumped to remount the slide-to-confirm slider so it resets as needed
-    const [slideResetKey, setSlideResetKey] = useState(0)
 
     const handleEvent = useCallback(
         (event: SigningPipelineEvent) => {
@@ -243,9 +239,6 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                         },
                     })
                 if (result !== 'confirm') {
-                    // Not proceeding to signing — reset the slider so it is
-                    // unslid when the user returns to the sign screen.
-                    setSlideResetKey(key => key + 1)
                     if (result === 'go-to-settings') {
                         navigation.navigate('SecuritySettings')
                     }
@@ -284,7 +277,6 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
     return {
         handleSignAndSend,
         handleReject,
-        slideResetKey,
         isLoading,
         hasMultipleTransactions: allTransactions.length > 1,
         currentRequest,
