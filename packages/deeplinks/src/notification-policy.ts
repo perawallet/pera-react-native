@@ -29,6 +29,19 @@ export const DEEPLINK_NOTIFICATION_POLICY: Record<DeeplinkType, boolean> = {
     [DeeplinkType.HOME]: true,
     [DeeplinkType.ACCOUNT_DETAIL]: true,
     [DeeplinkType.ASSET_DETAIL]: true,
+    [DeeplinkType.NFT_DETAIL]: true,
+    // Refused because a push's provenance is a trust cue: one that opens the
+    // camera or a backup flow is the shape of a lure. Any app or site can still
+    // open these through the URL scheme; that is acceptable because each lands
+    // on the app's own flow, whose secret-handling steps ask for the PIN.
+    [DeeplinkType.SCAN]: false,
+    [DeeplinkType.CLOUD_BACKUP]: false,
+    [DeeplinkType.PASSPHRASE_BACKUP]: false,
+    // Both only open a Messages tab, which a push already lands on.
+    [DeeplinkType.INBOX]: true,
+    [DeeplinkType.NOTIFICATIONS]: true,
+    // Home with a drawer open: nothing a push couldn't already reach.
+    [DeeplinkType.PORTFOLIO]: true,
     // Navigation only; the screen reads the transaction from the account's own history.
     [DeeplinkType.TRANSACTION_DETAIL]: true,
     [DeeplinkType.ASSET_TRANSACTIONS]: true,

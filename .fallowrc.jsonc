@@ -6,6 +6,8 @@
     "dynamicallyLoaded": [
         // Expo config plugins are referenced by path string in app.config.js, not imported.
         "apps/mobile/plugins/**",
+        // apple-targets finds each iOS target's config by file name.
+        "apps/mobile/targets/*/expo-target.config.js",
         // Custom Metro transformer wired into metro.config.js by path.
         "apps/mobile/metro-raw-transformer.js",
         // Web-only native-module stubs resolved by metro.config.js via

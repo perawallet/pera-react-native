@@ -26,6 +26,8 @@ vi.mock('@modules/network', () => ({ useNetworkStatusListener: vi.fn() }))
 vi.mock('@modules/token', () => ({ useTokenListener: vi.fn() }))
 vi.mock('@modules/deeplink/shell', () => ({
     useNotificationDeeplinkListener: vi.fn(),
+    useAppQuickActions: vi.fn(),
+    usePendingScanRequest: vi.fn(),
 }))
 vi.mock('@modules/site-safety/shell', () => ({
     usePhishingListRefresh: vi.fn(),

@@ -56,6 +56,7 @@ class IOSFirebaseLaneTest < Minitest::Test
     @host.define_singleton_method(:get_xcworkspace_path) { '/test/ios/Pera.xcworkspace' }
     ENV['IOS_FIREBASE_PROVISIONING_PROFILE_NAME'] = 'Firebase App'
     ENV['IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME'] = 'Firebase AutoFill'
+    ENV['IOS_FIREBASE_WIDGET_PROVISIONING_PROFILE_NAME'] = 'Firebase Widget'
     ENV['FIREBASE_IOS_SERVICE_CREDENTIALS_FILE'] = File.join(@work, 'credentials.json')
     File.write(ENV['FIREBASE_IOS_SERVICE_CREDENTIALS_FILE'], '{"client_email":"ci@example.iam","project_id":"pera-test"}')
     ENV['RELEASE_NOTES'] = "Features:\n- Real changelog"
@@ -65,6 +66,9 @@ class IOSFirebaseLaneTest < Minitest::Test
   def teardown
     ENV.replace(@original_env)
     FileUtils.remove_entry(@work)
+  end
+  def profile_secrets(base)
+    @host.ios_signed_targets('Pera7Staging').flat_map { |_, _, prefix| %w[BASE64 NAME].map { |kind| "#{base}#{prefix}PROVISIONING_PROFILE_#{kind}" } }
   end
   def test_staging_reexports_archive_without_rebuilding_and_preserves_notes
     @host.invoke(:distribute_firebase, scheme: 'Pera7Staging')
@@ -76,7 +80,8 @@ class IOSFirebaseLaneTest < Minitest::Test
     assert_equal 'ad-hoc', export[:export_method]
     assert_equal 'Pera7Staging-firebase.ipa', export[:output_name]
     assert_equal({ 'com.algorandllc.perarn.staging' => 'Firebase App',
-                   'com.algorandllc.perarn.staging.PasskeyAutofillCredentialProvider' => 'Firebase AutoFill' }, export[:export_options][:provisioningProfiles])
+                   'com.algorandllc.perarn.staging.PasskeyAutofillCredentialProvider' => 'Firebase AutoFill',
+                   'com.algorandllc.perarn.staging.widget' => 'Firebase Widget' }, export[:export_options][:provisioningProfiles])
     upload = @host.actions.find { |name, _| name == :firebase_app_distribution }.last
     assert_equal ENV['RELEASE_NOTES'], upload[:release_notes]
     assert_equal 'qa-team', upload[:groups]
@@ -88,8 +93,25 @@ class IOSFirebaseLaneTest < Minitest::Test
     ENV['FIREBASE_APP_ID_IOS'] = '1:1:ios:abcd'
     @host.invoke(:distribute_firebase, scheme: 'PeraAlgoWallet')
     export = @host.actions.find { |name, _| name == :gym }.last
-    assert_equal ['com.algorandllc.algorand', 'com.algorandllc.algorand.autofill-extension'], export[:export_options][:provisioningProfiles].keys
+    assert_equal %w[com.algorandllc.algorand com.algorandllc.algorand.autofill-extension com.algorandllc.algorand.widget], export[:export_options][:provisioningProfiles].keys
     assert_equal '1:1:ios:abcd', @host.actions.last.last[:app]
+  end
+  def test_every_generated_target_is_signed_for_the_app_store
+    declared = Dir[File.join(ROOT, 'apps/mobile/targets/*/expo-target.config.js')].map do |file|
+      config = File.read(file, encoding: 'UTF-8')
+      [config[/^  name: '(.+)'/, 1], config[/^  bundleIdentifier: '(.+)'/, 1]]
+    end
+    signed = @host.ios_signed_targets('PeraAlgoWallet')
+    assert_empty declared - signed.map { |target, id, _| [target, id.delete_prefix('com.algorandllc.algorand')] }
+
+    @host.define_singleton_method(:get_xcodeproj_path) { '/test/ios/Pera.xcodeproj' }
+    ENV['APP_VERSION'] = '1.2.3'
+    signed.each { |target, _, prefix| ENV["IOS_#{prefix}PROVISIONING_PROFILE_NAME"] = "Store #{target}" }
+    Dir.chdir(File.join(ROOT, 'apps/mobile/fastlane')) { @host.invoke(:build_ios, scheme: 'PeraAlgoWallet') }
+    pinned = @host.actions.select { |name, _| name == :update_code_signing_settings }.to_h { |_, args| [args[:targets], args[:profile_name]] }
+    assert_equal(signed.to_h { |target, _, _| [[target], "Store #{target}"] }, pinned)
+    exported = @host.actions.find { |name, _| name == :gym }.last[:export_options][:provisioningProfiles]
+    assert_equal(signed.to_h { |target, id, _| [id, "Store #{target}"] }, exported)
   end
   def test_build_only_does_not_export_or_upload_firebase
     @host.invoke(:deploy_testflight, scheme: 'Pera7Staging', firebase: true, skip_upload: true)
@@ -139,7 +161,9 @@ class IOSFirebaseLaneTest < Minitest::Test
     manifest = YAML.safe_load(File.read(File.join(ROOT, 'ci/pipelines.yml')), aliases: true)
     base = manifest.fetch('_ios_secrets')
     firebase = manifest.fetch('_ios_firebase_secrets')
-    assert_equal base, firebase - %w[FIREBASE_SERVICE_ACCOUNT_BASE64 IOS_FIREBASE_PROVISIONING_PROFILE_BASE64 IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_BASE64 IOS_FIREBASE_PROVISIONING_PROFILE_NAME IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME]
+    assert_equal base, firebase - ['FIREBASE_SERVICE_ACCOUNT_BASE64'] - profile_secrets('IOS_FIREBASE_')
+    assert_empty profile_secrets('IOS_') - base
+    assert_empty profile_secrets('IOS_FIREBASE_') - firebase
     job = manifest.fetch('pipelines').fetch('nightly').fetch('jobs').fetch('ios-staging')
     assert_equal base, job.fetch('secrets')
     refute_equal 'true', job.fetch('env')['FIREBASE_IOS_DISTRIBUTION']

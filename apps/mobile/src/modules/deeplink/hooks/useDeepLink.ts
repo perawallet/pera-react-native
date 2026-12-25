@@ -12,6 +12,7 @@
 
 import { useCallback, useRef } from 'react'
 import { Linking } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 import {
     logger,
     type Maybe,
@@ -56,6 +57,7 @@ import {
     getAllAccounts,
     getSelectedAccount,
     hdIndexOf,
+    resolveAssetHolderAddress,
     useEnableChain,
     useSelectedAccountId,
     type WalletAccount,
@@ -79,18 +81,25 @@ import {
 import {
     getChainDescriptor,
     getSelectedScope,
+    useSelectedScope,
 } from '@perawallet/wallet-core-chain-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
 import { useIsGiftCardsEnabled } from '@hooks/useIsGiftCardsEnabled'
+import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
 import { useCapabilityCheck } from '@hooks/useCapability'
+import { useCapableChainId } from '@hooks/useCapableChainIds'
 import { navigateHome, navigateToScreen, pushScreen } from '../navigateToScreen'
+import { useScannerRequestStore } from '@hooks/useScannerRequest'
+import { useAccountDrawerRequestStore } from '@hooks/useAccountDrawerRequest'
+import { useAccountTabRequestStore } from '@hooks/useAccountTabRequest'
 import { capabilityRequirementForDeeplink } from '../capability-policy'
 import {
     useAssetOptInDeeplink,
     useBrowserDeeplink,
     useChainActionDeeplink,
     useDiscoverPathDeeplink,
+    usePassphraseBackupDeeplink,
     useE2eFixtureDeeplink,
     useLinkRecipientResolver,
     useLocaleTourDeeplink,
@@ -164,6 +173,8 @@ export const useDeepLink = (): UseDeepLinkResult => {
         if (account) setSelectedAccountId(account.id)
     }
     const swapChainOf = useSwapChainResolver()
+    const queryClient = useQueryClient()
+    const nftScope = useSelectedScope(useCapableChainId('nft'))
     const setSwapAccountId = useSwapsStore(state => state.setAccountId)
     // Fund's provider redirects back with the address it delivered to, on
     // whichever chain the purchase was for.
@@ -176,6 +187,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
     const { showSignRequest } = usePendingSignaturesSheet()
     const isPeraCardEnabled = useIsPeraCardEnabled()
     const isGiftCardsEnabled = useIsGiftCardsEnabled()
+    const isCloudBackupAvailable = useIsCloudBackupAvailable()
     const isAllowed = useCapabilityCheck()
     const { resolve: resolveSender, pick: pickSender } =
         useSendAccountResolver()
@@ -191,12 +203,16 @@ export const useDeepLink = (): UseDeepLinkResult => {
             chainId => getSelectedScope(chainId).networkId,
         )
         if (mismatched) return { kind: 'network-mismatch', target: mismatched }
-        // CARDS and SELL gate on flag hooks that already fold in their capability.
+        // CARDS, SELL and CLOUD_BACKUP gate on flag hooks that already fold in
+        // their capability.
         if (link.type === DeeplinkType.CARDS) {
             return isPeraCardEnabled ? undefined : { kind: 'unavailable' }
         }
         if (link.type === DeeplinkType.SELL) {
             return isGiftCardsEnabled ? undefined : { kind: 'unavailable' }
+        }
+        if (link.type === DeeplinkType.CLOUD_BACKUP) {
+            return isCloudBackupAvailable ? undefined : { kind: 'unavailable' }
         }
         const unsupportedChainId = unsupportedLinkChainOf(link)
         if (unsupportedChainId) {
@@ -234,6 +250,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
     const submitChainAction = useChainActionDeeplink()
     const openBrowser = useBrowserDeeplink()
     const openDiscoverPath = useDiscoverPathDeeplink()
+    const openPassphraseBackup = usePassphraseBackupDeeplink()
     const handlePeraWebImport = usePeraWebImportDeeplink()
     const optInAsset = useAssetOptInDeeplink()
     const showError = useDeeplinkErrorHandler()
@@ -713,6 +730,77 @@ export const useDeepLink = (): UseDeepLinkResult => {
                     break
                 }
 
+                case DeeplinkType.SCAN: {
+                    if (
+                        useScannerRequestStore.getState().openScannerCount > 0
+                    ) {
+                        break
+                    }
+                    navigateHome(replaceCurrentScreen)
+                    useScannerRequestStore.getState().requestScanner()
+                    break
+                }
+
+                case DeeplinkType.CLOUD_BACKUP: {
+                    // The stack picks intro, setup or overview on its own.
+                    navigateToScreen(replaceCurrentScreen, 'Settings', {
+                        screen: 'CloudBackupSettings',
+                    })
+                    break
+                }
+
+                case DeeplinkType.PORTFOLIO: {
+                    navigateHome(replaceCurrentScreen)
+                    useAccountDrawerRequestStore
+                        .getState()
+                        .requestAccountDrawer()
+                    break
+                }
+
+                case DeeplinkType.INBOX:
+                case DeeplinkType.NOTIFICATIONS: {
+                    navigateToScreen(replaceCurrentScreen, 'Messages', {
+                        screen: 'MessagesHome',
+                        params: {
+                            initialTab:
+                                parsedData.type === DeeplinkType.INBOX
+                                    ? 'Inbox'
+                                    : 'Notifications',
+                        },
+                    })
+                    break
+                }
+
+                case DeeplinkType.PASSPHRASE_BACKUP: {
+                    await openPassphraseBackup(replaceCurrentScreen)
+                    break
+                }
+
+                case DeeplinkType.NFT_DETAIL: {
+                    // The detail screen reads the selected account, so hand
+                    // the selection to the holder first.
+                    const { assetId } = parsedData.assetRef
+                    const holder = await resolveAssetHolderAddress(
+                        queryClient,
+                        assetId,
+                        nftScope,
+                    )
+                    if (holder) {
+                        selectAccountByAddress(
+                            parsedData.target.chainId,
+                            holder,
+                        )
+                    }
+                    navigateToScreen(replaceCurrentScreen, 'TabBar', {
+                        screen: 'Home',
+                        params: {
+                            screen: 'CollectibleDetails',
+                            params: { assetId },
+                        },
+                    })
+                    break
+                }
+
                 case DeeplinkType.ASSET_INBOX: {
                     const account = findLinkedAccount(
                         parsedData.target.chainId,
@@ -827,6 +915,11 @@ export const useDeepLink = (): UseDeepLinkResult => {
                         parsedData.target.chainId,
                         parsedData.address,
                     )
+                    if (parsedData.tab === 'history') {
+                        useAccountTabRequestStore
+                            .getState()
+                            .requestAccountTab('History')
+                    }
                     navigateToScreen(replaceCurrentScreen, 'TabBar', {
                         screen: 'Home',
                         params: { screen: 'AccountDetails' },

@@ -31,6 +31,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { PWPagerTab } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { useAccountTabRequest } from '@hooks/useAccountTabRequest'
 import { useNftHoldingSources } from '../../hooks/useNftHoldingSources'
 import type { AccountStackParamsList, AccountTabKey } from '../../routes/types'
 
@@ -168,6 +169,9 @@ export const useAccountTabNavigator = (
         },
         [markVisited, tabs],
     )
+
+    const tabKeys = useMemo(() => tabs.map(tab => tab.key), [tabs])
+    useAccountTabRequest(tabKeys, handleIndexChange)
 
     const isPageVisited = useCallback(
         (pageIndex: number) => {

@@ -21,6 +21,7 @@ export {
     useBackupSyncLifecycle,
     useCloudBackupInitialRoute,
     useCloudBackupRestoreExit,
+    useCloudBackupSummary,
     useDisableCloudBackup,
     useEnableCloudBackup,
     useIsAccountInBackup,
@@ -33,5 +34,8 @@ export {
     useStoreBackupCredentials,
     useSyncDevicesQr,
 } from './hooks'
-export type { UseCloudBackupInitialRouteResult } from './hooks'
+export type {
+    CloudBackupSummary,
+    UseCloudBackupInitialRouteResult,
+} from './hooks'
 export { DeleteFromBackupSheet } from './components'

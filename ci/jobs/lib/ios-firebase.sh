@@ -7,7 +7,7 @@ ios_firebase_enabled() {
 }
 
 ios_firebase_validate() {
-  local had_x=0 result=0 name missing=""
+  local had_x=0 result=0 prefix name missing=""
   case $- in *x*) had_x=1 ;; esac
   # This function checks secret values; never allow xtrace to echo them.
   set +x
@@ -16,11 +16,14 @@ ios_firebase_validate() {
     true)
       # Build-only runs need neither extra signing material nor upload access.
       if [ "${CI_UPLOADS_ENABLED:-false}" = true ]; then
-        for name in FIREBASE_SERVICE_ACCOUNT_BASE64 IOS_FIREBASE_PROVISIONING_PROFILE_BASE64 IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_BASE64 IOS_FIREBASE_PROVISIONING_PROFILE_NAME IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME; do
-          [ -n "${!name:-}" ] || missing="$missing $name"
+        [ -n "${FIREBASE_SERVICE_ACCOUNT_BASE64:-}" ] || missing=" FIREBASE_SERVICE_ACCOUNT_BASE64"
+        for prefix in "" AUTOFILL_ WIDGET_; do
+          for name in "IOS_FIREBASE_${prefix}PROVISIONING_PROFILE_BASE64" "IOS_FIREBASE_${prefix}PROVISIONING_PROFILE_NAME"; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
         done
         if [ -n "$missing" ]; then
-          echo "pera-ci: iOS Firebase delivery requires:$missing. Supply ad-hoc profiles for the app and AutoFill extension; keep the TestFlight profiles unchanged." >&2
+          echo "pera-ci: iOS Firebase delivery requires:$missing. Supply ad-hoc profiles for the app and each extension; keep the TestFlight profiles unchanged." >&2
           result=1
         fi
       fi

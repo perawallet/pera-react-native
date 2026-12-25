@@ -186,6 +186,25 @@ function buildAppConfig(env) {
       config: {
         usesNonExemptEncryption: false,
       },
+      // Merged into the template's manifest. 1C8F.1 covers the App Group
+      // UserDefaults the widgets bridge reads and writes; CA92.1 excludes
+      // data shared with App Group members, so it doesn't cover that.
+      privacyManifests: {
+        NSPrivacyAccessedAPITypes: [
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
+            NSPrivacyAccessedAPITypeReasons: ['CA92.1', 'C56D.1', '1C8F.1'],
+          },
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp',
+            NSPrivacyAccessedAPITypeReasons: ['C617.1'],
+          },
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime',
+            NSPrivacyAccessedAPITypeReasons: ['35F9.1'],
+          },
+        ],
+      },
       infoPlist: {
         CFBundleDisplayName: appNames[variant],
         LSApplicationCategoryType: 'public.app-category.finance',
@@ -641,6 +660,9 @@ function buildAppConfig(env) {
         './plugins/withProductionAssociatedDomains',
         { isProduction: variant === 'production' },
       ],
+
+      // Home-screen widget extension, built from targets/widget. See docs/WIDGETS.md.
+      '@bacons/apple-targets',
 
       // Match native BLE/location permission scoping (maxSdkVersion + neverForLocation).
       './plugins/withAndroidBlePermissionScoping',
