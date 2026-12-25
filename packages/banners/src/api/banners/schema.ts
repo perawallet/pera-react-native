@@ -11,7 +11,7 @@
  */
 
 import { z } from 'zod'
-import { logger } from '@perawallet/wallet-core-shared'
+import { parseValidRows } from '../parseValidRows'
 
 // Signed: a geo-restricted country gets one synthetic banner whose id is a
 // random negative integer, new on every request. Ids past 2^53 arrive as
@@ -61,36 +61,17 @@ const bannerListEnvelopeSchema = z.object({
 export type BannerResponse = z.infer<typeof bannerResponseSchema>
 export type BannerListResponse = z.infer<typeof bannerListResponseSchema>
 
-// The list refetches often, so each distinct problem is reported once per
-// session rather than on every fetch.
-const reportedBannerIssues = new Set<string>()
-
-/**
- * Drops only the banners that fail validation, so one bad banner can't hide
- * the rest. Mirrors `parseTransactionHistoryResponse`;
- * {@link bannerListResponseSchema} stays strict for mock fixtures.
- */
+/** {@link bannerListResponseSchema} stays strict for mock fixtures. */
 export const parseBannerListResponse = (
     response: unknown,
 ): BannerListResponse => {
     const envelope = bannerListEnvelopeSchema.parse(response)
-
-    const results: BannerResponse[] = []
-    for (const item of envelope.results) {
-        const parsed = bannerResponseSchema.safeParse(item)
-        if (parsed.success) {
-            results.push(parsed.data)
-            continue
-        }
-        const issues = parsed.error.issues.map(
-            issue => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
-        )
-        const signature = issues.join('\n')
-        if (!reportedBannerIssues.has(signature)) {
-            reportedBannerIssues.add(signature)
-            logger.error('Dropping unparseable banner', { issues })
-        }
+    return {
+        ...envelope,
+        results: parseValidRows(
+            envelope.results,
+            bannerResponseSchema,
+            'banners',
+        ),
     }
-
-    return { ...envelope, results }
 }

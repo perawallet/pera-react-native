@@ -83,10 +83,27 @@ describe('mapBannerResponse', () => {
         const result = mapBannerResponse({
             id: 4,
             type: 'generic',
+            button_label: 'Go',
+            button_url: 'pera://gov',
             is_button_url_external: false,
             auto_open_mode: 'force',
         })
         expect(result.autoOpenMode).toBe('force')
+    })
+
+    test.each([
+        ['label', { button_label: null, button_url: 'pera://gov' }],
+        ['link', { button_label: 'Go', button_url: null }],
+    ])('does not force a banner whose button has no %s', (_name, button) => {
+        const result = mapBannerResponse({
+            id: 4,
+            type: 'generic',
+            title: 'Update',
+            ...button,
+            is_button_url_external: false,
+            auto_open_mode: 'force',
+        })
+        expect(result.autoOpenMode).toBe('select')
     })
 })
 

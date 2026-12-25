@@ -127,10 +127,10 @@ export const clearRegistrationQueuesForTests = (): void => {
     refusedChainsByDeployment.clear()
 }
 
-const enqueueRegistration = (
+const enqueueRegistration = <T>(
     targetDeployment: WalletMode,
-    task: () => Promise<RegisterDeviceResult>,
-): Promise<RegisterDeviceResult> => {
+    task: () => Promise<T>,
+): Promise<T> => {
     const previous = registrationQueues.get(targetDeployment)
     // Run synchronously (no queue in front of it) when nothing is pending —
     // matches the pre-existing behaviour callers rely on, where the create
@@ -514,25 +514,30 @@ export const useDevice = () => {
      * time this fires. Carrying `id` is what makes `pushToken: ''` clear that
      * device instead of minting a new one. `accounts` is `[]` so this can't
      * overwrite the old deployment's account list with the new one's.
+     *
+     * Queued like every registration: sent on its own, it could land after the
+     * registration of a user who switched straight back, or before one still in
+     * flight, and leave the device without a token or with one it should not have.
      */
     const clearDevicePushToken = useCallback(
-        async (targetDeployment: WalletMode) => {
-            const targetDeviceId = deviceIdForDeployment(
-                { deviceIDs },
-                targetDeployment,
-            )
-            if (!targetDeviceId) return
-            try {
-                await registerDeviceEndpoint(targetDeployment, {
-                    ...buildPayload([]),
-                    id: targetDeviceId,
-                    pushToken: '',
-                })
-            } catch {
-                // best-effort
-            }
-        },
-        [deviceIDs, buildPayload],
+        (targetDeployment: WalletMode): Promise<void> =>
+            enqueueRegistration(targetDeployment, async () => {
+                const targetDeviceId = deviceIdForDeployment(
+                    useDeviceStore.getState(),
+                    targetDeployment,
+                )
+                if (!targetDeviceId) return
+                try {
+                    await registerDeviceEndpoint(targetDeployment, {
+                        ...buildPayload([]),
+                        id: targetDeviceId,
+                        pushToken: '',
+                    })
+                } catch {
+                    // best-effort
+                }
+            }),
+        [buildPayload],
     )
 
     return {

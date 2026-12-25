@@ -131,9 +131,13 @@ export const useDeviceRegistration = (
     const registerIfAllowed = useCallback(
         async (
             register: typeof registerDevice,
+            isCurrent: () => boolean,
         ): Promise<Nullable<Awaited<ReturnType<typeof registerDevice>>>> => {
             const canRegister = optionsRef.current?.canRegister
             if (canRegister && !(await canRegister())) return null
+            // Sent late, it would restore the push token on a deployment the
+            // user left while this waited.
+            if (!isCurrent()) return null
             return register(accountsRef.current)
         },
         [],
@@ -145,7 +149,7 @@ export const useDeviceRegistration = (
         const attemptId = ++attemptIdRef.current
         const isCurrent = () => attemptIdRef.current === attemptId
         inFlightRef.current = true
-        registerIfAllowed(registerDevice)
+        registerIfAllowed(registerDevice, isCurrent)
             .then(result => {
                 if (!isCurrent()) return
                 setRegistrationPending(deployment, result === null)
@@ -193,7 +197,7 @@ export const useDeviceRegistration = (
             const attemptId = ++attemptIdRef.current
             const isCurrent = () => attemptIdRef.current === attemptId
             inFlightRef.current = true
-            registerIfAllowed(retryArgsRef.current.registerDevice)
+            registerIfAllowed(retryArgsRef.current.registerDevice, isCurrent)
                 .then(result => {
                     if (!isCurrent() || result === null) return
                     setRegistrationPending(deployment, false)
