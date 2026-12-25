@@ -237,7 +237,13 @@ export const useRemoveAssetsScreen = (): UseRemoveAssetsScreenResult => {
                 }
                 return
             }
-            showError(err, partialTitle ?? t('asset_opt_out.error'))
+            if (partialTitle) {
+                // As an option, because a fallback title loses to the title a
+                // network or node error brings.
+                showError(err, undefined, { title: partialTitle })
+                return
+            }
+            showError(err, t('asset_opt_out.error'))
         }
     }, [
         selectedAddress,

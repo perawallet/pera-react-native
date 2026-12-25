@@ -194,6 +194,24 @@ describe('useToast', () => {
         )
     })
 
+    it('shows a title given in the options instead of the message title', () => {
+        const { result } = renderHook(() => useToast())
+
+        act(() => {
+            result.current.errorToast('Connection failed', 'B', {
+                title: 'Removed 3 of 5 assets',
+            })
+            vi.runAllTimers()
+        })
+
+        expect(Notifier.showNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'Removed 3 of 5 assets',
+                description: 'B',
+            }),
+        )
+    })
+
     it('errorToast forwards options to showToast', () => {
         const notifier = {
             showNotification: vi.fn(),

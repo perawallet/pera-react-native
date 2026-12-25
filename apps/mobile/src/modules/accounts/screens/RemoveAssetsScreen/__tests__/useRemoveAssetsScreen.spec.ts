@@ -403,10 +403,9 @@ describe('useRemoveAssetsScreen', () => {
             const result = await removeBoth(cause)
 
             expect([...result.current.selectedAssetIds]).toEqual(['456'])
-            expect(mockShowError).toHaveBeenCalledWith(
-                cause,
-                'asset_opt_out.partial',
-            )
+            expect(mockShowError).toHaveBeenCalledWith(cause, undefined, {
+                title: 'asset_opt_out.partial',
+            })
         })
 
         it('says so when the user declined the rest', async () => {
