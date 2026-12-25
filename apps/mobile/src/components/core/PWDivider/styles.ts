@@ -11,7 +11,6 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import { defaultTheme } from '@rneui/base'
 
 type StyleProps = { color?: string }
 
@@ -19,6 +18,6 @@ export const useStyles = makeStyles((theme, { color }: StyleProps) => ({
     divider: {
         height: theme.borders.sm,
         width: '100%',
-        backgroundColor: color ?? defaultTheme.colors.divider,
+        backgroundColor: color ?? theme.colors.divider,
     },
 }))

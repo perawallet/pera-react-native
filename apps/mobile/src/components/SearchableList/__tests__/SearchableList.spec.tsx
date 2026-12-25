@@ -118,6 +118,24 @@ describe('SearchableList', () => {
         expect(screen.getByText('First item')).toBeTruthy()
     })
 
+    it('names the clear button in the language of the app', () => {
+        const { container } = render(
+            <SearchableList
+                data={items}
+                keyExtractor={item => item.id}
+                renderItem={({ item }) => <PWText>{item.label}</PWText>}
+                searchValue='first'
+                onSearchChange={vi.fn()}
+            />,
+        )
+
+        expect(
+            container.querySelector(
+                '[accessibilitylabel="common.clear_search"]',
+            ),
+        ).toBeTruthy()
+    })
+
     it('renders the search accessory under the search input', () => {
         render(
             <SearchableList

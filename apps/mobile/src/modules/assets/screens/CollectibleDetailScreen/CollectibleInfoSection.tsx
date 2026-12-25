@@ -61,7 +61,7 @@ export const CollectibleInfoSection = ({
                         style={styles.infoRow}
                         onPress={onCreatorPressed}
                         onLongPress={onCreatorLongPressed}
-                        accessibilityHint='Long press to copy'
+                        accessibilityHint={t('common.long_press_to_copy')}
                     >
                         <PWText
                             variant='body'
@@ -89,7 +89,7 @@ export const CollectibleInfoSection = ({
                 style={styles.infoRow}
                 onPress={onAssetIdPressed}
                 onLongPress={onAssetIdLongPressed}
-                accessibilityHint='Long press to copy'
+                accessibilityHint={t('common.long_press_to_copy')}
             >
                 <PWText
                     variant='body'

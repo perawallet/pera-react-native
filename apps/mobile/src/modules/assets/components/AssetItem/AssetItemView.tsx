@@ -143,7 +143,9 @@ export const AssetItemView = ({
             activeOpacity={onPress || onCopyAssetId ? undefined : 1}
             onPress={onPress}
             onLongPress={onCopyAssetId}
-            accessibilityHint={onCopyAssetId ? 'Long press to copy' : undefined}
+            accessibilityHint={
+                onCopyAssetId ? t('common.long_press_to_copy') : undefined
+            }
             // An accessible row is one VoiceOver element: with nothing to press
             // it would only bury the controls in its slots.
             accessible={!!(onPress || onCopyAssetId)}

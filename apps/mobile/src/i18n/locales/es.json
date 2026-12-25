@@ -1443,6 +1443,8 @@
         "save": "Guardar",
         "apply": "Aplicar",
         "copy": "Copiar",
+        "long_press_to_copy": "Mantén pulsado para copiar",
+        "clear_search": "Borrar búsqueda",
         "send": "Enviar",
         "show_more": "Mostrar más",
         "show_less": "Mostrar menos",
