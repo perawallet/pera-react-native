@@ -1054,6 +1054,37 @@ describe('passkey review actions', () => {
         },
     )
 
+    it.each([
+        { reason: 'pubkey-mismatch', failures: 1 },
+        { reason: 'underivable', failures: 1 },
+        { reason: 'already-present', failures: 0 },
+    ] as const)(
+        'importPasskeyFromBackup drops the row and reports $failures failures when the import skips it as $reason',
+        async ({ reason, failures }) => {
+            const deps = servingPasskey({
+                credentialId: 'one',
+                origin: 'https://example.com',
+                publicKeySpkiDer: 'pk',
+                createdAt: 5,
+                updatedAt: 5,
+            })
+            deps.importPasskeys.mockResolvedValueOnce({
+                imported: 0,
+                skipped: [{ credentialId: 'one', reason }],
+                failed: [],
+            })
+
+            const { state: next, summary } = await importPasskeyFromBackup({
+                state: passkey({ pendingImport: true }),
+                credentialId: 'one',
+                deps,
+            })
+
+            expect(next.items[PASSKEY_ONE_KEY]?.pendingImport).toBe(false)
+            expect(summary.failed).toHaveLength(failures)
+        },
+    )
+
     describe('with a backed-up secret', () => {
         const pair = (overrides: Partial<SyncItemState> = {}): SyncState => {
             const state = passkey(overrides)

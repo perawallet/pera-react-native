@@ -945,5 +945,13 @@ export const importPasskeyFromBackup = async ({
             fetchedSecret,
         )
     }
-    return { state: { ...state, items }, summary }
+    // Any skip left but `already-present` wrote nothing and never can: the row
+    // goes, but it was not added.
+    const unwritable = summary.skipped.filter(
+        ({ reason }) => reason !== 'already-present',
+    )
+    return {
+        state: { ...state, items },
+        summary: { ...summary, failed: unwritable },
+    }
 }
