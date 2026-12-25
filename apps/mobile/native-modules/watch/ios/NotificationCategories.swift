@@ -14,7 +14,8 @@ import UserNotifications
 /// The phone registers the categories without actions, so it shows no buttons; the
 /// watch app defines its own actions under the same ids.
 enum NotificationCategories {
-    // Same ids as the watch app's notification scenes: change both together.
+    // Same ids as NotificationCategory in targets/notification-service, which sets them on
+    // incoming pushes, and as the watch app's notification scenes: change all three together.
     static let signRequestId = "pera.sign-request"
     static let generalId = "pera.general"
 
