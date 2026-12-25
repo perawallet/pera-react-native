@@ -51,7 +51,11 @@ import {
 } from './migrations/keychainFault'
 import { wipeBytes } from './migrations/sealing'
 import type { SpareKeyOutcome } from './spareKey'
-import { PERA_MIGRATIONS_MMKV_ID } from './migrationsLedger'
+import {
+    PERA_MIGRATIONS_MMKV_ID,
+    peraMigrationNoteStore,
+} from './migrationsLedger'
+import { overwriteFreedSpace } from './overwriteFreedSpace'
 import { subtle } from './subtle'
 import {
     splitFlatPasskeyCredentials,
@@ -525,6 +529,20 @@ export const clearKeystoreStorage = (): boolean => {
     // MMKV appends rather than overwrites; compacting drops the old bytes.
     keystoreStorage.trim()
     return keystoreStorage.getAllKeys().length === 0
+}
+
+/**
+ * Drops the bytes that removed records leave in the keystore's file and in the
+ * note store's. Never throws: the records themselves are already gone.
+ */
+export const compactKeystoreStorage = (): void => {
+    for (const store of [keystoreStorage, peraMigrationNoteStore()]) {
+        try {
+            overwriteFreedSpace(store)
+        } catch (error) {
+            logger.warn('Keystore storage could not be compacted', { error })
+        }
+    }
 }
 
 /**

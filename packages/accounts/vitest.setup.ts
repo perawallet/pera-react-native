@@ -64,6 +64,8 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     }),
     getKeystoreStore: () => keystore,
     getKeystore: () => ({ ready: Promise.resolve() }),
+    forgetRemovedKeys: vi.fn(() => true),
+    compactKeystoreStorage: vi.fn(),
 }))
 
 // Hooks and the syncer resolve the chain through the registries.
