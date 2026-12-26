@@ -162,3 +162,16 @@ def test_reads_the_device_clipboard_as_text(appium, monkeypatch):
     monkeypatch.setattr(appium, '_current_application', Mock(return_value=driver))
 
     assert appium.get_clipboard_text() == '0x03Af7750c3F180Ba5c220da098147902cbF215a6'
+
+
+def test_sends_every_quick_tap_in_one_request(appium, monkeypatch):
+    driver = Mock()
+    monkeypatch.setattr(appium, '_current_application', Mock(return_value=driver))
+
+    appium.tap_in_one_gesture(5, 7, 10)
+
+    driver.execute.assert_called_once()
+    (finger,) = driver.execute.call_args.args[1]['actions']
+    steps = [action['type'] for action in finger['actions']]
+    assert steps.count('pointerDown') == steps.count('pointerUp') == 10
+    assert (finger['actions'][0]['x'], finger['actions'][0]['y']) == (5, 7)
