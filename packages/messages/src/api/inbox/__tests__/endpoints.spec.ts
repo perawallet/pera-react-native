@@ -51,6 +51,7 @@ describe('fetchInbox', () => {
             scope: ALGORAND_TESTNET,
             method: 'POST',
             url: `/v1/inbox/${DEVICE_ID}/`,
+            deviceSecret: 'ifReadable',
             data: { addresses: ADDRESSES },
         })
     })

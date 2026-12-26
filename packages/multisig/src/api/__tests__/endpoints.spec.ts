@@ -18,6 +18,8 @@ import {
     addSignature,
     getSignRequestDetail,
     deleteImportInbox,
+    getSignRequestsWithSignatures,
+    markSignRequestsConfirmed,
     checkIsMultisigAddress,
 } from '../endpoints'
 import { ProposalOutcomeUnknownError } from '../../errors'
@@ -212,6 +214,7 @@ describe('addSignature', () => {
             scope: ALGORAND_TESTNET,
             method: 'POST',
             url: '/v1/joint-accounts/sign-requests/sr-1/responses/',
+            deviceSecret: 'ifReadable',
             data: responses,
         })
     })
@@ -238,6 +241,7 @@ describe('getSignRequestDetail', () => {
             scope: ALGORAND_MAINNET,
             method: 'POST',
             url: '/v1/joint-accounts/sign-requests/search/',
+            deviceSecret: 'ifReadable',
             data: {
                 device_id: 'device-7',
                 sign_request_id: validSignRequestResponse.id,
@@ -274,7 +278,50 @@ describe('deleteImportInbox', () => {
             scope: ALGORAND_TESTNET,
             method: 'DELETE',
             url: '/v1/joint-accounts/inbox/device-import/device-1/MSIG_ADDR/',
+            deviceSecret: 'ifReadable',
             responseType: 'text',
+        })
+    })
+})
+
+describe('getSignRequestsWithSignatures', () => {
+    test('calls queryClient with correct params', async () => {
+        ;(queryClient as Mock).mockReset().mockResolvedValue({ data: [] })
+        const params = {
+            device_id: 'device-1',
+            proposed_sign_request_ids: ['sr-1'],
+        }
+
+        await getSignRequestsWithSignatures(ALGORAND_TESTNET, params)
+
+        expect(queryClient).toHaveBeenCalledWith({
+            backend: 'pera',
+            scope: ALGORAND_TESTNET,
+            method: 'POST',
+            url: '/v1/joint-accounts/sign-requests/with-signatures/',
+            deviceSecret: 'ifReadable',
+            data: params,
+        })
+    })
+})
+
+describe('markSignRequestsConfirmed', () => {
+    test('calls queryClient with correct params', async () => {
+        ;(queryClient as Mock).mockReset().mockResolvedValue({})
+        const params = {
+            device_id: 'device-1',
+            proposed_sign_request_ids: ['sr-1'],
+        }
+
+        await markSignRequestsConfirmed(ALGORAND_TESTNET, params)
+
+        expect(queryClient).toHaveBeenCalledWith({
+            backend: 'pera',
+            scope: ALGORAND_TESTNET,
+            method: 'POST',
+            url: '/v1/joint-accounts/sign-requests/mark-confirmed/',
+            deviceSecret: 'ifReadable',
+            data: params,
         })
     })
 })
@@ -380,6 +427,7 @@ describe('proposeSignRequest when the reply is lost', () => {
             expect.objectContaining({
                 scope: ALGORAND_TESTNET,
                 data: { addresses: ['MSIG_ADDR'] },
+                deviceSecret: 'ifReadable',
             }),
         )
     })

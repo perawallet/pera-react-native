@@ -51,6 +51,7 @@ export const SwapHistoryList = ({
         keyExtractor,
         handleItemPress,
         handleEndReached,
+        refetch,
         shouldShowNotOnDeviceState,
         shouldShowErrorState,
         shouldShowEmptyState,
@@ -107,6 +108,13 @@ export const SwapHistoryList = ({
                     icon='info'
                     title={t('swap.history.list.error.title')}
                     body={t('swap.history.list.error.body')}
+                    button={
+                        <PWButton
+                            variant='link'
+                            title={t('common.retry.label')}
+                            onPress={refetch}
+                        />
+                    }
                 />
             </PWView>
         )

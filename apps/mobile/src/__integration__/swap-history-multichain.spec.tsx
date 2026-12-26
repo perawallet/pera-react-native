@@ -502,6 +502,42 @@ describe('Flow: Swap History across chains', () => {
         expect(screen.queryByTestId(/^swap-pair-chip-/)).toBeNull()
     })
 
+    it('Given the router is unavailable, when Retry is pressed once it is back, then See all lists the swaps', async () => {
+        server.use(
+            http.get('*/api/v4/swap/history/', () =>
+                HttpResponse.json(
+                    {
+                        error: 'Temporarily unavailable, try again shortly',
+                        code: 'temporarily_unavailable',
+                    },
+                    { status: 503 },
+                ),
+            ),
+        )
+        renderWithNavigation(
+            () => <SwapHistoryList onClose={() => undefined} />,
+            'Swap',
+        )
+        const retry = await screen.findByText(
+            'common.retry.label',
+            {},
+            { timeout: 15_000 },
+        )
+        expect(screen.getByText('swap.history.list.error.title')).toBeTruthy()
+
+        serveHistory()
+        fireEvent.click(retry)
+
+        expect(
+            await screen.findByTestId(
+                'swap-history-item-cross-algo-to-eth',
+                {},
+                FORM_TIMEOUT,
+            ),
+        ).toBeTruthy()
+        expect(screen.queryByText('common.retry.label')).toBeNull()
+    }, 30_000)
+
     it('Given a cross-chain pair, when its chip is pressed, then the swap form restores the destination network too', async () => {
         useRemoteConfigStore
             .getState()

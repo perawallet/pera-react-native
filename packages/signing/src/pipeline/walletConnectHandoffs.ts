@@ -70,7 +70,7 @@ export type PendingWalletConnectHandoff = {
      * reviewed.
      */
     expectedRawTransactionsBase64: string[]
-    /** Device id for the `with-signatures` + `mark-confirmed` calls. */
+    /** Device id at propose time; its calls use it only when there is no current one. */
     deviceId: string
     /**
      * Scope the sign-request was created on. Captured here so the

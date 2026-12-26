@@ -164,6 +164,7 @@ export {
     legacyArbitraryDataWireSchema,
 } from './utils/arbitrary-data-wire'
 export { isAuthDataOriginMismatch } from './utils/authDataOrigin'
+export { handoffDeviceIdOf } from './utils/handoffDeviceId'
 export {
     classifyLedgerErrorKind,
     isLedgerError,

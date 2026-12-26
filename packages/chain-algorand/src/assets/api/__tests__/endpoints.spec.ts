@@ -181,6 +181,9 @@ describe('assets endpoints', () => {
                     headers: expect.any(Object),
                 }),
             )
+            expect(queryClientMock.mock.lastCall?.[0]).not.toHaveProperty(
+                'deviceSecret',
+            )
             expect(requestBody()).toEqual({
                 ids: [`${MAINNET}/asa:31566704`, `${MAINNET}/asa:7`],
             })

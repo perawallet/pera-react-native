@@ -115,6 +115,7 @@ const historyOf = (swaps: SwapHistoryItem[]) => ({
     isFetchingNextPage: false,
     hasNextPage: false,
     fetchNextPage: vi.fn(),
+    refetch: vi.fn(),
 })
 
 const render = (onClose = vi.fn()) =>
@@ -506,6 +507,20 @@ describe('useSwapHistoryList', () => {
 
         expect(result.current.shouldShowErrorState).toBe(true)
         expect(result.current.shouldShowEmptyState).toBe(false)
+    })
+
+    it('shows loading, not the error state, while a failed read is retried', () => {
+        mockHistory.mockReturnValue({
+            ...historyOf([]),
+            hasFailedBatch: true,
+            isLoading: true,
+        })
+
+        const { result } = render()
+
+        expect(result.current.shouldShowErrorState).toBe(false)
+        expect(result.current.shouldShowEmptyState).toBe(false)
+        expect(result.current.isLoading).toBe(true)
     })
 
     it('keeps the rows that loaded when a batch failed', () => {

@@ -51,6 +51,9 @@ describe('pricing endpoints', () => {
                 } as const,
             }),
         )
+        expect(queryClientMock.mock.lastCall?.[0]).not.toHaveProperty(
+            'deviceSecret',
+        )
         expect(result).toEqual([
             {
                 asset_id: '123',

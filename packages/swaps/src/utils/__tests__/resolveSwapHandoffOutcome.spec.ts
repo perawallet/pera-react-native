@@ -34,6 +34,7 @@ import {
     SubmissionError,
     type MultisigHandoffCompletionDeps,
 } from '@perawallet/wallet-core-signing'
+import { useDeviceStore } from '@perawallet/wallet-core-device'
 import type { SwapHandoffRecord } from '../../models'
 import {
     resolveSwapHandoffOutcome,
@@ -111,6 +112,7 @@ describe('resolveSwapHandoffOutcome', () => {
 
     beforeEach(() => {
         deps = makeDeps()
+        useDeviceStore.getState().resetState()
         vi.mocked(completeMultisigHandoff).mockReset().mockResolvedValue()
         vi.mocked(deriveSubmissionAttemptFromBytes)
             .mockReset()
@@ -367,6 +369,18 @@ describe('resolveSwapHandoffOutcome', () => {
             deviceId: 'device-1',
             signRequestIds: ['req-1'],
         })
+    })
+
+    test('marks confirmed with the device id current at that moment', async () => {
+        useDeviceStore.getState().setDeviceID('live', 'device-2')
+        const completionDeps = await resolve()
+        useDeviceStore.getState().setDeviceID('live', 'device-3')
+
+        await completionDeps.markConfirmed()
+
+        expect(deps.markConfirmed).toHaveBeenCalledWith(
+            expect.objectContaining({ deviceId: 'device-3' }),
+        )
     })
 
     test('onSubmitted reports every txid sent under its step label', async () => {

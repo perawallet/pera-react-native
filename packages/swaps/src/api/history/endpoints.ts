@@ -47,6 +47,7 @@ export const fetchSwapHistory = async (
             scope,
             method: 'GET',
             path: 'history/',
+            deviceSecret: 'ifReadable',
             params: {
                 device_id: deviceId,
                 ...(accounts.length > 0

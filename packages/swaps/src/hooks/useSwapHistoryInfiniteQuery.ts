@@ -11,7 +11,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import {
+    onlineManager,
+    useInfiniteQuery,
+    type InfiniteData,
+} from '@tanstack/react-query'
 import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { useDeviceIdLookup } from '@perawallet/wallet-core-device'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
@@ -36,6 +40,7 @@ import {
     type SwapHistoryCursor,
 } from '../utils/swapHistoryBatches'
 import { swapQueryKeys } from './querykeys'
+import { useNextPageOrRestart } from './useNextPageOrRestart'
 
 const PAGE_SIZE = 20
 // Bounds the read-ahead over pages the status filter empties, so a history of
@@ -47,6 +52,7 @@ const DEVICE_ID_WAIT_MS = 10_000
 
 export type UseSwapHistoryInfiniteQueryResult = {
     swaps: SwapHistoryItem[]
+    /** Also true while a list that failed, wholly or in part, is read again. */
     isLoading: boolean
     isFetchingNextPage: boolean
     isError: boolean
@@ -66,15 +72,11 @@ type PageCursor = { cursor: string; accounts: string[] }
 
 type RawPage = SwapHistoryPage & { accounts: string[] }
 
-const exhaustedPage = (
-    accounts: string[],
-    failed = false,
-): SwapHistoryBatchPage => ({
+const exhaustedPage = (accounts: string[]): SwapHistoryBatchPage => ({
     accounts,
     results: [],
     next: null,
     oldestCreatedAt: null,
-    ...(failed ? { failed: true } : {}),
 })
 
 const visibleOf = (
@@ -113,7 +115,7 @@ const fetchVisiblePage = async (
  * two accounts of one batch shows once. An account the device doesn't hold is
  * left out rather than failing the others: up front when registration doesn't
  * send it, and after the router refuses it otherwise. A batch that fails any
- * other way is left out the same way.
+ * other way keeps the page it had loaded, or is left out the same way.
  */
 export const useSwapHistoryInfiniteQuery = (
     accounts: SwapAccountAddressOnDevice[],
@@ -161,16 +163,17 @@ export const useSwapHistoryInfiniteQuery = (
             setHasWaitedOut(false)
             return
         }
+        if (hasWaitedOut) return
         const timer = setTimeout(() => setHasWaitedOut(true), DEVICE_ID_WAIT_MS)
         return () => clearTimeout(timer)
-    }, [isWaitingForDeviceId])
+    }, [isWaitingForDeviceId, hasWaitedOut])
 
     const query = useInfiniteQuery({
         queryKey: swapQueryKeys.historyInfinite(readable, statuses),
         queryFn: async ({
             pageParam,
-        }: {
-            pageParam: Optional<SwapHistoryCursor[]>
+            client,
+            queryKey,
         }): Promise<SwapHistoryBatchPage[]> => {
             const fetchBatch = (
                 batch: SwapHistoryBatch,
@@ -222,11 +225,11 @@ export const useSwapHistoryInfiniteQuery = (
                 (result): result is PromiseRejectedResult =>
                     result.status === 'rejected',
             )
-            // A failed batch is left out and the others' rows still show, like
-            // the chips, but is marked so the list can't call it empty; a
-            // refetch retries it. Only when every batch failed does the read
-            // fail, with a real failure outranking a refusal. A batch the
-            // device holds none of is simply empty.
+            // A failed batch keeps what it had loaded, or is left out, and the
+            // others' rows still show, like the chips, but it is marked so the
+            // list can't call it empty; a refetch retries it. Only when every
+            // batch failed does the read fail, with a real failure outranking
+            // a refusal. A batch the device holds none of is simply empty.
             if (failures.length === settled.length) {
                 throw (
                     failures.find(
@@ -234,14 +237,19 @@ export const useSwapHistoryInfiniteQuery = (
                     ) ?? failures[0]
                 ).reason
             }
-            return settled.map(result =>
-                result.status === 'fulfilled'
-                    ? result.value
-                    : exhaustedPage(
-                          [],
-                          !isAccountNotOnDeviceError(result.reason),
-                      ),
-            )
+            const loaded =
+                client.getQueryData<InfiniteData<SwapHistoryBatchPage[]>>(
+                    queryKey,
+                )?.pages[0]
+            return settled.map((result, index) => {
+                if (result.status === 'fulfilled') return result.value
+                return isAccountNotOnDeviceError(result.reason)
+                    ? exhaustedPage([])
+                    : {
+                          ...(loaded?.[index] ?? exhaustedPage([])),
+                          failed: true,
+                      }
+            })
         },
         initialPageParam: undefined as Optional<SwapHistoryCursor[]>,
         getNextPageParam: (lastPage: SwapHistoryBatchPage[]) =>
@@ -249,7 +257,7 @@ export const useSwapHistoryInfiniteQuery = (
         enabled: isEnabled && batches.length > 0,
     })
 
-    const { fetchNextPage: loadNextPage } = query
+    const loadNextPage = useNextPageOrRestart(query, readKey)
     const fetchNextPage = useCallback(() => void loadNextPage(), [loadNextPage])
 
     const swaps = useMemo(
@@ -264,19 +272,38 @@ export const useSwapHistoryInfiniteQuery = (
         [query.data],
     )
 
+    const isReadingAgain =
+        query.isRefetching && (query.isError || hasFailedBatch)
+
+    const { refetch: readAgain } = query
+    const hasBatches = batches.length > 0
+    const refetch = useCallback(() => {
+        if (!hasBatches) {
+            setHasWaitedOut(false)
+            return
+        }
+        // Paused, a list with nothing loaded would drop its error and read as empty.
+        if (onlineManager.isOnline()) void readAgain()
+    }, [hasBatches, readAgain])
+
     return {
         swaps,
-        isLoading: query.isLoading || (isWaitingForDeviceId && !hasWaitedOut),
+        isLoading:
+            query.isLoading ||
+            isReadingAgain ||
+            (isWaitingForDeviceId && !hasWaitedOut),
         isFetchingNextPage: query.isFetchingNextPage,
-        isError: query.isError || (isWaitingForDeviceId && hasWaitedOut),
+        isError:
+            (query.isError && !isReadingAgain) ||
+            (isWaitingForDeviceId && hasWaitedOut),
         hasFailedBatch,
         readKey,
         isAccountNotOnDevice:
             (accounts.length > 0 && onDevice.length === 0) ||
             isAccountNotOnDeviceError(query.error),
-        error: query.error,
+        error: isReadingAgain ? null : query.error,
         hasNextPage: query.hasNextPage,
         fetchNextPage,
-        refetch: () => void query.refetch(),
+        refetch,
     }
 }

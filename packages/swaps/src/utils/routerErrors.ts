@@ -44,6 +44,12 @@ export const isDeviceNotFoundError = (error: unknown): boolean =>
     (resolveRouterErrorBody(error)?.code ?? error.backendCode) ===
         'device_not_found'
 
+/** History refused a cursor: it was made for another device id or set of accounts. */
+export const isInvalidCursorError = (error: unknown): boolean =>
+    isPeraNetworkError(error) &&
+    (resolveRouterErrorBody(error)?.code ?? error.backendCode) ===
+        'invalid_cursor'
+
 /** What the order call's refusal means for the user, whatever the provider's own wording. */
 export type SwapOrderRefusal =
     | 'insufficient-balance'
