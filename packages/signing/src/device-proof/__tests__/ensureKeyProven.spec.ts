@@ -50,7 +50,6 @@ vi.mock('@perawallet/wallet-extension-provider', async () =>
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 const LIMIT_MS = 15_000
-const DAY_MS = 24 * 60 * 60 * 1000
 
 const holdAccounts = (...accounts: WalletAccount[]) =>
     useAccountsStore.setState({ accounts })
@@ -58,16 +57,6 @@ const holdAccounts = (...accounts: WalletAccount[]) =>
 const breakKey = (address: string) =>
     keystore.signers.set(`key-${address}`, async () => {
         throw new Error('damaged')
-    })
-
-const setHardwareProof = (provenAt: number, deviceId = DEVICE) =>
-    useDeviceStore.setState({
-        hardwareProofs: {
-            'algorand/mainnet': {
-                deviceId,
-                provenAt: { 'algorand:LEDGER': provenAt },
-            },
-        },
     })
 
 /** The reason of the refusal, or null when the check passed. */
@@ -239,29 +228,8 @@ describe('ensureKeyProven', () => {
     describe('an address without a key in the key store', () => {
         beforeEach(() => holdAccounts(ledgerAccount('LEDGER')))
 
-        it.each([
-            ['89 days old', () => setHardwareProof(Date.now() - 89 * DAY_MS)],
-            ['new', () => setHardwareProof(Date.now())],
-        ])('passes a Ledger with a proof that is %s', async (_, arrange) => {
-            arrange()
+        it('leaves a Ledger to the server', async () => {
             expect(await reasonOf(ensureKeyProven(SCOPE, 'LEDGER'))).toBeNull()
-            expect(server.sent).toEqual([])
-        })
-
-        it.each([
-            ['no proof', () => undefined],
-            [
-                'a proof of 90 days ago',
-                () => setHardwareProof(Date.now() - 90 * DAY_MS),
-            ],
-            [
-                "another device's proof",
-                () => setHardwareProof(Date.now(), '990002'),
-            ],
-        ])('stops a Ledger with %s', async (_, arrange) => {
-            arrange()
-            const check = ensureKeyProven(SCOPE, 'LEDGER')
-            expect(await reasonOf(check)).toBe('hardwareUnverified')
             expect(server.sent).toEqual([])
         })
 
@@ -593,7 +561,6 @@ describe('DeviceProofError', () => {
     it.each([
         ['unavailable', true],
         ['refused', false],
-        ['hardwareUnverified', false],
     ] as const)('%s is expected, and retryable: %s', (reason, retryable) => {
         const { metadata } = new DeviceProofError(reason)
         expect(metadata).toMatchObject({

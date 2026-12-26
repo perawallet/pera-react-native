@@ -273,10 +273,7 @@ export class StaleSignRequestError extends PipelineError {
     }
 }
 
-export type DeviceProofErrorReason =
-    | 'unavailable'
-    | 'refused'
-    | 'hardwareUnverified'
+export type DeviceProofErrorReason = 'unavailable' | 'refused'
 
 /**
  * A joint request was stopped before its first signature, because this device

@@ -23,7 +23,6 @@ import {
     deviceChainAdapters,
     deviceIdForDeployment,
     ensureDeviceSecret,
-    hardwareProofDateOf,
     isDeviceProofsActive,
     proofKeyIdOf,
     readDeviceSecretHash,
@@ -39,7 +38,6 @@ import { isDeviceProofSyncRunning, syncDeviceProofs } from './syncDeviceProofs'
 
 const LIMIT_MS = 15_000
 const SYNC_POLL_MS = 200
-const HARDWARE_PROOF_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 
 const currentDeviceId = (deployment: WalletMode) =>
     deviceIdForDeployment(useDeviceStore.getState(), deployment)
@@ -117,13 +115,12 @@ const checkKeyInTime = async (
     }
 }
 
-const assertHardwareProven = (
+const isHardwareKey = (
     scope: ChainScope,
-    deployment: WalletMode,
     key: ProofKey,
     addressOf: (address: string) => string,
-): void => {
-    const isHardware = getAllAccounts().some(account => {
+): boolean =>
+    getAllAccounts().some(account => {
         const entry = chainAccountOf(account, scope.chainId)
         return (
             account.custody.kind === 'hardware' &&
@@ -132,25 +129,11 @@ const assertHardwareProven = (
             addressOf(entry.address) === key.address
         )
     })
-    // No key at all, as for a watched address: nothing here can ever prove it.
-    if (!isHardware) throw new DeviceProofError('refused')
-    const provenAt = hardwareProofDateOf(
-        useDeviceStore.getState(),
-        deployment,
-        key,
-    )
-    if (
-        provenAt === null ||
-        Date.now() - provenAt >= HARDWARE_PROOF_MAX_AGE_MS
-    ) {
-        throw new DeviceProofError('hardwareUnverified')
-    }
-}
 
 /**
  * Resolves once this device has proven the address's own key to the server, and
  * proves it on the spot when needed. Rejects with a `DeviceProofError`. Free
- * while proofs are not active. Waits for no lock of the background sync.
+ * for a hardware key and while proofs are not active. Waits for no lock of the background sync.
  */
 export const ensureKeyProven = async (
     scope: ChainScope,
@@ -172,8 +155,10 @@ export const ensureKeyProven = async (
         each => proofKeyIdOf(each) === keyId,
     )
     if (!key) {
-        assertHardwareProven(scope, deployment, wanted, proof.addressOf)
-        return
+        // The app cannot prove a hardware key, so the server's answer decides.
+        if (isHardwareKey(scope, wanted, proof.addressOf)) return
+        // No key at all, as for a watched address: nothing here can ever prove it.
+        throw new DeviceProofError('refused')
     }
 
     const runId = [deployment, deviceId, keyId].join('/')

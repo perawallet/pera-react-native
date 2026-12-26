@@ -29,6 +29,7 @@ import { http, HttpResponse } from 'msw'
 import { Notifier } from 'react-native-notifier'
 
 import { server } from '@test-utils/msw-server'
+import { act, render } from '@test-utils/render'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     resetTestDatabase,
@@ -58,6 +59,7 @@ import {
     encodeToBase64,
     setDeviceSecretProvider,
 } from '@perawallet/wallet-core-shared'
+import { useMultisigSignRequestDecline } from '@modules/multisig/hooks/useMultisigSignRequestDecline'
 import { buildMultisigCosignRequest } from '@modules/multisig/utils/buildMultisigCosignRequest'
 import {
     clearRegistrationQueuesForTests,
@@ -118,6 +120,49 @@ const proposeResponse = {
         },
     ],
     proposer_address: REVIEW_SIGNER_ADDRESS,
+}
+
+const buildCosign = (
+    joint: string,
+): Parameters<typeof buildMultisigCosignRequest>[0] => {
+    const raw = encodeToBase64(
+        encodeTransactionRaw(buildPaymentTransaction({ sender: joint })),
+    )
+    return {
+        signRequest: {
+            id: 'sign-request-1',
+            status: 'pending',
+            type: 'async',
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            expectedExpireDatetime: new Date('2026-01-02T00:00:00Z'),
+            failReasonDisplay: null,
+            proposerAddress: null,
+            multisigAccount: {
+                customId: 'msig-custom-1',
+                createdAt: new Date('2026-01-01T00:00:00Z'),
+                address: joint,
+                version: 1,
+                threshold: 1,
+                participantAddresses: [REVIEW_SIGNER_ADDRESS],
+            },
+            transactionLists: [
+                {
+                    id: 'tx-list-1',
+                    rawTransactions: [raw],
+                    firstValidBlock: 1000,
+                    lastValidBlock: 2000,
+                    expectedExpireDatetime: new Date('2026-01-02T00:00:00Z'),
+                    responses: [],
+                },
+            ],
+        },
+        signerAddress: REVIEW_SIGNER_ADDRESS,
+        scope: {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'mainnet',
+        } as const,
+        localAccounts: useAccountsStore.getState().accounts,
+    }
 }
 
 describe('Flow: multisig signing review (propose)', () => {
@@ -339,6 +384,92 @@ describe('Flow: multisig signing review (propose)', () => {
                 timeout: 10_000,
             })
         })
+
+        // The app holds no proof of a Ledger key, and only the server knows
+        // whether it asks for one.
+        it.each(['decline', 'cancel'] as const)(
+            'sends the %s of a Ledger account without a proof',
+            async mode => {
+                serve('proven')
+                const [signer] = useAccountsStore.getState().accounts
+                useAccountsStore.getState().setAccounts([
+                    {
+                        ...signer,
+                        custody: {
+                            kind: 'hardware',
+                            device: {
+                                manufacturer: 'ledger',
+                                deviceId: 'device-1',
+                                deviceName: 'Nano X',
+                                transportType: 'ble',
+                            },
+                            accountIndex: 0,
+                        },
+                    },
+                    multisigAccount,
+                ])
+                const joint = generateMultisigAddress(1, 1, [
+                    REVIEW_SIGNER_ADDRESS,
+                ])
+                const request = buildCosign(joint)
+                const response = {
+                    ...proposeResponse,
+                    joint_account: {
+                        ...proposeResponse.joint_account,
+                        address: joint,
+                    },
+                }
+                const answer = vi.fn()
+                server.use(
+                    http.post(
+                        '*/v1/joint-accounts/sign-requests/sign-request-1/responses/',
+                        async ({ request }) => {
+                            answer(await request.json())
+                            return HttpResponse.json(response)
+                        },
+                    ),
+                )
+                const params: Parameters<
+                    typeof useMultisigSignRequestDecline
+                >[0] =
+                    mode === 'decline'
+                        ? {
+                              mode,
+                              request: buildMultisigCosignRequest(request),
+                              signerAddress: REVIEW_SIGNER_ADDRESS,
+                          }
+                        : {
+                              mode,
+                              chainId: ALGORAND_CHAIN_ID,
+                              signRequest: {
+                                  ...request.signRequest,
+                                  proposerAddress: REVIEW_SIGNER_ADDRESS,
+                              },
+                          }
+                let decline!: ReturnType<typeof useMultisigSignRequestDecline>
+                const Probe = () => {
+                    decline = useMultisigSignRequestDecline(params)
+                    return null
+                }
+                render(<Probe />)
+                expect(decline.canPerform).toBe(true)
+
+                await act(() => decline.handleConfirm())
+
+                expect(answer.mock.calls).toEqual([
+                    [
+                        [
+                            expect.objectContaining({
+                                address: REVIEW_SIGNER_ADDRESS,
+                                response: 'declined',
+                            }),
+                        ],
+                    ],
+                ])
+                expect(sent).toEqual([])
+                expect(Notifier.showNotification).not.toHaveBeenCalled()
+            },
+        )
     })
 
     // Deferred propose (hardware-only proposer → local draft) is driven in
@@ -384,46 +515,7 @@ describe('Flow: multisig signing review (propose)', () => {
                 responsesSpy,
             ),
         )
-        const raw = encodeToBase64(
-            encodeTransactionRaw(buildPaymentTransaction({ sender: joint })),
-        )
-        const request = buildMultisigCosignRequest({
-            signRequest: {
-                id: 'sign-request-1',
-                status: 'pending',
-                type: 'async',
-                createdAt: new Date('2026-01-01T00:00:00Z'),
-                expectedExpireDatetime: new Date('2026-01-02T00:00:00Z'),
-                failReasonDisplay: null,
-                proposerAddress: null,
-                multisigAccount: {
-                    customId: 'msig-custom-1',
-                    createdAt: new Date('2026-01-01T00:00:00Z'),
-                    address: joint,
-                    version: 1,
-                    threshold: 1,
-                    participantAddresses: [REVIEW_SIGNER_ADDRESS],
-                },
-                transactionLists: [
-                    {
-                        id: 'tx-list-1',
-                        rawTransactions: [raw],
-                        firstValidBlock: 1000,
-                        lastValidBlock: 2000,
-                        expectedExpireDatetime: new Date(
-                            '2026-01-02T00:00:00Z',
-                        ),
-                        responses: [],
-                    },
-                ],
-            },
-            signerAddress: REVIEW_SIGNER_ADDRESS,
-            scope: {
-                chainId: ALGORAND_CHAIN_ID,
-                networkId: 'mainnet',
-            } as const,
-            localAccounts: useAccountsStore.getState().accounts,
-        })
+        const request = buildMultisigCosignRequest(buildCosign(joint))
 
         const { confirm } = renderSignReview(request)
 

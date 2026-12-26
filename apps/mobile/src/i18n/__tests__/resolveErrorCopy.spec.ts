@@ -416,9 +416,8 @@ describe('resolveErrorCopy generic-banner logging', () => {
 describe('resolveErrorCopy device proof errors', () => {
     it.each([
         ['unavailable', 'errors.device_proof.body'],
-        // No connection helps these two, so their copy asks for no retry.
+        // No connection helps here, so the copy asks for no retry.
         ['refused', 'errors.device_proof.final_body'],
-        ['hardwareUnverified', 'errors.device_proof.final_body'],
     ] as const)(
         'names the account that could not be confirmed: %s',
         (reason, body) => {

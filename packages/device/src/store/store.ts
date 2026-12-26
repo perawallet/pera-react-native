@@ -100,14 +100,6 @@ const hardwareProofDatesOf = (
     return proofs?.provenAt ?? {}
 }
 
-/** When a hardware key was proven to the current device id, in ms. */
-export const hardwareProofDateOf = (
-    state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
-    deployment: WalletMode,
-    key: ProofKey,
-): Nullable<number> =>
-    hardwareProofDatesOf(state, deployment)[proofKeyIdOf(key)] ?? null
-
 /** The hardware keys with a proof date for the current device id, however old. */
 export const verifiedHardwareKeysOf = (
     state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
