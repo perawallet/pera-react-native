@@ -43,7 +43,6 @@ type PersistedDeviceState = {
     deviceIdOrigins?: Partial<Record<string, DeviceIdOrigin>>
     mutedChainIds?: ChainId[]
     secretDeployments?: DeviceState['secretDeployments']
-    hardwareProofs?: DeviceState['hardwareProofs']
     secretRegistration?: DeviceState['secretRegistration']
 }
 
@@ -98,7 +97,6 @@ const initialState = {
     mutedChainIds: [] as ChainId[],
     registeredAccounts: {} as DeviceState['registeredAccounts'],
     secretDeployments: [] as WalletMode[],
-    hardwareProofs: {} as DeviceState['hardwareProofs'],
     secretRegistration: {} as DeviceState['secretRegistration'],
     refusedSecretDeployments: [] as WalletMode[],
     registrationRequests: 0,
@@ -256,7 +254,6 @@ export const useDeviceStore: UseBoundStore<
                 deviceIdOrigins: state.deviceIdOrigins,
                 mutedChainIds: state.mutedChainIds,
                 secretDeployments: state.secretDeployments,
-                hardwareProofs: state.hardwareProofs,
                 secretRegistration: state.secretRegistration,
             }),
             // The Map is rebuilt here, not in onRehydrateStorage: after a
@@ -284,7 +281,6 @@ export const useDeviceStore: UseBoundStore<
                     deviceIdOrigins: persisted.deviceIdOrigins ?? {},
                     mutedChainIds: persisted.mutedChainIds ?? [],
                     secretDeployments: persisted.secretDeployments ?? [],
-                    hardwareProofs: persisted.hardwareProofs ?? {},
                     secretRegistration: persisted.secretRegistration ?? {},
                 }
             },

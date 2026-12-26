@@ -327,16 +327,9 @@ describe('device/store', () => {
 
     test('persists what is known of the device secrets, but not this session only state', async () => {
         const { useDeviceStore } = await import('../index')
-        const hardwareProofs = {
-            'algorand/mainnet': {
-                deviceId: 'id-1',
-                provenAt: { 'algorand:ADDR': 1 },
-            },
-        }
         act(() => {
             useDeviceStore.getState().markDeviceSecretMade('live')
             useDeviceStore.setState({
-                hardwareProofs,
                 refusedSecretDeployments: ['live'],
                 registrationRequests: 2,
             })
@@ -349,7 +342,6 @@ describe('device/store', () => {
 
         expect(stored).toMatchObject({
             secretDeployments: ['live'],
-            hardwareProofs,
             secretRegistration: { live: 'awaitingProof' },
         })
         expect(stored).not.toHaveProperty('refusedSecretDeployments')
@@ -380,9 +372,6 @@ describe('device/store', () => {
         act(() => {
             useDeviceStore.getState().markDeviceSecretMade('live')
             useDeviceStore.setState({
-                hardwareProofs: {
-                    'algorand/mainnet': { deviceId: 'id-1', provenAt: {} },
-                },
                 refusedSecretDeployments: ['live'],
                 registrationRequests: 2,
             })
@@ -392,7 +381,6 @@ describe('device/store', () => {
 
         expect(useDeviceStore.getState()).toMatchObject({
             secretDeployments: [],
-            hardwareProofs: {},
             secretRegistration: {},
             refusedSecretDeployments: [],
             registrationRequests: 0,

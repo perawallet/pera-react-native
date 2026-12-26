@@ -134,13 +134,6 @@ export type DeviceState = BaseStoreState & {
     /** Deployments that have had a device secret; tells a lost one from none. */
     secretDeployments: WalletMode[]
     /**
-     * When each hardware key was proven, keyed like `deviceIDs`; `provenAt` is
-     * keyed `${chain}:${address}`, in milliseconds.
-     */
-    hardwareProofs: Partial<
-        Record<string, { deviceId: string; provenAt: Record<string, number> }>
-    >
-    /**
      * Why one more registration with the secret is needed. Persisted: another
      * window, or the next launch, may have to send it.
      */
