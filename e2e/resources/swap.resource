@@ -234,16 +234,6 @@ Only USDC Should Be Listed
     Should Be Equal As Integers    ${count}    1
     Page Should Contain Element    ${USDC_RECEIVE_ROW}
 
-Wait For Search To Apply
-    [Documentation]    Waits until the receive list differs from the unfiltered ${before} rows.
-    [Arguments]    ${before}
-    Wait Until Keyword Succeeds    15s    0.3s    Receive List Should Differ    ${before}
-
-Receive List Should Differ
-    [Arguments]    ${before}
-    ${now}=    Get Matching Xpath Count    ${RECEIVE_ASSET_ROW_ANY.replace('xpath=', '')}
-    Should Not Be Equal As Integers    ${now}    ${before}
-
 Quoted Receive Amount
     [Documentation]    The provider row can render a moment before the receive amount takes the
     ...                quote, so poll until it shows more than zero.

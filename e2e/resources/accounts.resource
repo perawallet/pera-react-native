@@ -80,6 +80,10 @@ ${TOKEN_APPROVALS_SCREEN}           tid=token_approvals_screen
 ${TOKEN_APPROVALS_RETRY}            tid=token_approvals_retry
 # An account with no approvals shows the empty state; one with approvals, their spender rows.
 ${TOKEN_APPROVALS_LOADED}           xpath=//*[@text='No open approvals' or @label='No open approvals' or starts-with(@content-desc,'token_approval_spender_') or starts-with(@resource-id,'token_approval_spender_') or starts-with(@name,'token_approval_spender_') or @name='token_approvals_retry' or @resource-id='token_approvals_retry' or @content-desc='token_approvals_retry']
+# Shown when approvals are switched off, not deployed or have no host in this build; the app does not say which.
+${TOKEN_APPROVALS_UNAVAILABLE}      xpath=//*[contains(@text,'available on this network yet') or contains(@label,'available on this network yet')]
+# On All, a coin held on several networks is one collapsed group row.
+${ASSET_ROW_OR_GROUP}               xpath=//*[starts-with(@resource-id,'asset_row_') or starts-with(@name,'asset_row_') or starts-with(@content-desc,'asset_row_') or starts-with(@resource-id,'asset_group_row_') or starts-with(@name,'asset_group_row_') or starts-with(@content-desc,'asset_group_row_')]
 ${NETWORKS_TITLE}                   tid=account_networks_title
 ${ETHEREUM_OFFERED}                 ${None}
 # Networks the account could be on but is not yet are folded behind this row.
@@ -170,6 +174,10 @@ Switcher Addresses
         Append To List    ${addresses}    ${id.replace('account_switcher_row_', '')}
     END
     RETURN    ${addresses}
+
+Token Approvals Should Have Answered
+    ${loaded}=    Run Keyword And Return Status    Page Should Contain Element    ${TOKEN_APPROVALS_LOADED}
+    IF    not ${loaded}    Page Should Contain Element    ${TOKEN_APPROVALS_UNAVAILABLE}
 
 Count Accounts
     [Documentation]    From Home; leaves the app on Home with the switcher closed.

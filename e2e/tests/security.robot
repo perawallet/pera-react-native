@@ -41,8 +41,8 @@ Mismatched Duress Confirmation Saves Nothing
     Enter Pin    ${DURESS_PIN}
     Wait Until Page Contains Element    ${PIN_CONFIRM_TITLE}    timeout=15s
     Enter Pin    ${OTHER_PIN}
-    # A mismatch stays on the confirm step; only a refused save goes back to setup.
-    Wait Until Page Contains Element    ${PIN_CONFIRM_TITLE}    timeout=15s
+    # A mismatch starts over, as the first entry may be the typo.
+    Wait Until Page Contains Element    ${PIN_SETUP_TITLE}    timeout=15s
     Page Should Contain Element    ${PIN_SHEET}
     Close Pin Sheet
     Switch Should Be    ${DURESS_TOGGLE_ID}    ${False}

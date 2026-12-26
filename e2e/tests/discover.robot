@@ -46,11 +46,10 @@ Native Search Takes A Typed Address
 Top dApps Directory Lists Rows
     [Tags]    id:discover.native.directory    p2
     Require Native Discover
-    ${ready}=    Run Keyword And Return Status
-    ...    Wait Until Page Contains Element    ${DISCOVER_DIRECTORY_OR_EMPTY}    timeout=30s
-    Skip If    not ${ready}    Discover home showed neither the directory button nor an empty state in 30s.
+    Scroll Until Present    ${DISCOVER_DIRECTORY_OR_EMPTY}
     ${none}=    Run Keyword And Return Status    Page Should Contain Element    ${DISCOVER_HOME_DAPPS_EMPTY}
     Skip If    ${none}    The backend served no dApps for this chain.
+    Scroll Until Tappable    ${DISCOVER_DIRECTORY_BUTTON}
     Wait Until Settled    ${DISCOVER_DIRECTORY_BUTTON}
     Tap    ${DISCOVER_DIRECTORY_BUTTON}
     Wait Until Page Contains Element    ${DISCOVER_DAPPS_SCREEN}    timeout=15s

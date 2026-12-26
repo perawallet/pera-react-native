@@ -215,25 +215,15 @@ Receive Picker Lists USDC
     Close Picker Back To Form
 
 Asset Search Ignores Case
-    [Documentation]    The receive search goes to the backend as typed, and only a lowercase query
-    ...                matches: "USDC" and "Folks" find nothing while "usdc" finds USDC.
-    [Tags]    id:swap.asset.search-any-case    swap-asset    p2    app-bug
+    [Tags]    id:swap.asset.search-any-case    swap-asset    p2
     Open Swap
     Open Receive Asset Picker
     Receive Rows Or Skip
-    ${unfiltered}=    Get Matching Xpath Count    ${RECEIVE_ASSET_ROW_ANY.replace('xpath=', '')}
+    # The unfiltered list can hold USDC too, so it has to be gone before a match means anything.
+    Search Assets    ${NO_MATCH_SEARCH}
+    Wait Until Page Contains Element    ${NO_MATCHING_ASSETS}    timeout=20s
     Search Assets    USDC
-    Wait For Search To Apply    ${unfiltered}
-    # The backend search answers asynchronously: wait for either outcome before judging it.
-    Wait Until Keyword Succeeds    15s    0.5s
-    ...    Run Keyword And Expect Error    *    Run Keywords
-    ...    Page Should Not Contain Element    ${USDC_RECEIVE_ROW}    AND
-    ...    Page Should Not Contain Element    ${NO_MATCHING_ASSETS}
-    ${found}=    Run Keyword And Return Status    Page Should Contain Element    ${USDC_RECEIVE_ROW}
-    IF    not ${found}
-        Page Should Contain Element    ${NO_MATCHING_ASSETS}
-        Skip    App bug: the receive asset search is case-sensitive; "USDC" matches nothing (query passed verbatim from apps/mobile/src/modules/swap/components/SwapToAssetSelectionList/useSwapToAssetSelectionList.ts).
-    END
+    Wait Until Page Contains Element    ${USDC_RECEIVE_ROW}    timeout=15s
     Close Picker Back To Form
 
 Pay Picker Offers No Chain Filter On A Single Network
