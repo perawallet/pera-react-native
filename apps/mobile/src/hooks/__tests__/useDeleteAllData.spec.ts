@@ -89,7 +89,7 @@ const mockHoldDeviceSecrets = vi.fn()
 const mockReleaseDeviceSecrets = vi.fn()
 const mockRemoveLeftoverSecrets = vi.fn()
 const mockPauseEnded = vi.fn()
-const mockSetDeviceState = vi.fn()
+const mockRequestRegistration = vi.fn()
 vi.mock('@perawallet/wallet-core-device', () => ({
     captureDevicesForDeletion: () => mockCaptureDevices(),
     holdDeviceSecrets: () => mockHoldDeviceSecrets(),
@@ -102,7 +102,7 @@ vi.mock('@perawallet/wallet-core-device', () => ({
         }
     },
     useDeviceStore: {
-        setState: (...args: unknown[]) => mockSetDeviceState(...args),
+        getState: () => ({ requestRegistration: mockRequestRegistration }),
     },
 }))
 
@@ -251,16 +251,13 @@ describe('useDeleteAllData', () => {
             mockRemoveLeftoverSecrets,
             mockReleaseDeviceSecrets,
             mockPauseEnded,
-            mockSetDeviceState,
+            mockRequestRegistration,
         ].map(step => step.mock.invocationCallOrder[0])
         expect(order).toEqual([...order].sort((a, b) => a - b))
         expect(mockHoldDeviceSecrets.mock.invocationCallOrder[0]).toBeLessThan(
             mockDeleteKey.mock.invocationCallOrder[0],
         )
-        const [update] = mockSetDeviceState.mock.calls[0]
-        expect(update({ registrationRequests: 3 })).toEqual({
-            registrationRequests: 4,
-        })
+        expect(mockRequestRegistration).toHaveBeenCalledOnce()
     })
 
     it('removes leftover device secrets also when the vault stays', async () => {
@@ -302,7 +299,7 @@ describe('useDeleteAllData', () => {
 
         expect(mockReleaseDeviceSecrets).toHaveBeenCalledTimes(1)
         expect(mockPauseEnded).toHaveBeenCalledTimes(1)
-        expect(mockSetDeviceState).not.toHaveBeenCalled()
+        expect(mockRequestRegistration).not.toHaveBeenCalled()
     })
 
     it('marks the wipe pending before destroying anything and clears the mark once it ends', async () => {

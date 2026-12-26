@@ -355,7 +355,7 @@ export interface SwapHandoffRecord {
     scope: ChainScope
     /** The shared (multisig) account proposing the swap. */
     multisigAddress: string
-    /** Persistent device id for the `with-signatures` + `mark-confirmed` calls. */
+    /** Device id at propose time; its calls use it only when there is no current one. */
     deviceId: string
     /** Canonical multisig metadata for composite-signature assembly. */
     msigMetadata: { version: number; threshold: number; addresses: string[] }

@@ -566,6 +566,7 @@ export const signingMachine = setup({
                             hardwareWalletRegistry:
                                 context.deps.hardwareWalletRegistry,
                             scope: context.deps.scope,
+                            ensureKeyProven: context.deps.ensureKeyProven,
                         }),
                         onDone: {
                             target: 'dispatching',

@@ -10,8 +10,13 @@
  limitations under the License
  */
 
+import { Decimal } from 'decimal.js'
 import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest'
 import { queryClient } from '@perawallet/wallet-core-shared'
+import { fetchSwapHistory } from '../history'
+import { createSwapOrder, fetchSwapOrder, reportSwapOrder } from '../orders'
+import { fetchSwapPairs } from '../pairs'
+import { createSwapQuotes } from '../quotes'
 import { routerRequest } from '../router-request'
 import { SCOPE_A } from './routerFixtures'
 
@@ -25,6 +30,9 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
 vi.mock('@perawallet/wallet-core-app-integrity', () => ({
     buildIntegrityHeadersWhenReady: vi.fn(async () => ({})),
 }))
+
+const ASSET_A = { ...SCOPE_A, assetId: 'native' }
+const ASSET_B = { ...SCOPE_A, assetId: '31566704' }
 
 const sentCodes = async (): Promise<readonly string[]> => {
     ;(queryClient as Mock).mockResolvedValue({ data: {} })
@@ -49,6 +57,7 @@ describe('routerRequest', () => {
         'insufficient_balance',
         'device_not_found',
         'account_not_on_device',
+        'invalid_cursor',
     ])('treats %s as an expected refusal', async code => {
         expect(await sentCodes()).toContain(code)
     })
@@ -57,8 +66,35 @@ describe('routerRequest', () => {
         'invalid_account',
         'account_chain_mismatch',
         'invalid_asset_id',
-        'invalid_cursor',
     ])('keeps %s reportable', async code => {
         expect(await sentCodes()).not.toContain(code)
+    })
+
+    test('asks for the device secret on history alone', async () => {
+        ;(queryClient as Mock).mockRejectedValue(new Error('stop'))
+
+        await Promise.allSettled([
+            createSwapQuotes({
+                sourceAsset: ASSET_A,
+                destinationAsset: ASSET_B,
+                sourceAmount: new Decimal(1),
+                sourceAddress: 'A',
+                destinationAddress: 'B',
+                slippage: null,
+            }),
+            createSwapOrder('quote-1', SCOPE_A),
+            fetchSwapOrder('order-1', SCOPE_A),
+            reportSwapOrder('order-1', { status: 'cancelled' }, SCOPE_A),
+            fetchSwapPairs({ anchor: ASSET_A, direction: 'source' }),
+            fetchSwapHistory({ deviceId: 'dev-1', accounts: [] }, SCOPE_A),
+        ])
+
+        const requests = (queryClient as Mock).mock.calls.map(([sent]) => sent)
+        expect(requests).toHaveLength(6)
+        expect(
+            requests
+                .filter(sent => 'deviceSecret' in sent)
+                .map(({ url, deviceSecret }) => [url, deviceSecret]),
+        ).toEqual([['/api/v4/swap/history/', 'ifReadable']])
     })
 })

@@ -327,9 +327,16 @@ describe('device/store', () => {
 
     test('persists what is known of the device secrets, but not this session only state', async () => {
         const { useDeviceStore } = await import('../index')
+        const hardwareProofs = {
+            'algorand/mainnet': {
+                deviceId: 'id-1',
+                provenAt: { 'algorand:ADDR': 1 },
+            },
+        }
         act(() => {
             useDeviceStore.getState().markDeviceSecretMade('live')
             useDeviceStore.setState({
+                hardwareProofs,
                 refusedSecretDeployments: ['live'],
                 registrationRequests: 2,
             })
@@ -342,6 +349,7 @@ describe('device/store', () => {
 
         expect(stored).toMatchObject({
             secretDeployments: ['live'],
+            hardwareProofs,
             secretRegistration: { live: 'awaitingProof' },
         })
         expect(stored).not.toHaveProperty('refusedSecretDeployments')
@@ -372,6 +380,9 @@ describe('device/store', () => {
         act(() => {
             useDeviceStore.getState().markDeviceSecretMade('live')
             useDeviceStore.setState({
+                hardwareProofs: {
+                    'algorand/mainnet': { deviceId: 'id-1', provenAt: {} },
+                },
                 refusedSecretDeployments: ['live'],
                 registrationRequests: 2,
             })
@@ -381,6 +392,7 @@ describe('device/store', () => {
 
         expect(useDeviceStore.getState()).toMatchObject({
             secretDeployments: [],
+            hardwareProofs: {},
             secretRegistration: {},
             refusedSecretDeployments: [],
             registrationRequests: 0,
@@ -438,6 +450,62 @@ describe('device/store', () => {
         })
         expect(state().secretRegistration).toEqual({ live: 'awaitingProof' })
         expect(state().refusedSecretDeployments).toEqual([])
+    })
+
+    test('a held secret becomes due only while it awaits a proof of this device', async () => {
+        const { useDeviceStore } = await import('../index')
+        const state = () => useDeviceStore.getState()
+        act(() => {
+            state().resetState()
+            state().setDeviceID('live', 'id-1')
+            state().markDeviceSecretHeld('live', 'id-1')
+        })
+        expect(state().secretRegistration).toEqual({})
+
+        act(() => {
+            state().markDeviceSecretMade('live')
+            state().markDeviceSecretHeld('live', 'id-0')
+            state().markDeviceSecretHeld('developer', 'id-1')
+        })
+        expect(state().secretRegistration).toEqual({ live: 'awaitingProof' })
+
+        act(() => state().markDeviceSecretHeld('live', 'id-1'))
+        expect(state().secretRegistration).toEqual({ live: 'due' })
+    })
+
+    test('forgets single hardware proofs of the current device only', async () => {
+        const { useDeviceStore, verifiedHardwareKeysOf } =
+            await import('../index')
+        const state = () => useDeviceStore.getState()
+        const keys = () => verifiedHardwareKeysOf(state(), 'live')
+        act(() => {
+            state().resetState()
+            state().setDeviceID('live', 'id-1')
+        })
+        expect(keys()).toEqual([])
+        act(() =>
+            useDeviceStore.setState({
+                hardwareProofs: {
+                    'algorand/mainnet': {
+                        deviceId: 'id-1',
+                        provenAt: { 'one:A': 1, 'two:B': 2 },
+                    },
+                },
+            }),
+        )
+        expect(verifiedHardwareKeysOf(state(), 'developer')).toEqual([])
+
+        act(() => state().forgetHardwareProofs('live', 'id-0', ['one:A']))
+        expect(keys()).toEqual([
+            { chain: 'one', address: 'A' },
+            { chain: 'two', address: 'B' },
+        ])
+
+        act(() => state().forgetHardwareProofs('live', 'id-1', ['one:A']))
+        expect(keys()).toEqual([{ chain: 'two', address: 'B' }])
+
+        act(() => state().setDeviceID('live', 'id-2'))
+        expect(keys()).toEqual([])
     })
 
     test('registers a resetState and clearStorage callback with the store registry', async () => {

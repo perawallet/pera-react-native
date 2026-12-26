@@ -29,6 +29,7 @@ import type {
     LocalSigningFunction,
     LocalArbitrarySigningFunction,
     LocalAuthDataSigningFunction,
+    EnsureKeyProvenFn,
 } from '../chain-adapter'
 import type { SignRequest } from '../models'
 import type {
@@ -60,6 +61,7 @@ export type SigningMachineDeps = {
     hardwareWalletRegistry?: HardwareWalletRegistry
     /** Signs any bytes it is handed, so only `signPlannedGroups` may call it. */
     keyStore: Pick<ChainKeyStore, 'sign'>
+    ensureKeyProven?: EnsureKeyProvenFn
 }
 
 /** One machine instance per SignRequest. */

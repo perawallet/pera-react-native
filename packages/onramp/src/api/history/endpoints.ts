@@ -49,6 +49,7 @@ export const getRampHistory = async (
             scope,
             method: 'GET',
             path: 'history/',
+            deviceSecret: 'ifReadable',
             params: {
                 device_id: params.deviceId,
                 accounts: routerAccountId(scope, params.accountAddress),

@@ -27,6 +27,7 @@ import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 const securityStoreState = vi.hoisted(() => ({
     lockRequestVersion: 0,
     setAppLockActive: vi.fn(),
+    setLockCheckDue: vi.fn(),
 }))
 
 vi.mock('@perawallet/wallet-core-security', () => ({
@@ -35,6 +36,7 @@ vi.mock('@perawallet/wallet-core-security', () => ({
         selector: (state: {
             lockRequestVersion: number
             setAppLockActive: (active: boolean) => void
+            setLockCheckDue: (isDue: boolean) => void
         }) => unknown,
     ) => selector(securityStoreState),
 }))
@@ -255,6 +257,59 @@ describe('useAutoLockListener', () => {
             unmount()
 
             expect(lastMirroredValue()).toBe(false)
+        })
+    })
+
+    describe('telling that the lock is not decided yet', () => {
+        const dueValues = () =>
+            securityStoreState.setLockCheckDue.mock.calls.map(([due]) => due)
+
+        const leaveAndReturn = async () => {
+            let finishCheck: (expired: boolean) => void = () => {}
+            mockCheckAutoLock.mockImplementation(
+                () =>
+                    new Promise<boolean>(resolve => {
+                        finishCheck = resolve
+                    }),
+            )
+            renderHook(() => useAutoLockListener())
+            await act(async () => {})
+            securityStoreState.setAppLockActive.mockClear()
+            act(() => getAppStateChangeHandler()('background'))
+            expect(dueValues()).toEqual([true])
+            act(() => getAppStateChangeHandler()('active'))
+            expect(dueValues()).toEqual([true])
+            return (expired: boolean) => act(async () => finishCheck(expired))
+        }
+
+        it('lasts from leaving the app until the check has ended', async () => {
+            const finishCheck = await leaveAndReturn()
+
+            await finishCheck(false)
+
+            expect(dueValues()).toEqual([true, false])
+        })
+
+        it('ends only after an expired lock was reported', async () => {
+            const finishCheck = await leaveAndReturn()
+            securityStoreState.setAppLockActive.mockClear()
+
+            await finishCheck(true)
+
+            const { setAppLockActive, setLockCheckDue } = securityStoreState
+            expect(setAppLockActive.mock.calls[0]).toEqual([true])
+            expect(setAppLockActive.mock.invocationCallOrder[0]).toBeLessThan(
+                setLockCheckDue.mock.invocationCallOrder[1],
+            )
+        })
+
+        it('goes on when the app left again during the check', async () => {
+            const finishCheck = await leaveAndReturn()
+            act(() => getAppStateChangeHandler()('background'))
+
+            await finishCheck(false)
+
+            expect(dueValues()).toEqual([true, true])
         })
     })
 

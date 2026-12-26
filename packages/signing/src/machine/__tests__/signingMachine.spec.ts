@@ -38,6 +38,7 @@ import { signingMachine } from '../signingMachine'
 import { analyzerActor } from '../actors/analyzerActor'
 import {
     GenesisHashMismatchError,
+    DeviceProofError,
     ReviewRequiredError,
     SigningError,
     SubmissionError,
@@ -602,6 +603,74 @@ describe('signingMachine', () => {
         expect(state.context.completedCustodies).toEqual(
             expect.arrayContaining(['local', 'multisig']),
         )
+    })
+
+    describe('a joint request', () => {
+        const JOINT = 'B'.repeat(58)
+        const start = (
+            ensureKeyProven: SigningMachineInput['ensureKeyProven'],
+        ) => {
+            const transport = vi.fn(
+                async (): Promise<TransportResult> => mockTransportResult,
+            )
+            const actor = createActor(
+                mockedMachine.provide({
+                    actors: {
+                        multisigSignerActor: fromPromise(
+                            async ({ input }): Promise<SigningResult[]> => {
+                                const { ensureKeyProven: check, scope } = input
+                                await check?.(scope, MOCK_ADDRESS)
+                                return [mockSigningResult]
+                            },
+                        ),
+                        transportActor: fromPromise(transport),
+                    },
+                }),
+                {
+                    input: makeInput({
+                        request: {
+                            ...mockRequest,
+                            txs: [mockAlgorandTx(JOINT)],
+                        },
+                        allAccounts: [multisigAccount(JOINT)],
+                        ensureKeyProven,
+                    }),
+                },
+            )
+            actor.start()
+            return { actor, transport }
+        }
+
+        it('hands the key check to the joint signer, and a retry runs it again', async () => {
+            const error = new DeviceProofError('unavailable')
+            const ensureKeyProven = vi
+                .fn()
+                .mockRejectedValueOnce(error)
+                .mockResolvedValue(undefined)
+            const { actor, transport } = start(ensureKeyProven)
+
+            await waitFor(actor, s => s.matches('awaiting_user'))
+            actor.send({ type: 'USER_APPROVED' })
+            const failed = await waitFor(actor, s => s.matches('failed'))
+            expect(failed.context.error).toBe(error)
+            expect(failed.context.signingResults ?? []).toEqual([])
+            expect(transport).not.toHaveBeenCalled()
+
+            actor.send({ type: 'RETRY' })
+            await waitFor(
+                actor,
+                s => s.matches('completed') || s.matches('awaiting_user'),
+            )
+            if (actor.getSnapshot().matches('awaiting_user')) {
+                actor.send({ type: 'USER_APPROVED' })
+            }
+            await waitFor(actor, s => s.matches('completed'))
+            expect(ensureKeyProven.mock.calls).toEqual([
+                [mockDeps.scope, MOCK_ADDRESS],
+                [mockDeps.scope, MOCK_ADDRESS],
+            ])
+            expect(transport).toHaveBeenCalledTimes(1)
+        })
     })
 
     describe('transporting timeout', () => {
@@ -1313,14 +1382,17 @@ describe('signingMachine', () => {
         })
 
         it('signs a multisig cosignature through the Algorand strategy, which the planner cannot assemble', async () => {
+            const ensureKeyProven = vi.fn()
             await sign({
                 request: neutralRequest({
                     sourceType: 'multisig-cosign',
                     signRequestId: 'sign-request-1',
                     transport: 'callback',
                 }),
+                ensureKeyProven,
             })
 
+            expect(ensureKeyProven).not.toHaveBeenCalled()
             expect(signGroups).toHaveBeenCalledTimes(1)
             expect(keyStore.sign).not.toHaveBeenCalled()
         })

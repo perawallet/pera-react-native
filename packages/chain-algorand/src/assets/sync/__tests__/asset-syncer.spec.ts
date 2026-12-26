@@ -140,6 +140,78 @@ describe('fetchAndPersistAssets', () => {
         )
     })
 
+    describe('when the device is replaced during a sync', () => {
+        const marked = {
+            assetId: '1',
+            peraMetadata: {
+                verificationTier: 'verified',
+                isFavorited: true,
+                isPriceAlertEnabled: true,
+            },
+        }
+
+        test.each([null, '777'])(
+            'keeps the stored marks when the id becomes %s before the answer',
+            async newId => {
+                deviceIdGetMock.mockReturnValue('555')
+                fetchAssetsMock.mockImplementation(async () => {
+                    deviceIdGetMock.mockReturnValue(newId)
+                    return { results: [marked] }
+                })
+
+                await fetchAndPersistAssets(['1'], MAINNET_SCOPE)
+
+                const [asset] = upsertAssetsMock.mock.lastCall![0].items
+                expect(asset.peraMetadata).toMatchObject({
+                    verificationTier: 'verified',
+                    isFavorited: undefined,
+                    isPriceAlertEnabled: undefined,
+                })
+            },
+        )
+
+        test('writes the marks when the device stays', async () => {
+            deviceIdGetMock.mockReturnValue('555')
+            fetchAssetsMock.mockResolvedValue({ results: [marked] })
+
+            await fetchAndPersistAssets(['1'], MAINNET_SCOPE)
+
+            const [asset] = upsertAssetsMock.mock.lastCall![0].items
+            expect(asset.peraMetadata).toMatchObject(marked.peraMetadata)
+        })
+
+        test('reads the v4 device fields as unscoped', async () => {
+            isV4AssetSyncEnabledMock.mockReturnValue(true)
+            deviceIdGetMock.mockReturnValue('555')
+            fetchAssetItemsMock.mockImplementation(async () => {
+                deviceIdGetMock.mockReturnValue('777')
+                return new Map([['1', {}]])
+            })
+
+            await fetchAndPersistAssets(['1'], MAINNET_SCOPE)
+
+            expect(transformAssetItemResponseMock).toHaveBeenCalledWith(
+                '1',
+                {},
+                { isDeviceScoped: false },
+            )
+        })
+
+        test('asks for the next batches with the new id', async () => {
+            const ids = Array.from({ length: 501 }, (_, i) => String(i + 1))
+            deviceIdGetMock.mockReturnValue('555')
+            fetchAssetsMock.mockImplementation(async () => {
+                deviceIdGetMock.mockReturnValue('777')
+                return { results: [] }
+            })
+
+            await fetchAndPersistAssets(ids, MAINNET_SCOPE)
+
+            expect(fetchAssetsMock.mock.calls[0][2]).toBe('555')
+            expect(fetchAssetsMock.mock.lastCall?.[2]).toBe('777')
+        })
+    })
+
     test('no device id: fetches without device scoping', async () => {
         deviceIdGetMock.mockReturnValue(null)
         fetchAssetsMock.mockResolvedValue({ results: [{ asset_id: 1 }] })

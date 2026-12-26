@@ -35,7 +35,9 @@ import {
     DEVICE_SECRET_PREFIX,
     getKeystore,
     isMasterKeyReadError,
+    isReplacementKeystore,
     keystoreSubtle,
+    nameInKeystore,
     refreshKeysFromOtherWindows,
 } from '@perawallet/wallet-extension-provider'
 import { guardAgainstPause } from '../registrations/registrationQueue'
@@ -43,6 +45,7 @@ import { useDeviceStore } from '../store'
 
 const SECRET_LENGTH = 32
 const MAX_UNREADABLE_RUNS = 3
+const READ_LIMIT_MS = 3000
 const HOLD_LIMIT_MS = 1000
 const LEFTOVER_LIMIT_MS = 1000
 
@@ -112,8 +115,27 @@ const faultOf = (error: unknown): ReadFault =>
         ? 'locked'
         : 'readFailed'
 
+/** The key store refuses every key until the wallet is unlocked. */
+export const isKeyStoreLockedError = (error: unknown): boolean =>
+    faultOf(error) === 'locked'
+
 const isMarked = (deployment: WalletMode): boolean =>
     useDeviceStore.getState().secretDeployments.includes(deployment)
+
+const currentKeystore = () => nameInKeystore('keystore')
+
+/**
+ * The secret was made in an earlier key store than the one in use, which holds
+ * neither it nor the keys of its time.
+ */
+export const isDeviceSecretLeftBehind = (deployment: WalletMode): boolean => {
+    const madeIn = useDeviceStore.getState().secretKeystores[deployment]
+    return (
+        isReplacementKeystore() &&
+        madeIn !== undefined &&
+        madeIn !== currentKeystore()
+    )
+}
 
 /** False says only that this window knows of no secret; another one may. */
 export const isDeviceSecretKnown = (deployment: WalletMode): boolean =>
@@ -124,11 +146,13 @@ export const isDeviceSecretKnown = (deployment: WalletMode): boolean =>
 const repairMarker = (deployment: WalletMode): void => {
     if (isMarked(deployment)) return
     if (hasSecret(secretId(deployment))) {
-        useDeviceStore.getState().markDeviceSecretMade(deployment)
+        useDeviceStore
+            .getState()
+            .markDeviceSecretMade(deployment, currentKeystore())
     }
 }
 
-const readSecret = async <T>(
+const readSecretWhenOpen = async <T>(
     deployment: WalletMode,
     use: (bytes: Uint8Array) => T | Promise<T>,
     readKeysAgain: 'always' | 'ifMarked' = 'always',
@@ -184,6 +208,19 @@ const readSecret = async <T>(
         : read
 }
 
+/** A key store that hangs reads as unreadable: registrations wait for this. */
+const readSecret = <T>(
+    ...args: Parameters<typeof readSecretWhenOpen<T>>
+): Promise<SecretRead<T>> =>
+    withTimeout(
+        readSecretWhenOpen(...args),
+        READ_LIMIT_MS,
+        'Reading the device secret',
+    ).catch((): SecretRead<T> => {
+        lastFaults.set(args[0], 'keyStoreUnavailable')
+        return { status: 'unreadable', reason: 'keyStoreUnavailable' }
+    })
+
 export const readDeviceSecretStatus = async (
     deployment: WalletMode,
 ): Promise<DeviceSecretStatus> =>
@@ -226,7 +263,9 @@ export const ensureDeviceSecret = async (
         }
         lastFaults.delete(deployment)
         unreadableRuns.delete(deployment)
-        useDeviceStore.getState().markDeviceSecretMade(deployment)
+        useDeviceStore
+            .getState()
+            .markDeviceSecretMade(deployment, currentKeystore())
     })
 }
 
@@ -296,11 +335,18 @@ const dropSecret = async (deployment: WalletMode): Promise<void> => {
     useDeviceStore.getState().markDeviceSecretForgotten(deployment)
 }
 
-/** Removes the secret and its marker. Not from inside its own lock. */
-export const forgetDeviceSecret = (deployment: WalletMode): Promise<void> =>
+/**
+ * Removes the secret and its marker, unless `assertMayForget` throws right
+ * before. Not from inside its own lock.
+ */
+export const forgetDeviceSecret = (
+    deployment: WalletMode,
+    assertMayForget?: () => void,
+): Promise<void> =>
     withLock(lockName(deployment), async () => {
         await getKeystore().ready
         await refreshKeysFromOtherWindows()
+        assertMayForget?.()
         await dropSecret(deployment)
     })
 

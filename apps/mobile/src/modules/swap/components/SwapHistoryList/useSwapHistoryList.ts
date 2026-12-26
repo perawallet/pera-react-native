@@ -77,6 +77,7 @@ export type UseSwapHistoryListResult = {
     keyExtractor: (item: ListedSwapHistoryItem) => string
     handleItemPress: (item: ListedSwapHistoryItem) => void
     handleEndReached: () => void
+    refetch: () => void
     /** No address here is one this device's registration sends, so the router has no history for it. */
     shouldShowNotOnDeviceState: boolean
     shouldShowErrorState: boolean
@@ -149,6 +150,7 @@ export const useSwapHistoryList = ({
         hasFailedBatch,
         readKey,
         fetchNextPage,
+        refetch,
     } = useSwapHistoryInfiniteQuery(accounts, VISIBLE_SWAP_STATUSES)
 
     const swaps = useMemo(() => {
@@ -239,6 +241,7 @@ export const useSwapHistoryList = ({
     // A failed batch may hold the swaps, so it reads as an error, never as empty.
     const shouldShowErrorState =
         !shouldShowNotOnDeviceState &&
+        !isLoading &&
         (isError || hasFailedBatch) &&
         swaps.length === 0
     const shouldShowEmptyState =
@@ -269,6 +272,7 @@ export const useSwapHistoryList = ({
         keyExtractor,
         handleItemPress,
         handleEndReached,
+        refetch,
         shouldShowNotOnDeviceState,
         shouldShowErrorState,
         shouldShowEmptyState,

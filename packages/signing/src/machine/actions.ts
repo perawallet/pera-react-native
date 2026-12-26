@@ -545,6 +545,7 @@ const extractDeps = (input: SigningMachineInput): SigningMachineDeps => ({
     scope: input.scope,
     hardwareWalletRegistry: input.hardwareWalletRegistry,
     keyStore: input.keyStore,
+    ensureKeyProven: input.ensureKeyProven,
 })
 
 /**

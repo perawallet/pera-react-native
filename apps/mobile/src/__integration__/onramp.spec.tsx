@@ -1310,6 +1310,61 @@ describe('Flow: Onramp buy (native XO)', () => {
         expect(screen.queryByText('onramp.history.error_title')).toBeNull()
     })
 
+    it('Given a loaded history, when the router becomes unavailable, then the purchases stay and an empty filter offers Retry', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockRampHistory({ response: buildMeldHistoryPage() }),
+        )
+        renderWithNavigation(OnrampScreen, 'Fund')
+        const openTab = async (key: string) =>
+            fireEvent.click(
+                await screen.findByTestId(
+                    `onramp-tab-${key}`,
+                    {},
+                    { timeout: 5000 },
+                ),
+            )
+        await openTab('history')
+        const rowId = `onramp-history-item-${HISTORY_ORDER_ID}`
+        await screen.findByTestId(rowId, {}, { timeout: 5000 })
+
+        let refusals = 0
+        server.use(
+            http.get('*/history/', () => {
+                refusals++
+                return HttpResponse.json(
+                    {
+                        error: 'Temporarily unavailable, try again shortly',
+                        code: 'temporarily_unavailable',
+                    },
+                    { status: 503 },
+                )
+            }),
+        )
+        await openTab('fund')
+        await waitFor(() => {
+            fireEvent.click(screen.getByTestId('onramp-tab-history'))
+            expect(refusals).toBeGreaterThan(0)
+        })
+        fireEvent.click(screen.getByTestId('onramp-history-filter-failed'))
+        expect(
+            await screen.findByText(
+                'common.retry.label',
+                {},
+                { timeout: 10_000 },
+            ),
+        ).toBeTruthy()
+
+        fireEvent.click(screen.getByTestId('onramp-history-filter-all'))
+
+        expect(await screen.findByTestId(rowId)).toBeTruthy()
+        expect(screen.queryByText('common.retry.label')).toBeNull()
+    }, 30_000)
+
     it('Given mixed-status history, when the user filters by status and switches back to All, then the full list is restored', async () => {
         seedSelectedAccount()
         seedDeviceId()

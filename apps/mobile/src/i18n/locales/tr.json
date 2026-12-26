@@ -1696,6 +1696,11 @@
         "pera_service": {
             "unavailable": "Pera hizmetleri bu ağda kullanılamıyor. Bu özelliği kullanmak için MainNet’e geç."
         },
+        "device_proof": {
+            "title": "Bu hesap doğrulanamadı",
+            "body": "Pera, bu hesabın anahtarının bu cihazda olduğunu doğrulayamadı. Bağlantını kontrol et ve tekrar dene.",
+            "final_body": "Pera, bu hesabın anahtarının bu cihazda olduğunu doğrulayamadı."
+        },
         "integrity": {
             "unavailable": {
                 "title": "Pera hizmetleri kullanılamıyor",

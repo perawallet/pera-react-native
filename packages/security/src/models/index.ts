@@ -68,6 +68,12 @@ export type SecurityState = BaseStoreState & {
      */
     isAppLockActive: boolean
     /**
+     * Transient — deliberately excluded from persistence. True from the moment
+     * the app leaves the foreground until the check on its return has decided
+     * whether to lock; `isAppLockActive` may still be false then.
+     */
+    isLockCheckDue: boolean
+    /**
      * Transient — deliberately excluded from persistence. Whether a biometric
      * blob is currently usable, shared so every consumer of `useBiometrics`
      * (Settings, the lock screen, PIN edit) sees the same answer. It was
@@ -123,6 +129,7 @@ export type SecurityState = BaseStoreState & {
     setAutoLockStartedAt: (start: Nullable<AutoLockStart>) => void
     requestLock: () => void
     setAppLockActive: (active: boolean) => void
+    setLockCheckDue: (isDue: boolean) => void
     setBiometricsEnabled: (enabled: boolean) => void
     setBiometricsDisabledReason: (
         reason: Nullable<BiometricsDisabledReason>,

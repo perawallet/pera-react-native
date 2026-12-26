@@ -30,7 +30,5 @@ export const withDevicesHeld = async (
     })
     // The registration that the cleared stores set off was refused. Not after a
     // failed wipe: its accounts may still be there.
-    useDeviceStore.setState(({ registrationRequests }) => ({
-        registrationRequests: registrationRequests + 1,
-    }))
+    useDeviceStore.getState().requestRegistration()
 }

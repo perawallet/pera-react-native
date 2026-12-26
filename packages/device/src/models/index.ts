@@ -15,7 +15,11 @@ import type {
     ChainScopeKey,
     WalletMode,
 } from '@perawallet/wallet-core-chain-contract'
-import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
+import type {
+    BaseStoreState,
+    Nullable,
+    Optional,
+} from '@perawallet/wallet-core-shared'
 import type { DevicePlatform } from '@perawallet/wallet-extension-platform'
 
 /** One account as registration reports it. Domain shape, camelCase. */
@@ -97,6 +101,27 @@ export type DeviceDeleteRequest =
     | { id: string }
     | { push_token: string; platform: DevicePlatform }
 
+/** A wallet key as the proof routes name it; `chain` can cover several chain ids. */
+export type ProofKey = { chain: string; address: string }
+
+export type KeyProofChallengeRequest = {
+    secret_hash: string
+    keys: readonly ProofKey[]
+}
+
+export type KeyProofChallenge = { nonce: string; missing: ProofKey[] }
+
+export type KeyProof = ProofKey & {
+    format: 'normal' | 'ledger'
+    signature: string
+}
+
+export type KeyProofsRequest = { nonce: string; proofs: readonly KeyProof[] }
+
+export type KeyProofResult = ProofKey & {
+    result: 'proven' | 'invalid_signature' | 'key_held_in_app' | 'too_many_keys'
+}
+
 export type DeviceResponse = {
     id?: string
     push_token?: string
@@ -114,6 +139,8 @@ export type DeviceResponse = {
  * came from migration.
  */
 export type DeviceIdOrigin = 'migrated' | 'recreated'
+
+export type DeviceReplacement = { at: number; givenUpId?: string }
 
 export type DeviceState = BaseStoreState & {
     pushToken: Nullable<string>
@@ -133,6 +160,15 @@ export type DeviceState = BaseStoreState & {
     >
     /** Deployments that have had a device secret; tells a lost one from none. */
     secretDeployments: WalletMode[]
+    /** The key store that each secret was made in; a replacement store lacks it. */
+    secretKeystores: Partial<Record<WalletMode, string>>
+    /**
+     * When each hardware key was proven, keyed like `deviceIDs`; `provenAt` is
+     * keyed `${chain}:${address}`, in milliseconds.
+     */
+    hardwareProofs: Partial<
+        Record<string, { deviceId: string; provenAt: Record<string, number> }>
+    >
     /**
      * Why one more registration with the secret is needed. Persisted: another
      * window, or the next launch, may have to send it.
@@ -142,9 +178,20 @@ export type DeviceState = BaseStoreState & {
     refusedSecretDeployments: WalletMode[]
     /** Bumped to ask for one more registration attempt. Not persisted. */
     registrationRequests: number
+    /**
+     * When `replaceDevice` last gave a deployment's device up, in milliseconds,
+     * and its id until another one is stored.
+     */
+    deviceReplacedAt: Partial<Record<WalletMode, DeviceReplacement>>
     setPushToken: (token: Nullable<string>) => void
     setDeviceID: (deployment: WalletMode, id: Nullable<string>) => void
     setRegistrationPending: (deployment: WalletMode, isPending: boolean) => void
+    /** Asks the mounted registrar for one more registration. */
+    requestRegistration: () => void
+    setDeviceReplacedAt: (
+        deployment: WalletMode,
+        replacement: Optional<DeviceReplacement>,
+    ) => void
     setDeviceIdOrigin: (deployment: WalletMode, origin: DeviceIdOrigin) => void
     setChainMuted: (chainId: ChainId, isMuted: boolean) => void
     /** Always writes a new object, so a subscriber sees every accepted registration. */
@@ -152,12 +199,20 @@ export type DeviceState = BaseStoreState & {
         deployment: WalletMode,
         accounts: readonly DeviceAccountRegistration[],
     ) => void
-    markDeviceSecretMade: (deployment: WalletMode) => void
+    markDeviceSecretMade: (deployment: WalletMode, keystore?: string) => void
     markDeviceSecretForgotten: (deployment: WalletMode) => void
     /** Does nothing once another device id replaced the refused one. */
     markDeviceSecretRefused: (
         deployment: WalletMode,
         deviceId: Nullable<string>,
+    ) => void
+    /** The server showed that it holds this secret for `deviceId`. */
+    markDeviceSecretHeld: (deployment: WalletMode, deviceId: string) => void
+    /** `keyIds` are spelled like the `provenAt` keys. */
+    forgetHardwareProofs: (
+        deployment: WalletMode,
+        deviceId: string,
+        keyIds: readonly string[],
     ) => void
     /** `settlesDue`: it carried the secret and started while it was `due`. */
     markRegistrationAccepted: (

@@ -14,6 +14,7 @@ export * from './chain-adapter'
 export * from './buildDeviceAccountRegistrations'
 export * from './registrationChain'
 export * from './withoutNewestChain'
+export { setDeviceReplacedHandler } from './deviceReplaced'
 export {
     areRegistrationsPaused,
     guardAgainstPause,

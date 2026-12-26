@@ -28,6 +28,7 @@ const MAINNET: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 
 const mocks = vi.hoisted(() => ({
     deviceIdOf: vi.fn(),
+    handoffDeviceIdOf: vi.fn(),
     selectedNetwork: {} as Record<string, string>,
     decodeFromBase64: vi.fn(),
     loggerWarn: vi.fn(),
@@ -81,6 +82,7 @@ vi.mock('@perawallet/wallet-core-multisig', () => ({
 vi.mock('@perawallet/wallet-core-signing', () => ({
     classifyHandoffPoll: mocks.classifyHandoffPoll,
     useHandoffResolver: mocks.useHandoffResolver,
+    handoffDeviceIdOf: mocks.handoffDeviceIdOf,
     recordSubmissionAttempt: mocks.recordSubmissionAttempt,
     markSubmissionUnknown: mocks.markSubmissionUnknown,
     resolveSubmissionAttempt: mocks.resolveSubmissionAttempt,
@@ -151,6 +153,9 @@ beforeEach(() => {
     mocks.handoffs = {}
     mocks.selectedNetwork = { algorand: 'mainnet' }
     mocks.deviceIdOf.mockReturnValue('device-1')
+    mocks.handoffDeviceIdOf.mockImplementation(
+        (handoff: SwapHandoffRecord) => handoff.deviceId,
+    )
     mocks.getSignRequestsWithSignaturesQueryKey.mockImplementation(
         (scope: ChainScope, id: string) => ['msig', scope, id],
     )
@@ -204,8 +209,41 @@ describe('swaps/useSwapCosignResolver', () => {
         expect(descriptor.select([{ id: 'other' }, match])).toBe(match)
     })
 
-    it('disables the poll while backgrounded or before a device id is set', () => {
+    it('polls and declines with the id current at each request', async () => {
         const handoff = makeRecord()
+        mocks.handoffs = { 'req-1': handoff }
+        render()
+        const descriptor = config().poll(handoff)
+        config().resolve({ kind: 'ready', assembledBytes: [] }, handoff, {
+            proposer_address: 'PROPOSER',
+        })
+        const { deps } = mocks.resolveSwapHandoffOutcome.mock.calls[0][0]
+
+        mocks.handoffDeviceIdOf.mockReturnValue('device-2')
+        descriptor.queryFn()
+        await deps.declineSignRequest('req-1')
+
+        expect(mocks.getSignRequestsWithSignatures).toHaveBeenCalledWith(
+            MAINNET,
+            { device_id: 'device-2', proposed_sign_request_ids: ['req-1'] },
+        )
+        expect(mocks.addSignature.mock.calls[0][2][0].device_id).toBe(
+            'device-2',
+        )
+    })
+
+    it('polls with the stored id when the deployment has none', () => {
+        const handoff = makeRecord()
+        mocks.handoffs = { 'req-1': handoff }
+        mocks.deviceIdOf.mockReturnValue(null)
+
+        render()
+
+        expect(config().poll(handoff).enabled).toBe(true)
+    })
+
+    it('disables the poll while backgrounded or without any device id', () => {
+        const handoff = makeRecord({ deviceId: '' })
         mocks.handoffs = { 'req-1': handoff }
 
         render(false)
@@ -582,6 +620,27 @@ describe('settleCosignAttempt', () => {
 
         expect(mockFunnel.lateCompleted).not.toHaveBeenCalled()
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('confirmed: marks with the current device id, not the stored one', async () => {
+        const deps = settleDeps()
+        mocks.handoffDeviceIdOf.mockReturnValue('device-2')
+
+        await settleCosignAttempt(
+            {
+                'req-1': makeRecord({
+                    submission: { txIds: ['txid-1'], submittedAt: 2 },
+                }),
+            },
+            MAINNET,
+            ['txid-1'],
+            'confirmed',
+            deps,
+        )
+
+        expect(deps.markConfirmed).toHaveBeenCalledWith(
+            expect.objectContaining({ deviceId: 'device-2' }),
+        )
     })
 
     it('failed: reports nothing, since the router settles it from the chain, and removes the handoff', async () => {

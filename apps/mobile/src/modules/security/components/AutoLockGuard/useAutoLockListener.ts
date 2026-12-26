@@ -12,7 +12,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePinCode, useSecurityStore } from '@perawallet/wallet-core-security'
-import { useBottomSheetStore } from '@modules/bottom-sheet'
 import {
     clearAccountsStore,
     readPendingWipe,
@@ -26,8 +25,10 @@ import {
     type AppStateValue,
     getAppStatePlatform,
     getAppStateTransition,
+    isActiveAppState,
 } from '@utils/app-state'
 import { useIsMounted } from '@hooks/useIsMounted'
+import { useMirroredLockState } from './useMirroredLockState'
 
 type UseAutoLockListenerResult = {
     isLocked: boolean
@@ -53,35 +54,15 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
     const lockRequestVersion = useSecurityStore(
         state => state.lockRequestVersion,
     )
-    const setAppLockActive = useSecurityStore(state => state.setAppLockActive)
-    const setPresentationHeld = useBottomSheetStore(
-        state => state.setPresentationHeld,
-    )
 
     const [isLocked, setIsLocked] = useState(false)
     const [isInitialized, setIsInitialized] = useState(false)
     const [isChecking, setIsChecking] = useState(true)
 
-    // Mirror the guard overlay outward: the bottom-sheet hold is what keeps
-    // ALL sheets from painting into the covered layer and "popping in" the
-    // moment the PIN is accepted — BottomSheetManager reads it
-    // directly. The security-store flag stays mirrored for any non-sheet
-    // consumer.
     const isGuardActive =
         isLocked || isChecking || !isInitialized || isWipeRecoveryRequired
-    useEffect(() => {
-        setAppLockActive(isGuardActive)
-        setPresentationHeld(isGuardActive, 'app-lock')
-    }, [setAppLockActive, setPresentationHeld, isGuardActive])
-    // Never leave the flags stuck on if the guard unmounts (route-tree swap) —
-    // a stale `true` would hold sheets forever.
-    useEffect(
-        () => () => {
-            setAppLockActive(false)
-            setPresentationHeld(false, 'app-lock')
-        },
-        [setAppLockActive, setPresentationHeld],
-    )
+    const { setAppLockActive, setLockCheckDue } =
+        useMirroredLockState(isGuardActive)
     // The app stays mounted under the lock overlay, so a focused field keeps
     // first-responder status and iOS brings its keyboard back over the PIN pad.
     useEffect(() => {
@@ -138,6 +119,9 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
                     //
                     if (expired) {
                         setIsLocked(true)
+                        // Not only through the mirror above, which follows a
+                        // render after the check stops being due.
+                        setAppLockActive(true)
                     }
                 } catch (error) {
                     // No previousState/nextState here: a coalesced
@@ -156,8 +140,10 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
             } while (hasPendingForegroundCheck.current)
         } finally {
             isForegroundCheckInFlight.current = false
+            // The app may have left again during the check.
+            if (isActiveAppState(appState.current)) setLockCheckDue(false)
         }
-    }, [checkAutoLock, isLocked])
+    }, [checkAutoLock, isLocked, setAppLockActive, setLockCheckDue])
 
     const unlock = useCallback(() => {
         setIsChecking(false)
@@ -292,6 +278,7 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
             }
 
             if (didLeaveForeground) {
+                setLockCheckDue(true)
                 recordBackground()
             } else if (didEnterForeground) {
                 void recordForeground()
@@ -308,7 +295,7 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
         return () => {
             subscription.remove()
         }
-    }, [appStatePlatform, recordBackground, recordForeground])
+    }, [appStatePlatform, recordBackground, recordForeground, setLockCheckDue])
 
     return {
         isLocked,

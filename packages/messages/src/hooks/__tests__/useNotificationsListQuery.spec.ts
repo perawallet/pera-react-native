@@ -12,7 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { onlineManager } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { createWrapper } from '@perawallet/wallet-extension-platform/test-utils'
 import { useNotificationsListQuery } from '../useNotificationsListQuery'
 import { fetchNotificationList } from '../../api/notifications'
@@ -390,6 +390,253 @@ describe('useNotificationsListQuery', () => {
         await result.current.fetchNextPage()
 
         expect(fetchNotificationList).toHaveBeenCalledTimes(1)
+    })
+
+    describe('pages the server emptied', () => {
+        const nextOf = (cursor: string) =>
+            `https://api.example.com/notifications/?cursor=${cursor}`
+        // Page n is asked for with cursor `n`, the first with none.
+        const servePages = (rowsPerPage: number[]) =>
+            vi
+                .mocked(fetchNotificationList)
+                .mockImplementation(async (_deployment, _deviceID, cursor) => {
+                    const index = Number(cursor || 0)
+                    return {
+                        next:
+                            index + 1 < rowsPerPage.length
+                                ? nextOf(`${index + 1}`)
+                                : null,
+                        previous: null,
+                        results: Array.from(
+                            { length: rowsPerPage[index] },
+                            (_, row) => ({
+                                id: `${index}-${row}`,
+                                creation_datetime: '2026-11-09T12:00:00Z',
+                            }),
+                        ),
+                    }
+                })
+        const idsOf = (rows: { id: string }[]) => rows.map(({ id }) => id)
+        const emptyPages = (count: number) => Array<number>(count).fill(0)
+
+        beforeEach(() => {
+            vi.mocked(fetchNotificationList).mockReset()
+        })
+
+        it('goes past an empty first page', async () => {
+            servePages([0, 1])
+            const { result } = renderHook(() => useNotificationsListQuery(), {
+                wrapper: createWrapper(),
+            })
+
+            await waitFor(() => expect(result.current.isPending).toBe(false))
+
+            expect(idsOf(result.current.data)).toEqual(['1-0'])
+            expect(result.current.hasNextPage).toBe(false)
+        })
+
+        it('goes past an empty page in the middle', async () => {
+            servePages([1, 0, 1, 1])
+            const { result } = renderHook(() => useNotificationsListQuery(), {
+                wrapper: createWrapper(),
+            })
+            await waitFor(() => expect(result.current.data).toHaveLength(1))
+
+            result.current.fetchNextPage()
+
+            await waitFor(() =>
+                expect(idsOf(result.current.data)).toEqual(['0-0', '2-0']),
+            )
+            expect(fetchNotificationList).toHaveBeenCalledTimes(3)
+            expect(result.current.hasNextPage).toBe(true)
+        })
+
+        it('stops after 10 empty pages and goes on from there when asked again', async () => {
+            servePages([...emptyPages(12), 1])
+            const { result } = renderHook(() => useNotificationsListQuery(), {
+                wrapper: createWrapper(),
+            })
+
+            await waitFor(() => expect(result.current.isPending).toBe(false))
+            expect(fetchNotificationList).toHaveBeenCalledTimes(10)
+            expect(result.current.data).toEqual([])
+            expect(result.current.hasNextPage).toBe(true)
+
+            result.current.fetchNextPage()
+
+            await waitFor(() =>
+                expect(idsOf(result.current.data)).toEqual(['12-0']),
+            )
+            expect(fetchNotificationList).toHaveBeenCalledTimes(13)
+        })
+
+        it('reads at most 10 empty pages in a refetch of several loaded pages', async () => {
+            servePages([1, 1, 1, 1])
+            const { result } = renderHook(() => useNotificationsListQuery(), {
+                wrapper: createWrapper(),
+            })
+            for (const loaded of [1, 2, 3]) {
+                await waitFor(() =>
+                    expect(result.current.data).toHaveLength(loaded),
+                )
+                if (loaded < 3) result.current.fetchNextPage()
+            }
+
+            servePages([1, ...emptyPages(25), 1])
+            vi.mocked(fetchNotificationList).mockClear()
+            result.current.refetch()
+
+            await waitFor(() => expect(result.current.data).toHaveLength(1))
+            expect(fetchNotificationList).toHaveBeenCalledTimes(11)
+            expect(result.current.hasNextPage).toBe(true)
+
+            result.current.fetchNextPage()
+            await waitFor(() =>
+                expect(fetchNotificationList).toHaveBeenCalledTimes(21),
+            )
+            expect(fetchNotificationList).toHaveBeenNthCalledWith(
+                12,
+                'live',
+                'test-device-id',
+                '11',
+            )
+        })
+
+        describe('when one fetch overtakes another', () => {
+            const tick = () =>
+                act(async () => {
+                    await new Promise(resolve => setTimeout(resolve, 5))
+                })
+            const renderLoaded = async (rows: number) => {
+                const { result } = renderHook(
+                    () => useNotificationsListQuery(),
+                    { wrapper: createWrapper() },
+                )
+                for (let loaded = 1; loaded <= rows; loaded++) {
+                    await waitFor(() =>
+                        expect(result.current.data).toHaveLength(loaded),
+                    )
+                    if (loaded < rows) {
+                        act(() => result.current.fetchNextPage())
+                    }
+                }
+                return result
+            }
+            // Holds each request from here on; a first page has cursor ''.
+            const holdRequests = () => {
+                const serve = vi
+                    .mocked(fetchNotificationList)
+                    .getMockImplementation()!
+                let held: { cursor?: string; release: () => void }[] = []
+                vi.mocked(fetchNotificationList).mockImplementation(
+                    async (...asked) => {
+                        await new Promise<void>(release => {
+                            held.push({ cursor: asked[2], release })
+                        })
+                        return serve(...asked)
+                    },
+                )
+                const release = async (
+                    matches: (cursor?: string) => boolean,
+                ) => {
+                    const ready = held.filter(({ cursor }) => matches(cursor))
+                    held = held.filter(({ cursor }) => !matches(cursor))
+                    ready.forEach(request => request.release())
+                    await tick()
+                    return ready.length > 0
+                }
+                return {
+                    releaseOne: () => release(() => true),
+                    releaseAllPastFirstPages: async () => {
+                        while (await release(cursor => cursor !== '')) continue
+                    },
+                    releaseAll: async () => {
+                        while (await release(() => true)) continue
+                    },
+                }
+            }
+
+            it('keeps every loaded row when a refetch overtakes paging on', async () => {
+                servePages([1, 1, 1, ...emptyPages(25), 1])
+                const result = await renderLoaded(3)
+                const requests = holdRequests()
+
+                act(() => result.current.fetchNextPage())
+                await requests.releaseOne()
+                await requests.releaseOne()
+                act(() => result.current.refetch())
+                await requests.releaseAllPastFirstPages()
+                await requests.releaseAll()
+
+                expect(idsOf(result.current.data)).toEqual([
+                    '0-0',
+                    '1-0',
+                    '2-0',
+                ])
+                vi.mocked(fetchNotificationList).mockClear()
+                act(() => result.current.fetchNextPage())
+                expect(fetchNotificationList).toHaveBeenCalledWith(
+                    'live',
+                    'test-device-id',
+                    '3',
+                )
+            })
+
+            it('skips no row when a refetch overtakes a refetch', async () => {
+                servePages([
+                    1,
+                    ...emptyPages(4),
+                    1,
+                    1,
+                    1,
+                    ...emptyPages(8),
+                    1,
+                    1,
+                ])
+                const rows = ['0-0', '5-0', '6-0', '7-0', '16-0', '17-0']
+                const result = await renderLoaded(rows.length)
+                const requests = holdRequests()
+
+                act(() => result.current.refetch())
+                await requests.releaseOne()
+                await requests.releaseOne()
+                act(() => result.current.refetch())
+                await requests.releaseAllPastFirstPages()
+                await requests.releaseAll()
+
+                // The 10 empty pages one fetch may read end inside the second
+                // gap, so the last rows are read by paging on.
+                expect(idsOf(result.current.data)).toEqual(rows.slice(0, 4))
+                for (const loaded of [5, 6]) {
+                    act(() => result.current.fetchNextPage())
+                    await requests.releaseAll()
+                    expect(idsOf(result.current.data)).toEqual(
+                        rows.slice(0, loaded),
+                    )
+                }
+                expect(result.current.hasNextPage).toBe(false)
+            })
+        })
+
+        it('refetches loaded pages with one request each when none is empty', async () => {
+            servePages([1, 1, 1])
+            const { result } = renderHook(() => useNotificationsListQuery(), {
+                wrapper: createWrapper(),
+            })
+            await waitFor(() => expect(result.current.data).toHaveLength(1))
+            result.current.fetchNextPage()
+            await waitFor(() => expect(result.current.data).toHaveLength(2))
+            vi.mocked(fetchNotificationList).mockClear()
+
+            result.current.refetch()
+
+            await waitFor(() => expect(result.current.isRefetching).toBe(false))
+            expect(
+                vi
+                    .mocked(fetchNotificationList)
+                    .mock.calls.map(([, , cursor]) => cursor),
+            ).toEqual(['', '1'])
+        })
     })
 
     describe('offline and error states', () => {

@@ -13,6 +13,7 @@
 import * as SplashScreen from 'expo-splash-screen'
 import {
     readDeviceSecretHeader,
+    setDeviceReplacedHandler,
     setLateResultsAllowed,
 } from '@perawallet/wallet-core-device'
 import {
@@ -27,6 +28,7 @@ import { registerLocaleTour } from '@modules/locale-tour/register'
 import { isAndroid } from '@utils/platform'
 import { registerHardwareWalletTransports } from './hardware-wallet-transports'
 import { registerChainAdapters } from './chain-adapters'
+import { clearReplacedDevice } from './clear-replaced-device'
 
 /**
  * Process-wide setup that has to land before the React tree mounts. Called by
@@ -42,6 +44,7 @@ export const initRuntime = (): void => {
     registerHardwareWalletTransports(getProvider().hardwareWalletRegistry)
     registerChainAdapters()
     setDeviceSecretProvider(readDeviceSecretHeader)
+    setDeviceReplacedHandler(clearReplacedDevice)
     // Seeds onlineManager before QueryProvider mounts, so early queries never
     // fire-and-fail against a dead link.
     void initNetworkStatus()

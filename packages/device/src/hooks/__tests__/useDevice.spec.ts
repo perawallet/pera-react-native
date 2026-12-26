@@ -1923,6 +1923,114 @@ describe('services/device/hooks', () => {
             ([{ data }]) => (data as { id?: string }).id,
         )
 
+    describe('what the app keeps about a device', () => {
+        const GIVEN_UP = { at: 1, givenUpId: 'DEV-1' }
+        const mountWithHandler = async (storedId?: string) => {
+            const device = await mountDevice(storedId)
+            const { setDeviceReplacedHandler } =
+                await import('../../registrations')
+            const idsAtCall: unknown[] = []
+            const handler = vi.fn(async () => {
+                idsAtCall.push(device.liveId())
+            })
+            setDeviceReplacedHandler(handler)
+            return { ...device, handler, idsAtCall }
+        }
+
+        test('is cleared before the id of a re-created device is stored', async () => {
+            const { register, handler, idsAtCall, liveId } =
+                await mountWithHandler('DEV-1')
+            mockedRegisterDeviceMutation
+                .mockRejectedValueOnce(refusedWith(404))
+                .mockResolvedValueOnce({ id: 'DEV-2' })
+
+            await register()
+
+            expect(handler).toHaveBeenCalledExactlyOnceWith('live')
+            expect(idsAtCall).toEqual(['DEV-1'])
+            expect(liveId()).toBe('DEV-2')
+        })
+
+        test('is cleared once for a device that was given up, also after a restart', async () => {
+            const { register, handler, idsAtCall, setState } =
+                await mountWithHandler()
+            setState({ deviceReplacedAt: { live: GIVEN_UP } })
+            mockedRegisterDeviceMutation.mockResolvedValue({ id: 'DEV-2' })
+
+            await register()
+            await register()
+
+            expect(handler).toHaveBeenCalledExactlyOnceWith('live')
+            expect(idsAtCall).toEqual([null])
+        })
+
+        test.each([
+            ['a first registration', undefined, {}],
+            ['the same device', 'DEV-1', { live: { at: 1 } }],
+            [
+                'the server answers with the device that was given up',
+                undefined,
+                { live: GIVEN_UP },
+            ],
+            [
+                'the last replacement was answered long ago',
+                undefined,
+                { live: { at: 1 } },
+            ],
+            [
+                'a replacement on the other deployment',
+                undefined,
+                { developer: GIVEN_UP },
+            ],
+        ])('stays: %s', async (_, storedId, deviceReplacedAt) => {
+            const { register, handler, setState } =
+                await mountWithHandler(storedId)
+            setState({ deviceReplacedAt })
+            mockedRegisterDeviceMutation.mockResolvedValue({ id: 'DEV-1' })
+
+            await register()
+
+            expect(handler).not.toHaveBeenCalled()
+        })
+
+        test.each([
+            ['fails', () => Promise.reject(new Error('disk full'))],
+            ['hangs', () => new Promise<void>(() => undefined)],
+        ])(
+            'does not hold up the new device when clearing %s',
+            async (_, clear) => {
+                const { register, handler, liveId } =
+                    await mountWithHandler('DEV-1')
+                handler.mockImplementation(clear)
+                mockedRegisterDeviceMutation
+                    .mockRejectedValueOnce(refusedWith(404))
+                    .mockResolvedValueOnce({ id: 'DEV-2' })
+
+                await register()
+
+                expect(liveId()).toBe('DEV-2')
+            },
+        )
+
+        test('is not followed by the new id when a wipe came during the clearing', async () => {
+            const { register, handler, liveId, setState, ...device } =
+                await mountWithHandler()
+            setState({ deviceReplacedAt: { live: GIVEN_UP } })
+            mockedRegisterDeviceMutation.mockResolvedValue({ id: 'DEV-2' })
+            handler.mockImplementation(async () => {
+                void device.withRegistrationsPaused(async () => {
+                    await device.whenRegistrationSettles('live', 1)
+                    await new Promise(resolve => setTimeout(resolve, 100))
+                })
+                await new Promise(resolve => setTimeout(resolve, 50))
+            })
+
+            await expect(register()).rejects.toThrow('paused')
+
+            expect(liveId()).toBeNull()
+        })
+    })
+
     describe('with a device secret', () => {
         test.each(['lost', 'unreadable'] as const)(
             'sends nothing for a stored device while the secret is %s',
@@ -2082,6 +2190,69 @@ describe('services/device/hooks', () => {
             expect(device.state().refusedSecretDeployments).toEqual([])
         })
 
+        test.each([
+            ['awaitingProof', 'due', false],
+            ['awaitingProof', undefined, false],
+            [undefined, 'due', false],
+            ['due', undefined, false],
+            ['due', 'due', true],
+            ['due', 'awaitingProof', true],
+            ['awaitingProof', 'awaitingProof', true],
+            [undefined, undefined, true],
+        ] as const)(
+            'for a request sent while %s and refused while %s, notes the refusal: %s',
+            async (before, after, isRefused) => {
+                const device = await mountDevice('DEV-1')
+                mockedReadStatus.mockResolvedValue('ok')
+                device.setState({
+                    secretRegistration: before ? { live: before } : {},
+                })
+                const refusal = refusedWith(422, 'device_secret_mismatch')
+                mockedRegisterDeviceMutation.mockImplementationOnce(
+                    async () => {
+                        device.setState({
+                            secretRegistration: after ? { live: after } : {},
+                        })
+                        throw refusal
+                    },
+                )
+
+                await expect(device.register()).rejects.toBe(refusal)
+
+                expect(device.state().refusedSecretDeployments).toEqual(
+                    isRefused ? ['live'] : [],
+                )
+                expect(device.state().secretRegistration.live).toBe(
+                    isRefused ? 'awaitingProof' : after,
+                )
+            },
+        )
+
+        test('does not settle a due registration by creating a device', async () => {
+            const device = await mountDevice('DEV-1')
+            device.setState({
+                secretDeployments: ['live'],
+                secretRegistration: { live: 'due' },
+            })
+            mockedReadStatus.mockResolvedValue('ok')
+            mockedRegisterDeviceMutation
+                .mockRejectedValueOnce(refusedWith(404))
+                .mockResolvedValueOnce({ id: 'DEV-2' })
+            const { useDeviceStore } = await import('../../store')
+            const seen = new Set<unknown>()
+            const unsubscribe = useDeviceStore.subscribe(state =>
+                seen.add(state.secretRegistration.live),
+            )
+
+            await device.register()
+            unsubscribe()
+
+            expect([...seen]).toEqual(['awaitingProof'])
+            expect(device.state().secretRegistration).toEqual({
+                live: 'awaitingProof',
+            })
+        })
+
         test('settles a due registration that carried the secret', async () => {
             const device = await mountDevice('DEV-1')
             mockedReadStatus.mockResolvedValue('ok')
@@ -2176,6 +2347,62 @@ describe('services/device/hooks', () => {
                 expect(device.liveId()).toBe('DEV-1')
             },
         )
+
+        describe('replaced by another window during its request', () => {
+            const mountReplaced = async (
+                newId: string | null,
+                before: DeviceSecretStatus,
+            ) => {
+                const device = await mountDevice('DEV-1')
+                mockedReadStatus
+                    .mockResolvedValueOnce(before)
+                    .mockResolvedValue('ok')
+                mockedRegisterDeviceMutation.mockImplementationOnce(
+                    async () => {
+                        device.state().setDeviceID('live', newId)
+                        throw refusedWith(404)
+                    },
+                )
+                return device
+            }
+
+            // Without a secret at first: the other window has forgotten the old
+            // one and made another by the time the answer is here.
+            test.each(['ok', 'none'] as const)(
+                'registers against the new device, secret at first: %s',
+                async before => {
+                    const device = await mountReplaced('DEV-2', before)
+
+                    expect(await device.register()).toEqual({
+                        createdNew: false,
+                    })
+
+                    expect(idsSent()).toEqual(['DEV-1', 'DEV-2'])
+                    expect(device.liveId()).toBe('DEV-2')
+                },
+            )
+
+            test('creates nothing while that window still registers its own', async () => {
+                const device = await mountReplaced(null, 'ok')
+
+                await expect(device.register()).rejects.toMatchObject({
+                    status: 404,
+                })
+
+                expect(idsSent()).toEqual(['DEV-1'])
+            })
+
+            test('still creates a device when the new one is unknown too', async () => {
+                const device = await mountReplaced('DEV-2', 'ok')
+                mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                    refusedWith(404),
+                )
+
+                expect(await device.register()).toEqual({ createdNew: true })
+
+                expect(idsSent()).toEqual(['DEV-1', 'DEV-2', undefined])
+            })
+        })
 
         test('clears a push token once more when a secret turned up behind a 404', async () => {
             const device = await mountDevice('DEV-1')

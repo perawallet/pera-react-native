@@ -18,6 +18,7 @@ import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     completeMultisigHandoff,
     deriveSubmissionAttemptFromBytes,
+    handoffDeviceIdOf,
     SubmissionError,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
@@ -163,7 +164,7 @@ export const resolveSwapHandoffOutcome = async ({
     record: SwapHandoffRecord
     deps: SwapHandoffResolutionDeps
 }): Promise<void> => {
-    const { signRequestId, swapIdStr, deviceId, plan } = record
+    const { signRequestId, swapIdStr, plan } = record
     // After any group lands, the router settles the order from the chain.
     let hasBroadcast = false
 
@@ -234,7 +235,7 @@ export const resolveSwapHandoffOutcome = async ({
             markConfirmed: () =>
                 deps.markConfirmed({
                     scope: record.scope,
-                    deviceId,
+                    deviceId: handoffDeviceIdOf(record),
                     signRequestIds: [signRequestId],
                 }),
             decline: () => deps.declineSignRequest(signRequestId),

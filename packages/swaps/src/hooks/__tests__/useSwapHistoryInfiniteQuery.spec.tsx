@@ -13,7 +13,11 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import React from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PeraNetworkError } from '@perawallet/wallet-core-shared'
@@ -368,6 +372,185 @@ describe('swaps/useSwapHistoryInfiniteQuery', () => {
         expect(result.current.isLoading).toBe(false)
     })
 
+    test('returns the same refetch and fetchNextPage across renders', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [makeSwapHistoryItem()],
+            next: null,
+        })
+        const { result, rerender } = renderHook(
+            () => useSwapHistoryInfiniteQuery(ACCOUNTS),
+            { wrapper: createWrapper() },
+        )
+        await waitFor(() => expect(result.current.swaps).toHaveLength(1))
+        const { refetch, fetchNextPage } = result.current
+
+        rerender()
+
+        expect(result.current.refetch).toBe(refetch)
+        expect(result.current.fetchNextPage).toBe(fetchNextPage)
+    })
+
+    describe('when the router refuses a cursor', () => {
+        const refusedCursor = () =>
+            new PeraNetworkError('client', {
+                status: 422,
+                backendCode: 'invalid_cursor',
+            })
+        const pageOf = (orderId: string, next: string | null) => ({
+            results: [makeSwapHistoryItem({ orderId })],
+            next,
+        })
+        const cursorsAsked = () =>
+            vi.mocked(fetchSwapHistory).mock.calls.map(([sent]) => sent.cursor)
+
+        test('reads the list again from the start, keeping its rows and raising no error', async () => {
+            let finishRestart: () => void = () => {}
+            vi.mocked(fetchSwapHistory)
+                .mockResolvedValueOnce(pageOf('a', 'dead'))
+                .mockRejectedValueOnce(refusedCursor())
+                .mockReturnValueOnce(
+                    new Promise(resolve => {
+                        finishRestart = () => resolve(pageOf('a2', 'fresh'))
+                    }),
+                )
+                .mockResolvedValueOnce(pageOf('b', null))
+            const seenErrors: boolean[] = []
+
+            const { result } = renderHook(
+                () => {
+                    const history = useSwapHistoryInfiniteQuery(ACCOUNTS)
+                    seenErrors.push(history.isError)
+                    return history
+                },
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() => expect(result.current.hasNextPage).toBe(true))
+            act(() => result.current.fetchNextPage())
+            await waitFor(() =>
+                expect(cursorsAsked()).toEqual([undefined, 'dead', undefined]),
+            )
+            expect(result.current.swaps.map(item => item.orderId)).toEqual([
+                'a',
+            ])
+
+            // The end of the list asking again must not cut the restart short.
+            act(() => result.current.fetchNextPage())
+            await act(async () => finishRestart())
+            await waitFor(() =>
+                expect(result.current.swaps.map(item => item.orderId)).toEqual([
+                    'a2',
+                ]),
+            )
+            act(() => result.current.fetchNextPage())
+            await waitFor(() => expect(result.current.swaps).toHaveLength(2))
+
+            expect(cursorsAsked()).toEqual([
+                undefined,
+                'dead',
+                undefined,
+                'fresh',
+            ])
+            expect(seenErrors).not.toContain(true)
+        })
+
+        test('raises the error when the next cursor is refused too, then restarts for a later one', async () => {
+            vi.mocked(fetchSwapHistory).mockImplementation(
+                async ({ cursor }) => {
+                    if (cursor) throw refusedCursor()
+                    return pageOf('a', 'dead')
+                },
+            )
+
+            const { result } = renderHook(
+                () => useSwapHistoryInfiniteQuery(ACCOUNTS),
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() => expect(result.current.hasNextPage).toBe(true))
+
+            await act(async () => result.current.fetchNextPage())
+            await waitFor(() =>
+                expect(cursorsAsked()).toEqual([undefined, 'dead', undefined]),
+            )
+            expect(result.current.isError).toBe(false)
+
+            await act(async () => result.current.fetchNextPage())
+            await waitFor(() => expect(result.current.isError).toBe(true))
+            expect(cursorsAsked()).toHaveLength(4)
+            expect(result.current.swaps).toHaveLength(1)
+
+            await act(async () => result.current.fetchNextPage())
+            await waitFor(() => expect(cursorsAsked()).toHaveLength(6))
+            await waitFor(() => expect(result.current.isError).toBe(false))
+        })
+
+        test('restarts again once a page loaded in between', async () => {
+            vi.mocked(fetchSwapHistory)
+                .mockResolvedValueOnce(pageOf('a', 'dead'))
+                .mockRejectedValueOnce(refusedCursor())
+                .mockResolvedValueOnce(pageOf('a', 'c2'))
+                .mockResolvedValueOnce(pageOf('b', 'dead'))
+                .mockRejectedValueOnce(refusedCursor())
+                .mockResolvedValueOnce(pageOf('a', 'c2'))
+                .mockResolvedValueOnce(pageOf('b', null))
+
+            const { result } = renderHook(
+                () => useSwapHistoryInfiniteQuery(ACCOUNTS),
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() => expect(result.current.hasNextPage).toBe(true))
+            for (const asked of [3, 4, 7]) {
+                act(() => result.current.fetchNextPage())
+                await waitFor(() => expect(cursorsAsked()).toHaveLength(asked))
+                await act(async () => {})
+            }
+
+            await waitFor(() => expect(result.current.hasNextPage).toBe(false))
+            expect(result.current.isError).toBe(false)
+            expect(result.current.swaps).toHaveLength(2)
+        })
+    })
+
+    test('keeps the error on a retry made offline instead of reading as empty', async () => {
+        vi.mocked(fetchSwapHistory).mockRejectedValue(new Error('down'))
+        const { result } = renderHook(
+            () => useSwapHistoryInfiniteQuery(ACCOUNTS),
+            { wrapper: createWrapper() },
+        )
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        onlineManager.setOnline(false)
+        try {
+            await act(async () => result.current.refetch())
+
+            expect(result.current.isError).toBe(true)
+        } finally {
+            onlineManager.setOnline(true)
+        }
+    })
+
+    test('keeps the loaded rows when a refetch finds the router unavailable', async () => {
+        vi.mocked(fetchSwapHistory)
+            .mockResolvedValueOnce({
+                results: [makeSwapHistoryItem()],
+                next: null,
+            })
+            .mockRejectedValueOnce(
+                new PeraNetworkError('server', {
+                    status: 503,
+                    backendCode: 'temporarily_unavailable',
+                }),
+            )
+
+        const { result } = renderHook(
+            () => useSwapHistoryInfiniteQuery(ACCOUNTS),
+            { wrapper: createWrapper() },
+        )
+        await waitFor(() => expect(result.current.swaps).toHaveLength(1))
+        act(() => result.current.refetch())
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(result.current.swaps).toHaveLength(1)
+    })
+
     describe('across batches', () => {
         const MANY = Array.from({ length: 25 }, (_, index) => ({
             scope: SCOPE,
@@ -506,6 +689,61 @@ describe('swaps/useSwapHistoryInfiniteQuery', () => {
             expect(result.current.hasFailedBatch).toBe(true)
         })
 
+        test("keeps a batch's loaded rows when its refetch fails", async () => {
+            let isDown = false
+            vi.mocked(fetchSwapHistory).mockImplementation(async params => {
+                if (isDown && idsOf(params) === 5) {
+                    throw new PeraNetworkError('server', { status: 503 })
+                }
+                return {
+                    results: [
+                        makeSwapHistoryItem({ orderId: `${idsOf(params)}` }),
+                    ],
+                    next: null,
+                }
+            })
+
+            const { result } = renderHook(
+                () => useSwapHistoryInfiniteQuery(MANY),
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() => expect(result.current.swaps).toHaveLength(2))
+            isDown = true
+            act(() => result.current.refetch())
+
+            await waitFor(() =>
+                expect(result.current.hasFailedBatch).toBe(true),
+            )
+            expect(result.current.swaps).toHaveLength(2)
+        })
+
+        test('reports loading, not the failure, while a failed batch is read again', async () => {
+            let answer: () => void = () => {}
+            vi.mocked(fetchSwapHistory).mockImplementation(async params => {
+                if (idsOf(params) === 5) throw new Error('down')
+                return { results: [], next: null }
+            })
+
+            const { result } = renderHook(
+                () => useSwapHistoryInfiniteQuery(MANY),
+                { wrapper: createWrapper() },
+            )
+            await waitFor(() =>
+                expect(result.current.hasFailedBatch).toBe(true),
+            )
+            vi.mocked(fetchSwapHistory).mockReturnValue(
+                new Promise(resolve => {
+                    answer = () => resolve({ results: [], next: null })
+                }),
+            )
+            act(() => result.current.refetch())
+
+            await waitFor(() => expect(result.current.isLoading).toBe(true))
+            await act(async () => answer())
+            await waitFor(() => expect(result.current.isLoading).toBe(false))
+            expect(result.current.hasFailedBatch).toBe(false)
+        })
+
         test('flags a failed batch when the batches that loaded have no rows', async () => {
             vi.mocked(fetchSwapHistory).mockImplementation(async params => {
                 if (idsOf(params) === 5) throw new Error('offline')
@@ -570,6 +808,50 @@ describe('swaps/useSwapHistoryInfiniteQuery', () => {
 
                 expect(result.current.isLoading).toBe(false)
                 expect(result.current.isError).toBe(true)
+            } finally {
+                vi.useRealTimers()
+            }
+        })
+
+        test('waits again on a retry with no device id, asking nothing until one registers', async () => {
+            vi.useFakeTimers()
+            try {
+                mockDeviceId.byDeployment = { live: null, developer: null }
+                vi.mocked(fetchSwapHistory).mockResolvedValue({
+                    results: [makeSwapHistoryItem()],
+                    next: null,
+                })
+                const { result, rerender } = renderHook(
+                    () => useSwapHistoryInfiniteQuery(MANY.slice(0, 1)),
+                    { wrapper: createWrapper() },
+                )
+                act(() => {
+                    vi.advanceTimersByTime(10_000)
+                })
+                expect(result.current.isError).toBe(true)
+
+                await act(async () => result.current.refetch())
+
+                expect(result.current.isLoading).toBe(true)
+                expect(result.current.isError).toBe(false)
+                expect(fetchSwapHistory).not.toHaveBeenCalled()
+                act(() => {
+                    vi.advanceTimersByTime(10_000)
+                })
+                expect(result.current.isError).toBe(true)
+
+                await act(async () => result.current.refetch())
+                mockDeviceId.byDeployment = {
+                    live: 'device-1',
+                    developer: null,
+                }
+                rerender()
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1)
+                })
+
+                expect(fetchSwapHistory).toHaveBeenCalledTimes(1)
+                expect(result.current.swaps).toHaveLength(1)
             } finally {
                 vi.useRealTimers()
             }

@@ -24,7 +24,7 @@ import {
     isDeviceSecretMismatchError,
     readDeviceSecretStatus,
 } from '../secret'
-import { useDeviceStore } from '../store'
+import { deviceIdForDeployment, useDeviceStore } from '../store'
 
 // The backend answers a known device that leaves its secret out as it answers
 // an unknown one, and that answer replaces the device. So one that may have a
@@ -54,8 +54,9 @@ const sendOnce = async (
     send: () => Promise<DeviceResponse>,
 ): Promise<DeviceResponse> => {
     const store = useDeviceStore.getState()
-    const settlesDue =
-        hasSecret && store.secretRegistration[deployment] === 'due'
+    const before = store.secretRegistration[deployment]
+    // Not one that creates a device: the new one does not hold the secret yet.
+    const settlesDue = hasSecret && deviceId !== undefined && before === 'due'
     try {
         const response = await send()
         assertRegistrationMayStore(deployment)
@@ -63,7 +64,11 @@ const sendOnce = async (
         return response
     } catch (error) {
         assertRegistrationMayStore(deployment)
-        if (isDeviceSecretMismatchError(error)) {
+        // A proof may have bound the secret while this request was on its way,
+        // and another window may have settled that already.
+        const now = useDeviceStore.getState().secretRegistration[deployment]
+        const isOutdated = now !== before && now !== 'awaitingProof'
+        if (isDeviceSecretMismatchError(error) && !isOutdated) {
             store.markDeviceSecretRefused(deployment, deviceId ?? null)
         }
         // The key store can lock between the status and the header.
@@ -89,6 +94,13 @@ export const sendRegistration = async (
         return await sendOnce(deployment, deviceId, hasSecret, send)
     } catch (error) {
         if (deviceId === undefined || !isNotFoundError(error)) throw error
+        // Another window replaced the device, so the secret is another device's.
+        if (
+            deviceIdForDeployment(useDeviceStore.getState(), deployment) !==
+            deviceId
+        ) {
+            throw error
+        }
         // Another window, or a proof that overlapped this request, may have
         // made a secret this request did not carry.
         const hasSecretNow = await canSendSecret(deployment, deviceId, true)

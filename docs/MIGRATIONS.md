@@ -544,6 +544,9 @@ the launch error never clears them: it opens the next keystore generation beside
 - State that belongs to a keystore secret takes its name from `nameInKeystore`, as the cloud backup's
   id does. A backup id next to another generation's keys would show the wrong recovery phrase, or
   upload the old wallets to a backup set up after the loss.
+- The device secret stays behind too. `secretKeystores` names the generation it was made in, so the next
+  proof sync replaces the device instead of retrying keys it can't reach, unless a key added since can
+  take the secret over. Favorites and price alerts stay with the replaced device for good.
 - A later generation never uses the passkey module: its native side knows only generation 1, and
   publishing another key would overwrite its copy of the first.
 - `wipeKeystoreStorage` clears every generation. Nothing else deletes from one that is not in use, so a

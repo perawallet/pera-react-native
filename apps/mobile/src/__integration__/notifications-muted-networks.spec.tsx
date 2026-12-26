@@ -180,6 +180,16 @@ describe('Flow: Notifications list on a muted network', () => {
         expect(screen.queryByText(BASE_TEXT)).toBeNull()
     })
 
+    it('Given the server left the first page empty, then the list shows the rows of the next one', async () => {
+        serveList({ first: [], second: [ETHEREUM_ROW] })
+        renderWithNavigation(NotificationsScreen, 'Notifications')
+
+        await waitFor(() => {
+            expect(screen.getByText(ETHEREUM_TEXT)).toBeTruthy()
+        })
+        expect(screen.queryByText('notifications.empty_title')).toBeNull()
+    })
+
     it('Given every row is a Base row and Base is off, then the empty state shows', async () => {
         serveList({ first: [BASE_ROW] })
         useDeviceStore.getState().setChainMuted('base', true)

@@ -273,6 +273,35 @@ export class StaleSignRequestError extends PipelineError {
     }
 }
 
+export type DeviceProofErrorReason = 'unavailable' | 'refused'
+
+/**
+ * A joint request was stopped before its first signature, because this device
+ * did not prove the acting account's key. Only `unavailable` can pass later.
+ */
+export class DeviceProofError extends PipelineError {
+    readonly reason: DeviceProofErrorReason
+
+    constructor(reason: DeviceProofErrorReason) {
+        const canPassLater = reason === 'unavailable'
+        super(
+            'The wallet could not confirm that it holds the key for this account',
+            undefined,
+            {
+                retryable: canPassLater,
+                expected: true,
+                titleKey: i18nKey('errors.device_proof.title'),
+                messageKey: canPassLater
+                    ? i18nKey('errors.device_proof.body')
+                    : i18nKey('errors.device_proof.final_body'),
+                params: { reason },
+            },
+        )
+        this.name = 'DeviceProofError'
+        this.reason = reason
+    }
+}
+
 export class InvalidSignableDataError extends PipelineError {
     constructor(reason: string) {
         super(`Invalid signable data: ${reason}`, undefined, {

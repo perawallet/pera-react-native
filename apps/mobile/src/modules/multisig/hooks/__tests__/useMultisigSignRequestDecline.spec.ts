@@ -17,7 +17,10 @@ import type {
     MultisigSignRequest,
     SignRequestStatus,
 } from '@perawallet/wallet-core-multisig'
-import type { SignRequest } from '@perawallet/wallet-core-signing'
+import {
+    DeviceProofError,
+    type SignRequest,
+} from '@perawallet/wallet-core-signing'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type {
     ChainId,
@@ -68,7 +71,10 @@ vi.mock('@perawallet/wallet-core-multisig', () => ({
 }))
 
 const rejectRequestMock = vi.fn()
+const ensureKeyProvenMock = vi.fn()
 vi.mock('@perawallet/wallet-core-signing', () => ({
+    DeviceProofError: class DeviceProofError extends Error {},
+    ensureKeyProven: (...args: unknown[]) => ensureKeyProvenMock(...args),
     chainIdOfSignRequest: (request: { chainId: string }) => request.chainId,
     scopeOfSignRequest: (request: { txs: { scope: ChainScope }[] }) =>
         request.txs[0]?.scope,
@@ -80,6 +86,11 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
 const errorToastMock = vi.fn()
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({ errorToast: errorToastMock }),
+}))
+
+const showErrorMock = vi.fn()
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: showErrorMock }),
 }))
 
 const invalidateInboxMock = vi.fn()
@@ -160,6 +171,8 @@ describe('useMultisigSignRequestDecline', () => {
         declineMutateAsyncMock.mockReset().mockResolvedValue(undefined)
         declineIsPendingMock.mockReset().mockReturnValue(false)
         errorToastMock.mockReset()
+        showErrorMock.mockReset()
+        ensureKeyProvenMock.mockReset().mockResolvedValue(undefined)
         useAllAccountsMock.mockReset().mockReturnValue([])
         rejectRequestMock.mockReset()
         invalidateInboxMock.mockReset()
@@ -524,6 +537,88 @@ describe('useMultisigSignRequestDecline', () => {
             expect(invalidateInboxMock).not.toHaveBeenCalled()
         })
     })
+
+    describe('the check of the acting key', () => {
+        const SCOPE = { chainId: 'algorand', networkId: 'mainnet' }
+        const renderDecline = () =>
+            renderHook(() =>
+                useMultisigSignRequestDecline({
+                    mode: 'decline',
+                    request: buildSignRequest(),
+                    signerAddress: SIGNER,
+                }),
+            )
+        const renderCancel = () =>
+            renderHook(() =>
+                useMultisigSignRequestDecline({
+                    mode: 'cancel',
+                    chainId: 'algorand',
+                    signRequest: buildMultisigSignRequest(),
+                }),
+            )
+
+        it.each([
+            ['decline', renderDecline, SIGNER],
+            ['cancel', renderCancel, PROPOSER],
+        ])(
+            '%s waits for it, with the address that acts only',
+            async (_, render, address) => {
+                useAllAccountsMock.mockReturnValue([
+                    buildAccount(OTHER),
+                    buildAccount(PROPOSER),
+                ])
+                let pass: () => void = () => undefined
+                ensureKeyProvenMock.mockReturnValue(
+                    new Promise<void>(resolve => {
+                        pass = resolve
+                    }),
+                )
+                const { result } = render()
+
+                let confirming: Promise<void> = Promise.resolve()
+                act(() => {
+                    confirming = result.current.handleConfirm()
+                })
+                expect(ensureKeyProvenMock.mock.calls).toEqual([
+                    [SCOPE, address],
+                ])
+                expect(result.current.isPending).toBe(true)
+                expect(declineMutateAsyncMock).not.toHaveBeenCalled()
+
+                await act(async () => {
+                    pass()
+                    await confirming
+                })
+                expect(declineMutateAsyncMock).toHaveBeenCalledWith({
+                    address,
+                    deviceId: 'device-123',
+                })
+                expect(result.current.isPending).toBe(false)
+            },
+        )
+
+        it.each([
+            ['decline', renderDecline],
+            ['cancel', renderCancel],
+        ])(
+            '%s sends nothing when it fails, and shows its copy',
+            async (_, render) => {
+                useAllAccountsMock.mockReturnValue([buildAccount(PROPOSER)])
+                const error = new DeviceProofError('unavailable')
+                ensureKeyProvenMock.mockRejectedValue(error)
+                const { result } = render()
+
+                await act(() => result.current.handleConfirm())
+
+                expect(declineMutateAsyncMock).not.toHaveBeenCalled()
+                expect(rejectRequestMock).not.toHaveBeenCalled()
+                expect(showErrorMock.mock.calls).toEqual([[error]])
+                expect(errorToastMock).not.toHaveBeenCalled()
+                expect(result.current.isPending).toBe(false)
+            },
+        )
+    })
+
     describe('chain resolution', () => {
         it('declines on the sign request chain, Algorand', () => {
             renderHook(() =>

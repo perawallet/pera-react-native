@@ -14,13 +14,15 @@ import { useHiddenTokensInvalidation } from '@perawallet/wallet-core-accounts'
 import { useAppLockFromVault } from '@modules/vault'
 import { useBackupSyncLifecycle } from '@modules/cloud-backup'
 import { useDatabaseResetNotice } from '@hooks/useDatabaseResetNotice'
+import { useDeviceProofLifecycle } from '@hooks/useDeviceProofLifecycle'
 
-// Native runs the backup sync from RootComponent, which the web shell
-// replaces. Main surface only (popup or expanded tab): an approval window
+// Native runs the backup sync and the device proofs from RootComponent, which
+// the web shell replaces. Main surface only (popup or expanded tab): an approval window
 // running its own manager would open a second sync and socket beside it.
 export const MainSurfaceLifecycle = (): null => {
     useAppLockFromVault()
     useBackupSyncLifecycle()
+    useDeviceProofLifecycle({ isEnabled: true })
     useHiddenTokensInvalidation()
     useDatabaseResetNotice()
     return null

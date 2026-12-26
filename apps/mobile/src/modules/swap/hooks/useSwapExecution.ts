@@ -371,6 +371,10 @@ export const useSwapExecution = ({
                         title: stepTitle,
                     }
                 }
+                case 'device-proof-failed': {
+                    const copy = copyOf(failure.error)
+                    return { message: copy.body, title: copy.title }
+                }
                 // An offline failure surfaces its own copy — never the algod
                 // fallback, which would blame the node for a request that
                 // never reached it. An unknown outcome keeps its own headline:

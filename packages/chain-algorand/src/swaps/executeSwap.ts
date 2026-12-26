@@ -24,6 +24,7 @@ import {
     isMultisigAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
+    DeviceProofError,
     getOpenSubmissionAttempts,
     STALE_OPEN_ATTEMPT_MS,
     SubmissionError,
@@ -87,16 +88,24 @@ const failed = (failure: SwapExecutionFailure): ExecuteSwapResult => ({
     failure,
 })
 
-const signingFailure = (error: unknown): ExecuteSwapResult =>
+const signingFailure = (error: unknown): ExecuteSwapResult => {
+    if (error instanceof DeviceProofError) {
+        return failed({
+            phase: 'signing',
+            reason: 'device-proof-failed',
+            error,
+        })
+    }
     // Guard rejections carry an i18n key of their own; everything else gets
     // generic copy rather than the raw error text.
-    error instanceof QuantumSwapBlockedError
+    return error instanceof QuantumSwapBlockedError
         ? failed({
               phase: 'signing',
               reason: 'quantum-blocked',
               translationKey: error.translationKey,
           })
         : failed({ phase: 'signing', reason: 'signing-failed' })
+}
 
 /**
  * Runs a quote through preflight → order → sign → submit → order report.

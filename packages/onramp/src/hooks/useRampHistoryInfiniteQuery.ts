@@ -10,15 +10,23 @@
  limitations under the License
  */
 
-import { useMemo } from 'react'
-import { skipToken, useInfiniteQuery } from '@tanstack/react-query'
+import { useCallback, useMemo, useState } from 'react'
+import {
+    onlineManager,
+    skipToken,
+    useInfiniteQuery,
+} from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     isNotFoundError,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import { isAccountNotOnDeviceError } from '@perawallet/wallet-core-swaps'
+import {
+    isAccountNotOnDeviceError,
+    isInvalidCursorError,
+    useNextPageOrRestart,
+} from '@perawallet/wallet-core-swaps'
 
 import { fundFunnel } from '../analytics'
 import { getRampHistory, type RampHistoryPage } from '../api'
@@ -78,6 +86,7 @@ export const useRampHistoryInfiniteQuery = ({
     status,
     isActive = true,
 }: UseRampHistoryInfiniteQueryParams): UseRampHistoryInfiniteQueryResult => {
+    const isEnabled = Boolean(deviceId && accountAddress)
     const query = useInfiniteQuery({
         queryKey: onrampQueryKeys.history(deviceId, accountAddress, scope),
         queryFn:
@@ -96,10 +105,33 @@ export const useRampHistoryInfiniteQuery = ({
         initialPageParam: undefined as Optional<string>,
         getNextPageParam: (lastPage: RampHistoryPage) =>
             lastPage.cursor ?? undefined,
-        enabled: Boolean(deviceId && accountAddress),
+        enabled: isEnabled,
         refetchInterval: currentQuery =>
             getRampHistoryRefetchIntervalMs(currentQuery.state.error, isActive),
     })
+
+    const loadNextPage = useNextPageOrRestart(
+        query,
+        `${deviceId}|${accountAddress}`,
+    )
+    const fetchNextPage = useCallback(() => void loadNextPage(), [loadNextPage])
+
+    const { refetch: readAgain } = query
+    const [isRetrying, setIsRetrying] = useState(false)
+    const canRead = isEnabled && scope !== null
+    // A manual refetch ignores `enabled`, and a skipToken query rejects it.
+    // Paused, a list with nothing loaded would drop its error and read as empty.
+    const refetch = useCallback(() => {
+        if (!canRead || !onlineManager.isOnline()) return
+        setIsRetrying(true)
+        void readAgain().then(() => setIsRetrying(false))
+    }, [canRead, readAgain])
+
+    // A failed list being read again on purpose; the poll keeps the error up.
+    const isReadingAgain =
+        query.isRefetching &&
+        query.isError &&
+        (isRetrying || isInvalidCursorError(query.error))
 
     // Stable identity while pages are unchanged — consumers feed this to lists.
     const items = useMemo(() => {
@@ -111,16 +143,13 @@ export const useRampHistoryInfiniteQuery = ({
 
     return {
         items,
-        isLoading: query.isLoading,
+        isLoading: query.isLoading || isReadingAgain,
         isFetchingNextPage: query.isFetchingNextPage,
-        isError: query.isError,
+        isError: query.isError && !isReadingAgain,
         isAccountNotOnDevice: isAccountNotOnDeviceError(query.error),
-        error: query.error,
+        error: isReadingAgain ? null : query.error,
         hasNextPage: query.hasNextPage ?? false,
-        fetchNextPage: () => void query.fetchNextPage(),
-        // A skipToken query rejects a manual refetch.
-        refetch: () => {
-            if (scope !== null) void query.refetch()
-        },
+        fetchNextPage,
+        refetch,
     }
 }

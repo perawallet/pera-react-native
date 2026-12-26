@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useSigningActionButtons } from '../useSigningActionButtons'
 import {
+    DeviceProofError,
     getDelegatedUnsignableReason,
     isSignRequestMultisigUnsignable,
     useSigningPipeline,
@@ -29,6 +30,7 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 const QUANTUM_SIGNER = vi.hoisted(() => ({ id: 'quantum-signer' }))
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
+    DeviceProofError: class DeviceProofError extends Error {},
     useSigningPipeline: vi.fn(),
     useSigningRequest: vi.fn(),
     isSignRequestMultisigUnsignable: vi.fn(() => false),
@@ -490,6 +492,33 @@ describe('useSigningActionButtons', () => {
 
             expect(showError).not.toHaveBeenCalled()
         })
+
+        it.each([
+            ['shows', true, 1],
+            // The dApp's own error surface tells that one.
+            ['does not show', false, 0],
+        ])(
+            '%s an unconfirmed account over a callback when a retry is possible: %s',
+            (_, isRetryable, times) => {
+                setupPipelineCapturingHandler({
+                    signerType: 'multisig',
+                    transport: { kind: 'callback' },
+                    kind: { type: 'transactions' },
+                })
+                renderHook(() => useSigningActionButtons())
+
+                act(() => {
+                    capturedHandler?.({
+                        type: 'signing_failed',
+                        error: new DeviceProofError('unavailable'),
+                        failedDuringState: 'signing',
+                        isRetryable,
+                    })
+                })
+
+                expect(showError).toHaveBeenCalledTimes(times)
+            },
+        )
     })
 
     describe('dApp request analytics', () => {

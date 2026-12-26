@@ -18,6 +18,7 @@ import { useQuantumDappWarning } from '@hooks/useQuantumDappWarning'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
+    DeviceProofError,
     chainIdOfSignRequest,
     getDelegatedUnsignableReason,
     isExternalCallbackSource,
@@ -111,7 +112,14 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
             // error UI, so skip it for hardware signers.
             if (pipeline.resolved?.signerType === 'hardware') return
 
-            if (pipeline.resolved?.transport.kind === 'network') {
+            // Its retry is this slider, on which nothing else says what happened.
+            const isKeyUnconfirmed =
+                event.isRetryable && event.error instanceof DeviceProofError
+
+            if (
+                pipeline.resolved?.transport.kind === 'network' ||
+                isKeyUnconfirmed
+            ) {
                 // Recognized node rejections (overspend, stale-rekey "should
                 // have been authorized by"…) get their localized copy from
                 // the toast; unrecognized ones keep the caller's title.

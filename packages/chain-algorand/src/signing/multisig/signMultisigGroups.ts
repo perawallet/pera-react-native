@@ -11,16 +11,50 @@
  */
 
 import {
+    findAccountByAddressOn,
+    getAuthAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
     createSigningStrategySelector,
     signGroupsBySignerAccount,
     type MultisigSignerInput,
     type SigningResult,
 } from '@perawallet/wallet-core-signing'
+import { algorandAddressOf } from '../../accounts/vocabulary'
 import {
     buildDeferredProposeSigningResult,
     getProposeParticipants,
     shouldDeferPropose,
 } from './multisigParticipants'
+
+/**
+ * The backend takes a joint request only from a device that has proven the
+ * proposer's key. What finds no proposer is left to the errors of the signing.
+ */
+const ensureProposersProven = async ({
+    groups,
+    allAccounts,
+    scope,
+    ensureKeyProven,
+}: MultisigSignerInput): Promise<void> => {
+    if (!ensureKeyProven) return
+    const proposers = new Set<string>()
+    for (const { signerAddress } of groups) {
+        const sender = findAccountByAddressOn(
+            allAccounts,
+            scope.chainId,
+            signerAddress,
+        )
+        if (!sender || shouldDeferPropose(sender, allAccounts)) continue
+        const joint = getAuthAccount(sender, allAccounts, scope.chainId)
+        const [proposer] = joint
+            ? getProposeParticipants(joint, allAccounts)
+            : []
+        const address = proposer && algorandAddressOf(proposer)
+        if (address) proposers.add(address)
+    }
+    for (const address of proposers) await ensureKeyProven(scope, address)
+}
 
 /**
  * Signs each multisig group with every local-key (Algo25
@@ -73,6 +107,8 @@ export const signMultisigGroups = async (
         getAllAccounts: () => allAccounts,
         scope,
     })
+
+    await ensureProposersProven(input)
 
     return signGroupsBySignerAccount(
         groups,

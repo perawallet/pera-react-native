@@ -37,6 +37,7 @@ import {
 } from '@perawallet/wallet-core-multisig'
 import {
     classifyHandoffPoll,
+    handoffDeviceIdOf,
     markSubmissionUnknown,
     recordSubmissionAttempt,
     resolveSubmissionAttempt,
@@ -117,7 +118,7 @@ export const settleCosignAttempt = async (
                 () =>
                     deps.markConfirmed({
                         scope: record.scope,
-                        deviceId: record.deviceId,
+                        deviceId: handoffDeviceIdOf(record),
                         signRequestIds: [record.signRequestId],
                     }),
                 'mark-confirmed',
@@ -231,12 +232,14 @@ export const useSwapCosignResolver = ({
             ),
             queryFn: (): Promise<SignRequestResponse[]> =>
                 getSignRequestsWithSignatures(handoff.scope, {
-                    device_id: deviceIdOf(deploymentOf(handoff.scope)) ?? '',
+                    device_id: handoffDeviceIdOf(handoff),
                     proposed_sign_request_ids: [handoff.signRequestId],
                 }),
             select: (data: SignRequestResponse[]) =>
                 data.find(item => item.id === handoff.signRequestId),
-            enabled: isAppActive && !!deviceIdOf(deploymentOf(handoff.scope)),
+            enabled:
+                isAppActive &&
+                !!(deviceIdOf(deploymentOf(handoff.scope)) ?? handoff.deviceId),
         }),
         [deviceIdOf, isAppActive],
     )
@@ -294,10 +297,10 @@ export const useSwapCosignResolver = ({
                     reportError,
                     // Cancel the proposer's own request (decline = the final
                     // word) so the pending sheet/inbox go terminal. Best-effort:
-                    // skipped if the backend didn't echo a proposer address or
-                    // the device id isn't ready.
+                    // skipped only if the backend didn't echo a proposer
+                    // address or there is no device id at all.
                     declineSignRequest: async (signRequestId: string) => {
-                        const deviceId = deviceIdOf(deploymentOf(handoff.scope))
+                        const deviceId = handoffDeviceIdOf(handoff)
                         if (!proposerAddress || !deviceId) return
                         await addSignature(handoff.scope, signRequestId, [
                             {
@@ -315,13 +318,7 @@ export const useSwapCosignResolver = ({
                 },
             })
         },
-        [
-            deviceIdOf,
-            markConfirmed,
-            markHandoffSubmitted,
-            removeHandoff,
-            reportError,
-        ],
+        [markConfirmed, markHandoffSubmitted, removeHandoff, reportError],
     )
 
     useEffect(() => {

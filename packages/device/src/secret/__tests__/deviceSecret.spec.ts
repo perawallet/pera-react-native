@@ -79,6 +79,7 @@ const createWindowProvider = () => {
                 keys = update({ keys }).keys
             },
         }),
+        nameInKeystore: (name: string) => name,
         isMasterKeyReadError: (error: Error) => error.message === 'keychain',
         keystoreSubtle: globalThis.crypto.subtle,
         refreshSharedKeys,

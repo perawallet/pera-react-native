@@ -25,6 +25,7 @@ import {
     timeoutErrorOf,
     withDeadline,
     withLock,
+    isLockHeld,
     withLockIfFree,
     withTimeout,
 } from '../async'
@@ -635,6 +636,34 @@ describe('withDeadline', () => {
         )
 
         expect(wasAborted).toBe(true)
+    })
+})
+
+describe('isLockHeld', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
+
+    it('Given no Web Locks, when a holder in this realm runs, then it is held until that settles', async () => {
+        vi.stubGlobal('navigator', {})
+        let release: () => void = () => {}
+        const holder = withLockIfFree(
+            'seen',
+            () => new Promise<void>(resolve => (release = resolve)),
+        )
+        expect(await isLockHeld('seen')).toBe(true)
+        expect(await isLockHeld('other')).toBe(false)
+
+        release()
+        await holder
+        expect(await isLockHeld('seen')).toBe(false)
+    })
+
+    it('Given Web Locks, when another page holds the name, then it is held', async () => {
+        const query = async () => ({ held: [{ name: 'seen' }], pending: [] })
+        vi.stubGlobal('navigator', { locks: { query } })
+        expect(await isLockHeld('seen')).toBe(true)
+        expect(await isLockHeld('other')).toBe(false)
     })
 })
 

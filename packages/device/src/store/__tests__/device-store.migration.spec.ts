@@ -17,9 +17,12 @@ import { useDeviceStore } from '../store'
 import v1 from '../__fixtures__/device-store/v1.json'
 import v2 from '../__fixtures__/device-store/v2.json'
 
-const secretDefaults = {
+const defaults = {
     secretDeployments: [],
+    secretKeystores: {},
+    hardwareProofs: {},
     secretRegistration: {},
+    deviceReplacedAt: {},
 }
 
 describe('device-store migration', () => {
@@ -34,10 +37,10 @@ describe('device-store migration', () => {
                 deviceIdOrigins: { 'algorand/mainnet': 'migrated' },
                 pushToken: 'push-token-1',
                 mutedChainIds: [],
-                ...secretDefaults,
+                ...defaults,
             },
         },
-        { fixture: v2, expected: { ...v2.state, ...secretDefaults } },
+        { fixture: v2, expected: { ...v2.state, ...defaults } },
     ])(
         'hydrates the v$fixture.version fixture to its migrated state',
         async ({ fixture, expected }) => {

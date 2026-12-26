@@ -77,6 +77,7 @@ export {
     isAccountQuery,
     isAccountBalancesHistoryQuery,
     getDelegatedAddressesQueryKey,
+    getInvalidateAccountHoldingsPredicate,
     getOnChainAccountStateQueryKey,
 } from './querykeys'
 export * from './useAccountFundedNetworksQuery'

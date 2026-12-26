@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => {
         initDecimalConfig: record('initDecimalConfig'),
         setDeviceSecretProvider: vi.fn(),
         readDeviceSecretHeader: vi.fn(),
+        setDeviceReplacedHandler: vi.fn(),
+        clearReplacedDevice: vi.fn(),
         registerAppBottomSheets: record('registerAppBottomSheets'),
         registerChainAdapters: record('registerChainAdapters'),
         watchSharedStores: record('watchSharedStores'),
@@ -40,6 +42,9 @@ vi.mock('@perawallet/wallet-core-shared', () => ({
     initDecimalConfig: mocks.initDecimalConfig,
     setDeviceSecretProvider: mocks.setDeviceSecretProvider,
 }))
+vi.mock('../clear-replaced-device', () => ({
+    clearReplacedDevice: mocks.clearReplacedDevice,
+}))
 vi.mock('../bottom-sheet-registrations', () => ({
     registerAppBottomSheets: mocks.registerAppBottomSheets,
 }))
@@ -51,6 +56,7 @@ vi.mock('../watchSharedStores.web', () => ({
 }))
 vi.mock('@perawallet/wallet-core-device', () => ({
     readDeviceSecretHeader: mocks.readDeviceSecretHeader,
+    setDeviceReplacedHandler: mocks.setDeviceReplacedHandler,
     setLateResultsAllowed: mocks.setLateResultsAllowed,
 }))
 vi.mock('@perawallet/wallet-core-settings', () => ({
@@ -89,6 +95,14 @@ describe('initRuntime (web)', () => {
         ])
         expect(mocks.syncAnalyticsConsent).toHaveBeenCalledWith(
             mocks.setLateResultsAllowed,
+        )
+    })
+
+    it('clears the marks of a replaced device', () => {
+        initRuntime()
+
+        expect(mocks.setDeviceReplacedHandler).toHaveBeenCalledExactlyOnceWith(
+            mocks.clearReplacedDevice,
         )
     })
 

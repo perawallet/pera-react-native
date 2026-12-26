@@ -476,9 +476,17 @@ export type LocalKeySignerInput = {
     scope: ChainScope
 }
 
+/** Rejects when this device cannot show the server that it holds the address's key. */
+export type EnsureKeyProvenFn = (
+    scope: ChainScope,
+    address: string,
+) => Promise<void>
+
 export type MultisigSignerInput = LocalKeySignerInput & {
     hardwareWalletRegistry?: HardwareWalletRegistry
     signingCallbacks?: SigningCallbacks
+    /** Awaited for each proposer before the first signature. */
+    ensureKeyProven?: EnsureKeyProvenFn
 }
 
 export interface CreateMultisigStrategyOptions {

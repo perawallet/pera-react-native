@@ -17,6 +17,8 @@ import {
     deviceMuteChannelOf,
     isSentInDeviceRegistration,
     registerDevice,
+    requestKeyProofChallenge,
+    submitKeyProofs,
 } from '../endpoints'
 import {
     deviceChainAdapters,
@@ -441,6 +443,75 @@ describe('isSentInDeviceRegistration', () => {
         expect(isSentInDeviceRegistration(onAlgorand, 'algorand', 'live')).toBe(
             false,
         )
+    })
+})
+
+describe('key proof endpoints', () => {
+    const refusals = [
+        'unknown_device',
+        'invalid_nonce',
+        'device_secret_mismatch',
+    ]
+    const key = { chain: 'some-chain', address: 'ADDR_A' }
+
+    beforeEach(() => {
+        mockedQueryClient.mockReset()
+    })
+
+    it('asks for a challenge with the hash, not the secret', async () => {
+        const answer = { nonce: 'ab', missing: [key] }
+        mockedQueryClient.mockResolvedValue({
+            data: answer,
+            status: 200,
+            statusText: 'OK',
+        })
+
+        expect(
+            await requestKeyProofChallenge('live', '12', {
+                secretHash: 'cd',
+                keys: [key],
+            }),
+        ).toEqual(answer)
+        expect(mockedQueryClient.mock.calls).toEqual([
+            [
+                {
+                    backend: 'pera',
+                    deployment: 'live',
+                    method: 'POST',
+                    url: 'api/v4/devices/12/key-proofs/challenge/',
+                    data: { secret_hash: 'cd', keys: [key] },
+                    expectedErrorCodes: refusals,
+                },
+            ],
+        ])
+    })
+
+    it('submits proofs only with a readable secret', async () => {
+        const results = [{ ...key, result: 'proven' }]
+        const body = {
+            nonce: 'ab',
+            proofs: [{ ...key, format: 'normal' as const, signature: 'sig' }],
+        }
+        mockedQueryClient.mockResolvedValue({
+            data: { results },
+            status: 200,
+            statusText: 'OK',
+        })
+
+        expect(await submitKeyProofs('developer', '12', body)).toEqual(results)
+        expect(mockedQueryClient.mock.calls).toEqual([
+            [
+                {
+                    backend: 'pera',
+                    deployment: 'developer',
+                    method: 'POST',
+                    url: 'api/v4/devices/12/key-proofs/',
+                    deviceSecret: 'required',
+                    data: body,
+                    expectedErrorCodes: refusals,
+                },
+            ],
+        ])
     })
 })
 

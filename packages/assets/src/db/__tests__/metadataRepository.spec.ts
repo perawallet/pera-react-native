@@ -12,12 +12,13 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import {
     runMigrations,
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import type { PeraAsset } from '../../models'
 import {
@@ -30,10 +31,12 @@ import {
     upsertNodeAssets,
     getAssetsByIds,
     updateAssetPeraMetadata,
+    clearDeviceMarks,
     deleteAssets,
     expireAllAssets,
     peraAssetFromJoinRow,
 } from '../metadataRepository'
+import { AssetsPeraSchema } from '../schema'
 import { getStaleOrMissingAssetIds } from '../syncQueries'
 import {
     upsertAssetPrices,
@@ -740,6 +743,107 @@ describe('asset metadata repository', () => {
                 scope: MAINNET_SCOPE,
             })
             expect(remaining.map(p => p.assetId)).toEqual(['200'])
+        })
+    })
+
+    describe('clearDeviceMarks', () => {
+        const mark = (
+            assetId: string,
+            scope: typeof MAINNET_SCOPE | typeof TESTNET_SCOPE,
+            updates: Partial<PeraAsset['peraMetadata']>,
+        ) => updateAssetPeraMetadata({ db, assetId, scope, updates })
+        const marksIn = async (
+            scope: typeof MAINNET_SCOPE | typeof TESTNET_SCOPE,
+        ) => {
+            const rows = await db.select().from(AssetsPeraSchema).all()
+            return rows
+                .filter(row => row.scope === toScopeKey(scope))
+                .map(({ assetId, isFavorited, peraMetadataJson }) => {
+                    const meta = JSON.parse(peraMetadataJson ?? '{}')
+                    return [
+                        assetId,
+                        isFavorited,
+                        meta.isFavorited,
+                        meta.isPriceAlertEnabled,
+                    ]
+                })
+        }
+
+        it('spares a mark that is set while it is held up', async () => {
+            let release: () => void = () => undefined
+            const held = new Promise<void>(resolve => {
+                release = resolve
+            })
+            const now = vi.spyOn(Date, 'now')
+            now.mockReturnValue(1000)
+            await mark('1', MAINNET_SCOPE, { isFavorited: true })
+            await mark('2', MAINNET_SCOPE, { isFavorited: true })
+
+            const slow = new Proxy(db, {
+                get: (target, key) =>
+                    key === 'update'
+                        ? (...args: Parameters<Database['update']>) => ({
+                              set: (values: object) => ({
+                                  where: (condition: SQL) => ({
+                                      run: async () => {
+                                          await held
+                                          await target
+                                              .update(...args)
+                                              .set(values)
+                                              .where(condition)
+                                              .run()
+                                      },
+                                  }),
+                              }),
+                          })
+                        : Reflect.get(target, key),
+            })
+            const clearing = clearDeviceMarks({ db: slow, deployment: 'live' })
+            now.mockReturnValue(1001)
+            await mark('2', MAINNET_SCOPE, { isPriceAlertEnabled: true })
+            release()
+            await clearing
+            now.mockRestore()
+
+            expect(await marksIn(MAINNET_SCOPE)).toEqual([
+                ['1', false, false, false],
+                ['2', true, true, true],
+            ])
+        })
+
+        it('drops both marks of its deployment and nothing else', async () => {
+            await mark('1', MAINNET_SCOPE, { isFavorited: true })
+            await mark('2', MAINNET_SCOPE, {
+                isPriceAlertEnabled: true,
+                verificationTier: 'verified',
+                description: 'Kept',
+            })
+            await mark('1', TESTNET_SCOPE, {
+                isFavorited: true,
+                isPriceAlertEnabled: true,
+            })
+
+            await clearDeviceMarks({ db, deployment: 'live' })
+
+            expect(await marksIn(MAINNET_SCOPE)).toEqual([
+                ['1', false, false, false],
+                ['2', false, false, false],
+            ])
+            expect(await marksIn(TESTNET_SCOPE)).toEqual([
+                ['1', true, true, true],
+            ])
+            const rows = await db.select().from(AssetsPeraSchema).all()
+            const untouched = rows.find(
+                row =>
+                    row.assetId === '2' &&
+                    row.scope === toScopeKey(MAINNET_SCOPE),
+            )
+            expect(
+                JSON.parse(untouched?.peraMetadataJson ?? '{}'),
+            ).toMatchObject({
+                verificationTier: 'verified',
+                description: 'Kept',
+            })
         })
     })
 })

@@ -11,7 +11,7 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import type { DeviceIdOrigin, DeviceState } from '../models'
+import type { DeviceIdOrigin, DeviceState, ProofKey } from '../models'
 import {
     networkTierForMode,
     scopeFromNetworkColumn,
@@ -43,7 +43,10 @@ type PersistedDeviceState = {
     deviceIdOrigins?: Partial<Record<string, DeviceIdOrigin>>
     mutedChainIds?: ChainId[]
     secretDeployments?: DeviceState['secretDeployments']
+    secretKeystores?: DeviceState['secretKeystores']
+    hardwareProofs?: DeviceState['hardwareProofs']
     secretRegistration?: DeviceState['secretRegistration']
+    deviceReplacedAt?: DeviceState['deviceReplacedAt']
 }
 
 /**
@@ -84,6 +87,32 @@ export const deviceIdOriginFor = (
 ): Optional<DeviceIdOrigin> =>
     state.deviceIdOrigins[deviceStorageKey(deployment)]
 
+/** The `provenAt` key of a wallet key. */
+export const proofKeyIdOf = ({ chain, address }: ProofKey): string =>
+    `${chain}:${address}`
+
+const hardwareProofDatesOf = (
+    state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
+    deployment: WalletMode,
+): Record<string, number> => {
+    const proofs = state.hardwareProofs[deviceStorageKey(deployment)]
+    if (proofs?.deviceId !== deviceIdForDeployment(state, deployment)) return {}
+    return proofs?.provenAt ?? {}
+}
+
+/** The hardware keys with a proof date for the current device id, however old. */
+export const verifiedHardwareKeysOf = (
+    state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
+    deployment: WalletMode,
+): ProofKey[] =>
+    Object.keys(hardwareProofDatesOf(state, deployment)).map(id => {
+        const separator = id.indexOf(':')
+        return {
+            chain: id.slice(0, separator),
+            address: id.slice(separator + 1),
+        }
+    })
+
 const without = (
     deployments: readonly WalletMode[],
     deployment: WalletMode,
@@ -97,9 +126,12 @@ const initialState = {
     mutedChainIds: [] as ChainId[],
     registeredAccounts: {} as DeviceState['registeredAccounts'],
     secretDeployments: [] as WalletMode[],
+    secretKeystores: {} as DeviceState['secretKeystores'],
+    hardwareProofs: {} as DeviceState['hardwareProofs'],
     secretRegistration: {} as DeviceState['secretRegistration'],
     refusedSecretDeployments: [] as WalletMode[],
     registrationRequests: 0,
+    deviceReplacedAt: {} as DeviceState['deviceReplacedAt'],
 }
 
 export const useDeviceStore: UseBoundStore<
@@ -123,8 +155,17 @@ export const useDeviceStore: UseBoundStore<
                 // another device.
                 const needsProof =
                     id !== null && state.secretDeployments.includes(deployment)
+                const replacement = state.deviceReplacedAt[deployment]
                 set({
                     deviceIDs,
+                    // The id given up is answered for; the time still counts.
+                    ...(id !== null &&
+                        replacement && {
+                            deviceReplacedAt: {
+                                ...state.deviceReplacedAt,
+                                [deployment]: { at: replacement.at },
+                            },
+                        }),
                     refusedSecretDeployments: without(
                         state.refusedSecretDeployments,
                         deployment,
@@ -149,6 +190,17 @@ export const useDeviceStore: UseBoundStore<
                         : current.filter(pending => pending !== deployment),
                 })
             },
+            requestRegistration: () =>
+                set(({ registrationRequests }) => ({
+                    registrationRequests: registrationRequests + 1,
+                })),
+            setDeviceReplacedAt: (deployment, replacement) =>
+                set(({ deviceReplacedAt }) => ({
+                    deviceReplacedAt: {
+                        ...deviceReplacedAt,
+                        [deployment]: replacement,
+                    },
+                })),
             setDeviceIdOrigin: (
                 deployment: WalletMode,
                 origin: DeviceIdOrigin,
@@ -176,12 +228,16 @@ export const useDeviceStore: UseBoundStore<
                         [deployment]: accounts,
                     },
                 }),
-            markDeviceSecretMade: deployment => {
+            markDeviceSecretMade: (deployment, keystore) => {
                 const { secretDeployments, secretRegistration } = get()
                 set({
                     secretDeployments: secretDeployments.includes(deployment)
                         ? secretDeployments
                         : [...secretDeployments, deployment],
+                    secretKeystores: {
+                        ...get().secretKeystores,
+                        [deployment]: keystore,
+                    },
                     secretRegistration: {
                         ...secretRegistration,
                         [deployment]: 'awaitingProof',
@@ -191,10 +247,13 @@ export const useDeviceStore: UseBoundStore<
             markDeviceSecretForgotten: deployment => {
                 const { [deployment]: _forgotten, ...secretRegistration } =
                     get().secretRegistration
+                const { [deployment]: _keystore, ...secretKeystores } =
+                    get().secretKeystores
                 set({
                     secretDeployments: get().secretDeployments.filter(
                         marked => marked !== deployment,
                     ),
+                    secretKeystores,
                     secretRegistration,
                 })
             },
@@ -211,6 +270,45 @@ export const useDeviceStore: UseBoundStore<
                     secretRegistration: {
                         ...state.secretRegistration,
                         [deployment]: 'awaitingProof',
+                    },
+                })
+            },
+            markDeviceSecretHeld: (deployment, deviceId) => {
+                const state = get()
+                if (
+                    deviceIdForDeployment(state, deployment) !== deviceId ||
+                    state.secretRegistration[deployment] !== 'awaitingProof'
+                ) {
+                    return
+                }
+                set({
+                    secretRegistration: {
+                        ...state.secretRegistration,
+                        [deployment]: 'due',
+                    },
+                })
+            },
+            forgetHardwareProofs: (deployment, deviceId, keyIds) => {
+                const { hardwareProofs } = get()
+                const key = deviceStorageKey(deployment)
+                const proofs = hardwareProofs[key]
+                if (
+                    proofs?.deviceId !== deviceId ||
+                    !keyIds.some(id => id in proofs.provenAt)
+                ) {
+                    return
+                }
+                set({
+                    hardwareProofs: {
+                        ...hardwareProofs,
+                        [key]: {
+                            deviceId,
+                            provenAt: Object.fromEntries(
+                                Object.entries(proofs.provenAt).filter(
+                                    ([id]) => !keyIds.includes(id),
+                                ),
+                            ),
+                        },
                     },
                 })
             },
@@ -254,7 +352,10 @@ export const useDeviceStore: UseBoundStore<
                 deviceIdOrigins: state.deviceIdOrigins,
                 mutedChainIds: state.mutedChainIds,
                 secretDeployments: state.secretDeployments,
+                secretKeystores: state.secretKeystores,
+                hardwareProofs: state.hardwareProofs,
                 secretRegistration: state.secretRegistration,
+                deviceReplacedAt: state.deviceReplacedAt,
             }),
             // The Map is rebuilt here, not in onRehydrateStorage: after a
             // migration zustand writes the merged state back through
@@ -281,7 +382,10 @@ export const useDeviceStore: UseBoundStore<
                     deviceIdOrigins: persisted.deviceIdOrigins ?? {},
                     mutedChainIds: persisted.mutedChainIds ?? [],
                     secretDeployments: persisted.secretDeployments ?? [],
+                    secretKeystores: persisted.secretKeystores ?? {},
+                    hardwareProofs: persisted.hardwareProofs ?? {},
                     secretRegistration: persisted.secretRegistration ?? {},
+                    deviceReplacedAt: persisted.deviceReplacedAt ?? {},
                 }
             },
         },

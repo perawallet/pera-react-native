@@ -14,6 +14,7 @@ import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-inte
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     queryClient,
+    type DeviceSecretMode,
     type Maybe,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
@@ -22,7 +23,7 @@ export const SWAP_ROUTER_PATH = '/api/v4/swap/'
 
 // The app maps each of these to a user outcome, so a refusal is a breadcrumb,
 // not a defect. Codes it can't place (invalid_account, account_chain_mismatch,
-// invalid_asset_id, invalid_cursor) stay reportable.
+// invalid_asset_id) stay reportable.
 const ROUTER_REFUSAL_CODES: readonly string[] = [
     'amount_too_low',
     'amount_too_high',
@@ -35,6 +36,7 @@ const ROUTER_REFUSAL_CODES: readonly string[] = [
     'insufficient_balance',
     'device_not_found',
     'account_not_on_device',
+    'invalid_cursor',
 ]
 
 type RouterRequest = {
@@ -44,6 +46,7 @@ type RouterRequest = {
     path: string
     params?: Record<string, string | number>
     data?: unknown
+    deviceSecret?: DeviceSecretMode
 }
 
 // Every router route sits behind the app-integrity guard.
@@ -53,6 +56,7 @@ export const routerRequest = async ({
     path,
     params,
     data,
+    deviceSecret,
 }: RouterRequest): Promise<unknown> => {
     const response = await queryClient<unknown>({
         backend: 'pera',
@@ -63,6 +67,7 @@ export const routerRequest = async ({
         expectedErrorCodes: ROUTER_REFUSAL_CODES,
         ...(params ? { params } : {}),
         ...(data !== undefined ? { data } : {}),
+        ...(deviceSecret ? { deviceSecret } : {}),
     })
     return response.data
 }

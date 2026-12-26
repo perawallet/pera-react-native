@@ -24,6 +24,8 @@ import { RootComponent } from '../RootComponent'
 import { useAutoLockListener } from '@modules/security/components/AutoLockGuard/useAutoLockListener'
 import { useLockScreen } from '@modules/security/components/AutoLockGuard/useLockScreen'
 import { useDeviceRegistration } from '@perawallet/wallet-core-device'
+import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
+import { useDeviceProofLifecycle } from '@hooks/useDeviceProofLifecycle'
 
 // PromptContainer (T&C re-acceptance, PIN setup) must render
 // (a) inside RootContentContainer, above the navigator, and (b) inside
@@ -64,6 +66,10 @@ vi.mock(
 )
 vi.mock('@modules/cloud-backup', () => ({
     useBackupSyncLifecycle: () => undefined,
+}))
+
+vi.mock('@hooks/useDeviceProofLifecycle', () => ({
+    useDeviceProofLifecycle: vi.fn(),
 }))
 
 vi.mock('@modules/network', () => ({
@@ -296,5 +302,25 @@ describe('RootComponent connections provider mount point', () => {
         expect(
             provider.contains(screen.getByTestId('terms-acceptance-prompt')),
         ).toBe(true)
+    })
+})
+
+describe('RootComponent device proofs', () => {
+    it.each([
+        [{ isChecking: true, needsMigration: false }, false],
+        [{ isChecking: false, needsMigration: true }, false],
+        [{ isChecking: false, needsMigration: false }, true],
+    ])('with the migration at %o, are enabled: %s', (gate, isEnabled) => {
+        vi.mocked(useNeedsMigration).mockReturnValue({
+            ...gate,
+            dismiss: vi.fn(),
+            setSkipped: vi.fn(),
+            markStarted: vi.fn(),
+        })
+        setGuardActive(false)
+
+        render(<RootComponent fcmToken={null} />)
+
+        expect(useDeviceProofLifecycle).toHaveBeenLastCalledWith({ isEnabled })
     })
 })

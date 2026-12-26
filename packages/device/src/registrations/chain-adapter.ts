@@ -35,6 +35,41 @@ export type DeviceRegistrableAccount = {
  */
 export type DeviceChainMuteChannel = 'mutedChains' | 'accountItems'
 
+/** Structural twin of the signing package's `ProofFields`, which can't be named here. */
+export type ProofFieldsLike = {
+    readonly network: string
+    readonly chain: string
+    readonly deviceId: string
+    readonly secretHash: string
+    readonly nonce: string
+    readonly address: string
+}
+
+/**
+ * How a key of this chain proves to the devices API that this device holds it.
+ * A held key's message is the same for every chain; a hardware key's is not.
+ */
+export interface DeviceProofAdapter {
+    /** The API's `chain` value, which several chains can share. */
+    readonly chain: string
+    /** Set by the one chain whose network id names the deployment in every proof. */
+    readonly namesDeployment?: true
+    /** The address as the message and the request spell it. */
+    addressOf(address: string): string
+    /** What the key signs for `message`. */
+    payloadOf(message: Uint8Array): Uint8Array
+    /** The key store's signature as the API reads it. */
+    encodeSignature(signature: Uint8Array): string
+    /** Absent: a hardware key of this chain can't be proven. */
+    readonly hardware?: {
+        /** The encoded payload for the chain's Ledger transport. */
+        payloadOf(fields: ProofFieldsLike): Uint8Array
+        encodeSignature(signature: Uint8Array): string
+        /** False when the bytes to sign start with "MX": the backend refuses those, so ask for a new nonce first. */
+        isUsable(fields: ProofFieldsLike): boolean
+    }
+}
+
 /**
  * How a chain's accounts register with the devices API. A chain registers one
  * only if the backend should hear about its accounts; membership alone decides
@@ -54,6 +89,8 @@ export interface DeviceChainAdapter {
     readonly isOnV3DevicesApi?: boolean
     /** How this chain's pushes are muted for one device; absent means it can't be. */
     readonly muteChannel?: DeviceChainMuteChannel
+    /** Absent: this chain's keys are never proven. */
+    readonly proof?: DeviceProofAdapter
 }
 
 export const deviceChainAdapters =

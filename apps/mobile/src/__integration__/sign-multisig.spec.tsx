@@ -17,6 +17,7 @@
 
 import {
     afterAll,
+    afterEach,
     beforeAll,
     beforeEach,
     describe,
@@ -25,8 +26,10 @@ import {
     vi,
 } from 'vitest'
 import { http, HttpResponse } from 'msw'
+import { Notifier } from 'react-native-notifier'
 
 import { server } from '@test-utils/msw-server'
+import { act, render } from '@test-utils/render'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     resetTestDatabase,
@@ -52,9 +55,19 @@ import {
 import { mockAlgodAccountInformation } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { encodeTransactionRaw } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import { generateMultisigAddress } from '@perawallet/wallet-core-chain-algorand/multisig'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import {
+    encodeToBase64,
+    setDeviceSecretProvider,
+} from '@perawallet/wallet-core-shared'
+import { useMultisigSignRequestDecline } from '@modules/multisig/hooks/useMultisigSignRequestDecline'
 import { buildMultisigCosignRequest } from '@modules/multisig/utils/buildMultisigCosignRequest'
-import { useDeviceStore } from '@perawallet/wallet-core-device'
+import {
+    clearRegistrationQueuesForTests,
+    forgetDeviceSecret,
+    readDeviceSecretHeader,
+    useDeviceStore,
+} from '@perawallet/wallet-core-device'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 // The multisig account's address is the transaction sender; the seeded Algo25
@@ -109,6 +122,49 @@ const proposeResponse = {
     proposer_address: REVIEW_SIGNER_ADDRESS,
 }
 
+const buildCosign = (
+    joint: string,
+): Parameters<typeof buildMultisigCosignRequest>[0] => {
+    const raw = encodeToBase64(
+        encodeTransactionRaw(buildPaymentTransaction({ sender: joint })),
+    )
+    return {
+        signRequest: {
+            id: 'sign-request-1',
+            status: 'pending',
+            type: 'async',
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            expectedExpireDatetime: new Date('2026-01-02T00:00:00Z'),
+            failReasonDisplay: null,
+            proposerAddress: null,
+            multisigAccount: {
+                customId: 'msig-custom-1',
+                createdAt: new Date('2026-01-01T00:00:00Z'),
+                address: joint,
+                version: 1,
+                threshold: 1,
+                participantAddresses: [REVIEW_SIGNER_ADDRESS],
+            },
+            transactionLists: [
+                {
+                    id: 'tx-list-1',
+                    rawTransactions: [raw],
+                    firstValidBlock: 1000,
+                    lastValidBlock: 2000,
+                    expectedExpireDatetime: new Date('2026-01-02T00:00:00Z'),
+                    responses: [],
+                },
+            ],
+        },
+        signerAddress: REVIEW_SIGNER_ADDRESS,
+        scope: {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'mainnet',
+        } as const,
+        localAccounts: useAccountsStore.getState().accounts,
+    }
+}
+
 describe('Flow: multisig signing review (propose)', () => {
     beforeAll(async () => {
         await setupTestDatabase()
@@ -132,6 +188,9 @@ describe('Flow: multisig signing review (propose)', () => {
                 address: MSIG_ADDRESS,
                 response: { amount: 5_000_000, 'min-balance': 100_000 },
             }),
+            http.get('*/v1/accounts/:address/transactions/', () =>
+                HttpResponse.json({ next: null, previous: null, results: [] }),
+            ),
         )
         useAccountsStore.getState().setAccounts([])
         // The propose transport requires a registered device id before it
@@ -182,6 +241,237 @@ describe('Flow: multisig signing review (propose)', () => {
         expect(reject).not.toHaveBeenCalled()
     })
 
+    describe('while device proofs are on', () => {
+        const DEVICE = '990001'
+        const sent: string[] = []
+
+        const serve = (result: string) =>
+            server.use(
+                http.post(
+                    `*/api/v4/devices/${DEVICE}/key-proofs/challenge/`,
+                    async ({ request }) => {
+                        sent.push('challenge')
+                        const { keys } = (await request.json()) as {
+                            keys: object[]
+                        }
+                        return HttpResponse.json({
+                            nonce: 'ab'.repeat(32),
+                            missing: keys,
+                        })
+                    },
+                ),
+                http.post(
+                    `*/api/v4/devices/${DEVICE}/key-proofs/`,
+                    async ({ request }) => {
+                        const { proofs } = (await request.json()) as {
+                            proofs: { chain: string; address: string }[]
+                        }
+                        sent.push(
+                            `proof of ${proofs.map(each => each.address)}`,
+                        )
+                        return HttpResponse.json({
+                            results: proofs.map(({ chain, address }) => ({
+                                chain,
+                                address,
+                                result,
+                            })),
+                        })
+                    },
+                ),
+                http.post('*/v1/joint-accounts/sign-requests/', () => {
+                    sent.push('propose')
+                    return HttpResponse.json(proposeResponse)
+                }),
+            )
+
+        const confirmJointSend = async () => {
+            const review = buildTransactionSignRequest({
+                txs: [buildPaymentTransaction({ sender: MSIG_ADDRESS })],
+            })
+            const { confirm } = renderSignReview(review.request)
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId('signing-confirm-slide'),
+                    ).toBeTruthy(),
+                { timeout: 10_000 },
+            )
+            confirm()
+            return { ...review, confirm }
+        }
+
+        beforeEach(() => {
+            sent.length = 0
+            vi.mocked(Notifier.showNotification).mockClear()
+            clearRegistrationQueuesForTests()
+            setDeviceSecretProvider(readDeviceSecretHeader)
+            useDeviceStore.getState().setDeviceID('live', DEVICE)
+            useRemoteConfigStore
+                .getState()
+                .setConfigOverride('enable_device_proofs', true)
+        })
+
+        afterEach(async () => {
+            await forgetDeviceSecret('live')
+            useRemoteConfigStore
+                .getState()
+                .setConfigOverride('enable_device_proofs', false)
+        })
+
+        it('proves the proposer on the spot, then proposes', async () => {
+            serve('proven')
+            const { reject, error } = await confirmJointSend()
+
+            await waitFor(() => expect(sent).toContain('propose'), {
+                timeout: 10_000,
+            })
+            expect(sent).toEqual([
+                'challenge',
+                `proof of ${REVIEW_SIGNER_ADDRESS}`,
+                'propose',
+            ])
+            expect(reject).not.toHaveBeenCalled()
+            expect(error).not.toHaveBeenCalled()
+        })
+
+        it('answers the dApp and proposes nothing when the server refuses the key', async () => {
+            serve('key_held_in_app')
+            const { approve, error } = await confirmJointSend()
+
+            await waitFor(
+                () =>
+                    expect(error).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            name: 'DeviceProofError',
+                            reason: 'refused',
+                        }),
+                    ),
+                { timeout: 10_000 },
+            )
+            expect(sent).not.toContain('propose')
+            expect(approve).not.toHaveBeenCalled()
+        })
+
+        it('keeps the review open when the answer is unclear, and proposes on a retry', async () => {
+            serve('proven')
+            server.use(
+                http.post(
+                    `*/api/v4/devices/${DEVICE}/key-proofs/challenge/`,
+                    () => {
+                        sent.push('fault')
+                        return HttpResponse.json({}, { status: 404 })
+                    },
+                    { once: true },
+                ),
+            )
+            const { confirm, error } = await confirmJointSend()
+
+            await waitFor(
+                () =>
+                    expect(Notifier.showNotification).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            title: 'errors.device_proof.title',
+                        }),
+                    ),
+                { timeout: 10_000 },
+            )
+            expect(sent).toEqual(['fault'])
+            expect(error).not.toHaveBeenCalled()
+            expect(screen.getByTestId('signing-confirm-slide')).toBeTruthy()
+
+            confirm()
+            await waitFor(() => expect(sent).toContain('propose'), {
+                timeout: 10_000,
+            })
+        })
+
+        // The app holds no proof of a Ledger key, and only the server knows
+        // whether it asks for one.
+        it.each(['decline', 'cancel'] as const)(
+            'sends the %s of a Ledger account without a proof',
+            async mode => {
+                serve('proven')
+                const [signer] = useAccountsStore.getState().accounts
+                useAccountsStore.getState().setAccounts([
+                    {
+                        ...signer,
+                        custody: {
+                            kind: 'hardware',
+                            device: {
+                                manufacturer: 'ledger',
+                                deviceId: 'device-1',
+                                deviceName: 'Nano X',
+                                transportType: 'ble',
+                            },
+                            accountIndex: 0,
+                        },
+                    },
+                    multisigAccount,
+                ])
+                const joint = generateMultisigAddress(1, 1, [
+                    REVIEW_SIGNER_ADDRESS,
+                ])
+                const request = buildCosign(joint)
+                const response = {
+                    ...proposeResponse,
+                    joint_account: {
+                        ...proposeResponse.joint_account,
+                        address: joint,
+                    },
+                }
+                const answer = vi.fn()
+                server.use(
+                    http.post(
+                        '*/v1/joint-accounts/sign-requests/sign-request-1/responses/',
+                        async ({ request }) => {
+                            answer(await request.json())
+                            return HttpResponse.json(response)
+                        },
+                    ),
+                )
+                const params: Parameters<
+                    typeof useMultisigSignRequestDecline
+                >[0] =
+                    mode === 'decline'
+                        ? {
+                              mode,
+                              request: buildMultisigCosignRequest(request),
+                              signerAddress: REVIEW_SIGNER_ADDRESS,
+                          }
+                        : {
+                              mode,
+                              chainId: ALGORAND_CHAIN_ID,
+                              signRequest: {
+                                  ...request.signRequest,
+                                  proposerAddress: REVIEW_SIGNER_ADDRESS,
+                              },
+                          }
+                let decline!: ReturnType<typeof useMultisigSignRequestDecline>
+                const Probe = () => {
+                    decline = useMultisigSignRequestDecline(params)
+                    return null
+                }
+                render(<Probe />)
+                expect(decline.canPerform).toBe(true)
+
+                await act(() => decline.handleConfirm())
+
+                expect(answer.mock.calls).toEqual([
+                    [
+                        [
+                            expect.objectContaining({
+                                address: REVIEW_SIGNER_ADDRESS,
+                                response: 'declined',
+                            }),
+                        ],
+                    ],
+                ])
+                expect(sent).toEqual([])
+                expect(Notifier.showNotification).not.toHaveBeenCalled()
+            },
+        )
+    })
+
     // Deferred propose (hardware-only proposer → local draft) is driven in
     // production by the multisig inbox with participant-specific wiring this
     // generic harness doesn't reproduce.
@@ -225,46 +515,7 @@ describe('Flow: multisig signing review (propose)', () => {
                 responsesSpy,
             ),
         )
-        const raw = encodeToBase64(
-            encodeTransactionRaw(buildPaymentTransaction({ sender: joint })),
-        )
-        const request = buildMultisigCosignRequest({
-            signRequest: {
-                id: 'sign-request-1',
-                status: 'pending',
-                type: 'async',
-                createdAt: new Date('2026-01-01T00:00:00Z'),
-                expectedExpireDatetime: new Date('2026-01-02T00:00:00Z'),
-                failReasonDisplay: null,
-                proposerAddress: null,
-                multisigAccount: {
-                    customId: 'msig-custom-1',
-                    createdAt: new Date('2026-01-01T00:00:00Z'),
-                    address: joint,
-                    version: 1,
-                    threshold: 1,
-                    participantAddresses: [REVIEW_SIGNER_ADDRESS],
-                },
-                transactionLists: [
-                    {
-                        id: 'tx-list-1',
-                        rawTransactions: [raw],
-                        firstValidBlock: 1000,
-                        lastValidBlock: 2000,
-                        expectedExpireDatetime: new Date(
-                            '2026-01-02T00:00:00Z',
-                        ),
-                        responses: [],
-                    },
-                ],
-            },
-            signerAddress: REVIEW_SIGNER_ADDRESS,
-            scope: {
-                chainId: ALGORAND_CHAIN_ID,
-                networkId: 'mainnet',
-            } as const,
-            localAccounts: useAccountsStore.getState().accounts,
-        })
+        const request = buildMultisigCosignRequest(buildCosign(joint))
 
         const { confirm } = renderSignReview(request)
 

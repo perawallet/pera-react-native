@@ -10,14 +10,16 @@
  limitations under the License
  */
 
-import { eq, and, inArray, isNull, or, sql } from 'drizzle-orm'
+import { eq, and, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { Decimal } from 'decimal.js'
 import {
     toScopeKey,
     type ChainAssetData,
     type ChainId,
     type ChainScope,
+    type WalletMode,
 } from '@perawallet/wallet-core-chain-contract'
+import { configuredScopes, deploymentOf } from '@perawallet/wallet-core-config'
 import {
     forEachWriteChunk,
     getDatabase,
@@ -393,6 +395,46 @@ export async function getAssetById({
 }: GetAssetByIdParams): Promise<Nullable<PeraAsset>> {
     const results = await getAssetsByIds({ db, assetIds: [assetId], scope })
     return results[0] ?? null
+}
+
+type ClearDeviceMarksParams = {
+    db?: Database
+    deployment: WalletMode
+}
+
+/**
+ * Drops the favorites and price alerts on every network of a deployment. They
+ * belong to a device, so another one starts without them.
+ */
+export async function clearDeviceMarks({
+    db = getDatabase(),
+    deployment,
+}: ClearDeviceMarksParams): Promise<void> {
+    const scopeKeys = configuredScopes()
+        .filter(scope => deploymentOf(scope) === deployment)
+        .map(toScopeKey)
+    const { isFavorited, peraMetadataJson, scope, updatedAt } = AssetsPeraSchema
+    // The caller may stop waiting for this. A mark set after that belongs to
+    // the new device.
+    const startedAt = Date.now()
+
+    await db
+        .update(AssetsPeraSchema)
+        .set({
+            isFavorited: false,
+            peraMetadataJson: sql`json_set(${peraMetadataJson}, '$.isFavorited', json('false'), '$.isPriceAlertEnabled', json('false'))`,
+        })
+        .where(
+            and(
+                inArray(scope, scopeKeys),
+                lte(updatedAt, startedAt),
+                or(
+                    eq(isFavorited, true),
+                    sql`json_extract(${peraMetadataJson}, '$.isPriceAlertEnabled') = 1`,
+                ),
+            ),
+        )
+        .run()
 }
 
 type UpdateAssetPeraMetadataParams = {

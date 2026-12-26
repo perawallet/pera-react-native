@@ -12,9 +12,15 @@
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { DeviceChainAdapter } from '@perawallet/wallet-core-device'
+import { KeyManagementError } from '@perawallet/wallet-core-kms'
+import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { accountType, type AccountType } from '../accounts/vocabulary'
 import { algorandDuplicateRank } from '../accounts/local-key-kinds'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import {
+    algorandLedgerProofPayload,
+    isAlgorandLedgerProofUsable,
+} from '../ledger/deviceProof'
 
 /**
  * Account types as the devices API spells them on the wire. A separate
@@ -41,6 +47,18 @@ export const algorandDeviceAccountType = (
 ): AlgorandDeviceAccountType =>
     ALGORAND_DEVICE_ACCOUNT_TYPES[accountType(account)]
 
+const ED25519_SIGNATURE_LENGTH = 64
+
+// The API refuses every proof of a request when one signature is too long.
+const encodeProofSignature = (signature: Uint8Array): string => {
+    if (signature.length !== ED25519_SIGNATURE_LENGTH) {
+        throw new KeyManagementError(
+            `A device proof signature has ${signature.length} bytes`,
+        )
+    }
+    return encodeToBase64(signature)
+}
+
 // The rank the accounts store dedupes by, so registration can never report
 // the kind of the duplicate the store dropped.
 export const algorandDeviceAdapter: DeviceChainAdapter = {
@@ -51,4 +69,16 @@ export const algorandDeviceAdapter: DeviceChainAdapter = {
     isOnV3DevicesApi: true,
     // `muted_chains` refuses `algorand:` ids, so a mute rides each item's flag.
     muteChannel: 'accountItems',
+    proof: {
+        chain: 'algorand',
+        namesDeployment: true,
+        addressOf: address => address,
+        payloadOf: message => message,
+        encodeSignature: encodeProofSignature,
+        hardware: {
+            payloadOf: algorandLedgerProofPayload,
+            encodeSignature: encodeProofSignature,
+            isUsable: isAlgorandLedgerProofUsable,
+        },
+    },
 }

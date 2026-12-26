@@ -62,6 +62,7 @@ export const fetchNotificationStatus = async (
         deployment,
         method: 'GET',
         url: getNotificationStatusEndpoint(deviceID),
+        deviceSecret: 'ifReadable',
     })
 
     return notificationStatusResponseSchema.parse(response.data)
@@ -77,6 +78,7 @@ export const fetchNotificationList = async (
         deployment,
         method: 'GET',
         url: getNotificationListEndpoint(deviceID),
+        deviceSecret: 'ifReadable',
         params: { cursor },
         headers: await buildIntegrityHeadersWhenReady(),
     })
@@ -107,6 +109,7 @@ export const fetchMessageStatus = async (
         deployment,
         method: 'GET',
         url: `/api/v3/devices/${deviceID}/message-status`,
+        deviceSecret: 'ifReadable',
     })
 
     return messageStatusResponseSchema.parse(response.data)

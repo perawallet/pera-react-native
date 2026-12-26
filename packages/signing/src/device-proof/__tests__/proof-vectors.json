@@ -1,0 +1,54 @@
+[
+  {
+    "fields": {
+      "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+      "chain": "algorand",
+      "deviceId": "1234567890",
+      "secretHash": "648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b",
+      "nonce": "0404040404040404040404040404040404040404040404040404040404040404",
+      "address": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE"
+    },
+    "format": "normal",
+    "message": "PERA-DEVICE-PROOF-V1\nalgorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k\nalgorand\n1234567890\n648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b\n0404040404040404040404040404040404040404040404040404040404040404\nRKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+    "signature": "X12BWzcL3xHbgzd5L1Xsn7DYVN/jmHRmBsHIRbJA7tx3KzBjnw4CQZ1r/bDDYbvXArBvUlQmznsXbsBQXNZfCg=="
+  },
+  {
+    "fields": {
+      "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+      "chain": "algorand",
+      "deviceId": "1234567890",
+      "secretHash": "648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b",
+      "nonce": "0404040404040404040404040404040404040404040404040404040404040404",
+      "address": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE"
+    },
+    "format": "ledger",
+    "message": "{\"account_address\":\"RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE\",\"chain_id\":\"283\",\"domain\":\"device.perawallet.app\",\"nonce\":\"0404040404040404040404040404040404040404040404040404040404040404\",\"statement\":\"Lets this device show private data of this account in Pera. Approve only if you tapped Verify in Pera.\",\"type\":\"ed25519\",\"uri\":\"https://device.perawallet.app/v1?network=algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k&device=1234567890&secret=648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b\",\"version\":\"1\"}",
+    "signature": "Puy01bHnxFB97bbBXcf+NZP7AMNLMFYGu5Muj2Wq5kWHYhR+Y/4mP/LnHQWPe+sHAoeu4cOY2fYxV28SlMb0DQ=="
+  },
+  {
+    "fields": {
+      "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+      "chain": "evm",
+      "deviceId": "1234567890",
+      "secretHash": "648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b",
+      "nonce": "0404040404040404040404040404040404040404040404040404040404040404",
+      "address": "0x5050a4f4b3f9338c3472dcc01a87c76a144b3c9c"
+    },
+    "format": "normal",
+    "message": "PERA-DEVICE-PROOF-V1\nalgorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k\nevm\n1234567890\n648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b\n0404040404040404040404040404040404040404040404040404040404040404\n0x5050a4f4b3f9338c3472dcc01a87c76a144b3c9c",
+    "signature": "0x70644c6ab58c04bf8af90ed8e715c92e78eab2ad3290a6a740dbf3ad0f0d0a9c75104f2a24fb4273851109bc35b242aa265a1b63c9df0ef9cf1f9c7dede892691b"
+  },
+  {
+    "fields": {
+      "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+      "chain": "evm",
+      "deviceId": "1234567890",
+      "secretHash": "648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b",
+      "nonce": "0404040404040404040404040404040404040404040404040404040404040404",
+      "address": "0x5050a4f4b3f9338c3472dcc01a87c76a144b3c9c"
+    },
+    "format": "ledger",
+    "message": "PERA-DEVICE-PROOF-LEDGER-V1\nLets this device show private data of this account in Pera. Approve only if you tapped Verify in Pera.\nalgorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k\nevm\n1234567890\n648aa5c579fb30f38af744d97d6ec840c7a91277a499a0d780f3e7314eca090b\n0404040404040404040404040404040404040404040404040404040404040404\n0x5050a4f4b3f9338c3472dcc01a87c76a144b3c9c",
+    "signature": "0x6424bd1a54b7e7bf321a909a9208e9a9b905391d0041de48136152e8db5778cb1e54e03a7287793e2553a74fd3f8233fa8197c5f91c5d46b9479e559a39d61b91c"
+  }
+]

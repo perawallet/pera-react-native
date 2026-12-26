@@ -23,6 +23,7 @@ import {
 } from '@perawallet/wallet-core-multisig'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
+    DeviceProofError,
     SignerKeyMissingError,
     SubmissionError,
     type SignRequest,
@@ -150,8 +151,9 @@ export const useSignRequestFailure = (
 
     // A classified submission failure already knows whether the transaction is
     // definitively rejected or merely unverified; the generic "signing failed"
-    // copy below would assert failure for one that may be on chain.
-    if (error instanceof SubmissionError) {
+    // copy below would assert failure for one that may be on chain. An account
+    // that could not be confirmed has its own copy too.
+    if (error instanceof SubmissionError || error instanceof DeviceProofError) {
         const { title, body } = resolveErrorCopy(
             error,
             t,

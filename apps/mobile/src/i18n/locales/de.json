@@ -1688,6 +1688,11 @@
         "pera_service": {
             "unavailable": "Pera-Dienste sind in diesem Netzwerk nicht verfügbar. Wechsle zu MainNet, um diese Funktion zu nutzen."
         },
+        "device_proof": {
+            "title": "Dieses Konto konnte nicht bestätigt werden",
+            "body": "Pera konnte nicht bestätigen, dass dieses Gerät den Schlüssel für dieses Konto besitzt. Überprüfe deine Verbindung und versuche es erneut.",
+            "final_body": "Pera konnte nicht bestätigen, dass dieses Gerät den Schlüssel für dieses Konto besitzt."
+        },
         "integrity": {
             "unavailable": {
                 "title": "Pera-Dienste nicht verfügbar",

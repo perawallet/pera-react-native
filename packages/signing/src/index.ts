@@ -164,6 +164,7 @@ export {
     legacyArbitraryDataWireSchema,
 } from './utils/arbitrary-data-wire'
 export { isAuthDataOriginMismatch } from './utils/authDataOrigin'
+export { handoffDeviceIdOf } from './utils/handoffDeviceId'
 export {
     classifyLedgerErrorKind,
     isLedgerError,
@@ -249,6 +250,7 @@ export type { SigningLifecycleEvent } from './pipeline/signingEvents'
 export {
     AnalysisError,
     CannotSignError,
+    DeviceProofError,
     FEE_ADJUSTMENT_DELIVERY_MESSAGE_MARKER,
     FeeAdjustmentDeliveryError,
     GenesisHashMismatchError,
@@ -357,3 +359,10 @@ export {
     BLE_CLASS_ERROR_KINDS,
     type LedgerErrorPresetKind,
 } from './types/ledgerErrorPresetKind'
+
+export { ensureKeyProven } from './device-proof/ensureKeyProven'
+export {
+    clearProofSetbacksForTests,
+    useDeviceProofSync,
+    type ProofGate,
+} from './device-proof/useDeviceProofSync'
