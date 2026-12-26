@@ -260,21 +260,29 @@ describe('useDeleteAllData', () => {
         expect(mockRequestRegistration).toHaveBeenCalledOnce()
     })
 
-    it('removes leftover device secrets also when the vault stays, and keeps the marker when that fails', async () => {
+    it('removes leftover device secrets also when the vault stays', async () => {
         mockDestroyVault.mockRejectedValueOnce(new Error('storage gone'))
-        mockRemoveLeftoverSecrets.mockRejectedValueOnce(new Error('stuck'))
         const { result } = renderHook(() => useDeleteAllData())
 
         await act(async () => {
             await expect(result.current.deleteAllData()).rejects.toMatchObject({
-                errors: [
-                    expect.objectContaining({ message: 'storage gone' }),
-                    expect.objectContaining({ message: 'stuck' }),
-                ],
+                errors: [expect.objectContaining({ message: 'storage gone' })],
             })
         })
 
+        expect(mockRemoveLeftoverSecrets).toHaveBeenCalledTimes(1)
         expect(readPendingWipe()).toBe('delete-all')
+    })
+
+    it('ends the wipe when a device secret could not be removed', async () => {
+        mockRemoveLeftoverSecrets.mockRejectedValueOnce(new Error('stuck'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(readPendingWipe()).toBeNull()
         expect(logger.error).toHaveBeenCalledWith(
             'Failed to remove leftover device secrets',
             { error: expect.any(Error) },

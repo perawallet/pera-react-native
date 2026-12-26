@@ -287,12 +287,11 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to destroy the vault', { error: e })
         }
 
-        // 13. A device secret committed after step 3. One that is left would
-        // read as unreadable in the next wallet and block its registration.
+        // 13. A device secret committed after step 3. One that is left can't
+        // reopen the wallet, and the next one uses or replaces it.
         try {
             await removeLeftoverDeviceSecrets()
         } catch (e) {
-            localFailures.push(e)
             logger.error('Failed to remove leftover device secrets', {
                 error: e,
             })
