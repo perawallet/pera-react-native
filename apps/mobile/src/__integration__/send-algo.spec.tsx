@@ -74,6 +74,7 @@ import {
     mockAlgodStatus,
     mockAlgodTransactionParams,
     mockIndexerSearchForAccounts,
+    mockTransactionHistory,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 
 import { isElementDisabled, findEnabledByTestId } from '@test-utils/rnw'
@@ -181,6 +182,14 @@ describe('Flow: Send ALGO end-to-end (Confirmation → Processing → Success)',
             mockAlgodStatus({ response: { 'last-round': 100 } }),
             mockAlgodSendRawTransaction(),
             mockIndexerSearchForAccounts(),
+            // Confirm stays disabled until the sender's history answers. The
+            // rekeyed cases send from RECEIVER_ADDRESS.
+            ...[ALGO25_TEST_ADDRESS, RECEIVER_ADDRESS].map(accountAddress =>
+                mockTransactionHistory({
+                    accountAddress,
+                    response: { results: [], current_round: 100 },
+                }),
+            ),
         )
     })
 
@@ -265,8 +274,11 @@ describe('Flow: Send ALGO end-to-end (Confirmation → Processing → Success)',
         // Algod POST happened with the signed, grouped transaction.
         expect(sendSpy).toHaveBeenCalled()
 
-        // The success haptic plays with the success screen, once.
-        expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1)
+        // The success haptic plays once, in an effect that can run after the
+        // success screen is already in the DOM.
+        await waitFor(() => {
+            expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1)
+        })
         expect(Haptics.notificationAsync).toHaveBeenCalledWith(
             Haptics.NotificationFeedbackType.Success,
         )
