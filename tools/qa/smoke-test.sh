@@ -93,8 +93,9 @@ WORK_DIR=$(mktemp -d)
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 # uv fetches a known interpreter rather than whatever the stack ships; pinned
-# for reproducibility.
-if ! command -v uv >/dev/null 2>&1; then
+# for reproducibility. The Bitrise stacks ship an older uv that lacks
+# --require-build-hashes, so having some uv is not enough.
+if [ "$(uv --version 2>/dev/null | cut -d' ' -f2)" != "$UV_VERSION" ]; then
   echo "--- Installing uv $UV_VERSION"
   curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" \
     | env UV_INSTALL_DIR="$WORK_DIR/uv" INSTALLER_NO_MODIFY_PATH=1 sh >/dev/null
