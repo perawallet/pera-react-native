@@ -22,7 +22,6 @@ import { useWipeRecoveryStore } from '@hooks/useWipeRecoveryStore'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { usePinCode } from '@perawallet/wallet-core-security'
 import { useQueryClient } from '@tanstack/react-query'
-import { useDeleteDeviceMutation } from '@perawallet/wallet-core-device'
 import { clearAllStores, logger } from '@perawallet/wallet-core-shared'
 import type { ConnectionRegistry } from '@perawallet/wallet-core-connections'
 
@@ -84,8 +83,27 @@ vi.mock('@tanstack/react-query', () => ({
     useQueryClient: vi.fn(),
 }))
 
+const mockDeleteDevices = vi.fn()
+const mockCaptureDevices = vi.fn()
+const mockHoldDeviceSecrets = vi.fn()
+const mockReleaseDeviceSecrets = vi.fn()
+const mockRemoveLeftoverSecrets = vi.fn()
+const mockPauseEnded = vi.fn()
+const mockSetDeviceState = vi.fn()
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeleteDeviceMutation: vi.fn(),
+    captureDevicesForDeletion: () => mockCaptureDevices(),
+    holdDeviceSecrets: () => mockHoldDeviceSecrets(),
+    removeLeftoverDeviceSecrets: () => mockRemoveLeftoverSecrets(),
+    withRegistrationsPaused: async (task: () => Promise<unknown>) => {
+        try {
+            return await task()
+        } finally {
+            mockPauseEnded()
+        }
+    },
+    useDeviceStore: {
+        setState: (...args: unknown[]) => mockSetDeviceState(...args),
+    },
 }))
 
 // `useOptionalConnectionRegistry` returns `null` when `ConnectionsProvider`
@@ -141,7 +159,6 @@ describe('useDeleteAllData', () => {
     const mockDeleteKey = vi.fn()
     const mockRemoveQueries = vi.fn()
     const mockCancelQueries = vi.fn().mockResolvedValue(undefined)
-    const mockDeleteDevices = vi.fn()
     const mockSavePin = vi.fn().mockResolvedValue(undefined)
 
     beforeEach(() => {
@@ -167,9 +184,10 @@ describe('useDeleteAllData', () => {
             removeQueries: mockRemoveQueries,
             cancelQueries: mockCancelQueries,
         })
-        ;(useDeleteDeviceMutation as Mock).mockReturnValue({
-            mutateAsync: mockDeleteDevices.mockResolvedValue([]),
-        })
+        mockDeleteDevices.mockResolvedValue(undefined)
+        mockCaptureDevices.mockResolvedValue(mockDeleteDevices)
+        mockHoldDeviceSecrets.mockResolvedValue(mockReleaseDeviceSecrets)
+        mockRemoveLeftoverSecrets.mockResolvedValue(undefined)
     })
 
     it('should delete keys, delete devices, clear PIN, and clear ALL stores including accounts', async () => {
@@ -214,6 +232,77 @@ describe('useDeleteAllData', () => {
         const removeOrder = mockRemoveQueries.mock.invocationCallOrder[0]
         expect(cancelOrder).toBeLessThan(clearOrder)
         expect(removeOrder).toBeGreaterThan(clearOrder)
+    })
+
+    it('reads the device secrets before the keys go and deletes the devices after it, while no window can make a secret', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        const order = [
+            mockCaptureDevices,
+            mockDeleteKey,
+            mockClearKeystore,
+            mockDeleteDevices,
+            clearAllStores as Mock,
+            mockDestroyVault,
+            mockRemoveLeftoverSecrets,
+            mockReleaseDeviceSecrets,
+            mockPauseEnded,
+            mockSetDeviceState,
+        ].map(step => step.mock.invocationCallOrder[0])
+        expect(order).toEqual([...order].sort((a, b) => a - b))
+        expect(mockHoldDeviceSecrets.mock.invocationCallOrder[0]).toBeLessThan(
+            mockDeleteKey.mock.invocationCallOrder[0],
+        )
+        const [update] = mockSetDeviceState.mock.calls[0]
+        expect(update({ registrationRequests: 3 })).toEqual({
+            registrationRequests: 4,
+        })
+    })
+
+    it('removes leftover device secrets also when the vault stays', async () => {
+        mockDestroyVault.mockRejectedValueOnce(new Error('storage gone'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await expect(result.current.deleteAllData()).rejects.toMatchObject({
+                errors: [expect.objectContaining({ message: 'storage gone' })],
+            })
+        })
+
+        expect(mockRemoveLeftoverSecrets).toHaveBeenCalledTimes(1)
+        expect(readPendingWipe()).toBe('delete-all')
+    })
+
+    it('ends the wipe when a device secret could not be removed', async () => {
+        mockRemoveLeftoverSecrets.mockRejectedValueOnce(new Error('stuck'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(readPendingWipe()).toBeNull()
+        expect(logger.error).toHaveBeenCalledWith(
+            'Failed to remove leftover device secrets',
+            { error: expect.any(Error) },
+        )
+    })
+
+    it('lets go of the secrets but asks for no registration when the wipe fails', async () => {
+        mockSavePin.mockRejectedValueOnce(new Error('keystore busy'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await expect(result.current.deleteAllData()).rejects.toThrow()
+        })
+
+        expect(mockReleaseDeviceSecrets).toHaveBeenCalledTimes(1)
+        expect(mockPauseEnded).toHaveBeenCalledTimes(1)
+        expect(mockSetDeviceState).not.toHaveBeenCalled()
     })
 
     it('marks the wipe pending before destroying anything and clears the mark once it ends', async () => {

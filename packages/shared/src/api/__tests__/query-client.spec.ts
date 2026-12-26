@@ -1679,6 +1679,25 @@ describe('queryClient', () => {
         })
     })
 
+    it('logs a chain refusal whose code is nested under details at info, never at error', async () => {
+        await import('../query-client')
+        const [beforeError] = capturedHooks.beforeError
+
+        await beforeError({
+            request: { url: 'https://mainnet.pera.algo/api/v4/assets/' },
+            options: { context: {} },
+            error: Object.assign(new MockHTTPError(422), {
+                data: { details: { code: 'chain_not_enabled' } },
+            }),
+        })
+
+        expect(mockLogger.info).toHaveBeenCalledWith(
+            'Request refused chain',
+            expect.objectContaining({ status: 422 }),
+        )
+        expect(mockLogger.error).not.toHaveBeenCalled()
+    })
+
     describe('expected router refusals', () => {
         const request = {
             backend: 'pera' as const,
@@ -1756,6 +1775,25 @@ describe('queryClient', () => {
                     status: 422,
                     durationMs: expect.any(Number),
                 }),
+            )
+            expect(mockLogger.error).not.toHaveBeenCalled()
+        })
+
+        it('logs a listed code nested under details at info, never at error', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+
+            await beforeError({
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
+                options: { context: { expectedErrorCodes: ['some_refusal'] } },
+                error: Object.assign(new MockHTTPError(403), {
+                    data: { details: { code: 'some_refusal' } },
+                }),
+            })
+
+            expect(mockLogger.info).toHaveBeenCalledWith(
+                'Request refused',
+                expect.objectContaining({ status: 403 }),
             )
             expect(mockLogger.error).not.toHaveBeenCalled()
         })

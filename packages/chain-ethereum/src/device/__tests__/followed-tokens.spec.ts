@@ -33,11 +33,14 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import {
+    RegistrationsPausedError,
     useDeviceStore,
+    withRegistrationsPaused,
     type DeviceAccountRegistration,
 } from '@perawallet/wallet-core-device'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, setDeviceSecretProvider } from '@perawallet/wallet-core-shared'
 import { BASE, POLYGON, ETHEREUM, evmScopeOf } from '../../__tests__/evm-chains'
+import { putFollowedTokens } from '../api/endpoints'
 import { followedTokensHandler } from '../api/msw-handlers'
 import {
     FOLLOWED_TOKENS_SEND_DELAY_MS,
@@ -543,6 +546,50 @@ describe('startFollowedTokensSync', () => {
         expect(puts[2]!.body.accounts[0]!.tokens).toEqual(
             expect.arrayContaining([USDC_CAIP19, DAI_CAIP19]),
         )
+    })
+
+    it('sends the device secret, and nothing while it cannot be read', async () => {
+        const secrets: unknown[] = []
+        server.events.on('request:start', ({ request }) => {
+            secrets.push(request.headers.get('X-Device-Secret'))
+        })
+        setDeviceSecretProvider(async deployment => `secret-of-${deployment}`)
+
+        try {
+            await putFollowedTokens('live', 'DEV-1', [])
+            expect(secrets).toEqual(['secret-of-live'])
+
+            setDeviceSecretProvider(async () => {
+                throw new Error('locked')
+            })
+            await expect(
+                putFollowedTokens('live', 'DEV-1', []),
+            ).rejects.toThrow('locked')
+            expect(secrets).toHaveLength(1)
+        } finally {
+            setDeviceSecretProvider(async () => null)
+            server.events.removeAllListeners()
+        }
+    })
+
+    it('sends nothing while registrations are paused', async () => {
+        await withRegistrationsPaused(async () => {
+            await expect(
+                putFollowedTokens('live', 'DEV-1', []),
+            ).rejects.toBeInstanceOf(RegistrationsPausedError)
+        })
+
+        expect(puts).toEqual([])
+    })
+
+    it('sends nothing when a pause starts while the integrity headers are built', async () => {
+        const sent = putFollowedTokens('live', 'DEV-1', [])
+
+        await withRegistrationsPaused(async () => {
+            await expect(sent).rejects.toBeInstanceOf(RegistrationsPausedError)
+        })
+
+        expect(puts).toEqual([])
     })
 
     it('follows the deployment the app is on', async () => {

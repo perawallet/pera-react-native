@@ -17,15 +17,39 @@ import type {
 import type { PeraService } from '@perawallet/wallet-core-config'
 
 /**
+ * What a request does when the device secret exists but cannot be read:
+ * `required` fails, `ifReadable` goes out without the header.
+ */
+export type DeviceSecretMode = 'required' | 'ifReadable'
+
+/** The header text itself, for a request that outlives the stored secret. */
+export type DeviceSecretText = { text: string }
+
+/**
  * A chain's data names its scope, which resolves to the deployment holding
  * that chain's data; a chain-agnostic Pera request (integrity, banners,
  * notifications, fiat rates) names the deployment. The backup host is global,
  * so a backup request names neither.
  */
 type RequestTarget =
-    | { backend: 'pera'; scope: ChainScope; deployment?: undefined }
-    | { backend: 'pera'; deployment: WalletMode; scope?: undefined }
-    | { backend: 'backup'; scope?: undefined; deployment?: undefined }
+    | {
+          backend: 'pera'
+          scope: ChainScope
+          deployment?: undefined
+          deviceSecret?: DeviceSecretMode | DeviceSecretText
+      }
+    | {
+          backend: 'pera'
+          deployment: WalletMode
+          scope?: undefined
+          deviceSecret?: DeviceSecretMode | DeviceSecretText
+      }
+    | {
+          backend: 'backup'
+          scope?: undefined
+          deployment?: undefined
+          deviceSecret?: undefined
+      }
 
 export type RequestConfiguration<TData = unknown> = RequestTarget & {
     /**

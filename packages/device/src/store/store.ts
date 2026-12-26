@@ -42,6 +42,8 @@ type PersistedDeviceState = {
     pushToken?: Nullable<string>
     deviceIdOrigins?: Partial<Record<string, DeviceIdOrigin>>
     mutedChainIds?: ChainId[]
+    secretDeployments?: DeviceState['secretDeployments']
+    secretRegistration?: DeviceState['secretRegistration']
 }
 
 /**
@@ -82,6 +84,11 @@ export const deviceIdOriginFor = (
 ): Optional<DeviceIdOrigin> =>
     state.deviceIdOrigins[deviceStorageKey(deployment)]
 
+const without = (
+    deployments: readonly WalletMode[],
+    deployment: WalletMode,
+): WalletMode[] => deployments.filter(each => each !== deployment)
+
 const initialState = {
     deviceIDs: new Map<ChainScopeKey, Nullable<string>>(),
     pushToken: null as Nullable<string>,
@@ -89,6 +96,10 @@ const initialState = {
     deviceIdOrigins: {} as Partial<Record<ChainScopeKey, DeviceIdOrigin>>,
     mutedChainIds: [] as ChainId[],
     registeredAccounts: {} as DeviceState['registeredAccounts'],
+    secretDeployments: [] as WalletMode[],
+    secretRegistration: {} as DeviceState['secretRegistration'],
+    refusedSecretDeployments: [] as WalletMode[],
+    registrationRequests: 0,
 }
 
 export const useDeviceStore: UseBoundStore<
@@ -101,9 +112,30 @@ export const useDeviceStore: UseBoundStore<
                 set({ pushToken: token })
             },
             setDeviceID: (deployment: WalletMode, id: Nullable<string>) => {
-                const deviceIDs = new Map(get().deviceIDs)
+                const state = get()
+                const deviceIDs = new Map(state.deviceIDs)
                 deviceIDs.set(deviceStorageKey(deployment), id)
-                set({ deviceIDs })
+                if (id === deviceIdForDeployment(state, deployment)) {
+                    set({ deviceIDs })
+                    return
+                }
+                // The server knows neither the secret nor a refusal of it for
+                // another device.
+                const needsProof =
+                    id !== null && state.secretDeployments.includes(deployment)
+                set({
+                    deviceIDs,
+                    refusedSecretDeployments: without(
+                        state.refusedSecretDeployments,
+                        deployment,
+                    ),
+                    ...(needsProof && {
+                        secretRegistration: {
+                            ...state.secretRegistration,
+                            [deployment]: 'awaitingProof',
+                        },
+                    }),
+                })
             },
             setRegistrationPending: (
                 deployment: WalletMode,
@@ -144,6 +176,60 @@ export const useDeviceStore: UseBoundStore<
                         [deployment]: accounts,
                     },
                 }),
+            markDeviceSecretMade: deployment => {
+                const { secretDeployments, secretRegistration } = get()
+                set({
+                    secretDeployments: secretDeployments.includes(deployment)
+                        ? secretDeployments
+                        : [...secretDeployments, deployment],
+                    secretRegistration: {
+                        ...secretRegistration,
+                        [deployment]: 'awaitingProof',
+                    },
+                })
+            },
+            markDeviceSecretForgotten: deployment => {
+                const { [deployment]: _forgotten, ...secretRegistration } =
+                    get().secretRegistration
+                set({
+                    secretDeployments: get().secretDeployments.filter(
+                        marked => marked !== deployment,
+                    ),
+                    secretRegistration,
+                })
+            },
+            markDeviceSecretRefused: (deployment, deviceId) => {
+                const state = get()
+                if (deviceIdForDeployment(state, deployment) !== deviceId) {
+                    return
+                }
+                set({
+                    refusedSecretDeployments: [
+                        ...without(state.refusedSecretDeployments, deployment),
+                        deployment,
+                    ],
+                    secretRegistration: {
+                        ...state.secretRegistration,
+                        [deployment]: 'awaitingProof',
+                    },
+                })
+            },
+            markRegistrationAccepted: (deployment, settlesDue) => {
+                const { refusedSecretDeployments, secretRegistration } = get()
+                if (refusedSecretDeployments.includes(deployment)) {
+                    set({
+                        refusedSecretDeployments: without(
+                            refusedSecretDeployments,
+                            deployment,
+                        ),
+                    })
+                }
+                if (settlesDue && secretRegistration[deployment] === 'due') {
+                    const { [deployment]: _settled, ...others } =
+                        secretRegistration
+                    set({ secretRegistration: others })
+                }
+            },
             resetState: () =>
                 set({
                     ...initialState,
@@ -167,6 +253,8 @@ export const useDeviceStore: UseBoundStore<
                 pushToken: state.pushToken,
                 deviceIdOrigins: state.deviceIdOrigins,
                 mutedChainIds: state.mutedChainIds,
+                secretDeployments: state.secretDeployments,
+                secretRegistration: state.secretRegistration,
             }),
             // The Map is rebuilt here, not in onRehydrateStorage: after a
             // migration zustand writes the merged state back through
@@ -174,12 +262,26 @@ export const useDeviceStore: UseBoundStore<
             merge: (persistedState, currentState) => {
                 if (!persistedState) return currentState
                 const persisted = persistedState as PersistedDeviceState
+                const deviceIDs = objectToDeviceIDs(persisted.deviceIDs)
                 return {
                     ...currentState,
                     ...persisted,
-                    deviceIDs: objectToDeviceIDs(persisted.deviceIDs),
+                    deviceIDs,
+                    // Another window may have replaced the refused device; the
+                    // old refusal would get the new, healthy one replaced too.
+                    refusedSecretDeployments:
+                        currentState.refusedSecretDeployments.filter(
+                            deployment =>
+                                deviceIdForDeployment(
+                                    { deviceIDs },
+                                    deployment,
+                                ) ===
+                                deviceIdForDeployment(currentState, deployment),
+                        ),
                     deviceIdOrigins: persisted.deviceIdOrigins ?? {},
                     mutedChainIds: persisted.mutedChainIds ?? [],
+                    secretDeployments: persisted.secretDeployments ?? [],
+                    secretRegistration: persisted.secretRegistration ?? {},
                 }
             },
         },

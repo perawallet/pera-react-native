@@ -17,6 +17,7 @@ import { renderHook, act } from '@testing-library/react'
 import { createWrapper } from '@test-utils'
 import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import type { DeviceAccountRegistration } from '../../models'
+import type { DeviceSecretStatus } from '../../secret'
 
 // Mock the registration transport and the raw endpoint separately:
 // `registerDevice` (the hook return value) always goes through the mutation,
@@ -45,6 +46,8 @@ vi.mock('../registrationApi', () => ({
     isDeviceRegistrationV4Enabled: () => mockedIsRegistrationV4(),
 }))
 
+const mockedReadStatus = vi.fn<() => Promise<DeviceSecretStatus>>()
+
 vi.mock('../../registrations/registrationChain', () => ({
     registrationChainOf: (_chains: unknown, chainId: string) =>
         mockedIsChainServed(chainId) ? `test:${chainId}` : null,
@@ -66,7 +69,11 @@ const mockDeviceInfoService = {
     getAppVersion: vi.fn().mockReturnValue('7.0.1'),
 }
 
+const mockListedKeys: { id: string }[] = []
+
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    DEVICE_SECRET_PREFIX: 'device-secret/',
+    getKeystoreStore: () => ({ state: { keys: mockListedKeys } }),
     getProvider: () => ({
         deviceInfo: mockDeviceInfoService,
         keyValueStorage: {
@@ -143,6 +150,11 @@ const importUseDevice = async () => {
         await import('@perawallet/wallet-core-chain-shared')
     vi.mocked(useWalletDeployment).mockReturnValue('live')
 
+    // Not hoisted: the rest of the module has to share this test's store.
+    vi.doMock('../../secret', async importOriginal => ({
+        ...(await importOriginal<object>()),
+        readDeviceSecretStatus: () => mockedReadStatus(),
+    }))
     const { useDevice, clearRegistrationQueuesForTests } =
         await import('../useDevice')
     clearRegistrationQueuesForTests()
@@ -156,6 +168,8 @@ describe('services/device/hooks', () => {
         mockedRegisterDeviceEndpoint.mockResolvedValue({ id: 'cleared' })
         mockedIsChainServed.mockImplementation(() => true)
         mockedIsRegistrationV4.mockReturnValue(true)
+        mockedReadStatus.mockReset().mockResolvedValue('none')
+        mockListedKeys.length = 0
     })
 
     test('useFcmToken exposes fcmToken and setter', async () => {
@@ -243,7 +257,7 @@ describe('services/device/hooks', () => {
 
         let first: Promise<unknown> = Promise.resolve()
         let second: Promise<unknown> = Promise.resolve()
-        act(() => {
+        await act(async () => {
             first = result.current.registerDevice(accounts)
             second = result.current.registerDevice(accounts)
         })
@@ -812,6 +826,7 @@ describe('services/device/hooks', () => {
 
         useDeviceStore.getState().resetState()
         await seedDeviceId('live', 'DEV-1')
+        useDeviceStore.setState({ secretRegistration: { live: 'due' } })
 
         mockedRegisterDeviceMutation.mockRejectedValueOnce(
             new PeraNetworkError('client', { status: 422 }),
@@ -827,6 +842,10 @@ describe('services/device/hooks', () => {
             }),
         ).rejects.toThrow()
         expect(mockedRegisterDeviceMutation).toHaveBeenCalledTimes(1)
+        expect(useDeviceStore.getState()).toMatchObject({
+            refusedSecretDeployments: [],
+            secretRegistration: { live: 'due' },
+        })
     })
 
     const multiChainAccounts: DeviceAccountRegistration[] = [
@@ -857,6 +876,7 @@ describe('services/device/hooks', () => {
 
             useDeviceStore.getState().resetState()
             await seedDeviceId('live', 'DEV-1')
+            useDeviceStore.setState({ secretRegistration: { live: 'due' } })
 
             mockedRegisterDeviceMutation.mockRejectedValueOnce(
                 new PeraNetworkError('client', { status: 422, backendCode }),
@@ -874,6 +894,10 @@ describe('services/device/hooks', () => {
             expect(chainsSent(0)).toEqual(['algorand', 'ethereum'])
             expect(chainsSent(1)).toEqual(['algorand'])
             expect(useDeviceStore.getState().deviceIDs.size).toBe(1)
+            expect(useDeviceStore.getState()).toMatchObject({
+                refusedSecretDeployments: [],
+                secretRegistration: { live: 'due' },
+            })
         },
     )
 
@@ -1008,6 +1032,7 @@ describe('services/device/hooks', () => {
 
         useDeviceStore.getState().resetState()
         await seedDeviceId('live', 'DEV-1')
+        useDeviceStore.setState({ secretRegistration: { live: 'due' } })
 
         mockedRegisterDeviceMutation.mockRejectedValueOnce(
             new PeraNetworkError('client', {
@@ -1026,6 +1051,10 @@ describe('services/device/hooks', () => {
             }),
         ).rejects.toThrow()
         expect(mockedRegisterDeviceMutation).toHaveBeenCalledTimes(1)
+        expect(useDeviceStore.getState()).toMatchObject({
+            refusedSecretDeployments: [],
+            secretRegistration: { live: 'due' },
+        })
     })
 
     test('creates the device with no accounts when its only chain is refused, and still fails the attempt', async () => {
@@ -1358,7 +1387,7 @@ describe('services/device/hooks', () => {
         let secondAttempt: Promise<{ createdNew: boolean }> = Promise.resolve({
             createdNew: false,
         })
-        act(() => {
+        await act(async () => {
             firstAttempt = result.current.registerDevice(accounts)
             secondAttempt = result.current.registerDevice(accounts)
         })
@@ -1390,7 +1419,7 @@ describe('services/device/hooks', () => {
     })
 
     // The one-create-per-network guarantee comes from the registration queue
-    // (`registrationQueues`/`enqueueRegistration`), not from any lock on the
+    // (`runInRegistrationQueue`), not from any lock on the
     // create path: the second call is chained behind the first, so by the time
     // it runs the first has already persisted the id and it takes the update
     // branch.'s final review removed a separate `pendingDeviceCreates`
@@ -1438,7 +1467,7 @@ describe('services/device/hooks', () => {
         let firstAttempt: Promise<{ createdNew: boolean }> = Promise.resolve({
             createdNew: false,
         })
-        act(() => {
+        await act(async () => {
             firstAttempt = instanceA.current.registerDevice(accounts)
         })
 
@@ -1447,7 +1476,7 @@ describe('services/device/hooks', () => {
         let secondAttempt: Promise<{ createdNew: boolean }> = Promise.resolve({
             createdNew: false,
         })
-        act(() => {
+        await act(async () => {
             secondAttempt = instanceB.current.registerDevice(accountsB)
         })
 
@@ -1541,7 +1570,7 @@ describe('services/device/hooks', () => {
         let firstAttempt: Promise<{ createdNew: boolean }> = Promise.resolve({
             createdNew: false,
         })
-        act(() => {
+        await act(async () => {
             firstAttempt = instanceA.current.registerDevice(accountsA)
         })
 
@@ -1549,7 +1578,7 @@ describe('services/device/hooks', () => {
         let secondAttempt: Promise<{ createdNew: boolean }> = Promise.resolve({
             createdNew: false,
         })
-        act(() => {
+        await act(async () => {
             secondAttempt = instanceB.current.registerDevice(accountsB)
         })
 
@@ -1656,7 +1685,7 @@ describe('services/device/hooks', () => {
         let mainnetAttempt: Promise<{ createdNew: boolean }> = Promise.resolve({
             createdNew: false,
         })
-        act(() => {
+        await act(async () => {
             mainnetAttempt = result.current.registerDevice(accounts)
         })
 
@@ -1810,7 +1839,7 @@ describe('services/device/hooks', () => {
             result.current.registerDevice(accounts),
         ]
 
-        expect(sent).toEqual(['create'])
+        await vi.waitFor(() => expect(sent).toEqual(['create']))
         await act(async () => finishCreate())
         // The clear carries the id the create in front of it just stored.
         expect(sent).toEqual(['create', 'clear NEW-ID'])
@@ -1861,5 +1890,523 @@ describe('services/device/hooks', () => {
                 await result.current.clearDevicePushToken('developer')
             }),
         ).resolves.not.toThrow()
+    })
+
+    const mountDevice = async (storedId?: string) => {
+        vi.resetModules()
+        const { useDeviceStore, deviceIdForDeployment } =
+            await import('../../store')
+        const useDevice = await importUseDevice()
+        const queue = await import('../../registrations/registrationQueue')
+        useDeviceStore.getState().resetState()
+        if (storedId) await seedDeviceId('live', storedId)
+        const { result } = renderHook(() => useDevice(), {
+            wrapper: createWrapper(),
+        })
+        return {
+            ...queue,
+            result,
+            state: () => useDeviceStore.getState(),
+            setState: useDeviceStore.setState,
+            liveId: () =>
+                deviceIdForDeployment(useDeviceStore.getState(), 'live'),
+            register: (sent = accounts) =>
+                act(() => result.current.registerDevice(sent)),
+        }
+    }
+
+    const refusedWith = (status: number, backendCode?: string) =>
+        new PeraNetworkError('client', { status, backendCode })
+
+    const idsSent = () =>
+        mockedRegisterDeviceMutation.mock.calls.map(
+            ([{ data }]) => (data as { id?: string }).id,
+        )
+
+    describe('with a device secret', () => {
+        test.each(['lost', 'unreadable'] as const)(
+            'sends nothing for a stored device while the secret is %s',
+            async status => {
+                const device = await mountDevice('DEV-1')
+                device.setState({ secretDeployments: ['live'] })
+                mockedReadStatus.mockResolvedValue(status)
+
+                await expect(device.register()).rejects.toMatchObject({
+                    name: 'DeviceSecretUnavailableError',
+                })
+
+                expect(mockedRegisterDeviceMutation).not.toHaveBeenCalled()
+                expect(device.liveId()).toBe('DEV-1')
+            },
+        )
+
+        test('sends nothing while a listed secret without a marker is unreadable', async () => {
+            const device = await mountDevice('DEV-1')
+            mockListedKeys.push({ id: 'device-secret/live' })
+            mockedReadStatus.mockResolvedValue('unreadable')
+
+            await expect(device.register()).rejects.toMatchObject({
+                name: 'DeviceSecretUnavailableError',
+            })
+
+            expect(mockedRegisterDeviceMutation).not.toHaveBeenCalled()
+        })
+
+        describe('that never existed, while the key store is unavailable', () => {
+            const mountUnavailable = async () => {
+                const device = await mountDevice('DEV-1')
+                mockedReadStatus.mockResolvedValue('unreadable')
+                return device
+            }
+
+            test('sends the update', async () => {
+                const device = await mountUnavailable()
+
+                expect(await device.register()).toEqual({ createdNew: false })
+
+                expect(idsSent()).toEqual(['DEV-1'])
+            })
+
+            test.each([
+                ['replays a 400', refusedWith(400)],
+                [
+                    'leaves out a refused chain',
+                    refusedWith(422, 'unknown_chain'),
+                ],
+            ])('%s', async (_name, error) => {
+                const device = await mountUnavailable()
+                mockedRegisterDeviceMutation.mockRejectedValueOnce(error)
+
+                await device.register(multiChainAccounts)
+
+                expect(idsSent()).toEqual(['DEV-1', 'DEV-1'])
+            })
+
+            test('keeps the id and creates nothing after a 404', async () => {
+                const device = await mountUnavailable()
+                mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                    refusedWith(404),
+                )
+
+                await expect(device.register()).rejects.toMatchObject({
+                    name: 'DeviceSecretUnavailableError',
+                })
+
+                expect(idsSent()).toEqual(['DEV-1'])
+                expect(device.liveId()).toBe('DEV-1')
+            })
+
+            test('sends the push token clear', async () => {
+                const device = await mountUnavailable()
+
+                await device.result.current.clearDevicePushToken('live')
+
+                expect(mockedRegisterDeviceEndpoint).toHaveBeenCalledOnce()
+            })
+        })
+
+        test('reports a secret that locks right before the request as unavailable', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus.mockResolvedValue('ok')
+            const { DeviceSecretUnreadableError } = await import('../../secret')
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                new DeviceSecretUnreadableError('locked'),
+            )
+
+            await expect(device.register()).rejects.toMatchObject({
+                name: 'DeviceSecretUnavailableError',
+            })
+        })
+
+        test.each(['none', 'lost', 'unreadable', 'ok'] as const)(
+            'creates a device when none is stored and the secret is %s',
+            async status => {
+                const device = await mountDevice()
+                mockedReadStatus.mockResolvedValue(status)
+
+                expect(await device.register()).toEqual({ createdNew: true })
+
+                expect(device.liveId()).toBe('new-device-id')
+            },
+        )
+
+        test('asks for a new proof once a created device is stored', async () => {
+            const device = await mountDevice()
+            mockedReadStatus.mockResolvedValue('ok')
+            device.setState({
+                secretDeployments: ['live'],
+                secretRegistration: { live: 'due' },
+            })
+
+            await device.register()
+
+            expect(device.state().secretRegistration).toEqual({
+                live: 'awaitingProof',
+            })
+        })
+
+        test('keeps the device and every chain when the server refuses the secret', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus.mockResolvedValue('ok')
+            const refusal = refusedWith(422, 'device_secret_mismatch')
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(refusal)
+            device.setState({ secretRegistration: { live: 'due' } })
+
+            await expect(device.register(multiChainAccounts)).rejects.toBe(
+                refusal,
+            )
+
+            expect(mockedRegisterDeviceMutation).toHaveBeenCalledOnce()
+            expect(device.liveId()).toBe('DEV-1')
+            expect(device.state()).toMatchObject({
+                refusedSecretDeployments: ['live'],
+                secretRegistration: { live: 'awaitingProof' },
+            })
+
+            await device.register(multiChainAccounts)
+
+            expect(chainsSent(1)).toEqual(['algorand', 'ethereum'])
+            expect(device.state().refusedSecretDeployments).toEqual([])
+        })
+
+        test('does not hold a refusal against a device id that replaced the refused one', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus.mockResolvedValue('ok')
+            mockedRegisterDeviceMutation.mockImplementationOnce(async () => {
+                device.state().setDeviceID('live', 'DEV-2')
+                throw refusedWith(422, 'device_secret_mismatch')
+            })
+
+            await expect(device.register()).rejects.toThrow()
+
+            expect(device.state().refusedSecretDeployments).toEqual([])
+        })
+
+        test('settles a due registration that carried the secret', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus.mockResolvedValue('ok')
+            device.setState({ secretRegistration: { live: 'due' } })
+
+            await device.register()
+
+            expect(device.state().secretRegistration).toEqual({})
+        })
+
+        test('leaves a registration due that went out without the secret', async () => {
+            const device = await mountDevice('DEV-1')
+            device.setState({ secretRegistration: { live: 'due' } })
+
+            await device.register()
+
+            expect(device.state().secretRegistration).toEqual({ live: 'due' })
+        })
+
+        test('leaves a registration due that became due after this one started', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus.mockResolvedValue('ok')
+            device.setState({ secretRegistration: { live: 'awaitingProof' } })
+            mockedRegisterDeviceMutation.mockImplementationOnce(async () => {
+                device.setState({ secretRegistration: { live: 'due' } })
+                return { id: 'DEV-1' }
+            })
+
+            await device.register()
+
+            expect(device.state().secretRegistration).toEqual({ live: 'due' })
+        })
+
+        test('re-creates the device after a 404 that carried the secret, and asks for a new proof', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus.mockResolvedValue('ok')
+            device.setState({ secretDeployments: ['live'] })
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(refusedWith(404))
+
+            expect(await device.register()).toEqual({ createdNew: true })
+
+            expect(idsSent()).toEqual(['DEV-1', undefined])
+            expect(device.state()).toMatchObject({
+                secretDeployments: ['live'],
+                secretRegistration: { live: 'awaitingProof' },
+            })
+        })
+
+        test('sends once more, without re-creating, when a secret turned up behind a 404', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus
+                .mockResolvedValueOnce('none')
+                .mockResolvedValue('ok')
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(refusedWith(404))
+
+            expect(await device.register()).toEqual({ createdNew: false })
+
+            expect(idsSent()).toEqual(['DEV-1', 'DEV-1'])
+            expect(device.liveId()).toBe('DEV-1')
+        })
+
+        test('re-creates when the second try, with the secret, gets a 404 too', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus
+                .mockResolvedValueOnce('none')
+                .mockResolvedValue('ok')
+            mockedRegisterDeviceMutation
+                .mockRejectedValueOnce(refusedWith(404))
+                .mockRejectedValueOnce(refusedWith(404))
+
+            expect(await device.register()).toEqual({ createdNew: true })
+
+            expect(idsSent()).toEqual(['DEV-1', 'DEV-1', undefined])
+        })
+
+        test.each(['lost', 'unreadable'] as const)(
+            'never re-creates behind a 404 while the secret is %s',
+            async status => {
+                const device = await mountDevice('DEV-1')
+                mockedReadStatus
+                    .mockResolvedValueOnce('none')
+                    .mockResolvedValue(status)
+                mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                    refusedWith(404),
+                )
+
+                await expect(device.register()).rejects.toMatchObject({
+                    name: 'DeviceSecretUnavailableError',
+                })
+
+                expect(idsSent()).toEqual(['DEV-1'])
+                expect(device.liveId()).toBe('DEV-1')
+            },
+        )
+
+        test('clears a push token once more when a secret turned up behind a 404', async () => {
+            const device = await mountDevice('DEV-1')
+            mockedReadStatus
+                .mockResolvedValueOnce('none')
+                .mockResolvedValue('ok')
+            mockedRegisterDeviceEndpoint.mockRejectedValueOnce(refusedWith(404))
+
+            await device.result.current.clearDevicePushToken('live')
+
+            expect(mockedRegisterDeviceEndpoint).toHaveBeenCalledTimes(2)
+            expect(mockedRegisterDeviceMutation).not.toHaveBeenCalled()
+        })
+
+        test.each(['lost', 'unreadable'] as const)(
+            'sends no push token clear while the secret is %s',
+            async status => {
+                const device = await mountDevice('DEV-1')
+                device.setState({ secretDeployments: ['live'] })
+                mockedReadStatus.mockResolvedValue(status)
+
+                await device.result.current.clearDevicePushToken('live')
+
+                expect(mockedRegisterDeviceEndpoint).not.toHaveBeenCalled()
+            },
+        )
+    })
+
+    test('clears the push token of the device that a registration before it re-created', async () => {
+        const device = await mountDevice('DEV-1')
+        mockedRegisterDeviceMutation.mockRejectedValueOnce(refusedWith(404))
+
+        await act(async () => {
+            await Promise.all([
+                device.result.current.registerDevice(accounts),
+                device.result.current.clearDevicePushToken('live'),
+            ])
+        })
+
+        expect(mockedRegisterDeviceEndpoint).toHaveBeenCalledExactlyOnceWith(
+            'live',
+            expect.objectContaining({ id: 'new-device-id' }),
+        )
+    })
+
+    test('stores a registration that outlasts a wait with no pause', async () => {
+        const device = await mountDevice()
+        let answer: (response: unknown) => void = () => undefined
+        mockedRegisterDeviceMutation.mockReturnValueOnce(
+            new Promise(resolve => {
+                answer = resolve
+            }),
+        )
+        const registered = device.result.current.registerDevice(accounts)
+
+        await device.whenRegistrationSettles('live', 1)
+        answer({ id: 'SLOW' })
+
+        expect(await registered).toEqual({ createdNew: true })
+        expect(device.liveId()).toBe('SLOW')
+    })
+
+    test('ends with the full account list after live, developer and live again', async () => {
+        const device = await mountDevice('DEV-1')
+        const heldByServer: unknown[] = []
+        let finishClear: () => void = () => undefined
+        mockedRegisterDeviceEndpoint.mockImplementation(
+            async (_deployment, { accounts: sent }) => {
+                await new Promise<void>(resolve => {
+                    finishClear = resolve
+                })
+                heldByServer.push(sent)
+            },
+        )
+        mockedRegisterDeviceMutation.mockImplementation(async ({ data }) => {
+            heldByServer.push(data.accounts)
+            return { id: 'DEV-1' }
+        })
+
+        const cleared = device.result.current.clearDevicePushToken('live')
+        const registered = device.result.current.registerDevice(accounts)
+        await vi.waitFor(() =>
+            expect(mockedRegisterDeviceEndpoint).toHaveBeenCalled(),
+        )
+        finishClear()
+        await act(async () => {
+            await Promise.all([cleared, registered])
+        })
+
+        expect(heldByServer).toEqual([[], accounts])
+    })
+
+    describe('while registrations are paused', () => {
+        const PAUSED = { name: 'RegistrationsPausedError' }
+
+        /** Holds the first request until it is answered. */
+        const holdFirstRequest = () => {
+            let resolve: (value: unknown) => void = () => undefined
+            let reject: (error: unknown) => void = () => undefined
+            mockedRegisterDeviceMutation.mockImplementationOnce(
+                () =>
+                    new Promise((settle, fail) => {
+                        resolve = settle
+                        reject = fail
+                    }),
+            )
+            return {
+                started: () =>
+                    vi.waitFor(() =>
+                        expect(mockedRegisterDeviceMutation).toHaveBeenCalled(),
+                    ),
+                resolve: (value: unknown) => resolve(value),
+                reject: (error: unknown) => reject(error),
+            }
+        }
+
+        test('starts no registration and no push token clear', async () => {
+            const device = await mountDevice('DEV-1')
+
+            await device.withRegistrationsPaused(async () => {
+                await expect(
+                    device.result.current.registerDevice(accounts),
+                ).rejects.toMatchObject(PAUSED)
+                await expect(
+                    device.result.current.clearDevicePushToken('live'),
+                ).rejects.toMatchObject(PAUSED)
+            })
+
+            expect(mockedRegisterDeviceMutation).not.toHaveBeenCalled()
+            expect(mockedRegisterDeviceEndpoint).not.toHaveBeenCalled()
+        })
+
+        test('sends nothing when the pause starts while the secret is being read', async () => {
+            const device = await mountDevice('DEV-1')
+            let answer: (status: DeviceSecretStatus) => void = () => undefined
+            mockedReadStatus.mockReturnValueOnce(
+                new Promise(resolve => {
+                    answer = resolve
+                }),
+            )
+            const registered = device.result.current.registerDevice(accounts)
+
+            await device.withRegistrationsPaused(async () => {
+                answer('none')
+                await expect(registered).rejects.toMatchObject(PAUSED)
+            })
+
+            expect(mockedRegisterDeviceMutation).not.toHaveBeenCalled()
+        })
+
+        test.each([
+            ['the replay after a 400', refusedWith(400)],
+            [
+                'a request without the refused chain',
+                refusedWith(422, 'unknown_chain'),
+            ],
+            ['the re-create after a 404', refusedWith(404)],
+        ])('a running registration does not send %s', async (_name, error) => {
+            const device = await mountDevice('DEV-1')
+            const request = holdFirstRequest()
+            const registered =
+                device.result.current.registerDevice(multiChainAccounts)
+            await request.started()
+
+            await device.withRegistrationsPaused(async () => {
+                request.reject(error)
+                await expect(registered).rejects.toMatchObject(PAUSED)
+            })
+
+            expect(mockedRegisterDeviceMutation).toHaveBeenCalledOnce()
+            expect(device.liveId()).toBe('DEV-1')
+        })
+
+        test('stores a device that is created before the wait for it ends', async () => {
+            const device = await mountDevice()
+            const request = holdFirstRequest()
+            const registered = device.result.current.registerDevice(accounts)
+            await request.started()
+
+            await device.withRegistrationsPaused(async () => {
+                const settled = device.whenRegistrationSettles('live', 5000)
+                request.resolve({ id: 'IN-FLIGHT' })
+                await settled
+                expect(device.liveId()).toBe('IN-FLIGHT')
+            })
+            expect(await registered).toEqual({ createdNew: true })
+        })
+
+        test.each([
+            ['a created device', undefined, { id: 'TOO-LATE' }],
+            ['an update', 'DEV-1', { id: 'DEV-1' }],
+        ])(
+            'does not store %s that lands after the wait for it ended',
+            async (_name, storedId, response) => {
+                const device = await mountDevice(storedId)
+                const request = holdFirstRequest()
+                const registered =
+                    device.result.current.registerDevice(accounts)
+                await request.started()
+
+                await device.withRegistrationsPaused(async () => {
+                    await device.whenRegistrationSettles('live', 1)
+                    device.state().resetState()
+                })
+                request.resolve(response)
+
+                await expect(registered).rejects.toMatchObject(PAUSED)
+                expect(device.liveId()).toBeNull()
+                expect(device.state().registeredAccounts).toEqual({})
+            },
+        )
+
+        test('leaves the cleared store alone when a migrated device was being re-created', async () => {
+            const device = await mountDevice('MIGRATED-1')
+            device.state().setDeviceIdOrigin('live', 'migrated')
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(refusedWith(404))
+            const create = holdFirstRequest()
+            const registered = device.result.current.registerDevice(accounts)
+            await vi.waitFor(() =>
+                expect(mockedRegisterDeviceMutation).toHaveBeenCalledTimes(2),
+            )
+
+            await device.withRegistrationsPaused(async () => {
+                await device.whenRegistrationSettles('live', 1)
+                device.state().resetState()
+            })
+            create.resolve({ id: 'TOO-LATE' })
+
+            await expect(registered).rejects.toMatchObject(PAUSED)
+            expect(device.state().deviceIdOrigins).toEqual({})
+            expect(mockLogEvent).not.toHaveBeenCalled()
+        })
     })
 })

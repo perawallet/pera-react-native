@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     getString: vi.fn(),
     decode: vi.fn(),
     set: vi.fn(),
+    remove: vi.fn(),
 }))
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
@@ -36,6 +37,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
         getAllKeys: mocks.getAllKeys,
         getString: mocks.getString,
         set: mocks.set,
+        remove: mocks.remove,
     },
 }))
 
@@ -44,9 +46,12 @@ import {
     discardUnreadableMasterKey,
     hasKeyMaterial,
     hasSealedMaterial,
+    isOnlyDeviceSecretSealed,
     readMasterKeyStatus,
     readPersistedKeys,
+    removeUnreadableDeviceSecrets,
     writePasskeyCredential,
+    type MasterKeyFault,
 } from '../maintenance'
 
 const keychainError = (code: string): Error =>
@@ -242,6 +247,82 @@ describe('readMasterKeyStatus', () => {
         const status = await readMasterKeyStatus()
 
         expect(JSON.stringify(status)).not.toContain('raw keychain message')
+    })
+})
+
+describe('isOnlyDeviceSecretSealed', () => {
+    test.each([
+        [['k/device-secret/live', 'm/device-secret/live'], true],
+        [['k/watched', 'm/device-secret/live'], true],
+        [['m/device-secret/live', 'm/wallet-key'], false],
+        [['m/device-secret/live', 'flat-wallet-key'], false],
+        [['m/device-secret'], false],
+        [['k/watched'], false],
+        [[], false],
+        [['m/device-secrets/x'], false],
+        [['m/x/device-secret/live'], false],
+    ])('for %j is %s', (stored, expected) => {
+        mocks.getAllKeys.mockReset().mockReturnValue(stored)
+
+        expect(isOnlyDeviceSecretSealed()).toBe(expected)
+    })
+})
+
+describe('removeUnreadableDeviceSecrets', () => {
+    const ONLY_SECRET = ['m/device-secret/live', 'k/device-secret/live']
+
+    beforeEach(() => {
+        mocks.getAllKeys.mockReset().mockReturnValue(ONLY_SECRET)
+        mocks.remove.mockReset()
+    })
+
+    // A leftover m/ record is found again on the next launch, a k/ one is not.
+    test('removes the metadata before the material', () => {
+        expect(removeUnreadableDeviceSecrets(['corrupt', 'missing'])).toBe(true)
+
+        expect(mocks.remove.mock.calls).toEqual([
+            ['k/device-secret/live'],
+            ['m/device-secret/live'],
+        ])
+    })
+
+    test.each<{ copyFaults: MasterKeyFault[] }>([
+        { copyFaults: ['locked'] },
+        { copyFaults: ['unavailable'] },
+        { copyFaults: ['unknown'] },
+        { copyFaults: ['undecryptable', 'unavailable'] },
+        { copyFaults: ['missing', 'locked'] },
+        { copyFaults: [] },
+    ])('removes nothing for $copyFaults', ({ copyFaults }) => {
+        expect(removeUnreadableDeviceSecrets(copyFaults)).toBe(false)
+
+        expect(mocks.remove).not.toHaveBeenCalled()
+    })
+
+    test('removes nothing next to a wallet key', () => {
+        mocks.getAllKeys.mockReturnValue([...ONLY_SECRET, 'm/wallet-key'])
+
+        expect(removeUnreadableDeviceSecrets(['missing'])).toBe(false)
+
+        expect(mocks.remove).not.toHaveBeenCalled()
+    })
+
+    test('removes only the device secrets when other records appear after the check', () => {
+        mocks.getAllKeys
+            .mockReturnValueOnce(ONLY_SECRET)
+            .mockReturnValue([
+                ...ONLY_SECRET,
+                'm/wallet-key',
+                'k/wallet-key',
+                'm/device-secrets/x',
+                'flat',
+            ])
+
+        removeUnreadableDeviceSecrets(['missing'])
+
+        expect(mocks.remove.mock.calls.flat().sort()).toEqual(
+            [...ONLY_SECRET].sort(),
+        )
     })
 })
 

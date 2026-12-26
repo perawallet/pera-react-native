@@ -42,6 +42,8 @@ import {
     type QuantumMaterialRepairResult,
 } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
+import { DEVICE_SECRET_PREFIX } from './deviceSecretPrefix'
+import { isFlatCandidate } from './migrations/flatCandidate'
 import {
     isMasterKeyReadError,
     masterKeyCopyFaults,
@@ -155,6 +157,22 @@ export type MasterKeyStatus = {
 /** Whether any sealed `m/` record is in keystore storage. */
 export const hasSealedMaterial = (): boolean =>
     keystoreStorage.getAllKeys().some(key => key.startsWith(MATERIAL_PREFIX))
+
+/**
+ * Whether device secrets are all that is sealed. A flat record counts as
+ * sealed. False when nothing is: an empty listing can be a failed read.
+ */
+export const isOnlyDeviceSecretSealed = (): boolean => {
+    const sealed = keystoreStorage
+        .getAllKeys()
+        .filter(key => key.startsWith(MATERIAL_PREFIX) || isFlatCandidate(key))
+    return (
+        sealed.length > 0 &&
+        sealed.every(key =>
+            key.startsWith(MATERIAL_PREFIX + DEVICE_SECRET_PREFIX),
+        )
+    )
+}
 
 /**
  * Reads the master key only to learn whether it can be read, and zeroes it
@@ -462,6 +480,35 @@ const BROKEN_MASTER_KEY_FAULTS: ReadonlySet<MasterKeyFault> = new Set([
     'corrupt',
 ])
 
+// No faults at all says nothing about the key, so it is not gone.
+const isMasterKeyGone = (copyFaults: readonly MasterKeyFault[]): boolean =>
+    copyFaults.length > 0 &&
+    copyFaults.every(
+        fault => fault === 'missing' || BROKEN_MASTER_KEY_FAULTS.has(fault),
+    )
+
+/**
+ * Deletes the device secrets when nothing else is sealed and no copy of the
+ * master key will ever open them. The app makes a new one later. Returns
+ * whether it deleted.
+ */
+export const removeUnreadableDeviceSecrets = (
+    copyFaults: readonly MasterKeyFault[],
+): boolean => {
+    if (!isMasterKeyGone(copyFaults) || !isOnlyDeviceSecretSealed()) {
+        return false
+    }
+    // Material last: only an `m/` record brings the next launch back here.
+    for (const bucket of [METADATA_PREFIX, MATERIAL_PREFIX]) {
+        for (const key of keystoreStorage.getAllKeys()) {
+            if (key.startsWith(bucket + DEVICE_SECRET_PREFIX)) {
+                keystoreStorage.remove(key)
+            }
+        }
+    }
+    return true
+}
+
 /**
  * Deletes every copy of a master key that can't be decrypted while the keystore
  * holds no record at all, so the engine's next write mints a new one. A key
@@ -477,11 +524,8 @@ export const discardUnreadableMasterKey = async (): Promise<boolean> => {
     if (keystoreStorage.getAllKeys().length > 0) return false
     const { result, copyFaults } = await readMasterKeyStatus()
     if (result.status !== 'failed') return false
-    const isOnlyBrokenOrMissing = copyFaults.every(
-        fault => fault === 'missing' || BROKEN_MASTER_KEY_FAULTS.has(fault),
-    )
     if (
-        !isOnlyBrokenOrMissing ||
+        !isMasterKeyGone(copyFaults) ||
         !copyFaults.some(fault => BROKEN_MASTER_KEY_FAULTS.has(fault))
     ) {
         return false

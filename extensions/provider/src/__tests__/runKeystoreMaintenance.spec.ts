@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     runPasskeyCredentialSplit: vi.fn(),
     maintainKeystoreSnapshot: vi.fn(),
     hasSealedMaterial: vi.fn(),
+    isOnlyDeviceSecretSealed: vi.fn(() => false),
     readMasterKeyStatus: vi.fn(),
     discardUnreadableMasterKey: vi.fn(),
     isReplacementKeystore: vi.fn(() => false),
@@ -49,6 +50,7 @@ vi.mock('../keystore/maintenance', () => ({
     readPersistedKeys: mocks.readPersistedKeys,
     runPasskeyCredentialSplit: mocks.runPasskeyCredentialSplit,
     hasSealedMaterial: mocks.hasSealedMaterial,
+    isOnlyDeviceSecretSealed: mocks.isOnlyDeviceSecretSealed,
     readMasterKeyStatus: mocks.readMasterKeyStatus,
     discardUnreadableMasterKey: mocks.discardUnreadableMasterKey,
     isReplacementKeystore: mocks.isReplacementKeystore,
@@ -81,7 +83,11 @@ vi.mock('@tanstack/store', () => ({
 }))
 
 vi.mock('before-after-hook', () => ({
-    default: { Collection: class {} },
+    default: {
+        Collection: class {
+            before() {}
+        },
+    },
 }))
 
 import {

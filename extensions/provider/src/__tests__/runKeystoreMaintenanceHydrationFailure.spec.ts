@@ -67,7 +67,11 @@ vi.mock('@tanstack/store', () => ({
 }))
 
 vi.mock('before-after-hook', () => ({
-    default: { Collection: class {} },
+    default: {
+        Collection: class {
+            before() {}
+        },
+    },
 }))
 
 import { runKeystoreMaintenance, KeystoreHydrationError } from '../singleton'

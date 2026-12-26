@@ -14,19 +14,25 @@
 
 import 'fake-indexeddb/auto'
 import { createIndexedDBDriver } from '@algorandfoundation/keystore-web'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
     discardUnreadableMasterKey,
     hasKeyMaterial,
     hasSealedMaterial,
     isMasterKeyReadError,
+    isOnlyDeviceSecretSealed,
     readMasterKeyStatus,
     readSharedKeys,
+    removeUnreadableDeviceSecrets,
     runPasskeyCredentialSplit,
     writePasskeyCredential,
 } from '../maintenance.web'
 
 describe('maintenance (web)', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
     // The extension's passkeys hold no material of their own, so none of them
     // may be spared by the wallet-removal cascade.
     test('reports no key material and splits nothing', async () => {
@@ -40,6 +46,7 @@ describe('maintenance (web)', () => {
 
     test('has no sealed material and no master key to check', async () => {
         expect(hasSealedMaterial()).toBe(false)
+        expect(isOnlyDeviceSecretSealed()).toBe(false)
         await expect(readMasterKeyStatus()).resolves.toEqual({
             result: { status: 'absent' },
             copyFaults: [],
@@ -48,6 +55,7 @@ describe('maintenance (web)', () => {
 
     test('never discards a master key or classifies an error as a key read', async () => {
         await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+        expect(removeUnreadableDeviceSecrets(['missing'])).toBe(false)
         expect(isMasterKeyReadError(new Error('boom'))).toBe(false)
     })
 
@@ -65,6 +73,37 @@ describe('maintenance (web)', () => {
 
         await otherPage.remove('k1')
         await expect(readSharedKeys()).resolves.toEqual([])
+    })
+
+    test('opens the database again after an open that failed, and then keeps it open', async () => {
+        vi.resetModules()
+        const page = await import('../maintenance.web')
+        const open = vi
+            .spyOn(globalThis.indexedDB, 'open')
+            .mockImplementationOnce(() => {
+                throw new Error('cannot open')
+            })
+
+        await expect(page.readSharedKeys()).rejects.toThrow('cannot open')
+        await expect(page.readSharedKeys()).resolves.toEqual([])
+        await expect(page.readSharedKeys()).resolves.toEqual([])
+
+        expect(open).toHaveBeenCalledTimes(2)
+    })
+
+    test('opens the database again after a read that failed', async () => {
+        const read = vi
+            .spyOn(IDBDatabase.prototype, 'transaction')
+            .mockImplementationOnce(() => {
+                throw new Error('connection lost')
+            })
+        const open = vi.spyOn(globalThis.indexedDB, 'open')
+
+        await expect(readSharedKeys()).rejects.toThrow('connection lost')
+        await expect(readSharedKeys()).resolves.toEqual([])
+
+        expect(read).toHaveBeenCalledTimes(2)
+        expect(open).toHaveBeenCalledOnce()
     })
 
     test('refuses to write a native passkey credential', async () => {

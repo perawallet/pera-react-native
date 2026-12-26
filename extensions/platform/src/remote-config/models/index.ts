@@ -34,6 +34,7 @@ export const RemoteConfigKeys = {
     terms_version: 'terms_version',
     network_reachability_url: 'network_reachability_url',
     enable_device_registration_v4: 'enable_device_registration_v4',
+    enable_device_proofs: 'enable_device_proofs',
     enable_listed_address_hard_block: 'enable_listed_address_hard_block',
     account_list_first_read_wait_ms: 'account_list_first_read_wait_ms',
     history_type_filter_scan_pages: 'history_type_filter_scan_pages',
@@ -111,6 +112,9 @@ export const RemoteConfigDefaults: Readonly<
     // `readBooleanFlagBuildDefault`; the production variant, debug bundles
     // included, stays off until Remote Config turns it on.
     enable_device_registration_v4: false,
+    // Whether a new device secret may be made. A device that already has one
+    // keeps sending it while this is off.
+    enable_device_proofs: false,
     // Kill switch for the hard block on a scam-listed address in a dApp request.
     // The lists come from external sources, so turning it off falls back to
     // acknowledge-to-continue when a source wrongly lists a popular contract.

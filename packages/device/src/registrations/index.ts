@@ -14,3 +14,11 @@ export * from './chain-adapter'
 export * from './buildDeviceAccountRegistrations'
 export * from './registrationChain'
 export * from './withoutNewestChain'
+export {
+    areRegistrationsPaused,
+    guardAgainstPause,
+    RegistrationsPausedError,
+    runInRegistrationQueue,
+    whenRegistrationSettles,
+    withRegistrationsPaused,
+} from './registrationQueue'

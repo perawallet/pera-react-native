@@ -215,6 +215,29 @@ export const withLockIfFree = async <T>(
     }
 }
 
+const lockQueues = new Map<string, Promise<unknown>>()
+
+/**
+ * Runs `fn` once every earlier holder of the lock `name` has settled. Without
+ * Web Locks it does not see a `withLockIfFree` holder of the same name.
+ */
+export const withLock = async <T>(
+    name: string,
+    fn: () => Promise<T>,
+): Promise<T> => {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+        return navigator.locks.request(name, () => fn())
+    }
+    const run = () => fn()
+    const turn = (lockQueues.get(name) ?? Promise.resolve()).then(run, run)
+    lockQueues.set(name, turn)
+    try {
+        return await turn
+    } finally {
+        if (lockQueues.get(name) === turn) lockQueues.delete(name)
+    }
+}
+
 /**
  * Runs `read` on every item at once. A read that fails while others answer
  * resolves to `fallback`; when every read fails, rejects with the first

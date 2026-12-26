@@ -41,7 +41,14 @@ import {
     registerDevice as registerDeviceEndpoint,
 } from './endpoints'
 import { isDeviceRegistrationV4Enabled } from './registrationApi'
+import { sendRegistration } from './sendRegistration'
 import { registrationChainOf } from '../registrations/registrationChain'
+import {
+    assertRegistrationMayStore,
+    RegistrationsPausedError,
+    resetRegistrationQueuesForTests,
+    runInRegistrationQueue,
+} from '../registrations/registrationQueue'
 import { withoutNewestChain } from '../registrations/withoutNewestChain'
 import type {
     DeviceAccountRegistration,
@@ -79,34 +86,6 @@ type SubmitRegistrationResult = {
     refusal?: unknown
 }
 
-// Module scope, deliberately NOT a `useRef`: every `useDevice()` call site —
-// the mount-time registration, a notification-preference toggle mounted from
-// a completely different screen, any future caller — must share ONE queue per
-// deployment. A per-hook-instance queue only serializes calls made through that
-// same mounted instance; two different components calling `registerDevice`
-// concurrently would each get their own empty map and still fire two
-// independent POSTs.
-//
-// This queue is the *only* thing that guarantees one id-less create per
-// deployment: an id-less call and any call that follows it are chained through
-// one promise, so the second always observes the id the first persisted and
-// takes the update branch instead of minting a second device row. Do not
-// weaken it into a per-call-path lock — `registerDevice` has more than one
-// caller per mounted app (the account/network-driven registrar in
-// `useDeviceRegistration`, and the notification toggle,
-// `useAccountNotificationToggle`) and both usually hold the id
-// already. Toggling a preference writes the local store optimistically,
-// which changes `useDeviceRegistration`'s `accountsKey` and refires its own
-// `registerDevice` call concurrently with the toggle's; if the toggle's own
-// call then fails, its rollback fires a third, corrective call. Without a
-// queue spanning the whole registration (not just the id-less path), that
-// corrective call can lose a race against the second (stale, pre-rollback)
-// one still in flight, leaving the server on a flag the persisted local
-// store no longer holds. Chaining every call through one promise per
-// deployment instead guarantees strict arrival order, so the corrective call
-// always resolves last.
-const registrationQueues = new Map<WalletMode, Promise<void>>()
-
 // Chains a deployment refused this session, left out of later registrations
 // so each one doesn't pay a failing request first. A refusal names no chain,
 // so only the chain whose removal let a request through is recorded; one the
@@ -116,37 +95,15 @@ const registrationQueues = new Map<WalletMode, Promise<void>>()
 const refusedChainsByDeployment = new Map<WalletMode, ReadonlySet<ChainId>>()
 
 /**
- * Tests only — never call from production code. The map above is module
- * state, so without this a leaked, never-settled entry from one test (e.g.
+ * Tests only — never call from production code. The queue and the map above are
+ * module state, so without this a leaked, never-settled entry from one test (e.g.
  * one that fails before resolving its own mocked in-flight promise) silently
  * wedges every later test in the same file that registers on the same
  * deployment.
  */
 export const clearRegistrationQueuesForTests = (): void => {
-    registrationQueues.clear()
+    resetRegistrationQueuesForTests()
     refusedChainsByDeployment.clear()
-}
-
-const enqueueRegistration = <T>(
-    targetDeployment: WalletMode,
-    task: () => Promise<T>,
-): Promise<T> => {
-    const previous = registrationQueues.get(targetDeployment)
-    // Run synchronously (no queue in front of it) when nothing is pending —
-    // matches the pre-existing behaviour callers rely on, where the create
-    // POST fires within the same tick as the call rather than one microtask
-    // later. Only an actual pending predecessor defers this call.
-    const result = previous ? previous.then(task) : task()
-    // Always-resolving tail: one call's rejection must not wedge every
-    // later call for this deployment behind a promise that will never settle.
-    registrationQueues.set(
-        targetDeployment,
-        result.then(
-            () => undefined,
-            () => undefined,
-        ),
-    )
-    return result
 }
 
 export const useDevice = () => {
@@ -210,17 +167,15 @@ export const useDevice = () => {
             targetDeployment: WalletMode,
             payload: DeviceRegistration,
         ): Promise<DeviceResponse> => {
+            const send = () =>
+                sendRegistration(targetDeployment, payload.id, () =>
+                    register({ deployment: targetDeployment, data: payload }),
+                )
             try {
-                return await register({
-                    deployment: targetDeployment,
-                    data: payload,
-                })
+                return await send()
             } catch (error) {
                 if (!isPushTokenClaimedError(error)) throw error
-                return register({
-                    deployment: targetDeployment,
-                    data: payload,
-                })
+                return send()
             }
         },
         [register],
@@ -319,7 +274,7 @@ export const useDevice = () => {
     // The one place that ever issues an id-less POST. Persists the id it gets
     // back immediately. Only one of these can be in flight per deployment at a
     // time — not because of any lock here, but because every caller reaches
-    // this through `enqueueRegistration` (see `registerDevice`), which chains
+    // this through `runInRegistrationQueue` (see `registerDevice`), which chains
     // one task at a time per deployment. A late-arriving write here can only
     // ever land in its own, still-current slot.
     const createDeviceForDeployment = useCallback(
@@ -341,6 +296,7 @@ export const useDevice = () => {
                 // attempt instead so the reconnect/foreground retry re-runs it.
                 throw new Error('Device create response carried no id')
             }
+            assertRegistrationMayStore(targetDeployment)
             setDeviceID(targetDeployment, result.id)
             useDeviceStore
                 .getState()
@@ -366,6 +322,7 @@ export const useDevice = () => {
                     targetDeployment,
                     { ...buildPayload(accounts), id },
                 )
+                assertRegistrationMayStore(targetDeployment)
                 useDeviceStore
                     .getState()
                     .setRegisteredAccounts(targetDeployment, registered)
@@ -394,11 +351,12 @@ export const useDevice = () => {
                     // A create refused on its only chain saves the new id and
                     // still throws, so the bookkeeping runs on the stored id,
                     // not on the create resolving.
-                    const isIdReplaced =
-                        deviceIdForDeployment(
-                            useDeviceStore.getState(),
-                            targetDeployment,
-                        ) !== staleId
+                    // No id at all means the wallet was wiped meanwhile.
+                    const newId = deviceIdForDeployment(
+                        useDeviceStore.getState(),
+                        targetDeployment,
+                    )
+                    const isIdReplaced = newId !== null && newId !== staleId
                     if (isReplacingMigratedId && isIdReplaced) {
                         setDeviceIdOrigin(targetDeployment, 'recreated')
                         logEvent(MIGRATED_DEVICE_ID_REPLACED_EVENT, {
@@ -413,7 +371,7 @@ export const useDevice = () => {
                 // so the loss is only made observable here.
                 //
                 // No in-flight guard is needed: every registration is chained
-                // through `enqueueRegistration`, so only one task per deployment
+                // through `runInRegistrationQueue`, so only one task per deployment
                 // runs at a time and this recreate cannot be superseded while
                 // it is in flight (see `registerDevice`).
                 //
@@ -463,8 +421,8 @@ export const useDevice = () => {
      * different in kind: it is a documented write race, and ky would not
      * retry a 400 for any method anyway.
      *
-     * The whole attempt — id read included — runs inside `enqueueRegistration`
-     * (module scope, above), so two calls for the same deployment never run
+     * The whole attempt — id read included — runs inside `runInRegistrationQueue`
+     * (module scope), so two calls for the same deployment never run
      * concurrently: the second always sees whatever the first left behind,
      * whether that's a freshly minted id or a corrective write superseding an
      * earlier one still in flight.
@@ -482,7 +440,7 @@ export const useDevice = () => {
             accounts: DeviceAccountRegistration[],
         ): Promise<RegisterDeviceResult> => {
             const targetDeployment = deployment
-            return enqueueRegistration(targetDeployment, async () => {
+            return runInRegistrationQueue(targetDeployment, async () => {
                 const currentDeviceId = deviceIdForDeployment(
                     useDeviceStore.getState(),
                     targetDeployment,
@@ -507,7 +465,7 @@ export const useDevice = () => {
      * Detach the push token from the device record on a specific deployment so
      * the server stops pushing to one we've moved away from. Best-effort:
      * any failure is swallowed (incl. 404 when the device was already deleted
-     * server-side).
+     * server-side), except a pause.
      *
      * Routed via the raw endpoint so we hit the *target* deployment's URL rather
      * than `useWalletDeployment()`'s current value, which has already advanced by the
@@ -520,23 +478,27 @@ export const useDevice = () => {
      * flight, and leave the device without a token or with one it should not have.
      */
     const clearDevicePushToken = useCallback(
-        (targetDeployment: WalletMode): Promise<void> =>
-            enqueueRegistration(targetDeployment, async () => {
-                const targetDeviceId = deviceIdForDeployment(
-                    useDeviceStore.getState(),
-                    targetDeployment,
-                )
-                if (!targetDeviceId) return
-                try {
-                    await registerDeviceEndpoint(targetDeployment, {
-                        ...buildPayload([]),
-                        id: targetDeviceId,
-                        pushToken: '',
-                    })
-                } catch {
-                    // best-effort
-                }
-            }),
+        async (targetDeployment: WalletMode) => {
+            try {
+                await runInRegistrationQueue(targetDeployment, async () => {
+                    const id = deviceIdForDeployment(
+                        useDeviceStore.getState(),
+                        targetDeployment,
+                    )
+                    if (!id) return
+                    await sendRegistration(targetDeployment, id, () =>
+                        registerDeviceEndpoint(targetDeployment, {
+                            ...buildPayload([]),
+                            id,
+                            pushToken: '',
+                        }),
+                    )
+                })
+            } catch (error) {
+                // Best-effort otherwise.
+                if (error instanceof RegistrationsPausedError) throw error
+            }
+        },
         [buildPayload],
     )
 

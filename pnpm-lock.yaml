@@ -3293,6 +3293,9 @@ importers:
       '@perawallet/wallet-core-currencies':
         specifier: workspace:*
         version: link:../currencies
+      '@perawallet/wallet-core-kms':
+        specifier: workspace:*
+        version: link:../kms
       '@perawallet/wallet-core-remote-config':
         specifier: workspace:*
         version: link:../remote-config

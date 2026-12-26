@@ -100,6 +100,10 @@ export const useDeviceRegistration = (
     // remote value is re-read on the next render.
     const isV4 = useIsDeviceRegistrationV4Enabled()
 
+    const registrationRequests = useDeviceStore(
+        state => state.registrationRequests,
+    )
+
     // The key is a digest, not a payload — keep the real array in a ref so
     // the effect and the retry closure both send the current registrations
     // without listing an unstable array in the dependency list.
@@ -144,7 +148,7 @@ export const useDeviceRegistration = (
     )
 
     // (Re)register on mount, when the account set or app language changes, and
-    // on the new deployment after a switch.
+    // on the new deployment after a switch, and once per registration request.
     useEffect(() => {
         const attemptId = ++attemptIdRef.current
         const isCurrent = () => attemptIdRef.current === attemptId
@@ -174,6 +178,7 @@ export const useDeviceRegistration = (
         locale,
         deployment,
         isV4,
+        registrationRequests,
         registerDevice,
         registerIfAllowed,
         setRegistrationPending,
