@@ -122,6 +122,32 @@ describe('validateEthereumMessagePayload: personal_sign', () => {
     })
 })
 
+describe('validateEthereumMessagePayload: personal_sign device proof', () => {
+    const MARKER = 'PERA-DEVICE-PROOF'
+    const markerHex = stringToHex(MARKER)
+
+    it.each([
+        ['text', MARKER],
+        ['hex', markerHex],
+        ['uppercase hex', `0x${markerHex.slice(2).toUpperCase()}`],
+        ['the middle of a longer message', `hello ${MARKER} world`],
+        ['hex after other bytes', `0xc2${markerHex.slice(2)}ff`],
+    ])('refuses the marker as %s', (_label, message) => {
+        expect(validate('sign-message', [message, SENDER])).toMatchObject({
+            ok: false,
+            failure: 'invalid-params',
+        })
+    })
+
+    it.each([
+        ['part of the marker', 'PERA-DEVICE'],
+        ['the marker in another case', MARKER.toLowerCase()],
+        ['its hex digits off a byte boundary', `0x0${markerHex.slice(2)}0`],
+    ])('accepts %s', (_label, message) => {
+        expect(validate('sign-message', [message, SENDER]).ok).toBe(true)
+    })
+})
+
 describe('validateEthereumMessagePayload: eth_signTypedData_v4', () => {
     it('reads [address, typedData] with the typed data as a JSON string', () => {
         const result = validate('sign-typed-data', [
