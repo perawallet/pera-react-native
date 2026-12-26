@@ -120,7 +120,9 @@ Device secrets (`device-secret/<deployment>`) can be made again, so they never f
 they are all that is sealed and every copy of the key is missing or broken, the check deletes them,
 emits `delete` `applied` as `device-secret`, and then treats the key as above. While a copy may still
 come back, or the passkey module's copy may still open them, it deletes nothing, emits the `deferred`
-event and carries on. Neither launch counts for the keystore snapshot or releases it.
+event and carries on. Neither launch counts for the keystore snapshot or releases it. The engine mints
+a master key only into an empty store. So when every copy is missing or broken, the spare copy is tried
+once more before any other key is sealed, and device secrets that still don't open are deleted.
 
 ## Outcomes
 

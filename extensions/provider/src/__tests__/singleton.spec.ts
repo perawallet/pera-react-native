@@ -83,6 +83,7 @@ vi.mock('before-after-hook', () => ({
     default: {
         Collection: class {
             constructor() {}
+            before() {}
         },
     },
 }))

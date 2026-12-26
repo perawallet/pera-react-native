@@ -289,6 +289,118 @@ describe('start with a device secret in the key store', () => {
         ])
     })
 
+    describe('when a start waits for the spare key', () => {
+        const spareKeyRead = () =>
+            vi.spyOn(getProvider().passkeyAutofill, 'readMasterKey')
+
+        const startWithUnreadableSpare = async () => {
+            await seal(LIVE)
+            const spare = await readMasterKey()
+            native.keychain.clear()
+            vi.spyOn(
+                getProvider().deviceInfo,
+                'getDevicePlatform',
+            ).mockReturnValue('ios')
+            spareKeyRead().mockRejectedValue(new Error('locked'))
+            await start()
+            expect(storedKeys()).toEqual([`k/${LIVE}`, `m/${LIVE}`])
+            return spare
+        }
+
+        const startWithUnstorableSpare = async () => {
+            await seal(LIVE)
+            const spare = await readMasterKey()
+            native.keychain.clear()
+            spareKeyRead().mockImplementation(async () => Buffer.from(spare))
+            native.setGenericPassword.mockRejectedValueOnce(new Error('full'))
+            await start()
+            expect(storedKeys()).toEqual([`k/${LIVE}`, `m/${LIVE}`])
+        }
+
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        it('gives the device secret up for a wallet key while the spare key is unreadable', async () => {
+            await startWithUnreadableSpare()
+            native.setGenericPassword.mockClear()
+
+            await sealWalletKey('wallet-key')
+
+            expect(storedKeys()).toEqual(['k/wallet-key', 'm/wallet-key'])
+            expect(listedIds()).toEqual(['wallet-key'])
+            expect(native.setGenericPassword).toHaveBeenCalledTimes(1)
+            expect(events.at(-1)).toEqual({
+                ...pass('device-secret'),
+                operation: 'delete',
+                outcome: 'applied',
+            })
+            await expect(start()).resolves.toBeDefined()
+        })
+
+        it('keeps both when the spare key can be stored by then', async () => {
+            await startWithUnstorableSpare()
+
+            await sealWalletKey('wallet-key')
+
+            expect(storedKeys()).toEqual([
+                `k/${LIVE}`,
+                'k/wallet-key',
+                `m/${LIVE}`,
+                'm/wallet-key',
+            ])
+            await expect(secrets().get(LIVE)).resolves.toEqual(
+                new Uint8Array(32).fill(7),
+            )
+        })
+
+        it('keeps both when the spare key reads by then', async () => {
+            const spare = await startWithUnreadableSpare()
+            spareKeyRead().mockImplementation(async () => Buffer.from(spare))
+
+            await sealWalletKey('wallet-key')
+
+            expect(storedKeys()).toHaveLength(4)
+        })
+
+        it('mints one key for wallet keys that are made at once', async () => {
+            await startWithUnreadableSpare()
+            native.setGenericPassword.mockClear()
+
+            await Promise.all([
+                getProvider().key.store.importSeed!(
+                    new Uint8Array(32).fill(1),
+                    { id: 'seed' },
+                ),
+                secrets().put(new Uint8Array(4), { id: 'pera.pinCode' }),
+            ])
+
+            expect(storedKeys()).toEqual([
+                'k/pera.pinCode',
+                'k/seed',
+                'm/pera.pinCode',
+                'm/seed',
+            ])
+        })
+
+        it('does not give it up for another device secret', async () => {
+            await startWithUnreadableSpare()
+
+            await expect(seal(DEVELOPER)).rejects.toThrow()
+
+            expect(storedKeys()).toEqual([`k/${LIVE}`, `m/${LIVE}`])
+        })
+    })
+
+    it('seals a wallet key over a device secret that a wipe left behind', async () => {
+        await seal(LIVE)
+        native.keychain.clear()
+
+        await sealWalletKey('wallet-key')
+
+        expect(storedKeys()).toEqual(['k/wallet-key', 'm/wallet-key'])
+    })
+
     it.each([
         ['broken', () => native.faults.set('app-secret', BROKEN)],
         ['missing', () => native.keychain.clear()],
@@ -320,6 +432,7 @@ describe('start with a device secret in the key store', () => {
 
             await expect(start()).resolves.toBeDefined()
             await expect(seal(DEVELOPER)).rejects.toThrow()
+            await expect(sealWalletKey('wallet-key')).rejects.toThrow()
 
             expect(native.records).toEqual(before)
             expect(native.keychain.size).toBe(1)
