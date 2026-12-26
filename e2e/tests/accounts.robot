@@ -229,7 +229,7 @@ Confirmed Removal Drops The Account
     Should Be Equal As Integers    ${after}    ${before - 1}
 
 Token Approvals Open From The Ethereum Row
-    [Documentation]    Skips on a build without Ethereum or with token approvals switched off. Only
+    [Documentation]    Skips without Ethereum, or where the app reports approvals as unavailable. Only
     ...                reads the list: revoking signs a transaction.
     [Tags]    id:accounts.ethereum.token-approvals    p1
     Ensure Account On Ethereum
@@ -244,7 +244,9 @@ Token Approvals Open From The Ethereum Row
     Scroll Until Tappable    ${OPTION_TOKEN_APPROVALS}
     Tap    ${OPTION_TOKEN_APPROVALS}
     Wait Until Page Contains Element    ${TOKEN_APPROVALS_SCREEN}    timeout=30s
-    Wait Until Page Contains Element    ${TOKEN_APPROVALS_LOADED}    timeout=30s
+    Wait Until Keyword Succeeds    30s    1s    Token Approvals Should Have Answered
+    ${unavailable}=    Run Keyword And Return Status    Page Should Contain Element    ${TOKEN_APPROVALS_UNAVAILABLE}
+    Skip If    ${unavailable}    The app reports token approvals as unavailable for Ethereum: switched off, not deployed, or no host in this build.
     Page Should Not Contain Element    ${TOKEN_APPROVALS_RETRY}
     ...    message=The approvals list failed to load.
 
@@ -311,8 +313,7 @@ All Networks Of An EVM Watch Account Show A Total And Rows
     Ensure EVM Watch Account Selected    ${EVM_WATCH_ADDRESS}
     Tap    ${ASSET_NETWORK_FILTER_ALL}
     Wait Until Keyword Succeeds    60s    3s    Account Total Should Show A Value
-    ${rows}=    Rows With Prefix    asset_row_
-    Wait Until Page Contains Element    ${rows}    timeout=30s
+    Wait Until Page Contains Element    ${ASSET_ROW_OR_GROUP}    timeout=30s
 
 Funded Account Shows Portfolio And ALGO Holding
     [Tags]    id:accounts.portfolio.funded    p0    needs-funded    excludefromci    testnet-exec

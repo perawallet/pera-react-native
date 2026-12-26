@@ -152,6 +152,9 @@ Accept Terms Until
         IF    ${terms}
             Wait Until Settled    ${TERMS_AGREE_BUTTON}
             Click Element    ${TERMS_AGREE_BUTTON}
+            # Still in the tree while it slides out, so the next round would wait on a leaving button.
+            Run Keyword And Ignore Error
+            ...    Wait Until Page Does Not Contain Element    ${TERMS_AGREE_BUTTON}    timeout=5s
         END
         Sleep    0.5s
     END

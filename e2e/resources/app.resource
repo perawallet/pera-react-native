@@ -306,6 +306,8 @@ Tap Until Gone
         ...    Expect Element    ${locator}    enabled    timeout=1s    loglevel=NONE
         IF    not ${offered}    RETURN
         Log    ${locator} left ${gone} up for ${timeout}; tapping it again.    level=WARN
+        # A prompt opening over the screen leaves the control in the tree and takes the tap.
+        Dismiss Startup Prompts
         Wait Until Settled    ${locator}
     END
     Fail    ${locator} did not take ${gone} away over three taps.
@@ -575,11 +577,11 @@ Scroll Until Tappable
     ...                It scrolls toward wherever the element sits; ${toward} (end or start) only
     ...                picks the way while the element is out of the tree, as Android lists only
     ...                what is on screen.
-    [Arguments]    ${locator}    ${toward}=end
+    [Arguments]    ${locator}    ${toward}=end    ${max_swipes}=6
     ${height}=    Get Window Height
     ${width}=    Get Window Width
     ${bottom}=    Tappable Bottom Edge
-    FOR    ${i}    IN RANGE    6
+    FOR    ${i}    IN RANGE    ${max_swipes}
         ${present}=    Run Keyword And Return Status    Page Should Contain Element    ${locator}
         IF    ${present}
             ${location}=    Get Element Location    ${locator}

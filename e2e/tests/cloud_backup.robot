@@ -175,8 +175,10 @@ Restore With Passphrase And Key Lists The Backed Up Account
     Turn Off Cloud Backup
     Restore Manually
     Tap    ${CB_RESTORE_ACCOUNTS_SELECTED}
-    Wait Until Page Contains Element    ${CB_RESTORE_ACCOUNT_ROW_ANY}    timeout=20s
-    ...    error=The restore's account selection lists no account from the backup.
+    # The footer can cover the first row, and Android lists only what is on screen.
+    ${listed}=    Run Keyword And Return Status    Scroll Until Present    ${CB_RESTORE_ACCOUNT_ROW_ANY}
+    Should Be True    ${listed}
+    ...    The restore's account selection lists no account from the backup.
 
 Turning Off Warns About An Account Only The Cloud Protects
     [Documentation]    A funded account with no phrase backup of its own is what the backup alone keeps

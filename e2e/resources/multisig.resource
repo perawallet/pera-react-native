@@ -239,8 +239,8 @@ Open Invitation Name Screen
     Tap    ${DEBUG_TOOLS_GALLERY_ITEM}
     Wait Until Settled    ${GALLERY_SCREENS_CATEGORY}
     Tap    ${GALLERY_SCREENS_CATEGORY}
-    Scroll Until Present    ${GALLERY_INVITATION_ITEM}
-    Scroll Until Tappable    ${GALLERY_INVITATION_ITEM}
+    # The row is about 70 down the gallery.
+    Scroll Until Tappable    ${GALLERY_INVITATION_ITEM}    max_swipes=20
     Tap    ${GALLERY_INVITATION_ITEM}
     Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=15s
 

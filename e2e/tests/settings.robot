@@ -130,6 +130,8 @@ Manage Cache Resets Banners And Refreshes The Cache
 Currency Search Keeps Only Matches
     [Tags]    id:settings.currency.search    p2    integration-covered
     Open Currency Settings
+    # Searched for, as the unfiltered list can hold it below the fold.
+    Search Currency    USD
     Wait Until Page Contains Element    ${CURRENCY_ITEM_USD}    timeout=15s
     Search Currency    EUR
     Wait Until Page Contains Element    ${CURRENCY_ITEM_EUR}    timeout=10s

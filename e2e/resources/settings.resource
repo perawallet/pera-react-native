@@ -53,7 +53,7 @@ ${PORTFOLIO_SECONDARY_TOTAL}            xpath=//*[@resource-id='portfolio_total_
 ${CURRENCY_SEARCH_INPUT}                tid=settings_currency_search_input
 ${CURRENCY_ITEM_USD}                    tid=settings_currency_item_usd
 ${CURRENCY_ITEM_EUR}                    tid=settings_currency_item_eur
-${CURRENCY_ITEM_ALGO}                   tid=settings_currency_item_algo
+${CURRENCY_ITEM_ANY}                    xpath=//*[starts-with(@resource-id,'settings_currency_item_') or starts-with(@name,'settings_currency_item_') or starts-with(@content-desc,'settings_currency_item_')]
 
 ${ADVANCED_SCREEN}                      tid=settings_advanced_screen
 ${ADVANCED_LAUNCH_ITEM}                 tid=settings_advanced_launch_item
@@ -167,7 +167,7 @@ Open Currency Settings
     Tap    ${CURRENCY_MAIN_ITEM}
     Wait Until Page Contains Element    ${CURRENCY_SEARCH_INPUT}    timeout=15s
     ${loaded}=    Run Keyword And Return Status
-    ...    Wait Until Page Contains Element    ${CURRENCY_ITEM_ALGO}    timeout=30s
+    ...    Wait Until Page Contains Element    ${CURRENCY_ITEM_ANY}    timeout=30s
     IF    not ${loaded}    Capture Page Screenshot
     Skip If    not ${loaded}
     ...    Currency list did not load in 30s: the Pera backend's /v1/currencies/ did not answer (network or backend), so there is nothing to pick.
