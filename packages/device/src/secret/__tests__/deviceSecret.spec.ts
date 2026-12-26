@@ -826,6 +826,27 @@ describe('forgetDeviceSecret', () => {
     })
 })
 
+describe('a secret that a wipe left behind', () => {
+    it('is replaced after a few syncs, also while the flag is off', async () => {
+        const wiped = await openWindow()
+        await wiped.ensureDeviceSecret('live')
+        wiped.useDeviceStore.getState().resetState()
+        const left = disk.secrets.get(LIVE_ID)
+        disk.fault = 'throws'
+        disk.remoteFlag = false
+        const next = await openWindow()
+        await next.readDeviceSecretStatus('live')
+        expect(next.isDeviceProofsActive('live')).toBe(true)
+
+        for (let run = 0; run < 3; run++) await next.failSyncRun()
+        await next.ensureDeviceSecret('live')
+
+        disk.fault = null
+        expect(disk.secrets.get(LIVE_ID)).not.toEqual(left)
+        expect(await next.readDeviceSecretStatus('live')).toBe('ok')
+    })
+})
+
 describe('holdDeviceSecrets', () => {
     it('leaves no secret and no marker when another window asks for one during a wipe', async () => {
         const wiping = await openWindow()
