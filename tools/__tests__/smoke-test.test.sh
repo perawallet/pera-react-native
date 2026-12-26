@@ -22,8 +22,10 @@ mkdir -p "$TMP/repo/tools/qa" "$TMP/repo/e2e/tools" "$TMP/bin"
 cp "$ROOT/tools/qa/smoke-test.sh" "$ROOT/tools/qa/smoke-verdict.sh" "$TMP/repo/tools/qa/"
 printf 'apk' >"$TMP/app.apk"
 
+PINNED_UV=$(sed -n 's/^UV_VERSION="${UV_VERSION:-\(.*\)}"$/\1/p' "$ROOT/tools/qa/smoke-test.sh")
 cat >"$TMP/bin/uv" <<STUB
 #!/usr/bin/env bash
+if [ "\$1" = --version ]; then echo "uv $PINNED_UV (stub)"; exit; fi
 env >>"$TMP/uv.env"
 echo "\$*" >>"$TMP/uv.args"
 STUB
@@ -71,6 +73,22 @@ check "no package is seeded outside the lock" 0 "$(grep -c -- '--seed' "$TMP/uv.
 run 1 APP_VERSION=8.1.0 SMOKE_TAG=rc SMOKE_SUITE=/x/a.robot
 check "the version names the BrowserStack build" 'RN smoke 8.1.0 android' "$(value BROWSERSTACK_BUILD_NAME)"
 check "the tag and suite overrides still apply" 'rc /x/a.robot' "$(tail -n 2 "$TMP/runner.args" | xargs)"
+
+mkdir -p "$TMP/old"
+cat >"$TMP/old/uv" <<STUB
+#!/usr/bin/env bash
+if [ "\$1" = --version ]; then echo "uv 0.1.0 (stub)"; exit; fi
+exit 2
+STUB
+cat >"$TMP/old/curl" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >"$TMP/curl.args"
+echo 'mkdir -p "\$UV_INSTALL_DIR" && cp "$TMP/bin/uv" "\$UV_INSTALL_DIR/uv"'
+STUB
+chmod +x "$TMP/old/uv" "$TMP/old/curl"
+run 1 PATH="$TMP/old:$PATH"
+check "an older uv on the machine is replaced by the pinned one" 0 "$status"
+check "the pinned uv is the one downloaded" 1 "$(grep -c "/uv/$PINNED_UV/install.sh" "$TMP/curl.args")"
 
 run 0
 check "a run without a pass fails" 1 "$status"
