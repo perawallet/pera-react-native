@@ -69,7 +69,11 @@ vi.mock('@tanstack/store', () => ({
 }))
 
 vi.mock('before-after-hook', () => ({
-    default: { Collection: class {} },
+    default: {
+        Collection: class {
+            before() {}
+        },
+    },
 }))
 
 import { runQuantumMaterialRepair } from '../singleton'

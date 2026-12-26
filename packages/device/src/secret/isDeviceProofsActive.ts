@@ -17,14 +17,15 @@ import {
     useRemoteConfigStore,
 } from '@perawallet/wallet-core-remote-config'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { useDeviceStore } from '../store'
+import { isDeviceSecretKnown } from './deviceSecret'
 
 /**
  * The flag only decides whether a new secret may be made. A deployment that has
- * had one keeps using it, or the backend would refuse this device.
+ * had one keeps using it, or the backend would refuse this device. So does one
+ * whose secret a wipe left behind: only the proof sync replaces it.
  */
 export const isDeviceProofsActive = (deployment: WalletMode): boolean =>
-    useDeviceStore.getState().secretDeployments.includes(deployment) ||
+    isDeviceSecretKnown(deployment) ||
     readRemoteConfigWithOverrides(
         getProvider().remoteConfig,
         useRemoteConfigStore.getState().configOverrides,

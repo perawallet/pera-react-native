@@ -494,6 +494,23 @@ const mayOpenWithSpareLater = (spareKey: Optional<SpareKeyOutcome>): boolean =>
     (spareKey === 'unreadable' &&
         instance.deviceInfo.getDevicePlatform() === 'ios')
 
+/** Also reports it. A restored key opens the device secrets as well. */
+const restoreFromSpareKey = async (
+    copyFaults: readonly MasterKeyFault[],
+): Promise<{ isRestored: boolean; spareKey: Optional<SpareKeyOutcome> }> => {
+    const spareKey = await trySpareKey(copyFaults)
+    const isRestored = spareKey === 'restored' || spareKey === 'restored-some'
+    if (isRestored) {
+        reportMigrationOutcome({
+            mechanism: 'keystore',
+            migrationId: migrationId('keystore-maintenance/master-key'),
+            operation: 'restore',
+            outcome: 'applied',
+        })
+    }
+    return { isRestored, spareKey }
+}
+
 /** The outcome of deleting them, or undefined when they stay. */
 const deleteDeadDeviceSecrets = (
     copyFaults: readonly MasterKeyFault[],
@@ -514,13 +531,65 @@ const deleteDeadDeviceSecrets = (
     return { outcome: 'applied' }
 }
 
+/** Whether nothing sealed is meant to be left. False when they stay. */
+const discardDeadDeviceSecrets = async (
+    copyFaults: readonly MasterKeyFault[],
+): Promise<boolean> => {
+    const deleted = deleteDeadDeviceSecrets(copyFaults)
+    if (!deleted) return false
+    reportMigrationOutcome({
+        mechanism: 'keystore',
+        migrationId: migrationId('keystore-maintenance/device-secret'),
+        operation: 'delete',
+        ...deleted,
+    })
+    await discardMasterKeyThatSealsNothing()
+    return true
+}
+
+/**
+ * The engine mints a master key only while the store is empty, so a device
+ * secret under a key that is gone would block every new key. One can be left by
+ * a start that waits for the spare key, or by a wipe.
+ */
+const makeRoomForNewKey = async (): Promise<void> => {
+    if (!isOnlyDeviceSecretSealed()) return
+    const { result, copyFaults } = await readMasterKeyStatus()
+    if (result.status === 'read') return
+    const { isRestored } = await restoreFromSpareKey(copyFaults)
+    if (!isRestored) await discardDeadDeviceSecrets(copyFaults)
+}
+
+let makingRoom: Optional<Promise<void>>
+const makeRoomOnce = (): Promise<void> => {
+    makingRoom ??= makeRoomForNewKey().finally(() => {
+        makingRoom = undefined
+    })
+    return makingRoom
+}
+
+for (const operation of ['generate', 'import', 'importSeed']) {
+    keystoreHooks.before(operation, makeRoomOnce)
+}
+
+// The engine has no hook for secrets, such as the PIN record. A device secret
+// is no reason to give up on another one.
+if (keystore.secrets) {
+    const { secrets } = keystore
+    const put = secrets.put.bind(secrets)
+    secrets.put = async (value, options, context) => {
+        if (!options?.id?.startsWith(DEVICE_SECRET_PREFIX)) await makeRoomOnce()
+        return put(value, options, context)
+    }
+}
+
 /**
  * Never mints a key: with sealed records present, a new master key would
  * orphan them for good. `missing` is reported as `undecryptable`, the
  * outcome vocabulary's word for ciphertext present and key gone.
  *
  * Device secrets alone never fail the boot: the app can make new ones. While
- * the key may come back they stay, which also keeps a write from minting.
+ * the key may come back they stay, until `makeRoomForNewKey` needs their place.
  *
  * Returns false when sealed records existed and the key did not read.
  */
@@ -533,31 +602,15 @@ const assertMasterKeyReadable = async (): Promise<boolean> => {
     // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: the master key reads
     if (result.status === 'read') return true
 
-    // Before the delete below: a restored key also opens the device secrets.
-    const spareKey = await trySpareKey(copyFaults)
-    if (spareKey === 'restored' || spareKey === 'restored-some') {
-        reportMigrationOutcome({
-            mechanism: 'keystore',
-            migrationId: migrationId('keystore-maintenance/master-key'),
-            operation: 'restore',
-            outcome: 'applied',
-        })
-        return true
-    }
+    const { isRestored, spareKey } = await restoreFromSpareKey(copyFaults)
+    if (isRestored) return true
 
     const isOnlyDeviceSecret = isOnlyDeviceSecretSealed()
-    const deleted =
-        isOnlyDeviceSecret && !mayOpenWithSpareLater(spareKey)
-            ? deleteDeadDeviceSecrets(copyFaults)
-            : undefined
-    if (deleted) {
-        reportMigrationOutcome({
-            mechanism: 'keystore',
-            migrationId: migrationId('keystore-maintenance/device-secret'),
-            operation: 'delete',
-            ...deleted,
-        })
-        await discardMasterKeyThatSealsNothing()
+    if (
+        isOnlyDeviceSecret &&
+        !mayOpenWithSpareLater(spareKey) &&
+        (await discardDeadDeviceSecrets(copyFaults))
+    ) {
         return false
     }
 
