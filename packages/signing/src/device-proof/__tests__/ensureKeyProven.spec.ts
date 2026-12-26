@@ -81,9 +81,10 @@ const reasonOf = async (check: Promise<void>) => {
     }
 }
 
-/** Lets everything that needs no timer run. */
+/** Lets everything that needs no timer run, also hashing, which has its own threads. */
 const flush = async () => {
     for (let i = 0; i < 20; i++) {
+        await crypto.subtle.digest('SHA-256', new Uint8Array(1))
         await new Promise<void>(resolve => setImmediate(resolve))
     }
 }
