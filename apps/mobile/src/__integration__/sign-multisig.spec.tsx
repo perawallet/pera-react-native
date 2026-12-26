@@ -17,6 +17,7 @@
 
 import {
     afterAll,
+    afterEach,
     beforeAll,
     beforeEach,
     describe,
@@ -25,6 +26,7 @@ import {
     vi,
 } from 'vitest'
 import { http, HttpResponse } from 'msw'
+import { Notifier } from 'react-native-notifier'
 
 import { server } from '@test-utils/msw-server'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
@@ -52,9 +54,18 @@ import {
 import { mockAlgodAccountInformation } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { encodeTransactionRaw } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import { generateMultisigAddress } from '@perawallet/wallet-core-chain-algorand/multisig'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import {
+    encodeToBase64,
+    setDeviceSecretProvider,
+} from '@perawallet/wallet-core-shared'
 import { buildMultisigCosignRequest } from '@modules/multisig/utils/buildMultisigCosignRequest'
-import { useDeviceStore } from '@perawallet/wallet-core-device'
+import {
+    clearRegistrationQueuesForTests,
+    forgetDeviceSecret,
+    readDeviceSecretHeader,
+    useDeviceStore,
+} from '@perawallet/wallet-core-device'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 // The multisig account's address is the transaction sender; the seeded Algo25
@@ -132,6 +143,9 @@ describe('Flow: multisig signing review (propose)', () => {
                 address: MSIG_ADDRESS,
                 response: { amount: 5_000_000, 'min-balance': 100_000 },
             }),
+            http.get('*/v1/accounts/:address/transactions/', () =>
+                HttpResponse.json({ next: null, previous: null, results: [] }),
+            ),
         )
         useAccountsStore.getState().setAccounts([])
         // The propose transport requires a registered device id before it
@@ -180,6 +194,151 @@ describe('Flow: multisig signing review (propose)', () => {
             { timeout: 10_000 },
         )
         expect(reject).not.toHaveBeenCalled()
+    })
+
+    describe('while device proofs are on', () => {
+        const DEVICE = '990001'
+        const sent: string[] = []
+
+        const serve = (result: string) =>
+            server.use(
+                http.post(
+                    `*/api/v4/devices/${DEVICE}/key-proofs/challenge/`,
+                    async ({ request }) => {
+                        sent.push('challenge')
+                        const { keys } = (await request.json()) as {
+                            keys: object[]
+                        }
+                        return HttpResponse.json({
+                            nonce: 'ab'.repeat(32),
+                            missing: keys,
+                        })
+                    },
+                ),
+                http.post(
+                    `*/api/v4/devices/${DEVICE}/key-proofs/`,
+                    async ({ request }) => {
+                        const { proofs } = (await request.json()) as {
+                            proofs: { chain: string; address: string }[]
+                        }
+                        sent.push(
+                            `proof of ${proofs.map(each => each.address)}`,
+                        )
+                        return HttpResponse.json({
+                            results: proofs.map(({ chain, address }) => ({
+                                chain,
+                                address,
+                                result,
+                            })),
+                        })
+                    },
+                ),
+                http.post('*/v1/joint-accounts/sign-requests/', () => {
+                    sent.push('propose')
+                    return HttpResponse.json(proposeResponse)
+                }),
+            )
+
+        const confirmJointSend = async () => {
+            const review = buildTransactionSignRequest({
+                txs: [buildPaymentTransaction({ sender: MSIG_ADDRESS })],
+            })
+            const { confirm } = renderSignReview(review.request)
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId('signing-confirm-slide'),
+                    ).toBeTruthy(),
+                { timeout: 10_000 },
+            )
+            confirm()
+            return { ...review, confirm }
+        }
+
+        beforeEach(() => {
+            sent.length = 0
+            vi.mocked(Notifier.showNotification).mockClear()
+            clearRegistrationQueuesForTests()
+            setDeviceSecretProvider(readDeviceSecretHeader)
+            useDeviceStore.getState().setDeviceID('live', DEVICE)
+            useRemoteConfigStore
+                .getState()
+                .setConfigOverride('enable_device_proofs', true)
+        })
+
+        afterEach(async () => {
+            await forgetDeviceSecret('live')
+            useRemoteConfigStore
+                .getState()
+                .setConfigOverride('enable_device_proofs', false)
+        })
+
+        it('proves the proposer on the spot, then proposes', async () => {
+            serve('proven')
+            const { reject, error } = await confirmJointSend()
+
+            await waitFor(() => expect(sent).toContain('propose'), {
+                timeout: 10_000,
+            })
+            expect(sent).toEqual([
+                'challenge',
+                `proof of ${REVIEW_SIGNER_ADDRESS}`,
+                'propose',
+            ])
+            expect(reject).not.toHaveBeenCalled()
+            expect(error).not.toHaveBeenCalled()
+        })
+
+        it('answers the dApp and proposes nothing when the server refuses the key', async () => {
+            serve('key_held_in_app')
+            const { approve, error } = await confirmJointSend()
+
+            await waitFor(
+                () =>
+                    expect(error).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            name: 'DeviceProofError',
+                            reason: 'refused',
+                        }),
+                    ),
+                { timeout: 10_000 },
+            )
+            expect(sent).not.toContain('propose')
+            expect(approve).not.toHaveBeenCalled()
+        })
+
+        it('keeps the review open when the answer is unclear, and proposes on a retry', async () => {
+            serve('proven')
+            server.use(
+                http.post(
+                    `*/api/v4/devices/${DEVICE}/key-proofs/challenge/`,
+                    () => {
+                        sent.push('fault')
+                        return HttpResponse.json({}, { status: 404 })
+                    },
+                    { once: true },
+                ),
+            )
+            const { confirm, error } = await confirmJointSend()
+
+            await waitFor(
+                () =>
+                    expect(Notifier.showNotification).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            title: 'errors.device_proof.title',
+                        }),
+                    ),
+                { timeout: 10_000 },
+            )
+            expect(sent).toEqual(['fault'])
+            expect(error).not.toHaveBeenCalled()
+            expect(screen.getByTestId('signing-confirm-slide')).toBeTruthy()
+
+            confirm()
+            await waitFor(() => expect(sent).toContain('propose'), {
+                timeout: 10_000,
+            })
+        })
     })
 
     // Deferred propose (hardware-only proposer → local draft) is driven in

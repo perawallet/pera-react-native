@@ -17,6 +17,10 @@ import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { accountType, type AccountType } from '../accounts/vocabulary'
 import { algorandDuplicateRank } from '../accounts/local-key-kinds'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import {
+    algorandLedgerProofPayload,
+    isAlgorandLedgerProofUsable,
+} from '../ledger/deviceProof'
 
 /**
  * Account types as the devices API spells them on the wire. A separate
@@ -71,5 +75,10 @@ export const algorandDeviceAdapter: DeviceChainAdapter = {
         addressOf: address => address,
         payloadOf: message => message,
         encodeSignature: encodeProofSignature,
+        hardware: {
+            payloadOf: algorandLedgerProofPayload,
+            encodeSignature: encodeProofSignature,
+            isUsable: isAlgorandLedgerProofUsable,
+        },
     },
 }

@@ -215,6 +215,15 @@ export const withLockIfFree = async <T>(
     }
 }
 
+/** Whether some holder has the lock `name` now, seen as far as `withLockIfFree` sees. */
+export const isLockHeld = async (name: string): Promise<boolean> => {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+        const { held } = await navigator.locks.query()
+        return held?.some(lock => lock.name === name) ?? false
+    }
+    return heldLocks.has(name)
+}
+
 const lockQueues = new Map<string, Promise<unknown>>()
 
 /**

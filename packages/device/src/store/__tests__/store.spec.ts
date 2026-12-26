@@ -474,10 +474,15 @@ describe('device/store', () => {
     })
 
     test('forgets single hardware proofs of the current device only', async () => {
-        const { useDeviceStore, verifiedHardwareKeysOf } =
+        const { hardwareProofDateOf, useDeviceStore, verifiedHardwareKeysOf } =
             await import('../index')
         const state = () => useDeviceStore.getState()
         const keys = () => verifiedHardwareKeysOf(state(), 'live')
+        const dateOfB = (deployment: 'live' | 'developer' = 'live') =>
+            hardwareProofDateOf(state(), deployment, {
+                chain: 'two',
+                address: 'B',
+            })
         act(() => {
             state().resetState()
             state().setDeviceID('live', 'id-1')
@@ -494,6 +499,8 @@ describe('device/store', () => {
             }),
         )
         expect(verifiedHardwareKeysOf(state(), 'developer')).toEqual([])
+        expect(dateOfB()).toBe(2)
+        expect(dateOfB('developer')).toBeNull()
 
         act(() => state().forgetHardwareProofs('live', 'id-0', ['one:A']))
         expect(keys()).toEqual([
@@ -506,6 +513,7 @@ describe('device/store', () => {
 
         act(() => state().setDeviceID('live', 'id-2'))
         expect(keys()).toEqual([])
+        expect(dateOfB()).toBeNull()
     })
 
     test('registers a resetState and clearStorage callback with the store registry', async () => {

@@ -13,8 +13,10 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { DelegationTargetNotFoundError } from '@perawallet/wallet-core-accounts'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { SignRequestStatus } from '@perawallet/wallet-core-multisig'
 import {
+    DeviceProofError,
     SignerKeyMissingError,
     type SignRequest,
 } from '@perawallet/wallet-core-signing'
@@ -75,7 +77,17 @@ vi.mock('@tanstack/react-query', () => ({
 
 // `instanceof` needs the same class identity the hook and resolveErrorCopy
 // import, so both must resolve to this mock.
-vi.mock('@perawallet/wallet-core-signing', () => ({
+vi.mock('@perawallet/wallet-core-signing', async () => ({
+    DeviceProofError: class DeviceProofError
+        extends (await import('@perawallet/wallet-core-shared')).AppError
+    {
+        constructor() {
+            super('not confirmed', {
+                titleKey: i18nKey('errors.device_proof.title'),
+                messageKey: i18nKey('errors.device_proof.body'),
+            })
+        }
+    },
     chainIdOfSignRequest: (request: {
         txs: [{ scope: { chainId: string } }]
     }) => request.txs[0].scope.chainId,
@@ -295,6 +307,21 @@ describe('useSignRequestFailure', () => {
         expect(result.current.body).toBe(
             'multisig.already_resolved.confirmed.body',
         )
+    })
+
+    it('names an account that could not be confirmed', () => {
+        const { result } = renderHook(() =>
+            useSignRequestFailure(
+                DEEPLINK_REQUEST,
+                new DeviceProofError('refused'),
+            ),
+        )
+
+        expect(result.current).toEqual({
+            isResolving: false,
+            title: 'errors.device_proof.title',
+            body: 'errors.device_proof.body',
+        })
     })
 
     it('reports an unverified submission as status-unknown rather than failed', async () => {

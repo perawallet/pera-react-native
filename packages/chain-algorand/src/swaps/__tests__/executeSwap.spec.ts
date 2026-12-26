@@ -64,7 +64,9 @@ const {
     mockComputeShortfall,
     mockGetOpenSubmissionAttempts,
     MockSubmissionError,
+    MockDeviceProofError,
 } = vi.hoisted(() => ({
+    MockDeviceProofError: class extends Error {},
     mockValidate: vi.fn(),
     mockComputeShortfall: vi.fn(),
     mockGetOpenSubmissionAttempts: vi.fn(),
@@ -80,6 +82,7 @@ const {
 // this narrow mock can't satisfy.
 vi.mock('@perawallet/wallet-core-signing', () => ({
     SubmissionError: MockSubmissionError,
+    DeviceProofError: MockDeviceProofError,
     getOpenSubmissionAttempts: mockGetOpenSubmissionAttempts,
     STALE_OPEN_ATTEMPT_MS: 60 * 60 * 1000,
     submitAndAutoRefresh: async (
@@ -1292,6 +1295,28 @@ describe('executeAlgorandSwap', () => {
 
             expect(result).toEqual({ kind: 'user-rejected' })
             expect(mockRegisterHandoff).not.toHaveBeenCalled()
+            expect(mockReportOrder).toHaveBeenCalledWith(cancelledReport())
+        })
+
+        it('cancels the order when the proposer is not confirmed, and passes the error on', async () => {
+            const error = new MockDeviceProofError('not confirmed')
+            autoError(error)
+
+            const result = await run(makeQuote('quote-msig-unproven'), {
+                account: multisigAccount,
+            })
+
+            expect(result).toEqual({
+                kind: 'failed',
+                failure: {
+                    phase: 'signing',
+                    reason: 'device-proof-failed',
+                    error,
+                },
+            })
+            expect(mockRegisterHandoff).not.toHaveBeenCalled()
+            expect(mockSendRawTransaction).not.toHaveBeenCalled()
+            expect(mockReportOrder).toHaveBeenCalledTimes(1)
             expect(mockReportOrder).toHaveBeenCalledWith(cancelledReport())
         })
 

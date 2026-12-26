@@ -250,6 +250,7 @@ export type { SigningLifecycleEvent } from './pipeline/signingEvents'
 export {
     AnalysisError,
     CannotSignError,
+    DeviceProofError,
     FEE_ADJUSTMENT_DELIVERY_MESSAGE_MARKER,
     FeeAdjustmentDeliveryError,
     GenesisHashMismatchError,
@@ -359,6 +360,7 @@ export {
     type LedgerErrorPresetKind,
 } from './types/ledgerErrorPresetKind'
 
+export { ensureKeyProven } from './device-proof/ensureKeyProven'
 export {
     clearProofSetbacksForTests,
     useDeviceProofSync,
