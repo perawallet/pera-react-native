@@ -134,6 +134,21 @@ const createWindowProvider = () => {
     }
 }
 
+// Node 22 has no Web Locks, and each window loads its own copy of the fallback.
+const lockQueues = new Map<string, Promise<unknown>>()
+vi.stubGlobal('navigator', {
+    locks: {
+        request: (name: string, fn: () => Promise<unknown>) => {
+            const turn = (lockQueues.get(name) ?? Promise.resolve()).then(fn)
+            lockQueues.set(
+                name,
+                turn.catch(() => undefined),
+            )
+            return turn
+        },
+    },
+})
+
 const LIVE_ID = 'device-secret/live'
 
 const gate = () => {
@@ -143,6 +158,8 @@ const gate = () => {
     })
     return { open, opened }
 }
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 5))
 
 const holdCommit = () => {
     const start = gate()
@@ -811,8 +828,6 @@ describe('forgetDeviceSecret', () => {
 })
 
 describe('holdDeviceSecrets', () => {
-    const settle = () => new Promise(resolve => setTimeout(resolve, 5))
-
     it('leaves no secret and no marker when another window asks for one during a wipe', async () => {
         const wiping = await openWindow()
         await wiping.ensureDeviceSecret('live')
@@ -876,6 +891,7 @@ describe('removeLeftoverDeviceSecrets', () => {
         const keyStore = gate()
         disk.ready = keyStore.opened
         const asked = second.ensureDeviceSecret('live')
+        await settle()
         disk.ready = Promise.resolve()
         const release = await wiping.holdDeviceSecrets()
         disk.secrets.clear()
