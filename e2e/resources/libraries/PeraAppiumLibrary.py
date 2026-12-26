@@ -10,6 +10,9 @@ from time import sleep
 from AppiumLibrary import AppiumLibrary
 from appium.webdriver.common.appiumby import AppiumBy
 from selenium.common.exceptions import StaleElementReferenceException
+from selenium.webdriver.common.actions import interaction
+from selenium.webdriver.common.actions.action_builder import ActionBuilder
+from selenium.webdriver.common.actions.pointer_input import PointerInput
 
 
 class PeraAppiumLibrary(AppiumLibrary):
@@ -81,6 +84,15 @@ class PeraAppiumLibrary(AppiumLibrary):
     def get_clipboard_text(self):
         """The device clipboard as text, for values a screen shows only shortened."""
         return self._current_application().get_clipboard_text()
+
+    def tap_in_one_gesture(self, x: int, y: int, count: int):
+        """Quick taps on one point in a single request, so a slow connection cannot space them out."""
+        finger = PointerInput(interaction.POINTER_TOUCH, "finger")
+        gesture = ActionBuilder(self._current_application(), mouse=finger)
+        gesture.pointer_action.move_to_location(x, y)
+        for _ in range(count):
+            gesture.pointer_action.pointer_down().pause(0.05).pointer_up().pause(0.1)
+        gesture.perform()
 
     def _retry_assertion(self, assert_func, timeout=timedelta(seconds=5), retry_interval=timedelta(seconds=1)):
         # AppiumLibrary 3.2.1 skips its loop at zero and raises None instead of checking once.

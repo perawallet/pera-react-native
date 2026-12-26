@@ -128,6 +128,10 @@ Scroll Into View
     Wait Until Page Contains Element
     ...    android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(${selector})    timeout=10s
 
+Tap Point Quickly
+    [Arguments]    ${x}    ${y}    ${count}
+    Tap In One Gesture    ${x}    ${y}    ${count}
+
 Close Sheet
     # Tap the backdrop above the sheet, as on iOS. A swipe starting on the backdrop of a short
     # sheet never reaches its pan handler, and hardware back is blocked while a sheet is open.

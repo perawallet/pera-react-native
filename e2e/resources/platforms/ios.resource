@@ -176,6 +176,11 @@ Tappable Bottom Edge
     ${height}=    Get Window Height
     RETURN    ${{ ${height} * 0.95 }}
 
+Tap Point Quickly
+    [Arguments]    ${x}    ${y}    ${count}
+    VAR    @{point}    ${x}    ${y}
+    AppiumLibrary.Tap    ${point}    count=${count}    duration=0.05s
+
 Close Sheet
     # Modal sheets hide the drag handle and their scroll view swallows swipes; tap the backdrop above.
     ${w}=    Get Window Width

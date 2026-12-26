@@ -64,8 +64,7 @@ Unlock Debug Tools
     Scroll Into View    settings_app_version
     ${loc}=    Get Element Location    ${SETTINGS_APP_VERSION}
     ${size}=    Get Element Size    ${SETTINGS_APP_VERSION}
-    VAR    @{point}    ${{int($loc['x'] + $size['width'] / 2)}}    ${{int($loc['y'] + $size['height'] / 2)}}
-    AppiumLibrary.Tap    ${point}    count=10    duration=0.05s
+    Tap Point Quickly    ${{int($loc['x'] + $size['width'] / 2)}}    ${{int($loc['y'] + $size['height'] / 2)}}    count=10
     # The success toast is up for about 3s, and on a loaded device one tree read can outlast it, so
     # missing it proves nothing: the Debug Tools row Open Feature Flag needs is the proof. Only
     # waiting it out matters, as it swallows taps on the top row of the next screens.
