@@ -79,6 +79,16 @@ const messageHexOf = (message: string): `0x${string}` =>
         ? message
         : stringToHex(message)
 
+const DEVICE_PROOF_HEX = stringToHex('PERA-DEVICE-PROOF').slice(2)
+
+// Only an even offset is a byte boundary.
+const holdsDeviceProof = (messageHex: `0x${string}`): boolean => {
+    const hex = messageHex.toLowerCase()
+    let at = hex.indexOf(DEVICE_PROOF_HEX)
+    while (at % 2 === 1) at = hex.indexOf(DEVICE_PROOF_HEX, at + 1)
+    return at !== -1
+}
+
 const parseTypedData = (value: unknown): unknown => {
     if (typeof value !== 'string') return value
     try {
@@ -121,13 +131,17 @@ const validatePersonalSign = (
     }
     const signer = signerOf(address, authorizedAccounts, usage)
     if (!signer.ok) return signer
+    const messageHex = messageHexOf(message)
+    if (holdsDeviceProof(messageHex)) {
+        return invalid('personal_sign message is reserved by the wallet')
+    }
     return {
         ok: true,
         request: {
             method: ETHEREUM_WC_V2_METHOD.personalSign,
             signer: signer.signer,
             payload: {
-                message: messageHexOf(message),
+                message: messageHex,
             } satisfies EthereumPersonalSignPayload,
         },
     }

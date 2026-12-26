@@ -24,6 +24,9 @@ import { BASE64_PATTERN } from '@perawallet/wallet-core-signing/constants'
 import type { AuthDataPayload } from '@perawallet/wallet-core-signing'
 import { Arc60BadRequestError } from './arc60-errors'
 
+// Pera's own device proof, which outside requests may not ask for.
+const RESERVED_DOMAIN = 'device.perawallet.app'
+
 // Shared by every transport that accepts an ARC-60 request; re-declaring the
 // schema or limits per transport lets the paths drift.
 
@@ -110,6 +113,10 @@ export const parseArc60WireRequest = (rawParams: unknown): AuthDataPayload => {
         hdPath,
         metadata,
     } = parsed.data
+
+    if (domain.toLowerCase().replace(/\.$/, '') === RESERVED_DOMAIN) {
+        throw new Arc60BadRequestError('domain: is reserved')
+    }
 
     let decodedAuthData: Uint8Array
     try {

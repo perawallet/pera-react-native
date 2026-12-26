@@ -20,6 +20,7 @@ import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-co
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import {
     isAuthDataWirePayload,
+    parseAuthDataWireRequest,
     type ArbitraryDataSignRequest,
     type AuthDataSignRequest,
 } from '@perawallet/wallet-core-signing'
@@ -34,6 +35,12 @@ import {
 } from './fixtures'
 
 vi.mock('react-native-webview', () => ({ default: {} }))
+
+// The real wire parser needs byte helpers the global shared mock lacks.
+vi.mock(
+    '@perawallet/wallet-core-shared',
+    async importOriginal => await importOriginal(),
+)
 
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: () => languageMockValue(),
@@ -58,8 +65,7 @@ const mockCanSignAuthData = vi.fn()
 
 const mockAddSignRequest = vi.fn()
 // The auth-data discriminator is the real one: it decides the dApp-visible answers
-// under test. Parsing is stubbed because the
-// global shared mock lacks its byte helpers; its own spec covers the shapes.
+// under test. Parsing is stubbed; its own spec covers the shapes.
 vi.mock('@perawallet/wallet-core-signing', async () => {
     const wire = await vi.importActual<
         typeof import('../../../../../../../../packages/chain-algorand/src/signing/message/arc60-wire')
@@ -354,6 +360,35 @@ describe('useDataSigningHandler', () => {
             const sent = injectedScript(webview)
             expect(sent).toContain('"id":"14-arc60-bad"')
             expect(sent).toContain('"code":-32602')
+        })
+
+        it('refuses the reserved device domain before the review sheet', async () => {
+            const wire = await vi.importActual<
+                typeof import('../../../../../../../../packages/chain-algorand/src/signing/message/arc60-wire')
+            >(
+                '../../../../../../../../packages/chain-algorand/src/signing/message/arc60-wire',
+            )
+            vi.mocked(parseAuthDataWireRequest).mockImplementationOnce(
+                (_chainId, params) => wire.parseArc60WireRequest(params),
+            )
+            const { webview, handle } = render()
+
+            handle(
+                bridgeMessage('14-arc60-reserved', 'requestDataSigning', {
+                    ...arc60Params,
+                    domain: 'device.perawallet.app',
+                }),
+                TRUSTED,
+            )
+
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+            expect(injectedScript(webview)).toContain('"code":-32602')
+            expect(
+                vi.mocked(parseAuthDataWireRequest).mock.results[0],
+            ).toMatchObject({
+                type: 'throw',
+                value: { message: expect.stringContaining('domain') },
+            })
         })
 
         it('answers the page when the chain has no message signer registered', () => {
