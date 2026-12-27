@@ -148,6 +148,24 @@ const SHARE_ID = 'menu_share'
     assert [c.handler for c in scan_controls(src) if not c.ids] == ["onPress=lock"]
 
 
+def test_a_notice_action_is_its_button_and_not_an_option_too(tmp_path):
+    src = app(
+        tmp_path,
+        Notice="export const Notice = ({ testID, action }) => <PWButton testID={`${testID}-action`} onPress={action.onPress} />",
+        Screen="export const Screen = () => <><Notice testID='failed' action={{ labelKey: 'common.retry.label', onPress: retry }} />"
+               "<Notice testID='stalled' action={on ? { title: 'Retry', onPress: retry } : undefined} />"
+               "<Overlay action={{ title: 'Restart', onPress: restart }} />"
+               "<Empty testID='empty' action={{ label: 'Skip', onPress: skip, testID: 'empty_skip' }} /></>",
+    )
+    assert [c.handler for c in scan_controls(src) if c.tag == "option" and not c.ids] == ["onPress=restart"]
+    assert ids(src) == ["empty_skip", "failed-action", "stalled-action"]
+
+
+def test_a_word_inside_a_string_does_not_name_an_option(tmp_path):
+    src = app(tmp_path, useMenu="const a = { key: 'common.retry.label', onPress: retry }\nconst b = { title, onPress: lock }\n")
+    assert [c.handler for c in scan_controls(src)] == ["onPress=lock"]
+
+
 @pytest.mark.parametrize("body, resource, expected", [
     (["Click Element    tid=save"], "", "operated"),
     (["Page Should Contain Element    tid=save"], "", "seen"),

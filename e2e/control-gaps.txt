@@ -539,14 +539,12 @@ migration: migration_splash_retry  # shown only after a failure no scenario can 
 modules/accounts/components/AccountErrorBoundary/AccountErrorFallback/AccountErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
 modules/accounts/components/FilterRow/FilterRow.tsx: PWSwitch onValueChange={onToggle}  # display only: the row around it takes the tap
 modules/accounts/components/SelectableAccountCheckboxRow/SelectableAccountCheckboxRow.tsx: CopyableText onPress={isImported ? undefined : onToggle}  # display only: the row around it takes the tap
-modules/accounts/screens/TokenApprovalsScreen/TokenApprovalsScreen.tsx: option onPress=handleRetry  # shown only after a failure no scenario can cause
 modules/algorand/components/AssetSecurityTag/AssetSecurityTag.tsx: PWTouchableOpacity onPress={onPress}
 modules/bottom-sheet/components/SheetHeader/SheetHeader.tsx: PWIcon onPress={handleClose}
 modules/bottom-sheet/components/SheetHeader/SheetHeader.tsx: PWIcon onPress={onBack}
 modules/card/components/CardOptionPicker/FixedOptionPicker/FixedOptionPicker.tsx: CardPickerSheetContent onSelect={resolve}  # needs an account at the card provider
 modules/card/components/CardOptionPicker/SettingsOptionPicker/SettingsOptionPicker.tsx: CardPickerSheetContent onSelect={handleSelect}  # needs an account at the card provider
 modules/cloud-backup/screens/CloudBackupRestoreSelectAccountsScreen/CloudBackupRestoreSelectAccountsScreen.tsx: SelectableAccountCheckboxRow onToggle={() => handleToggleAccount(item.group)}  # display only: the row around it takes the tap
-modules/messages/screens/InboxScreen/InboxScreen.tsx: option onPress=refetch
 modules/multisig/components/PendingSignaturesContent/PendingSignaturesContent.tsx: option onPress=() => handleSignParticipant(signer.address)  # drawn as signer_status_action_*
 modules/onboarding/screens/AddAccountScreen/AddAccountScreen.tsx: PWText onPress={handlePrivacyPress}  # a link inside a sentence, which neither platform exposes as an element
 modules/onboarding/screens/AddAccountScreen/AddAccountScreen.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
@@ -572,10 +570,8 @@ modules/staking/components/StakingErrorBoundary/StakingErrorFallback/StakingErro
 modules/staking/components/StakingHelpContent/StakingTypeRow.tsx: PWText onPress={handleDefiPress}  # a link inside a sentence, which neither platform exposes as an element
 modules/swap/components/SwapHistoryList/SwapHistoryList.tsx: PWButton onPress={refetch}  # shown only after a failure no scenario can cause
 modules/swap/components/SwapIntroductionContent/SwapIntroductionContent.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
-modules/transactions/components/HistoryFailedNotice/useHistoryFailedNotice.ts: option onPress=onRetry  # shown only after a failure no scenario can cause
 modules/transactions/components/TransactionErrorBoundary/TransactionErrorFallback/TransactionErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
 modules/transactions/components/send-funds/SendFundsInfoContent/SendFundsInfoContent.tsx: PWText onPress={handleOpenInfoLink}  # a link inside a sentence, which neither platform exposes as an element
-modules/transactions/screens/claim-assets/AssetTransferRequestsScreen/AssetTransferRequestsScreen.tsx: option onPress=handleRetry
 modules/transactions/screens/send-funds/AssetInboxSendSummaryScreen/AssetInboxSendSummaryScreen.tsx: PWText onPress={handleReadMore}  # a link inside a sentence, which neither platform exposes as an element
 modules/walletconnect/components/BaseErrorBoundary/WalletConnectErrorFallback/WalletConnectErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
 modules/walletconnect/components/WalletConnectErrorContent/WalletConnectErrorContent.tsx: ConfirmActionLayout onConfirm={onConfirm}  # shown only after a failure no scenario can cause

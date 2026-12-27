@@ -238,6 +238,9 @@ def _object_controls(name, text):
         if re.search(r"(?:primary|secondary|link)Action(?:=\{[^{}]*|:\s*)$", before) or \
                 "testID" not in flat and constant and constant[0] in [f"{a}Action" for a in VIEW_ACTIONS]:
             continue  # counted where the view is drawn
+        tags = [*TAG.finditer(before)] if "testID" not in flat and re.search(r"\baction=\{[^{}]*$", before) else []
+        if tags and "testID" in _attributes(text, tags[-1].end()):
+            continue  # drawn as `<testID>-action` by the component that takes it
         ids = []
         found = re.search(r"\b(?:testID|confirmTestID|tabBarButtonTestID)(?::\s*([^,]+)|(?=,))", flat)
         if found:
@@ -261,7 +264,8 @@ def _object_controls(name, text):
         if press and not source and not ids:
             continue  # `{ label, onPress }` hands on what a caller named
         optional = ids and re.search(r"button|option|filter|chip|category|sort|type|chain", ids[0])
-        named = re.search(r"\b(?:label|title|text)\b", flat)
+        # A key of this object, not a word inside one of its strings such as an i18n key.
+        named = re.search(r"(?:^|,)\s*(?:label|title|text)\s*(?:[:,]|$)", STRING.sub("''", flat))
         if not (press and (ids or named) or optional or ids and "tabBarButtonTestID" in flat):
             continue
         line = text.count("\n", 0, match.start()) + 1
