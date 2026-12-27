@@ -210,7 +210,7 @@ const useBackupSyncManagerSetup = () => {
         initializeBackupSyncManager({
             chainId: ALGORAND_CHAIN_ID,
             sources: createBackupSyncStoreSources(ALGORAND_CHAIN_ID),
-            importAccounts: accounts => latest.current.importAccounts(accounts),
+            importAccounts: (...args) => latest.current.importAccounts(...args),
             importContacts: contacts => latest.current.importContacts(contacts),
             resolveHd: (account, seedSecrets) =>
                 latest.current.resolveHd(account, seedSecrets),
@@ -219,7 +219,7 @@ const useBackupSyncManagerSetup = () => {
                 latest.current.resolvePrivateKey(chainId, keyPairId),
             isLocked: isAppLocked,
             listPasskeys: () => latest.current.listPasskeys(),
-            importPasskeys: passkeys => latest.current.importPasskeys(passkeys),
+            importPasskeys: (...args) => latest.current.importPasskeys(...args),
             subscribePasskeyChanges,
             onBackupDeleted: () =>
                 latest.current.showToast({

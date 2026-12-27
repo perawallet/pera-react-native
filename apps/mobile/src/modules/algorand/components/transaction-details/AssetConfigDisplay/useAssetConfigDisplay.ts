@@ -15,8 +15,8 @@ import {
     type AlgorandTransactionView,
 } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import { useMemo } from 'react'
-import { Decimal } from 'decimal.js'
 import {
+    baseUnitsToDisplayUnits,
     decodeBytesToText,
     formatNumber,
     abbreviateLargeAmount,
@@ -28,10 +28,13 @@ export const useAssetConfigDisplay = (transaction: AlgorandTransactionView) => {
     const configType = getAssetConfigType(transaction)
     const assetId = assetConfig?.assetId
 
+    const total = assetConfig?.params?.total
+    const decimals = assetConfig?.params?.decimals
+
     const supply = useMemo(() => {
-        const { amount, unit } = assetConfig?.params?.total
+        const { amount, unit } = total
             ? abbreviateLargeAmount(
-                  new Decimal(assetConfig?.params?.total.toString()),
+                  baseUnitsToDisplayUnits(total, decimals ?? 0),
                   2,
                   { from: 'K' },
               )
@@ -43,7 +46,7 @@ export const useAssetConfigDisplay = (transaction: AlgorandTransactionView) => {
 
         const { integer, fraction } = formatNumber(amount, 2)
         return `${integer}${fraction}${unit}`
-    }, [assetConfig?.params?.total])
+    }, [total, decimals])
 
     const metadataHash = useMemo(
         () => decodeBytesToText(assetConfig?.params?.metadataHash),

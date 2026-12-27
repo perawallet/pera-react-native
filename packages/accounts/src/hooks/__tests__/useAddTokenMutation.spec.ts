@@ -15,6 +15,11 @@ import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    DatabaseClearedError,
+    endDatabaseSessions,
+} from '@perawallet/wallet-core-database'
+import { logger } from '@perawallet/wallet-core-shared'
 
 const mocks = vi.hoisted(() => ({
     addAccountToken: vi.fn(),
@@ -213,6 +218,53 @@ describe('useAddTokenMutation', () => {
         expect(readOrder).toBeGreaterThan(
             mocks.insertAssetHolding.mock.invocationCallOrder[0]!,
         )
+    })
+
+    it.each([
+        ['metadata sync', mocks.fetchAndPersistAssets, 0, 0],
+        ['metadata read', mocks.getAssetById, 0, 0],
+        ['token write', mocks.addAccountToken, 1, 0],
+        ['holding write', mocks.insertAssetHolding, 1, 1],
+    ])(
+        'saves nothing more once the wallet is wiped during the %s',
+        async (_step, wipedDuring, tokenWrites, holdingWrites) => {
+            wipedDuring.mockImplementationOnce(async () => {
+                void endDatabaseSessions()
+                useKeptTokensStore.getState().resetState()
+                return null
+            })
+            const { wrapper } = setup()
+            const { result } = renderHook(() => useAddTokenMutation(), {
+                wrapper,
+            })
+
+            await expect(
+                act(() => result.current.addToken(VARIABLES)),
+            ).rejects.toBeInstanceOf(DatabaseClearedError)
+
+            expect(mocks.addAccountToken).toHaveBeenCalledTimes(tokenWrites)
+            expect(mocks.insertAssetHolding).toHaveBeenCalledTimes(
+                holdingWrites,
+            )
+            expect(mocks.fetchAndPersistAccount).not.toHaveBeenCalled()
+            expect(useKeptTokensStore.getState().keptTokens).toEqual({})
+        },
+    )
+
+    it('logs no token when the wallet was wiped during the account read', async () => {
+        mocks.fetchAndPersistAccount.mockRejectedValue(
+            new DatabaseClearedError(),
+        )
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const { wrapper } = setup()
+        const { result } = renderHook(() => useAddTokenMutation(), {
+            wrapper,
+        })
+
+        await act(() => result.current.addToken(VARIABLES))
+
+        expect(warn).not.toHaveBeenCalled()
+        warn.mockRestore()
     })
 
     it('still adds the token when the account read fails, leaving the balance to the next sync', async () => {

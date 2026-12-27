@@ -11,7 +11,7 @@
  */
 
 import type { Decimal } from 'decimal.js'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { PeraAssetVerificationTier } from '@perawallet/wallet-core-assets'
 import type { HoldingRestriction } from './balances'
 
@@ -30,12 +30,12 @@ export type LedgerAccountPreviewAsset = {
     /** Holding amount in display units (base units when decimals unknown) */
     amount: Decimal
     /**
-     * Holding value in the user's preferred currency; `null` when the rate is
-     * unresolved (offline, not yet synced) — not 0.
+     * Holding value in the user's preferred currency; `null` when the price or
+     * the rate is unresolved (offline, not yet synced) — not 0.
      */
     fiatValue: Nullable<Decimal>
-    /** Asset USD price (0 when unknown) */
-    usdPrice: Decimal
+    /** Asset USD price; `undefined` when unknown — not 0 */
+    usdPrice: Optional<Decimal>
     verificationTier: PeraAssetVerificationTier
     logo?: string
     isNative: boolean
@@ -47,6 +47,8 @@ export type LedgerAccountDelegation =
     | { kind: 'delegatedTo'; authorityAddress: string }
     | { kind: 'canSignFor'; addresses: string[] }
     | { kind: 'none' }
+    /** The lookup of accounts this one can sign for has no answer. */
+    | { kind: 'unknown' }
 
 export type LedgerAccountPreview = {
     address: string
@@ -54,7 +56,7 @@ export type LedgerAccountPreview = {
     nativeBalance: Decimal
     /**
      * Total account value in the user's preferred currency; `null` when the
-     * rate is unresolved (offline, not yet synced) — not 0.
+     * rate or the price of a held asset is unresolved — not 0.
      */
     totalFiatValue: Nullable<Decimal>
     /** The native asset first, then the account's holdings in the chain's order */

@@ -23,6 +23,9 @@ const mocks = vi.hoisted(() => ({
     request: vi.fn(),
     isRequesting: false,
     pending: null as unknown,
+    isPendingLoading: false,
+    isPendingUnavailable: false,
+    refetchPending: vi.fn(),
     cardBalance: '150' as string | null,
     owner: null as unknown,
     resolve: vi.fn(),
@@ -37,6 +40,9 @@ vi.mock('../../../hooks', () => ({
         request: mocks.request,
         isRequesting: mocks.isRequesting,
         pending: mocks.pending,
+        isPendingLoading: mocks.isPendingLoading,
+        isPendingUnavailable: mocks.isPendingUnavailable,
+        refetchPending: mocks.refetchPending,
     }),
     useCardEscrowBalance: () => ({
         balance:
@@ -61,6 +67,8 @@ describe('useCardWithdrawConfirmationSheet', () => {
         vi.clearAllMocks()
         mocks.isRequesting = false
         mocks.pending = null
+        mocks.isPendingLoading = false
+        mocks.isPendingUnavailable = false
         mocks.cardBalance = '150'
         mocks.owner = owner
         mocks.request.mockResolvedValue(undefined)
@@ -128,6 +136,34 @@ describe('useCardWithdrawConfirmationSheet', () => {
 
         expect(mocks.request).not.toHaveBeenCalled()
         expect(mocks.showError).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends nothing and reads again while an open request cannot be ruled out', async () => {
+        mocks.isPendingUnavailable = true
+        const { result } = renderHook(() =>
+            useCardWithdrawConfirmationSheet({ amount: new Decimal('1') }),
+        )
+        await act(async () => {
+            result.current.onConfirm()
+        })
+
+        expect(mocks.request).not.toHaveBeenCalled()
+        expect(mocks.refetchPending).toHaveBeenCalledTimes(1)
+        expect(mocks.showError).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends nothing while the open request is still being read', async () => {
+        mocks.isPendingLoading = true
+        const { result } = renderHook(() =>
+            useCardWithdrawConfirmationSheet({ amount: new Decimal('1') }),
+        )
+        await act(async () => {
+            result.current.onConfirm()
+        })
+
+        expect(result.current.isConfirmDisabled).toBe(true)
+        expect(mocks.request).not.toHaveBeenCalled()
+        expect(mocks.showError).not.toHaveBeenCalled()
     })
 
     it('closes the sheet when the request was sent but not confirmed', async () => {

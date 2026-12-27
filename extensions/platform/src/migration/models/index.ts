@@ -234,6 +234,8 @@ export interface LegacyAndroidReadReport {
     databases: LegacyDatabaseRead[]
     /** Valued with the entries of the pre-6 account blob that parsed. */
     preSixxAccounts: ReadResult<number>
+    /** Valued with the accounts whose notifications are muted. */
+    notificationFilters: ReadResult<number>
     skippedAccountRows: LegacySkippedAccountRows
 }
 

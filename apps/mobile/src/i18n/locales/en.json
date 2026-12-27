@@ -2107,6 +2107,7 @@
             "status_waiting": "Ready to complete in {{seconds}}s",
             "status_ready": "Ready to complete. Confirm the transaction to move the funds to your account.",
             "status_none": "No withdrawal in progress.",
+            "status_error": "We couldn't check for an open withdrawal.",
             "complete_button": "Complete withdrawal",
             "cancel_button": "Cancel withdrawal",
             "in_progress_button": "Withdrawal in progress",
@@ -2531,6 +2532,7 @@
         "inbox": {
             "empty_title": "No pending messages",
             "empty_body": "The inbox holds assets waiting for you to accept them: Algorand assets sent to you before you’ve opted in, and tokens on networks like Ethereum that Pera hasn’t verified. Shared account invitations and signature requests arrive here too.",
+            "partly_failed": "Some requests couldn't be loaded",
             "asa_requests_one": "1 incoming asset",
             "asa_requests_other": "{{count}} incoming assets",
             "multisig_sign": {
@@ -4214,6 +4216,11 @@
             "title_app_clear": "Clear app data",
             "title_app_update": "Update app",
             "title_app_delete": "Delete app",
+            "title_asset_create": "Create asset",
+            "title_asset_update": "Change asset roles",
+            "title_asset_destroy": "Destroy asset",
+            "title_asset_freeze": "Freeze asset",
+            "title_asset_unfreeze": "Unfreeze asset",
             "title_clawback": "Clawback",
             "title_contract_interaction": "Contract interaction",
             "token_contract": "{{symbol}} token contract",
@@ -4420,7 +4427,11 @@
             "app_update_warning": "This transaction replaces the code of application {{id}}. Please review carefully before signing.",
             "app_update_group_warning": "This transaction group replaces the code of an application. Please review carefully before signing.",
             "app_delete_warning": "This transaction permanently deletes application {{id}}. Please review carefully before signing.",
-            "app_delete_group_warning": "This transaction group permanently deletes an application. Please review carefully before signing."
+            "app_delete_group_warning": "This transaction group permanently deletes an application. Please review carefully before signing.",
+            "asset_roles_warning": "This transaction sets who controls asset {{id}}. A role left empty can never be set again. Please review carefully before signing.",
+            "asset_roles_group_warning": "This transaction group sets who controls an asset. A role left empty can never be set again. Please review carefully before signing.",
+            "asset_destroy_warning": "This transaction permanently destroys asset {{id}}. Please review carefully before signing.",
+            "asset_destroy_group_warning": "This transaction group permanently destroys an asset. Please review carefully before signing."
         },
         "fee_warning": {
             "title": "Non-Standard Fees",
@@ -4454,7 +4465,8 @@
             "reserve": "Reserve",
             "freeze_addr": "Freeze Address",
             "clawback": "Clawback Address",
-            "metadata_hash": "Metadata"
+            "metadata_hash": "Metadata",
+            "no_role": "None"
         },
         "asset_freeze": {
             "target": "Target Account",
@@ -4958,7 +4970,7 @@
         "order_review": {
             "xo_title": "Swap Review",
             "pay_in_address": "Pay-in Address",
-            "send_to_address": "Send {{amount}} to this address.",
+            "send_to_address": "Send {{amount}} to this address. The full amount must arrive, so if your wallet or exchange takes a fee out of the amount you send, add that fee on top.",
             "address": "Address",
             "address_tag_label": "Address Tag / Memo",
             "cancel_order": "Cancel Order",
@@ -5103,6 +5115,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "Can be signed by",
             "can_sign_for": "Can sign for these",
+            "can_sign_for_unknown": "We couldn't check whether other accounts are rekeyed to this one.",
             "error": "Couldn't load account information.",
             "retry": "Try again"
         },

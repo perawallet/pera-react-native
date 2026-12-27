@@ -123,6 +123,7 @@ export const createLegacyReadReport = (
             ? {
                   databases: [],
                   preSixxAccounts: readAbsent(),
+                  notificationFilters: readValue(0),
                   skippedAccountRows: {
                       addressDatabase: 0,
                       hdSeeds: 0,

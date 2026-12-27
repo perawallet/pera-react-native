@@ -25,6 +25,7 @@ import {
     type ChainScope,
     type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import { isChainRefusedError, partition } from '@perawallet/wallet-core-shared'
 import { assetsAdapterFor } from '../chain-adapter'
 
@@ -107,6 +108,7 @@ async function runPricePass(
         assetId,
     })
 
+    const session = openDatabaseSession()
     const nonNativeIds = assetIds.filter(id => id !== nativeId)
     const staleIds = await getStaleOrMissingPriceAssetIds({
         assetIds: nonNativeIds,
@@ -133,7 +135,9 @@ async function runPricePass(
 
             const prices = await adapter.getPrices([ref(nativeId)], scope)
             if (prices.length === 0) return
-            await upsertAssetPrices({ prices: toRows(prices), scope })
+            await session.write(() =>
+                upsertAssetPrices({ prices: toRows(prices), scope }),
+            )
         })(),
     ])
 
@@ -141,6 +145,7 @@ async function runPricePass(
     // when an account holds hundreds of assets on first load.
     const batchResults: PromiseSettledResult<void>[] = []
     for (let i = 0; i < batches.length; i += PRICE_FETCH_CONCURRENCY) {
+        session.assertOpen()
         const slice = batches.slice(i, i + PRICE_FETCH_CONCURRENCY)
         const sliceResults = await Promise.allSettled(
             slice.map(async batch => {
@@ -151,13 +156,17 @@ async function runPricePass(
                 const pricedIds = new Set(rows.map(p => p.assetId))
                 const hitIds = batch.filter(id => pricedIds.has(id))
                 const missedIds = batch.filter(id => !pricedIds.has(id))
-                if (missedIds.length > 0) {
-                    await recordPriceMisses({ assetIds: missedIds, scope })
-                }
-                if (hitIds.length > 0) {
-                    await clearPriceMisses({ assetIds: hitIds, scope })
-                }
-                await upsertAssetPrices({ prices: rows, scope })
+                await session.write(async () => {
+                    if (missedIds.length > 0) {
+                        await recordPriceMisses({ assetIds: missedIds, scope })
+                        session.assertOpen()
+                    }
+                    if (hitIds.length > 0) {
+                        await clearPriceMisses({ assetIds: hitIds, scope })
+                        session.assertOpen()
+                    }
+                    await upsertAssetPrices({ prices: rows, scope })
+                })
             }),
         )
         batchResults.push(...sliceResults)

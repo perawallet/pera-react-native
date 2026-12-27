@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { TransactionType, type OnApplicationComplete } from 'algosdk'
+import { Address, TransactionType, type OnApplicationComplete } from 'algosdk'
 import type {
     AlgorandTransactionKind,
     AlgorandTransactionView,
@@ -149,7 +149,20 @@ export const mapToDisplayableTransaction = (
                 applicationId: applTx.appIndex,
                 onCompletion: mapOnCompletion(applTx.onComplete),
                 applicationArgs: applTx.appArgs ? [...applTx.appArgs] : [],
-                accounts: applTx.accounts ? [...applTx.accounts] : [],
+                // An `access` list names its accounts instead of `accounts`. Its
+                // holdings and locals only point back at those entries.
+                accounts: [
+                    ...(applTx.accounts ?? []),
+                    ...(applTx.access ?? []).flatMap(({ address }) =>
+                        address
+                            ? [
+                                  typeof address === 'string'
+                                      ? Address.fromString(address)
+                                      : address,
+                              ]
+                            : [],
+                    ),
+                ],
                 foreignApps: applTx.foreignApps ? [...applTx.foreignApps] : [],
                 foreignAssets: applTx.foreignAssets
                     ? [...applTx.foreignAssets]
@@ -248,17 +261,23 @@ export const getAssetConfigType = (
         return 'create'
     }
 
-    const hasNoAddresses =
-        assetConfig.params?.manager === undefined &&
-        assetConfig.params?.reserve === undefined &&
-        assetConfig.params?.freeze === undefined &&
-        assetConfig.params?.clawback === undefined
+    // Only wholly empty params destroy an asset. Any other field set leaves it in
+    // place and clears whichever roles are missing, for good.
+    const params = assetConfig.params
+    const hasParams =
+        !!params?.manager ||
+        !!params?.reserve ||
+        !!params?.freeze ||
+        !!params?.clawback ||
+        !!params?.name ||
+        !!params?.unitName ||
+        !!params?.url ||
+        !!params?.metadataHash ||
+        !!params?.defaultFrozen ||
+        !!params?.decimals ||
+        !!params?.total
 
-    if (hasNoAddresses) {
-        return 'destroy'
-    }
-
-    return 'update'
+    return hasParams ? 'update' : 'destroy'
 }
 
 const txTypeToPeraTypeMap: Record<string, AlgorandTransactionKind> = {

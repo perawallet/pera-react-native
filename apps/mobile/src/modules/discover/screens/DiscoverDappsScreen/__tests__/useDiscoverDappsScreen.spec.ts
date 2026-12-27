@@ -82,6 +82,7 @@ const mockDirectory = (projects: PeraProject[] = PROJECTS) =>
         verifiedUrls: new Set(),
         isLoading: false,
         isError: false,
+        isOffline: false,
         isFetching: false,
         refetch,
     })
@@ -192,6 +193,7 @@ describe('useDiscoverDappsScreen', () => {
             verifiedUrls: new Set(),
             isLoading: false,
             isError: true,
+            isOffline: false,
             isFetching: true,
             refetch,
         })

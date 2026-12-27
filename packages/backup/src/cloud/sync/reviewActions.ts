@@ -66,6 +66,7 @@ import {
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
 import { deleteItemIfPresent } from './pushDirty'
+import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
     ContactImportSummary,
@@ -84,6 +85,7 @@ export type ReviewActionDeps = {
     importAccounts: SyncImportFn
     importContacts: ContactImportFn
     importPasskeys: PasskeyImportFn
+    isAborted: () => boolean
     readItems: (
         backupId: BackupId,
         deviceId: DeviceId,
@@ -112,6 +114,7 @@ export const reviewActionDeps = (deps: SyncEngineDeps): ReviewActionDeps => ({
     importAccounts: deps.importAccounts,
     importContacts: deps.importContacts,
     importPasskeys: deps.importPasskeys,
+    isAborted: deps.isAborted,
     readItems,
     deleteItem,
     decrypt: decryptItemPayload,
@@ -417,7 +420,12 @@ export const importFromBackup = async ({
         }
     }
 
-    const summary = await deps.importAccounts(buildPulledAccounts(collected))
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const summary = await deps.importAccounts(
+        buildPulledAccounts(collected),
+        undefined,
+        deps.isAborted,
+    )
 
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
@@ -757,6 +765,7 @@ export const importContactFromBackup = async ({
         return contactImportFailure(state, id, 'Needs a newer version of Pera')
 
     const contacts = buildPulledContacts({ records, legacy })
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
     const summary = await deps.importContacts(contacts)
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
@@ -927,7 +936,11 @@ export const importPasskeyFromBackup = async ({
         }
     }
 
-    const summary = await deps.importPasskeys([{ payload, secret }])
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const summary = await deps.importPasskeys(
+        [{ payload, secret }],
+        deps.isAborted,
+    )
     // Still held, so the row stays and Add can work once its wallet or key is here.
     const failed = unwrittenPasskeys(summary)
     if (failed.length > 0) return { state, summary: { ...summary, failed } }

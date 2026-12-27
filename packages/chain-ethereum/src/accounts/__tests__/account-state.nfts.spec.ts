@@ -25,6 +25,7 @@ import { setupServer } from 'msw/node'
 import { getAddress, type Hex } from 'viem'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { upsertAssets } from '@perawallet/wallet-core-assets'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { isPeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import { createEthereumAccountStateOps } from '../account-state'
 import { createTokenSightings } from '../token-detection'
@@ -116,6 +117,26 @@ describe('fetchAccountState NFT holdings', () => {
         const { items, scope } = vi.mocked(upsertAssets).mock.calls[0]![0]
         expect(scope).toEqual(SCOPE)
         expect(items.map(asset => asset.assetId)).toEqual([APE, SWORD])
+    })
+
+    it('writes no metadata when the database was cleared during the read', async () => {
+        server.use(
+            ...rpc(),
+            ...peraEvmHandlers({
+                baseUrl: TEST_PERA_URL,
+                nftHoldings: { [FIRST]: [[ape]] },
+            }),
+        )
+        const ops = createEthereumAccountStateOps(
+            testChainContext({ services: ['assets', 'nfts'] }),
+            ETHEREUM,
+        )
+
+        const read = ops.fetchAccountState(FIRST, SCOPE, HINT)
+        await endDatabaseSessions()
+        await read
+
+        expect(upsertAssets).not.toHaveBeenCalled()
     })
 
     it('asks nothing of a scope without the nfts service', async () => {

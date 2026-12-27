@@ -26,6 +26,9 @@ export type UseCardPendingWithdrawalQueryResult = {
     /** Seconds a request must age before `withdraw` is accepted; null until set. */
     waitTimeSeconds: Nullable<number>
     isLoading: boolean
+    /** Not read and not loading, so `pending: null` doesn't mean there is none. */
+    isUnavailable: boolean
+    refetch: () => void
     /** Drops every cached copy so each mounted consumer re-reads the box. */
     invalidate: () => Promise<void>
 }
@@ -73,15 +76,30 @@ export const useCardPendingWithdrawalQuery = (
         enabled: escrowCardOwner !== null,
     })
 
+    const { refetch: refetchQuery } = query
+    const refetch = useCallback(() => {
+        void refetchQuery()
+    }, [refetchQuery])
+
     const invalidate = useCallback(
         () => queryClient.invalidateQueries({ queryKey }),
         [queryClient, queryKey],
     )
 
+    // A cached "none" goes out of date the moment a request is sent, so it
+    // counts only while the last read of it went through.
+    const isUnread =
+        query.data === undefined ||
+        (query.data.pending === null &&
+            (query.isError || query.fetchStatus !== 'idle'))
+
     return {
         pending: query.data?.pending ?? null,
         waitTimeSeconds: query.data?.waitTimeSeconds ?? null,
-        isLoading: query.isLoading,
+        isLoading: isUnread && query.isFetching,
+        isUnavailable:
+            escrowCardOwner !== null && isUnread && !query.isFetching,
+        refetch,
         invalidate,
     }
 }
