@@ -692,6 +692,94 @@ describe('deleteFromBackup for an account that holds no key', () => {
         expect(keys).toEqual([recordKeyOf('X')])
     })
 
+    const HARDWARE = {
+        deviceId: 'd',
+        deviceName: 'Nano',
+        accountIndex: 0,
+        manufacturer: 'ledger',
+        transportType: 'ble',
+    }
+    const MULTISIG = {
+        participantAddresses: ['P', 'Q'],
+        threshold: 2,
+        version: 1,
+    }
+
+    it.each([
+        ['hardware', HARDWARE],
+        ['multisig', MULTISIG],
+    ] as const)(
+        'leaves the HD account and its seed when the %s review row is deleted',
+        async (kind, fields) => {
+            const hdKey = accountRecordItemKey(hashAddress('X/0/1'))
+            const state = createEmptySyncState('b')
+            state.items[hdKey] = trackedRecord('X', {
+                formatVersion: 2,
+                customName: null,
+                chains: [{ chain: 'algorand', ...hdWalletAddress('X', 'X') }],
+            })
+            state.items[recordKeyOf('X')] = trackedRecord(
+                'X',
+                recordOf('X', kind, fields),
+            )
+            state.items[secretsKey('X')] = tracked('X', {
+                accountType: 'hdSeed',
+            })
+            const deps = baseDeps()
+
+            const { keys } = await deleteFromBackup({
+                state,
+                address: 'X',
+                reviewedKind: kind,
+                deps,
+            })
+
+            expect(keys).toEqual([recordKeyOf('X')])
+            expect(deps.deleteItem).toHaveBeenCalledTimes(1)
+        },
+    )
+
+    it('leaves a standalone key and its secret when a hardware review row naming its address is deleted', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+        state.items[recordKeyOf('L')] = tracked('L', {
+            addresses: ['L', 'X'],
+            record: {
+                formatVersion: 2,
+                customName: null,
+                chains: [
+                    {
+                        chain: 'algorand',
+                        type: 'hardware',
+                        address: 'L',
+                        ...HARDWARE,
+                    },
+                    {
+                        chain: 'ethereum',
+                        type: 'hardware',
+                        address: 'X',
+                        ...HARDWARE,
+                    },
+                ],
+            },
+        })
+        const deps = baseDeps()
+
+        const { keys } = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'hardware',
+            deps,
+        })
+
+        expect(keys).toEqual([recordKeyOf('L')])
+        expect(deps.deleteItem).toHaveBeenCalledTimes(1)
+    })
+
     it('deletes the whole copy when a watched review row is all there is', async () => {
         const state = createEmptySyncState('b')
         state.items[recordKeyOf('X')] = trackedRecord(

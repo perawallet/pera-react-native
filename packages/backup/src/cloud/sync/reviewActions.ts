@@ -68,6 +68,7 @@ import {
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
 import { deleteItemIfPresent } from './pushDirty'
+import { KEYLESS_KINDS } from './serializeAccountItems'
 import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
@@ -636,19 +637,16 @@ const deleteOwnKindsFromBackup = async (
     }
 }
 
-const WATCH_KINDS: ReadonlySet<string> = new Set([BackupAccountType.watch])
-
-/** The watched records of `address` when another account's record shares it,
- *  which a review row for the watched one must not reach. */
-const watchKeysBesideOthers = (
+/** The records of `address` of a kind that holds no key when another
+ *  account's record shares it, which a review row for that kind must not reach. */
+const keylessKeysBesideOthers = (
     state: SyncState,
     address: string,
+    kinds: ReadonlySet<string>,
 ): BackupItemKey[] => {
     const own = liveKeysFor(state, address).filter(isAccountKey)
-    const watched = own.filter(key =>
-        isItemOfKinds(state.items[key], WATCH_KINDS),
-    )
-    return watched.length < own.length ? watched : []
+    const keyless = own.filter(key => isItemOfKinds(state.items[key], kinds))
+    return keyless.length < own.length ? keyless : []
 }
 
 /** `ownKinds` is set when the account being removed holds no key: it deletes
@@ -669,13 +667,14 @@ export const deleteFromBackup = async ({
 }): Promise<BackupDeleteResult> => {
     if (ownKinds)
         return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
-    if (reviewedKind === BackupAccountType.watch) {
-        const keys = watchKeysBesideOthers(state, address)
+    if (reviewedKind && KEYLESS_KINDS.has(reviewedKind)) {
+        const onlyKinds = new Set<string>([reviewedKind])
+        const keys = keylessKeysBesideOthers(state, address, onlyKinds)
         if (keys.length > 0) {
             const next = await deleteKeysFromBackup({
                 state,
                 keys,
-                onlyKinds: WATCH_KINDS,
+                onlyKinds,
                 deps,
             })
             return { state: next, keys }
