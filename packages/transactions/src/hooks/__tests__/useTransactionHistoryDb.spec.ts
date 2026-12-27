@@ -11,6 +11,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DatabaseSession } from '@perawallet/wallet-core-database'
 import type { TransactionHistoryItem } from '../../models/types'
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +33,9 @@ import { persistTransactionsToDb } from '../useTransactionHistoryDb'
 
 const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
 const items = [{ id: 'TX' } as TransactionHistoryItem]
+const session = {
+    write: vi.fn(<T>(task: () => Promise<T>) => task()),
+} as unknown as DatabaseSession
 
 describe('persistTransactionsToDb', () => {
     beforeEach(() => {
@@ -42,7 +46,7 @@ describe('persistTransactionsToDb', () => {
     it('saves a page for an account that is held by the time it arrives', async () => {
         mocks.accounts = [{ address: 'ACCT1' }]
 
-        await persistTransactionsToDb(items, 'ACCT1', scope)
+        await persistTransactionsToDb(items, 'ACCT1', scope, session)
 
         expect(mocks.upsertTransactions).toHaveBeenCalledExactlyOnceWith({
             items,
@@ -54,8 +58,9 @@ describe('persistTransactionsToDb', () => {
     it('saves nothing for an account removed while its page was read', async () => {
         mocks.accounts = [{ address: 'ACCT2' }]
 
-        await persistTransactionsToDb(items, 'ACCT1', scope)
+        await persistTransactionsToDb(items, 'ACCT1', scope, session)
 
+        expect(session.write).not.toHaveBeenCalled()
         expect(mocks.upsertTransactions).not.toHaveBeenCalled()
     })
 })
