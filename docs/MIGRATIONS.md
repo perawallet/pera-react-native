@@ -150,10 +150,18 @@ is logged. Muted accounts have a step of their own, so they keep deferring unles
 
 A Pera 6 source that holds no account is an exception: contacts, passkeys and WalletConnect. When its read
 is `corrupt` or `undecryptable` the step reports `deferred` with that reason and finishes, because a step
-that never finishes would keep the whole import pending. The Pera 6 store then stays: the wipe refuses while
-any of them reads `failed`, so a reader fix can bump the step and read it again. A read that is `locked`,
-`unavailable` or `unknown` ends the same way once two runs have waited for it (`MAX_EXTRAS_READ_DEFERRALS`),
-as for the account names: some of those faults never clear.
+that never finishes would keep the whole import pending. A read that is `locked`, `unavailable` or `unknown`
+ends the same way once two runs have waited for it (`MAX_EXTRAS_READ_DEFERRALS`), as for the account names:
+some of those faults never clear.
+
+Such a step still owes its data. Before its marker moves, the gate store records it in `stepsWithoutData`
+with the version it held, so a crash in between leaves the step pending and never done without its data.
+The Pera 6 store then stays: both wipe paths end `steps-pending` while any step is recorded, whatever the
+source reads on that launch, because a fault that clears later would otherwise let the wipe delete data
+nothing imported. The next import that runs takes the step from the recorded version, so one that never ran
+does its first run in full, and the record is dropped only after the marker of a run that got the data is
+written. Nothing starts that import: the gate counts markers only, since a source that never reads would
+ask the user to import on every launch. A bumped step, which brings the gate back, is what runs it.
 
 The Pera 6 PIN is another exception. A `corrupt` or `undecryptable` PIN finishes the `auth` step, because
 the user can replace it and a step that never finishes would keep the whole import pending. The security

@@ -13,7 +13,8 @@ migration events. What the native readers send is in the
 whose own `delete` event carries the gate's result, and a refusal that retrying cannot change calls
 `setLegacyWipeBlock`, so the next launch is `still-blocked`. A `store-unread` counts as one only when every
 failed read is `corrupt` or `undecryptable` or rows were skipped. Any other read fault is not remembered:
-the next launch reads again.
+the next launch reads again. `steps-pending` also covers a step the gate store holds in `stepsWithoutData`,
+on both paths.
 
 | `LegacyWipeOutcome`                                                                             | Outcome    | Reason                |
 | ----------------------------------------------------------------------------------------------- | ---------- | --------------------- |
