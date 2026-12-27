@@ -146,6 +146,12 @@ vi.mock('../destroyVault', () => ({
     destroyVault: (...args: unknown[]) => mockDestroyVault(...args),
 }))
 
+const mockResumeWebViews = vi.fn()
+const mockSuspendWebViews = vi.fn(async () => mockResumeWebViews)
+vi.mock('@modules/webview', () => ({
+    suspendWebViews: () => mockSuspendWebViews(),
+}))
+
 const mockClearStagedFiles = vi.fn()
 vi.mock('@utils/stagedFiles', () => ({
     clearStagedFiles: () => mockClearStagedFiles(),
@@ -401,6 +407,33 @@ describe('useDeleteAllData', () => {
         ).toBeGreaterThan((clearAllStores as Mock).mock.invocationCallOrder[0])
         expect(mockDestroyVault).toHaveBeenCalledTimes(1)
         expect(readPendingWipe()).toBeNull()
+    })
+
+    it('unmounts every in-app browser page before clearing its data, and lets pages mount again after', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        const order = [
+            mockSuspendWebViews,
+            mockClearWebViewData,
+            mockResumeWebViews,
+        ].map(step => step.mock.invocationCallOrder[0])
+        expect(order).toEqual(order.toSorted((a, b) => a - b))
+        expect(mockResumeWebViews).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets pages mount again when their data could not be cleared', async () => {
+        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockResumeWebViews).toHaveBeenCalledTimes(1)
     })
 
     it('finishes the wipe when the browser data clear fails and no retry can be saved', async () => {

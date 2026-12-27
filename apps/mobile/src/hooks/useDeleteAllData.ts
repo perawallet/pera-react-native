@@ -53,6 +53,7 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
+import { suspendWebViews } from '@modules/webview'
 import { QUERY_CACHE_STORAGE_KEY } from '@providers/query-cache-persister'
 import { clearStagedFiles } from '@utils/stagedFiles'
 import { destroyVault } from './destroyVault'
@@ -343,8 +344,10 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             })
         }
 
-        // 13. Sites remember their visitor, and what they were connected to. After
-        // the stores, which close the in-app browser.
+        // 13. Sites remember their visitor, and what they were connected to. The
+        // stores close only the browser overlay; a page a screen still shows
+        // would write its data back.
+        const resumeWebViews = await suspendWebViews()
         try {
             await getProvider().webViewData.clear()
         } catch (e) {
@@ -361,6 +364,8 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
                     error,
                 })
             }
+        } finally {
+            resumeWebViews()
         }
 
         // 14. History and statements that were shared, and saved NFT media.
