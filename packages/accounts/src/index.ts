@@ -15,6 +15,7 @@ export const name = '@perawallet/wallet-core-accounts'
 export * from './constants'
 export * from './import-formats'
 export * from './multisig'
+export * from './shared-account'
 export * from './models'
 export * from './credentials'
 export * from './hooks'
@@ -71,6 +72,7 @@ export {
     addHardwareChainAccount,
     upgradeWatchAccountToHardware,
     updateHardwareDetails,
+    withWatchReplaced,
     type AccountChainStateSlice,
     type AccountReconciliationResult,
     type HiddenTokens,

@@ -12,7 +12,7 @@ Test Tags           onramp
 
 *** Test Cases ***
 Fund Tab Opens The Buy Screen
-    [Tags]    id:onramp.tab.open    p0    rc
+    [Tags]    id:onramp.tab.open    p0    rc    smoke-core    smoke-money
     Open Fund Tab
     Page Should Contain Element    ${ONRAMP_TAB_HISTORY}
 

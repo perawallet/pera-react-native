@@ -13,8 +13,10 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     accountsChainAdapters,
+    findAccountByAddressOn,
     getAllHeldAssetIdsForNetwork,
     fetchAndPersistAccount,
+    useAccountsStore,
     type AccountSyncResult,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -154,7 +156,18 @@ export const syncAccountsPhase = async (
         maxConcurrentStateReads ?? addresses.length,
         async address => {
             session.assertOpen()
-            return fetchAndPersistAccount(address, scope, options)
+            // The list predates the pass: a removed account's rows must not return.
+            return findAccountByAddressOn(
+                useAccountsStore.getState().accounts,
+                scope.chainId,
+                address,
+            )
+                ? fetchAndPersistAccount(address, scope, options)
+                : {
+                      changed: false,
+                      holdingsChanged: false,
+                      observedCursor: null,
+                  }
         },
     )
     logPhaseFailures(phase, results, scope, i => addresses[i])

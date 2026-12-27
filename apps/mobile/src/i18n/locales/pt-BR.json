@@ -1149,7 +1149,7 @@
             "add_success": "Conta adicionada",
             "add_error": "Não foi possível adicionar esta conta. Tente novamente.",
             "delete_sheet_title": "Excluir do Cloud Backup?",
-            "delete_sheet_body": "Isso vai remover permanentemente o backup desta conta da nuvem. Você pode fazer o backup novamente pelo seu dispositivo quando quiser.",
+            "delete_sheet_body": "Isso vai remover permanentemente o backup desta conta da nuvem. Qualquer passphrase ou chave privada salva com ela também será excluída. Confira se você tem sua própria cópia.",
             "delete_sheet_confirm": "Excluir",
             "delete_sheet_cancel": "Cancelar",
             "keep_action": "Manter",
@@ -3677,7 +3677,8 @@
             "fee_shortfall": {
                 "title": "{{symbol}} insuficiente para a taxa",
                 "body": "Este envio pode custar até {{fee}} em taxas. Diminua o valor ou escolha uma taxa mais lenta.",
-                "body_non_native": "Este envio pode custar até {{fee}} em taxas na rede {{network}}. Adicione {{symbol}} ou escolha uma taxa mais lenta."
+                "body_non_native": "Este envio pode custar até {{fee}} em taxas na rede {{network}}. Adicione {{symbol}} ou escolha uma taxa mais lenta.",
+                "body_fixed_fee": "Este envio custa {{fee}} em taxas de rede. Adicione {{symbol}} a esta conta e tente novamente."
             },
             "fee_unavailable": {
                 "title": "Não foi possível estimar a taxa",

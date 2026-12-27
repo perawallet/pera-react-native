@@ -11,8 +11,9 @@
  */
 
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import { hasCustody, useAccountsStore } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { BackupAccountType } from '../models'
 import {
     CloudBackupRestoreError,
     completeCloudBackupRestore,
@@ -29,18 +30,25 @@ import { useCloudBackupContactImport } from './useCloudBackupContactImport'
 import { useCloudBackupImport } from './useCloudBackupImport'
 import { useCloudBackupPasskeyImport } from './useCloudBackupPasskeyImport'
 import { useResolveSeedEntropyForBackup } from './useResolveSeedEntropyForBackup'
+import type { PulledAccount } from '../restore/pullBackupItems'
 
-/** Read when the restore runs, before it adds anything. */
-const addressesOnDevice = (): ReadonlySet<string> =>
-    new Set(
-        useAccountsStore
-            .getState()
-            .accounts.flatMap(({ chains }) =>
-                Object.values(chains).flatMap(entry =>
-                    entry ? [entry.address] : [],
-                ),
-            ),
-    )
+/** Read when the restore runs, before it adds anything. Watching an address is
+ *  not holding its account: a key the user left out has to stay held, or a
+ *  later sync would bring it in. */
+const accountsOnDevice = (): ((account: PulledAccount) => boolean) => {
+    const signing = new Set<string>()
+    const watched = new Set<string>()
+    for (const account of useAccountsStore.getState().accounts) {
+        const addresses = hasCustody(account, 'watch') ? watched : signing
+        for (const entry of Object.values(account.chains)) {
+            if (entry) addresses.add(entry.address)
+        }
+    }
+    return ({ address, addressPayload }) =>
+        signing.has(address) ||
+        (addressPayload.type === BackupAccountType.watch &&
+            watched.has(address))
+}
 
 export type UseCompleteCloudBackupRestoreMutationResult = {
     mutate: (selection: RestoreAccountSelection) => void
@@ -95,14 +103,14 @@ export const useCompleteCloudBackupRestoreMutation = (
             // mid-import must find nothing to discard, or it deletes the keys
             // this restore is about to configure.
             setSession(null)
-            const onDevice = addressesOnDevice()
+            const isOnDevice = accountsOnDevice()
             return trackRestore(async isAborted => {
                 let result: RestoreCloudBackupResult
                 try {
                     result = await completeCloudBackupRestore({
                         prepared: session.prepared,
                         selection,
-                        isOnDevice: address => onDevice.has(address),
+                        isOnDevice,
                         importAccounts,
                         importContacts,
                         importPasskeys,

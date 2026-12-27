@@ -12,7 +12,7 @@ Test Tags           discover
 
 *** Test Cases ***
 Discover Tab Loads
-    [Tags]    id:discover.tab.load    p0    rc
+    [Tags]    id:discover.tab.load    p0    rc    smoke-core
     Open Discover
     Discover Should Be Loaded
 

@@ -1149,7 +1149,7 @@
             "add_success": "Hesap eklendi",
             "add_error": "Bu hesap eklenemedi. Lütfen tekrar dene.",
             "delete_sheet_title": "Cloud Backup'tan silinsin mi?",
-            "delete_sheet_body": "Bu işlem, hesabın buluttaki yedeğini kalıcı olarak kaldırır. Dilediğin zaman cihazından yeniden yedekleyebilirsin.",
+            "delete_sheet_body": "Bu işlem, hesabın buluttaki yedeğini kalıcı olarak kaldırır. Onunla birlikte kayıtlı kurtarma passphrase’i veya özel anahtar da silinir. Kendi kopyanın olduğundan emin ol.",
             "delete_sheet_confirm": "Sil",
             "delete_sheet_cancel": "İptal",
             "keep_action": "Kalsın",
@@ -3661,7 +3661,8 @@
             "fee_shortfall": {
                 "title": "Ücret için yeterli {{symbol}} yok",
                 "body": "Bu gönderim en fazla {{fee}} ücret tutabilir. Miktarı azalt veya daha yavaş bir ücret seç.",
-                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç."
+                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç.",
+                "body_fixed_fee": "Bu gönderimin ağ ücreti {{fee}}. Bu hesaba {{symbol}} ekle ve tekrar dene."
             },
             "fee_unavailable": {
                 "title": "Ücret tahmin edilemedi",

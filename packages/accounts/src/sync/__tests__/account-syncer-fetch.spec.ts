@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { findNativeAsset } from '@perawallet/wallet-core-assets'
 import {
@@ -20,7 +20,13 @@ import {
 } from '../account-syncer'
 import type { AccountStateSnapshot } from '../../chain-adapter'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { getAccountChainState, useHoldingsRefreshStore } from '../../store'
+import {
+    getAccountChainState,
+    useAccountsStore,
+    useHoldingsRefreshStore,
+} from '../../store'
+import { cleanupRemovedAccountData } from '../../cleanup'
+import { testAccount } from '../../__tests__/accountFactory'
 import {
     fakeAccountsChain,
     MAINNET_SCOPE,
@@ -43,6 +49,10 @@ const { mockGetAddedTokenIdsByAccount } = vi.hoisted(() => ({
         async ({ accountAddresses }: { accountAddresses: string[] }) =>
             new Map(accountAddresses.map(address => [address, [] as string[]])),
     ),
+}))
+
+vi.mock('../../cleanup', () => ({
+    cleanupRemovedAccountData: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../../db', () => ({
@@ -509,6 +519,113 @@ describe('fetchAndPersistAccount', () => {
         expect(mockRefreshAccountHoldings).not.toHaveBeenCalled()
     })
 
+    describe('when the account is removed during the read', () => {
+        const hasHydrated = vi.spyOn(useAccountsStore.persist, 'hasHydrated')
+        let endRead: { land: () => void; fail: () => void }
+
+        const startReadAndRemove = () => {
+            useAccountsStore.setState({
+                accounts: [testAccount('watch', 'ADDR1')],
+            })
+            const read = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+            // Only the store changes, as when another extension page removes it.
+            useAccountsStore.setState({ accounts: [] })
+            return read
+        }
+
+        beforeEach(() => {
+            hasHydrated.mockReturnValue(true)
+            fetchAccountState().mockReturnValue(
+                new Promise((resolve, reject) => {
+                    endRead = {
+                        land: () => resolve(snapshot()),
+                        fail: () => reject(new Error('algod down')),
+                    }
+                }),
+            )
+        })
+
+        afterEach(() => useAccountsStore.getState().resetState())
+
+        it('deletes the rows the read saved', async () => {
+            const read = startReadAndRemove()
+            endRead.land()
+            await read
+
+            expect(cleanupRemovedAccountData).toHaveBeenCalledExactlyOnceWith({
+                accountAddress: 'ADDR1',
+            })
+            expect(
+                vi.mocked(cleanupRemovedAccountData).mock
+                    .invocationCallOrder[0],
+            ).toBeGreaterThan(
+                mockRefreshAccountHoldings.mock.invocationCallOrder[0],
+            )
+        })
+
+        it('deletes the zero balance a failed first read left', async () => {
+            const read = startReadAndRemove()
+            endRead.fail()
+            await expect(read).rejects.toThrow('algod down')
+
+            expect(mockInsertAssetHolding).toHaveBeenCalled()
+            expect(cleanupRemovedAccountData).toHaveBeenCalledOnce()
+        })
+
+        it('deletes the rows of a forced read that was still queued at the removal', async () => {
+            useAccountsStore.setState({
+                accounts: [testAccount('watch', 'ADDR1')],
+            })
+            const routine = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+            const forced = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE, {
+                isUserRefresh: true,
+            })
+            useAccountsStore.setState({ accounts: [] })
+            endRead.land()
+            await routine
+            vi.mocked(cleanupRemovedAccountData).mockClear()
+            await forced
+
+            expect(cleanupRemovedAccountData).toHaveBeenCalledOnce()
+        })
+
+        it('still resolves when deleting the rows fails', async () => {
+            vi.mocked(cleanupRemovedAccountData).mockRejectedValueOnce(
+                new Error('db locked'),
+            )
+            const read = startReadAndRemove()
+            endRead.land()
+
+            await expect(read).resolves.toMatchObject({ observedCursor: 1234 })
+        })
+
+        it('keeps the rows when the account was added back before the read ended', async () => {
+            const read = startReadAndRemove()
+            useAccountsStore.setState({
+                accounts: [testAccount('watch', 'ADDR1')],
+            })
+            endRead.land()
+            await read
+
+            expect(cleanupRemovedAccountData).not.toHaveBeenCalled()
+        })
+
+        it('keeps the rows when the stored accounts could not be read', async () => {
+            hasHydrated.mockReturnValue(false)
+            const read = startReadAndRemove()
+            endRead.land()
+            await read
+
+            expect(cleanupRemovedAccountData).not.toHaveBeenCalled()
+        })
+    })
+
+    it('keeps the rows of an import candidate, which no account holds yet', async () => {
+        await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+
+        expect(cleanupRemovedAccountData).not.toHaveBeenCalled()
+    })
+
     describe('with a prior row', () => {
         const priorRow = (
             overrides: Partial<{
@@ -675,6 +792,14 @@ describe('settleAccountFetches', () => {
     })
 
     it('resolves at once with nothing in flight', async () => {
-        await expect(settleAccountFetches()).resolves.toBeUndefined()
+        await expect(settleAccountFetches()).resolves.toBe(false)
+    })
+
+    it('tells whether one of the addresses given had a read in flight', async () => {
+        fetchAccountState().mockResolvedValue(snapshot())
+        void fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+
+        await expect(settleAccountFetches(['ADDR2'])).resolves.toBe(false)
+        await expect(settleAccountFetches(['ADDR1'])).resolves.toBe(true)
     })
 })

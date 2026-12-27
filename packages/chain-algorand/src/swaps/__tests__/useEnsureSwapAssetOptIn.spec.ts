@@ -147,6 +147,19 @@ describe('useEnsureSwapAssetOptIn', () => {
         expect(submitWithFeeDelegationMock).not.toHaveBeenCalled()
     })
 
+    test("opts in with a sponsor when the balance covers the plain fee but not the sender's own", async () => {
+        accountInformationMock.mockResolvedValue({
+            assets: [],
+            amount: 202_000n - 1n,
+            minBalance: 100_000n,
+        })
+
+        await expect(ensure()).resolves.toBe(true)
+
+        expect(optInMock).not.toHaveBeenCalled()
+        expect(submitWithFeeDelegationMock).toHaveBeenCalled()
+    })
+
     test('leaves the account not ready while co-signers still have to approve its opt-in', async () => {
         accountInformationMock.mockResolvedValue({
             assets: [],

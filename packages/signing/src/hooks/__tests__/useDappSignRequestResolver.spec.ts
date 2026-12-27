@@ -37,6 +37,11 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
     useSigningAccounts: () => mockAccounts(),
     useAllAccounts: () => [...mockAccounts(), watchAccount('W')],
     isDelegatedAccount: (account: WalletAccount) => mockIsDelegated(account),
+    getAuthAccount: (account: WalletAccount, accounts: WalletAccount[]) =>
+        mockIsDelegated(account)
+            ? (accounts.find(({ custody }) => custody.kind === 'multisig') ??
+              null)
+            : account,
 }))
 
 const resolved: DappResolveResult = { payload: { toSign: [] } }
@@ -64,6 +69,7 @@ describe('useDappSignRequestResolver', () => {
         expect(resolve).toHaveBeenCalledWith(request, {
             signableAddresses: new Set(['A', 'MSIG1']),
             multisigAddresses: new Set(['MSIG1']),
+            multisigSignedAddresses: new Set(['MSIG1']),
             authorizedAddresses: undefined,
             heldAddresses: new Set(['A', 'MSIG1', 'W']),
             delegatedAddresses: new Set(),
@@ -82,6 +88,27 @@ describe('useDappSignRequestResolver', () => {
         expect(resolve).toHaveBeenCalledWith(
             { payload: { transactions: [] } },
             expect.objectContaining({ delegatedAddresses: new Set(['R']) }),
+        )
+    })
+
+    it('binds an account delegated to a multisig as signed by one', () => {
+        const delegated = algo25Account('R')
+        mockAccounts.mockReturnValue([
+            algo25Account('A'),
+            multisigAccount('MSIG1'),
+            delegated,
+        ])
+        mockIsDelegated.mockImplementation(account => account === delegated)
+        const { result } = renderHook(() => useDappSignRequestResolver(SCOPE))
+
+        result.current({ payload: { transactions: [] } })
+
+        expect(resolve).toHaveBeenCalledWith(
+            { payload: { transactions: [] } },
+            expect.objectContaining({
+                multisigAddresses: new Set(['MSIG1']),
+                multisigSignedAddresses: new Set(['MSIG1', 'R']),
+            }),
         )
     })
 

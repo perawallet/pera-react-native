@@ -48,6 +48,23 @@ const backupChainEntriesOf = (account: WalletAccount): BackupChainEntry[] =>
 export const accountBackupAddresses = (account: WalletAccount): string[] =>
     backupChainEntriesOf(account).map(({ entry }) => entry.address)
 
+const WATCH_KINDS: ReadonlySet<string> = new Set([BackupAccountType.watch])
+
+export const KEYLESS_KINDS: ReadonlySet<string> = new Set([
+    BackupAccountType.watch,
+    BackupAccountType.hardware,
+    BackupAccountType.multisig,
+])
+
+/** The kinds of backup item an account with no key on this device may delete;
+ *  null for an account that holds its key, which deletes everything. */
+export const keylessBackupKindsOf = (
+    account: WalletAccount,
+): Nullable<ReadonlySet<string>> => {
+    if (hasCustody(account, 'local')) return null
+    return hasCustody(account, 'watch') ? WATCH_KINDS : KEYLESS_KINDS
+}
+
 /** Every address the account holds, whatever the chain. */
 export const accountAddressesOf = (account: WalletAccount): string[] => [
     ...new Set(

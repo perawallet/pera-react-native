@@ -83,7 +83,7 @@ export const completeMultisigHandoff = async ({
         // The group is on chain from here — nothing below may reach the
         // failure path, including a throwing marker write.
         await runBestEffort(
-            async () => deps.recordSubmitted?.(txIds),
+            async () => deps.recordSubmitted?.(txIds, { isUnknown: false }),
             'record-submitted',
         )
         await runBestEffort(() => deps.onSubmitted(txIds), 'status update')
@@ -96,7 +96,8 @@ export const completeMultisigHandoff = async ({
             // retained handoff is crash-safe, then let reconciliation settle the
             // outcome — no decline, no failure status, no user-facing error.
             await runBestEffort(
-                async () => deps.recordSubmitted?.(error.txIds),
+                async () =>
+                    deps.recordSubmitted?.(error.txIds, { isUnknown: true }),
                 'record-submitted',
             )
         } else {

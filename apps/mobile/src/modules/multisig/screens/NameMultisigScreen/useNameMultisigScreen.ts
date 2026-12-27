@@ -14,19 +14,19 @@ import { useState, useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
-    buildAccount,
+    addSharedAccount,
+    AddressMismatchError,
+    DuplicateAccountError,
+    ensureAccountsWritable,
     findAccountByAddressOn,
     getAllAccounts,
     nextAccountName,
-    useAccountsStore,
+    sharedAccountAddress,
     useAllAccounts,
     useSelectedAccountId,
-    withMultisigParameters,
 } from '@perawallet/wallet-core-accounts'
-import {
-    multisigAdapterFor,
-    useCreateMultisigAccountMutation,
-} from '@perawallet/wallet-core-multisig'
+import { useDeleteMultisigInvitationMutation } from '@perawallet/wallet-core-messages'
+import { useCreateMultisigAccountMutation } from '@perawallet/wallet-core-multisig'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
@@ -73,7 +73,6 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
     const version = importParams ? importParams.version : 1
 
     const accounts = useAllAccounts()
-    const setAccounts = useAccountsStore(state => state.setAccounts)
     const { setSelectedAccountId } = useSelectedAccountId()
     const { t } = useLanguage()
     const { isAccountNameTaken } = useUniqueAccountName()
@@ -87,6 +86,10 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
         scope,
     })
 
+    const deleteInvitationMutation = useDeleteMultisigInvitationMutation({
+        scope,
+        deviceId: deviceId ?? '',
+    })
     const method = importParams ? 'import_shared' : 'create_shared'
 
     const [accountName, setAccountName] = useState(() =>
@@ -115,25 +118,12 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
 
             await new Promise(resolve => requestAnimationFrame(resolve))
 
-            const adapter = multisigAdapterFor(scope)
-            const multisigAddress = adapter.deriveAddress({
-                version,
-                threshold,
-                addresses,
-            })
-
-            // An imported shared account carries the address its QR code
-            // claimed. Re-derive it from the same (version, threshold,
-            // participants) and refuse to persist on a mismatch — a mismatch
-            // means the scanned payload is corrupt or tampered with.
-            if (importParams && importParams.address !== multisigAddress) {
-                accountFunnel.failed(method, null, 'invalid')
-                errorToast(
-                    t('multisig.import.address_mismatch_title'),
-                    t('multisig.import.address_mismatch_body'),
-                )
-                return
-            }
+            const parameters = { version, threshold, addresses }
+            const multisigAddress = sharedAccountAddress(
+                scope,
+                parameters,
+                importParams?.address,
+            )
 
             if (!deviceId) {
                 accountFunnel.failed(method, null)
@@ -141,20 +131,14 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 return
             }
 
-            const alreadyExists = !!findAccountByAddressOn(
+            const holder = findAccountByAddressOn(
                 accounts,
                 chainId,
                 multisigAddress,
             )
-            if (alreadyExists) {
-                accountFunnel.failed(method, null, 'duplicate')
-                errorToast(
-                    t('multisig.name.duplicate_account_title'),
-                    t('multisig.name.duplicate_account_body'),
-                )
-                return
-            }
+            if (holder) throw new DuplicateAccountError(multisigAddress, holder)
 
+            await ensureAccountsWritable()
             await createMultisigMutation.mutateAsync({
                 version,
                 threshold,
@@ -162,20 +146,20 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 device_id: deviceId,
             })
 
-            const newAccount = withMultisigParameters(
-                buildAccount({
-                    name: trimmedName,
-                    custody: { kind: 'multisig' },
-                    chainId: adapter.chainId,
-                    chains: { [adapter.chainId]: { address: multisigAddress } },
-                }),
-                adapter.chainId,
-                { version, threshold, addresses },
-            )
-
             const before = getAllAccounts()
-            setAccounts([...before, newAccount])
-            accountFunnel.added(method, adapter.chainId, before)
+            const newAccount = addSharedAccount(scope, {
+                name: trimmedName,
+                parameters,
+                claimedAddress: importParams?.address,
+            })
+            accountFunnel.added(method, scope.chainId, before)
+            if (importParams) {
+                // Best effort: a link or QR code has no invitation, and one left
+                // behind is cleaned up the next time the inbox opens.
+                deleteInvitationMutation.mutate({
+                    multisigAddress: importParams.address,
+                })
+            }
             setIsCreated(true)
             setSelectedAccountId(newAccount.id)
             setShouldPlayConfetti(true)
@@ -187,6 +171,20 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
             exitAccountFlow()
         } catch (error) {
             accountFunnel.failed(method, error)
+            if (error instanceof AddressMismatchError) {
+                errorToast(
+                    t('multisig.import.address_mismatch_title'),
+                    t('multisig.import.address_mismatch_body'),
+                )
+                return
+            }
+            if (error instanceof DuplicateAccountError) {
+                errorToast(
+                    t('multisig.name.duplicate_account_title'),
+                    t('multisig.name.duplicate_account_body'),
+                )
+                return
+            }
             showError(error, t('multisig.name.error_title'))
         } finally {
             setIsCreating(false)
@@ -203,8 +201,8 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
         version,
         trimmedName,
         accounts,
-        setAccounts,
         createMultisigMutation,
+        deleteInvitationMutation,
         setSelectedAccountId,
         setShouldPlayConfetti,
         resetState,

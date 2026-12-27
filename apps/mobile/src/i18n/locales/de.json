@@ -1141,7 +1141,7 @@
             "add_success": "Konto hinzugefügt",
             "add_error": "Dieses Konto konnte nicht hinzugefügt werden. Bitte versuche es erneut.",
             "delete_sheet_title": "Aus dem Cloud-Backup löschen?",
-            "delete_sheet_body": "Damit wird das Backup dieses Kontos dauerhaft aus der Cloud entfernt. Du kannst es jederzeit von deinem Gerät aus erneut sichern.",
+            "delete_sheet_body": "Damit wird das Backup dieses Kontos dauerhaft aus der Cloud entfernt. Eine damit gespeicherte Passphrase oder ein privater Schlüssel wird ebenfalls gelöscht. Stelle sicher, dass du eine eigene Kopie hast.",
             "delete_sheet_confirm": "Löschen",
             "delete_sheet_cancel": "Abbrechen",
             "keep_action": "Behalten",
@@ -3653,7 +3653,8 @@
             "fee_shortfall": {
                 "title": "Nicht genug {{symbol}} für die Gebühr",
                 "body": "Diese Überweisung kann bis zu {{fee}} an Gebühren kosten. Verringere den Betrag oder wähle eine langsamere Gebühr.",
-                "body_non_native": "Diese Überweisung kann auf {{network}} bis zu {{fee}} an Gebühren kosten. Füge {{symbol}} hinzu oder wähle eine langsamere Gebühr."
+                "body_non_native": "Diese Überweisung kann auf {{network}} bis zu {{fee}} an Gebühren kosten. Füge {{symbol}} hinzu oder wähle eine langsamere Gebühr.",
+                "body_fixed_fee": "Für diese Überweisung fallen {{fee}} an Netzwerkgebühren an. Füge diesem Konto {{symbol}} hinzu und versuche es erneut."
             },
             "fee_unavailable": {
                 "title": "Gebühr konnte nicht geschätzt werden",

@@ -63,9 +63,10 @@ export type SwapHandoffResolutionDeps = {
     decodeBase64: (base64: string) => Uint8Array
     /**
      * Persist the submitted marker (tx ids) on the handoff record the moment
-     * algod accepts, so a crash before cleanup can't re-submit on relaunch.
+     * algod accepts, so a crash before cleanup can't re-submit on relaunch, or
+     * with `isUnknown` when the submit got no answer.
      */
-    markSubmitted: (txIds: string[]) => void
+    markSubmitted: (txIds: string[], options: { isUnknown: boolean }) => void
     reportOrder: ReportSwapOrderFn
     /** Best-effort: tell the backend the wallet submitted, so it won't broadcast. */
     markConfirmed: (input: {
@@ -172,7 +173,10 @@ export const resolveSwapHandoffOutcome = async ({
         outcome,
         // A crash-recovered record that already landed on chain: the shared
         // orchestrator replays the post-submit tail instead of re-submitting.
-        alreadySubmittedTxIds: record.submission?.txIds,
+        // Ids of a submit that got no answer prove nothing landed.
+        alreadySubmittedTxIds: record.submission?.isUnknown
+            ? undefined
+            : record.submission?.txIds,
         deps: {
             recordSubmitted: deps.markSubmitted,
             // Interleave each group's pre-signed slots with the assembled

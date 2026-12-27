@@ -88,5 +88,40 @@ describe('register-account-cleanup', () => {
                 }),
             ).toEqual([])
         })
+
+        it('keeps the rows of a chain another account holds the address on', async () => {
+            historyChainAdapters.register(
+                fixtureHistoryAdapter({ chainId: 'base' }),
+            )
+            const scopeOn = (chainId: 'algorand' | 'base') => ({
+                chainId,
+                networkId: 'mainnet',
+            })
+            for (const chainId of ['algorand', 'base'] as const) {
+                await upsertTransactions({
+                    db,
+                    items: [makeTx(`TX-${chainId}`)],
+                    accountAddress: 'ACCT1',
+                    scope: scopeOn(chainId),
+                })
+            }
+
+            await cleanupTransactionsForAccount({
+                db,
+                accountAddress: 'ACCT1',
+                heldChainIds: ['base'],
+            })
+
+            const idsOn = async (chainId: 'algorand' | 'base') =>
+                (
+                    await getTransactionHistory({
+                        db,
+                        accountAddress: 'ACCT1',
+                        scope: scopeOn(chainId),
+                    })
+                ).map(({ id }) => id)
+            expect(await idsOn('algorand')).toEqual([])
+            expect(await idsOn('base')).toEqual(['TX-base'])
+        })
     })
 })

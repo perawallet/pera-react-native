@@ -48,6 +48,9 @@ export type SyncItemState = {
     /** SHA-256 of canonical PLAINTEXT (sans updatedAt); detects LOCAL changes. */
     localContentHash?: Nullable<string>
     pendingDelete?: boolean
+    /** Set when an account that holds no key queued the delete: the only kinds
+     *  it may delete, checked again when the retry runs. */
+    pendingDeleteKinds?: string[]
     /** Live in the backup but deliberately absent here: this device deleted the
      *  account, then another device backed it up again. Held for the user to
      *  Add or delete rather than silently re-imported. */
@@ -78,6 +81,9 @@ export type SyncItemState = {
      *  material; that lives in `secrets/` items. */
     record?: Nullable<Record<string, unknown>>
     accountType?: Nullable<BackupItemKind>
+    /** Account records only: every chain this device has held the account on. A
+     *  chain in `record` alone can also be one that failed to import. */
+    heldChains?: string[]
     /** SETTINGS only. Unlike every other type, a settings push is built from
      *  this document rather than from the device's current values, so a
      *  remote value this device could not apply is not overwritten by it. */

@@ -40,6 +40,8 @@ export const FilterRow = ({
             testID={testID}
             accessibilityRole='switch'
             accessibilityState={{ checked: value, disabled }}
+            // react-native-web 0.21 drops accessibilityState; aria-* reaches both.
+            aria-checked={value}
         >
             <PWView style={styles.filterTextColumn}>
                 <PWText variant='body'>{label}</PWText>

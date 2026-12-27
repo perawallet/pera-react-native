@@ -17,7 +17,6 @@ import { ICON_LIBRARY, type IconName } from './constants'
 import { PWTouchableOpacity } from '../PWTouchableOpacity'
 import { getIconPixelSize, type PWIconSize, type PWIconVariant } from './types'
 
-/** The smallest comfortable touch target, in points. */
 const MIN_TOUCH_TARGET = 44
 
 export type PWIconBaseProps = {

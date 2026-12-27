@@ -1149,7 +1149,7 @@
             "add_success": "Account added",
             "add_error": "Couldn’t add this account. Please try again.",
             "delete_sheet_title": "Delete from Cloud Backup?",
-            "delete_sheet_body": "This will permanently remove the backup of this account from the cloud. You can re-backup from your local device at any time.",
+            "delete_sheet_body": "This will permanently remove the backup of this account from the cloud. Any recovery passphrase or private key saved with it is deleted too. Make sure you have your own copy.",
             "delete_sheet_confirm": "Delete",
             "delete_sheet_cancel": "Cancel",
             "keep_action": "Keep it",
@@ -3661,7 +3661,8 @@
             "fee_shortfall": {
                 "title": "Not enough {{symbol}} for the fee",
                 "body": "This send can be charged up to {{fee}} in fees. Lower the amount or pick a slower fee.",
-                "body_non_native": "This send can be charged up to {{fee}} in fees on {{network}}. Add {{symbol}} or pick a slower fee."
+                "body_non_native": "This send can be charged up to {{fee}} in fees on {{network}}. Add {{symbol}} or pick a slower fee.",
+                "body_fixed_fee": "This send costs {{fee}} in network fees. Add {{symbol}} to this account and try again."
             },
             "fee_unavailable": {
                 "title": "Couldn't estimate the fee",

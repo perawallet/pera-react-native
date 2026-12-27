@@ -55,6 +55,9 @@ import {
     useAccountChainStateStore,
 } from '../store/accountChainState'
 import { useHoldingsRefreshStore } from '../store/holdingsRefresh'
+import { isAccountsStoreTrustedForDeletion, useAccountsStore } from '../store'
+import { cleanupRemovedAccountData } from '../cleanup'
+import { findAccountByAddressOn } from '../utils'
 
 export type AccountSyncResult = {
     /** True if the chain-state row or holdings changed — drives query invalidation. */
@@ -94,6 +97,31 @@ let applyLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
 const getApplyLimit = () =>
     (applyLimit ??= createConcurrencyLimit(MAX_CONCURRENT_APPLIES))
 
+const isAccountHeld = (address: string, { chainId }: ChainScope): boolean =>
+    findAccountByAddressOn(
+        useAccountsStore.getState().accounts,
+        chainId,
+        address,
+    ) !== undefined
+
+// Another extension page can remove the account during the read, and its
+// cleanup can't wait for this page's reads.
+async function deleteRowsIfRemoved(
+    address: string,
+    scope: ChainScope,
+): Promise<void> {
+    if (isAccountHeld(address, scope) || !isAccountsStoreTrustedForDeletion()) {
+        return
+    }
+    await cleanupRemovedAccountData({ accountAddress: address }).catch(
+        (error: unknown) => {
+            logger.warn('Removed account cleanup after a read failed', {
+                error,
+            })
+        },
+    )
+}
+
 export function fetchAndPersistAccount(
     address: string,
     scope: ChainScope,
@@ -116,14 +144,21 @@ export function fetchAndPersistAccount(
 
     const priority = { isPriority: isWaitedOn }
     const session = openDatabaseSession()
-    const run = () =>
-        doFetchAndPersistAccount(
-            address,
-            scope,
-            isUserRefresh,
-            priority,
-            session,
-        )
+    // An import candidate is read before any account holds it; its rows stay.
+    const wasHeld = isAccountHeld(address, scope)
+    const run = async () => {
+        try {
+            return await doFetchAndPersistAccount(
+                address,
+                scope,
+                isUserRefresh,
+                priority,
+                session,
+            )
+        } finally {
+            if (wasHeld) await deleteRowsIfRemoved(address, scope)
+        }
+    }
     // A pull can arrive during a routine read. Wait for its store writes before
     // making the forced request, and let other pulls join the same request.
     // Those writes move to the front of the apply queue, or the pull would
@@ -138,15 +173,23 @@ export function fetchAndPersistAccount(
 }
 
 /**
- * Resolves once every account read in flight has settled. For teardown: a
- * list doesn't wait on a chain whose last read failed, so that chain's retried
- * read can outlive the screen, and one left running writes into whatever
- * database comes next.
+ * Resolves once every account read in flight has settled, or only those of
+ * `addresses`, to whether there was any. A list doesn't wait on a chain whose
+ * last read failed, so that chain's retried read can outlive the screen, and
+ * one left running writes into whatever database comes next.
  */
-export async function settleAccountFetches(): Promise<void> {
-    await Promise.allSettled(
-        [...inFlight.values()].map(({ promise }) => promise),
-    )
+export async function settleAccountFetches(
+    addresses?: readonly string[],
+): Promise<boolean> {
+    const reads = [...inFlight]
+        .filter(
+            ([key]) =>
+                !addresses ||
+                addresses.some(address => key.endsWith(`:${address}`)),
+        )
+        .map(([, { promise }]) => promise)
+    await Promise.allSettled(reads)
+    return reads.length > 0
 }
 
 /**

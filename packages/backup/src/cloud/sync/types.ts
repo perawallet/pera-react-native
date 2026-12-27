@@ -309,6 +309,9 @@ export type SyncEngineDeps = {
     importPasskeys: PasskeyImportFn
     getSettings: () => BackupSettings
     importSettings: SettingsImportFn
+    /** Called before the first request with the local edits stamped, so a run
+     *  that then fails can keep when each was first seen. */
+    onEditsStamped?: (state: SyncState) => void
     /** Called with the account and contact items an import has stored, so a run
      *  stopped later can keep them. */
     onImported?: (items: SyncState['items']) => void

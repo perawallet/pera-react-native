@@ -22,7 +22,9 @@ import {
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeviceIdLookup } from '@perawallet/wallet-core-device'
 import {
+    AppError,
     decodeFromBase64,
+    ErrorCategory,
     logger,
     toError,
     type Nullable,
@@ -37,12 +39,16 @@ import {
 } from '@perawallet/wallet-core-multisig'
 import {
     classifyHandoffPoll,
+    getSubmissionAttemptsByTxIds,
     handoffDeviceIdOf,
     markSubmissionUnknown,
+    OPEN_SUBMISSION_STATUSES,
     recordSubmissionAttempt,
     resolveSubmissionAttempt,
     setSubmissionSettledHandler,
+    STALE_OPEN_ATTEMPT_MS,
     useHandoffResolver,
+    type SubmissionAttempt,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
 import { swapFunnel } from '../analytics'
@@ -78,6 +84,21 @@ export type SettleCosignAttemptDeps = {
 }
 
 /**
+ * Groups go out in order and stop at the first with no answer, so while the
+ * outcome is unknown only the last id belongs to the group still in doubt.
+ */
+const isSettledBy = (
+    { submission }: SwapHandoffRecord,
+    settledTxIds: ReadonlySet<string>,
+): boolean => {
+    if (!submission) return false
+    const decisive = submission.isUnknown
+        ? submission.txIds.slice(-1)
+        : submission.txIds
+    return decisive.some(id => settledTxIds.has(id))
+}
+
+/**
  * Replays the post-submit tail for retained cosign handoffs once the
  * reconciler settles a submission attempt. Matching is by the handoff's
  * recorded tx ids intersecting the settled group — the handoff is retained
@@ -95,8 +116,7 @@ export const settleCosignAttempt = async (
     const matching = Object.values(handoffs).filter(
         handoff =>
             toScopeKey(handoff.scope) === settledScopeKey &&
-            (handoff.submission?.txIds.some(id => settledTxIds.has(id)) ??
-                false),
+            isSettledBy(handoff, settledTxIds),
     )
 
     for (const record of matching) {
@@ -150,6 +170,68 @@ export const settleCosignAttempt = async (
             // Broadcast but never landed: the router settles that from the chain.
         }
         deps.removeHandoff(record.signRequestId)
+    }
+}
+
+export type SettleUnknownHandoffDeps = SettleCosignAttemptDeps & {
+    /** Every ledger row, open or settled, that holds one of the ids. */
+    readAttempts: (
+        scope: ChainScope,
+        txIds: string[],
+    ) => Promise<Pick<SubmissionAttempt, 'status' | 'txIds' | 'chainData'>[]>
+}
+
+/**
+ * Finishes a handoff whose submit got no answer when the reconciler's settle
+ * never reached it: from the verdict the ledger kept for its last group, or as
+ * failed once no row is left that could deliver one.
+ */
+export const settleUnknownHandoff = async (
+    record: SwapHandoffRecord,
+    deps: SettleUnknownHandoffDeps,
+    now: number = Date.now(),
+): Promise<void> => {
+    const { submission } = record
+    if (!submission?.isUnknown) return
+    const decisive = submission.txIds.slice(-1)
+    const attempts = await deps.readAttempts(record.scope, decisive)
+    const settle = (status: 'confirmed' | 'failed', txIds: string[]) =>
+        settleCosignAttempt(
+            { [record.signRequestId]: record },
+            record.scope,
+            txIds,
+            status,
+            deps,
+        )
+
+    const confirmed = attempts.find(attempt => attempt.status === 'confirmed')
+    if (confirmed) return settle('confirmed', confirmed.txIds)
+    const open = attempts.filter(attempt =>
+        OPEN_SUBMISSION_STATUSES.includes(attempt.status),
+    )
+    // The reconciler can still prove such a row, and calls the handler then.
+    if (open.some(attempt => attempt.chainData !== null)) return
+    if (attempts.length > open.length) return settle('failed', decisive)
+    if (now - submission.submittedAt <= STALE_OPEN_ATTEMPT_MS) return
+    // No row can ever say: nothing is reported, the router reads the chain.
+    swapFunnel.lateFailed(record.swapIdStr, 'submission', 'unknown')
+    deps.removeHandoff(record.signRequestId)
+}
+
+/**
+ * Sign requests a resolve, a settle or the ledger read is finishing. Two at
+ * once would report one swap twice, and a settle that ran while a submit is
+ * still waiting would find no tx ids to match and be lost.
+ */
+const busyHandoffs = new Set<string>()
+
+class SwapSettleDeferredError extends AppError {
+    constructor() {
+        super('A swap handoff on this network is still being finished.', {
+            category: ErrorCategory.TRANSACTIONS,
+            recoverable: true,
+        })
+        this.name = 'SwapSettleDeferredError'
     }
 }
 
@@ -219,8 +301,14 @@ export const useSwapCosignResolver = ({
 
     const handoffs = useMemo(() => {
         const selected = new Set(selectedNetworks.split(','))
-        return Object.values(handoffsMap).filter(handoff =>
-            selected.has(`${handoff.scope.chainId}:${handoff.scope.networkId}`),
+        return Object.values(handoffsMap).filter(
+            handoff =>
+                // Polling one would finish it as sent, or expire it, while the
+                // group can still go either way.
+                !handoff.submission?.isUnknown &&
+                selected.has(
+                    `${handoff.scope.chainId}:${handoff.scope.networkId}`,
+                ),
         )
     }, [handoffsMap, selectedNetworks])
 
@@ -281,14 +369,19 @@ export const useSwapCosignResolver = ({
             // best-effort and simply skipped below.
             const proposerAddress = detail?.proposer_address ?? undefined
 
+            busyHandoffs.add(handoff.signRequestId)
             return resolveSwapHandoffOutcome({
                 outcome,
                 record: handoff,
                 deps: {
                     submitGroup: bytes =>
                         submitCosignedSwapGroup(handoff.scope, bytes),
-                    markSubmitted: txIds =>
-                        markHandoffSubmitted(handoff.signRequestId, txIds),
+                    markSubmitted: (txIds, options) =>
+                        markHandoffSubmitted(
+                            handoff.signRequestId,
+                            txIds,
+                            options,
+                        ),
                     decodeBase64: decodeFromBase64,
                     reportOrder: ({ orderId, report }) =>
                         reportSwapOrder(orderId, report, handoff.scope),
@@ -316,9 +409,30 @@ export const useSwapCosignResolver = ({
                     markSubmissionFailed: id =>
                         resolveSubmissionAttempt({ id, status: 'failed' }),
                 },
-            })
+            }).finally(() => busyHandoffs.delete(handoff.signRequestId))
         },
         [markConfirmed, markHandoffSubmitted, removeHandoff, reportError],
+    )
+
+    const settleDeps = useMemo(
+        (): SettleUnknownHandoffDeps => ({
+            markConfirmed,
+            reportOrder: ({ scope, orderId, report }) =>
+                reportSwapOrder(orderId, report, scope),
+            removeHandoff,
+            readAttempts: (scope, txIds) =>
+                getSubmissionAttemptsByTxIds({
+                    scope,
+                    txIds,
+                    statuses: [
+                        ...OPEN_SUBMISSION_STATUSES,
+                        'confirmed',
+                        'failed',
+                        'replaced',
+                    ],
+                }),
+        }),
+        [markConfirmed, removeHandoff],
     )
 
     useEffect(() => {
@@ -330,19 +444,32 @@ export const useSwapCosignResolver = ({
             setSubmissionSettledHandler(
                 chainId,
                 'cosign',
-                (txIds, networkId, status) =>
-                    settleCosignAttempt(
-                        useSwapHandoffStore.getState().handoffs,
-                        { chainId, networkId },
-                        txIds,
-                        status,
-                        {
-                            markConfirmed,
-                            reportOrder: ({ scope, orderId, report }) =>
-                                reportSwapOrder(orderId, report, scope),
-                            removeHandoff,
-                        },
-                    ),
+                async (txIds, networkId, status) => {
+                    const { handoffs: current } = useSwapHandoffStore.getState()
+                    const settledScopeKey = toScopeKey({ chainId, networkId })
+                    const ids = Object.values(current)
+                        .filter(
+                            ({ scope }) =>
+                                toScopeKey(scope) === settledScopeKey,
+                        )
+                        .map(handoffKey)
+                    // The reconciler keeps the row open and asks again.
+                    if (ids.some(id => busyHandoffs.has(id))) {
+                        throw new SwapSettleDeferredError()
+                    }
+                    ids.forEach(id => busyHandoffs.add(id))
+                    try {
+                        await settleCosignAttempt(
+                            current,
+                            { chainId, networkId },
+                            txIds,
+                            status,
+                            settleDeps,
+                        )
+                    } finally {
+                        ids.forEach(id => busyHandoffs.delete(id))
+                    }
+                },
             )
         }
         return () => {
@@ -350,7 +477,27 @@ export const useSwapCosignResolver = ({
                 setSubmissionSettledHandler(chainId, 'cosign', null)
             }
         }
-    }, [markConfirmed, removeHandoff])
+    }, [settleDeps])
+
+    useEffect(() => {
+        if (!isAppActive) return
+        for (const signRequestId of Object.keys(handoffsMap)) {
+            if (busyHandoffs.has(signRequestId)) continue
+            // Read again under the claim: a settle may have finished it since.
+            const record =
+                useSwapHandoffStore.getState().handoffs[signRequestId]
+            if (!record?.submission?.isUnknown) continue
+            busyHandoffs.add(signRequestId)
+            settleUnknownHandoff(record, settleDeps)
+                .catch((error: unknown) =>
+                    logger.warn('swap cosign: ledger settle failed', {
+                        signRequestId,
+                        error: toError(error).message,
+                    }),
+                )
+                .finally(() => busyHandoffs.delete(signRequestId))
+        }
+    }, [handoffsMap, isAppActive, settleDeps])
 
     useHandoffResolver<
         SwapHandoffRecord,
