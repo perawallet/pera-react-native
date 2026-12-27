@@ -641,6 +641,16 @@ describe('wipeMigratedLegacyData', () => {
                 true,
             ],
             [
+                'WalletConnect sessions that could not be read',
+                {
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        walletConnectV1: readFailed('corrupt'),
+                    },
+                },
+                true,
+            ],
+            [
                 'a store that could not be read',
                 {
                     reads: {

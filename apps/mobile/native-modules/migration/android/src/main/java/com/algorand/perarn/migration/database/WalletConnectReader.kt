@@ -60,7 +60,8 @@ private fun JSONObject.optNonEmptyString(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() && it != "null" }
 
 // A session without its state arrives with none of the fields it needs to reconnect, and JS skips and counts it. The
-// file never repairs itself, so a broken topic, or a file that does not parse, costs only its own sessions.
+// file never repairs itself, so a broken topic costs only its own session. A file that does not parse is a failed
+// read, never an empty one: JS finishes the step on `corrupt` and the wipe of the Pera 6 data stays refused.
 private fun readSessionStore(context: Context): LegacyRead<Map<String, WcSessionStoreState>> {
     val file = File(context.cacheDir, LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME)
     if (!file.exists()) return LegacyRead.Absent
@@ -91,9 +92,8 @@ private fun readSessionStore(context: Context): LegacyRead<Map<String, WcSession
             )
         }
         LegacyRead.Read(out)
-    } catch (_: JSONException) { // allow-swallow: every session then arrives without its state, which JS skips and counts
-        LegacyReadLog.failed(place, BridgeReadFailure.CORRUPT)
-        LegacyRead.Read(emptyMap())
+    } catch (_: JSONException) {
+        failedRead(place, BridgeReadFailure.CORRUPT)
     } catch (e: Exception) {
         failedRead(place, e)
     }
