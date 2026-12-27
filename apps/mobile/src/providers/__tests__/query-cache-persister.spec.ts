@@ -171,4 +171,19 @@ describe('createQueryCachePersister', () => {
 
         expect(setItem).not.toHaveBeenCalled()
     })
+
+    // The wipe removes the storage key itself instead of calling
+    // `removeClient`, which is safe only while this holds.
+    it('writes nothing a wipe removed when its queries went while their save was waiting', async () => {
+        queryClient.setQueryData(PERSISTED_KEY, ['EUR'])
+        await settle()
+        queryClient.setQueryData(PERSISTED_KEY, ['EUR', 'USD'])
+
+        queryClient.removeQueries()
+        stored = null
+        await settle()
+
+        await expect(storedData()).resolves.toEqual([])
+        expect(stored).not.toContain('EUR')
+    })
 })
