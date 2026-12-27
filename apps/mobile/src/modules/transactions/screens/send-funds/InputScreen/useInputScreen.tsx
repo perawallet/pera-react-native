@@ -49,6 +49,7 @@ import { useSyncRefresh } from '@hooks/useSyncRefresh'
 import { bottomSheetNotifier, PWText, PWView } from '@components/core'
 import { useNavigation } from '@react-navigation/native'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { useNetworkStatus } from '@modules/network'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
 import { useStyles } from './styles'
@@ -230,7 +231,11 @@ export const useInputScreen = () => {
         feePreset,
     })
     const reservedFee = isFeeReserved ? maxFeeAmount : ZERO
-    const isFeeFailed = isFeeError && reservedFee === undefined
+    const { hasInternet } = useNetworkStatus()
+    // Offline the fee read pauses without an error; it counts as failed so
+    // Next and MAX still answer with the reason and a retry.
+    const isFeeFailed =
+        (isFeeError || !hasInternet) && reservedFee === undefined
     const {
         data: accountAssetBalance,
         isFetched: isAssetBalanceFetched,
