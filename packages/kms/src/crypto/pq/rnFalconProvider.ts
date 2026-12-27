@@ -10,9 +10,9 @@
  limitations under the License
  */
 
-// SWAP: joe-p native Falcon-1024 (`@joe-p/react-native-falcon`, a nitro C++
-// HybridObject). Seam A on-device implementation — replace alongside the WASM
-// provider when an official PQ crypto lib exists.
+// Seam A on-device implementation: native Falcon-1024, a nitro C++ HybridObject.
+// `@joe-p/react-native-falcon` is an alias for the Algorand Foundation's package
+// (see the catalog in pnpm-workspace.yaml).
 //
 // This file lives INSIDE the Seam A dir (`crypto/pq/`), so importing the native
 // module here does NOT breach the PQ-library firewall (the lanekeep rule

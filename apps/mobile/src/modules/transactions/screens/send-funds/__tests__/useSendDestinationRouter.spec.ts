@@ -27,9 +27,19 @@ const mocks = vi.hoisted(() => ({
     isValidAddress: vi.fn<(address: string) => boolean>(),
     screenRecipient: vi.fn<(address: string) => Promise<boolean>>(),
     useAccountBalancesQuery: vi.fn(),
+    useOnChainAccountStateQuery: vi.fn(),
+    canSignWith: vi.fn<() => boolean>(),
 }))
 
 const RECEIVER = 'R'.repeat(58)
+const UNSETTLED = {
+    data: undefined,
+    isFetching: false,
+    isSuccess: false,
+    isError: false,
+    isPaused: false,
+}
+const NOT_OPTED_IN = { data: { holdings: [] }, isSuccess: true }
 
 vi.mock('@modules/transactions/hooks', () => ({
     useSendScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
@@ -41,7 +51,7 @@ vi.mock('@modules/transactions/hooks', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
-    canSignWith: () => false,
+    canSignWith: mocks.canSignWith,
     useAllAccounts: () => [{ chains: { algorand: { address: RECEIVER } } }],
     findAccountByAddressOn: (
         accounts: { chains: Record<string, { address: string }> }[],
@@ -49,12 +59,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         address: string,
     ) => accounts.find(a => a.chains[chainId]?.address === address),
     useAccountBalancesQuery: mocks.useAccountBalancesQuery,
-    useOnChainAccountStateQuery: () => ({
-        data: undefined,
-        isFetching: false,
-        isSuccess: false,
-        isError: false,
-    }),
+    useOnChainAccountStateQuery: mocks.useOnChainAccountStateQuery,
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
@@ -90,6 +95,10 @@ describe('useSendDestinationRouter', () => {
             accountBalances: new Map(),
             isPending: false,
         })
+        mocks.canSignWith.mockReturnValue(false)
+        mocks.useOnChainAccountStateQuery.mockImplementation(address =>
+            address === '' ? UNSETTLED : { ...UNSETTLED, ...NOT_OPTED_IN },
+        )
         addressCodecs.register({
             ...fixtureCodec,
             chainId: 'algorand',
@@ -170,6 +179,91 @@ describe('useSendDestinationRouter', () => {
 
         expect(mocks.navigate).toHaveBeenCalledWith('AssetInboxSendSummary')
         expect(mocks.errorToast).not.toHaveBeenCalled()
+    })
+
+    it('sends express to an un-opted-in local receiver the wallet can sign for', async () => {
+        mocks.canSignWith.mockReturnValue(true)
+        const { result } = renderHook(() => useSendDestinationRouter())
+
+        await act(() => result.current.resolveDestination(RECEIVER))
+
+        expect(mocks.setSendMode).toHaveBeenCalledExactlyOnceWith('express')
+        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('ExpressSend')
+    })
+
+    it.each([true, false])(
+        'sends normally to a local receiver whose stored holdings miss an asset the chain has (signable: %s)',
+        async isSignable => {
+            mocks.canSignWith.mockReturnValue(isSignable)
+            mocks.useOnChainAccountStateQuery.mockImplementation(address =>
+                address === ''
+                    ? UNSETTLED
+                    : {
+                          ...UNSETTLED,
+                          data: { holdings: [{ assetId: '123' }] },
+                          isSuccess: true,
+                      },
+            )
+            const { result } = renderHook(() => useSendDestinationRouter())
+
+            await act(() => result.current.resolveDestination(RECEIVER))
+
+            expect(mocks.setSendMode).toHaveBeenCalledExactlyOnceWith('normal')
+            expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
+                'ConfirmTransaction',
+            )
+        },
+    )
+
+    it.each([
+        ['failed', { isError: true }, 'send_funds.destination.error_title'],
+        ['is offline', { isPaused: true }, 'common.offline_mode'],
+        [
+            'is offline over an earlier answer',
+            { ...NOT_OPTED_IN, isPaused: true },
+            'common.offline_mode',
+        ],
+    ])(
+        'stays put with a notice when the opt-in check of a local receiver %s',
+        async (_name, state, title) => {
+            mocks.useOnChainAccountStateQuery.mockImplementation(address =>
+                address === '' ? UNSETTLED : { ...UNSETTLED, ...state },
+            )
+            const { result } = renderHook(() => useSendDestinationRouter())
+
+            await act(() => result.current.resolveDestination(RECEIVER))
+
+            expect(mocks.navigate).not.toHaveBeenCalled()
+            expect(mocks.errorToast).toHaveBeenCalledExactlyOnceWith(
+                title,
+                expect.any(String),
+            )
+        },
+    )
+
+    it('waits for the new opt-in read instead of routing on an earlier answer', async () => {
+        mocks.useOnChainAccountStateQuery.mockImplementation(address =>
+            address === ''
+                ? UNSETTLED
+                : { ...UNSETTLED, ...NOT_OPTED_IN, isFetching: true },
+        )
+        const { result, rerender } = renderHook(() =>
+            useSendDestinationRouter(),
+        )
+
+        await act(() => result.current.resolveDestination(RECEIVER))
+        expect(mocks.navigate).not.toHaveBeenCalled()
+
+        mocks.useOnChainAccountStateQuery.mockReturnValue({
+            ...UNSETTLED,
+            data: { holdings: [{ assetId: '123' }] },
+            isSuccess: true,
+        })
+        rerender()
+
+        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
+            'ConfirmTransaction',
+        )
     })
 
     it('refuses the inbox route with a notice while the assetInbox capability is off', async () => {

@@ -313,7 +313,7 @@ confined to `packages/kms/src/crypto/pq` and a test fails CI if they appear anyw
 
 One quantum key signs with two Falcon builds: `@joe-p/react-native-falcon` (native C) on a phone and
 `falcon-1024` (the same C compiled to WASM) in the extension, since neither runtime can load the
-other. Deterministic Falcon leaks the key if two builds sign one message differently, so both must
+other. Both names are aliases for the Algorand Foundation's packages. Deterministic Falcon leaks the key if two builds sign one message differently, so both must
 use `FALCON_FPEMU` and round identically. `packages/kms/src/crypto/pq/__tests__/falconBuildParity.spec.ts`
 checks that the WASM carries no float instructions and that a host build of the native sources
 matches it byte for byte; it needs a C compiler (`CC`, default `cc`).

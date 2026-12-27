@@ -10,9 +10,14 @@
  limitations under the License
  */
 
-import type { BackupPasskey } from '@perawallet/wallet-core-backup'
+import type { ReadFailureReason } from '@perawallet/wallet-core-shared'
 
-/** The same fallback `collectPasskeyPayloads` caches for a credential only the
- *  backup holds, so a row reads the same either side of a restore. */
-export const passkeyLabel = (passkey: BackupPasskey): string =>
-    passkey.displayName ?? passkey.origin
+// Any other failed read stays failed, so retrying it would leave the import pending for good.
+const RETRYABLE_REASONS: readonly ReadFailureReason[] = [
+    'locked',
+    'unavailable',
+    'unknown',
+]
+
+export const isRetryableRead = (reason: ReadFailureReason): boolean =>
+    RETRYABLE_REASONS.includes(reason)

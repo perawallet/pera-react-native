@@ -23,7 +23,7 @@ import {
 
 export type DiscoverAccountsOptions = {
     /** The connected hardware wallet transport */
-    transport: HardwareWalletTransport
+    transport: Pick<HardwareWalletTransport, 'getAddress'>
 
     /**
      * Check if an address has on-chain presence (funded, participated in transactions, etc).

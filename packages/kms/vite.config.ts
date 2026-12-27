@@ -154,6 +154,7 @@ export default defineConfig(({ mode }) => {
         // The off-device build carries falcon-1024's WASM glue so node, vitest
         // and the web build get a working PQ provider without resolving it;
         // tools/check-kms-pq-dist.mjs asserts it is present.
-        bundled: ['falcon-1024'],
+        // It is an alias, and the inlining guard sees the real package's name.
+        bundled: ['falcon-1024', '@algorandfoundation/falcon-wasm'],
     })
 })

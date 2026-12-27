@@ -16,6 +16,7 @@ import type {
     LedgerTransport,
 } from '@perawallet/wallet-extension-ledger-shared'
 import { classifyLedgerError } from '@perawallet/wallet-extension-ledger-shared'
+import { withLedgerConnectionTimeout } from './ledgerTimeouts'
 
 export type DiscoverAccountsOptions = {
     /** The connected Ledger transport */
@@ -44,7 +45,14 @@ export const discoverLedgerAccounts = async (
     options: DiscoverAccountsOptions,
 ): Promise<LedgerAccount[]> => {
     return discoverAccounts({
-        transport: options.transport,
+        transport: {
+            // A stalled link never settles the read.
+            getAddress: (accountIndex, verify) =>
+                withLedgerConnectionTimeout(
+                    options.transport.getAddress(accountIndex, verify),
+                    'Read Ledger address',
+                ),
+        },
         isAccountOnChain: options.isAccountOnChain,
         onProgress: options.onProgress,
         classifyError: classifyLedgerError,

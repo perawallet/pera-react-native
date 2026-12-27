@@ -14,8 +14,10 @@ import { useMemo } from 'react'
 import {
     classifyDisplayableTransaction,
     encodeAlgorandAddress,
+    getAssetConfigType,
     type AlgorandTransactionKind,
     type AlgorandTransactionView,
+    type AssetConfigType,
 } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import {
@@ -37,6 +39,7 @@ import {
     type UseBalanceImpactSummaryResult,
 } from '@modules/signing'
 import { algorandTransactionIconName } from '@modules/algorand/icons'
+import type { AssetRoleParams } from '../../AssetRoleRows'
 
 export type AlgorandReviewTarget =
     | { kind: 'address'; address: string }
@@ -52,6 +55,8 @@ export type UseAlgorandTransactionReviewResult = {
     signingAccount: Nullable<WalletAccount>
     /** The expected balance impact, worked out from the transaction itself. */
     impact: UseBalanceImpactSummaryResult
+    /** Set when the asset's roles are replaced; one left out is cleared for good. */
+    newAssetRoles: Optional<AssetRoleParams>
 }
 
 const TITLE_KEYS: Record<AlgorandTransactionKind, I18nKey> = {
@@ -75,10 +80,24 @@ const APP_CALL_TITLE_KEYS: Partial<Record<string, I18nKey>> = {
     delete: i18nKey('signing.review.title_app_delete'),
 }
 
+const ASSET_CONFIG_TITLE_KEYS: Record<AssetConfigType, I18nKey> = {
+    create: i18nKey('signing.review.title_asset_create'),
+    update: i18nKey('signing.review.title_asset_update'),
+    destroy: i18nKey('signing.review.title_asset_destroy'),
+}
+
 const titleKeyOf = (
     kind: AlgorandTransactionKind,
     view: AlgorandTransactionView,
 ): I18nKey => {
+    if (kind === 'asset-config') {
+        return ASSET_CONFIG_TITLE_KEYS[getAssetConfigType(view)]
+    }
+    if (kind === 'asset-freeze') {
+        return view.assetFreezeTransaction?.newFreezeStatus
+            ? i18nKey('signing.review.title_asset_freeze')
+            : i18nKey('signing.review.title_asset_unfreeze')
+    }
     const { applicationId, onCompletion } = view.applicationTransaction ?? {}
     const appCallKey =
         kind === 'app-call' && applicationId && onCompletion
@@ -98,7 +117,14 @@ export const useAlgorandTransactionReview = (
         ? encodeAlgorandAddress(view.authAddr.publicKey)
         : view.sender
     const signingAccount = useFindAccountByAddress(authAddress, scope)
-    const assetId = view.assetTransferTransaction?.assetId?.toString() ?? ''
+    // Id 0 creates an asset, so there is none to look up.
+    const targetAssetId =
+        (
+            view.assetTransferTransaction ??
+            view.assetConfigTransaction ??
+            view.assetFreezeTransaction
+        )?.assetId || undefined
+    const assetId = targetAssetId?.toString() ?? ''
     const { data: asset } = useSingleAssetDetailsQuery(assetId, scope)
 
     const target = useMemo((): Optional<AlgorandReviewTarget> => {
@@ -110,7 +136,19 @@ export const useAlgorandTransactionReview = (
                     : undefined
             }
             case 'asset-opt-in':
-            case 'asset-opt-out': {
+            case 'asset-opt-out':
+            case 'asset-freeze': {
+                return {
+                    kind: 'asset',
+                    label: asset?.unitName ?? asset?.name ?? assetId,
+                }
+            }
+            case 'asset-config': {
+                if (getAssetConfigType(view) === 'create') {
+                    const params = view.assetConfigTransaction?.params
+                    const label = params?.unitName || params?.name
+                    return label ? { kind: 'asset', label } : undefined
+                }
                 return {
                     kind: 'asset',
                     label: asset?.unitName ?? asset?.name ?? assetId,
@@ -144,5 +182,9 @@ export const useAlgorandTransactionReview = (
         target,
         signingAccount: signingAccount ?? null,
         impact,
+        newAssetRoles:
+            kind === 'asset-config' && getAssetConfigType(view) === 'update'
+                ? view.assetConfigTransaction?.params
+                : undefined,
     }
 }

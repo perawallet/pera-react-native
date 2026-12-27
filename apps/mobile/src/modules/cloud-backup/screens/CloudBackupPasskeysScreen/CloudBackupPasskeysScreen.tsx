@@ -10,117 +10,31 @@
  limitations under the License
  */
 
-import { Fragment } from 'react'
-import { PWScreen, PWView } from '@components/core'
-import { EmptyState } from '@components/EmptyState'
-import { ListItemDivider } from '@components/ListItemDivider'
-import { useLanguage } from '@hooks/useLanguage'
-import { BackupReviewCard } from '../../components/BackupReviewCard'
-import { BackupSyncStatusRow } from '../../components/BackupSyncStatusRow'
-import { SectionHeading } from '../../components/SectionHeading'
-import { DevicePasskeyRow } from './DevicePasskeyRow'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { BackupItemList } from '../../components/BackupItemList'
 import { useCloudBackupPasskeys } from './useCloudBackupPasskeys'
-import { useStyles } from './styles'
 
 export const CloudBackupPasskeysScreen = () => {
-    const { t } = useLanguage()
-    const styles = useStyles()
-    const {
-        passkeys,
-        isBackedUp,
-        isLoading,
-        hasUnsupportedPasskeys,
-        notBackedUpCount,
-        availableFromBackupCount,
-        isBusy,
-        onBackUp,
-        onReview,
-    } = useCloudBackupPasskeys()
+    const { hasUnsupportedPasskeys, ...list } = useCloudBackupPasskeys()
 
     // Proving the credentials runs a PBKDF2 per seed, so the first open has a
     // real wait; showing the empty state through it would read as "none". And
     // a device whose credentials all failed the proof does hold passkeys — it
     // just cannot back any of them up, which is a different thing to say.
-    if (passkeys.length === 0 && availableFromBackupCount === 0) {
-        return (
-            <PWScreen testID='cloud_backup_passkeys_screen'>
-                <EmptyState
-                    visual='passkeys'
-                    placement='screen'
-                    title={t(
-                        hasUnsupportedPasskeys
-                            ? 'cloud_backup.passkeys.unsupported_title'
-                            : 'cloud_backup.passkeys.empty_title',
-                    )}
-                    body={t(
-                        hasUnsupportedPasskeys
-                            ? 'cloud_backup.passkeys.unsupported_body'
-                            : 'cloud_backup.passkeys.empty_body',
-                    )}
-                    isLoading={isLoading}
-                />
-            </PWScreen>
-        )
-    }
-
     return (
-        <PWScreen testID='cloud_backup_passkeys_screen'>
-            <PWView style={styles.container}>
-                <BackupSyncStatusRow />
-                <BackupReviewCard
-                    title={t('cloud_backup.passkeys.review_title')}
-                    lines={[
-                        ...(notBackedUpCount > 0
-                            ? [
-                                  {
-                                      icon: 'cloud-off' as const,
-                                      isNegative: true,
-                                      label: t(
-                                          'cloud_backup.passkeys.not_backed_up_count',
-                                          { count: notBackedUpCount },
-                                      ),
-                                  },
-                              ]
-                            : []),
-                        ...(availableFromBackupCount > 0
-                            ? [
-                                  {
-                                      icon: 'cloud-download' as const,
-                                      isNegative: false,
-                                      label: t(
-                                          'cloud_backup.passkeys.available_count',
-                                          { count: availableFromBackupCount },
-                                      ),
-                                  },
-                              ]
-                            : []),
-                    ]}
-                    actionLabel={t('cloud_backup.passkeys.review_action')}
-                    onReview={onReview}
-                    testID='passkeys_to_review_card'
-                />
-                <PWView style={styles.section}>
-                    <SectionHeading
-                        title={t('cloud_backup.passkeys.device_title')}
-                        subtitle={t('cloud_backup.passkeys.device_subtitle')}
-                    />
-                    <PWView>
-                        {passkeys.map((passkey, index) => (
-                            <Fragment key={passkey.credentialId}>
-                                {index > 0 && <ListItemDivider />}
-                                <DevicePasskeyRow
-                                    passkey={passkey}
-                                    isBackedUp={isBackedUp(
-                                        passkey.credentialId,
-                                    )}
-                                    isBusy={isBusy(passkey.credentialId)}
-                                    onBackUp={onBackUp}
-                                />
-                            </Fragment>
-                        ))}
-                    </PWView>
-                </PWView>
-            </PWView>
-        </PWScreen>
+        <BackupItemList
+            kind='passkey'
+            {...list}
+            emptyTitleKey={
+                hasUnsupportedPasskeys
+                    ? i18nKey('cloud_backup.passkeys.unsupported_title')
+                    : i18nKey('cloud_backup.passkeys.empty_title')
+            }
+            emptyBodyKey={
+                hasUnsupportedPasskeys
+                    ? i18nKey('cloud_backup.passkeys.unsupported_body')
+                    : i18nKey('cloud_backup.passkeys.empty_body')
+            }
+        />
     )
 }

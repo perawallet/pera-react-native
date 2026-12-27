@@ -28,12 +28,15 @@ import { toDecimal } from '../signing/to-decimal'
 import {
     INTRINSIC_TRANSFER_GAS,
     readEvmFeePresets,
+    readEvmGas,
     readEvmSurcharge,
     SURCHARGE_HEADROOM,
+    type EvmGas,
 } from '../transfer/fees'
 
 // XO's orders are one deposit to a pay-in address. Execution signs the node's
-// estimate: exact for a native send, a fifth over ~65k for a token `transfer`.
+// estimate: a native send as `nativeDepositGas` has it, a fifth over ~65k for a
+// token `transfer`.
 // A rarer approve-then-swap costs more but is checked against the balance.
 export const SWAP_TOKEN_DEPOSIT_GAS_CEILING = 100_000n
 
@@ -43,6 +46,26 @@ export const evmShortfallOf = (
     required: bigint,
 ): SwapSourceCost['shortfall'] =>
     required > balance ? toDecimal(required - balance) : null
+
+// Where the L1 data fee is folded into gas, a plain send costs more than the
+// intrinsic 21,000 and is signed padded. The pay-in address and the sender
+// aren't always known, and any codeless pair is charged the same.
+const nativeDepositGas = async (
+    client: PublicClient,
+    chain: EvmChain,
+): Promise<EvmGas> => {
+    const intrinsic = INTRINSIC_TRANSFER_GAS
+    const estimated = chain.row.isL1FeeInGas
+        ? await readEvmGas(client, {
+              from: zeroAddress,
+              to: zeroAddress,
+              value: 0n,
+          })
+        : undefined
+    return estimated && estimated.gas > intrinsic
+        ? estimated
+        : { gas: intrinsic, gasLimit: intrinsic }
+}
 
 // Twice the native deposit's maximum fee, itself priced at twice the base fee:
 // room for the fee to climb between MAX and the order.
@@ -67,8 +90,10 @@ const readEvmSwapFeeReserve = async ({
     chain: EvmChain
     scope: ChainScope
 }): Promise<Decimal> => {
-    const { presets } = await readEvmFeePresets(client, chain, scope.networkId)
-    const gas = INTRINSIC_TRANSFER_GAS
+    const [{ presets }, { gasLimit: gas }] = await Promise.all([
+        readEvmFeePresets(client, chain, scope.networkId),
+        nativeDepositGas(client, chain),
+    ])
     const surcharge = await readEvmSurcharge(client, chain, {
         type: 'eip1559',
         chainId: eip155ChainIdOf(scope, chain),
@@ -120,21 +145,25 @@ export const estimateEvmSwapSourceCost = async ({
     const owner = getAddress(sourceAddress)
     const amount = toBigInt(sourceAmount)
     const isNative = isNativeAsset(sourceAsset, chain.descriptor)
-    const [balance, { baseFeePerGas, presets }] = await Promise.all([
-        client.getBalance({ address: owner }),
-        readEvmFeePresets(client, chain, scope.networkId),
-    ])
+    const [balance, { baseFeePerGas, presets }, { gas, gasLimit }] =
+        await Promise.all([
+            client.getBalance({ address: owner }),
+            readEvmFeePresets(client, chain, scope.networkId),
+            isNative
+                ? nativeDepositGas(client, chain)
+                : {
+                      gas: SWAP_TOKEN_DEPOSIT_GAS_CEILING,
+                      gasLimit: SWAP_TOKEN_DEPOSIT_GAS_CEILING,
+                  },
+        ])
     // The pay-in address isn't known until the order exists; any address
     // encodes to the same length.
     const payIn = owner
-    const gas = isNative
-        ? INTRINSIC_TRANSFER_GAS
-        : SWAP_TOKEN_DEPOSIT_GAS_CEILING
     const priced = {
         type: 'eip1559',
         chainId: eip155ChainIdOf(scope, chain),
         nonce: 0,
-        gas,
+        gas: gasLimit,
         ...presets.normal,
     } as const
     const surcharge = await readEvmSurcharge(
@@ -154,7 +183,7 @@ export const estimateEvmSwapSourceCost = async ({
               },
     )
     const networkFee =
-        gas * presets.normal.maxFeePerGas + SURCHARGE_HEADROOM * surcharge
+        gasLimit * presets.normal.maxFeePerGas + SURCHARGE_HEADROOM * surcharge
     // maxFeePerGas carries 2× base-fee headroom; a block charges the base fee itself.
     const expectedNetworkFee =
         gas * (baseFeePerGas + presets.normal.maxPriorityFeePerGas) + surcharge

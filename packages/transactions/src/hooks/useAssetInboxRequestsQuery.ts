@@ -20,10 +20,13 @@ import { getAssetInboxRequestsQueryKey } from './querykeys'
 export type UseAssetInboxRequestsQueryResult = {
     data: AssetInboxRequest[]
     isPending: boolean
+    /** Waiting for a connection. */
+    isPaused: boolean
     isError: boolean
     error: Nullable<Error>
     /** True when the chain's active network has no inbox backend: this can never succeed here. */
     isUnavailableOnNetwork: boolean
+    refetch: () => void
 }
 
 export const useAssetInboxRequestsQuery = (
@@ -49,9 +52,14 @@ export const useAssetInboxRequestsQuery = (
 
     return {
         data: query.data ?? [],
-        isPending: isEnabled && query.isPending,
+        isPending: isEnabled && !query.isPaused && query.isPending,
+        isPaused: query.isPaused,
         isError: query.isError,
         error: query.error,
         isUnavailableOnNetwork,
+        // A manual refetch ignores `enabled`.
+        refetch: () => {
+            if (isEnabled) void query.refetch()
+        },
     }
 }
