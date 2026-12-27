@@ -19,6 +19,7 @@ import {
     type SyncItemState,
 } from '../../models'
 import { registerAlgorandAccountsAdapter } from '../../../__tests__/backupChainFixtures'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { applyDeltas } from '../applyDeltas'
 import { BackupSyncAbortedError } from '../types'
 import { reconcileSettings } from '../reconcileSettings'
@@ -41,6 +42,7 @@ const baseDeps = () => ({
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
     isAborted: vi.fn(() => false),
+    listAccounts: vi.fn((): WalletAccount[] => []),
     importPasskeys: vi.fn(async () => ({
         imported: 0,
         skipped: [],
@@ -587,8 +589,10 @@ describe('applyDeltas: an account whose record changed but not its secret', () =
     }
     const applyRename = async (
         held: Partial<Record<string, Partial<SyncItemState>>> = {},
+        accounts: WalletAccount[] = [],
     ) => {
         const deps = baseDeps()
+        deps.listAccounts.mockReturnValue(accounts)
         deps.readItems.mockImplementation(
             async (_backupId: string, _deviceId: string, keys: string[]) =>
                 keys.map(key => ({ key, ver: 2, hash: 'h2', payload: key })),
@@ -642,6 +646,29 @@ describe('applyDeltas: an account whose record changed but not its secret', () =
             deps.isAborted,
         )
     })
+
+    it.each([
+        ['leaves the secret unread', 'local', [RECORD_KEY]],
+        ['reads the secret', 'watch', [RECORD_KEY, SECRETS_KEY]],
+    ] as const)(
+        '%s when a %s account here holds the address',
+        async (_name, kind, keys) => {
+            const deps = await applyRename({}, [
+                {
+                    id: 'here',
+                    name: '',
+                    custody: { kind },
+                    chains: { algorand: { address: 'X' } },
+                } as WalletAccount,
+            ])
+
+            expect(deps.readItems).toHaveBeenCalledWith(
+                'did:pera:ADDR',
+                'dev',
+                keys,
+            )
+        },
+    )
 
     it('does not bring back an account whose delete is still queued', async () => {
         const deps = await applyRename({

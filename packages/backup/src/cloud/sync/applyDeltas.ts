@@ -11,6 +11,10 @@
  */
 
 import {
+    hasCustody,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
     isAccountKey,
     isSecretsItemKey,
     BackupItemStatus,
@@ -39,6 +43,7 @@ import { collectContactPayloads } from './collectContactPayloads'
 import { collectPasskeyPayloads } from './collectPasskeyPayloads'
 import { collectSettingsPayloads } from './collectSettingsPayloads'
 import type { CollectPayloadsDeps } from './collectPayloads'
+import { accountAddressesOf } from './serializeAccountItems'
 import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
@@ -54,6 +59,7 @@ export type ApplyDeltasDeps = CollectPayloadsDeps & {
     importPasskeys: PasskeyImportFn
     importSettings: SettingsImportFn
     isAborted: () => boolean
+    listAccounts: SyncEngineDeps['listAccounts']
     onImported?: SyncEngineDeps['onImported']
     readItems: (
         backupId: BackupId,
@@ -69,10 +75,13 @@ const isPasskeyFamilyKey = (key: BackupItemKey): boolean =>
     isPasskeyItemKey(key) || isPasskeySecretsItemKey(key)
 
 /** An account's secrets are found by the cached address: they are filed under
- *  another hash than its record. One held for review stays unread. */
+ *  another hash than its record. One held for review stays unread, and so
+ *  does one this device already signs with: a rename from another device is
+ *  no reason to decrypt its key again. */
 const partnerKeysOf = (
     key: BackupItemKey,
     items: Record<string, SyncItemState>,
+    signedAddresses: ReadonlySet<string>,
 ): BackupItemKey[] => {
     if (!isAccountKey(key)) {
         const partner = passkeyPartnerKey(key)
@@ -86,7 +95,8 @@ const partnerKeysOf = (
             ([candidate, { address }]) =>
                 isSecretsItemKey(candidate) &&
                 address != null &&
-                addresses.includes(address),
+                addresses.includes(address) &&
+                !signedAddresses.has(address),
         )
         .map(([candidate]) => candidate)
 }
@@ -96,9 +106,17 @@ const partnerKeysOf = (
 const withPartners = (
     keys: BackupItemKey[],
     items: Record<string, SyncItemState>,
+    accounts: readonly WalletAccount[],
 ): BackupItemKey[] => {
     const wanted = new Set(keys)
-    for (const partner of keys.flatMap(key => partnerKeysOf(key, items))) {
+    const signedAddresses = new Set(
+        accounts
+            .filter(account => hasCustody(account, 'local'))
+            .flatMap(accountAddressesOf),
+    )
+    for (const partner of keys.flatMap(key =>
+        partnerKeysOf(key, items, signedAddresses),
+    )) {
         const tracked = items[partner]
         if (
             tracked?.status === BackupItemStatus.ACTIVE &&
@@ -225,7 +243,7 @@ export const applyDeltas = async ({
     const fetched = await deps.readItems(
         deps.backupId,
         deps.deviceId,
-        withPartners(downloadKeys, items),
+        withPartners(downloadKeys, items, deps.listAccounts()),
     )
     const abortIfStopped = () => {
         if (deps.isAborted()) throw new BackupSyncAbortedError()
