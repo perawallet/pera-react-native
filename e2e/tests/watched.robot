@@ -53,8 +53,9 @@ Account List Sort Reverses The Order
 Portfolio Chart Opens And Closes
     [Documentation]    A closed chart stays in the element tree, so its toggle's label tells the two apart.
     [Tags]    id:watched.portfolio.chart    p1
+    [Teardown]    Restore Closed Chart
     Open Account Switcher
-    Wait Until Page Contains    Show Chart    timeout=15s
+    Close Portfolio Chart
     Tap    tid=portfolio_chart_toggle
     Wait Until Page Contains    Hide Chart    timeout=10s
     Tap    tid=chart_period_one-week
@@ -87,6 +88,7 @@ ALGO Detail Shows Its Address And Filters Its History
 NFT Gallery Searches And Switches Layout
     [Tags]    id:watched.nfts.search-and-layout    p1    needs-backend
     [Setup]    Use NFT Address
+    [Teardown]    Restore NFT Layout
     Open Watched NFTs
     Type Exactly    tid=nfts_search_input    ${NFT_SEARCH_NO_MATCH}
     Wait Until Page Does Not Contain Element    ${ANY_COLLECTIBLE_ROW}    timeout=15s

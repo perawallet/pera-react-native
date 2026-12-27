@@ -153,6 +153,16 @@ Flip Filter Switches
     END
     Tap Until Gone    ${FILTER_APPLY}    ${FILTER_APPLY}
 
+Set Filter Switches
+    [Documentation]    Puts each filter switch where ${states} has it, whichever way it is now.
+    [Arguments]    ${states}
+    Open Filter Sheet
+    FOR    ${switch}    IN    @{FILTER_SWITCHES}
+        ${on}=    Switch Is On    tid=${switch}
+        IF    $on != $states[$switch]    Tap    tid=${switch}
+    END
+    Tap Until Gone    ${FILTER_APPLY}    ${FILTER_APPLY}
+
 Toggle Display NFTs
     Open Filter Sheet
     Tap    ${FILTER_DISPLAY_NFTS}

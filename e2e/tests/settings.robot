@@ -144,14 +144,21 @@ Launch Account Choice Is Kept
     [Tags]    id:settings.launch.choice    p2
     Open Advanced Preferences
     Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
-    # Last used is the default, so only the other choice shows that a choice is stored.
-    Tap    ${LAUNCH_SPECIFIC_RADIO}
-    Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
-    Tap Back
-    Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
-    Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
-    Tap    ${LAUNCH_LAST_USED_RADIO}
-    Switch Should Be    ${LAUNCH_LAST_USED_RADIO}    ${True}
+    TRY
+        # Last used is the default, so only the other choice shows that a choice is stored.
+        Tap    ${LAUNCH_SPECIFIC_RADIO}
+        Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
+        Tap Back
+        Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
+        Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
+    FINALLY
+        # Reopened from Settings: the case may have stopped on any screen.
+        Open Settings
+        Open Advanced Preferences
+        Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
+        Tap    ${LAUNCH_LAST_USED_RADIO}
+        Switch Should Be    ${LAUNCH_LAST_USED_RADIO}    ${True}
+    END
 
 Connect From WalletConnect Settings Opens The Scanner
     [Tags]    id:settings.walletconnect.scan    p2
@@ -200,10 +207,12 @@ Crypto Totals Show Under The Portfolio
     [Tags]    id:settings.currency.secondary-crypto    p1
     Open Currency Overview
     ${was_on}=    Switch Is On    ${CURRENCY_SECONDARY_TOGGLE}
+    VAR    ${original}    algo
     TRY
         Set Secondary Crypto    ${True}
         Wait Until Page Contains Element    ${CURRENCY_CRYPTO_ITEM}    timeout=10s
         Tap Until    ${CURRENCY_CRYPTO_ITEM}    tid=secondary_crypto_option_algo
+        ${original}=    Current Secondary Crypto
         Tap    tid=secondary_crypto_option_algo
         Go Home
         ${priced}=    Run Keyword And Return Status
@@ -212,6 +221,12 @@ Crypto Totals Show Under The Portfolio
     FINALLY
         Open Settings
         Open Currency Overview
+        # The picker's row is drawn only while the line is on.
+        IF    $original != 'algo'
+            Set Secondary Crypto    ${True}
+            Tap Until    ${CURRENCY_CRYPTO_ITEM}    tid=secondary_crypto_option_${original}
+            Tap Until Gone    tid=secondary_crypto_option_${original}    tid=secondary_crypto_option_${original}
+        END
         Set Secondary Crypto    ${was_on}
     END
 

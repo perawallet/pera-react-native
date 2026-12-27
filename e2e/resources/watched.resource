@@ -85,6 +85,32 @@ Restore NFT Sort
     Open Watched NFTs
     Sort NFTs By    nft_sort_title_asc
 
+Restore NFT Layout
+    # A teardown runs after a skipped setup too, with no gallery to restore.
+    IF    not $BACKEND_KEYED    RETURN
+    Capture Failure Screenshot
+    # A case that passed ended on its own tap of the grid.
+    IF    $TEST_STATUS != 'FAIL'    RETURN
+    Go Home
+    Open Watched NFTs
+    Tap    tid=nfts_layout_grid
+
+Close Portfolio Chart
+    [Documentation]    With the account switcher open. The chart's state is stored, so it can be found
+    ...                either way.
+    Wait Until Page Contains Element    tid=portfolio_chart_toggle    timeout=15s
+    ${open}=    Run Keyword And Return Status    Page Should Contain Text    Hide Chart
+    IF    ${open}    Tap    tid=portfolio_chart_toggle
+    Wait Until Page Contains    Show Chart    timeout=10s
+
+Restore Closed Chart
+    Capture Failure Screenshot
+    # A case that passed ended on its own closing tap.
+    IF    $TEST_STATUS != 'FAIL'    RETURN
+    Go Home
+    Open Account Switcher
+    Close Portfolio Chart
+
 Sort Accounts By
     [Arguments]    ${option}
     Tap Until    tid=account_menu_sort_button    tid=${option}

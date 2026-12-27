@@ -183,6 +183,11 @@ Set Secondary Crypto
     IF    $now != $on    Tap    ${CURRENCY_SECONDARY_TOGGLE}
     Switch Should Be    ${CURRENCY_SECONDARY_TOGGLE}    ${on}
 
+Current Secondary Crypto
+    [Documentation]    The option the open picker has selected. ALGO is the default.
+    ${eth}=    Switch Is On    tid=secondary_crypto_option_eth
+    RETURN    ${{ 'eth' if $eth else 'algo' }}
+
 Open Advanced Preferences
     Open From Settings    ${SETTINGS_ITEM_ADVANCED}    ${ADVANCED_SCREEN}
 

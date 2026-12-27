@@ -75,12 +75,17 @@ Filter Sheet Lists Toggles And Applies The Choice
 Every Filter Switch Keeps Its Choice
     [Tags]    id:assets.filter.switches    p2
     ${before}=    Filter Switch States
-    Flip Filter Switches
-    ${flipped}=    Filter Switch States
-    FOR    ${switch}    IN    @{before}
-        Should Not Be Equal    ${flipped}[${switch}]    ${before}[${switch}]    msg=${switch} did not keep its choice.
+    TRY
+        Flip Filter Switches
+        ${flipped}=    Filter Switch States
+        FOR    ${switch}    IN    @{before}
+            Should Not Be Equal    ${flipped}[${switch}]    ${before}[${switch}]    msg=${switch} did not keep its choice.
+        END
+    FINALLY
+        # The filters are stored, so the next case's Go Home would not undo them.
+        Go Home
+        Set Filter Switches    ${before}
     END
-    Flip Filter Switches
     ${restored}=    Filter Switch States
     Should Be Equal    ${restored}    ${before}
 
