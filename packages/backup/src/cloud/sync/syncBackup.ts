@@ -20,6 +20,7 @@ import { buildLocalContactItems } from './buildLocalContactItems'
 import {
     buildLocalItems,
     refreshRecordsForPush,
+    withHeldChains,
     withTrackedRecords,
 } from './buildLocalItems'
 import { buildLocalPasskeyItems } from './buildLocalPasskeyItems'
@@ -111,7 +112,11 @@ export const syncBackup = async (
         // that could not be re-derived never reaches this list.
         skipped: accounts.skipped,
     }
-    let next = reconcileLocalSettings(reconcile(state, local, now), deps, now)
+    let next = reconcileLocalSettings(
+        withHeldChains(reconcile(state, local, now), accounts),
+        deps,
+        now,
+    )
     deps.onEditsStamped?.(withEditsOf(state, next))
 
     // 2. Manifest short-circuit.
@@ -178,6 +183,7 @@ export const syncBackup = async (
             importPasskeys: deps.importPasskeys,
             importSettings: deps.importSettings,
             isAborted: deps.isAborted,
+            listAccounts: deps.listAccounts,
             onImported: deps.onImported,
             readItems,
             decrypt: decryptItemPayload,

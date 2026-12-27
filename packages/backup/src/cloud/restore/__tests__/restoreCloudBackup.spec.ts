@@ -100,6 +100,7 @@ vi.mock('@perawallet/wallet-core-passkeys', async importOriginal => ({
 import { createItemKeyHasher } from '../../crypto/itemKeyHash'
 import {
     accountItemKey,
+    accountRecordItemKey,
     contactItemKey,
     secretsItemKey,
     settingsItemKey,
@@ -867,7 +868,7 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
         const result = await completeCloudBackupRestore({
             prepared,
             selection: new Set(['B']),
-            isOnDevice: address => address === 'A',
+            isOnDevice: ({ address }) => address === 'A',
             ...imports(),
         })
 
@@ -877,6 +878,47 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
         expect(result.syncState.items[SECRETS_KEY]?.pendingImport).toBe(
             undefined,
         )
+    })
+
+    test('holds an unchosen account whose address this device only watches', async () => {
+        const signingKey = accountRecordItemKey(hashAddress('SEED/0/0'))
+        pullBackupItemsMock.mockResolvedValue({
+            ...twoAccounts,
+            manifestItems: {
+                ...twoAccounts.manifestItems,
+                [signingKey]: manifestItem(),
+            },
+            trackedByKey: {
+                ...twoAccounts.trackedByKey,
+                [signingKey]: { address: 'B', accountType: HD_ACCOUNT_KIND },
+            },
+            accounts: [
+                ...twoAccounts.accounts,
+                {
+                    address: 'B',
+                    group: 'SEED/0/0',
+                    addressPayload: { type: HD_ACCOUNT_KIND, address: 'B' },
+                    secretsPayload: null,
+                },
+            ],
+        })
+        const { mnemonic, salt, deviceId } = params()
+        const prepared = await prepareCloudBackupRestore({
+            mnemonic,
+            salt,
+            deviceId,
+        })
+
+        const result = await completeCloudBackupRestore({
+            prepared,
+            selection: new Set(['B']),
+            ...imports(),
+        })
+
+        expect(result.syncState.items[signingKey]?.pendingImport).toBe(true)
+        expect(
+            result.syncState.items[B_ACCOUNT_KEY]?.pendingImport,
+        ).toBeUndefined()
     })
 
     test('brings the seed of a chosen HD account along when its entry was left out', async () => {

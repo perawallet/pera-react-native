@@ -12,6 +12,7 @@
 
 import {
     AccountError,
+    AddressMismatchError,
     buildAccount,
     DuplicateAccountError,
     type AlternateImportKind,
@@ -25,6 +26,7 @@ import {
     algo25PublicKeyFromSeed,
     algo25SignKeyId,
     asUserEnteredMnemonicError,
+    FALCON_CHILD_KEY_TYPE,
     indicesToAlgo25Seed,
     kmsCore,
     PQ_DERIVATION_CANONICAL,
@@ -38,6 +40,7 @@ import {
     generateOrderedUniqueId,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
 import { algorandAddressCodec } from './address-codec'
@@ -158,6 +161,33 @@ const asUserEntered = async <T>(decode: () => T | Promise<T>): Promise<T> => {
     }
 }
 
+// A backup restores each derivation of one phrase in its own call, so the seed
+// record the other derivation minted is found by the address its stored public
+// key commits to: no key material is read.
+const seedIdOfHeldSibling = (
+    candidates: QuantumAddressCandidate[],
+    expectedAddress: string,
+): Optional<string> => {
+    const keys = getKeystoreStore().state.keys
+    const sibling = keys.find(
+        ({ type, publicKey }) =>
+            type === FALCON_CHILD_KEY_TYPE &&
+            publicKey !== undefined &&
+            candidates.some(
+                ({ address }) =>
+                    address !== expectedAddress &&
+                    address ===
+                        algorandQuantumDerivation.addressFromPublicKey(
+                            new Uint8Array(publicKey),
+                        ),
+            ),
+    )
+    const seedId: unknown = sibling?.metadata?.parentKeyId
+    return typeof seedId === 'string' && keys.some(({ id }) => id === seedId)
+        ? seedId
+        : undefined
+}
+
 // A quantum mnemonic is 25 words, indistinguishable from algo25 by count, so
 // the caller must pick quantum explicitly. Re-importing on a fresh device could
 // land on either derivation's address depending on which tool minted the
@@ -167,6 +197,7 @@ const importQuantum = async (
     isHeld: (address: string) => boolean,
     scope: ChainScope,
     save: Save,
+    expectedAddress: Optional<string>,
 ): Promise<WalletAccount[]> => {
     const entropy = await asUserEntered(() =>
         indicesToAlgo25Seed(mnemonicIndices),
@@ -181,7 +212,16 @@ const importQuantum = async (
         zeroBytes(entropy)
     }
 
-    const toImport = await resolveQuantumCandidatesToImport(candidates, scope)
+    const toImport =
+        expectedAddress === undefined
+            ? await resolveQuantumCandidatesToImport(candidates, scope)
+            : candidates.filter(({ address }) => address === expectedAddress)
+    if (toImport.length === 0) {
+        throw new AddressMismatchError(
+            expectedAddress ?? '',
+            candidates[0].address,
+        )
+    }
 
     // Held candidates are dropped BEFORE minting, so a held legacy address can
     // never trigger the post-mint duplicate sweep against a seed record the
@@ -196,7 +236,10 @@ const importQuantum = async (
     const imported: WalletAccount[] = []
     // The second derivation attaches to the SAME seed record as a second
     // child, so the entropy is never persisted twice.
-    let seedKeyId: Optional<string>
+    let seedKeyId =
+        expectedAddress === undefined
+            ? undefined
+            : seedIdOfHeldSibling(candidates, expectedAddress)
     for (const candidate of newCandidates) {
         const result = await kmsCore.createQuantumKey({
             chain: algorandQuantumDerivation,
@@ -236,7 +279,18 @@ const importAlgo25 = async (
     mnemonicIndices: Uint16Array,
     scope: ChainScope,
     save: Save,
+    expectedAddress: Optional<string>,
 ): Promise<WalletAccount> => {
+    if (expectedAddress !== undefined) {
+        const address = await asUserEntered(() =>
+            withAlgo25Entropy(mnemonicIndices, entropy =>
+                ed25519Address(algo25PublicKeyFromSeed(entropy), scope),
+            ),
+        )
+        if (address !== expectedAddress) {
+            throw new AddressMismatchError(expectedAddress, address)
+        }
+    }
     const { seedKey, publicKey } = await asUserEntered(() =>
         kmsCore.createAlgo25Key({ mnemonicIndices }),
     )
@@ -324,11 +378,21 @@ export const algorandSingleKeyAccounts: SingleKeyAccountOps = {
             ? createQuantum(id)
             : createAlgo25(scope, id)
     },
-    importMnemonic: async ({ seed, mnemonicIndices, isHeld }, scope, save) => {
+    importMnemonic: async (
+        { seed, mnemonicIndices, isHeld, expectedAddress },
+        scope,
+        save,
+    ) => {
         assertSingleKey(seed)
         return seed === SeedScheme.Quantum
-            ? importQuantum(mnemonicIndices, isHeld, scope, save)
-            : importAlgo25(mnemonicIndices, scope, save)
+            ? importQuantum(
+                  mnemonicIndices,
+                  isHeld,
+                  scope,
+                  save,
+                  expectedAddress,
+              )
+            : importAlgo25(mnemonicIndices, scope, save, expectedAddress)
     },
     // Standalone and quantum phrases share the algo25 encoding.
     isValidMnemonic: (_seed, mnemonicIndices) => {
