@@ -107,29 +107,44 @@ export type WriteNativePasskeyEntryParams = {
     createdAtMs?: number
 }
 
+const nativeUserFields = ({
+    userId: rawUserId,
+    userName,
+}: Pick<WriteNativePasskeyEntryParams, 'userId' | 'userName'>) => {
+    const isAndroid = getProvider().deviceInfo.getDevicePlatform() === 'android'
+    // Android's provider decodes userId as URL-safe; iOS writes the standard alphabet.
+    const userId = isAndroid ? toUrlSafeBase64(rawUserId) : rawUserId
+    // userHandle is platform-overloaded: Android's picker renders it as the
+    // label (assertion reads userId) so it must be user.name; iOS uses it as
+    // the assertion id (display reads userName).
+    return { userId, userHandle: isAndroid ? (userName ?? userId) : userId }
+}
+
+/** Whether this platform's record carries the handle the PRF secret was
+ *  recorded with. The native providers feed the lowercased handle into it. */
+export const reproducesPasskeyPrfHandle = (
+    params: Pick<WriteNativePasskeyEntryParams, 'prf' | 'userId' | 'userName'>,
+): boolean =>
+    params.prf != null &&
+    params.prf.userHandle.toLowerCase() ===
+        nativeUserFields(params).userHandle.toLowerCase()
+
 /** The scheme to stamp, or none for a record that never stated one. */
 const prfSchemeOf = (
-    { prf, parentKeyId }: WriteNativePasskeyEntryParams,
-    userHandle: string,
+    params: WriteNativePasskeyEntryParams,
 ): Optional<string> => {
+    const { prf, parentKeyId } = params
     if (prf === undefined) return undefined
-    // The native providers feed the lowercased handle into the secret.
     const isReproducible =
         prf !== null &&
-        prf.userHandle.toLowerCase() === userHandle.toLowerCase() &&
+        reproducesPasskeyPrfHandle(params) &&
         (prf.scheme !== PASSKEY_MAIN_KEY_SCHEME || parentKeyId !== undefined)
     return isReproducible ? prf.scheme : PASSKEY_NO_PRF_SCHEME
 }
 
 const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
-    const isAndroid = getProvider().deviceInfo.getDevicePlatform() === 'android'
-    // Android's provider decodes userId as URL-safe; iOS writes the standard alphabet.
-    const userId = isAndroid ? toUrlSafeBase64(params.userId) : params.userId
-    // userHandle is platform-overloaded: Android's picker renders it as the
-    // label (assertion reads userId) so it must be user.name; iOS uses it as
-    // the assertion id (display reads userName).
-    const userHandle = isAndroid ? (params.userName ?? userId) : userId
-    const scheme = prfSchemeOf(params, userHandle)
+    const { userId, userHandle } = nativeUserFields(params)
+    const scheme = prfSchemeOf(params)
     // Android fails the whole sign-in when a named parent has another scheme.
     const parentKeyId =
         scheme === PASSKEY_NO_PRF_SCHEME ? undefined : params.parentKeyId

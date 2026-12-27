@@ -30,6 +30,7 @@ import {
     nativePasskeyEntryExists,
     p256PrivateKeyToSpkiDer,
     passkeyMainKeyIdFromSeedKeyId,
+    reproducesPasskeyPrfHandle,
     storesPasskeysInEngine,
     usePasskeyAutofillService,
     writeNativePasskeyEntry,
@@ -75,6 +76,9 @@ type SeedIdCache = Map<string, Nullable<string>>
 type ResolvedKey =
     | { privateKey: Uint8Array; parentKeyId?: string }
     | { skip: PasskeySkipReason }
+
+const userIdOf = (payload: PasskeyBackupPayload): string =>
+    payload.userId ?? payload.identity ?? ''
 
 /** `chainId` names the chain whose first-derived address the payloads carry as `seedAddress`. */
 export const useCloudBackupPasskeyImport = (
@@ -138,11 +142,23 @@ export const useCloudBackupPasskeyImport = (
      *  gives only the first wallet saved a main key, which may be another one. */
     const prfParentKeyId = useCallback(
         async (
-            { prf, origin }: PasskeyBackupPayload,
+            payload: PasskeyBackupPayload,
             seedIds: SeedIdCache,
         ): Promise<Optional<string>> => {
+            const { prf, origin } = payload
             const seedAddress = prf?.seedAddress
             if (seedAddress === undefined) return undefined
+            // A secret this platform keys by another handle is written off, so
+            // no main key is minted for it.
+            if (
+                !reproducesPasskeyPrfHandle({
+                    prf,
+                    userId: userIdOf(payload),
+                    userName: payload.userName,
+                })
+            ) {
+                return undefined
+            }
             try {
                 if (!seedIds.has(seedAddress)) {
                     seedIds.set(
@@ -297,7 +313,7 @@ export const useCloudBackupPasskeyImport = (
                         await writeNativePasskeyEntry({
                             credentialId,
                             origin: payload.origin,
-                            userId: payload.userId ?? payload.identity ?? '',
+                            userId: userIdOf(payload),
                             userName: payload.userName,
                             displayName: payload.displayName,
                             publicKeySpkiDer: decodeFromBase64(

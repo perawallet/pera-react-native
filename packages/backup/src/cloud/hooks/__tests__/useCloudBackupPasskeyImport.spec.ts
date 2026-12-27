@@ -251,6 +251,20 @@ describe('useCloudBackupPasskeyImport', () => {
                 )
             })
 
+            it('mints no main key for a secret this platform keys by another handle', async () => {
+                const summary = await importWithPrf({
+                    ...PRF,
+                    userHandle: 'alice@example.com',
+                })
+
+                expect(summary.imported).toBe(1)
+                expect(resolveSeedKeyId).not.toHaveBeenCalled()
+                expect(ensureMainKey).not.toHaveBeenCalled()
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({ parentKeyId: undefined }),
+                )
+            })
+
             it('still writes the credential when the seed lookup fails', async () => {
                 resolveSeedKeyId.mockRejectedValueOnce(new Error('locked'))
 
