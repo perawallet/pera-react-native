@@ -14,15 +14,22 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { DatabaseClearedError } from '@perawallet/wallet-core-database'
+import { logger } from '@perawallet/wallet-core-shared'
 
 const mocks = vi.hoisted(() => ({
     addToken: vi.fn(),
     receivesUnaskedAssets: vi.fn(),
     isNativeAssetId: vi.fn(),
+    findAccountByAddressOn: vi.fn(),
 }))
 
 vi.mock('../useAddTokenMutation', () => ({
     useAddTokenMutation: () => ({ addToken: mocks.addToken }),
+}))
+
+vi.mock('../../utils', () => ({
+    findAccountByAddressOn: mocks.findAccountByAddressOn,
 }))
 
 vi.mock('../../chainProtocol', () => ({
@@ -44,6 +51,7 @@ beforeEach(() => {
     mocks.addToken.mockResolvedValue(undefined)
     mocks.receivesUnaskedAssets.mockReturnValue(true)
     mocks.isNativeAssetId.mockReturnValue(false)
+    mocks.findAccountByAddressOn.mockReturnValue({})
 })
 
 describe('useAddIncomingTokenMutation', () => {
@@ -66,6 +74,15 @@ describe('useAddIncomingTokenMutation', () => {
         expect(mocks.addToken).not.toHaveBeenCalled()
     })
 
+    it('adds nothing for an account that has left the wallet', async () => {
+        mocks.findAccountByAddressOn.mockReturnValue(undefined)
+        const { result } = renderHook(() => useAddIncomingTokenMutation())
+
+        await result.current.addIncomingToken(VARIABLES)
+
+        expect(mocks.addToken).not.toHaveBeenCalled()
+    })
+
     it('resolves when the add fails', async () => {
         mocks.addToken.mockRejectedValue(new Error('metadata unavailable'))
         const { result } = renderHook(() => useAddIncomingTokenMutation())
@@ -73,6 +90,17 @@ describe('useAddIncomingTokenMutation', () => {
         await expect(
             result.current.addIncomingToken(VARIABLES),
         ).resolves.toBeUndefined()
+    })
+
+    it('logs no token when the wallet was wiped during the add', async () => {
+        mocks.addToken.mockRejectedValue(new DatabaseClearedError())
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const { result } = renderHook(() => useAddIncomingTokenMutation())
+
+        await result.current.addIncomingToken(VARIABLES)
+
+        expect(warn).not.toHaveBeenCalled()
+        warn.mockRestore()
     })
 
     it('resolves when the chain has no assets adapter to tell its native coin', async () => {

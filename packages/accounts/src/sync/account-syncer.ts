@@ -21,6 +21,11 @@ import {
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     createConcurrencyLimit,
@@ -110,8 +115,15 @@ export function fetchAndPersistAccount(
     }
 
     const priority = { isPriority: isWaitedOn }
+    const session = openDatabaseSession()
     const run = () =>
-        doFetchAndPersistAccount(address, scope, isUserRefresh, priority)
+        doFetchAndPersistAccount(
+            address,
+            scope,
+            isUserRefresh,
+            priority,
+            session,
+        )
     // A pull can arrive during a routine read. Wait for its store writes before
     // making the forced request, and let other pulls join the same request.
     // Those writes move to the front of the apply queue, or the pull would
@@ -147,14 +159,19 @@ export async function ensureAccountFetched(
     address: string,
     scope: ChainScope,
 ): Promise<void> {
+    const session = openDatabaseSession()
     const row = await getAccountChainStateRow({
         accountAddress: address,
         scope,
     })
     if (row) return
     try {
+        // Begun before a wipe, this read must not get a session begun after it.
+        session.assertOpen()
         await fetchAndPersistAccount(address, scope, { isPriority: true })
     } catch (error) {
+        // Would log an address the user has just wiped.
+        if (error instanceof DatabaseClearedError) return
         logger.warn('On-demand account fetch failed', {
             address,
             scope,
@@ -182,6 +199,7 @@ export async function syncAndEnrichNewAccount(
     scope: ChainScope,
     queryClient: QueryClient,
 ): Promise<void> {
+    const session = openDatabaseSession()
     try {
         await fetchAndPersistAccount(address, scope, { isPriority: true })
         invalidateAccountQueriesForAddresses(queryClient, [address])
@@ -193,6 +211,7 @@ export async function syncAndEnrichNewAccount(
         const assetIds = holdings.map(h => h.assetId)
         if (assetIds.length === 0) return
 
+        session.assertOpen()
         // Metadata + prices in parallel; both fetchers skip already-fresh
         // assets, so overlap with the background sync stays cheap.
         await Promise.allSettled([
@@ -201,6 +220,7 @@ export async function syncAndEnrichNewAccount(
         ])
         invalidateAccountQueriesForAddresses(queryClient, [address])
     } catch (error) {
+        if (error instanceof DatabaseClearedError) return
         logger.warn('New-account sync failed', {
             address,
             scope,
@@ -298,6 +318,7 @@ async function doFetchAndPersistAccount(
     scope: ChainScope,
     isUserRefresh: boolean,
     priority: { isPriority: boolean },
+    session: DatabaseSession,
 ): Promise<AccountSyncResult> {
     // The prior row tells the chain how large the account was at its last sync
     // (which can decide its read strategy) and feeds the changed-account diff.
@@ -316,21 +337,27 @@ async function doFetchAndPersistAccount(
         })
         .catch(async (error: unknown) => {
             if (!prior) {
-                await seedUnreadNetwork(address, scope).catch(
-                    (seedError: unknown) => {
+                await session
+                    .write(() => seedUnreadNetwork(address, scope))
+                    .catch((seedError: unknown) => {
+                        if (seedError instanceof DatabaseClearedError) return
                         logger.warn('Native holding seed failed', {
                             address,
                             scope,
                             error: seedError,
                         })
-                    },
-                )
+                    })
             }
+            // Callers would log the read's own error with a wiped address.
+            session.assertOpen()
             throw error
         })
 
     return getApplyLimit()(
-        () => applyAccountState(address, scope, prior, snapshot),
+        () =>
+            session.write(() =>
+                applyAccountState(address, scope, prior, snapshot, session),
+            ),
         { isPriority: () => priority.isPriority },
     )
 }
@@ -346,6 +373,7 @@ async function applyAccountState(
         observedCursor,
         unrefreshedHoldings,
     }: AccountStateSnapshot,
+    session: DatabaseSession,
 ): Promise<AccountSyncResult> {
     // ASA amount changes are caught by refreshAccountHoldings below; this
     // covers the native balance and everything in chainState (opt-in counts,
@@ -362,6 +390,7 @@ async function applyAccountState(
         chainData: chainState,
     })
 
+    session.assertOpen()
     useAccountChainStateStore
         .getState()
         .setAccountChainState(scope, address, chainState)
@@ -389,6 +418,7 @@ async function applyAccountState(
                 )
             }),
     })
+    session.assertOpen()
     const refreshStore = useHoldingsRefreshStore.getState()
     refreshStore.setFirstReadFailed(scope, address, false)
     refreshStore.setHoldingsRefreshFailed(

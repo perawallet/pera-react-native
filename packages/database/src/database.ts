@@ -31,6 +31,7 @@ import {
     type RunMigrationsOptions,
 } from './migrator'
 import { migrations } from './migrations'
+import { endDatabaseSessions } from './session'
 import {
     readSalvage,
     restoreSalvage,
@@ -356,6 +357,7 @@ export const clearDatabase = async (
     db: Database = getDatabase(),
     { keep = [] }: { keep?: readonly string[] } = {},
 ): Promise<void> => {
+    await endDatabaseSessions()
     const tables = await db.values<[string]>(sql`
         SELECT name FROM sqlite_master
         WHERE type = 'table'

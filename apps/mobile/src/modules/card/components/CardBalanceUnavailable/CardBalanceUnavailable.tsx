@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { PWText, PWTouchableOpacity, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
@@ -18,12 +19,15 @@ type CardBalanceUnavailableProps = {
     /** Swaps the error for the offline copy, which needs no retry. */
     isOffline: boolean
     onRetry: () => void
+    /** What could not be read, when it isn't the balance. */
+    errorBodyKey?: I18nKey
 }
 
-/** Says a card balance could not be read, under the amount placeholder. */
+/** Says a card figure could not be read. */
 export const CardBalanceUnavailable = ({
     isOffline,
     onRetry,
+    errorBodyKey = i18nKey('peraCard.credits.error_body'),
 }: CardBalanceUnavailableProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
@@ -37,11 +41,7 @@ export const CardBalanceUnavailable = ({
                 variant='body'
                 style={styles.message}
             >
-                {t(
-                    isOffline
-                        ? 'common.offline_refresh_body'
-                        : 'peraCard.credits.error_body',
-                )}
+                {t(isOffline ? 'common.offline_refresh_body' : errorBodyKey)}
             </PWText>
             {!isOffline && (
                 <PWTouchableOpacity

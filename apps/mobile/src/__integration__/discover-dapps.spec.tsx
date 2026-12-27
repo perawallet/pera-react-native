@@ -14,6 +14,7 @@
 // sheet, and the Apply link. Nothing here opens the Discover web app.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { onlineManager } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Linking } from 'react-native'
 
@@ -134,6 +135,7 @@ describe('Flow: Discover dApp directory', () => {
     })
 
     afterEach(() => {
+        onlineManager.setOnline(true)
         vi.restoreAllMocks()
     })
 
@@ -178,6 +180,15 @@ describe('Flow: Discover dApp directory', () => {
         expect(
             screen.queryByTestId('discover_dapps_category_filter'),
         ).toBeNull()
+        await flush()
+    })
+
+    it('Given no connection and nothing loaded before, then the list says so instead of listing no dApps', async () => {
+        onlineManager.setOnline(false)
+        renderDirectory()
+
+        expect(await screen.findByTestId('discover_dapps_offline')).toBeTruthy()
+        expect(screen.queryByTestId('discover_dapps_empty')).toBeNull()
         await flush()
     })
 

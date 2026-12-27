@@ -139,7 +139,13 @@ A marker advances only on `applied` or on `skipped` with `nothing-to-do`. A skip
 There is no permanent-failure outcome: `corrupt` and `undecryptable` data defer and report on every
 launch, because deciding it is gone is the loss this design prevents.
 
-The Pera 6 PIN is the one exception. A `corrupt` or `undecryptable` PIN finishes the `auth` step, because
+Pera 6 account names, order and backed-up marks (`pera_database`, Android) are applied only as an account is
+imported. While that file reads `locked`, `unavailable` or `unknown` the import of accounts defers, for two runs
+at most (a launch or a Retry each count as one): some of those faults never clear, and missing names cost less than
+missing accounts. After that, or at once when it is `corrupt`, the accounts are imported without them and an error
+is logged. Muted accounts have a step of their own, so they keep deferring unless `corrupt` or `undecryptable`.
+
+The Pera 6 PIN is another exception. A `corrupt` or `undecryptable` PIN finishes the `auth` step, because
 the user can replace it and a step that never finishes would keep the whole import pending. The security
 store's `legacyPinImport` stays `owed`, and the app asks for a new PIN before it can be used, until one is
 set. A PIN that read `locked`, `unavailable` or `unknown` is `owed` too, but its step runs again next launch.

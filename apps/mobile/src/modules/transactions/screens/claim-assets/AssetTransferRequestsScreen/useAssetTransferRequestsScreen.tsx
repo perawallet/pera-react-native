@@ -37,6 +37,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import type { MessagesStackParamList } from '@modules/messages'
+import { useNetworkStatus } from '@modules/network'
 import { useClaimAssets } from '@modules/transactions/hooks'
 import {
     buildInboxRows,
@@ -53,7 +54,12 @@ export type { InboxSortOrder } from './buildInboxRows'
 export type UseAssetTransferRequestsScreenResult = {
     rows: InboxRequestRow[]
     isPending: boolean
+    isOffline: boolean
+    isError: boolean
     isIntegrityBlocked: boolean
+    /** The backend's requests didn't load while the device's own rows show. */
+    isPartlyFailed: boolean
+    handleRetry: () => void
     sortOrder: InboxSortOrder
     handleSortOrderChange: (order: InboxSortOrder) => void
     /** Hides requests without a USD value. */
@@ -80,6 +86,7 @@ export const useAssetTransferRequestsScreen =
         const { t } = useLanguage()
         const { push } = useAppNavigation()
         const { showToast } = useToast()
+        const { hasInternet } = useNetworkStatus()
         const { request: requestBottomSheet } = useBottomSheet()
         const { setAccountAddress, setAssetRequests } = useClaimAssets()
         const { accountId } =
@@ -277,16 +284,26 @@ export const useAssetTransferRequestsScreen =
             t,
         ])
 
+        const hasRequests = claimRows.length > 0 || tokenRows.length > 0
+        const isFailed = backend.isError || backend.isPaused
+        const isOffline = backend.isPaused || (backend.isError && !hasInternet)
+
         return {
             rows,
             isPending: backend.isPending || tokenInbox.isPending,
+            isOffline: isOffline && !hasRequests,
+            isError: backend.isError && !hasRequests,
             isIntegrityBlocked:
-                backend.isError && isIntegrityRequiredError(backend.error),
+                backend.isError &&
+                !hasRequests &&
+                isIntegrityRequiredError(backend.error),
+            isPartlyFailed: isFailed && hasRequests,
+            handleRetry: backend.refetch,
             sortOrder,
             handleSortOrderChange: setSortOrder,
             isValuedOnly,
             handleValuedOnlyChange: setIsValuedOnly,
-            hasRequests: claimRows.length > 0 || tokenRows.length > 0,
+            hasRequests,
             canRejectAll: shownTokenRows.length > 0 && selectedKeys === null,
             rejectAllLabel,
             selectedKeys,

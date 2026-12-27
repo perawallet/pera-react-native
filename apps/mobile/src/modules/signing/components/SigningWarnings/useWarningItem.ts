@@ -23,6 +23,7 @@ import {
 import {
     LONG_ADDRESS_LENGTH,
     truncateMiddle,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import type { WarningRowProps } from './WarningRow'
@@ -39,6 +40,19 @@ export type UseWarningItemResult = Pick<
 >
 
 type AddressWarning = Extract<TransactionWarning, { senderAddress: string }>
+
+const ROLES = [
+    { role: 'manager', labelKey: i18nKey('transactions.asset_config.manager') },
+    { role: 'reserve', labelKey: i18nKey('transactions.asset_config.reserve') },
+    {
+        role: 'freeze',
+        labelKey: i18nKey('transactions.asset_config.freeze_addr'),
+    },
+    {
+        role: 'clawback',
+        labelKey: i18nKey('transactions.asset_config.clawback'),
+    },
+] as const
 
 const getWarningConfig = (type: AddressWarning['type'], isGroup: boolean) => {
     switch (type) {
@@ -109,7 +123,54 @@ const getWarningConfig = (type: AddressWarning['type'], isGroup: boolean) => {
                 boldKey: null,
             }
         }
+        case 'asset-roles': {
+            return {
+                icon: 'transactions/asset-config' as const,
+                messageKey: isGroup
+                    ? i18nKey('transactions.warning.asset_roles_group_warning')
+                    : i18nKey('transactions.warning.asset_roles_warning'),
+                boldKey: null,
+            }
+        }
+        case 'asset-destroy': {
+            return {
+                icon: 'transactions/asset-config' as const,
+                messageKey: isGroup
+                    ? i18nKey(
+                          'transactions.warning.asset_destroy_group_warning',
+                      )
+                    : i18nKey('transactions.warning.asset_destroy_warning'),
+                boldKey: null,
+            }
+        }
     }
+}
+
+/** The app or asset a warning is about, when its message doesn't name it. */
+const subjectOf = (
+    warning: AddressWarning,
+    isGroup: boolean,
+    t: (key: string, options?: Record<string, string>) => string,
+): Optional<string> => {
+    if ('targetAddress' in warning) {
+        return warning.assetId === undefined
+            ? undefined
+            : `${t('transactions.common.asset_id')} ${warning.assetId}`
+    }
+    if (!isGroup) return undefined
+    if (warning.type.startsWith('app-')) {
+        return t('transactions.summary.app_id', { id: warning.targetId })
+    }
+    const asset = `${t('transactions.common.asset_id')} ${warning.targetId}`
+    if (warning.type !== 'asset-roles') return asset
+    const roles = ROLES.map(({ role, labelKey }) => {
+        const address = warning.roles[role]
+        const holder = address
+            ? truncateMiddle(address, LONG_ADDRESS_LENGTH)
+            : t('transactions.asset_config.no_role')
+        return `${t(labelKey)}: ${holder}`
+    })
+    return [asset, ...roles].join('\n')
 }
 
 export const useWarningItem = ({
@@ -132,6 +193,7 @@ export const useWarningItem = ({
         }
     }
 
+    const subject = subjectOf(warning, isGroup, t)
     const { icon, messageKey, boldKey } = getWarningConfig(
         warning.type,
         isGroup,
@@ -140,13 +202,6 @@ export const useWarningItem = ({
     const from = t('transactions.warning.from_account', {
         address: truncateMiddle(warning.senderAddress, LONG_ADDRESS_LENGTH),
     })
-
-    const target =
-        'targetAddress' in warning
-            ? warning.assetId !== undefined &&
-              `${t('transactions.common.asset_id')} ${warning.assetId}`
-            : isGroup &&
-              t('transactions.summary.app_id', { id: warning.targetId })
 
     return {
         icon,
@@ -162,6 +217,6 @@ export const useWarningItem = ({
                 : { id: warning.targetId },
         ),
         emphasis: boldKey ? t(boldKey) : undefined,
-        caption: target ? `${from}\n${target}` : from,
+        caption: subject ? `${from}\n${subject}` : from,
     }
 }

@@ -78,6 +78,7 @@ export type UseDiscoverDappsScreenResult = {
     showChains: boolean
     isLoading: boolean
     isError: boolean
+    isOffline: boolean
     retry: () => void
     isFavorite: (url: string) => boolean
     isVerified: (url: string) => boolean
@@ -262,6 +263,7 @@ export const useDiscoverDappsScreen = (): UseDiscoverDappsScreenResult => {
         isLoading:
             directory.isLoading || (directory.isError && directory.isFetching),
         isError: directory.isError && !directory.isFetching,
+        isOffline: directory.isOffline,
         retry,
         isFavorite,
         isVerified,

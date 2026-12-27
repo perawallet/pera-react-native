@@ -19,6 +19,7 @@ import {
     type ChainDescriptor,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     useAccountBalancesQuery,
@@ -169,6 +170,21 @@ describe('useAccountBalances', () => {
         const accountData = result.current.accountBalances.get('ADDR1')
         expect(accountData?.nativeValue).toEqual(new Decimal(1))
         expect(result.current.portfolioNativeValue).toEqual(new Decimal(1))
+    })
+
+    it('does not fetch an account whose row it missed because the database was cleared', async () => {
+        mockGetAccountChainStateRow.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return undefined
+        })
+
+        const { result } = renderHook(
+            () => useAccountBalancesQuery([account], SCOPE),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(mockFetchAndPersistAccount).not.toHaveBeenCalled()
     })
 
     it('returns empty data when no accounts provided', () => {
