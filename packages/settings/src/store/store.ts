@@ -23,6 +23,7 @@ import {
     type WithPersist,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { withoutLegacyHistory } from './settings-store.v4.migration'
 
 const STORE_NAME = 'settings-store'
 
@@ -66,6 +67,9 @@ export const migrateSettingsState = (
     if (version < 3) {
         state = withRenamedPreferences(state)
     }
+    if (version < 4) {
+        state = withoutLegacyHistory(state)
+    }
     return state
 }
 
@@ -103,7 +107,7 @@ export const useSettingsStore: UseBoundStore<
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            version: 3,
+            version: 4,
             migrate: migrateSettingsState,
             partialize: state => ({
                 theme: state.theme,

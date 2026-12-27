@@ -24,12 +24,13 @@ import {
 import {
     LegacyStoreReadError,
     type LegacyMigrationData,
+    type LegacySkippedRows,
     type MigrationService,
     type MigrationStepName,
     type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { extrasStepChanges } from './extrasStepChanges'
+import { extrasStepChanges, extrasStepSkips } from './extrasStepChanges'
 import {
     runExtrasMigration,
     type ExtrasMigrationResult,
@@ -87,6 +88,12 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
     }
 }
 
+const NO_SKIPPED_ROWS: LegacySkippedRows = {
+    contacts: 0,
+    passkeys: 0,
+    walletConnectV1: 0,
+}
+
 const reportImportStep = (
     step: MigrationStepName,
     result: MigrationOutcomeResult,
@@ -116,13 +123,24 @@ const reportImportSteps = (
     for (const step of steps) reportImportStep(step, result)
 }
 
+/** Steps that left something behind for an account whose import failed, so they run again once it imports. */
+const stepsWaitingOnAccounts = (
+    hasAccountFailures: boolean,
+    extras: ExtrasMigrationResult,
+): ReadonlySet<ExtrasMigrationStepName> => {
+    const waiting = new Set<ExtrasMigrationStepName>()
+    if (hasAccountFailures) waiting.add('passkeys')
+    if (extras.walletConnect.waiting !== undefined) waiting.add('walletConnect')
+    return waiting
+}
+
 // Mirrors `recordSucceededSteps`: a step reports `applied` or `nothing-to-do` only when its marker advances.
 const extrasStepOutcome = (
     step: ExtrasMigrationStepName,
     changed: number,
-    hasAccountFailures: boolean,
+    waitingSteps: ReadonlySet<ExtrasMigrationStepName>,
 ): MigrationOutcomeResult => {
-    if (step === 'passkeys' && hasAccountFailures)
+    if (waitingSteps.has(step))
         return { outcome: 'skipped', reason: 'waiting-on-step' }
     if (changed > 0) return { outcome: 'applied' }
     return { outcome: 'skipped', reason: 'nothing-to-do' }
@@ -131,12 +149,17 @@ const extrasStepOutcome = (
 const reportExtrasResult = (
     steps: readonly ExtrasMigrationStepName[],
     extras: ExtrasMigrationResult,
-    hasAccountFailures: boolean,
+    waitingSteps: ReadonlySet<ExtrasMigrationStepName>,
+    skippedRows: LegacySkippedRows,
 ): void => {
     const failures = new Map(
         extras.failed.map(failure => [failure.step, failure]),
     )
+    const unrecoverable = new Map(
+        extras.unrecoverable?.map(({ step, reason }) => [step, reason]),
+    )
     const changes = extrasStepChanges(extras)
+    const skips = extrasStepSkips(extras, skippedRows)
     for (const step of steps) {
         const failure = failures.get(step)
         if (failure !== undefined) {
@@ -149,17 +172,24 @@ const reportExtrasResult = (
             )
             continue
         }
+        const lostReason = unrecoverable.get(step)
+        if (lostReason !== undefined) {
+            reportImportStep(step, { outcome: 'deferred', reason: lostReason })
+            continue
+        }
         const changed = changes[step]
+        const skipped = skips[step]
         reportImportStep(
             step,
-            extrasStepOutcome(step, changed, hasAccountFailures),
-            { changed },
+            extrasStepOutcome(step, changed, waitingSteps),
+            skipped ? { changed, skipped } : { changed },
         )
     }
 }
 
 const reportAccountsLoopResult = (
     seen: number,
+    skippedRows: number,
     result: MigrationResult,
 ): void => {
     const counts = {
@@ -167,7 +197,7 @@ const reportAccountsLoopResult = (
         changed: result.imported,
         downgraded: result.downgraded,
         failed: result.failed.length,
-        skipped: result.skipped,
+        skipped: result.skipped + skippedRows,
     }
     const unreadReason = result.failed.flatMap(f =>
         f.cause.kind === 'unread' ? [f.cause.reason] : [],
@@ -352,7 +382,11 @@ const runMigrationWithLegacyData = async (
         importedByKind: {},
         results: {},
     }
-    const seen = data.accounts.length + data.undecodableAccounts.length
+    const skippedAccounts = Object.values(
+        data.reads?.android?.skippedAccountRows ?? {},
+    ).reduce((sum, rows) => sum + rows, 0)
+    const seen =
+        data.accounts.length + data.undecodableAccounts.length + skippedAccounts
     if (accountsPending) {
         try {
             accountResult = await runMigrationLoop({
@@ -390,7 +424,7 @@ const runMigrationWithLegacyData = async (
             .getState()
             .setLegacyImportResults(accountResult.results)
         // Before the extras run, so an extras failure never changes this event.
-        reportAccountsLoopResult(seen, accountResult)
+        reportAccountsLoopResult(seen, skippedAccounts, accountResult)
     }
 
     let extrasResult: ExtrasMigrationResult
@@ -400,6 +434,13 @@ const runMigrationWithLegacyData = async (
             steps: pendingExtras,
             rerunSteps: pendingExtras.filter(hasRun),
             walletConnectSessionKeys,
+            walletConnectSessions: {
+                failedAddresses: accountResult.failed.map(f => f.address),
+                onlyClientIds: hasRun('walletConnect')
+                    ? null
+                    : useMigrationGateStore.getState()
+                          .waitingWalletConnectSessions,
+            },
         })
     } catch (err) {
         // allow-swallow: returned below as `extras-threw`; the sentinel stays unset and the import runs again
@@ -412,7 +453,7 @@ const runMigrationWithLegacyData = async (
         await recordSucceededSteps(migration, {
             accountsSucceeded:
                 accountsPending && accountResult.failed.length === 0,
-            hasAccountFailures: accountResult.failed.length > 0,
+            waitingSteps: new Set(),
             extras: null,
             pendingExtras,
         })
@@ -426,14 +467,29 @@ const runMigrationWithLegacyData = async (
         }
     }
 
+    const waitingSteps = stepsWaitingOnAccounts(
+        accountResult.failed.length > 0,
+        extrasResult,
+    )
     reportExtrasResult(
         pendingExtras,
         extrasResult,
-        accountResult.failed.length > 0,
+        waitingSteps,
+        data.reads?.skippedRows ?? NO_SKIPPED_ROWS,
     )
+    if (
+        pendingExtras.includes('walletConnect') &&
+        !extrasResult.failed.some(f => f.step === 'walletConnect')
+    ) {
+        useMigrationGateStore
+            .getState()
+            .setWaitingWalletConnectSessions(
+                extrasResult.walletConnect.waiting ?? [],
+            )
+    }
     await recordSucceededSteps(migration, {
         accountsSucceeded: accountsPending && accountResult.failed.length === 0,
-        hasAccountFailures: accountResult.failed.length > 0,
+        waitingSteps,
         extras: extrasResult,
         pendingExtras,
     })
@@ -514,7 +570,7 @@ const recordSucceededSteps = async (
     migration: MigrationService,
     args: {
         accountsSucceeded: boolean
-        hasAccountFailures: boolean
+        waitingSteps: ReadonlySet<ExtrasMigrationStepName>
         extras: Nullable<ExtrasMigrationResult>
         pendingExtras: ExtrasMigrationStepName[]
     },
@@ -524,8 +580,7 @@ const recordSucceededSteps = async (
     if (args.extras) {
         const failedSteps = new Set(args.extras.failed.map(f => f.step))
         for (const step of args.pendingExtras) {
-            // A passkey whose account failed this run was skipped, so it runs again once the account imports.
-            if (step === 'passkeys' && args.hasAccountFailures) continue
+            if (args.waitingSteps.has(step)) continue
             if (!failedSteps.has(step)) succeeded.push(step)
         }
     }
