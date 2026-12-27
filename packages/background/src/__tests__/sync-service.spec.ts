@@ -3877,6 +3877,34 @@ describe('SyncService', () => {
             expect(await pass()).toEqual([ACTIVE, 'ACC2'])
         })
 
+        it('owes no history to an account removed before its read landed', async () => {
+            const held = [ACTIVE, 'ACC1', 'GONE']
+            service = new SyncService({
+                queryClient,
+                stores: {
+                    ...createSyncStorePorts(),
+                    getChangeCursor: () => 1,
+                    getAccountChainAddresses: () =>
+                        held.map(address => ({
+                            chainId: 'algorand' as const,
+                            address,
+                        })),
+                },
+                chains: chainsDep(),
+            })
+            await start()
+            held.pop()
+            mockAccountChangeListeners.forEach(listener =>
+                listener('GONE', MAINNET),
+            )
+            // Imported again later, with its history already read.
+            held.push('GONE')
+
+            changed = [ACTIVE]
+
+            expect(await pass()).toEqual([ACTIVE])
+        })
+
         it('stops listening for account changes once stopped', async () => {
             await start()
             service.stop()

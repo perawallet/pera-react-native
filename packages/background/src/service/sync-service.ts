@@ -289,8 +289,18 @@ export class SyncService {
         )
         // A screen or mutation reads an account too. The pass after it finds
         // that state stored, and would skip its history when another changed.
+        // A read can also land after its account was removed, which is owed none.
         this.accountChangeUnsubscribe ??= subscribeToAccountChanges(
-            (address, scope) => this.oweHistory(scope, [address]),
+            (address, scope) => {
+                const isHeld = this.deps.stores
+                    .getAccountChainAddresses()
+                    .some(
+                        held =>
+                            held.address === address &&
+                            held.chainId === scope.chainId,
+                    )
+                if (isHeld) this.oweHistory(scope, [address])
+            },
         )
         this.authRefusedScopes.clear()
         void this.tick()
