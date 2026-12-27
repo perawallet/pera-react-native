@@ -51,6 +51,7 @@ import {
     markContactForBackup,
     markPasskeyForBackup,
 } from '../reviewActions'
+import { BackupSyncAbortedError } from '../types'
 import type { PasskeyImportFn, PulledAccount } from '../types'
 import { TEST_SETTINGS } from './testSettings'
 
@@ -94,6 +95,7 @@ const baseDeps = () => ({
     importContacts: vi.fn(async () => ({ imported: 1, failed: [] })),
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
+    isAborted: vi.fn(() => false),
     importPasskeys: vi.fn<PasskeyImportFn>(async () => ({
         imported: 1,
         skipped: [],
@@ -1244,6 +1246,31 @@ describe('passkey review actions', () => {
         expect(result.summary.failed).toHaveLength(1)
     })
 
+    it('importPasskeyFromBackup imports nothing once the sync is stopped', async () => {
+        const deps = servingPasskey({
+            credentialId: 'one',
+            origin: 'https://example.com',
+            identity: 'user@example.com',
+            counter: 0,
+            publicKeySpkiDer: 'pk',
+            seedAddress: 'SEED',
+            displayName: 'Alice',
+            createdAt: 5,
+            updatedAt: 5,
+        })
+        deps.isAborted.mockReturnValue(true)
+
+        await expect(
+            importPasskeyFromBackup({
+                state: passkey({ pendingImport: true }),
+                credentialId: 'one',
+                deps,
+            }),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(deps.importPasskeys).not.toHaveBeenCalled()
+    })
+
     it('importPasskeyFromBackup re-reads the item and imports it', async () => {
         const deps = servingPasskey({
             credentialId: 'one',
@@ -1263,12 +1290,15 @@ describe('passkey review actions', () => {
             deps,
         })
 
-        expect(deps.importPasskeys).toHaveBeenCalledWith([
-            {
-                payload: expect.objectContaining({ credentialId: 'one' }),
-                secret: null,
-            },
-        ])
+        expect(deps.importPasskeys).toHaveBeenCalledWith(
+            [
+                {
+                    payload: expect.objectContaining({ credentialId: 'one' }),
+                    secret: null,
+                },
+            ],
+            deps.isAborted,
+        )
         expect(summary.imported).toBe(1)
         expect(next.items[PASSKEY_ONE_KEY]).toMatchObject({
             pendingImport: false,
@@ -1434,9 +1464,10 @@ describe('passkey review actions', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: record, secret },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: record, secret }],
+                deps.isAborted,
+            )
             expect(next.items[PASSKEY_ONE_SECRET_KEY]).toMatchObject({
                 pendingImport: false,
                 knownVer: 4,
@@ -1492,9 +1523,10 @@ describe('passkey review actions', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: record, secret },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: record, secret }],
+                deps.isAborted,
+            )
         })
 
         it('keepPasskeyInBackup holds a secret it never downloaded', () => {
@@ -1532,9 +1564,10 @@ describe('passkey review actions', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: record, secret: null },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: record, secret: null }],
+                deps.isAborted,
+            )
         })
     })
 

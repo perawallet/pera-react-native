@@ -10,16 +10,16 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import type { BackupPasskey } from '@perawallet/wallet-core-backup'
 import { usePasskeysQuery } from '@perawallet/wallet-core-passkeys'
 import { useBackupPasskeyReview } from '../../hooks/useBackupPasskeyReview'
 import type { CloudBackupStackParamList } from '../../routes/types'
+import { passkeyRow, type BackupItemRowData } from '../../utils/backupItemRows'
 
 type UseCloudBackupPasskeysResult = {
-    passkeys: BackupPasskey[]
+    items: BackupItemRowData[]
     isBackedUp: (credentialId: string) => boolean
     isLoading: boolean
     /** The device holds credentials the sweep could not prove reproducible, so
@@ -47,7 +47,7 @@ export const useCloudBackupPasskeys = (): UseCloudBackupPasskeysResult => {
     const { passkeys: devicePasskeys } = usePasskeysQuery()
 
     return {
-        passkeys,
+        items: useMemo(() => passkeys.map(passkeyRow), [passkeys]),
         isBackedUp,
         isLoading,
         hasUnsupportedPasskeys: devicePasskeys.length > passkeys.length,

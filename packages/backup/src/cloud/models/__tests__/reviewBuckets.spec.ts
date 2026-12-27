@@ -344,6 +344,7 @@ describe('deriveBackupAccountReview', () => {
                 backupId: 'did:pera:ADDR',
                 deviceId: 'dev',
                 encryptionKey: new Uint8Array(32).fill(7),
+                isAborted: () => false,
                 importAccounts: async () => ({
                     imported: 0,
                     skippedDuplicate: 0,

@@ -13,8 +13,12 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     escrowCardOwner: null as string | null,
@@ -70,6 +74,21 @@ describe('useCardPendingWithdrawalQuery', () => {
         mocks.getPendingWithdrawal.mockResolvedValue(PENDING)
         mocks.getWaitTimeSeconds.mockResolvedValue(20)
     })
+    afterEach(() => onlineManager.setOnline(true))
+
+    const renderPending = async () => {
+        const rendered = renderHook(
+            () => useCardPendingWithdrawalQuery(SCOPE),
+            { wrapper },
+        )
+        await waitFor(() =>
+            expect(mocks.getPendingWithdrawal).toHaveBeenCalled(),
+        )
+        await waitFor(() =>
+            expect(rendered.result.current.isLoading).toBe(false),
+        )
+        return rendered
+    }
 
     it('reads the pending request and the wait time for the stored owner', async () => {
         const { result } = renderHook(
@@ -99,6 +118,84 @@ describe('useCardPendingWithdrawalQuery', () => {
         expect(mocks.getPendingWithdrawal).not.toHaveBeenCalled()
         expect(result.current.pending).toBeNull()
         expect(result.current.isLoading).toBe(false)
+        expect(result.current.isUnavailable).toBe(false)
+    })
+
+    it.each(['getPendingWithdrawal', 'getWaitTimeSeconds'] as const)(
+        'is unavailable, not empty, until a failed %s is retried',
+        async read => {
+            mocks[read].mockRejectedValueOnce(new Error('algod down'))
+            const { result } = renderHook(
+                () => useCardPendingWithdrawalQuery(SCOPE),
+                { wrapper },
+            )
+            await waitFor(() => expect(result.current.isUnavailable).toBe(true))
+
+            result.current.refetch()
+
+            await waitFor(() => expect(result.current.pending).toEqual(PENDING))
+            expect(result.current.isUnavailable).toBe(false)
+        },
+    )
+
+    it('stops reading as empty once a re-read of an empty result fails', async () => {
+        mocks.getPendingWithdrawal.mockResolvedValueOnce(null)
+        const { result } = await renderPending()
+        expect(result.current.isUnavailable).toBe(false)
+
+        mocks.getPendingWithdrawal.mockRejectedValueOnce(
+            new Error('algod down'),
+        )
+        await result.current.invalidate()
+        await waitFor(() => expect(result.current.isUnavailable).toBe(true))
+
+        result.current.refetch()
+        await waitFor(() => expect(result.current.pending).toEqual(PENDING))
+        expect(result.current.isUnavailable).toBe(false)
+    })
+
+    it('stops reading as empty while offline holds the re-read back', async () => {
+        mocks.getPendingWithdrawal.mockResolvedValueOnce(null)
+        const { result } = await renderPending()
+
+        onlineManager.setOnline(false)
+        await result.current.invalidate()
+
+        await waitFor(() => expect(result.current.isUnavailable).toBe(true))
+    })
+
+    it('is loading, not empty, while an empty result is re-read', async () => {
+        mocks.getPendingWithdrawal.mockResolvedValueOnce(null)
+        const { result } = await renderPending()
+        let land = (_: typeof PENDING) => {}
+        mocks.getPendingWithdrawal.mockReturnValueOnce(
+            new Promise(resolve => {
+                land = resolve
+            }),
+        )
+
+        void result.current.invalidate()
+        await waitFor(() => expect(result.current.isLoading).toBe(true))
+        expect(result.current.isUnavailable).toBe(false)
+
+        land(PENDING)
+        await waitFor(() => expect(result.current.pending).toEqual(PENDING))
+        expect(result.current.isLoading).toBe(false)
+    })
+
+    it('keeps showing an open request when a re-read fails', async () => {
+        const { result } = await renderPending()
+
+        mocks.getPendingWithdrawal.mockRejectedValueOnce(
+            new Error('algod down'),
+        )
+        await result.current.invalidate()
+
+        await waitFor(() =>
+            expect(mocks.getPendingWithdrawal).toHaveBeenCalledTimes(2),
+        )
+        expect(result.current.pending).toEqual(PENDING)
+        expect(result.current.isUnavailable).toBe(false)
     })
 
     // A build without chain ids has no contract to ask, which is not an

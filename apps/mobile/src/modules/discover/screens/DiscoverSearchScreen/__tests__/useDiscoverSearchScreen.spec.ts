@@ -83,6 +83,7 @@ const mockDirectory = (verified: string[] = []) =>
         verifiedUrls: new Set(verified),
         isLoading: false,
         isError: false,
+        isOffline: false,
         isFetching: false,
         refetch: vi.fn(),
     })
@@ -843,6 +844,20 @@ describe('useDiscoverSearchScreen', () => {
                 verifiedUrls: new Set(),
                 isLoading: false,
                 isError: true,
+                isOffline: false,
+                isFetching: false,
+                refetch: vi.fn(),
+            })
+            expect(setup().result.current.isDappSearchUnavailable).toBe(true)
+        })
+
+        it('reports dapp search unavailable when the directory never loaded offline', () => {
+            vi.mocked(useDiscoverDirectory).mockReturnValue({
+                projects: [],
+                verifiedUrls: new Set(),
+                isLoading: false,
+                isError: false,
+                isOffline: true,
                 isFetching: false,
                 refetch: vi.fn(),
             })
@@ -855,6 +870,7 @@ describe('useDiscoverSearchScreen', () => {
                 verifiedUrls: new Set(),
                 isLoading: false,
                 isError: true,
+                isOffline: false,
                 isFetching: false,
                 refetch: vi.fn(),
             })

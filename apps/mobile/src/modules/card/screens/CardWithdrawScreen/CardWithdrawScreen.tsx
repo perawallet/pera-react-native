@@ -25,9 +25,9 @@ export const CardWithdrawScreen = () => {
     const {
         destinationAccount,
         balanceDisplay,
-        isBalanceUnavailable,
+        unavailableBodyKey,
         isOffline,
-        onRetryBalance,
+        onRetry,
         amount,
         handleKey,
         isWithdrawDisabled,
@@ -76,10 +76,11 @@ export const CardWithdrawScreen = () => {
                         chip={<PWText variant='bodyLarge'>USDC</PWText>}
                     />
 
-                    {isBalanceUnavailable && (
+                    {unavailableBodyKey && (
                         <CardBalanceUnavailable
                             isOffline={isOffline}
-                            onRetry={onRetryBalance}
+                            onRetry={onRetry}
+                            errorBodyKey={unavailableBodyKey}
                         />
                     )}
 

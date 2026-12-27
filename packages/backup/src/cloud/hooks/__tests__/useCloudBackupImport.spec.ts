@@ -53,7 +53,7 @@ const {
         storeState: { accounts: [] as WalletAccount[] },
         addChainAccountMock: vi.fn(),
         importAccountFromPrivateKeyMock: vi.fn(),
-        discoverChainsMock: vi.fn(async () => []),
+        discoverChainsMock: vi.fn(async (_accountId: string) => []),
         enableChainMock: vi.fn(),
         findPathHolderMock: vi.fn(),
         setAccountsMock: vi.fn(),
@@ -207,7 +207,10 @@ import {
 } from '../../../__tests__/fakeBackupAdapter'
 import { useCloudBackupImport } from '../useCloudBackupImport'
 import { chainBackupKind } from '../../models'
-import { UnsupportedBackupAccountTypeError } from '../../sync/types'
+import {
+    BackupSyncAbortedError,
+    UnsupportedBackupAccountTypeError,
+} from '../../sync/types'
 
 // --- helpers ---------------------------------------------------------------
 
@@ -360,12 +363,72 @@ describe('useCloudBackupImport', () => {
         expect(importAccountMock).toHaveBeenCalledWith({
             mnemonicIndices: expect.any(Uint16Array),
             seed: null,
+            assertCanSave: expect.any(Function),
         })
         expect(updateAccountMock).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'My Algo25' }),
         )
         expect(summary.imported).toBe(1)
         expect(summary.failed).toEqual([])
+    })
+
+    test('imports no further account once the sync is stopped', async () => {
+        let isStopped = false
+        importAccountMock.mockImplementation(async () => {
+            isStopped = true
+            return held('FIRST_ADDR', { kind: 'local', seed: null })
+        })
+        const { current } = renderImport()
+        const pulled = (address: string) => ({
+            address,
+            group: address,
+            addressPayload: {
+                type: FakeBackupKinds.standalone,
+                address,
+                customName: null,
+            },
+            secretsPayload: {
+                type: FakeBackupKinds.standalone,
+                mnemonic: 'abandon ability able',
+                address,
+            },
+        })
+
+        await expect(
+            current.importAccounts(
+                [pulled('FIRST_ADDR'), pulled('SECOND_ADDR')],
+                undefined,
+                () => isStopped,
+            ),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(importAccountMock).toHaveBeenCalledTimes(1)
+    })
+
+    test('reports the accounts a stopped import had stored, whole or in part', async () => {
+        const { current } = renderImport()
+        const error = await current
+            .importAccounts(
+                [
+                    watchAccount('FIRST_ADDR'),
+                    { ...watchAccount('SECOND_ADDR'), group: 'second' },
+                    {
+                        ...watchAccount('SECOND_EVM'),
+                        group: 'second',
+                        chain: 'ethereum',
+                    },
+                    watchAccount('THIRD_ADDR'),
+                ],
+                undefined,
+                () => storeState.accounts.length === 2,
+            )
+            .catch((reason: unknown) => reason)
+
+        expect(error).toBeInstanceOf(BackupSyncAbortedError)
+        expect([...(error as BackupSyncAbortedError).storedGroups]).toEqual([
+            ['FIRST_ADDR', true],
+            ['second', false],
+        ])
     })
 
     test('imports a quantum account through the same mnemonic primitive, counting both derivations', async () => {
@@ -405,6 +468,7 @@ describe('useCloudBackupImport', () => {
         expect(importAccountMock).toHaveBeenCalledWith({
             mnemonicIndices: expect.any(Uint16Array),
             seed: 'quantum',
+            assertCanSave: expect.any(Function),
         })
         // The name belongs to the backed-up address, not to the sibling
         // derivation the probe happened to adopt alongside it.
@@ -2128,5 +2192,41 @@ describe('useCloudBackupImport restoring enablement', () => {
         expect(
             discoverChainsMock.mock.calls.map(([accountId]) => accountId),
         ).toEqual(storeState.accounts.map(account => account.id))
+    })
+
+    test.each([
+        [
+            'between two searches',
+            () => discoverChainsMock.mock.calls.length > 0,
+        ],
+        ['between two accounts', () => storeState.accounts.length > 0],
+    ])(
+        'looks for the activity a stop %s left out on the next import',
+        async (_label, isStopped) => {
+            const { current } = renderImport()
+            const pulled = [watchAccount('FIRST'), watchAccount('SECOND')]
+            await current
+                .importAccounts(pulled, undefined, isStopped)
+                .catch(() => undefined)
+
+            await current.importAccounts(pulled)
+
+            expect(
+                new Set(discoverChainsMock.mock.calls.map(([id]) => id)),
+            ).toEqual(new Set(storeState.accounts.map(({ id }) => id)))
+            expect(storeState.accounts).toHaveLength(2)
+        },
+    )
+
+    test('reports the import whole when a stop lands once every account is in', async () => {
+        const { current } = renderImport()
+
+        const summary = await current.importAccounts(
+            [watchAccount('FIRST'), watchAccount('SECOND')],
+            undefined,
+            () => discoverChainsMock.mock.calls.length > 0,
+        )
+
+        expect(summary).toMatchObject({ imported: 2, failed: [] })
     })
 })

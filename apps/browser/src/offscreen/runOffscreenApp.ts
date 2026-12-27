@@ -37,8 +37,11 @@ import {
 } from '@perawallet/wallet-core-background'
 import {
     chainAccountOf,
+    endDatabaseSessionsOnWipe,
+    followWipeInProgress,
     signingAccountAddressesOn,
     useAccountsStore,
+    WIPE_IN_PROGRESS_KEY,
 } from '@perawallet/wallet-core-accounts'
 import { getCustomNetworkConfig } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import {
@@ -160,6 +163,11 @@ export const runOffscreenApp = async ({
         Object.keys(REHYDRATE_BY_KEY),
         key => void REHYDRATE_BY_KEY[key]?.persist.rehydrate(),
     )
+
+    onLocalStorageKeyChanged([`kv:${WIPE_IN_PROGRESS_KEY}`], () => {
+        followWipeInProgress()
+    })
+    endDatabaseSessionsOnWipe()
 
     initializeSyncService({
         queryClient,

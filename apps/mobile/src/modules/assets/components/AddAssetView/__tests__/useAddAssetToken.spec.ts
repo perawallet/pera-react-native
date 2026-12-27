@@ -14,6 +14,7 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ScopedAssetSearchResult } from '@perawallet/wallet-core-assets'
+import { DatabaseClearedError } from '@perawallet/wallet-core-database'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { addsWithoutOptIn, useAddAssetToken } from '../useAddAssetToken'
 
@@ -327,6 +328,20 @@ describe('useAddAssetToken', () => {
         )
         expect(result.current.isTokenAdded(onEthereum('0xUSDC'))).toBe(false)
         expect(result.current.isTokenPending(onEthereum('0xUSDC'))).toBe(false)
+    })
+
+    it('shows no toast when the wallet was wiped during the add', async () => {
+        mocks.addToken.mockRejectedValueOnce(new DatabaseClearedError())
+        const { result } = render()
+
+        await act(async () => {
+            await result.current.handleAddToken(
+                onEthereum('0xUSDC', 'verified'),
+            )
+        })
+
+        expect(mocks.showError).not.toHaveBeenCalled()
+        expect(mocks.showToast).not.toHaveBeenCalled()
     })
 
     it('offers Remove only for an added token that holds nothing', () => {

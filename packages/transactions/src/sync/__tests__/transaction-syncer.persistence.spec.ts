@@ -13,6 +13,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
+    clearDatabase,
+    DatabaseClearedError,
     runMigrations,
     migrations,
     type Database,
@@ -74,6 +76,7 @@ describe('fetchAndPersistTransactions over a migrated database', () => {
     let onChain: TransactionHistoryItem[]
     let failingOffset: number | undefined
     let requests: number
+    let clearsOnPage: boolean
     let maxPageSize: number
 
     // Newest first, like the backend. The cursor carries offset and page size.
@@ -82,6 +85,7 @@ describe('fetchAndPersistTransactions over a migrated database', () => {
         limit: number,
     ): Promise<TransactionHistoryResult> => {
         requests++
+        if (clearsOnPage) await clearDatabase(mocks.db)
         if (offset === failingOffset) throw new Error('rate limited')
         const end = offset + Math.min(limit, maxPageSize)
         return {
@@ -119,6 +123,7 @@ describe('fetchAndPersistTransactions over a migrated database', () => {
         onChain = []
         failingOffset = undefined
         requests = 0
+        clearsOnPage = false
         maxPageSize = 100
         await runMigrations(mocks.db, migrations)
         historyChainAdapters.register(
@@ -136,6 +141,31 @@ describe('fetchAndPersistTransactions over a migrated database', () => {
     afterEach(() => {
         teardown()
         historyChainAdapters.reset()
+    })
+
+    it('saves nothing from a read the database was cleared under', async () => {
+        addTransactions(3)
+        const sync = fetchAndPersistTransactions(ADDRESS, scope)
+        await clearDatabase(mocks.db)
+
+        await expect(sync).rejects.toThrow(DatabaseClearedError)
+        expect(await cachedIds()).toEqual([])
+    })
+
+    it('asks for no further page once the database was cleared', async () => {
+        addTransactions(1)
+        await fetchAndPersistTransactions(ADDRESS, scope)
+        addTransactions(30)
+        maxPageSize = 10
+        requests = 0
+        clearsOnPage = true
+
+        await expect(
+            fetchAndPersistTransactions(ADDRESS, scope),
+        ).rejects.toThrow(DatabaseClearedError)
+
+        expect(requests).toBe(1)
+        expect(await cachedIds()).toEqual([])
     })
 
     it('stores every transaction that arrived since the last sync', async () => {

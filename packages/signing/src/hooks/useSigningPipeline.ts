@@ -87,6 +87,14 @@ const distinctKeyOf = (warning: TransactionWarning): string =>
               ...('targetAddress' in warning
                   ? [warning.targetAddress, warning.assetId]
                   : [warning.targetId]),
+              ...('roles' in warning
+                  ? [
+                        warning.roles.manager,
+                        warning.roles.reserve,
+                        warning.roles.freeze,
+                        warning.roles.clawback,
+                    ]
+                  : []),
           ].join('-')
 
 /**
@@ -177,6 +185,7 @@ const computeDisplayData = (
 
     return {
         allTransactions,
+        authorizerByIndex,
         listItems,
         signableAddresses,
         signableIndices,
@@ -192,6 +201,7 @@ type DisplayData = ReturnType<typeof computeDisplayData>
 
 const EMPTY_DISPLAY_DATA: DisplayData = {
     allTransactions: EMPTY_TRANSACTIONS,
+    authorizerByIndex: new Map(),
     listItems: EMPTY_LIST_ITEMS,
     signableAddresses: EMPTY_SIGNABLE_ADDRESSES,
     signableIndices: EMPTY_SIGNABLE_INDICES,
@@ -557,6 +567,7 @@ export const useSigningPipeline = (
         allTransactions: txRequest
             ? displayData.allTransactions
             : EMPTY_TRANSACTIONS,
+        authorizerByIndex: displayData.authorizerByIndex,
         listItems: txRequest ? displayData.listItems : EMPTY_LIST_ITEMS,
         signableAddresses: txRequest
             ? displayData.signableAddresses

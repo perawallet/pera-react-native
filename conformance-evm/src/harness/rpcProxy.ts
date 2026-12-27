@@ -83,13 +83,18 @@ export const withMidReadBlock = async (
 }
 
 /**
- * A JSON-RPC pass-through to a chain's Anvil node that `sever` cuts: every
- * later request answers HTTP 503 without reaching the node, as when the app
- * loses the node, or dies, between two calls it was about to make.
+ * A JSON-RPC pass-through to a chain's Anvil node that `severAtNextSend` cuts:
+ * the next raw transaction and every request after it answer HTTP 503 without
+ * reaching the node, as when the app loses the node, or dies, mid-send.
  */
 export const withSeverableRpc = async (
     chain: EvmnetChain,
-): Promise<{ url: string; sever: () => void; close: () => Promise<void> }> => {
+): Promise<{
+    url: string
+    severAtNextSend: () => void
+    close: () => Promise<void>
+}> => {
+    let isArmed = false
     let isSevered = false
     const server = createServer((req, res) => {
         const chunks: Buffer[] = []
@@ -97,6 +102,8 @@ export const withSeverableRpc = async (
         req.on('error', () => res.destroy())
         req.on('end', () => {
             void (async () => {
+                const body = Buffer.concat(chunks).toString('utf8')
+                isSevered ||= isArmed && body.includes('eth_sendRawTransaction')
                 if (isSevered) {
                     res.writeHead(503, { 'content-type': 'text/plain' })
                     res.end('severed')
@@ -106,7 +113,7 @@ export const withSeverableRpc = async (
                     const upstream = await fetch(EVMNET[chain].rpcUrl, {
                         method: 'POST',
                         headers: { 'content-type': 'application/json' },
-                        body: Buffer.concat(chunks).toString('utf8'),
+                        body,
                     })
                     const answer = await upstream.text()
                     res.writeHead(upstream.status, {
@@ -122,8 +129,8 @@ export const withSeverableRpc = async (
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     return {
         url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-        sever: () => {
-            isSevered = true
+        severAtNextSend: () => {
+            isArmed = true
         },
         close: async () => {
             server.closeAllConnections()

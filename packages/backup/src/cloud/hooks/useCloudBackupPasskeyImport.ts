@@ -34,6 +34,7 @@ import {
 } from '@perawallet/wallet-core-passkeys'
 import { handOffSecret, zeroBytes } from '@perawallet/wallet-core-kms'
 import type { PasskeyBackupPayload } from '../models'
+import { BackupSyncAbortedError } from '../sync/types'
 import type {
     PasskeyImportFn,
     PasskeyImportSummary,
@@ -174,7 +175,10 @@ export const useCloudBackupPasskeyImport = (
     )
 
     const importPasskeys = useCallback<PasskeyImportFn>(
-        async passkeys => {
+        async (passkeys, isAborted) => {
+            const abortIfStopped = () => {
+                if (isAborted?.()) throw new BackupSyncAbortedError()
+            }
             const summary: PasskeyImportSummary = {
                 imported: 0,
                 skipped: [],
@@ -188,6 +192,7 @@ export const useCloudBackupPasskeyImport = (
 
             try {
                 for (const { payload, secret } of passkeys) {
+                    abortIfStopped()
                     const { credentialId } = payload
                     let privateKey: Nullable<Uint8Array> = null
                     try {
@@ -254,6 +259,7 @@ export const useCloudBackupPasskeyImport = (
                             continue
                         }
 
+                        abortIfStopped()
                         await writeNativePasskeyEntry({
                             credentialId,
                             origin: payload.origin,
@@ -275,6 +281,7 @@ export const useCloudBackupPasskeyImport = (
                         })
                         summary.imported += 1
                     } catch (error) {
+                        if (error instanceof BackupSyncAbortedError) throw error
                         summary.failed.push({
                             credentialId,
                             reason: toError(error).message,

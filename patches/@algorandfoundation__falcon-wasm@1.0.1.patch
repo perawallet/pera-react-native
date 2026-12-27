@@ -1,0 +1,121 @@
+diff --git a/index.cjs b/index.cjs
+index 48b5ef42470d6ee3146a07ee062d5943db42610c..5fc8a92ca4a3f0043411a6086a343eb2681ffbfd 100644
+--- a/index.cjs
++++ b/index.cjs
+@@ -26,7 +26,10 @@ __export(index_cjs_exports, {
+   KeygenError: () => KeygenError,
+   SigningError: () => SigningError,
+   VerificationError: () => VerificationError,
+-  falcon1024: () => falcon1024
++  falcon1024: () => falcon1024,
++  generateKey: () => falcon1024.generateKey,
++  signCompressed: () => falcon1024.signCompressed,
++  verifyCompressed: () => falcon1024.verifyCompressed
+ });
+ module.exports = __toCommonJS(index_cjs_exports);
+ 
+@@ -39,7 +42,7 @@ function Module(moduleArg = {}) {
+   var ENVIRONMENT_IS_NODE = globalThis.process?.versions?.node && globalThis.process?.type != "renderer";
+   var arguments_ = [];
+   var thisProgram = "./this.program";
+-  var _scriptName = __filename;
++  var _scriptName = typeof __filename !== "undefined" ? __filename : "";
+   var scriptDirectory = "";
+   var readAsync, readBinary;
+   if (ENVIRONMENT_IS_WEB || ENVIRONMENT_IS_WORKER) {
+@@ -1023,6 +1026,9 @@ function makeApi(module3) {
+       module3.HEAPU8.set(value, this.address);
+     }
+   }
++  let initialEnd = module3.HEAPU8.length;
++  while (initialEnd > 0 && module3.HEAPU8[initialEnd - 1] === 0) initialEnd--;
++  const initialMemory = module3.HEAPU8.slice(0, initialEnd);
+   function withWasmAllocations(variables, fn) {
+     try {
+       for (const v of variables.filter((v2) => v2.allocationSize > 0)) {
+@@ -1046,6 +1052,8 @@ function makeApi(module3) {
+           }
+         }
+       }
++      module3.HEAPU8.fill(0);
++      module3.HEAPU8.set(initialMemory);
+     }
+   }
+   function generateKey(seed) {
+@@ -1164,5 +1172,8 @@ var falcon1024 = makeApi(module2);
+   KeygenError,
+   SigningError,
+   VerificationError,
+-  falcon1024
++  falcon1024,
++  generateKey,
++  signCompressed,
++  verifyCompressed
+ });
+diff --git a/index.d.cts b/index.d.cts
+index bf430368bafc62f4ce55dfb49b81850655718e19..c09d41be543e894d3cc0048e54a79c5f7309615d 100644
+--- a/index.d.cts
++++ b/index.d.cts
+@@ -3,5 +3,8 @@
+  * room for a sibling `falcon512` export once Falcon-512 support is added.
+  */
+ export declare const falcon1024: import("./falcon-core").FalconApi;
++export declare const generateKey: import("./falcon-core").FalconApi["generateKey"];
++export declare const signCompressed: import("./falcon-core").FalconApi["signCompressed"];
++export declare const verifyCompressed: import("./falcon-core").FalconApi["verifyCompressed"];
+ export { FALCON_DET1024_PUBKEY_SIZE, FALCON_DET1024_PRIVKEY_SIZE, FALCON_DET1024_SIG_COMPRESSED_MAXSIZE, KeygenError, SigningError, VerificationError, } from "./falcon-core";
+ export type { FalconApi } from "./falcon-core";
+diff --git a/index.d.ts b/index.d.ts
+index bf430368bafc62f4ce55dfb49b81850655718e19..c09d41be543e894d3cc0048e54a79c5f7309615d 100644
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -3,5 +3,8 @@
+  * room for a sibling `falcon512` export once Falcon-512 support is added.
+  */
+ export declare const falcon1024: import("./falcon-core").FalconApi;
++export declare const generateKey: import("./falcon-core").FalconApi["generateKey"];
++export declare const signCompressed: import("./falcon-core").FalconApi["signCompressed"];
++export declare const verifyCompressed: import("./falcon-core").FalconApi["verifyCompressed"];
+ export { FALCON_DET1024_PUBKEY_SIZE, FALCON_DET1024_PRIVKEY_SIZE, FALCON_DET1024_SIG_COMPRESSED_MAXSIZE, KeygenError, SigningError, VerificationError, } from "./falcon-core";
+ export type { FalconApi } from "./falcon-core";
+diff --git a/index.js b/index.js
+index 68bb5e4da7666530769d06438c5efc202c2f820c..0b20e07b4d3f07b330df16ab5a562e2ab034a170 100644
+--- a/index.js
++++ b/index.js
+@@ -1004,6 +1004,9 @@ function makeApi(module2) {
+       module2.HEAPU8.set(value, this.address);
+     }
+   }
++  let initialEnd = module2.HEAPU8.length;
++  while (initialEnd > 0 && module2.HEAPU8[initialEnd - 1] === 0) initialEnd--;
++  const initialMemory = module2.HEAPU8.slice(0, initialEnd);
+   function withWasmAllocations(variables, fn) {
+     try {
+       for (const v of variables.filter((v2) => v2.allocationSize > 0)) {
+@@ -1027,6 +1030,8 @@ function makeApi(module2) {
+           }
+         }
+       }
++      module2.HEAPU8.fill(0);
++      module2.HEAPU8.set(initialMemory);
+     }
+   }
+   function generateKey(seed) {
+@@ -1137,6 +1142,7 @@ function makeApi(module2) {
+ // src/index.ts
+ var module = await falcon_wasm_default();
+ var falcon1024 = makeApi(module);
++var { generateKey, signCompressed, verifyCompressed } = falcon1024;
+ export {
+   FALCON_DET1024_PRIVKEY_SIZE,
+   FALCON_DET1024_PUBKEY_SIZE,
+@@ -1144,5 +1150,8 @@ export {
+   KeygenError,
+   SigningError,
+   VerificationError,
+-  falcon1024
++  falcon1024,
++  generateKey,
++  signCompressed,
++  verifyCompressed
+ };

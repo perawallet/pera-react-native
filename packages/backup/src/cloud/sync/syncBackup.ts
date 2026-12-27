@@ -177,6 +177,8 @@ export const syncBackup = async (
             importContacts: deps.importContacts,
             importPasskeys: deps.importPasskeys,
             importSettings: deps.importSettings,
+            isAborted: deps.isAborted,
+            onImported: deps.onImported,
             readItems,
             decrypt: decryptItemPayload,
         },

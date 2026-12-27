@@ -15,6 +15,7 @@ import { useSyncCatchUpStore } from '../service/catch-up-store'
 import { MAX_UNREAD_SCOPE_MS, SyncService } from '../service/sync-service'
 import { createSyncStorePorts } from '../service/store-ports'
 import type { SyncServiceDeps } from '../models'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { QueryClient, onlineManager } from '@tanstack/react-query'
 
 // Drain queued microtasks (the async tick body chains several awaits with no
@@ -273,6 +274,8 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         calculateBackoff: (current: number, multiplier: number, max: number) =>
             Math.min(current * multiplier, max),
         isBackoffDue: actualShared.isBackoffDue,
+        AppError: actualShared.AppError,
+        ErrorCategory: actualShared.ErrorCategory,
         deferToNextCycle: actualShared.deferToNextCycle,
         nextBackoff: actualShared.nextBackoff,
         // Unbounded stand-in: these tests assert what gets fetched and how failures
@@ -436,6 +439,50 @@ describe('SyncService', () => {
         expect(mockReconcileOpenSubmissions).toHaveBeenCalledTimes(2)
 
         service.stop()
+    })
+
+    it('ends the pass where it is once the database is cleared', async () => {
+        const { fetchAndPersistAccount } =
+            await import('@perawallet/wallet-core-accounts')
+        const { fetchAndPersistAssets } =
+            await import('@perawallet/wallet-core-assets')
+        const { fetchAndPersistTransactions } =
+            await import('@perawallet/wallet-core-transactions')
+        vi.mocked(fetchAndPersistAccount).mockImplementationOnce(async () => {
+            await endDatabaseSessions()
+            return { changed: true, holdingsChanged: true, observedCursor: 9 }
+        })
+
+        service.start()
+        await vi.advanceTimersByTimeAsync(50)
+        service.stop()
+
+        expect(fetchAndPersistAccount).toHaveBeenCalled()
+        expect(mockSetRefreshRound).not.toHaveBeenCalled()
+        expect(fetchAndPersistAssets).not.toHaveBeenCalled()
+        expect(fetchAndPersistTransactions).not.toHaveBeenCalled()
+    })
+
+    it('stores no cursor when the database is cleared during the change check', async () => {
+        const { useSyncCursorStore } = await import('../polling')
+        const original = useSyncCursorStore.getState
+        useSyncCursorStore.getState = () =>
+            cursorState({ 'algorand/mainnet': 5 }) as never
+        mockSendShouldRefreshRequest.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return { refresh: false, round: 9 }
+        })
+
+        try {
+            service.start()
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL + 100)
+
+            expect(mockSendShouldRefreshRequest).toHaveBeenCalled()
+            expect(mockSetRefreshRound).not.toHaveBeenCalled()
+        } finally {
+            useSyncCursorStore.getState = original
+            service.stop()
+        }
     })
 
     it('skips reconciliation while offline (shares the online gate)', async () => {
