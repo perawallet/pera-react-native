@@ -796,9 +796,18 @@ export class BackupSyncManager {
         backupId: string
         deviceId: string
     }): Promise<void> {
+        const stamped: { state?: SyncState } = {}
         try {
             const next = await this.withEngineDeps(ctx, (deps, state) =>
-                syncBackup(deps, state),
+                syncBackup(
+                    {
+                        ...deps,
+                        onEditsStamped: edited => {
+                            stamped.state = edited
+                        },
+                    },
+                    state,
+                ),
             )
             if (next) {
                 this.commitSyncState(next, ctx.backupId)
@@ -809,7 +818,11 @@ export class BackupSyncManager {
             }
         } catch (error) {
             // A stop mid-run is deliberate, not a failed sync.
-            if (error instanceof BackupSyncAbortedError) return
+            if (error instanceof BackupSyncAbortedError) {
+                if (stamped.state)
+                    this.commitSyncState(stamped.state, ctx.backupId)
+                return
+            }
             if (isBackupDeletedFailure(error)) {
                 await this.handleBackupDeleted(ctx.backupId)
                 return
@@ -823,7 +836,8 @@ export class BackupSyncManager {
             const s =
                 error instanceof BackupPushIncompleteError
                     ? error.state
-                    : (this.state.getSyncState() ??
+                    : (stamped.state ??
+                      this.state.getSyncState() ??
                       createEmptySyncState(ctx.backupId))
             this.commitSyncState(
                 { ...s, lastSyncResult: 'FAILED' },
@@ -872,19 +886,22 @@ export class BackupSyncManager {
             withAuthSecretKey: withBackupAuthSecretKey,
             buildToken: buildBackupWebSocketToken,
             socketFactory: this.deps.socketFactory,
-            onEvent: event => void this.handleSocketEvent(event),
+            onEvent: event => void this.handleSocketEvent(event, ctx.backupId),
         })
         void this.socket.connect()
     }
 
-    async handleSocketEvent(event: BackupWebSocketEvent): Promise<void> {
+    async handleSocketEvent(
+        event: BackupWebSocketEvent,
+        backupId = this.state.getBackupId(),
+    ): Promise<void> {
         switch (event.kind) {
             case 'itemsUpdated': {
                 await this.runPull()
                 break
             }
             case 'backupDeleted': {
-                await this.handleBackupDeleted(this.state.getBackupId())
+                await this.handleBackupDeleted(backupId)
                 break
             }
             default: {

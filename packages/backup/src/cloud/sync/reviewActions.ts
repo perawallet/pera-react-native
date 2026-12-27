@@ -350,6 +350,19 @@ const seedReferenceOf = (collected: CollectedPayloads): Nullable<string> => {
     return null
 }
 
+const accountImportFailure = (
+    state: SyncState,
+    address: string,
+    reason: string,
+): { state: SyncState; summary: ImportSummary } => ({
+    state,
+    summary: {
+        imported: 0,
+        skippedDuplicate: 0,
+        failed: [{ address, reason }],
+    },
+})
+
 /** An HD account needs a second read: its key material lives under the seed's
  *  first derived address, not its own, and without it the import has no
  *  parent to derive from. A record restores every chain of the account. */
@@ -370,14 +383,7 @@ export const importFromBackup = async ({
         ? liveKeys.filter(key => !isAccountItemKey(key))
         : liveKeys
     if (readKeys.length === 0) {
-        return {
-            state,
-            summary: {
-                imported: 0,
-                skippedDuplicate: 0,
-                failed: [{ address, reason: 'Not present in the backup' }],
-            },
-        }
+        return accountImportFailure(state, address, 'Not present in the backup')
     }
 
     const fetched = await deps.readItems(deps.backupId, deps.deviceId, readKeys)
@@ -390,14 +396,11 @@ export const importFromBackup = async ({
     // Importing it would bring nothing back and clear the row; it stays held
     // for the version that can read it.
     if (collected.records.some(record => !isAccountRecordReadable(record))) {
-        return {
+        return accountImportFailure(
             state,
-            summary: {
-                imported: 0,
-                skippedDuplicate: 0,
-                failed: [{ address, reason: 'Needs a newer version of Pera' }],
-            },
-        }
+            address,
+            'Needs a newer version of Pera',
+        )
     }
 
     const seedReference = seedReferenceOf(collected)
@@ -419,7 +422,12 @@ export const importFromBackup = async ({
         }
     }
 
-    const summary = await deps.importAccounts(buildPulledAccounts(collected))
+    const accounts = buildPulledAccounts(collected)
+    if (accounts.length === 0)
+        return accountImportFailure(state, address, 'Could not be read')
+
+    const summary = await deps.importAccounts(accounts)
+    if (summary.failed.length > 0) return { state, summary }
 
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
@@ -858,6 +866,8 @@ export const importContactFromBackup = async ({
 
     const contacts = buildPulledContacts({ records, legacy })
     const summary = await deps.importContacts(contacts)
+    if (summary.failed.length > 0) return { state, summary }
+
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
     for (const key of liveKeys) {
@@ -885,16 +895,21 @@ const passkeyKeysFor = (
         },
     )
 
-/** Mirror of `markContactForBackup`: dropping the tombstone rather than
- *  reviving it is what makes the re-upload correct, since the server deleted
- *  the key and it has to go back at version 0. */
+/** Mirror of `markContactForBackup`: a dead item's tombstone is dropped so it
+ *  goes back at version 0, and one the server still holds keeps its version,
+ *  or every push would conflict. */
 export const markPasskeyForBackup = (
     state: SyncState,
     credentialId: string,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of passkeyKeysFor(state, credentialId)) {
-        delete items[key]
+        const item = items[key] as SyncItemState
+        if (item.status === BackupItemStatus.ACTIVE && item.knownVer > 0) {
+            items[key] = { ...item, pendingDelete: false, pendingImport: false }
+        } else {
+            delete items[key]
+        }
     }
     return { ...state, items }
 }

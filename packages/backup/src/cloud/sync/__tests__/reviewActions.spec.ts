@@ -290,6 +290,45 @@ describe('importFromBackup', () => {
         expect(deps.readItems).not.toHaveBeenCalled()
         expect(summary.failed).toHaveLength(1)
     })
+
+    it('keeps the account up for review when its import fails', async () => {
+        const deps = {
+            ...baseDeps(),
+            readItems: readsFor([accountKey('X'), secretsKey('X')]),
+            decrypt: servingPlaintext({
+                [accountKey('X')]: algo25Address('X'),
+                [secretsKey('X')]: algo25Secrets('X'),
+            }),
+            importAccounts: vi.fn(async () => ({
+                imported: 0,
+                skippedDuplicate: 0,
+                failed: [{ address: 'X', reason: 'keystore' }],
+            })),
+        }
+        const state = withReviewed('X')
+
+        const result = await importFromBackup({ state, address: 'X', deps })
+
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
+    })
+
+    it('fails and keeps the account up for review when none of its items can be read', async () => {
+        const deps = {
+            ...baseDeps(),
+            readItems: readsFor([accountKey('X'), secretsKey('X')]),
+            decrypt: vi.fn(() => {
+                throw new Error('decrypt')
+            }),
+        }
+        const state = withReviewed('X')
+
+        const result = await importFromBackup({ state, address: 'X', deps })
+
+        expect(deps.importAccounts).not.toHaveBeenCalled()
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
+    })
 })
 
 const backupHolding = (
@@ -816,6 +855,26 @@ describe('contact review actions', () => {
         })
     })
 
+    it('importContactFromBackup keeps the contact up for review when its import fails', async () => {
+        const deps = {
+            ...servingContact({ address: 'A', name: 'Alice' }),
+            importContacts: vi.fn(async () => ({
+                imported: 0,
+                failed: [{ id: 'algorand:A', reason: 'taken' }],
+            })),
+        }
+        const state = contact({ pendingImport: true })
+
+        const result = await importContactFromBackup({
+            state,
+            id: 'algorand:A',
+            deps,
+        })
+
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
+    })
+
     it('importContactFromBackup reports a contact the backup no longer holds', async () => {
         const deps = servingContact(null)
 
@@ -1160,6 +1219,31 @@ describe('passkey review actions', () => {
         expect(summary.failed[0].credentialId).toBe('one')
     })
 
+    it('importPasskeyFromBackup keeps the credential up for review when its import fails', async () => {
+        const deps = servingPasskey({
+            credentialId: 'one',
+            origin: 'https://example.com',
+            publicKeySpkiDer: 'pk',
+            createdAt: 5,
+            updatedAt: 5,
+        })
+        deps.importPasskeys.mockResolvedValueOnce({
+            imported: 0,
+            skipped: [],
+            failed: [{ credentialId: 'one', reason: 'native' }],
+        })
+        const state = passkey({ pendingImport: true })
+
+        const result = await importPasskeyFromBackup({
+            state,
+            credentialId: 'one',
+            deps,
+        })
+
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
+    })
+
     it('importPasskeyFromBackup re-reads the item and imports it', async () => {
         const deps = servingPasskey({
             credentialId: 'one',
@@ -1279,6 +1363,21 @@ describe('passkey review actions', () => {
 
             expect(next.items[PASSKEY_ONE_KEY]).toBeUndefined()
             expect(next.items[PASSKEY_ONE_SECRET_KEY]).toBeUndefined()
+        })
+
+        it('markPasskeyForBackup keeps the version of items the server still holds', () => {
+            const next = markPasskeyForBackup(
+                pair({ pendingDelete: true, knownVer: 2, baseVer: 2 }),
+                'one',
+            )
+
+            for (const key of [PASSKEY_ONE_KEY, PASSKEY_ONE_SECRET_KEY]) {
+                expect(next.items[key]).toMatchObject({
+                    pendingDelete: false,
+                    pendingImport: false,
+                    baseVer: 2,
+                })
+            }
         })
 
         it('keepPasskeyInBackup holds both items, labelling the record', () => {
