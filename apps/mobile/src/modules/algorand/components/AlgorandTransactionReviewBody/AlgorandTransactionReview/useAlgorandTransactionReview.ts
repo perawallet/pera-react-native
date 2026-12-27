@@ -23,7 +23,11 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useSingleAssetDetailsQuery } from '@perawallet/wallet-core-assets'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    i18nKey,
+    type ChainScope,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { IconName } from '@components/core'
@@ -50,19 +54,37 @@ export type UseAlgorandTransactionReviewResult = {
     impact: UseBalanceImpactSummaryResult
 }
 
-const TITLE_KEYS: Record<AlgorandTransactionKind, string> = {
-    payment: 'transactions.list_item.send',
-    'asset-transfer': 'transactions.list_item.send',
-    'asset-opt-in': 'transactions.list_item.opt_in',
-    'asset-opt-out': 'transactions.list_item.opt_out',
-    'asset-clawback': 'signing.review.title_clawback',
-    'asset-config': 'transactions.list_item.asset_config',
-    'asset-freeze': 'transactions.list_item.asset_freeze',
-    'key-registration': 'transactions.list_item.key_registration',
-    'app-call': 'transactions.list_item.app_call',
-    'state-proof': 'transactions.list_item.state_proof',
-    heartbeat: 'transactions.list_item.heartbeat',
-    unknown: 'transactions.list_item.default',
+const TITLE_KEYS: Record<AlgorandTransactionKind, I18nKey> = {
+    payment: i18nKey('transactions.list_item.send'),
+    'asset-transfer': i18nKey('transactions.list_item.send'),
+    'asset-opt-in': i18nKey('transactions.list_item.opt_in'),
+    'asset-opt-out': i18nKey('transactions.list_item.opt_out'),
+    'asset-clawback': i18nKey('signing.review.title_clawback'),
+    'asset-config': i18nKey('transactions.list_item.asset_config'),
+    'asset-freeze': i18nKey('transactions.list_item.asset_freeze'),
+    'key-registration': i18nKey('transactions.list_item.key_registration'),
+    'app-call': i18nKey('transactions.list_item.app_call'),
+    'state-proof': i18nKey('transactions.list_item.state_proof'),
+    heartbeat: i18nKey('transactions.list_item.heartbeat'),
+    unknown: i18nKey('transactions.list_item.default'),
+}
+
+const APP_CALL_TITLE_KEYS: Partial<Record<string, I18nKey>> = {
+    clear: i18nKey('signing.review.title_app_clear'),
+    update: i18nKey('signing.review.title_app_update'),
+    delete: i18nKey('signing.review.title_app_delete'),
+}
+
+const titleKeyOf = (
+    kind: AlgorandTransactionKind,
+    view: AlgorandTransactionView,
+): I18nKey => {
+    const { applicationId, onCompletion } = view.applicationTransaction ?? {}
+    const appCallKey =
+        kind === 'app-call' && applicationId && onCompletion
+            ? APP_CALL_TITLE_KEYS[onCompletion]
+            : undefined
+    return appCallKey ?? TITLE_KEYS[kind]
 }
 
 export const useAlgorandTransactionReview = (
@@ -118,7 +140,7 @@ export const useAlgorandTransactionReview = (
         scope,
         kind,
         iconName: algorandTransactionIconName(kind),
-        title: t(TITLE_KEYS[kind]),
+        title: t(titleKeyOf(kind, view)),
         target,
         signingAccount: signingAccount ?? null,
         impact,

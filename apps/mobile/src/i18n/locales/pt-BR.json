@@ -4228,6 +4228,9 @@
             "technical_details": "Detalhes técnicos",
             "technical_details_evm": "Contrato, função e detalhamento da taxa",
             "title_approve": "Aprovar",
+            "title_app_clear": "Limpar dados do app",
+            "title_app_update": "Atualizar app",
+            "title_app_delete": "Excluir app",
             "title_clawback": "Recuperação",
             "title_contract_interaction": "Interação com contrato",
             "token_contract": "Contrato do token {{symbol}}",
@@ -4430,7 +4433,13 @@
             "asset_freeze_confirm_go_to_settings": "Ir para configurações avançadas",
             "asset_freeze_are_you_sure_title": "Tem certeza?",
             "asset_freeze_are_you_sure_description": "Esta assinatura inclui uma transação de congelamento de ativo, que pode impedir que a conta de destino movimente o ativo especificado. Confirme que você entende as consequências antes de continuar.",
-            "asset_freeze_are_you_sure_continue": "Continuar"
+            "asset_freeze_are_you_sure_continue": "Continuar",
+            "app_clear_warning": "Esta transação apaga o que o aplicativo {{id}} guardou para esta conta. O app não pode desfazer isso, e fundos ou posições que ele registra para você podem ser perdidos. Revise com atenção antes de assinar.",
+            "app_clear_group_warning": "Este grupo de transações apaga o que um aplicativo guardou para uma das suas contas. O app não pode desfazer isso, e fundos ou posições que ele registra para você podem ser perdidos. Revise com atenção antes de assinar.",
+            "app_update_warning": "Esta transação substitui o código do aplicativo {{id}}. Revise com atenção antes de assinar.",
+            "app_update_group_warning": "Este grupo de transações substitui o código de um aplicativo. Revise com atenção antes de assinar.",
+            "app_delete_warning": "Esta transação exclui permanentemente o aplicativo {{id}}. Revise com atenção antes de assinar.",
+            "app_delete_group_warning": "Este grupo de transações exclui permanentemente um aplicativo. Revise com atenção antes de assinar."
         },
         "fee_warning": {
             "title": "Taxas fora do padrão",

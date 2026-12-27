@@ -74,6 +74,27 @@ describe('useTransactionWarnings', () => {
         expect(result.current.warningsByType['close-account']).toEqual([])
     })
 
+    it.each([
+        ['clear', 'app-clear'],
+        ['update', 'app-update'],
+        ['delete', 'app-delete'],
+    ] as const)('buckets a %s app call as %s', (onCompletion, type) => {
+        const { result } = renderHook(() =>
+            useTransactionWarnings(
+                makeTx({
+                    applicationTransaction: {
+                        applicationId: 1234n,
+                        onCompletion,
+                    },
+                }),
+            ),
+        )
+
+        expect(result.current.warningsByType[type]).toEqual([
+            { type, senderAddress: SENDER, targetId: '1234' },
+        ])
+    })
+
     it('reports no warnings for a plain payment', () => {
         const { result } = renderHook(() =>
             useTransactionWarnings(

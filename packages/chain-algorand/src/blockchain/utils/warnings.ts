@@ -12,7 +12,31 @@
 
 import type { AlgorandTransactionView } from '../models/transaction-view'
 import { encodeAlgorandAddress } from './addresses'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { TransactionWarning } from '@perawallet/wallet-core-signing'
+
+const APP_CALL_WARNING_TYPES: Partial<
+    Record<string, 'app-clear' | 'app-update' | 'app-delete'>
+> = {
+    clear: 'app-clear',
+    update: 'app-update',
+    delete: 'app-delete',
+}
+
+const appCallWarningOf = (
+    tx: AlgorandTransactionView,
+): Nullable<TransactionWarning> => {
+    const { applicationId, onCompletion } = tx.applicationTransaction ?? {}
+    const type = onCompletion && APP_CALL_WARNING_TYPES[onCompletion]
+    // Id 0 creates the app, so there is nothing yet to clear, change or remove.
+    return type && applicationId
+        ? {
+              type,
+              senderAddress: tx.sender,
+              targetId: applicationId.toString(),
+          }
+        : null
+}
 
 export const aggregateTransactionWarnings = (
     transactions: AlgorandTransactionView[],
@@ -63,6 +87,11 @@ export const aggregateTransactionWarnings = (
                     targetAddress: tx.assetFreezeTransaction.address,
                     assetId: tx.assetFreezeTransaction.assetId,
                 })
+            }
+
+            const appCallWarning = appCallWarningOf(tx)
+            if (appCallWarning) {
+                warnings.push(appCallWarning)
             }
         }
 

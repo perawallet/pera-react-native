@@ -84,8 +84,9 @@ const distinctKeyOf = (warning: TransactionWarning): string =>
         : [
               warning.type,
               warning.senderAddress,
-              warning.targetAddress,
-              warning.assetId,
+              ...('targetAddress' in warning
+                  ? [warning.targetAddress, warning.assetId]
+                  : [warning.targetId]),
           ].join('-')
 
 /**

@@ -92,6 +92,9 @@ export const useTransactionWarnings = (
             'asset-freeze': addressWarnings.filter(
                 w => w.type === 'asset-freeze',
             ),
+            'app-clear': addressWarnings.filter(w => w.type === 'app-clear'),
+            'app-update': addressWarnings.filter(w => w.type === 'app-update'),
+            'app-delete': addressWarnings.filter(w => w.type === 'app-delete'),
         }
     }, [warnings])
 

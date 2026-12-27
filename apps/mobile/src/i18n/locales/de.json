@@ -4203,6 +4203,9 @@
             "technical_details": "Technische Details",
             "technical_details_evm": "Smart Contract, Funktion und Gebühren\u00ADaufschlüsselung",
             "title_approve": "Freigeben",
+            "title_app_clear": "App-Daten löschen",
+            "title_app_update": "App aktualisieren",
+            "title_app_delete": "App löschen",
             "title_clawback": "Clawback",
             "title_contract_interaction": "Smart-Contract-Interaktion",
             "token_contract": "{{symbol}}-Token-Contract",
@@ -4403,7 +4406,13 @@
             "asset_freeze_confirm_go_to_settings": "Zu den erweiterten Einstellungen",
             "asset_freeze_are_you_sure_title": "Bist du sicher?",
             "asset_freeze_are_you_sure_description": "Diese Signatur enthält eine Asset-Freeze-Transaktion, die verhindern kann, dass das Zielkonto mit dem angegebenen Asset transagiert. Stelle sicher, dass du die Auswirkungen verstehst, bevor du fortfährst.",
-            "asset_freeze_are_you_sure_continue": "Weiter"
+            "asset_freeze_are_you_sure_continue": "Weiter",
+            "app_clear_warning": "Diese Transaktion löscht, was die Anwendung {{id}} für dieses Konto gespeichert hat. Die App kann das nicht rückgängig machen, und von ihr verwaltete Guthaben oder Positionen können verloren gehen. Bitte prüfe sorgfältig, bevor du signierst.",
+            "app_clear_group_warning": "Diese Transaktions\u00ADgruppe löscht, was eine Anwendung für eines deiner Konten gespeichert hat. Die App kann das nicht rückgängig machen, und von ihr verwaltete Guthaben oder Positionen können verloren gehen. Bitte prüfe sorgfältig, bevor du signierst.",
+            "app_update_warning": "Diese Transaktion ersetzt den Code der Anwendung {{id}}. Bitte prüfe sorgfältig, bevor du signierst.",
+            "app_update_group_warning": "Diese Transaktions\u00ADgruppe ersetzt den Code einer Anwendung. Bitte prüfe sorgfältig, bevor du signierst.",
+            "app_delete_warning": "Diese Transaktion löscht die Anwendung {{id}} endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "app_delete_group_warning": "Diese Transaktions\u00ADgruppe löscht eine Anwendung endgültig. Bitte prüfe sorgfältig, bevor du signierst."
         },
         "fee_warning": {
             "title": "Nicht standardmäßige Gebühren",

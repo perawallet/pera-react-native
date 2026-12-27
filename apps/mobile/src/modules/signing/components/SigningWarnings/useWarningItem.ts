@@ -38,10 +38,7 @@ export type UseWarningItemResult = Pick<
     'icon' | 'message' | 'emphasis' | 'caption'
 >
 
-type AddressWarning = Extract<
-    TransactionWarning,
-    { type: 'close-account' | 'close-asset' | 'delegation' | 'asset-freeze' }
->
+type AddressWarning = Extract<TransactionWarning, { senderAddress: string }>
 
 const getWarningConfig = (type: AddressWarning['type'], isGroup: boolean) => {
     switch (type) {
@@ -85,6 +82,33 @@ const getWarningConfig = (type: AddressWarning['type'], isGroup: boolean) => {
                 ),
             }
         }
+        case 'app-clear': {
+            return {
+                icon: 'transactions/application-call' as const,
+                messageKey: isGroup
+                    ? i18nKey('transactions.warning.app_clear_group_warning')
+                    : i18nKey('transactions.warning.app_clear_warning'),
+                boldKey: null,
+            }
+        }
+        case 'app-update': {
+            return {
+                icon: 'transactions/application-call' as const,
+                messageKey: isGroup
+                    ? i18nKey('transactions.warning.app_update_group_warning')
+                    : i18nKey('transactions.warning.app_update_warning'),
+                boldKey: null,
+            }
+        }
+        case 'app-delete': {
+            return {
+                icon: 'transactions/application-call' as const,
+                messageKey: isGroup
+                    ? i18nKey('transactions.warning.app_delete_group_warning')
+                    : i18nKey('transactions.warning.app_delete_warning'),
+                boldKey: null,
+            }
+        }
     }
 }
 
@@ -117,15 +141,27 @@ export const useWarningItem = ({
         address: truncateMiddle(warning.senderAddress, LONG_ADDRESS_LENGTH),
     })
 
+    const target =
+        'targetAddress' in warning
+            ? warning.assetId !== undefined &&
+              `${t('transactions.common.asset_id')} ${warning.assetId}`
+            : isGroup &&
+              t('transactions.summary.app_id', { id: warning.targetId })
+
     return {
         icon,
-        message: t(messageKey, {
-            address: truncateMiddle(warning.targetAddress, LONG_ADDRESS_LENGTH),
-        }),
+        message: t(
+            messageKey,
+            'targetAddress' in warning
+                ? {
+                      address: truncateMiddle(
+                          warning.targetAddress,
+                          LONG_ADDRESS_LENGTH,
+                      ),
+                  }
+                : { id: warning.targetId },
+        ),
         emphasis: boldKey ? t(boldKey) : undefined,
-        caption:
-            warning.assetId === undefined
-                ? from
-                : `${from}\n${t('transactions.common.asset_id')} ${warning.assetId}`,
+        caption: target ? `${from}\n${target}` : from,
     }
 }

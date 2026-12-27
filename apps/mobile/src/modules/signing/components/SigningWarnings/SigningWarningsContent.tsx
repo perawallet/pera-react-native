@@ -44,7 +44,7 @@ export const SigningWarningsContent = ({
                     key={
                         warning.type === 'high-fee'
                             ? 'high-fee'
-                            : `${warning.type}-${warning.senderAddress}-${warning.targetAddress}-${warning.assetId}`
+                            : `${warning.type}-${warning.senderAddress}-${'targetAddress' in warning ? `${warning.targetAddress}-${warning.assetId}` : warning.targetId}`
                     }
                     warning={warning}
                     showDivider={index > 0}

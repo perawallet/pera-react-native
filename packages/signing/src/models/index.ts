@@ -213,6 +213,12 @@ export type TransactionWarning =
           targetAddress: string
           assetId?: bigint
       }
+    // App calls that drop the sender's local state, or change or remove the app.
+    | {
+          type: 'app-clear' | 'app-update' | 'app-delete'
+          senderAddress: string
+          targetId: string
+      }
     // Group-level, so no sender/target: the total across signable
     // transactions exceeded the per-group fee allowance (see detectHighGroupFee).
     | {
