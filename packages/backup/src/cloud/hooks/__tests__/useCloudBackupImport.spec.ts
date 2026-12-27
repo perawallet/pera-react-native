@@ -96,6 +96,9 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
             'buildAccount' | 'withEnablement'
         >
     >('@perawallet/wallet-core-accounts/build-account')
+    const { withWatchReplaced } = await vi.importActual<
+        typeof import('@perawallet/wallet-core-accounts')
+    >('@perawallet/wallet-core-accounts')
     const useAccountsStore = (selector?: (s: unknown) => unknown) => {
         const state = {
             accounts: storeState.accounts,
@@ -148,28 +151,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
                     account.chains[scope.chainId as 'algorand']?.address ===
                     address,
             ),
-        withWatchReplaced: (
-            accounts: WalletAccount[],
-            account: WalletAccount,
-        ) => {
-            const place = accounts.find(
-                held =>
-                    held.id === account.id ||
-                    (held.custody.kind === 'watch' &&
-                        Object.entries(account.chains).some(
-                            ([chainId, entry]) =>
-                                held.chains[chainId as 'algorand']?.address ===
-                                entry?.address,
-                        )),
-            )
-            const written = { ...account, id: place?.id ?? account.id }
-            return {
-                accounts: place
-                    ? accounts.map(held => (held === place ? written : held))
-                    : [...accounts, written],
-                written,
-            }
-        },
+        withWatchReplaced,
         useAccountsStore,
         useImportAccount: (scope: unknown) => {
             importScopes.push(scope)
@@ -313,10 +295,12 @@ beforeEach(() => {
     addressCodecs.register({
         chainId: 'algorand',
         isValid: isValidAddressMock,
+        areEqual: (a: string, b: string) => a === b,
     } as never)
     addressCodecs.register({
         chainId: 'ethereum',
         isValid: isValidAddressMock,
+        areEqual: (a: string, b: string) => a === b,
     } as never)
     // The first-derived (acc0/idx0) child is the seed's own reference.
     seedReferenceMock.mockImplementation(async () => 'FIRST')
@@ -1432,6 +1416,7 @@ describe('useCloudBackupImport on another chain', () => {
             addressCodecs.register({
                 chainId,
                 isValid: isValidAddressMock,
+                areEqual: (a: string, b: string) => a === b,
             } as never)
         const { current } = renderImport()
 
@@ -2029,6 +2014,7 @@ describe('useCloudBackupImport hardware on several chains', () => {
             addressCodecs.register({
                 chainId: 'base',
                 isValid: isValidAddressMock,
+                areEqual: (a: string, b: string) => a === b,
             } as never)
             const existing: WalletAccount = {
                 id: 'existing',
