@@ -111,6 +111,9 @@ export const resolveArc0001SignTxnRequest = (
     const signerOverrides = new Map<number, string>()
     const passthrough = new Map<number, string>()
     let requestedCount = 0
+    // The pipeline signs one group per signer, own-key signing apart.
+    const signingGroups = new Set<string>()
+    let isMultisigInvolved = false
     const heldAddresses = context.heldAddresses ?? context.signableAddresses
 
     for (let i = 0; i < transactions.length; i++) {
@@ -195,6 +198,11 @@ export const resolveArc0001SignTxnRequest = (
         if (signsWithOwnKey) {
             signerOverrides.set(toSignIndex, candidate)
         }
+        signingGroups.add(`${candidate}:${signsWithOwnKey}`)
+        const multisigs = signsWithOwnKey
+            ? context.multisigAddresses
+            : context.multisigSignedAddresses
+        isMultisigInvolved ||= multisigs?.has(candidate) ?? false
     }
 
     // A request that asked for at least one signature but yielded nothing
@@ -206,6 +214,15 @@ export const resolveArc0001SignTxnRequest = (
         throw new Arc0001Error(
             Arc0001ErrorCode.Unauthorized,
             'the wallet cannot sign any of the requested transactions',
+        )
+    }
+
+    // A multisig's part goes to its co-signers and everyone else's straight
+    // back to the dApp, and one request has only one of the two answers.
+    if (isMultisigInvolved && signingGroups.size > 1) {
+        throw new Arc0001Error(
+            Arc0001ErrorCode.Unsupported,
+            'transactions of a multisig account cannot be signed together with those of another account',
         )
     }
 

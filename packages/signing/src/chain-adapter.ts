@@ -399,6 +399,8 @@ export type DappResolveContext = {
      * their signatures.
      */
     multisigAddresses?: ReadonlySet<string>
+    /** Held addresses a multisig signs for: every multisig, and every account delegated to one. */
+    multisigSignedAddresses?: ReadonlySet<string>
     maxTransactions?: number
 }
 

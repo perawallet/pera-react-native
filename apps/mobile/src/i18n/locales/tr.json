@@ -3661,7 +3661,8 @@
             "fee_shortfall": {
                 "title": "Ücret için yeterli {{symbol}} yok",
                 "body": "Bu gönderim en fazla {{fee}} ücret tutabilir. Miktarı azalt veya daha yavaş bir ücret seç.",
-                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç."
+                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç.",
+                "body_fixed_fee": "Bu gönderimin ağ ücreti {{fee}}. Bu hesaba {{symbol}} ekle ve tekrar dene."
             },
             "fee_unavailable": {
                 "title": "Ücret tahmin edilemedi",
