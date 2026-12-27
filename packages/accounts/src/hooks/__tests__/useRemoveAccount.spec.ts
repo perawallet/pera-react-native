@@ -31,6 +31,7 @@ import {
     testAccount,
 } from '../../__tests__/accountFactory'
 import { ETHEREUM, registerChainFamilies } from '../../__tests__/chainFamilies'
+import { fakeAccountsChain } from '../../__tests__/fakeAccountsChain'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const original =
@@ -734,6 +735,41 @@ describe('useRemoveAccount', () => {
         await waitFor(() => expect(errorSpy).toHaveBeenCalled())
         expect(cleanupRemovedAccountData).toHaveBeenCalledTimes(2)
         errorSpy.mockRestore()
+    })
+
+    describe('an account another one is rekeyed to', () => {
+        beforeEach(() => {
+            const authority = ledgerAccount('LEDGER1', 0)
+            const rekeyed = ledgerAccount('LEDGER2', 1)
+            useAccountsStore.setState({ accounts: [authority, rekeyed] })
+            vi.mocked(
+                fakeAccountsChain().adapter.authority!.accountsDelegatedTo,
+            ).mockImplementation(address =>
+                address === 'LEDGER1' ? [rekeyed] : [],
+            )
+        })
+
+        test('is not removed', async () => {
+            const { result } = renderWithClient()
+
+            await expect(result.current('LEDGER1')).rejects.toMatchObject({
+                name: 'AccountHasRekeyedDependentsError',
+                dependentCount: 1,
+            })
+
+            expect(ids()).toEqual(['LEDGER1', 'LEDGER2'])
+            expect(cleanupRemovedAccountData).not.toHaveBeenCalled()
+        })
+
+        test('is removed for a caller that has to clear its record', async () => {
+            const { result } = renderWithClient()
+
+            await act(async () =>
+                result.current('LEDGER1', { allowRekeyedDependents: true }),
+            )
+
+            expect(ids()).toEqual(['LEDGER2'])
+        })
     })
 
     test('leaves the wallet as it is for an unknown id', async () => {

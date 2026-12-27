@@ -216,6 +216,18 @@ export class AccountKeyCopiesRemainError extends AccountError {
     }
 }
 
+/** Other held accounts are rekeyed to the one being removed, which would
+ *  leave them with nothing to sign with. */
+export class AccountHasRekeyedDependentsError extends AccountError {
+    constructor(readonly dependentCount: number) {
+        super('Other accounts are rekeyed to the account', undefined, {
+            params: { dependentCount },
+            expected: true,
+        })
+        this.name = 'AccountHasRekeyedDependentsError'
+    }
+}
+
 /**
  * The address a key or derivation path produced isn't the one the caller
  * holds for it, so the source (e.g. a backup) is corrupt or mismatched.

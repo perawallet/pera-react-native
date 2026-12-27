@@ -41,7 +41,9 @@ export const useAccountKeyMissingNotice = (
     // record has to go before the recovery phrase can bring the account back.
     const handleRemoveAndRestore = useCallback(async () => {
         setIsConfirmVisible(false)
-        await removeAccount(account.id)
+        // Accounts rekeyed to it stay: they name its address, which the
+        // restore brings back with a key that can sign for them again.
+        await removeAccount(account.id, { allowRekeyedDependents: true })
         // With no account left, the root navigator already shows onboarding.
         if (getAllAccounts().length > 0) {
             navigationRef.navigate('AddAccount', {
