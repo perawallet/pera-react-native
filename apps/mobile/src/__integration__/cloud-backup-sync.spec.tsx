@@ -268,9 +268,11 @@ describe('Flow: Cloud backup → Sync (push round-trip)', () => {
         await manager.syncNow()
         expect(getItem(recordKey(addressOf(account)))).toBeDefined()
 
-        expect(await manager.deleteAccountFromBackup(addressOf(account))).toBe(
-            'settled',
-        )
+        expect(
+            await manager.deleteAccountFromBackup(addressOf(account), {
+                accountId: account.id,
+            }),
+        ).toBe('settled')
         useAccountsStore.getState().setAccounts([])
         await manager.syncNow()
 
@@ -337,17 +339,21 @@ describe('Flow: Cloud backup → Sync (push round-trip)', () => {
 
         // The seed rides under the FIRST derived address, so deleting that
         // account must not take the key material its sibling still needs.
-        expect(await manager.deleteAccountFromBackup(addressOf(first))).toBe(
-            'settled',
-        )
+        expect(
+            await manager.deleteAccountFromBackup(addressOf(first), {
+                accountId: first.id,
+            }),
+        ).toBe('settled')
 
         expect(getItem(recordKey(`${addressOf(first)}/0/0`))).toBeUndefined()
         expect(getItem(recordKey(`${addressOf(first)}/0/1`))).toBeDefined()
         expect(getItem(secretsKey(addressOf(first)))).toBeDefined()
 
-        expect(await manager.deleteAccountFromBackup(addressOf(second))).toBe(
-            'settled',
-        )
+        expect(
+            await manager.deleteAccountFromBackup(addressOf(second), {
+                accountId: second.id,
+            }),
+        ).toBe('settled')
 
         expect(getItem(recordKey(`${addressOf(first)}/0/1`))).toBeUndefined()
         expect(getItem(secretsKey(addressOf(first)))).toBeUndefined()
