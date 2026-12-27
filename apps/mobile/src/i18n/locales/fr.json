@@ -2107,6 +2107,7 @@
             "status_waiting": "Prêt à finaliser dans {{seconds}} s",
             "status_ready": "Prêt à finaliser. Confirmez la transaction pour transférer les fonds sur votre compte.",
             "status_none": "Aucun retrait en cours.",
+            "status_error": "Impossible de vérifier si un retrait est en cours.",
             "complete_button": "Finaliser le retrait",
             "cancel_button": "Annuler le retrait",
             "in_progress_button": "Retrait en cours",

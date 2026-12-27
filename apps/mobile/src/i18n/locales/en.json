@@ -2107,6 +2107,7 @@
             "status_waiting": "Ready to complete in {{seconds}}s",
             "status_ready": "Ready to complete. Confirm the transaction to move the funds to your account.",
             "status_none": "No withdrawal in progress.",
+            "status_error": "We couldn't check for an open withdrawal.",
             "complete_button": "Complete withdrawal",
             "cancel_button": "Cancel withdrawal",
             "in_progress_button": "Withdrawal in progress",

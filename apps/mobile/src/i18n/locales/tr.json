@@ -2107,6 +2107,7 @@
             "status_waiting": "{{seconds}} saniye içinde tamamlanmaya hazır",
             "status_ready": "Tamamlanmaya hazır. Fonları hesabına aktarmak için işlemi onayla.",
             "status_none": "Devam eden bir çekim yok.",
+            "status_error": "Devam eden bir çekim olup olmadığını kontrol edemedik.",
             "complete_button": "Çekimi tamamla",
             "cancel_button": "Çekimi iptal et",
             "in_progress_button": "Çekim devam ediyor",

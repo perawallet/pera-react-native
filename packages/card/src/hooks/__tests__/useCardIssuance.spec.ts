@@ -146,6 +146,33 @@ describe.each(SCOPES)('useCardIssuance ($chainId)', SCOPE => {
         expect(orderCard).not.toHaveBeenCalled()
     })
 
+    it('keeps watching the verification after a failed read', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            fetchCardStatus.mockResolvedValue(null)
+            fetchUser
+                .mockResolvedValueOnce(user(VerificationState.Pending))
+                .mockRejectedValueOnce(new Error('offline'))
+                .mockResolvedValue(user(VerificationState.Rejected))
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(
+                    CardIssuanceState.VerificationPending,
+                ),
+            )
+
+            await act(() => vi.advanceTimersByTimeAsync(31_000))
+
+            expect(result.current.state).toBe(
+                CardIssuanceState.VerificationRejected,
+            )
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it('REJECTED verification is terminal and never orders', async () => {
         fetchCardStatus.mockResolvedValue(null)
         fetchUser.mockResolvedValue(user(VerificationState.Rejected))
