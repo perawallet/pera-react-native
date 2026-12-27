@@ -36,6 +36,7 @@ const INITIAL = [
     'CREATE TABLE submission_attempts (id TEXT PRIMARY KEY, note TEXT)',
     'CREATE TABLE transaction_batches (id TEXT PRIMARY KEY)',
     'CREATE TABLE review_approvals (id TEXT PRIMARY KEY)',
+    'CREATE TABLE account_added_tokens (asset_id TEXT PRIMARY KEY)',
     'CREATE TABLE assets_node (id TEXT)',
 ].join('\n--> statement-breakpoint\n')
 
@@ -162,12 +163,16 @@ describe('initializeDatabase recovery', () => {
 
         it('rebuilds the file, carrying the rows the new schema accepts', async () => {
             const db = await duplicateAttempts()
+            await db.run(
+                sql`INSERT INTO account_added_tokens (asset_id) VALUES ('0xT')`,
+            )
             const fresh = openDatabase()
             const service = createService(db, { replacement: () => fresh })
 
             await initializeDatabase(service, { recovery })
 
             expect(getDatabase()).toBe(fresh)
+            expect(await rows(fresh, 'account_added_tokens')).toHaveLength(1)
             expect(service.moveAside).toHaveBeenCalledOnce()
             expect(await rows(fresh, 'submission_attempts')).toHaveLength(1)
             expect(await rows(db, 'submission_attempts')).toHaveLength(2)
@@ -181,7 +186,7 @@ describe('initializeDatabase recovery', () => {
                 expect.objectContaining({
                     operation: 'rebuild',
                     outcome: 'applied',
-                    counts: { seen: 2, changed: 1, failed: 1 },
+                    counts: { seen: 3, changed: 2, failed: 1 },
                 }),
             ])
         })

@@ -16,22 +16,14 @@ import { Decimal } from 'decimal.js'
 import { usePreferredAmount } from '../usePreferredAmount'
 
 const mockUseCurrency = vi.hoisted(() => vi.fn())
-const mockUsePreferredCurrencyPriceQuery = vi.hoisted(() => vi.fn())
 const mockUseAssetPricesQuery = vi.hoisted(() => vi.fn())
 
 vi.mock('@perawallet/wallet-core-currencies', () => ({
     useCurrency: mockUseCurrency,
-    usePreferredCurrencyPriceQuery: mockUsePreferredCurrencyPriceQuery,
 }))
 
-const NATIVE_ASSET = vi.hoisted(() => ({ unitName: 'ALGO' }))
-
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    useIsNativeAssetId: (scope: { chainId: string }) => (id: unknown) =>
-        String(id) === (scope.chainId === 'ethereum' ? 'native' : '0'),
-    isNativeAssetId: (_chainId: string, id: string) => id === '0',
     useAssetPricesQuery: mockUseAssetPricesQuery,
-    useNativeAsset: () => NATIVE_ASSET,
 }))
 
 describe('usePreferredAmount', () => {
@@ -40,7 +32,6 @@ describe('usePreferredAmount', () => {
 
         mockUseCurrency.mockReturnValue({
             preferredCurrency: 'USD',
-            fallbackCurrency: 'USD',
             usdToPreferred: (v: Decimal) => v,
         })
 
@@ -48,17 +39,11 @@ describe('usePreferredAmount', () => {
             data: new Map(),
             isPending: false,
         })
-
-        mockUsePreferredCurrencyPriceQuery.mockReturnValue({
-            data: undefined,
-            isPending: false,
-        })
     })
 
     it('displays in preferred fiat currency with converted value', () => {
         mockUseCurrency.mockReturnValue({
             preferredCurrency: 'EUR',
-            fallbackCurrency: 'USD',
             usdToPreferred: (v: Decimal) => v.mul(new Decimal('0.85')),
         })
 
@@ -80,98 +65,9 @@ describe('usePreferredAmount', () => {
         expect(result.current.isPending).toBe(false)
     })
 
-    it('falls back when preferred=ALGO and source=ALGO', () => {
-        mockUseCurrency.mockReturnValue({
-            preferredCurrency: 'ALGO',
-            fallbackCurrency: 'USD',
-            usdToPreferred: (v: Decimal) => v,
-        })
-
-        // ALGO USD price = 0.15
-        const usdPrices = new Map([
-            ['0', { assetId: '0', usdPrice: new Decimal('0.15') }],
-        ])
-        mockUseAssetPricesQuery.mockReturnValue({
-            data: usdPrices,
-            isPending: false,
-        })
-
-        // USD→USD rate = 1
-        mockUsePreferredCurrencyPriceQuery.mockReturnValue({
-            data: { usdPrice: new Decimal('1') },
-            isPending: false,
-        })
-
-        const { result } = renderHook(() =>
-            usePreferredAmount(new Decimal(100), '0'),
-        )
-
-        expect(result.current.displayCurrency).toBe('USD')
-        // 100 * 0.15 (USD price) = 15 USD value, * 1 (fallback rate) = 15
-        expect(result.current.convertedValue).toEqual(new Decimal(15))
-        expect(result.current.isPending).toBe(false)
-    })
-
-    it('displays in ALGO when preferred=ALGO and source is non-ALGO', () => {
-        mockUseCurrency.mockReturnValue({
-            preferredCurrency: 'ALGO',
-            fallbackCurrency: 'USD',
-            // ALGO preferred: usdToPreferred divides by ALGO USD price
-            usdToPreferred: (v: Decimal) => v.div(new Decimal('0.15')),
-        })
-
-        // ASA USD price = 1.50 (meaning 1 ASA = $1.50)
-        const usdPrices = new Map([
-            ['123', { assetId: '123', usdPrice: new Decimal('1.50') }],
-        ])
-        mockUseAssetPricesQuery.mockReturnValue({
-            data: usdPrices,
-            isPending: false,
-        })
-
-        const { result } = renderHook(() =>
-            usePreferredAmount(new Decimal(5), '123'),
-        )
-
-        expect(result.current.displayCurrency).toBe('ALGO')
-        // 5 * 1.50 = 7.5 USD, / 0.15 = 50 ALGO
-        expect(result.current.convertedValue).toEqual(new Decimal(50))
-        expect(result.current.isPending).toBe(false)
-    })
-
-    it('uses fallback currency when forceFallback=true', () => {
-        mockUseCurrency.mockReturnValue({
-            preferredCurrency: 'ALGO',
-            fallbackCurrency: 'EUR',
-            usdToPreferred: (v: Decimal) => v.div(new Decimal('0.15')),
-        })
-
-        const usdPrices = new Map([
-            ['123', { assetId: '123', usdPrice: new Decimal('1.50') }],
-        ])
-        mockUseAssetPricesQuery.mockReturnValue({
-            data: usdPrices,
-            isPending: false,
-        })
-
-        mockUsePreferredCurrencyPriceQuery.mockReturnValue({
-            data: { usdPrice: new Decimal('0.85') },
-            isPending: false,
-        })
-
-        const { result } = renderHook(() =>
-            usePreferredAmount(new Decimal(5), '123', true),
-        )
-
-        expect(result.current.displayCurrency).toBe('EUR')
-        // 5 * 1.50 (USD) = 7.5 USD * 0.85 (EUR rate) = 6.375
-        expect(result.current.convertedValue).toEqual(new Decimal(6.375))
-    })
-
     it('returns isPending=true while fiat prices load', () => {
         mockUseCurrency.mockReturnValue({
             preferredCurrency: 'EUR',
-            fallbackCurrency: 'USD',
             usdToPreferred: (v: Decimal) => v,
         })
 
@@ -197,9 +93,17 @@ describe('usePreferredAmount', () => {
         expect(result.current.convertedValue).toBeNull()
     })
 
+    it('values a zero amount at zero without a price', () => {
+        const { result } = renderHook(() =>
+            usePreferredAmount(new Decimal(0), '0'),
+        )
+
+        expect(result.current.convertedValue).toEqual(new Decimal(0))
+    })
+
     it('keeps a real zero price as zero', () => {
         const { result } = renderHook(() =>
-            usePreferredAmount(new Decimal(10), '0', false, new Decimal(0)),
+            usePreferredAmount(new Decimal(10), '0', new Decimal(0)),
         )
 
         expect(result.current.convertedValue).toEqual(new Decimal(0))
@@ -218,35 +122,9 @@ describe('usePreferredAmount', () => {
         expect(result.current.convertedValue).toBeNull()
     })
 
-    it('returns isPending=true while fallback rate loads', () => {
-        mockUseCurrency.mockReturnValue({
-            preferredCurrency: 'ALGO',
-            fallbackCurrency: 'EUR',
-            usdToPreferred: (v: Decimal) => v,
-        })
-
-        mockUseAssetPricesQuery.mockReturnValue({
-            data: new Map(),
-            isPending: false,
-        })
-
-        mockUsePreferredCurrencyPriceQuery.mockReturnValue({
-            data: undefined,
-            isPending: true,
-        })
-
-        const { result } = renderHook(() =>
-            usePreferredAmount(new Decimal(100), '0'),
-        )
-
-        expect(result.current.isPending).toBe(true)
-        expect(result.current.convertedValue).toBeNull()
-    })
-
     it('uses pre-fetched usdPrice and skips asset price query', () => {
         mockUseCurrency.mockReturnValue({
             preferredCurrency: 'EUR',
-            fallbackCurrency: 'USD',
             usdToPreferred: (v: Decimal) => v.mul(new Decimal('0.85')),
         })
 
@@ -257,12 +135,7 @@ describe('usePreferredAmount', () => {
         })
 
         const { result } = renderHook(() =>
-            usePreferredAmount(
-                new Decimal(10),
-                '123',
-                false,
-                new Decimal('1.50'),
-            ),
+            usePreferredAmount(new Decimal(10), '123', new Decimal('1.50')),
         )
 
         expect(result.current.displayCurrency).toBe('EUR')
@@ -277,39 +150,10 @@ describe('usePreferredAmount', () => {
         )
     })
 
-    it("keeps ALGO as the display currency for another chain's native asset", () => {
-        const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
-        mockUseCurrency.mockReturnValue({
-            preferredCurrency: 'ALGO',
-            fallbackCurrency: 'USD',
-            usdToPreferred: (v: Decimal) => v.div(new Decimal('0.15')),
-        })
-        mockUseAssetPricesQuery.mockReturnValue({
-            data: new Map([
-                ['native', { assetId: 'native', usdPrice: new Decimal('3') }],
-            ]),
-            isPending: false,
-        })
-
-        const { result } = renderHook(() =>
-            usePreferredAmount(
-                new Decimal(1),
-                'native',
-                false,
-                undefined,
-                scope,
-            ),
-        )
-
-        expect(result.current.displayCurrency).toBe('ALGO')
-        expect(result.current.convertedValue).toEqual(new Decimal(20))
-    })
-
     it('prices the asset on the scope it is given', () => {
         const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
         mockUseCurrency.mockReturnValue({
             preferredCurrency: 'EUR',
-            fallbackCurrency: 'USD',
             usdToPreferred: (v: Decimal) => v,
         })
         mockUseAssetPricesQuery.mockReturnValue({
@@ -318,13 +162,7 @@ describe('usePreferredAmount', () => {
         })
 
         renderHook(() =>
-            usePreferredAmount(
-                new Decimal(1),
-                '0xabc',
-                false,
-                undefined,
-                scope,
-            ),
+            usePreferredAmount(new Decimal(1), '0xabc', undefined, scope),
         )
 
         expect(mockUseAssetPricesQuery).toHaveBeenCalledWith(

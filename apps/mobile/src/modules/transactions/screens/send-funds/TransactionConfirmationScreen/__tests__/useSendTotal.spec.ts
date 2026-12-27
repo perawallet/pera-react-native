@@ -134,7 +134,6 @@ describe('useSendTotal', () => {
         expect(usePreferredAmount).toHaveBeenCalledWith(
             new Decimal(25),
             '0xusdc',
-            false,
             undefined,
             SCOPE,
         )
