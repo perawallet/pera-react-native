@@ -181,6 +181,25 @@ describe('useSigningCompletedDriver', () => {
             })
         })
 
+        it('drops the direction controls a dApp name uses to read backwards', () => {
+            seedConnection('wc-client-9', {
+                source: 'external-browser',
+                browserName: 'Chrome',
+            })
+            renderHook(() => useSigningCompletedDriver())
+
+            publishCompleted(
+                buildRequest('walletconnect', {
+                    transportId: 'wc-client-9',
+                    name: '\u202EppAd resworB\u202C',
+                    url: 'https://browser-dapp.example',
+                }),
+            )
+
+            const contents = requestBottomSheetMock.mock.calls[0][0].contents
+            expect(contents.props.returnToDapp.dappName).toBe('ppAd resworB')
+        })
+
         it('passes no origin for a WC session that was not browser-initiated', () => {
             renderHook(() => useSigningCompletedDriver())
 

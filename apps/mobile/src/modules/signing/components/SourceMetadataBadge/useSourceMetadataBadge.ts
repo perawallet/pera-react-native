@@ -29,6 +29,7 @@ import {
 import { useSiteSafetyQuery } from '@perawallet/wallet-core-site-safety'
 import { useLanguage } from '@hooks/useLanguage'
 import { getPreferredDappIcon } from '@modules/walletconnect'
+import { toPeerDisplayText } from '@utils/peerDisplay'
 import { useSignRequestScope } from '../../hooks/useSignRequestScope'
 
 const siteKeyOf = (value?: string): Optional<string> =>
@@ -48,7 +49,8 @@ export const useSourceMetadataBadge = (
     })
 
     const displayIcon = getPreferredDappIcon(metadata.icons) ?? project?.logoPng
-    const displayName = metadata.name ?? project?.name
+    const displayName =
+        toPeerDisplayText(metadata.name ?? project?.name) || undefined
 
     // Same inputs as the sign gate, so this reads its cached verdict.
     const attestedOrigin = metadata.verification?.verifiedOrigin

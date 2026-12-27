@@ -30,6 +30,7 @@ import { AssetAmount } from '@components/AssetAmount'
 import { useNativeAsset } from '@perawallet/wallet-core-assets'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { toPeerDisplayText } from '@utils/peerDisplay'
 import { Decimal } from 'decimal.js'
 
 export type ArbitraryDataSigningDetailsViewProps = {
@@ -77,7 +78,7 @@ export const ArbitraryDataSigningDetailsView = ({
                 </KeyValueRow>
                 <KeyValueRow title={t('signing.arbitrary_data_details.to')}>
                     <PWText>
-                        {request?.sourceMetadata?.name ??
+                        {toPeerDisplayText(request?.sourceMetadata?.name) ||
                             t('signing.arbitrary_data_details.unnamed')}
                     </PWText>
                 </KeyValueRow>
