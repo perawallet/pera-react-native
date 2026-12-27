@@ -55,7 +55,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
 import { QUERY_CACHE_STORAGE_KEY } from '@providers/query-cache-persister'
 import { clearStagedFiles } from '@utils/stagedFiles'
-import { clearWebViewData } from './clearWebViewData'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 import { withDevicesHeld } from './withDevicesHeld'
@@ -102,7 +101,7 @@ export const retryWebViewDataClear = async (): Promise<void> => {
         const storage = getProvider().keyValueStorage
         if (storage.getItem(WEB_VIEW_CLEAR_PENDING_KEY) === null) return
         storage.removeItem(WEB_VIEW_CLEAR_PENDING_KEY)
-        await clearWebViewData()
+        await getProvider().webViewData.clear()
     } catch (error) {
         logger.error('Failed to clear the in-app browser data again', { error })
     }
@@ -337,7 +336,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // 13. Sites remember their visitor, and what they were connected to. After
         // the stores, which close the in-app browser.
         try {
-            await clearWebViewData()
+            await getProvider().webViewData.clear()
         } catch (e) {
             logger.error('Failed to clear the in-app browser data', {
                 error: e,

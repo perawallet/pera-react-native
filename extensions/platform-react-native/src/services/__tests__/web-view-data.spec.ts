@@ -12,7 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireOptionalNativeModule } from 'expo'
-import { clearWebViewData } from '../clearWebViewData'
+import { RNWebViewDataService } from '../web-view-data'
 
 vi.mock('expo', () => ({ requireOptionalNativeModule: vi.fn() }))
 
@@ -21,7 +21,9 @@ const nativeClears = (clear: () => Promise<void>) =>
         .mocked(requireOptionalNativeModule)
         .mockReturnValue({ clearWebViewData: clear })
 
-describe('clearWebViewData', () => {
+const clearWebViewData = () => new RNWebViewDataService().clear()
+
+describe('RNWebViewDataService', () => {
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
 

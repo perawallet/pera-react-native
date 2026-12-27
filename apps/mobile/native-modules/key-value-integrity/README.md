@@ -19,7 +19,8 @@ check has to happen before MMKV touches the file, which only native code can do.
   the in-app browser opened. It has nothing to do with MMKV: it lives here because
   Reset All Data needs it and it is too small for a module of its own. The only
   asynchronous one. On Android it rejects when the cache could not be cleared,
-  after clearing the rest. Called from `apps/mobile/src/hooks/clearWebViewData.ts`.
+  after clearing the rest. Called from
+  `extensions/platform-react-native/src/services/web-view-data.ts`.
 
 ## Directory
 

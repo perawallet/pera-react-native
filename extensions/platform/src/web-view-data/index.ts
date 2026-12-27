@@ -10,5 +10,7 @@
  limitations under the License
  */
 
-// The extension opens sites in browser tabs, whose data is the browser's.
-export const clearWebViewData = async (): Promise<void> => {}
+export interface WebViewDataService {
+    /** Cookies, site storage and cache of every page opened in the in-app browser. */
+    clear(): Promise<void>
+}

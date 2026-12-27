@@ -12,6 +12,7 @@
 
 import { requireOptionalNativeModule } from 'expo'
 import { withTimeout } from '@perawallet/wallet-core-shared'
+import type { WebViewDataService } from '@perawallet/wallet-extension-platform'
 
 // Nobody may be kept waiting on a wipe if the platform never answers.
 const CLEAR_TIMEOUT_MS = 5000
@@ -20,15 +21,16 @@ interface NativeWebViewData {
     clearWebViewData(): Promise<void>
 }
 
-/** Cookies, site storage and cache of every page opened in the in-app browser. */
-export const clearWebViewData = async (): Promise<void> => {
-    const native = requireOptionalNativeModule<NativeWebViewData>(
-        'PeraKeyValueIntegrity',
-    )
-    if (!native) throw new Error('PeraKeyValueIntegrity is missing')
-    await withTimeout(
-        native.clearWebViewData(),
-        CLEAR_TIMEOUT_MS,
-        'Clearing the WebView data',
-    )
+export class RNWebViewDataService implements WebViewDataService {
+    async clear(): Promise<void> {
+        const native = requireOptionalNativeModule<NativeWebViewData>(
+            'PeraKeyValueIntegrity',
+        )
+        if (!native) throw new Error('PeraKeyValueIntegrity is missing')
+        await withTimeout(
+            native.clearWebViewData(),
+            CLEAR_TIMEOUT_MS,
+            'Clearing the WebView data',
+        )
+    }
 }

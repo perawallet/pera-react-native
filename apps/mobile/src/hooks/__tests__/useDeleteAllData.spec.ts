@@ -49,6 +49,7 @@ const mockDiscardKeptDatabase = vi.fn().mockResolvedValue(undefined)
 const mockResetLegacyData = vi.fn().mockResolvedValue(undefined)
 const mockClearPasskeyCredentials = vi.fn().mockResolvedValue(undefined)
 const mockClearConnections = vi.fn().mockResolvedValue(undefined)
+const mockClearWebViewData = vi.fn().mockResolvedValue(undefined)
 
 const mockKeyValueStorage = {
     removeItem: mockRemoveItem,
@@ -64,6 +65,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
         migration: { resetLegacyData: mockResetLegacyData },
         passkeyAutofill: { clearCredentials: mockClearPasskeyCredentials },
         connections: { store: { clear: mockClearConnections } },
+        webViewData: { clear: () => mockClearWebViewData() },
     }),
     clearKeystore: (...args: unknown[]) => mockClearKeystore(...args),
 }))
@@ -142,11 +144,6 @@ vi.mock('@perawallet/wallet-core-walletconnect', () => ({
 const mockDestroyVault = vi.fn().mockResolvedValue(undefined)
 vi.mock('../destroyVault', () => ({
     destroyVault: (...args: unknown[]) => mockDestroyVault(...args),
-}))
-
-const mockClearWebViewData = vi.fn().mockResolvedValue(undefined)
-vi.mock('../clearWebViewData', () => ({
-    clearWebViewData: () => mockClearWebViewData(),
 }))
 
 const mockClearStagedFiles = vi.fn()
