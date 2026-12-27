@@ -224,8 +224,11 @@ export const useTransactionConfirmationScreen =
                     : undefined,
             [isFeeCoverageChecked, selectedAccount, nativeAsset.assetId, scope],
         )
-        const { data: nativeSpendable } =
-            useSpendableBalanceQuery(nativeSpendableInput)
+        const {
+            data: nativeSpendable,
+            isError: isSpendableError,
+            refresh: refreshSpendable,
+        } = useSpendableBalanceQuery(nativeSpendableInput)
 
         // The amount step sized MAX at the stored speed; the review re-sizes it to the speed picked
         // here, so switching speed never leaves a shortfall or extra unspent fee. The fee is priced at
@@ -407,12 +410,24 @@ export const useTransactionConfirmationScreen =
             (isFeeCoverageChecked && (!nativeSpendable || !baseUnitAmount))
 
         const feeError = useMemo((): Optional<FeeErrorNotice> => {
-            if (!isFeeError) return undefined
-            return {
-                ...feeErrorCopy(feeEstimateError, t),
-                isRetrying: isFeeRetrying,
+            if (isFeeError) {
+                return {
+                    ...feeErrorCopy(feeEstimateError, t),
+                    isRetrying: isFeeRetrying,
+                }
             }
-        }, [isFeeError, feeEstimateError, isFeeRetrying, t])
+            if (!isSpendableError) return undefined
+            return {
+                title: t('send_funds.input.unreadable_title'),
+                body: t('send_funds.input.unreadable_body'),
+                canRetry: true,
+                isRetrying: false,
+            }
+        }, [isFeeError, feeEstimateError, isFeeRetrying, isSpendableError, t])
+        const retryFee = useCallback(() => {
+            if (isFeeError) refreshFee()
+            if (isSpendableError) refreshSpendable()
+        }, [isFeeError, refreshFee, isSpendableError, refreshSpendable])
 
         const sendTotal = useSendTotal({
             scope,
@@ -533,6 +548,6 @@ export const useTransactionConfirmationScreen =
             feeShortfall,
             isFeeCoveragePending,
             feeError,
-            retryFee: refreshFee,
+            retryFee,
         }
     }

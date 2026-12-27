@@ -1026,6 +1026,31 @@ describe('useTransactionConfirmationScreen', () => {
             expect(result.current.feeError?.isRetrying).toBe(true)
         })
 
+        it('says the native balance could not be read and reads it again on retry', () => {
+            const refresh = vi.fn()
+            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
+                data: undefined,
+                isPending: false,
+                isError: true,
+                refresh,
+            })
+            const result = confirmNativeSend(new Decimal(1))
+
+            expect(result.current.isFeeCoveragePending).toBe(true)
+            expect(result.current.feeError).toEqual({
+                title: 'send_funds.input.unreadable_title',
+                body: 'send_funds.input.unreadable_body',
+                canRetry: true,
+                isRetrying: false,
+            })
+
+            act(() => {
+                result.current.retryFee()
+            })
+
+            expect(refresh).toHaveBeenCalledTimes(1)
+        })
+
         it('re-prices the fee on retry', () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
