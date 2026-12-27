@@ -13,6 +13,7 @@ Resource            transactions.resource
 # expectation comes from a tool other than the app's own derivation.
 ${ETHEREUM_VECTOR_MNEMONIC}        neither scout spread wide web reject pulse tent retire repair river visual alien same phrase artwork scout element parade fossil fly staff around click
 ${ETHEREUM_VECTOR_ADDRESS}         0x03Af7750c3F180Ba5c220da098147902cbF215a6
+${ALGORAND_VECTOR_ADDRESS}         GUJ7EG2REIVWF43FQTOC2DTBJF5ATDJXWE64HKBTXMPXMBIF5BTCFFXFBM
 ${ETHEREUM_FUNDED_MNEMONIC}        %{E2E_ETHEREUM_FUNDED_MNEMONIC=}
 ${ETHER_SEND_AMOUNT}               0.0001
 
@@ -52,6 +53,8 @@ ${REPLACE_CONFIRM_SLIDE}           tid=signing-confirm-slide
 
 # The review is reached by an EIP-681 link, because Send hides assets the account holds none of. The
 # recipient holds no key on the device; lowercase, so the link's checksum validation cannot object.
+${REVIEW_RECIPIENT}                tid=send_confirm_recipient
+${REVIEW_RECIPIENT_FULL}           tid=send_confirm_recipient_full_address
 ${EVM_REVIEW_RECIPIENT}            ${{ $ETHEREUM_VECTOR_ADDRESS.lower() }}
 ${REVIEW_NETWORK}                  tid=send_confirm_network
 ${REVIEW_TOTAL}                    tid=send_confirm_total
@@ -192,10 +195,7 @@ Start With Key Account Behind A Pin
 
 Open Private Key Reveal
     [Documentation]    Taps the account option; with a PIN set the app asks for it before anything shows.
-    # Not Open Account Options: it waits for the Algorand row, which this account doesn't have.
-    Tap Until    ${MORE_BUTTON}    ${OPTION_VIEW_PRIVATE_KEY}    timeout=5s
-    Wait Until Settled    ${OPTION_VIEW_PRIVATE_KEY}
-    Tap    ${OPTION_VIEW_PRIVATE_KEY}
+    Open Account Option    ${OPTION_VIEW_PRIVATE_KEY}
     Wait Until Page Contains Element    tid=numpad_key_0    timeout=20s
     ...    error=View private key opened no PIN pad although a PIN is set.
 
@@ -278,6 +278,12 @@ EVM Send Review Should Show
     ${amount}=    Number In    ${amount_text}
     Should Be Equal As Numbers    ${amount}    0    msg=The review shows "${amount_text}" for a zero-value send.
     Wait Until Keyword Succeeds    60s    3s    Fee And Total Should Agree    ${symbol}    ${forbidden_symbol}
+    Scroll Until Tappable    ${REVIEW_RECIPIENT}
+    Tap    ${REVIEW_RECIPIENT}
+    Wait Until Page Contains Element    ${REVIEW_RECIPIENT_FULL}    timeout=10s
+    ${recipient}=    Get Text    ${REVIEW_RECIPIENT_FULL}
+    Should Be Equal As Strings    ${recipient}    ${EVM_REVIEW_RECIPIENT}    ignore_case=True
+    ...    msg=The review sends to ${recipient}, not to the link's ${EVM_REVIEW_RECIPIENT}.
 
 Start Watching EVM History Address
     [Documentation]    A fresh wallet watching ${EVM_HISTORY_ADDRESS} with ${radio}'s testnet on. Watching

@@ -20,7 +20,7 @@ ${WATCH_ACCOUNT_NAME}       E2E Watch
 
 *** Test Cases ***
 New Wallet Reaches Home With Its Name
-    [Tags]    id:onboarding.create.named    p0    rc    release-gate
+    [Tags]    id:onboarding.create.named    p0    rc    release-gate    smoke-core
     Start Without Wallet
     Create Wallet Named    ${WALLET_NAME}
     Wait Clear Of Startup Prompts
@@ -44,7 +44,7 @@ Existing Wallet Offers Add Account
     Page Should Contain Element    ${ACCOUNT_SWITCHER_ROW_ANY}
 
 Import Lists Every Recovery Method
-    [Tags]    id:onboarding.import.options    p0    rc
+    [Tags]    id:onboarding.import.options    p0    rc    smoke-core
     Start Without Wallet
     Open Import Options From Welcome
     Page Should Contain Element    ${IMPORT_OPTION_PAIR_LEDGER}
@@ -109,7 +109,7 @@ Pera Web Link Does Not Start An Import
 
 Private Key Imports As An Ethereum Account
     [Documentation]    Skips on a build that offers no private-key import (no multichain build).
-    [Tags]    id:onboarding.import.private-key    p1
+    [Tags]    id:onboarding.import.private-key    p1    smoke-secrets
     [Timeout]    10 minutes
     Open Private Key Import From Welcome
     Enter Private Key    ${HARDHAT_TEST_KEY}
@@ -139,10 +139,10 @@ Pair Ledger Option Opens Its Intro
     Page Should Contain Element    ${LEDGER_PAIR_INFO_BUTTON}
 
 Algo25 Wallet Is Recovered From Its 25 Word Phrase
-    [Tags]    id:onboarding.import.algo25    p0    needs-funded    excludefromci
+    [Tags]    id:onboarding.import.algo25    p0    needs-funded    excludefromci    smoke-secrets
     Skip If    not $MNEMONIC_25    MNEMONIC_25_WORD is not set.
     Import From Welcome    ${RECOVER_ALGO25}    MNEMONIC_25_WORD
-    Page Should Contain Element    ${ACCOUNT_SELECTION_BUTTON}
+    Wallet Should Hold The Account Of    MNEMONIC_25_WORD
 
 Confetti Plays After Wallet Import
     [Tags]    id:onboarding.import.confetti    p2    needs-funded    excludefromci
@@ -153,10 +153,10 @@ Confetti Plays After Wallet Import
     END
 
 Universal Wallet Is Recovered From Its 24 Word Phrase
-    [Tags]    id:onboarding.import.universal    p0    needs-funded    excludefromci
+    [Tags]    id:onboarding.import.universal    p0    needs-funded    excludefromci    smoke-secrets
     Skip If    not $MNEMONIC_24    MNEMONIC_24_WORD is not set.
     Import From Welcome    ${RECOVER_UNIVERSAL_WALLET}    MNEMONIC_24_WORD
-    Page Should Contain Element    ${ACCOUNT_SELECTION_BUTTON}
+    Wallet Should Hold The Account Of    MNEMONIC_24_WORD
 
 Universal And Algo25 Wallets Import Side By Side
     [Tags]    id:onboarding.import.universal-then-algo25    p1    needs-funded    excludefromci
@@ -249,7 +249,7 @@ Account Index Limit Shows The Same Notice
     Page Should Contain Element    ${SELECT_ADDRESSES_SCAN_FURTHER}
 
 New Account Is Added To The Existing Wallet
-    [Tags]    id:onboarding.add-account.hd    p1
+    [Tags]    id:onboarding.add-account.hd    p1    smoke-core
     Start With New Wallet
     Add Multichain Account
     Name Account And Finish    ${SECOND_ACCOUNT_NAME}

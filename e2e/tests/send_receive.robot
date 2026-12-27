@@ -14,12 +14,12 @@ Test Tags           send-receive
 
 *** Test Cases ***
 Receive Shows The Account QR
-    [Tags]    id:receive.qr.open    p0    rc
+    [Tags]    id:receive.qr.open    p0    rc    smoke-core
     Open Receive
     Page Should Contain Element    ${RECEIVE_SHARE_ADDRESS}
 
 Menu Receive Picks An Account And Shows Its QR
-    [Tags]    id:receive.menu.account-qr    p1
+    [Tags]    id:receive.menu.account-qr    p1    smoke-money
     Open Account Switcher
     @{addresses}=    Switcher Addresses
     Go Home
@@ -97,7 +97,7 @@ A Note Reaches The Confirmation Screen
     Page Should Contain Element    ${SEND_CONFIRM_SLIDE}
 
 Max Fills The Amount
-    [Tags]    id:send.amount.max    p1    needs-funded    excludefromci
+    [Tags]    id:send.amount.max    p1    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     Open Amount Entry
@@ -137,7 +137,7 @@ Own Address Leads To Confirmation
 
 Look-Alike Recipient Warns Before Continuing
     [Documentation]    Stops at the confirmation screen without sliding, so nothing is sent.
-    [Tags]    id:send.recipient.look-alike-warning    p1    needs-funded    excludefromci
+    [Tags]    id:send.recipient.look-alike-warning    p1    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     Open Look-Alike Warning
@@ -159,7 +159,7 @@ Cancelling The Look-Alike Warning Keeps The Send On The Recipient Step
     Page Should Not Contain Element    ${SEND_CONFIRM_SLIDE}
 
 Send Executes On Testnet
-    [Tags]    id:send.execute.testnet    p0    needs-funded    excludefromci
+    [Tags]    id:send.execute.testnet    p0    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     ${previous}=    Newest Transaction Id

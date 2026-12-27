@@ -28,7 +28,7 @@ ${DEFAULT_NAME}         Shared Account #
 
 *** Test Cases ***
 Two Of Two Shared Account Is Created With The Default Name
-    [Tags]    id:multisig.create.two-of-two    p0    rc
+    [Tags]    id:multisig.create.two-of-two    p0    rc    smoke-money
     ${before}=    Open Create Shared Account
     Add Participants    ${PARTICIPANT_1}    ${PARTICIPANT_2}
     Open Set Threshold

@@ -32,7 +32,7 @@ Rejecting A Sign Request Closes The Sheet
     Wait Until Page Does Not Contain Element    ${SIGNING_REJECT_BUTTON}    timeout=25s
 
 Approving A Sign Request Returns The Signature
-    [Tags]    id:walletconnect.sign.approve    p1    env-limited
+    [Tags]    id:walletconnect.sign.approve    p1    env-limited    smoke-money
     Connect WC Session
     Send WC Request    /sign
     Wait For Sign Sheet    ${SIGNING_CONFIRM_SLIDE}
