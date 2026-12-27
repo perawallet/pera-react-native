@@ -10,5 +10,5 @@
  limitations under the License
  */
 
-export { BackupContactRow } from './BackupContactRow'
-export type { BackupContactRowProps } from './BackupContactRow'
+export { BackupItemRow } from './BackupItemRow'
+export type { BackupItemRowProps } from './BackupItemRow'

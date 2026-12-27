@@ -10,7 +10,9 @@
  limitations under the License
  */
 
+export { BackupItemReviewList } from './BackupItemReviewList'
+export type { BackupItemReviewListProps } from './BackupItemReviewList'
 export {
-    BackupPasskeyRow,
-    type BackupPasskeyRowProps,
-} from './BackupPasskeyRow'
+    useBackupItemReviewList,
+    type UseBackupItemReviewListResult,
+} from './useBackupItemReviewList'
