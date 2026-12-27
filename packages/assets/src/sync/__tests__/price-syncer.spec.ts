@@ -267,6 +267,12 @@ describe('fetchAndPersistPrices', () => {
             getPriceMissAssetIdsMock.mockImplementation(
                 async ({ assetIds }: { assetIds: string[] }) => assetIds,
             )
+            getAssetPricesByIdsMock.mockResolvedValue(
+                [priced('456', '1')].map(p => ({
+                    assetId: p.assetRef.assetId,
+                    usdPrice: p.usdPrice,
+                })),
+            )
 
             await fetchAndPersistPrices(['123', '456'], mainnetScope)
 
@@ -275,6 +281,38 @@ describe('fetchAndPersistPrices', () => {
                 assetIds: ['456'],
                 scope: mainnetScope,
             })
+        })
+
+        test('asks for no delete of an id that never had a price', async () => {
+            answer([], [priced('123', '2'), unpriced('456')] as AssetPrice[])
+            getPriceMissAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) => assetIds,
+            )
+
+            await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
+        })
+
+        test('is kept while the source prices nothing, the native asset included', async () => {
+            answer(
+                [unpriced('0')] as unknown as AssetPrice[],
+                [unpriced('123'), unpriced('456')] as unknown as AssetPrice[],
+            )
+            getPriceMissAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) => assetIds,
+            )
+            getAssetPricesByIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) =>
+                    assetIds.map(assetId => ({
+                        assetId,
+                        usdPrice: new Decimal(1),
+                    })),
+            )
+
+            await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
         })
 
         test('is kept on the first such answer, which is recorded as a miss', async () => {

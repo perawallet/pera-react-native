@@ -132,6 +132,7 @@ async function runPricePass(
     // Priced in its own call, outside the throttled batches and the miss gate,
     // so neither failure sinks the other.
     let nativeSkippedFresh = false
+    let isNativePriced = false
     const nativeResult = await Promise.allSettled([
         (async () => {
             const staleNative = await getStaleOrMissingPriceAssetIds({
@@ -141,14 +142,17 @@ async function runPricePass(
             })
             if (staleNative.length === 0) {
                 nativeSkippedFresh = true
+                isNativePriced = true
                 return
             }
 
             const prices = await adapter.getPrices([ref(nativeId)], scope)
             if (prices.length === 0) return
+            const rows = toRows(prices)
             await session.write(() =>
-                upsertAssetPrices({ prices: toRows(prices), scope }),
+                upsertAssetPrices({ prices: rows, scope }),
             )
+            isNativePriced = rows.length > 0
         })(),
     ])
 
@@ -184,7 +188,7 @@ async function runPricePass(
                     // A miss next to a stored price must stand for a "no price"
                     // answer, so an id left unanswered records none there.
                     const stored = await getAssetPricesByIds({
-                        assetIds: unansweredIds,
+                        assetIds: [...unansweredIds, ...lostIds],
                         scope,
                     })
                     session.assertOpen()
@@ -193,8 +197,14 @@ async function runPricePass(
                         ...unpricedIds,
                         ...unansweredIds.filter(id => !storedIds.has(id)),
                     ]
-                    if (lostIds.length > 0) {
-                        await deleteAssetPrices({ assetIds: lostIds, scope })
+                    // A source that prices nothing at all is down, not saying
+                    // each token lost its price: wait for it to price one.
+                    const isSourcePricing = isNativePriced || rows.length > 0
+                    const deadIds = isSourcePricing
+                        ? lostIds.filter(id => storedIds.has(id))
+                        : []
+                    if (deadIds.length > 0) {
+                        await deleteAssetPrices({ assetIds: deadIds, scope })
                         session.assertOpen()
                     }
                     if (missedIds.length > 0) {
