@@ -594,6 +594,12 @@ Switch Should Be
     ${state}=    Switch Locator    ${locator}    ${on}
     Wait Until Page Contains Element    ${state}    timeout=10s
 
+Clipboard Should Hold
+    [Documentation]    What a copy action just put on the clipboard, matched whole against ${pattern}.
+    [Arguments]    ${pattern}
+    ${text}=    AppiumLibrary.Get Clipboard Text
+    Should Match Regexp    ${text.strip()}    ^(?:${pattern})$    msg=The copy action left "${text}" on the clipboard.
+
 Scroll Until Tappable
     [Documentation]    Scrolls until the element's centre, where a tap lands, is inside the window.
     ...                A row past the fold can be in the tree and report itself displayed, and

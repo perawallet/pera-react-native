@@ -29,6 +29,7 @@ Choosing A Search Result Asks To Confirm The Opt In
     # An opt-in costs the minimum transaction fee, 0.001 ALGO.
     Displayed Number Should Be At Least    opt_in_fee    ${0.001}
     Tap    tid=opt_in_copy_id
+    Clipboard Should Hold    ${asset_id}
 
 Asset Search Explains The Verification Badges
     [Tags]    id:assets.add.info    p2

@@ -29,6 +29,7 @@ Account Info Shows And Copies The Rekeyed Address
     Open Account Options
     Wait Until Page Contains Element    tid=account_info_rekeyed_to_copy    timeout=20s
     Tap    tid=account_info_rekeyed_to_copy
+    Clipboard Should Hold    [A-Z2-7]{58}
     Tap Until    ${ACCOUNT_TYPE_INFO_BUTTON}    ${ACCOUNT_TYPE_INFO_LEARN_MORE}
 
 Watched Account Copies Its Address And Shows Its QR
@@ -68,10 +69,16 @@ A Payment Opens Its Detail And Its Note
     Tap Until    ${TX_ROW_ANY}    ${TX_DETAILS_SCREEN}
     Scroll Until Tappable    tid=transaction_detail_note_open
     Tap Until    tid=transaction_detail_note_open    tid=view_text_copy_button
-    Tap    tid=view_text_format_hex
-    Tap    tid=view_text_format_base64
-    Tap    tid=view_text_format_text
     Tap    tid=view_text_copy_button
+    ${note}=    AppiumLibrary.Get Clipboard Text
+    Should Not Be Empty    ${note}    msg=The copy action put no note on the clipboard.
+    ${base64}=    Evaluate    __import__('base64').b64encode($note.encode()).decode()
+    Tap    tid=view_text_format_hex
+    Wait Until Page Contains    ${{ $note.encode().hex() }}    timeout=10s
+    Tap    tid=view_text_format_base64
+    Wait Until Page Contains    ${base64}    timeout=10s
+    Tap    tid=view_text_format_text
+    Wait Until Page Does Not Contain    ${base64}    timeout=10s
 
 ALGO Detail Shows Its Address And Filters Its History
     [Tags]    id:watched.asset.detail    p1    smoke-core

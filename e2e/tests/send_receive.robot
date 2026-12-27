@@ -91,7 +91,13 @@ A Note Reaches The Confirmation Screen
     Page Should Contain Text    e2e note
     Write Send Note    tid=send_confirm_edit_note    e2e edited note
     Wait Until Page Contains    e2e edited note    timeout=10s
+    # The copy action is in the sheet the recipient row opens.
+    Scroll Until Tappable    tid=send_confirm_recipient
+    Tap Until    tid=send_confirm_recipient    tid=send_confirm_recipient_copy
     Tap    tid=send_confirm_recipient_copy
+    Clipboard Should Hold    ${FUNDED_ADDRESS}
+    Close Sheet
+    Wait Until Page Does Not Contain Element    tid=send_confirm_recipient_copy    timeout=10s
     Tap Until    tid=send_close_button    tid=send_discard_cancel
     Tap Until Gone    tid=send_discard_cancel    tid=send_discard_cancel
     Page Should Contain Element    ${SEND_CONFIRM_SLIDE}

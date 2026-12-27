@@ -31,6 +31,8 @@ Search Filter Leaves Contacts Out
     Close Sheet
     Wait Until Page Does Not Contain Element    ${CONTACT_RESULT}    timeout=15s
     Tap    tid=search_input_clear
+    # The clear icon is drawn only while the field holds text.
+    Wait Until Page Does Not Contain Element    tid=search_input_clear    timeout=10s
 
 Menu Opens The Scanner And Closes It
     [Tags]    id:menu.scanner.close    p2

@@ -101,6 +101,7 @@ QR Sheet Opens From The Contact Row
     Tap    tid=contact_row_qr_button_${FIXTURE_CONTACT_ADDRESS}
     Contact QR Sheet Should Be Open
     Tap    ${CONTACT_QR_COPY_BUTTON}
+    Clipboard Should Hold    ${FIXTURE_CONTACT_ADDRESS}
     Close Sheet
     Wait Until Page Contains Element    ${CONTACTS_SEARCH_INPUT}    timeout=15s
 
