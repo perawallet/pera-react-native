@@ -11,7 +11,29 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { rowAmountPrecision } from '../amounts'
+import { rowAmountPrecision, toAmountDisplay } from '../amounts'
+
+describe('toAmountDisplay', () => {
+    it.each([
+        [24, '3'],
+        [NaN, '3e+24'],
+        [-1, '3e+24'],
+    ])(
+        'scales an amount of an asset with %s decimals',
+        (decimals, expected) => {
+            const { value } = toAmountDisplay(
+                {
+                    assetRef: { chainId: 'ethereum', assetId: '0xtoken' },
+                    baseUnits: 3n * 10n ** 24n,
+                    display: { symbol: 'BIG', decimals },
+                } as unknown as Parameters<typeof toAmountDisplay>[0],
+                undefined,
+            )
+
+            expect(value.toString()).toBe(expected)
+        },
+    )
+})
 
 describe('rowAmountPrecision', () => {
     it('rounds an 18-decimal amount to a few significant digits, which keep a small amount whole', () => {
