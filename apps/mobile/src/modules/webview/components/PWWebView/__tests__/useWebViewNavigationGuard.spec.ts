@@ -12,10 +12,11 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import { useWebViewNavigationGuard } from '../useWebViewNavigationGuard'
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { deeplinkAdapters } from '@perawallet/wallet-core-deeplinks'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     registerEthereumChain,
     registerLegacyAddressCodec,
@@ -320,6 +321,59 @@ describe('useWebViewNavigationGuard', () => {
                 expect(assign).toHaveBeenCalledExactlyOnceWith(TARGET)
             },
         )
+
+        describe('on Android, which cannot tell a frame from the page', () => {
+            const originalOS = Platform.OS
+
+            beforeEach(() => {
+                Platform.OS = 'android'
+            })
+
+            afterEach(() => {
+                Platform.OS = originalOS
+            })
+
+            it.each([LINK, DISCOVER_LINK])(
+                'are dropped for an untrusted page (%s)',
+                link => {
+                    const warn = vi
+                        .spyOn(logger, 'warn')
+                        .mockImplementation(() => {})
+                    const { follow, injectJavaScript } =
+                        renderWithWebview(false)
+
+                    expect(follow(link)).toBe(false)
+
+                    expect(injectJavaScript).not.toHaveBeenCalled()
+                    expect(handleDeepLink).not.toHaveBeenCalled()
+                    expect(warn).toHaveBeenCalledExactlyOnceWith(
+                        expect.any(String),
+                        { type: expect.any(String), host: 'page.example' },
+                    )
+                },
+            )
+
+            it('still open a sheet for the trusted Discover origin', () => {
+                const { follow } = renderWithWebview(true)
+
+                expect(follow(LINK)).toBe(false)
+
+                expect(handleDeepLink).toHaveBeenCalledWith(
+                    LINK,
+                    false,
+                    'in-app',
+                )
+            })
+        })
+
+        it('do nothing when an iframe fires them on an untrusted page', () => {
+            const { follow, injectJavaScript } = renderWithWebview(false)
+
+            expect(follow(LINK, false)).toBe(false)
+
+            expect(handleDeepLink).not.toHaveBeenCalled()
+            expect(injectJavaScript).not.toHaveBeenCalled()
+        })
 
         it('do nothing when an iframe fires them, even on the trusted origin', () => {
             const { follow, injectJavaScript } = renderWithWebview(true)

@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 
 import {
     isUnsupportedChainLink,
@@ -228,8 +228,18 @@ export const useWebViewNavigationGuard = ({
                         ? toValidatedBrowserUrl(parsed.url)
                         : null
                 if (browserUrl) {
-                    // A subframe has no say over the page it sits in.
-                    if (isTopFrameNavigation) {
+                    // A subframe has no say over the page it sits in, and
+                    // Android reports every frame as the top one, so there
+                    // the link is dropped rather than loaded in place.
+                    if (Platform.OS === 'android') {
+                        logger.warn(
+                            'Dropped page-initiated browser deeplink: frame unknown on Android',
+                            {
+                                type: parsed.type,
+                                host: getDisplayHost(pageUrl),
+                            },
+                        )
+                    } else if (isTopFrameNavigation) {
                         webviewRef?.current?.injectJavaScript(
                             webViewScript`window.location.assign(${browserUrl});true;`,
                         )
