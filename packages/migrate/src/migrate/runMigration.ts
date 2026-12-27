@@ -434,6 +434,7 @@ const runMigrationWithLegacyData = async (
             steps: pendingExtras,
             rerunSteps: pendingExtras.filter(hasRun),
             walletConnectSessionKeys,
+            readDeferrals: useMigrationGateStore.getState().extrasReadDeferrals,
             walletConnectSessions: {
                 failedAddresses: accountResult.failed.map(f => f.address),
                 onlyClientIds: hasRun('walletConnect')
@@ -467,6 +468,10 @@ const runMigrationWithLegacyData = async (
         }
     }
 
+    for (const { step, unread } of extrasResult.failed) {
+        if (unread !== undefined)
+            useMigrationGateStore.getState().recordExtrasReadDeferral(step)
+    }
     const waitingSteps = stepsWaitingOnAccounts(
         accountResult.failed.length > 0,
         extrasResult,

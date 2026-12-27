@@ -176,6 +176,21 @@ describe('migrationGateStore', () => {
         expect(persisted).toMatchObject({ accountNamesDeferrals: 2 })
     })
 
+    test('keeps the count of runs each extras step was put off across launches', () => {
+        useMigrationGateStore.getState().recordExtrasReadDeferral('contacts')
+        useMigrationGateStore.getState().recordExtrasReadDeferral('contacts')
+        useMigrationGateStore
+            .getState()
+            .recordExtrasReadDeferral('walletConnect')
+
+        const persisted = useMigrationGateStore.persist
+            .getOptions()
+            .partialize?.(useMigrationGateStore.getState())
+        expect(persisted).toMatchObject({
+            extrasReadDeferrals: { contacts: 2, walletConnect: 1 },
+        })
+    })
+
     test('keeps the import results across launches and clears them on reset', () => {
         useMigrationGateStore
             .getState()

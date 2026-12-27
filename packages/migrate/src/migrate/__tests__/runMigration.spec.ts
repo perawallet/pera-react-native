@@ -406,6 +406,7 @@ describe('step-version orchestration', () => {
                 steps: ['deviceIdentifiers'],
                 rerunSteps: [],
                 walletConnectSessionKeys: undefined,
+                readDeferrals: expect.any(Object),
                 walletConnectSessions: {
                     failedAddresses: [],
                     onlyClientIds: null,
@@ -1422,6 +1423,33 @@ describe('step-version health logging', () => {
                     event => event.migrationId === stepId('contacts'),
                 ),
             ).toMatchObject({ outcome: 'deferred', reason: 'locked' })
+        })
+
+        it('counts each run an extras step waited for its read and hands the count to the next', async () => {
+            useMigrationGateStore.getState().resetState()
+            mockedRunExtrasMigration.mockResolvedValue({
+                ...successfulExtrasResult,
+                failed: [
+                    {
+                        step: 'contacts',
+                        reason: 'Pera 6 source could not be read: unknown',
+                        unread: 'unknown',
+                    },
+                    { step: 'swaps', reason: 'boom' },
+                ],
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(
+                useMigrationGateStore.getState().extrasReadDeferrals,
+            ).toEqual({ contacts: 2 })
+            expect(
+                mockedRunExtrasMigration.mock.calls.map(
+                    ([, options]) => options.readDeferrals,
+                ),
+            ).toEqual([{}, { contacts: 1 }])
         })
 
         it('finishes the import and reports a source that can never be read', async () => {
