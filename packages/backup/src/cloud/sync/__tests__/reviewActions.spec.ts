@@ -834,6 +834,57 @@ describe('deleteFromBackup for an account that holds no key', () => {
         expect(deps.deleteItem).not.toHaveBeenCalled()
     })
 
+    it('deletes nothing for a watched review row with its own secret, even beside another record at the address', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+        state.items[recordKeyOf('L')] = tracked('L', {
+            addresses: ['L', 'X'],
+            record: recordOf('L', 'hardware', HARDWARE),
+        })
+        const deps = baseDeps()
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps,
+        })
+
+        expect(result).toBeNull()
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    // pushDirty holds a queued delete to its kinds, so a record another
+    // device files there for an account that signs outlives the retry.
+    it('limits the retry of a failed delete of a lone watched row to its kind', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps: {
+                ...baseDeps(),
+                deleteItem: vi.fn(async () => {
+                    throw new Error('offline')
+                }),
+            },
+        })
+
+        expect(result?.state.items[recordKeyOf('X')]).toMatchObject({
+            pendingDelete: true,
+            pendingDeleteKinds: ['watch'],
+        })
+    })
+
     it('deletes nothing for a watched review row whose record holds a key by the time it runs', async () => {
         const state = createEmptySyncState('b')
         state.items[recordKeyOf('X')] = trackedRecord(

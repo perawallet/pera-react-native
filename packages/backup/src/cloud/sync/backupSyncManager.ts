@@ -508,27 +508,22 @@ export class BackupSyncManager {
             reviewedKind?: Nullable<BackupItemKind>
         } = {},
     ): Promise<BackupActionOutcome> {
-        const find = () => {
-            const accounts = this.deps.sources.listAccounts()
-            return accountId
-                ? accounts.find(({ id }) => id === accountId)
-                : accounts.find(each =>
-                      accountAddressesOf(each).includes(address),
-                  )
-        }
+        const find = () =>
+            this.deps.sources.listAccounts().find(({ id }) => id === accountId)
         const requested = find()
         const wasKeyless =
             requested !== undefined && keylessBackupKindsOf(requested) !== null
         return this.trackAction('account', address, 'delete', () =>
             this.runDelete(async (state, deps) => {
-                // Read again: the delete waited behind a sync, which can
-                // remove the account, add one at the address or bring in its
-                // key under the same id.
+                // Read here: the delete waited behind a sync, which can remove
+                // the account, bring in its key under the same id, or add one
+                // at an address review offered as held by none.
                 const account = find()
                 const ownKinds = account && keylessBackupKindsOf(account)
-                const isGone = accountId !== undefined && !account
-                const hasAppeared = !requested && account !== undefined
-                if (isGone || hasAppeared) return null
+                const isHeld = this.deps.sources
+                    .listAccounts()
+                    .some(each => accountAddressesOf(each).includes(address))
+                if (accountId === undefined ? isHeld : !account) return null
                 if (wasKeyless && ownKinds === null) return null
                 // One address at a time, so the seed outlives every sibling
                 // that still derives from it and goes with the last.
