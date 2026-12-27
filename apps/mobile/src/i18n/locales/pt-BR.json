@@ -4231,6 +4231,11 @@
             "title_app_clear": "Limpar dados do app",
             "title_app_update": "Atualizar app",
             "title_app_delete": "Excluir app",
+            "title_asset_create": "Criar ativo",
+            "title_asset_update": "Alterar funções do ativo",
+            "title_asset_destroy": "Destruir ativo",
+            "title_asset_freeze": "Congelar ativo",
+            "title_asset_unfreeze": "Descongelar ativo",
             "title_clawback": "Recuperação",
             "title_contract_interaction": "Interação com contrato",
             "token_contract": "Contrato do token {{symbol}}",
@@ -4439,7 +4444,11 @@
             "app_update_warning": "Esta transação substitui o código do aplicativo {{id}}. Revise com atenção antes de assinar.",
             "app_update_group_warning": "Este grupo de transações substitui o código de um aplicativo. Revise com atenção antes de assinar.",
             "app_delete_warning": "Esta transação exclui permanentemente o aplicativo {{id}}. Revise com atenção antes de assinar.",
-            "app_delete_group_warning": "Este grupo de transações exclui permanentemente um aplicativo. Revise com atenção antes de assinar."
+            "app_delete_group_warning": "Este grupo de transações exclui permanentemente um aplicativo. Revise com atenção antes de assinar.",
+            "asset_roles_warning": "Esta transação define quem controla o ativo {{id}}. Uma função deixada vazia nunca mais poderá ser atribuída. Revise com atenção antes de assinar.",
+            "asset_roles_group_warning": "Este grupo de transações define quem controla um ativo. Uma função deixada vazia nunca mais poderá ser atribuída. Revise com atenção antes de assinar.",
+            "asset_destroy_warning": "Esta transação destrói permanentemente o ativo {{id}}. Revise com atenção antes de assinar.",
+            "asset_destroy_group_warning": "Este grupo de transações destrói permanentemente um ativo. Revise com atenção antes de assinar."
         },
         "fee_warning": {
             "title": "Taxas fora do padrão",
@@ -4473,7 +4482,8 @@
             "reserve": "Reserve",
             "freeze_addr": "Endereço de congelamento",
             "clawback": "Endereço de clawback",
-            "metadata_hash": "Metadados"
+            "metadata_hash": "Metadados",
+            "no_role": "Nenhum"
         },
         "asset_freeze": {
             "target": "Conta de destino",

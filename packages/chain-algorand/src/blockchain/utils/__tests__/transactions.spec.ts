@@ -520,6 +520,36 @@ describe('transactions utils', () => {
             expect(getAssetConfigType(tx)).toBe('destroy')
         })
 
+        it.each([{ defaultFrozen: true }, { total: 5n }, { name: 'Coin' }])(
+            'should return update when no role but %o is set',
+            params => {
+                const tx = {
+                    txType: 'acfg',
+                    assetConfigTransaction: {
+                        assetId: 100n,
+                        params: {
+                            total: 0n,
+                            decimals: 0,
+                            defaultFrozen: false,
+                            ...params,
+                        },
+                    },
+                } as AlgorandTransactionView
+                expect(getAssetConfigType(tx)).toBe('update')
+            },
+        )
+
+        it('should return destroy for the zero values of an empty config', () => {
+            const tx = {
+                txType: 'acfg',
+                assetConfigTransaction: {
+                    assetId: 100n,
+                    params: { total: 0n, decimals: 0, defaultFrozen: false },
+                },
+            } as AlgorandTransactionView
+            expect(getAssetConfigType(tx)).toBe('destroy')
+        })
+
         it('should return update for normal config change', () => {
             const tx = {
                 txType: 'acfg',

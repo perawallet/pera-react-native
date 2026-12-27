@@ -4214,6 +4214,11 @@
             "title_app_clear": "Effacer les données de l’app",
             "title_app_update": "Mettre à jour l’app",
             "title_app_delete": "Supprimer l’app",
+            "title_asset_create": "Créer un actif",
+            "title_asset_update": "Modifier les rôles de l’actif",
+            "title_asset_destroy": "Détruire l’actif",
+            "title_asset_freeze": "Geler l’actif",
+            "title_asset_unfreeze": "Dégeler l’actif",
             "title_clawback": "Récupération",
             "title_contract_interaction": "Interaction avec un contrat",
             "token_contract": "Contrat du jeton {{symbol}}",
@@ -4420,7 +4425,11 @@
             "app_update_warning": "Cette transaction remplace le code de l’application {{id}}. Veuillez l’examiner attentivement avant de signer.",
             "app_update_group_warning": "Ce groupe de transactions remplace le code d’une application. Veuillez l’examiner attentivement avant de signer.",
             "app_delete_warning": "Cette transaction supprime définitivement l’application {{id}}. Veuillez l’examiner attentivement avant de signer.",
-            "app_delete_group_warning": "Ce groupe de transactions supprime définitivement une application. Veuillez l’examiner attentivement avant de signer."
+            "app_delete_group_warning": "Ce groupe de transactions supprime définitivement une application. Veuillez l’examiner attentivement avant de signer.",
+            "asset_roles_warning": "Cette transaction définit qui contrôle l’actif {{id}}. Un rôle laissé vide ne pourra plus jamais être attribué. Veuillez l’examiner attentivement avant de signer.",
+            "asset_roles_group_warning": "Ce groupe de transactions définit qui contrôle un actif. Un rôle laissé vide ne pourra plus jamais être attribué. Veuillez l’examiner attentivement avant de signer.",
+            "asset_destroy_warning": "Cette transaction détruit définitivement l’actif {{id}}. Veuillez l’examiner attentivement avant de signer.",
+            "asset_destroy_group_warning": "Ce groupe de transactions détruit définitivement un actif. Veuillez l’examiner attentivement avant de signer."
         },
         "fee_warning": {
             "title": "Frais non standard",
@@ -4454,7 +4463,8 @@
             "reserve": "Réserve",
             "freeze_addr": "Adresse de gel",
             "clawback": "Adresse de clawback",
-            "metadata_hash": "Métadonnées"
+            "metadata_hash": "Métadonnées",
+            "no_role": "Aucun"
         },
         "asset_freeze": {
             "target": "Compte ciblé",
