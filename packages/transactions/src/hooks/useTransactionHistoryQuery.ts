@@ -496,10 +496,6 @@ export const useTransactionHistoryQuery = (
             // Oldest across all pages, not just the last one: a page the
             // boundary filter emptied still has to hand a cursor forward.
             const oldest = findOldestLoaded(allPages)
-            const loaded = allPages
-                .flatMap(page => page.transactions)
-                .filter(tx => !isPending(tx))
-            const heldTxIds = loaded.map(tx => tx.id)
 
             if (!oldest) {
                 // Nothing cached at all — the initial sync hasn't written this
@@ -507,12 +503,18 @@ export const useTransactionHistoryQuery = (
                 // cursor rather than declaring the account empty.
                 return nextUrl === DB_CURSOR
                     ? undefined
-                    : { type: 'api', url: nextUrl, heldTxIds }
+                    : { type: 'api', url: nextUrl, heldTxIds: [] }
             }
 
+            // Query core asks for this on every render, so each branch walks
+            // the loaded rows no more than it has to.
             if (nextUrl === DB_CURSOR) {
-                const boundaryTxIds = loaded
-                    .filter(tx => tx.roundTime === oldest.roundTime)
+                const boundaryTxIds = allPages
+                    .flatMap(page => page.transactions)
+                    .filter(
+                        tx =>
+                            !isPending(tx) && tx.roundTime === oldest.roundTime,
+                    )
                     .map(tx => tx.id)
 
                 return {
@@ -525,6 +527,11 @@ export const useTransactionHistoryQuery = (
                     boundaryTxIds,
                 }
             }
+
+            const heldTxIds = allPages
+                .flatMap(page => page.transactions)
+                .filter(tx => !isPending(tx))
+                .map(tx => tx.id)
 
             if (nextUrl === API_CURSOR) {
                 return {
