@@ -208,6 +208,7 @@ import {
     addressCodecs,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { logger } from '@perawallet/wallet-core-shared'
 import { backupChainAdapters } from '../../../chain-adapter'
 import {
     FakeBackupKinds,
@@ -896,39 +897,95 @@ describe('useCloudBackupImport', () => {
         ])
     })
 
+    const seedItem: PulledAccount = {
+        address: 'SEED_ADDR',
+        group: 'SEED_ADDR',
+        addressPayload: { type: 'hdSeed', address: 'SEED_ADDR' },
+        secretsPayload: {
+            type: 'hdSeed',
+            seed: A_HEX_96,
+            entropy: ENTROPY_HEX,
+            address: 'SEED_ADDR',
+        },
+    }
+    const writtenSeedId = (): string =>
+        persistHDMasterKeyMock.mock.calls[0][0].keyId
+
     test('removes a restored seed whose write ended after the sync was stopped', async () => {
         let isStopped = false
-        persistHDMasterKeyMock.mockImplementation(async () => {
+        persistHDMasterKeyMock.mockImplementationOnce(async () => {
             isStopped = true
         })
-        seedReferenceMock.mockResolvedValue('SEED_FIRST_DERIVED')
         const { current } = renderImport()
 
         await expect(
-            current.importAccounts(
-                [
-                    {
-                        address: 'SEED_ADDR',
-                        group: 'SEED_ADDR',
-                        addressPayload: {
-                            type: 'hdSeed',
-                            address: 'SEED_ADDR',
-                        },
-                        secretsPayload: {
-                            type: 'hdSeed',
-                            seed: A_HEX_96,
-                            entropy: ENTROPY_HEX,
-                            address: 'SEED_ADDR',
-                        },
-                    },
-                ],
-                undefined,
-                () => isStopped,
-            ),
+            current.importAccounts([seedItem], undefined, () => isStopped),
         ).rejects.toThrow(BackupSyncAbortedError)
 
-        const [{ keyId }] = persistHDMasterKeyMock.mock.calls[0]
-        expect(removeKeyAndChildrenMock).toHaveBeenCalledWith(keyId)
+        expect(removeKeyAndChildrenMock).toHaveBeenCalledWith(writtenSeedId())
+    })
+
+    test('removes a restored seed that could not be read back, and goes on', async () => {
+        seedReferenceMock.mockRejectedValueOnce(new Error('derive failed'))
+        const { current } = renderImport()
+
+        const summary = await current.importAccounts([seedItem])
+
+        expect(removeKeyAndChildrenMock).toHaveBeenCalledWith(writtenSeedId())
+        expect(summary.failed).toEqual([
+            { address: 'SEED_ADDR', reason: 'derive failed' },
+        ])
+    })
+
+    test('stops when a restored seed fails after the sync was stopped', async () => {
+        let isStopped = false
+        seedReferenceMock.mockImplementationOnce(async () => {
+            isStopped = true
+            throw new Error('derive failed')
+        })
+        const { current } = renderImport()
+
+        await expect(
+            current.importAccounts([seedItem], undefined, () => isStopped),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(removeKeyAndChildrenMock).toHaveBeenCalledWith(writtenSeedId())
+    })
+
+    test('reports a restored seed it could not remove, by id only', async () => {
+        let isStopped = false
+        persistHDMasterKeyMock.mockImplementationOnce(async () => {
+            isStopped = true
+        })
+        removeKeyAndChildrenMock.mockRejectedValueOnce(new Error('refused'))
+        const { current } = renderImport()
+
+        await expect(
+            current.importAccounts([seedItem], undefined, () => isStopped),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(logger.error).toHaveBeenCalledWith(
+            'useCloudBackupImport: a seed that must not stay could not be removed',
+            { seedKeyId: writtenSeedId(), reason: 'refused' },
+        )
+    })
+
+    test('leaves a seed the wallet already held when the sync is stopped', async () => {
+        let isStopped = false
+        seedKeysState.value = new Map([['held-seed', {}]])
+        hasSeedWithEntropyMock.mockReturnValue(true)
+        seedReferenceMock.mockImplementationOnce(async () => {
+            isStopped = true
+            return 'SEED_ADDR'
+        })
+        const { current } = renderImport()
+
+        await expect(
+            current.importAccounts([seedItem], undefined, () => isStopped),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(persistHDMasterKeyMock).not.toHaveBeenCalled()
+        expect(removeKeyAndChildrenMock).not.toHaveBeenCalled()
     })
 
     test('persists the hdSeed master key before deriving the hdWallet child', async () => {

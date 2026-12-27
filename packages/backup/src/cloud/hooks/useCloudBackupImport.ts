@@ -310,7 +310,12 @@ const importFromMnemonic = async (
  * base64 + entropy-driven import and is not yet interoperable.
  */
 const persistSeedFromBackup = async (
-    { adapter, persistHDMasterKey }: ImportContext,
+    {
+        adapter,
+        persistHDMasterKey,
+        removeKeyAndChildren,
+        abortIfStopped,
+    }: ImportContext,
     secretsPayload: { seed: string; entropy: string },
 ): Promise<{ seedKeyId: string; firstDerivedAddress: string }> => {
     if (secretsPayload.seed.length % 2 !== 0) {
@@ -324,12 +329,26 @@ const persistSeedFromBackup = async (
     }
     const entropy = hexToBytes(secretsPayload.entropy)
     const seedKeyId = generateOrderedUniqueId()
-    // `persistHDMasterKey` zeroes `rootKey`/`entropy` in a finally.
-    await persistHDMasterKey({ keyId: seedKeyId, rootKey, entropy })
-
-    return {
-        seedKeyId,
-        firstDerivedAddress: await adapter.seedReference(kmsCore, seedKeyId),
+    try {
+        // `persistHDMasterKey` zeroes `rootKey`/`entropy` in a finally.
+        await persistHDMasterKey({ keyId: seedKeyId, rootKey, entropy })
+        const firstDerivedAddress = await adapter.seedReference(
+            kmsCore,
+            seedKeyId,
+        )
+        // A wipe that began during the write emptied the keystore before the
+        // seed landed in it.
+        abortIfStopped()
+        return { seedKeyId, firstDerivedAddress }
+    } catch (error) {
+        // Always this call's own seed: the id was made above.
+        await removeKeyAndChildren(seedKeyId).catch(removalError =>
+            logger.error(
+                'useCloudBackupImport: a seed that must not stay could not be removed',
+                { seedKeyId, reason: toFailureReason(removalError) },
+            ),
+        )
+        throw error
     }
 }
 
@@ -408,15 +427,9 @@ const importSeeds = async (
             }
             const { seedKeyId, firstDerivedAddress } =
                 await persistSeedFromBackup(context, secretsPayload)
-            // A wipe that began during the write emptied the keystore before
-            // the seed landed in it.
-            if (context.isStopped()) {
-                await context.removeKeyAndChildren(seedKeyId).catch(() => {})
-                context.abortIfStopped()
-            }
             seedKeyIdByFirstDerivedAddress.set(firstDerivedAddress, seedKeyId)
         } catch (error) {
-            if (error instanceof BackupSyncAbortedError) throw error
+            context.abortIfStopped()
             const reason = toFailureReason(error)
             logger.warn('useCloudBackupImport: failed to import HD seed', {
                 address,
