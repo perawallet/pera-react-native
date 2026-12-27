@@ -55,6 +55,10 @@ import {
     resetSubmissionBackoff,
     subscribeToSubmissionLedger,
 } from '@perawallet/wallet-core-signing'
+import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
 import type { AssetSyncKind } from '../polling'
 import type { SyncServiceDeps } from '../models'
 import { useSyncCatchUpStore } from './catch-up-store'
@@ -449,6 +453,7 @@ export class SyncService {
                 stores.getAccountChainAddresses(),
                 stores.getSelectedScope,
             ).filter(({ scope }) => accountsChainAdapters.has(scope.chainId))
+            const session = openDatabaseSession()
 
             const groupKeys = new Set(
                 groups.map(({ scope }) => toScopeKey(scope)),
@@ -490,7 +495,7 @@ export class SyncService {
                     // loop waits for this pass before its own first read.
                     if (generation !== this.generation) return CLEAN_OUTCOME
                     try {
-                        return await this.syncScope(group)
+                        return await this.syncScope(group, session)
                     } finally {
                         if (catchingUp.delete(toScopeKey(group.scope))) {
                             publishCatchUp()
@@ -623,7 +628,11 @@ export class SyncService {
         }
     }
 
-    private async syncScope(group: ScopeAddresses): Promise<ScopeSyncOutcome> {
+    private async syncScope(
+        group: ScopeAddresses,
+        session: DatabaseSession,
+    ): Promise<ScopeSyncOutcome> {
+        session.assertOpen()
         const { scope, addresses } = group
         const key = toScopeKey(scope)
 
@@ -634,11 +643,13 @@ export class SyncService {
         // Negative when the device clock moved back; read rather than stall.
         if (unreadMs < 0 || unreadMs >= MAX_UNREAD_SCOPE_MS) {
             this.scopeReadAt.set(key, nowMs)
-            return this.syncScopeState(scope, addresses, null)
+            return this.syncScopeState(scope, addresses, null, session)
         }
 
         const cursor = this.deps.stores.getChangeCursor(scope)
         const signal = await this.readChangeSignal(scope, addresses, cursor)
+        // A wipe has just cleared the cursor.
+        session.assertOpen()
         if (!signal.changed) {
             // Forward only: a signal source behind the reads' node would
             // otherwise rewind the cursor and re-sync what was already read.
@@ -654,7 +665,12 @@ export class SyncService {
             return CLEAN_OUTCOME
         }
         this.scopeReadAt.set(key, nowMs)
-        return this.syncScopeState(scope, addresses, signal.cursor ?? null)
+        return this.syncScopeState(
+            scope,
+            addresses,
+            signal.cursor ?? null,
+            session,
+        )
     }
 
     /**
@@ -726,6 +742,7 @@ export class SyncService {
         scope: ChainScope,
         addresses: string[],
         fallbackCursor: Nullable<number>,
+        session: DatabaseSession,
     ): Promise<ScopeSyncOutcome> {
         let isRateLimited = false
         // Tracked across all phases because allSettled absorbs non-429 failures,
@@ -738,7 +755,14 @@ export class SyncService {
             if (phase.isRateLimited) isRateLimited = true
         }
 
-        const accountPass = await syncAccountsPhase(addresses, scope, 'account')
+        const accountPass = await syncAccountsPhase(
+            addresses,
+            scope,
+            'account',
+            session,
+        )
+        // Before the cursor moves: a wipe has just cleared it.
+        session.assertOpen()
         recordOutcome(accountPass)
 
         const cursor = resolveCheckpointCursor(
@@ -776,7 +800,9 @@ export class SyncService {
                 scope,
                 dueKinds,
                 'asset-metadata-or-prices',
+                session,
             )
+            session.assertOpen()
             recordOutcome(assetPass)
             // Only on success, so a failed pass retries next tick instead of
             // waiting out the interval.
@@ -806,6 +832,7 @@ export class SyncService {
             addresses,
             scope,
             'transactions',
+            session,
         )
         recordOutcome(txPass)
         // Per scope, like the accounts key above.
@@ -956,13 +983,20 @@ export class SyncService {
         scope: ChainScope,
         options?: RefreshOptions,
     ): Promise<{ hasHoldingsChanged: boolean; hasAssetsRefreshed: boolean }> {
+        const session = openDatabaseSession()
         const accountPass = await syncAccountsPhase(
             addresses,
             scope,
             'refresh-accounts',
+            session,
             options,
         )
-        await syncTransactionsPhase(addresses, scope, 'refresh-transactions')
+        await syncTransactionsPhase(
+            addresses,
+            scope,
+            'refresh-transactions',
+            session,
+        )
 
         // New holdings land here with no metadata or price, so the asset row
         // renders a skeleton. Enrich immediately rather than waiting for the
@@ -978,6 +1012,7 @@ export class SyncService {
                 scope,
                 ['assets', 'prices'],
                 'refresh-asset-metadata-or-prices',
+                session,
             )
             return {
                 hasHoldingsChanged,

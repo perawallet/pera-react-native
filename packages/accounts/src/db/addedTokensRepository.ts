@@ -10,12 +10,13 @@
  limitations under the License
  */
 
-import { and, eq, inArray, ne, or } from 'drizzle-orm'
+import { and, eq, inArray, ne, notLike, or } from 'drizzle-orm'
 import { Decimal } from 'decimal.js'
 import {
     parseScopeKey,
     toScopeKey,
     type ChainScope,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import type { AccountHoldingSource } from './holdingsQueries'
@@ -118,13 +119,22 @@ export async function getAddedTokenIdsByAccount({
 export async function deleteAllAddedTokensForAccount({
     db = getDatabase(),
     accountAddress,
+    heldChainIds = [],
 }: {
     db?: Database
     accountAddress: string
+    heldChainIds?: readonly ChainId[]
 }): Promise<void> {
     await db
         .delete(AccountAddedTokensSchema)
-        .where(eq(AccountAddedTokensSchema.accountAddress, accountAddress))
+        .where(
+            and(
+                eq(AccountAddedTokensSchema.accountAddress, accountAddress),
+                ...heldChainIds.map(chainId =>
+                    notLike(AccountAddedTokensSchema.scope, `${chainId}/%`),
+                ),
+            ),
+        )
         .run()
 }
 

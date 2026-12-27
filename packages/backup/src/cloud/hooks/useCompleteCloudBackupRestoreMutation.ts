@@ -20,6 +20,7 @@ import {
     type RestoreAccountSelection,
     type RestoreCloudBackupResult,
 } from '../restore/restoreCloudBackup'
+import { throwIfAborted, trackRestore } from '../restore/restoreRuns'
 import { applyBackupSettings } from '../sync/backupSettingsStores'
 import { useCloudBackupRestoreProgressStore } from '../store/restoreProgressStore'
 import { useCloudBackupRestoreSessionStore } from '../store/restoreSessionStore'
@@ -103,32 +104,36 @@ export const useCompleteCloudBackupRestoreMutation = (
             // this restore is about to configure.
             setSession(null)
             const isOnDevice = accountsOnDevice()
-            let result: RestoreCloudBackupResult
-            try {
-                result = await completeCloudBackupRestore({
-                    prepared: session.prepared,
-                    selection,
-                    isOnDevice,
-                    importAccounts,
-                    importContacts,
-                    importPasskeys,
-                    importSettings: settings =>
-                        applyBackupSettings(settings, scope.chainId),
-                    onProgress: setProgress,
+            return trackRestore(async isAborted => {
+                let result: RestoreCloudBackupResult
+                try {
+                    result = await completeCloudBackupRestore({
+                        prepared: session.prepared,
+                        selection,
+                        isOnDevice,
+                        importAccounts,
+                        importContacts,
+                        importPasskeys,
+                        importSettings: settings =>
+                            applyBackupSettings(settings, scope.chainId),
+                        onProgress: setProgress,
+                        isAborted,
+                    })
+                } finally {
+                    setProgress(null)
+                }
+                throwIfAborted(isAborted)
+                // The backup is registered server-side under exactly this device
+                // id, and every later signed request has to reuse it.
+                setConfigured({
+                    backupId: result.backupId,
+                    salt: session.salt,
+                    deviceId: session.prepared.deviceId,
+                    credentialsConfirmed: session.credentialsConfirmed,
                 })
-            } finally {
-                setProgress(null)
-            }
-            // The backup is registered server-side under exactly this device
-            // id, and every later signed request has to reuse it.
-            setConfigured({
-                backupId: result.backupId,
-                salt: session.salt,
-                deviceId: session.prepared.deviceId,
-                credentialsConfirmed: session.credentialsConfirmed,
+                setSyncState(result.syncState)
+                return result
             })
-            setSyncState(result.syncState)
-            return result
         },
         ...options,
     })

@@ -10,7 +10,5 @@
  limitations under the License
  */
 
-export {
-    BackupPasskeyRow,
-    type BackupPasskeyRowProps,
-} from './BackupPasskeyRow'
+export { BackupItemRow } from './BackupItemRow'
+export type { BackupItemRowProps } from './BackupItemRow'

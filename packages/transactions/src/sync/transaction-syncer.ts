@@ -10,7 +10,12 @@
  limitations under the License
  */
 
+import {
+    findAccountByAddressOn,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
     fetchMoreTransactions,
@@ -37,6 +42,7 @@ export async function fetchAndPersistTransactions(
     // Such a chain's History reads the backend on demand; there is no cache to fill.
     if (!hasCachedHistoryRows(scope.chainId)) return
 
+    const session = openDatabaseSession()
     const latestRoundTime = await getLatestTransactionRoundTime({
         accountAddress: address,
         scope,
@@ -72,12 +78,15 @@ export async function fetchAndPersistTransactions(
             if (pageCount === MAX_CATCH_UP_PAGES) {
                 // Before the write below, so an interruption can't leave the
                 // old rows under a gap. History pages down from the new ones.
-                await clearTransactionRoundTimes({
-                    accountAddress: address,
-                    scope,
-                })
+                await session.write(() =>
+                    clearTransactionRoundTimes({
+                        accountAddress: address,
+                        scope,
+                    }),
+                )
                 break
             }
+            session.assertOpen()
             page = await fetchMoreTransactions({
                 url: page.pagination.nextUrl,
                 accountAddress: address,
@@ -89,14 +98,20 @@ export async function fetchAndPersistTransactions(
         }
     }
 
+    // Removed during the read: its rows were deleted and must not come back.
+    const { accounts } = useAccountsStore.getState()
+    if (!findAccountByAddressOn(accounts, scope.chainId, address)) return
+
     if (transactions.length > 0) {
-        await upsertTransactions({
-            // Oldest first, and only once every page is in: the newest stored
-            // row is the next sync's cursor, so a hole below it is never filled.
-            items: transactions.reverse(),
-            accountAddress: address,
-            scope,
-        })
+        await session.write(() =>
+            upsertTransactions({
+                // Oldest first, and only once every page is in: the newest stored
+                // row is the next sync's cursor, so a hole below it is never filled.
+                items: transactions.reverse(),
+                accountAddress: address,
+                scope,
+            }),
+        )
     }
 
     await healCachedRows(address, scope)

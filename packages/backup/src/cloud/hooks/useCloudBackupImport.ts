@@ -77,6 +77,11 @@ import {
 } from '../models'
 import type { PulledAccount } from '../restore/pullBackupItems'
 import {
+    discoverOwedChains,
+    oweChainDiscovery,
+} from '../sync/discoverOwedChains'
+import {
+    BackupSyncAbortedError,
     UnsupportedBackupAccountTypeError,
     type ImportProgressFn,
     type ImportSummary,
@@ -99,6 +104,10 @@ type ImportContext = Pick<
     updateAccount: ReturnType<typeof useUpdateAccount>
     appendAccount: (account: WalletAccount) => void
     replaceAccount: (account: WalletAccount) => void
+    isStopped: () => boolean
+    abortIfStopped: () => void
+    /** What the abort error reports; see `BackupSyncAbortedError`. */
+    storedGroups: Map<string, boolean>
 }
 
 /** XHD root key (`kL || kR || chainCode`) length expected by `persistHDMasterKey`. */
@@ -240,7 +249,7 @@ const buildHdWalletAccount = async (
  * which can be more than one for a single phrase.
  */
 const importFromMnemonic = async (
-    { importAccount, updateAccount, scope }: ImportContext,
+    { importAccount, updateAccount, scope, abortIfStopped }: ImportContext,
     seed: LocalKeySeed,
     addressPayload: ChainAddressPayload,
     secretsPayload: Nullable<SecretsBackupPayload>,
@@ -266,6 +275,7 @@ const importFromMnemonic = async (
             seed,
             replacesWatch: true,
             expectedAddress: addressPayload.address,
+            assertCanSave: abortIfStopped,
         })
     } finally {
         zeroBytes(mnemonicIndices)
@@ -384,6 +394,7 @@ const importSeeds = async (
 
     for (const { address, secretsPayload } of accounts) {
         if (!secretsPayload || !isHdSeedSecretsPayload(secretsPayload)) continue
+        context.abortIfStopped()
         try {
             // The serializer always sets the seed payload's `address` to the
             // first-derived address.
@@ -875,7 +886,6 @@ const importBatch = async (
         failed: [...failures],
     }
 
-    const restoredAccountIds = new Set<string>()
     for (const entries of groups) {
         // A watch account joins only another: one that signs may hold just one
         // of its chains, and the rest would each become an account.
@@ -904,7 +914,12 @@ const importBatch = async (
             !holderOf(context, account)
         const restoredChains: ChainId[] = []
         let hasRestoredEntry = false
+        const reportStored = (isWhole: boolean) => {
+            if (entries.some(account => holderOf(context, account)))
+                context.storedGroups.set(entries[0].group, isWhole)
+        }
         for (const account of entries) {
+            context.abortIfStopped()
             if (isRemovedHere(account)) continue
             const groupHolder = useAccountsStore
                 .getState()
@@ -921,6 +936,10 @@ const importBatch = async (
                     restoredChains.push(chainOf(context, account))
                 }
             } catch (error) {
+                if (error instanceof BackupSyncAbortedError) {
+                    reportStored(false)
+                    throw error
+                }
                 if (error instanceof DuplicateAccountError) {
                     summary.skippedDuplicate += 1
                 } else {
@@ -939,13 +958,20 @@ const importBatch = async (
             if (!isHolderHeld) {
                 groupHolderId = [holderOf(context, account)].find(canJoin)?.id
             }
+            // An account already on the device restored nothing, so it is left
+            // to the probes it had when it was added.
+            if (groupHolderId !== undefined && hasRestoredEntry)
+                oweChainDiscovery(groupHolderId)
+            reportStored(false)
         }
-        // An account already on the device restored nothing, so it is left
-        // to the probes it had when it was added.
         if (groupHolderId !== undefined && hasRestoredEntry) {
-            restoredAccountIds.add(groupHolderId)
             stampRestoredEntries(context, groupHolderId, restoredChains)
         }
+        reportStored(
+            !entries.some(({ address }) =>
+                summary.failed.some(failure => failure.address === address),
+            ),
+        )
         if (createsAccount(entries)) {
             done += 1
             onProgress?.(done, total)
@@ -954,10 +980,7 @@ const importBatch = async (
 
     // Sequential, and after every group: a probe enables chains on an account
     // the rest of the batch could otherwise still be joining entries to.
-    const { discoverChains } = useAccountsStore.getState()
-    for (const accountId of restoredAccountIds) {
-        await discoverChains(accountId)
-    }
+    await discoverOwedChains(context.isStopped)
 
     summary.failed = dedupeFailuresByAddress(summary.failed)
     return summary
@@ -965,7 +988,10 @@ const importBatch = async (
 
 const useImportContext = (
     scope: ChainScope,
-): Omit<ImportContext, 'adapter'> => {
+): Omit<
+    ImportContext,
+    'adapter' | 'isStopped' | 'abortIfStopped' | 'storedGroups'
+> => {
     const importAccount = useImportAccount(scope)
     const updateAccount = useUpdateAccount()
     const { keys, hasSeedWithEntropy, persistHDMasterKey } = useKMS()
@@ -1017,15 +1043,28 @@ export const useCloudBackupImport = (
     // Resolved before the seed pre-pass so a build without the chain's adapter
     // refuses the whole restore instead of half-importing it.
     const importAccounts = useCallback(
-        async (accounts: PulledAccount[], onProgress?: ImportProgressFn) =>
-            importBatch(
+        async (
+            accounts: PulledAccount[],
+            onProgress?: ImportProgressFn,
+            isAborted?: () => boolean,
+        ) => {
+            const storedGroups = new Map<string, boolean>()
+            const isStopped = () => isAborted?.() ?? false
+            return importBatch(
                 {
                     ...context,
                     adapter: backupAdapterFor(context.scope.chainId),
+                    isStopped,
+                    abortIfStopped: () => {
+                        if (isStopped())
+                            throw new BackupSyncAbortedError(storedGroups)
+                    },
+                    storedGroups,
                 },
                 accounts,
                 onProgress,
-            ),
+            )
+        },
         [context],
     )
 

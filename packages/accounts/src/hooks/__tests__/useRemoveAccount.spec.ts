@@ -69,6 +69,9 @@ vi.mock('../../cleanup', () => ({
     }),
 }))
 
+const settleAccountFetches = vi.hoisted(() => vi.fn(async () => false))
+vi.mock('../../sync/account-syncer', () => ({ settleAccountFetches }))
+
 const renderWithClient = () => {
     const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
@@ -135,6 +138,24 @@ describe('useRemoveAccount', () => {
         expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
             [],
         )
+    })
+
+    test('keeps an account and the seed it shares when both arrive after the caller captured the removal', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['key-b', 'seed'])
+        const removed = hdAccount('a', 'A', 'key-a')
+        useAccountsStore.setState({ accounts: [removed] })
+        const { result } = renderWithClient()
+        const removeCapturedBeforeWait = result.current
+
+        await act(async () => {
+            useAccountsStore
+                .getState()
+                .addAccount(hdAccount('b', 'B', 'key-b', 1))
+        })
+        await act(async () => removeCapturedBeforeWait(removed.id))
+
+        expect(ids()).toEqual(['b'])
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
     })
 
     test('records connection revocation in the same account-state update as removal', async () => {
@@ -436,6 +457,73 @@ describe('useRemoveAccount', () => {
         })
     })
 
+    test('cleans up again once a read that was in flight has saved its rows', async () => {
+        let landRead: (hadRead: boolean) => void = () => {}
+        settleAccountFetches.mockReturnValueOnce(
+            new Promise(resolve => {
+                landRead = resolve
+            }),
+        )
+        useAccountsStore.setState({ accounts: [ledgerAccount('LEDGER1', 0)] })
+        const { result } = renderWithClient()
+
+        await act(async () => result.current('LEDGER1'))
+        expect(settleAccountFetches).toHaveBeenCalledWith(['LEDGER1'])
+        expect(cleanupRemovedAccountData).toHaveBeenCalledTimes(1)
+        landRead(true)
+
+        await waitFor(() =>
+            expect(cleanupRemovedAccountData).toHaveBeenCalledTimes(2),
+        )
+    })
+
+    test('revokes no session of an address another account still holds', async () => {
+        const address = '0xshared'
+        const watched = buildTestAccount(
+            TEST_CUSTODY.watch,
+            {
+                ethereum: { address },
+                base: { address: '0xalone' },
+            },
+            { id: 'watched' },
+        )
+        const own = buildTestAccount(
+            TEST_CUSTODY.local,
+            { polygon: { address, keyPairId: 'key' } },
+            { id: 'own' },
+        )
+        useAccountsStore.setState({ accounts: [watched, own] })
+        const { result } = renderWithClient()
+
+        await act(async () => result.current('watched'))
+
+        expect(
+            Object.keys(useAccountsStore.getState().connectionRevokedThrough),
+        ).toEqual(['0xalone'])
+    })
+
+    test('revokes the sessions of an address only a watch account still holds', async () => {
+        const address = '0xshared'
+        const watched = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { ethereum: { address } },
+            { id: 'watched' },
+        )
+        const own = buildTestAccount(
+            TEST_CUSTODY.local,
+            { polygon: { address, keyPairId: 'key' } },
+            { id: 'own' },
+        )
+        useAccountsStore.setState({ accounts: [watched, own] })
+        const { result } = renderWithClient()
+
+        await act(async () => result.current('own'))
+
+        expect(
+            Object.keys(useAccountsStore.getState().connectionRevokedThrough),
+        ).toEqual(['0xshared'])
+    })
+
     test('invalidates account and asset caches after cleanup resolves', async () => {
         useAccountsStore.setState({
             accounts: [
@@ -474,7 +562,7 @@ describe('useRemoveAccount', () => {
         expect(
             matches([
                 'accounts',
-                'asset-holders',
+                'summary',
                 {
                     scope: {
                         chainId: 'algorand',

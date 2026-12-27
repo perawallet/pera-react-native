@@ -17,7 +17,10 @@ import type {
     LedgerTransportProvider,
 } from '@perawallet/wallet-extension-ledger-shared'
 import { discoverLedgerAccounts } from './discoverAccounts'
-import { withLedgerConnectionTimeout } from './ledgerTimeouts'
+import {
+    closeLedgerTransport,
+    withLedgerConnectionTimeout,
+} from './ledgerTimeouts'
 
 export type ConnectAndDiscoverOptions = {
     /** The transport provider to use for connecting */
@@ -80,7 +83,7 @@ export const connectAndDiscoverAccounts = async (
         })
         return { transport, accounts }
     } catch (error) {
-        await transport.disconnect().catch(() => undefined)
+        await closeLedgerTransport(transport)
         throw error
     }
 }

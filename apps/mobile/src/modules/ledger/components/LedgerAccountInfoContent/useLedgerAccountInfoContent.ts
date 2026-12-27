@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react'
-import { Decimal } from 'decimal.js'
+import type { Decimal } from 'decimal.js'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
@@ -22,6 +22,7 @@ import {
     type HardwareWalletAccount,
     type WatchAccount,
 } from '@perawallet/wallet-core-accounts'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { AccountDisplayState } from '@components/AccountIcon'
 import { useLanguage } from '@hooks/useLanguage'
 
@@ -33,7 +34,8 @@ export type LedgerInfoListItem =
           account: WalletAccount
           /** Display units of the chain's native asset. */
           nativeBalance: Decimal
-          nativeUsdPrice: Decimal
+          /** `undefined` while the price is unknown. */
+          nativeUsdPrice: Optional<Decimal>
           // Forced because the synth account isn't yet in the store, so
           // AccountIcon can't derive signability from canSignWith.
           displayStateOverride?: AccountDisplayState
@@ -42,7 +44,8 @@ export type LedgerInfoListItem =
           kind: 'asset'
           key: string
           accountBalance: AssetWithAccountBalance
-          usdPrice: Decimal
+          /** `undefined` while the price is unknown. */
+          usdPrice: Optional<Decimal>
           /** False when metadata is missing — the row shows no balance. */
           hasKnownDecimals: boolean
       }
@@ -52,6 +55,7 @@ export type LedgerInfoListItem =
           account: WalletAccount
           displayStateOverride?: AccountDisplayState
       }
+    | { kind: 'notice'; key: string; text: string }
 
 type UseLedgerAccountInfoContentResult = {
     title: string
@@ -121,7 +125,7 @@ export const useLedgerAccountInfoContent = (
                   )
 
         const nativePreviewAsset = preview.assets.find(a => a.isNative)
-        const nativeUsdPrice = nativePreviewAsset?.usdPrice ?? new Decimal(0)
+        const nativeUsdPrice = nativePreviewAsset?.usdPrice
 
         const list: LedgerInfoListItem[] = [
             {
@@ -158,12 +162,15 @@ export const useLedgerAccountInfoContent = (
                     // Holding value in the native asset (display units):
                     // amount * usdPrice / nativeUsdPrice; unknown while the
                     // native USD price is.
-                    nativeValue: nativeUsdPrice.isZero()
-                        ? null
-                        : asset.amount
-                              .times(asset.usdPrice)
-                              .div(nativeUsdPrice),
-                    // The preview's usdPrice is 0 when unknown, so it can't tell unpriced from worthless.
+                    nativeValue:
+                        !asset.usdPrice ||
+                        !nativeUsdPrice ||
+                        nativeUsdPrice.isZero()
+                            ? null
+                            : asset.amount
+                                  .times(asset.usdPrice)
+                                  .div(nativeUsdPrice),
+                    // This field is USD; the preview's is in the preferred currency.
                     fiatValue: null,
                 } satisfies AssetWithAccountBalance,
                 usdPrice: asset.usdPrice,
@@ -211,6 +218,19 @@ export const useLedgerAccountInfoContent = (
                     displayStateOverride: 'rekeyedSignable',
                 })
             })
+        } else if (preview.delegation.kind === 'unknown') {
+            list.push(
+                {
+                    kind: 'sectionHeader',
+                    key: 'h-rekey',
+                    title: t('ledger.account_info.can_sign_for'),
+                },
+                {
+                    kind: 'notice',
+                    key: 'rekey-unknown',
+                    text: t('ledger.account_info.can_sign_for_unknown'),
+                },
+            )
         }
 
         return list

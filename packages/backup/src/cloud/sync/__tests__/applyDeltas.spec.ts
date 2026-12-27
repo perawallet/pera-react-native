@@ -20,6 +20,7 @@ import {
 } from '../../models'
 import { registerAlgorandAccountsAdapter } from '../../../__tests__/backupChainFixtures'
 import { applyDeltas } from '../applyDeltas'
+import { BackupSyncAbortedError } from '../types'
 import { reconcileSettings } from '../reconcileSettings'
 import { TEST_SETTINGS } from './testSettings'
 import type { SyncState } from '../../models'
@@ -39,6 +40,7 @@ const baseDeps = () => ({
     importContacts: vi.fn(async () => ({ imported: 1, failed: [] })),
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
+    isAborted: vi.fn(() => false),
     importPasskeys: vi.fn(async () => ({
         imported: 0,
         skipped: [],
@@ -49,6 +51,38 @@ const baseDeps = () => ({
 })
 
 describe('applyDeltas', () => {
+    it('imports nothing it downloaded once the sync is stopped', async () => {
+        const deps = baseDeps()
+        deps.readItems.mockImplementation(async () => {
+            deps.isAborted.mockReturnValue(true)
+            return [{ key: 'accounts/X', ver: 3, hash: 'rh', payload: 'enc' }]
+        })
+        deps.decrypt.mockReturnValue(
+            JSON.stringify({ type: 'watch', address: 'X', customName: 'N' }),
+        )
+
+        await expect(
+            applyDeltas({
+                state: createEmptySyncState('b'),
+                deltas: [
+                    {
+                        seq: 5,
+                        key: 'accounts/X',
+                        type: BackupItemType.ACCOUNT,
+                        ver: 3,
+                        status: BackupItemStatus.ACTIVE,
+                        op: DeltaOperation.UPSERT,
+                        hash: 'rh',
+                    },
+                ],
+                deps,
+            }),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(deps.importAccounts).not.toHaveBeenCalled()
+        expect(deps.importSettings).not.toHaveBeenCalled()
+    })
+
     it('imports a new ACTIVE account and records its remote ver/hash + content hash', async () => {
         const deps = baseDeps()
         deps.readItems.mockResolvedValue([
@@ -265,6 +299,8 @@ describe('applyDeltas', () => {
                     secretsPayload: expect.objectContaining({ type: 'hdSeed' }),
                 }),
             ]),
+            undefined,
+            deps.isAborted,
         )
     })
 
@@ -595,12 +631,16 @@ describe('applyDeltas: an account whose record changed but not its secret', () =
             RECORD_KEY,
             SECRETS_KEY,
         ])
-        expect(deps.importAccounts).toHaveBeenCalledWith([
-            expect.objectContaining({
-                address: 'X',
-                secretsPayload: contents[SECRETS_KEY],
-            }),
-        ])
+        expect(deps.importAccounts).toHaveBeenCalledWith(
+            [
+                expect.objectContaining({
+                    address: 'X',
+                    secretsPayload: contents[SECRETS_KEY],
+                }),
+            ],
+            undefined,
+            deps.isAborted,
+        )
     })
 
     it('does not bring back an account whose delete is still queued', async () => {
@@ -961,9 +1001,10 @@ describe('applyDeltas: passkeys', () => {
             deps,
         })
 
-        expect(deps.importPasskeys).toHaveBeenCalledWith([
-            { payload: passkeyPayload(), secret: null },
-        ])
+        expect(deps.importPasskeys).toHaveBeenCalledWith(
+            [{ payload: passkeyPayload(), secret: null }],
+            deps.isAborted,
+        )
         expect(next.items['passkeys/P1']).toMatchObject({
             label: 'Alice',
             isDirty: false,
@@ -1007,9 +1048,10 @@ describe('applyDeltas: passkeys', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: passkeyPayload(), secret },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: passkeyPayload(), secret }],
+                deps.isAborted,
+            )
         })
 
         const importReporting = async (
@@ -1093,9 +1135,10 @@ describe('applyDeltas: passkeys', () => {
                 const next = await pullSecret(held, deps)
 
                 expect(held.items['passkeys/P1']?.pendingImport).toBe(true)
-                expect(deps.importPasskeys).toHaveBeenLastCalledWith([
-                    { payload: passkeyPayload(), secret },
-                ])
+                expect(deps.importPasskeys).toHaveBeenLastCalledWith(
+                    [{ payload: passkeyPayload(), secret }],
+                    deps.isAborted,
+                )
                 expect(next.items['passkeys/P1']?.pendingImport).toBe(false)
             })
 
@@ -1146,9 +1189,10 @@ describe('applyDeltas: passkeys', () => {
                 SECRET_KEY,
                 'passkeys/P1',
             ])
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: passkeyPayload(), secret },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: passkeyPayload(), secret }],
+                deps.isAborted,
+            )
         })
 
         it('never downloads the secret of a credential held for review', async () => {

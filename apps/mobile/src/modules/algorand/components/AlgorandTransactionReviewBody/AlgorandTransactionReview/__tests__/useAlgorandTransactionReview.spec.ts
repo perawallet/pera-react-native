@@ -74,6 +74,7 @@ const reviewOf = (
 describe('useAlgorandTransactionReview', () => {
     beforeEach(() => {
         vi.mocked(useFindAccountByAddress).mockReturnValue(null)
+        vi.mocked(useSingleAssetDetailsQuery).mockClear()
         vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({
             data: { unitName: 'USDC', name: 'USD Coin' },
         } as ReturnType<typeof useSingleAssetDetailsQuery>)
@@ -132,6 +133,74 @@ describe('useAlgorandTransactionReview', () => {
             } as AlgorandTransactionView).title,
         ).toBe(title)
     })
+
+    const assetConfigView = (assetId: bigint, params?: object) =>
+        ({
+            sender: 'SENDER',
+            assetConfigTransaction: { assetId, params },
+        }) as unknown as AlgorandTransactionView
+
+    it('names the asset and its new roles when an asset is reconfigured', () => {
+        const params = { manager: 'NEW_MANAGER' }
+
+        expect(
+            reviewOf('asset-config', assetConfigView(31_566_704n, params)),
+        ).toMatchObject({
+            title: 'signing.review.title_asset_update',
+            target: { kind: 'asset', label: 'USDC' },
+            newAssetRoles: params,
+        })
+        expect(vi.mocked(useSingleAssetDetailsQuery)).toHaveBeenCalledWith(
+            '31566704',
+            expect.anything(),
+        )
+    })
+
+    it('names the asset and says it is destroyed', () => {
+        const review = reviewOf('asset-config', assetConfigView(31_566_704n))
+
+        expect(review).toMatchObject({
+            title: 'signing.review.title_asset_destroy',
+            target: { kind: 'asset', label: 'USDC' },
+        })
+        expect(review.newAssetRoles).toBeUndefined()
+    })
+
+    it('names a created asset from the request, without looking one up', () => {
+        const review = reviewOf(
+            'asset-config',
+            assetConfigView(0n, { name: 'New Coin', manager: 'SENDER' }),
+        )
+
+        expect(review).toMatchObject({
+            title: 'signing.review.title_asset_create',
+            target: { kind: 'asset', label: 'New Coin' },
+        })
+        expect(review.newAssetRoles).toBeUndefined()
+        expect(vi.mocked(useSingleAssetDetailsQuery)).toHaveBeenCalledWith(
+            '',
+            expect.anything(),
+        )
+    })
+
+    it.each([
+        [true, 'signing.review.title_asset_freeze'],
+        [false, 'signing.review.title_asset_unfreeze'],
+    ])(
+        'names the asset and the direction when frozen is %s',
+        (newFreezeStatus, title) => {
+            expect(
+                reviewOf('asset-freeze', {
+                    sender: 'SENDER',
+                    assetFreezeTransaction: {
+                        address: 'HOLDER',
+                        assetId: 31_566_704n,
+                        newFreezeStatus,
+                    },
+                } as unknown as AlgorandTransactionView),
+            ).toMatchObject({ title, target: { kind: 'asset', label: 'USDC' } })
+        },
+    )
 
     it('has no target for a kind that names none', () => {
         expect(reviewOf('key-registration').target).toBeUndefined()

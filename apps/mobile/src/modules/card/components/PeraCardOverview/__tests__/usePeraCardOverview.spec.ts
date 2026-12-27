@@ -112,6 +112,7 @@ vi.mock('@perawallet/wallet-core-card', async () => {
 })
 
 const mockWithdraw = vi.hoisted(() => ({
+    isUnavailable: false,
     pending: null as unknown,
     isReady: false,
     complete: vi.fn(),
@@ -140,6 +141,8 @@ vi.mock('../../../hooks', async () => ({
         secondsUntilReady: 12,
         isReady: mockWithdraw.isReady,
         isPendingLoading: false,
+        isPendingUnavailable: mockWithdraw.isUnavailable,
+        refetchPending: vi.fn(),
         request: vi.fn(),
         complete: mockWithdraw.complete,
         cancel: mockWithdraw.cancel,
@@ -284,6 +287,7 @@ describe('usePeraCardOverview', () => {
         )
         useRemoteConfigStore.getState().resetState()
         mockWithdraw.pending = null
+        mockWithdraw.isUnavailable = false
         mockWithdraw.isReady = false
         mockWithdraw.complete.mockResolvedValue(undefined)
         mockWithdraw.cancel.mockResolvedValue(undefined)
@@ -613,6 +617,15 @@ describe('usePeraCardOverview', () => {
         })
     })
     describe('withdraw button state', () => {
+        it('does not open the withdraw form when an open request could not be ruled out', () => {
+            mockWithdraw.isUnavailable = true
+            const { result } = renderOverview()
+
+            result.current.onWithdraw()
+
+            expect(mockNavigate).toHaveBeenCalledWith('CardWithdrawStatus')
+        })
+
         it('opens the withdraw form while no request is open', () => {
             const { result } = renderOverview()
 

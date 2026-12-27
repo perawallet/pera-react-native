@@ -91,6 +91,23 @@ patchedDependencies:
 EOF
 )"
 
+echo "── npm: aliases"
+# The patch is keyed by the package the alias installs, not by the catalog key.
+run_case "a patch matching an aliased version passes" 0 "$(cat <<'EOF'
+catalog:
+  "pkg": npm:@scope/real@1.0.0
+patchedDependencies:
+  "@scope/real@1.0.0": patches/x.patch
+EOF
+)"
+run_case "a patch that drifted from an aliased version fails" 1 "$(cat <<'EOF'
+catalog:
+  "pkg": npm:@scope/real@1.0.1
+patchedDependencies:
+  "@scope/real@1.0.0": patches/x.patch
+EOF
+)"
+
 echo "── finding 9: a gate must not fail green"
 run_case "an empty file fails loudly rather than passing vacuously" 1 ""
 # CRLF is a real checkout state (core.autocrlf, Windows clones); the

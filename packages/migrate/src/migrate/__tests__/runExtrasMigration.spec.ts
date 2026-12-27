@@ -470,6 +470,27 @@ describe('runExtrasMigration > source reads', () => {
         },
     )
 
+    it.each([
+        { reason: 'locked', failed: ['locked'], runs: 0 },
+        { reason: 'corrupt', failed: [], runs: 1 },
+    ] as const)(
+        'retries muted accounts that read $reason only if a later read may work',
+        async ({ reason, failed, runs }) => {
+            const result = await runExtrasMigration(
+                buildData({
+                    reads: {
+                        android: { notificationFilters: readFailed(reason) },
+                    } as never,
+                }),
+                OPTIONS,
+            )
+
+            expect(result.failed.map(failure => failure.unread)).toEqual(failed)
+            expect(migrateNotificationMutes).toHaveBeenCalledTimes(runs)
+            expect(loggerMock.error).toHaveBeenCalled()
+        },
+    )
+
     it('fails the auth step as unread when the PIN has to be read again', async () => {
         vi.mocked(migrateAuth).mockResolvedValueOnce({
             pinMigrated: false,

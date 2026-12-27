@@ -26,6 +26,10 @@ import {
     getCollectibleIdsMissingUrl,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
+import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
 import { canCallIntegrityGuardedRoute } from '@perawallet/wallet-core-app-integrity'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
@@ -76,6 +80,7 @@ const persistFromPeraBackend = async (
     batch: string[],
     scope: ChainScope,
     readDeviceId: () => Nullable<string>,
+    session: DatabaseSession,
 ): Promise<void> => {
     const network = algorandNetworkOf(scope)
     const deviceId = readDeviceId()
@@ -100,7 +105,7 @@ const persistFromPeraBackend = async (
               }
             : asset
     })
-    await upsertAssets({ items: assets, scope })
+    await session.write(() => upsertAssets({ items: assets, scope }))
 }
 
 /**
@@ -111,6 +116,7 @@ const persistFromPeraAssetItems = async (
     batch: string[],
     scope: ChainScope,
     readDeviceId: () => Nullable<string>,
+    session: DatabaseSession,
 ): Promise<void> => {
     const deviceId = readDeviceId()
     const items = await fetchAssetItems(
@@ -125,7 +131,7 @@ const persistFromPeraAssetItems = async (
                 isDeviceScoped,
             }) ?? [],
     )
-    await upsertAssets({ items: assets, scope })
+    await session.write(() => upsertAssets({ items: assets, scope }))
 }
 
 const peraBackendPersister = (): typeof persistFromPeraBackend =>
@@ -143,6 +149,8 @@ const peraBackendPersister = (): typeof persistFromPeraBackend =>
 const persistChainIntrinsics = async (
     batch: string[],
     scope: ChainScope,
+    _readDeviceId: () => Nullable<string>,
+    session: DatabaseSession,
 ): Promise<void> => {
     const network = algorandNetworkOf(scope)
     const items: PeraAsset[] = []
@@ -161,7 +169,7 @@ const persistChainIntrinsics = async (
         }
     }
 
-    await upsertNodeAssets({ items, scope })
+    await session.write(() => upsertNodeAssets({ items, scope }))
 }
 
 // Bounds one url-backfill pass. Urls are immutable on-chain, so each
@@ -179,6 +187,7 @@ const COLLECTIBLE_URL_BACKFILL_MAX_PER_PASS = 100
 async function backfillCollectibleUrls(
     assetIds: string[],
     scope: ChainScope,
+    session: DatabaseSession,
 ): Promise<void> {
     const network = algorandNetworkOf(scope)
     const missing = await getCollectibleIdsMissingUrl({
@@ -207,7 +216,7 @@ async function backfillCollectibleUrls(
     }
 
     if (items.length > 0) {
-        await upsertNodeAssets({ items, scope })
+        await session.write(() => upsertNodeAssets({ items, scope }))
     }
 }
 
@@ -224,11 +233,12 @@ export async function fetchAndPersistAssets(
     const network = algorandNetworkOf(scope)
     const nonAlgoIds = assetIds.filter(id => !isAlgorandNativeAssetId(id))
     if (nonAlgoIds.length === 0) return
+    const session = openDatabaseSession()
 
     // Pera-backed networks only: elsewhere persistChainIntrinsics already
     // sources whole rows (url included) from the chain indexer.
     if (hasPeraBackend(algorandScope(network))) {
-        await backfillCollectibleUrls(nonAlgoIds, scope)
+        await backfillCollectibleUrls(nonAlgoIds, scope, session)
     }
 
     const toFetch = await getStaleOrMissingAssetIds({
@@ -270,9 +280,12 @@ export async function fetchAndPersistAssets(
         : persistChainIntrinsics
 
     for (let i = 0; i < batches.length; i += ASSET_FETCH_CONCURRENCY) {
+        session.assertOpen()
         const slice = batches.slice(i, i + ASSET_FETCH_CONCURRENCY)
         await Promise.allSettled(
-            slice.map(batch => persistBatch(batch, scope, readDeviceId)),
+            slice.map(batch =>
+                persistBatch(batch, scope, readDeviceId, session),
+            ),
         )
     }
 }

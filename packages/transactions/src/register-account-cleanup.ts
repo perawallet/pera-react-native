@@ -27,12 +27,14 @@ import { deleteTransactionsForAccount } from './db/repository'
 export const cleanupTransactionsForAccount = ({
     db,
     accountAddress,
+    heldChainIds,
 }: AccountCleanupContext): Promise<void> =>
     // `db` is typed `unknown` by the registry to keep `shared` database-free;
     // it is the same Database handle the removal flow resolved.
     deleteTransactionsForAccount({
         db: db as Optional<Database>,
         accountAddress,
+        heldChainIds,
     })
 
 registerAccountCleanup(cleanupTransactionsForAccount)

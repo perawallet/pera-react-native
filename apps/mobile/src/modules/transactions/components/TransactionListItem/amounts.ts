@@ -46,6 +46,9 @@ export type AmountDisplay = {
     prefix?: AmountPrefix
 }
 
+// An ERC-20 answers with a uint8; no chain goes higher.
+const MAX_DECIMALS = 255
+
 /**
  * Decimals can come straight from a backend that substitutes placeholder facts
  * when its enrichment fails. `Decimal.pow(10, …)` throws on a non-number and
@@ -53,7 +56,7 @@ export type AmountDisplay = {
  * bad value would take out the whole list.
  */
 export const safeDecimals = (decimals: number): number =>
-    isNaN(decimals) ? 0 : Math.max(0, Math.min(19, decimals))
+    isNaN(decimals) ? 0 : Math.max(0, Math.min(MAX_DECIMALS, decimals))
 
 /** The asset store's facts win; the summary's own hint covers assets it doesn't hold. */
 export const toAmountDisplay = (

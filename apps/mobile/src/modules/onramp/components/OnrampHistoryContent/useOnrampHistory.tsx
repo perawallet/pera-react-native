@@ -27,6 +27,7 @@ import {
     type RampHistoryItem,
 } from '@perawallet/wallet-core-onramp'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useNetworkStatus } from '@modules/network'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 import { OnrampHistoryListItem } from './OnrampHistoryListItem'
 import { OnrampOrderDetailsContent } from '../OnrampOrderDetailsContent'
@@ -38,7 +39,9 @@ export type UseOnrampHistoryResult = {
     setStatusFilter: (status: Nullable<OnrampStatus>) => void
     isLoading: boolean
     isFetchingNextPage: boolean
+    /** Nothing loaded and the read failed; loaded orders stay up when a later read fails. */
     isError: boolean
+    isOffline: boolean
     /** This device's registration doesn't hold the account, so the router has no history for it. */
     isAccountNotOnDevice: boolean
     hasNextPage: boolean
@@ -57,6 +60,7 @@ export const useOnrampHistory = (isActive = true): UseOnrampHistoryResult => {
     const styles = useStyles()
     const { request: requestBottomSheet } = useBottomSheet()
     const { scope, address } = useOnrampAccount()
+    const { hasInternet } = useNetworkStatus()
     const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
     const accountAddress = address ?? ''
 
@@ -65,6 +69,7 @@ export const useOnrampHistory = (isActive = true): UseOnrampHistoryResult => {
         isLoading,
         isFetchingNextPage,
         isError,
+        isPaused,
         isAccountNotOnDevice,
         hasNextPage,
         fetchNextPage,
@@ -128,7 +133,9 @@ export const useOnrampHistory = (isActive = true): UseOnrampHistoryResult => {
         setStatusFilter,
         isLoading,
         isFetchingNextPage,
-        isError,
+        isError: isError && items.length === 0,
+        isOffline:
+            items.length === 0 && (isPaused || (isError && !hasInternet)),
         isAccountNotOnDevice,
         hasNextPage,
         fetchNextPage,

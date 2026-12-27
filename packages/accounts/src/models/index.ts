@@ -178,8 +178,11 @@ export type AccountsState = BaseStoreState & {
         authorities: RecordedAuthorities,
         unscopedAuthorities?: Record<string, string>,
     ) => void
-    /** Drops every authority held for `address`, on any scope. */
-    forgetAuthorities: (address: string) => void
+    /** Drops `address`'s authorities, except on `heldChainIds`, where another account holds it. */
+    forgetAuthorities: (
+        address: string,
+        heldChainIds?: readonly ChainId[],
+    ) => void
     getSelectedAccount: () => Nullable<WalletAccount>
     setAccounts: (
         accounts: WalletAccount[],

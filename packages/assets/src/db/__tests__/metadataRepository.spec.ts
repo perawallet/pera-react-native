@@ -16,6 +16,8 @@ import { sql, type SQL } from 'drizzle-orm'
 import {
     runMigrations,
     migrations,
+    DatabaseClearedError,
+    endDatabaseSessions,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
@@ -109,6 +111,20 @@ describe('asset metadata repository', () => {
     })
 
     describe('assets', () => {
+        it('stores only the half already written once the database is cleared', async () => {
+            const write = expect(
+                upsertAssets({
+                    db,
+                    items: [makeAsset()],
+                    scope: MAINNET_SCOPE,
+                }),
+            ).rejects.toThrow(DatabaseClearedError)
+            await endDatabaseSessions()
+            await write
+
+            expect(await db.select().from(AssetsPeraSchema).all()).toEqual([])
+        })
+
         it('inserts and retrieves assets', async () => {
             await upsertAssets({
                 db,

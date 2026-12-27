@@ -32,6 +32,7 @@ import {
     type AssetRef,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import { assetsChainAdapters } from '../../chain-adapter'
 import {
@@ -76,6 +77,20 @@ describe('fetchAndPersistPrices', () => {
     test('no-ops on empty input', async () => {
         await fetchAndPersistPrices([], mainnetScope)
         expect(getPricesMock).not.toHaveBeenCalled()
+    })
+
+    test('saves no price, and asks for no more, when the database was cleared during the read', async () => {
+        getPricesMock.mockImplementation(async (refs: AssetRef[]) => {
+            await endDatabaseSessions()
+            return [priced(refs[0].assetId, '2.0')]
+        })
+
+        await expect(
+            fetchAndPersistPrices(['123', '0'], mainnetScope),
+        ).rejects.toThrow()
+
+        expect(getPricesMock).toHaveBeenCalledOnce()
+        expect(upsertAssetPricesMock).not.toHaveBeenCalled()
     })
 
     test('fetches and persists prices for non-ALGO ids and the ALGO price separately', async () => {

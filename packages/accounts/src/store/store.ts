@@ -1926,16 +1926,28 @@ export const useAccountsStore: UseBoundStore<
             ) => {
                 set({ authorities, unscopedAuthorities })
             },
-            forgetAuthorities: (address: string) => {
+            forgetAuthorities: (
+                address: string,
+                heldChainIds: readonly ChainId[] = [],
+            ) => {
                 const { authorities, unscopedAuthorities } = get()
                 const next: RecordedAuthorities = {}
+                let isChanged = address in unscopedAuthorities
                 for (const [key, entries] of Object.entries(authorities) as [
                     keyof RecordedAuthorities,
                     Record<string, string>,
                 ][]) {
-                    const kept = withoutAddress(entries, address)
+                    const kept = heldChainIds.some(id =>
+                        key.startsWith(`${id}/`),
+                    )
+                        ? entries
+                        : withoutAddress(entries, address)
                     if (Object.keys(kept).length > 0) next[key] = kept
+                    isChanged ||= kept !== entries
                 }
+                // A write saves the whole store, over what another extension
+                // page may have just changed.
+                if (!isChanged) return
                 set({
                     authorities: next,
                     unscopedAuthorities: withoutAddress(

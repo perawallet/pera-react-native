@@ -28,10 +28,12 @@ import {
     ReviewTarget,
     ReviewTechnicalDetailsLink,
     SourceMetadataBadge,
+    TransactionDetailCard,
     TransactionReviewLayout,
     WalletChangesCard,
 } from '@modules/signing'
 import type { SigningStackParamList } from '@modules/signing/routes'
+import { AssetRoleRows } from '../../AssetRoleRows'
 import { KeyRegistrationSummary } from '../../KeyRegistrationSummary'
 import { AlgorandReviewFeeRow } from './AlgorandReviewFeeRow'
 import {
@@ -84,8 +86,16 @@ export const AlgorandTransactionReview = ({
 }: AlgorandTransactionReviewProps) => {
     const { t } = useLanguage()
     const navigation = useNavigation<NavigationProp>()
-    const { scope, kind, iconName, title, target, signingAccount, impact } =
-        useAlgorandTransactionReview(view)
+    const {
+        scope,
+        kind,
+        iconName,
+        title,
+        target,
+        signingAccount,
+        impact,
+        newAssetRoles,
+    } = useAlgorandTransactionReview(view)
 
     const handleViewDetails = () => {
         navigation.navigate('TransactionDetails', { scope, transaction })
@@ -104,6 +114,21 @@ export const AlgorandTransactionReview = ({
                     impact.isReceiveUnknown ? RECEIVE_UNKNOWN : undefined
                 }
             />
+        )
+    }
+
+    let extra: ReactNode
+    if (kind === 'key-registration') {
+        extra = <KeyRegistrationSummary transaction={view} />
+    } else if (newAssetRoles) {
+        extra = (
+            <TransactionDetailCard testID='algorand_new_asset_roles'>
+                <AssetRoleRows
+                    params={newAssetRoles}
+                    scope={scope}
+                    showsEmptyRoles
+                />
+            </TransactionDetailCard>
         )
     }
 
@@ -137,11 +162,7 @@ export const AlgorandTransactionReview = ({
                     <AlgorandReviewFeeRow transaction={view} />
                 </>
             }
-            extra={
-                kind === 'key-registration' ? (
-                    <KeyRegistrationSummary transaction={view} />
-                ) : undefined
-            }
+            extra={extra}
             technicalDetails={
                 <ReviewTechnicalDetailsLink
                     subtitle={t('signing.review.technical_details_generic')}
