@@ -148,9 +148,9 @@ export const findAccountByAnyChainAddress = (
 ): Optional<WalletAccount> =>
     accounts.find(account => chainIdOfAddress(account, address) !== undefined)
 
-/** The held accounts rekeyed to `account` on any chain it holds: the chain
- *  on screen may have no rekeys at all. */
-export const accountsRekeyedTo = (
+/** The held accounts whose authority is `account` on any chain it holds:
+ *  the chain on screen may have none at all. */
+export const accountsDelegatedToAccount = (
     account: WalletAccount,
     accounts: WalletAccount[],
 ): WalletAccount[] => [

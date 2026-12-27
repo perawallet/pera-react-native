@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useAccountOptions } from '../useAccountOptions'
 import {
-    AccountHasRekeyedDependentsError,
+    AccountIsAuthorityError,
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -1974,7 +1974,7 @@ describe('useAccountOptions', () => {
         it('shows the rekey error instead of success when the removal itself refuses', async () => {
             mockAllAccounts.mockReturnValue([algo25Account, rekeyedAccount])
             mockRemoveAccount.mockRejectedValueOnce(
-                new AccountHasRekeyedDependentsError(2),
+                new AccountIsAuthorityError(2),
             )
 
             const { result } = renderHook(() =>

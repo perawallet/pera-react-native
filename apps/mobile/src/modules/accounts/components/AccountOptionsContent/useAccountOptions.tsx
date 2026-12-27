@@ -14,10 +14,10 @@ import { useCallback, useMemo, useState } from 'react'
 import {
     getAccountDisplayName,
     type WalletAccount,
-    AccountHasRekeyedDependentsError,
+    AccountIsAuthorityError,
     accountChainIdOf,
     accountsChainAdapters,
-    accountsRekeyedTo,
+    accountsDelegatedToAccount,
     addressOn,
     chainAccountOf,
     getAllAccounts,
@@ -339,7 +339,7 @@ export const useAccountOptions = ({
      *  "Delete" would drop the backup copy of an account the guard then
      *  refuses to remove. */
     const blockedByRekeyedDependents = useCallback((): boolean => {
-        const dependents = accountsRekeyedTo(account, getAllAccounts())
+        const dependents = accountsDelegatedToAccount(account, getAllAccounts())
         if (dependents.length === 0) return false
 
         showRekeyedDependentsError(dependents.length)
@@ -352,7 +352,7 @@ export const useAccountOptions = ({
         try {
             await removeAccount(account.id)
         } catch (error) {
-            if (!(error instanceof AccountHasRekeyedDependentsError)) {
+            if (!(error instanceof AccountIsAuthorityError)) {
                 throw error
             }
             showRekeyedDependentsError(error.dependentCount)
