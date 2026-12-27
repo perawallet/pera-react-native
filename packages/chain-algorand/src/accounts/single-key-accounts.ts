@@ -26,6 +26,7 @@ import {
     algo25PublicKeyFromSeed,
     algo25SignKeyId,
     asUserEnteredMnemonicError,
+    FALCON_CHILD_KEY_TYPE,
     indicesToAlgo25Seed,
     kmsCore,
     PQ_DERIVATION_CANONICAL,
@@ -39,6 +40,7 @@ import {
     generateOrderedUniqueId,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
 import { algorandAddressCodec } from './address-codec'
@@ -159,6 +161,33 @@ const asUserEntered = async <T>(decode: () => T | Promise<T>): Promise<T> => {
     }
 }
 
+// A backup restores each derivation of one phrase in its own call, so the seed
+// record the other derivation minted is found by the address its stored public
+// key commits to: no key material is read.
+const seedIdOfHeldSibling = (
+    candidates: QuantumAddressCandidate[],
+    expectedAddress: string,
+): Optional<string> => {
+    const keys = getKeystoreStore().state.keys
+    const sibling = keys.find(
+        ({ type, publicKey }) =>
+            type === FALCON_CHILD_KEY_TYPE &&
+            publicKey !== undefined &&
+            candidates.some(
+                ({ address }) =>
+                    address !== expectedAddress &&
+                    address ===
+                        algorandQuantumDerivation.addressFromPublicKey(
+                            new Uint8Array(publicKey),
+                        ),
+            ),
+    )
+    const seedId: unknown = sibling?.metadata?.parentKeyId
+    return typeof seedId === 'string' && keys.some(({ id }) => id === seedId)
+        ? seedId
+        : undefined
+}
+
 // A quantum mnemonic is 25 words, indistinguishable from algo25 by count, so
 // the caller must pick quantum explicitly. Re-importing on a fresh device could
 // land on either derivation's address depending on which tool minted the
@@ -207,7 +236,10 @@ const importQuantum = async (
     const imported: WalletAccount[] = []
     // The second derivation attaches to the SAME seed record as a second
     // child, so the entropy is never persisted twice.
-    let seedKeyId: Optional<string>
+    let seedKeyId =
+        expectedAddress === undefined
+            ? undefined
+            : seedIdOfHeldSibling(candidates, expectedAddress)
     for (const candidate of newCandidates) {
         const result = await kmsCore.createQuantumKey({
             chain: algorandQuantumDerivation,

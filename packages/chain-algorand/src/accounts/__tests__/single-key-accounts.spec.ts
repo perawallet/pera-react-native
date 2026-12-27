@@ -10,7 +10,15 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    describe,
+    it,
+    expect,
+    vi,
+    beforeEach,
+    afterEach,
+    type MockInstance,
+} from 'vitest'
 import '../../__tests__/registerAlgorandAccounts'
 import {
     AccountError,
@@ -29,7 +37,11 @@ import {
     PQ_DERIVATION_LEGACY,
     SeedScheme,
 } from '@perawallet/wallet-core-kms'
-import { encodeToBase64, isExpectedError } from '@perawallet/wallet-core-shared'
+import {
+    encodeToBase64,
+    isExpectedError,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { algorandAddressCodec } from '../address-codec'
 import { algorandAccountExists } from '../discovery'
@@ -50,6 +62,26 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => {
         ...actual,
         kmsCore: keystore,
         quantumAddressCandidates: vi.fn(actual.quantumAddressCandidates),
+    }
+})
+
+const heldKeys = vi.hoisted(() => ({ current: [] as unknown[] }))
+// The setup's provider with a keystore snapshot a spec can fill.
+vi.mock('@perawallet/wallet-extension-provider', async () => {
+    const { createChainRegistry } =
+        await import('@perawallet/wallet-core-chain-contract')
+    const chains = createChainRegistry()
+    const stored = new Map<string, string>()
+    const keyValueStorage = {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => {
+            stored.delete(key)
+        },
+    }
+    return {
+        getKeystoreStore: () => ({ state: { keys: heldKeys.current } }),
+        getProvider: () => ({ keyValueStorage, chains }),
     }
 })
 
@@ -469,6 +501,61 @@ describe('algorandSingleKeyAccounts', () => {
                 expect(save).not.toHaveBeenCalled()
             },
         )
+
+        describe('a backup entry for one derivation of a quantum phrase', () => {
+            const HELD_PUBLIC_KEY = new Uint8Array(1793).fill(7)
+            let addressSpy: Optional<MockInstance>
+            const holdLegacyChild = (seedId: string) => {
+                const addressOf = algorandQuantumDerivation.addressFromPublicKey
+                addressSpy = vi.spyOn(
+                    algorandQuantumDerivation,
+                    'addressFromPublicKey',
+                )
+                addressSpy.mockImplementation(publicKey =>
+                    publicKey[0] === HELD_PUBLIC_KEY[0]
+                        ? LEGACY_ADDRESS
+                        : addressOf(publicKey),
+                )
+                heldKeys.current = [
+                    { id: seedId, type: 'seed', metadata: {} },
+                    {
+                        id: `${seedId}-quantum`,
+                        type: 'falcon-1024',
+                        publicKey: HELD_PUBLIC_KEY,
+                        metadata: { parentKeyId: seedId },
+                    },
+                ]
+            }
+
+            afterEach(() => {
+                addressSpy?.mockRestore()
+                heldKeys.current = []
+            })
+
+            it('attaches to the seed its other derivation already stored', async () => {
+                holdLegacyChild('HELD-SEED')
+                const save = vi.fn(async (_minted: MintedAccount) => {})
+
+                await importQuantum(
+                    address => address === LEGACY_ADDRESS,
+                    save,
+                    CANONICAL_ADDRESS,
+                )
+
+                expect(keystore.createQuantumKey).toHaveBeenCalledWith(
+                    expect.objectContaining({ reuseSeedId: 'HELD-SEED' }),
+                )
+                expect(save.mock.calls[0][0].isNewSeed).toBe(false)
+            })
+
+            it('stores a seed of its own when the other derivation is not held', async () => {
+                await importQuantum(() => false, undefined, CANONICAL_ADDRESS)
+
+                expect(keystore.createQuantumKey).toHaveBeenCalledWith(
+                    expect.objectContaining({ reuseSeedId: undefined }),
+                )
+            })
+        })
 
         it('imports a standalone account at the expected address', async () => {
             await algorandSingleKeyAccounts.importMnemonic(
