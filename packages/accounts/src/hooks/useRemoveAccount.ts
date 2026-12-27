@@ -21,9 +21,9 @@ import {
 } from '../reconcile/accountKeyRemoval'
 import { cleanupRemovedAccountData } from '../cleanup'
 import { settleAccountFetches } from '../sync/account-syncer'
-import { AccountHasRekeyedDependentsError } from '../errors'
+import { AccountIsAuthorityError } from '../errors'
 import {
-    accountsRekeyedTo,
+    accountsDelegatedToAccount,
     findAccountByAnyChainAddress,
     isWatchAccount,
 } from '../utils'
@@ -33,30 +33,31 @@ import {
 } from './querykeys'
 
 export type RemoveAccountOptions = {
-    /** Removes an account others are rekeyed to: its key is already gone,
-     *  and the record has to go before a restore can bring it back. */
-    allowRekeyedDependents?: boolean
+    /** Removes an account others delegate their signing to: its key is
+     *  already gone, and the record has to go before a restore can bring it
+     *  back. */
+    allowDelegatedAccounts?: boolean
 }
 
 export const useRemoveAccount = () => {
     const setAccounts = useAccountsStore(state => state.setAccounts)
     const queryClient = useQueryClient()
 
-    /** @throws AccountHasRekeyedDependentsError */
+    /** @throws AccountIsAuthorityError */
     return async (
         id: string,
-        { allowRekeyedDependents = false }: RemoveAccountOptions = {},
+        { allowDelegatedAccounts = false }: RemoveAccountOptions = {},
     ) => {
         // Read at the call: the caller may have waited on a sync that added
         // accounts since it rendered.
         const { accounts, preservedRecords } = useAccountsStore.getState()
         const account = accounts.find(a => a.id === id)
         const dependents =
-            account && !allowRekeyedDependents
-                ? accountsRekeyedTo(account, accounts)
+            account && !allowDelegatedAccounts
+                ? accountsDelegatedToAccount(account, accounts)
                 : []
         if (dependents.length > 0)
-            throw new AccountHasRekeyedDependentsError(dependents.length)
+            throw new AccountIsAuthorityError(dependents.length)
         const remaining = accounts.filter(a => a.id !== id)
         const plan = account
             ? planAccountKeyRemoval(

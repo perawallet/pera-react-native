@@ -737,15 +737,15 @@ describe('useRemoveAccount', () => {
         errorSpy.mockRestore()
     })
 
-    describe('an account another one is rekeyed to', () => {
+    describe('an account another one delegates its signing to', () => {
         beforeEach(() => {
             const authority = ledgerAccount('LEDGER1', 0)
-            const rekeyed = ledgerAccount('LEDGER2', 1)
-            useAccountsStore.setState({ accounts: [authority, rekeyed] })
+            const delegated = ledgerAccount('LEDGER2', 1)
+            useAccountsStore.setState({ accounts: [authority, delegated] })
             vi.mocked(
                 fakeAccountsChain().adapter.authority!.accountsDelegatedTo,
             ).mockImplementation(address =>
-                address === 'LEDGER1' ? [rekeyed] : [],
+                address === 'LEDGER1' ? [delegated] : [],
             )
         })
 
@@ -753,7 +753,7 @@ describe('useRemoveAccount', () => {
             const { result } = renderWithClient()
 
             await expect(result.current('LEDGER1')).rejects.toMatchObject({
-                name: 'AccountHasRekeyedDependentsError',
+                name: 'AccountIsAuthorityError',
                 dependentCount: 1,
             })
 
@@ -765,7 +765,7 @@ describe('useRemoveAccount', () => {
             const { result } = renderWithClient()
 
             await act(async () =>
-                result.current('LEDGER1', { allowRekeyedDependents: true }),
+                result.current('LEDGER1', { allowDelegatedAccounts: true }),
             )
 
             expect(ids()).toEqual(['LEDGER2'])

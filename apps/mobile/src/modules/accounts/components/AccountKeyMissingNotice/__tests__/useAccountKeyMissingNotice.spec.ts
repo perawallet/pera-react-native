@@ -68,7 +68,7 @@ describe('useAccountKeyMissingNotice', () => {
         await act(() => result.current.handleRemoveAndRestore())
 
         expect(mocks.removeAccount).toHaveBeenCalledWith('account-1', {
-            allowRekeyedDependents: true,
+            allowDelegatedAccounts: true,
         })
         expect(mocks.navigate).toHaveBeenCalledWith('AddAccount', {
             screen: 'ImportAccountOptions',
@@ -82,7 +82,7 @@ describe('useAccountKeyMissingNotice', () => {
         await act(() => result.current.handleRemoveAndRestore())
 
         expect(mocks.removeAccount).toHaveBeenCalledWith('account-1', {
-            allowRekeyedDependents: true,
+            allowDelegatedAccounts: true,
         })
         expect(mocks.navigate).not.toHaveBeenCalled()
     })

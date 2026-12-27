@@ -43,7 +43,7 @@ export const useAccountKeyMissingNotice = (
         setIsConfirmVisible(false)
         // Accounts rekeyed to it stay: they name its address, which the
         // restore brings back with a key that can sign for them again.
-        await removeAccount(account.id, { allowRekeyedDependents: true })
+        await removeAccount(account.id, { allowDelegatedAccounts: true })
         // With no account left, the root navigator already shows onboarding.
         if (getAllAccounts().length > 0) {
             navigationRef.navigate('AddAccount', {
