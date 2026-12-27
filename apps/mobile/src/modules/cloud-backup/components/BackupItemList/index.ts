@@ -10,9 +10,5 @@
  limitations under the License
  */
 
-import type { BackupPasskey } from '@perawallet/wallet-core-backup'
-
-/** The same fallback `collectPasskeyPayloads` caches for a credential only the
- *  backup holds, so a row reads the same either side of a restore. */
-export const passkeyLabel = (passkey: BackupPasskey): string =>
-    passkey.displayName ?? passkey.origin
+export { BackupItemList } from './BackupItemList'
+export type { BackupItemListProps } from './BackupItemList'

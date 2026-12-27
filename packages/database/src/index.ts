@@ -33,6 +33,14 @@ export {
     type DatabaseErrorKind,
     type DatabaseSchemaMismatch,
 } from './errors'
+export {
+    openDatabaseSession,
+    DatabaseClearedError,
+    endDatabaseSessions,
+    resumeDatabaseSessions,
+    suspendDatabaseSessions,
+    type DatabaseSession,
+} from './session'
 export { migrations } from './migrations'
 export {
     decimalColumn,

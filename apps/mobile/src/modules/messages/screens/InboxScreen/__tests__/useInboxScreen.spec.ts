@@ -337,4 +337,22 @@ describe('useInboxScreen', () => {
         expect(result.current.isOffline).toBe(false)
         expect(result.current.isError).toBe(true)
     })
+
+    it.each([{ isError: true }, { isPaused: true }])(
+        'says requests are missing when only the tokens on the device show',
+        failure => {
+            vi.mocked(useInboxQuery).mockReturnValue({
+                data: [],
+                refetch: vi.fn(),
+                ...failure,
+            } as unknown as ReturnType<typeof useInboxQuery>)
+
+            const { result, rerender } = renderHook(() => useInboxScreen())
+            expect(result.current.isPartlyFailed).toBe(false)
+
+            mockAssetInboxes.mockReturnValue([assetInbox])
+            rerender()
+            expect(result.current.isPartlyFailed).toBe(true)
+        },
+    )
 })

@@ -11,52 +11,62 @@
  */
 
 import { memo, useCallback } from 'react'
-import type { BackupPasskey } from '@perawallet/wallet-core-backup'
 import { PWButton } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { BackupPasskeyRow } from '../../components/BackupPasskeyRow'
-import { passkeyLabel } from '../../components/passkeyLabel'
+import {
+    BACKUP_ITEM_COPY,
+    type BackupItemKind,
+} from '../../constants/backupItems'
+import { BackupItemRow } from '../BackupItemRow'
 
-type DevicePasskeyRowProps = {
-    passkey: BackupPasskey
+import type { BackupItemRowData } from '../../utils/backupItemRows'
+
+type DeviceBackupItemRowProps = {
+    kind: BackupItemKind
+    item: BackupItemRowData
     isBackedUp: boolean
     isBusy: boolean
-    onBackUp: (credentialId: string) => void
+    onBackUp: (id: string) => void
+    testID: string
+    backUpTestID: string
 }
 
-const DevicePasskeyRowComponent = ({
-    passkey,
+const DeviceBackupItemRowComponent = ({
+    kind,
+    item,
     isBackedUp,
     isBusy,
     onBackUp,
-}: DevicePasskeyRowProps) => {
+    testID,
+    backUpTestID,
+}: DeviceBackupItemRowProps) => {
     const { t } = useLanguage()
 
     const handleBackUp = useCallback(
-        () => onBackUp(passkey.credentialId),
-        [onBackUp, passkey.credentialId],
+        () => onBackUp(item.id),
+        [onBackUp, item.id],
     )
 
     return (
-        <BackupPasskeyRow
-            label={passkeyLabel(passkey)}
-            origin={passkey.origin}
+        <BackupItemRow
+            kind={kind}
+            item={item}
             isBackedUp={isBackedUp}
             trailing={
                 isBackedUp ? undefined : (
                     <PWButton
                         variant='primary'
                         paddingStyle='dense'
-                        title={t('cloud_backup.passkeys.back_up_action')}
+                        title={t(BACKUP_ITEM_COPY[kind].backUpActionKey)}
                         isLoading={isBusy}
                         onPress={handleBackUp}
-                        testID='cloud_backup_passkey_back_up'
+                        testID={backUpTestID}
                     />
                 )
             }
-            testID={`cloud_backup_passkey_${passkey.credentialId}`}
+            testID={testID}
         />
     )
 }
 
-export const DevicePasskeyRow = memo(DevicePasskeyRowComponent)
+export const DeviceBackupItemRow = memo(DeviceBackupItemRowComponent)

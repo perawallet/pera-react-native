@@ -26,7 +26,11 @@ import {
     type SQL,
     type SQLWrapper,
 } from 'drizzle-orm'
-import { getDatabase, type Database } from '@perawallet/wallet-core-database'
+import {
+    getDatabase,
+    openDatabaseSession,
+    type Database,
+} from '@perawallet/wallet-core-database'
 import {
     localDayRange,
     logger,
@@ -99,8 +103,10 @@ export async function upsertTransactions({
 
     const now = Date.now()
     const codec = chainDataCodecFor(scope.chainId)
+    const session = openDatabaseSession()
 
     for (const item of items) {
+        session.assertOpen()
         const row = toDb(item, codec)
 
         await db
@@ -136,6 +142,7 @@ export async function upsertTransactions({
             })
             .run()
 
+        session.assertOpen()
         // assetId is a decimal string in current rows; numbers come from rows
         // persisted before the uint64-string migration.
         const assetId = row.assetJson

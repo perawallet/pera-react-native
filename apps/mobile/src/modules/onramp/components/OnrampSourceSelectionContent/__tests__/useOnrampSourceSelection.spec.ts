@@ -324,4 +324,17 @@ describe('useOnrampSourceSelection', () => {
             ])
         })
     })
+
+    it('reports the failure when the sources did not load', () => {
+        vi.mocked(useRampSourcesQuery).mockReturnValue({
+            data: [],
+            isLoading: false,
+            isError: true,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any)
+
+        const { result } = renderHook(() => useOnrampSourceSelection())
+
+        expect(result.current.failure.isError).toBe(true)
+    })
 })

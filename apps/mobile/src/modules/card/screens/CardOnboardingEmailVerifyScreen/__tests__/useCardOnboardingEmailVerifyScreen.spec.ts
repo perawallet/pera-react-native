@@ -146,6 +146,8 @@ describe('useCardOnboardingEmailVerifyScreen', () => {
             await result.current.handleResend()
         })
 
+        // The rejected code is no longer the one to enter.
+        expect(mockSetCodeVerificationError).toHaveBeenCalledWith(null)
         expect(mockMutateAsync).toHaveBeenCalledWith({ email: mockEmail })
         expect(result.current.secondsRemaining).toBe(60)
         expect(result.current.canResend).toBe(false)

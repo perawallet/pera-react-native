@@ -81,6 +81,9 @@ export type UseCardWithdrawResult = {
     secondsUntilReady: number
     isReady: boolean
     isPendingLoading: boolean
+    /** Not read, so `pending: null` doesn't mean there is none. */
+    isPendingUnavailable: boolean
+    refetchPending: () => void
     /** Starts the timelock for `amount` (display units). */
     request: (amount: Decimal) => Promise<void>
     /** Releases the pending request to the card owner. */
@@ -109,6 +112,8 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
         pending,
         waitTimeSeconds,
         isLoading: isPendingLoading,
+        isUnavailable: isPendingUnavailable,
+        refetch: refetchPending,
         invalidate: invalidatePending,
     } = useCardPendingWithdrawalQuery(scope)
     const owner = useCardOwnerAccount()
@@ -325,6 +330,8 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
         secondsUntilReady,
         isReady,
         isPendingLoading,
+        isPendingUnavailable,
+        refetchPending,
         request,
         complete,
         cancel,

@@ -14,6 +14,7 @@ import { useMemo } from 'react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useDiscoverProjectsQuery } from '@perawallet/wallet-core-projects'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useNetworkStatus } from '@modules/network'
 import type { DiscoverDapp } from '../types'
 import { discoverPlatform } from '../utils/discoverPlatform'
 import { TOP_DAPPS_COUNT } from '../utils/discoverLayout'
@@ -30,11 +31,14 @@ export type UseTopDappsResult = {
     verifiedUrls: ReadonlySet<string>
     isLoading: boolean
     isError: boolean
+    /** Nothing loaded yet, and there is no connection to load it with. */
+    isOffline: boolean
     refetch: () => Promise<unknown>
 }
 
 export const useTopDapps = (chainId: Nullable<ChainId>): UseTopDappsResult => {
     const caip2s = useDiscoverCaip2s(chainId ? [chainId] : [])
+    const { hasInternet } = useNetworkStatus()
     const query = useDiscoverProjectsQuery({
         platform: discoverPlatform(),
         chains: caip2s,
@@ -64,6 +68,9 @@ export const useTopDapps = (chainId: Nullable<ChainId>): UseTopDappsResult => {
         verifiedUrls,
         isLoading: query.isLoading,
         isError: query.isError,
+        isOffline:
+            query.data === undefined &&
+            (query.isPaused || (query.isError && !hasInternet)),
         refetch: () => query.refetch(),
     }
 }

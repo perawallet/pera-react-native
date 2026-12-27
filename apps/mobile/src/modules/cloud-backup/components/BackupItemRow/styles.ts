@@ -13,32 +13,27 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    container: {
-        gap: theme.spacing.xxl,
-    },
-    card: {
-        borderWidth: theme.borders.sm,
-        borderColor: theme.colors.layerGray,
-        borderRadius: theme.borderRadius.md,
-        paddingHorizontal: theme.spacing.lg,
-        paddingVertical: theme.spacing.md,
-    },
-    cardHeader: {
+    row: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.lg,
+        paddingVertical: theme.spacing.lg,
     },
-    cardHeading: {
+    body: {
         flex: 1,
         minWidth: 0,
+        gap: theme.spacing.xs,
     },
-    cardRows: {
-        paddingTop: theme.spacing.md,
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.xs,
     },
-    addButton: {
-        alignSelf: 'flex-start',
+    title: {
+        flexShrink: 1,
+        color: theme.colors.textMain,
     },
-    section: {
-        gap: theme.spacing.sm,
+    subtitle: {
+        color: theme.colors.textGray,
     },
 }))

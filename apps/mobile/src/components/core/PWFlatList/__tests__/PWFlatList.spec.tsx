@@ -63,6 +63,23 @@ beforeEach(() => {
 })
 
 describe('PWFlatList', () => {
+    it('mounts about a dozen standard rows beyond the screen at most', () => {
+        const rowHeight = 72
+
+        render(
+            <PWFlatList
+                data={[1, 2]}
+                renderItem={() => null}
+            />,
+        )
+
+        // FlashList splits twice the draw distance between the two sides.
+        const mountedBeyondScreen =
+            ((capturedProps.drawDistance ?? 0) * 2) / rowHeight
+        expect(mountedBeyondScreen).toBeGreaterThan(0)
+        expect(mountedBeyondScreen).toBeLessThanOrEqual(12)
+    })
+
     it('uses the inset row divider separator for default vertical lists', () => {
         render(
             <PWFlatList

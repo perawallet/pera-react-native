@@ -160,30 +160,63 @@ describe('useWarningItem', () => {
         ['app-clear', 'app_clear'],
         ['app-update', 'app_update'],
         ['app-delete', 'app_delete'],
-    ] as const)('names the application in a %s warning', (type, key) => {
-        const warning = { type, senderAddress: 'SENDER', targetId: '1234' }
+        ['asset-roles', 'asset_roles'],
+        ['asset-destroy', 'asset_destroy'],
+    ] as const)(
+        'names the application or asset in a %s warning',
+        (type, key) => {
+            const subject = { senderAddress: 'SENDER', targetId: '1234' }
+            const warning: TransactionWarning =
+                type === 'asset-roles'
+                    ? { type, ...subject, roles: {} }
+                    : { type, ...subject }
 
+            const { result } = renderHook(() =>
+                useWarningItem({ warning, isGroup: false, scope: ALGO_SCOPE }),
+            )
+            expect(result.current.message).toBe(
+                `transactions.warning.${key}_warning`,
+            )
+            expect(mockT).toHaveBeenCalledWith(
+                `transactions.warning.${key}_warning`,
+                { id: '1234' },
+            )
+
+            const { result: group } = renderHook(() =>
+                useWarningItem({ warning, isGroup: true, scope: ALGO_SCOPE }),
+            )
+            expect(group.current.message).toBe(
+                `transactions.warning.${key}_group_warning`,
+            )
+            expect(group.current.caption).toContain(
+                key.startsWith('app_')
+                    ? 'transactions.summary.app_id'
+                    : 'transactions.common.asset_id 1234',
+            )
+        },
+    )
+
+    it('lists the new and the cleared roles of an asset in a group', () => {
         const { result } = renderHook(() =>
-            useWarningItem({ warning, isGroup: false, scope: ALGO_SCOPE }),
-        )
-        expect(result.current.message).toBe(
-            `transactions.warning.${key}_warning`,
-        )
-        expect(mockT).toHaveBeenCalledWith(
-            `transactions.warning.${key}_warning`,
-            { id: '1234' },
+            useWarningItem({
+                warning: {
+                    type: 'asset-roles',
+                    senderAddress: 'SENDER',
+                    targetId: '7',
+                    roles: { manager: 'NEW_MANAGER', clawback: 'NEW_CLAWBACK' },
+                },
+                isGroup: true,
+                scope: ALGO_SCOPE,
+            }),
         )
 
-        const { result: group } = renderHook(() =>
-            useWarningItem({ warning, isGroup: true, scope: ALGO_SCOPE }),
-        )
-        expect(group.current.message).toBe(
-            `transactions.warning.${key}_group_warning`,
-        )
-        expect(group.current.caption).toContain('transactions.summary.app_id')
-        expect(mockT).toHaveBeenCalledWith('transactions.summary.app_id', {
-            id: '1234',
-        })
+        expect(result.current.caption?.split('\n').slice(1)).toEqual([
+            'transactions.common.asset_id 7',
+            'transactions.asset_config.manager: NEW_MANAGER',
+            'transactions.asset_config.reserve: transactions.asset_config.no_role',
+            'transactions.asset_config.freeze_addr: transactions.asset_config.no_role',
+            'transactions.asset_config.clawback: NEW_CLAWBACK',
+        ])
     })
 
     it('uses the group copy for a close-account warning in a group', () => {
