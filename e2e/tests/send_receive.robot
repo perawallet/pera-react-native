@@ -14,12 +14,12 @@ Test Tags           send-receive
 
 *** Test Cases ***
 Receive Shows The Account QR
-    [Tags]    id:receive.qr.open    p0    rc
+    [Tags]    id:receive.qr.open    p0    rc    smoke-core
     Open Receive
     Page Should Contain Element    ${RECEIVE_SHARE_ADDRESS}
 
 Menu Receive Picks An Account And Shows Its QR
-    [Tags]    id:receive.menu.account-qr    p1
+    [Tags]    id:receive.menu.account-qr    p1    smoke-money
     Open Account Switcher
     @{addresses}=    Switcher Addresses
     Go Home
@@ -39,9 +39,21 @@ Receive Address Can Be Copied
 
 Receive Address Can Be Shared
     [Tags]    id:receive.address.share    p1
-    [Teardown]    Leave Share Sheet
+    [Teardown]    Return From Another App
     Open Receive
     Tap    ${RECEIVE_SHARE_ADDRESS}
+    Share Sheet Should Cover    ${RECEIVE_SHARE_ADDRESS}
+
+Receive Closes From Its Header
+    [Tags]    id:receive.close    p2
+    Open Receive
+    Tap Until Gone    tid=receive_qr_back_button    ${RECEIVE_QR_CODE}
+    # With several networks the back button returns to the network picker.
+    Tap If Present    tid=receive_close_button
+    Wait Until Page Does Not Contain Element    ${SHEET_BACKDROP}    timeout=10s
+    Open Menu
+    Tap Until    ${MENU_RECEIVE_BUTTON}    tid=receive_close_button
+    Tap Until Gone    tid=receive_close_button    tid=receive_close_button
 
 Send Opens The Asset List
     [Tags]    id:send.asset.list    p0    rc    needs-funded    excludefromci
@@ -64,8 +76,34 @@ Entered Amount Leads To Destination
     Enter Amount    ${SEND_AMOUNT}
     Open Destination
 
+A Note Reaches The Confirmation Screen
+    [Documentation]    Stops at the confirmation screen without sliding, so nothing is sent.
+    [Tags]    id:send.note.review    p1    needs-funded    excludefromci
+    [Setup]    Use Funded Testnet Account
+    [Teardown]    Leave Funded Testnet Account
+    Open Amount Entry
+    Tap Until    tid=send_input_info_button    tid=send_info_understand
+    Tap Until Gone    tid=send_info_understand    tid=send_info_understand
+    Enter Amount    ${SEND_AMOUNT}
+    Write Send Note    tid=send_input_note_button    e2e note
+    Open Destination
+    Choose Own Address As Recipient
+    Page Should Contain Text    e2e note
+    Write Send Note    tid=send_confirm_edit_note    e2e edited note
+    Wait Until Page Contains    e2e edited note    timeout=10s
+    # The copy action is in the sheet the recipient row opens.
+    Scroll Until Tappable    tid=send_confirm_recipient
+    Tap Until    tid=send_confirm_recipient    tid=send_confirm_recipient_copy
+    Tap    tid=send_confirm_recipient_copy
+    Clipboard Should Hold    ${FUNDED_ADDRESS}
+    Close Sheet
+    Wait Until Page Does Not Contain Element    tid=send_confirm_recipient_copy    timeout=10s
+    Tap Until    tid=send_close_button    tid=send_discard_cancel
+    Tap Until Gone    tid=send_discard_cancel    tid=send_discard_cancel
+    Page Should Contain Element    ${SEND_CONFIRM_SLIDE}
+
 Max Fills The Amount
-    [Tags]    id:send.amount.max    p1    needs-funded    excludefromci
+    [Tags]    id:send.amount.max    p1    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     Open Amount Entry
@@ -105,7 +143,7 @@ Own Address Leads To Confirmation
 
 Look-Alike Recipient Warns Before Continuing
     [Documentation]    Stops at the confirmation screen without sliding, so nothing is sent.
-    [Tags]    id:send.recipient.look-alike-warning    p1    needs-funded    excludefromci
+    [Tags]    id:send.recipient.look-alike-warning    p1    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     Open Look-Alike Warning
@@ -127,7 +165,7 @@ Cancelling The Look-Alike Warning Keeps The Send On The Recipient Step
     Page Should Not Contain Element    ${SEND_CONFIRM_SLIDE}
 
 Send Executes On Testnet
-    [Tags]    id:send.execute.testnet    p0    needs-funded    excludefromci
+    [Tags]    id:send.execute.testnet    p0    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     ${previous}=    Newest Transaction Id
@@ -143,10 +181,3 @@ Send Executes On Testnet
     Go Home
     Open History
     Wait Until Keyword Succeeds    60s    3s    New Transaction Should Be Listed    ${previous}
-
-
-*** Keywords ***
-Leave Share Sheet
-    [Documentation]    The OS share sheet is outside the app; a relaunch is the one way out on both platforms.
-    Capture Failure Screenshot
-    Relaunch Pera

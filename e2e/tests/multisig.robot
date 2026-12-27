@@ -28,7 +28,7 @@ ${DEFAULT_NAME}         Shared Account #
 
 *** Test Cases ***
 Two Of Two Shared Account Is Created With The Default Name
-    [Tags]    id:multisig.create.two-of-two    p0    rc
+    [Tags]    id:multisig.create.two-of-two    p0    rc    smoke-money
     ${before}=    Open Create Shared Account
     Add Participants    ${PARTICIPANT_1}    ${PARTICIPANT_2}
     Open Set Threshold
@@ -155,6 +155,13 @@ External Participant Opens Edit Name
     Add Participant    ${PARTICIPANT_1}
     Tap    tid=participant_edit_0_${PARTICIPANT_1}
     Wait Until Page Contains Element    ${EDIT_PARTICIPANT_NAME_INPUT}    timeout=15s
+    Type Exactly    ${EDIT_PARTICIPANT_NAME_INPUT}    E2E Signer
+    Dismiss Keyboard
+    Tap Until Gone    tid=edit_participant_done    ${EDIT_PARTICIPANT_NAME_INPUT}
+    Wait Until Page Contains    E2E Signer    timeout=10s
+    Tap Until    tid=participant_edit_0_${PARTICIPANT_1}    tid=edit_participant_remove
+    Tap Until Gone    tid=edit_participant_remove    tid=edit_participant_remove
+    Wait Until Page Does Not Contain Element    tid=participant_edit_0_${PARTICIPANT_1}    timeout=10s
 
 Continue Needs Two Participants
     [Tags]    id:multisig.create.continue-needs-two    p2    integration-covered
@@ -266,8 +273,9 @@ Export Opens The Share Sheet
     [Setup]    Start With Shared Account    ${NAME_MANAGED}    ${PARTICIPANT_2}    ${PARTICIPANT_3}    ${PARTICIPANT_4}
     Open Account Options
     Tap Account Option    ${ACCOUNT_OPTION_EXPORT}
-    Wait Until Page Contains    Copy URL    timeout=15s
-    Page Should Contain Text    Share URL
+    Wait Until Page Contains Element    tid=export_share_account_copy    timeout=15s
+    Page Should Contain Element    tid=export_share_account_share
+    Tap    tid=export_share_account_copy
 
 Unsignable Shared Account Offers No Rekey
     [Tags]    id:multisig.account.unsignable-no-rekey    p2

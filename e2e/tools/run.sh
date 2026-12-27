@@ -13,6 +13,9 @@
 #
 # Device selection comes from ANDROID_UDID / IOS_UDID, or pass --variable yourself.
 #
+# --include smoke-core, smoke-money or smoke-secrets runs one smoke batch; README "Smoke batches" has
+# the one that runs only what a branch affects.
+#
 # E2E_FUNDED=1 also runs the needs-funded cases. Each reads its wallet from the environment and
 # skips without it; README "Funded fixtures" lists the variables.
 set -euo pipefail
@@ -23,6 +26,11 @@ case "$PLATFORM" in
   android | ios) ;;
   *) echo "unknown platform: $PLATFORM" >&2; exit 2 ;;
 esac
+
+# Robot reads an empty --include as no filter, so a command that printed no tags would run everything.
+for arg in "$@"; do
+  [[ -n "$arg" && "$arg" != --include= ]] || { echo "Empty argument: no flow is affected, or the command that works out the tags failed" >&2; exit 2; }
+done
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$E2E_DIR/results"
@@ -119,6 +127,9 @@ run_robot() {
   local status=0
   local excludes=(--exclude slow)
   [ "${E2E_FUNDED:-}" = 1 ] || excludes+=(--exclude needs-funded)
+  # Only to say what the excludes drop from a batch; Robot reports a bad selection itself.
+  "$PYTHON" "$E2E_DIR/tools/selected_suites.py" --manifest "$OUT/selection.json" "${excludes[@]}" "$@" \
+    "$SNAPSHOT/tests${SUITE:+/$SUITE.robot}" >/dev/null 2>&1 || true
   "$PYTHON" -m robot \
     "${excludes[@]}" \
     --variable "E2E_TEST_TIMEOUT:${E2E_TEST_TIMEOUT:-5 minutes}" \
@@ -126,6 +137,10 @@ run_robot() {
     --variable "TESTNET_FIXTURES_TOOL:$E2E_DIR/tools/testnet_fixtures.mjs" \
     "${DEVICE[@]}" "$@" \
     --outputdir "$OUT" "$SNAPSHOT/tests${SUITE:+/$SUITE.robot}" || status=$?
+  if [ -f "$OUT/output.xml" ]; then
+    "$PYTHON" "$E2E_DIR/tools/selected_suites.py" --skipped "$OUT/output.xml" "$OUT/left-out.md" 2>/dev/null || true
+  fi
+  if [ -f "$OUT/left-out.md" ]; then cat "$OUT/left-out.md"; fi
   echo "$PLATFORM finished with status $status; results in $OUT"
   exit "$status"
 }
