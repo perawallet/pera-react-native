@@ -31,15 +31,15 @@ type UseSeedSwapRouteAssetsParams = {
     scope: Nullable<ChainScope>
 }
 
-// Swap chips read assets from the local DB only, so a non-opted-in asset won't
-// show. Seed it via setQueryData (not invalidate) to update despite staleTime.
+// The entry every swap view reads. Seeded via setQueryData (not invalidate) to
+// update despite staleTime.
 const seedAssetCache = (
     queryClient: QueryClient,
     scope: ChainScope,
     assetId: string,
     asset: PeraAsset,
 ): void => {
-    const key = getAssetsQueryKey([assetId], scope)
+    const key = getAssetsQueryKey([assetId], scope, { fetchMissing: true })
     queryClient.setQueryData<PeraAsset[]>(key, prev =>
         prev?.some(existing => existing.assetId === assetId)
             ? prev

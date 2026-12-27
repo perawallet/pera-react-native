@@ -180,6 +180,23 @@ describe('resolveSwapHandoffOutcome', () => {
         ).toBeUndefined()
     })
 
+    test('does not claim a submission whose outcome is unknown as landed', async () => {
+        await resolve(
+            makeRecord({
+                submission: {
+                    txIds: ['txid-1'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            }),
+        )
+
+        expect(
+            vi.mocked(completeMultisigHandoff).mock.calls[0][1]
+                .alreadySubmittedTxIds,
+        ).toBeUndefined()
+    })
+
     test('submit: interleaves pre-signed + assembled bytes and submits the group', async () => {
         const completionDeps = await resolve()
 
@@ -354,13 +371,15 @@ describe('resolveSwapHandoffOutcome', () => {
         const completionDeps = await resolve()
         const error = new Error('boom')
 
-        completionDeps.recordSubmitted?.(['txid-1'])
+        completionDeps.recordSubmitted?.(['txid-1'], { isUnknown: true })
         completionDeps.removeHandoff()
         completionDeps.reportError(error)
         await completionDeps.decline()
         await completionDeps.markConfirmed()
 
-        expect(deps.markSubmitted).toHaveBeenCalledWith(['txid-1'])
+        expect(deps.markSubmitted).toHaveBeenCalledWith(['txid-1'], {
+            isUnknown: true,
+        })
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
         expect(deps.reportError).toHaveBeenCalledWith(error)
         expect(deps.declineSignRequest).toHaveBeenCalledWith('req-1')

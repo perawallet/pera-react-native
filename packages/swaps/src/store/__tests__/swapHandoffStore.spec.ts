@@ -98,7 +98,9 @@ describe('swaps/swapHandoffStore', () => {
 
         act(() => {
             result.current.registerHandoff(makeRecord())
-            result.current.markHandoffSubmitted('req-1', ['txid-1', 'txid-2'])
+            result.current.markHandoffSubmitted('req-1', ['txid-1', 'txid-2'], {
+                isUnknown: false,
+            })
         })
 
         const record = result.current.handoffs['req-1']
@@ -108,12 +110,32 @@ describe('swaps/swapHandoffStore', () => {
         expect(record.swapIdStr).toBe('42')
     })
 
+    test('markHandoffSubmitted keeps an unknown outcome apart from an accepted one', () => {
+        const { result } = renderHook(() => useSwapHandoffStore())
+
+        act(() => {
+            result.current.registerHandoff(makeRecord({ signRequestId: 'a' }))
+            result.current.registerHandoff(makeRecord({ signRequestId: 'b' }))
+            result.current.markHandoffSubmitted('a', ['txid-1'], {
+                isUnknown: true,
+            })
+            result.current.markHandoffSubmitted('b', ['txid-2'], {
+                isUnknown: false,
+            })
+        })
+
+        expect(result.current.handoffs['a'].submission?.isUnknown).toBe(true)
+        expect(result.current.handoffs['b'].submission?.isUnknown).toBe(false)
+    })
+
     test('markHandoffSubmitted is a no-op for an unknown sign request', () => {
         const { result } = renderHook(() => useSwapHandoffStore())
 
         act(() => {
             result.current.registerHandoff(makeRecord())
-            result.current.markHandoffSubmitted('missing', ['txid-1'])
+            result.current.markHandoffSubmitted('missing', ['txid-1'], {
+                isUnknown: false,
+            })
         })
 
         expect(result.current.handoffs['req-1'].submission).toBeUndefined()
