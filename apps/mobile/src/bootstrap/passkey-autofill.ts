@@ -83,8 +83,10 @@ const configurePasskeyAutofill = async (): Promise<void> => {
 
 let activeRefresh: Optional<Promise<void>>
 let refreshRequested = false
+let hasColdStartRun = false
 
 export const runPasskeyAutofillBootstrap = (): Promise<void> => {
+    hasColdStartRun = true
     refreshRequested = true
     if (activeRefresh) return activeRefresh
 
@@ -113,6 +115,9 @@ export const usePasskeyAutofillLifecycle = (): void => {
         if (!service) return
 
         const refreshBootstrap = () => {
+            // Until the cold-start run, Remote Config may be unread and the
+            // capability would show its build default. That run covers this one.
+            if (!hasColdStartRun) return
             runPasskeyAutofillBootstrap().catch(err =>
                 logger.error(err as Error, {
                     step: 'passkeyAutofillRefresh',
