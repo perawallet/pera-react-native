@@ -11,6 +11,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    useAccountsStore,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     runMigrations,
@@ -49,6 +53,13 @@ const OTHER_ME = '0x00000000000000000000000000000000000000cc'
 const PEER = '0x00000000000000000000000000000000000000bb'
 const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`
 
+const holding = (address: string): WalletAccount => ({
+    id: address,
+    name: address,
+    custody: { kind: 'watch' },
+    chains: { ethereum: { address } },
+})
+
 const item = (
     overrides: Parameters<typeof evmHistoryItem>[0] = {},
 ): EvmHistoryItem => evmHistoryItemSchema.parse(evmHistoryItem(overrides))
@@ -74,11 +85,15 @@ describe('evm history cache', () => {
         historyChainAdapters.register(
             createEvmHistoryAdapter(ETHEREUM, testChainContext()),
         )
+        useAccountsStore.setState({
+            accounts: [holding(ME), holding(OTHER_ME)],
+        })
     })
 
     afterEach(() => {
         teardown()
         historyChainAdapters.reset()
+        useAccountsStore.setState({ accounts: [] })
         vi.restoreAllMocks()
     })
 
@@ -276,6 +291,24 @@ describe('evm history cache', () => {
                     SCOPE,
                 ),
             ).resolves.toBeUndefined()
+        })
+
+        it('stores nothing for an account removed while its page was read', async () => {
+            useAccountsStore.setState({ accounts: [holding(OTHER_ME)] })
+
+            await storeEvmHistoryPage(
+                [sent(1, '2026-01-01T00:00:00Z')],
+                ME,
+                SCOPE,
+            )
+
+            expect(
+                await readStoredEvmHistory({
+                    address: ME,
+                    scope: SCOPE,
+                    limit: 10,
+                }),
+            ).toEqual([])
         })
 
         it('is emptied when the account is removed', async () => {

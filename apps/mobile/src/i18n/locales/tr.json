@@ -1149,7 +1149,7 @@
             "add_success": "Hesap eklendi",
             "add_error": "Bu hesap eklenemedi. Lütfen tekrar dene.",
             "delete_sheet_title": "Cloud Backup'tan silinsin mi?",
-            "delete_sheet_body": "Bu işlem, hesabın buluttaki yedeğini kalıcı olarak kaldırır. Dilediğin zaman cihazından yeniden yedekleyebilirsin.",
+            "delete_sheet_body": "Bu işlem, hesabın buluttaki yedeğini kalıcı olarak kaldırır. Onunla birlikte kayıtlı kurtarma passphrase’i veya özel anahtar da silinir. Kendi kopyanın olduğundan emin ol.",
             "delete_sheet_confirm": "Sil",
             "delete_sheet_cancel": "İptal",
             "keep_action": "Kalsın",

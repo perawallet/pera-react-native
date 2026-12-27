@@ -29,7 +29,6 @@ import {
     getAccountHoldingsPageQueryKey,
     getHoldingAcquisitionOrderQueryKey,
     getAccountSummaryQueryKey,
-    getAssetHoldersQueryKey,
     getOnChainAccountStateQueryKey,
     getDelegatedAddressesQueryKey,
     isAccountBalancesHistoryQuery,
@@ -74,7 +73,6 @@ describe('query keys', () => {
             'delegated-addresses',
             getDelegatedAddressesQueryKey('ADDR1', MAINNET),
         ],
-        ['asset-holders', getAssetHoldersQueryKey('123', MAINNET)],
         [
             'assets balance-history',
             getAccountAssetBalanceHistoryQueryKey(

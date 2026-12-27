@@ -35,6 +35,10 @@ import {
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
+import {
+    useAccountsStore,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import {
     assetsChainAdapters,
@@ -73,6 +77,12 @@ const OTHER_ME = '0x00000000000000000000000000000000000000cc'
 const PEER = '0x00000000000000000000000000000000000000bb'
 const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'
 const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`
+const holding = (address: string): WalletAccount => ({
+    id: address,
+    name: address,
+    custody: { kind: 'watch' },
+    chains: { ethereum: { address } },
+})
 const NATIVE_ID = ETHEREUM.nativeAsset.assetId
 const ETH = new Decimal('1000000000000000000')
 const FEE = '21000000000000'
@@ -376,6 +386,9 @@ describe('exportStoredEvmHistoryCsv', () => {
         historyChainAdapters.register(
             createEvmHistoryAdapter(ETHEREUM, testChainContext()),
         )
+        useAccountsStore.setState({
+            accounts: [holding(ME), holding(OTHER_ME)],
+        })
         // Only the native asset lookup, which the asset filter reads.
         assetsChainAdapters.register({
             chainId: 'ethereum',
@@ -386,6 +399,7 @@ describe('exportStoredEvmHistoryCsv', () => {
     afterEach(() => {
         teardown()
         historyChainAdapters.reset()
+        useAccountsStore.setState({ accounts: [] })
         assetsChainAdapters.reset()
     })
 

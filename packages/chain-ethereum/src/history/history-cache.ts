@@ -12,6 +12,10 @@
 
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
+import {
+    findAccountByAddressOn,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     openDatabaseSession,
@@ -139,6 +143,10 @@ export const storeEvmHistoryPage = async (
     scope: ChainScope,
     session: DatabaseSession = openDatabaseSession(),
 ): Promise<void> => {
+    // Removed during the read: its rows were deleted and must not come back.
+    const { accounts } = useAccountsStore.getState()
+    if (!findAccountByAddressOn(accounts, scope.chainId, address)) return
+
     try {
         await session.write(() =>
             upsertTransactions({

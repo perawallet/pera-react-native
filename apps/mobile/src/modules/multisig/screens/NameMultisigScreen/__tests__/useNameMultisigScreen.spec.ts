@@ -27,7 +27,9 @@ import {
 } from '@test-utils/chain-fixtures'
 
 const mockMutateAsync = vi.fn()
-const mockSetAccounts = vi.fn()
+const mockAddSharedAccount = vi.fn()
+const mockEnsureAccountsWritable = vi.fn()
+const mockDeleteInvitation = vi.fn()
 const mockSetSelectedAccountId = vi.fn()
 const mockSetShouldPlayConfetti = vi.fn()
 const mockExitAccountFlow = vi.fn()
@@ -52,7 +54,7 @@ const mockUseRoute = vi.fn<
     () => { params: MultisigStackParamList['NameMultisig'] }
 >(() => ({ params: { chainId: 'algorand' } }))
 const mockUseCreateMultisigAccountMutation = vi.fn<(params: unknown) => void>()
-const mockMultisigAdapterFor = vi.fn<(scope: unknown) => void>()
+const mockSharedAccountScope = vi.fn<(scope: unknown) => void>()
 
 vi.mock('@react-navigation/native', async () => {
     const actual = await vi.importActual<object>('@react-navigation/native')
@@ -73,41 +75,52 @@ vi.mock('@utils/accountFunnel', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
-    const actual = await vi.importActual<object>(
-        '@perawallet/wallet-core-accounts',
-    )
+    const actual = await vi.importActual<
+        typeof import('@perawallet/wallet-core-accounts')
+    >('@perawallet/wallet-core-accounts')
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
-        getAllAccounts: () => mockUseAllAccounts(),
+        ensureAccountsWritable: () => mockEnsureAccountsWritable(),
+        addSharedAccount: (_scope: unknown, account: unknown) =>
+            mockAddSharedAccount(account),
+        sharedAccountAddress: (
+            scope: unknown,
+            parameters: {
+                version: number
+                threshold: number
+                addresses: string[]
+            },
+            claimed?: string,
+        ) => {
+            mockSharedAccountScope(scope)
+            const address = mockDeriveMultisigAddress(
+                parameters.version,
+                parameters.threshold,
+                parameters.addresses,
+            )
+            if (claimed !== undefined && claimed !== address) {
+                throw new actual.AddressMismatchError(claimed, address)
+            }
+            return address
+        },
         useSelectedAccountId: () => ({
             selectedAccountId: null,
             setSelectedAccountId: mockSetSelectedAccountId,
         }),
-        useAccountsStore: (selector: (state: unknown) => unknown) =>
-            selector({ setAccounts: mockSetAccounts }),
     }
 })
+
+vi.mock('@perawallet/wallet-core-messages', () => ({
+    useDeleteMultisigInvitationMutation: () => ({
+        mutate: mockDeleteInvitation,
+    }),
+}))
 
 vi.mock('@perawallet/wallet-core-multisig', () => ({
     useCreateMultisigAccountMutation: (params: unknown) => {
         mockUseCreateMultisigAccountMutation(params)
         return { mutateAsync: mockMutateAsync }
-    },
-    multisigAdapterFor: (scope: { chainId: string }) => {
-        mockMultisigAdapterFor(scope)
-        return {
-            chainId: scope.chainId,
-            deriveAddress: ({
-                version,
-                threshold,
-                addresses,
-            }: {
-                version: number
-                threshold: number
-                addresses: string[]
-            }) => mockDeriveMultisigAddress(version, threshold, addresses),
-        }
     },
 }))
 
@@ -180,6 +193,8 @@ describe('useNameMultisigScreen', () => {
         mockUseAllAccounts.mockReturnValue([])
         mockUseDeviceID.mockReturnValue('device-id')
         mockMutateAsync.mockResolvedValue(undefined)
+        mockAddSharedAccount.mockReturnValue({ id: 'saved' })
+        mockEnsureAccountsWritable.mockResolvedValue(undefined)
         mockDeriveMultisigAddress.mockReturnValue('MULTISIG_ADDR')
         mockAddListener.mockReturnValue(vi.fn())
         mockUseRoute.mockReturnValue({ params: { chainId: 'algorand' } })
@@ -279,8 +294,14 @@ describe('useNameMultisigScreen', () => {
         await act(async () => {
             await result.current.handleFinish()
         })
-        const saved = mockSetAccounts.mock.calls[0]![0] as WalletAccount[]
-        mockUseAllAccounts.mockReturnValue(saved)
+        mockUseAllAccounts.mockReturnValue([
+            {
+                id: 'saved',
+                chains: { algorand: { address: 'MULTISIG_ADDR' } },
+                name: 'Family fund',
+                custody: { kind: 'multisig' },
+            } as WalletAccount,
+        ])
         rerender()
 
         expect(result.current.nameError).toBeUndefined()
@@ -297,8 +318,9 @@ describe('useNameMultisigScreen', () => {
             await result.current.handleFinish()
         })
 
-        const saved = mockSetAccounts.mock.calls[0]![0] as WalletAccount[]
-        expect(saved.at(-1)?.name).toBe('Family fund')
+        expect(mockAddSharedAccount).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'Family fund' }),
+        )
     })
 
     it('isFinishDisabled is true when name is empty', () => {
@@ -309,27 +331,6 @@ describe('useNameMultisigScreen', () => {
         })
 
         expect(result.current.isFinishDisabled).toBe(true)
-    })
-
-    it('keeps an account added while the request was under way', async () => {
-        const added = {
-            chains: { algorand: { address: 'ADDED' } },
-            name: 'Added meanwhile',
-            custody: { kind: 'watch' },
-        } as WalletAccount
-        mockMutateAsync.mockImplementation(async () => {
-            mockUseAllAccounts.mockReturnValue([added])
-        })
-        const { result } = renderHook(() => useNameMultisigScreen())
-
-        await act(async () => {
-            await result.current.handleFinish()
-        })
-
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            added,
-            expect.objectContaining({ custody: { kind: 'multisig' } }),
-        ])
     })
 
     it('handleFinish calls mutation, updates accounts, selects address, plays confetti, exits', async () => {
@@ -358,33 +359,19 @@ describe('useNameMultisigScreen', () => {
             'ADDR1',
             'ADDR2',
         ])
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            ...existing,
-            expect.objectContaining({
-                custody: { kind: 'multisig' },
-                name: 'Shared Account #1',
-                chains: {
-                    algorand: {
-                        address: 'MULTISIG_ADDR',
-                        native: {
-                            family: 'algorand',
-                            multisig: {
-                                threshold: 2,
-                                addresses: ['ADDR1', 'ADDR2'],
-                                version: 1,
-                            },
-                        },
-                        enabledAt: expect.any(Number),
-                        enabledBy: 'created',
-                    },
-                },
-            }),
-        ])
-        expect(mockSetSelectedAccountId).toHaveBeenCalledWith(
-            mockSetAccounts.mock.calls[0][0].at(-1).id,
-        )
+        expect(mockAddSharedAccount).toHaveBeenCalledWith({
+            name: 'Shared Account #1',
+            parameters: {
+                version: 1,
+                threshold: 2,
+                addresses: ['ADDR1', 'ADDR2'],
+            },
+            claimedAddress: undefined,
+        })
+        expect(mockSetSelectedAccountId).toHaveBeenCalledWith('saved')
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockExitAccountFlow).toHaveBeenCalled()
+        expect(mockDeleteInvitation).not.toHaveBeenCalled()
         expect(mockFunnel.added).toHaveBeenCalledWith(
             'create_shared',
             'algorand',
@@ -430,13 +417,12 @@ describe('useNameMultisigScreen', () => {
         )
         expect(mockFunnel.failed).toHaveBeenLastCalledWith(
             'create_shared',
-            null,
-            'duplicate',
+            expect.any(Error),
         )
         // The remote create call is skipped — we never reach the mutation
         // for an existing address.
         expect(mockMutateAsync).not.toHaveBeenCalled()
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockAddSharedAccount).not.toHaveBeenCalled()
         expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(mockExitAccountFlow).not.toHaveBeenCalled()
         // Loading flag is reset (the `finally` block runs after the early
@@ -454,7 +440,7 @@ describe('useNameMultisigScreen', () => {
         expect(mockUseCreateMultisigAccountMutation).toHaveBeenCalledWith({
             scope: expect.objectContaining({ chainId: 'algorand' }),
         })
-        expect(mockMultisigAdapterFor).toHaveBeenCalledWith(
+        expect(mockSharedAccountScope).toHaveBeenCalledWith(
             expect.objectContaining({ chainId: 'algorand' }),
         )
     })
@@ -631,36 +617,39 @@ describe('useNameMultisigScreen', () => {
                 participant_addresses: ['IMP1', 'IMP2', 'IMP3'],
                 device_id: 'device-id',
             })
-            expect(mockSetAccounts).toHaveBeenCalledWith([
-                ...existing,
-                expect.objectContaining({
-                    custody: { kind: 'multisig' },
-                    chains: {
-                        algorand: {
-                            address: 'IMPORTED_SHARED_ADDR',
-                            native: {
-                                family: 'algorand',
-                                multisig: {
-                                    threshold: 3,
-                                    addresses: ['IMP1', 'IMP2', 'IMP3'],
-                                    version: 1,
-                                },
-                            },
-                            enabledAt: expect.any(Number),
-                            enabledBy: 'created',
-                        },
-                    },
-                }),
-            ])
-            expect(mockSetSelectedAccountId).toHaveBeenCalledWith(
-                mockSetAccounts.mock.calls[0][0].at(-1).id,
-            )
+            expect(mockAddSharedAccount).toHaveBeenCalledWith({
+                name: 'Shared Account #1',
+                parameters: {
+                    version: 1,
+                    threshold: 3,
+                    addresses: ['IMP1', 'IMP2', 'IMP3'],
+                },
+                claimedAddress: 'IMPORTED_SHARED_ADDR',
+            })
+            expect(mockSetSelectedAccountId).toHaveBeenCalledWith('saved')
             expect(mockExitAccountFlow).toHaveBeenCalled()
             expect(mockFunnel.added).toHaveBeenCalledWith(
                 'import_shared',
                 'algorand',
                 expect.any(Array),
             )
+        })
+
+        it('deletes the invitation only once the account is saved', async () => {
+            mockMutateAsync.mockRejectedValueOnce(new Error('offline'))
+            const { result } = renderHook(() => useNameMultisigScreen())
+
+            await act(async () => {
+                await result.current.handleFinish()
+            })
+            expect(mockDeleteInvitation).not.toHaveBeenCalled()
+
+            await act(async () => {
+                await result.current.handleFinish()
+            })
+            expect(mockDeleteInvitation).toHaveBeenCalledWith({
+                multisigAddress: 'IMPORTED_SHARED_ADDR',
+            })
         })
 
         it('handleFinish blocks when the imported address is already in the wallet', async () => {
@@ -695,7 +684,7 @@ describe('useNameMultisigScreen', () => {
                 'multisig.name.duplicate_account_body',
             )
             expect(mockMutateAsync).not.toHaveBeenCalled()
-            expect(mockSetAccounts).not.toHaveBeenCalled()
+            expect(mockAddSharedAccount).not.toHaveBeenCalled()
         })
 
         it('handleFinish aborts with a mismatch toast when the derived address does not match the scanned address', async () => {
@@ -718,11 +707,10 @@ describe('useNameMultisigScreen', () => {
             )
             expect(mockFunnel.failed).toHaveBeenLastCalledWith(
                 'import_shared',
-                null,
-                'invalid',
+                expect.any(Error),
             )
             expect(mockMutateAsync).not.toHaveBeenCalled()
-            expect(mockSetAccounts).not.toHaveBeenCalled()
+            expect(mockAddSharedAccount).not.toHaveBeenCalled()
             expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
             expect(mockExitAccountFlow).not.toHaveBeenCalled()
             expect(result.current.isCreating).toBe(false)

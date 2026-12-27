@@ -44,6 +44,8 @@ export type EnableChainOptions = {
     expectedAddress?: string
     /** Who the derived key's claim belongs to; a discovery walk passes its own. */
     claimOwner?: ClaimOwner
+    /** Take the address from a watch account that holds it there instead of throwing. */
+    replacesWatch?: boolean
 }
 
 export type PrivateKeyImportOptions = {
@@ -51,6 +53,8 @@ export type PrivateKeyImportOptions = {
     enabledBy?: ChainEnabledBy
     /** Probe every eligible chain for activity and enable the active ones; defaults to `true`. */
     shouldDiscover?: boolean
+    /** Put the account in place of a watch account at its address instead of throwing. */
+    replacesWatch?: boolean
 }
 
 /**
@@ -174,8 +178,11 @@ export type AccountsState = BaseStoreState & {
         authorities: RecordedAuthorities,
         unscopedAuthorities?: Record<string, string>,
     ) => void
-    /** Drops every authority held for `address`, on any scope. */
-    forgetAuthorities: (address: string) => void
+    /** Drops `address`'s authorities, except on `heldChainIds`, where another account holds it. */
+    forgetAuthorities: (
+        address: string,
+        heldChainIds?: readonly ChainId[],
+    ) => void
     getSelectedAccount: () => Nullable<WalletAccount>
     setAccounts: (
         accounts: WalletAccount[],
@@ -289,7 +296,8 @@ export type AccountsState = BaseStoreState & {
      * chain entry is already held, and `AddressMismatchError` before any write
      * when the derived address isn't `expectedAddress`. `name` applies only to
      * a new account. The new entry is stamped `enabledBy` (default `'created'`).
-     * The derived key's claim belongs to `claimOwner`.
+     * The derived key's claim belongs to `claimOwner`. With `replacesWatch`, a
+     * watch account holding the address gives way instead.
      */
     addChainAccount: (
         walletId: string,
@@ -299,6 +307,7 @@ export type AccountsState = BaseStoreState & {
         expectedAddress?: string,
         enabledBy?: ChainEnabledBy,
         claimOwner?: ClaimOwner,
+        replacesWatch?: boolean,
     ) => Promise<WalletAccount>
     /**
      * Adds `chainId`'s entry for the device position at `details` to the

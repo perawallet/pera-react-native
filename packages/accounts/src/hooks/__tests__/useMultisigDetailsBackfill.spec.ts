@@ -19,6 +19,7 @@ import {
 } from '@perawallet/wallet-core-multisig'
 import { useMultisigDetailsBackfill } from '../useMultisigDetailsBackfill'
 import { withMultisigParameters } from '../../multisig'
+import { useAccountsStore } from '../../store'
 import { testAccount } from '../../__tests__/accountFactory'
 import {
     FAKE_CHAIN_ID,
@@ -179,6 +180,25 @@ describe('useMultisigDetailsBackfill', () => {
 
         rerender()
         expect(mocks.updateAccount).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps a change made to the account while the details loaded', () => {
+        mocks.useMultisigAccountDetailQuery.mockReturnValue(serverDetail())
+        useAccountsStore.setState({
+            accounts: [{ ...detailLessMultisig, name: 'Renamed' }],
+        })
+
+        try {
+            renderHook(() =>
+                useMultisigDetailsBackfill(detailLessMultisig, MAINNET_SCOPE),
+            )
+        } finally {
+            useAccountsStore.setState({ accounts: [] })
+        }
+
+        expect(mocks.updateAccount).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'Renamed' }),
+        )
     })
 
     it('refuses to backfill when the participant set does not derive the address', () => {

@@ -36,18 +36,20 @@ type Translate = ReturnType<typeof useLanguage>['t']
  * restore flow consumes the mnemonic the passphrase screen wrote, so success,
  * back-out and any other exit from that flow all pass through here. The
  * account choice sits above this screen, so the phrase outlives it until the
- * flow exits.
+ * flow exits. A key read from a file stays: going back to correct a word
+ * must not ask for the file again, and the passphrase screen clears it when
+ * the flow is left.
  */
 const useRestoreDraft = (): boolean => {
     const hasMnemonic = useCloudBackupRestoreDraftStore(
         state =>
             state.mnemonicIndices !== null || state.mnemonicRawBytes !== null,
     )
-    const clearDraft = useCloudBackupRestoreDraftStore(
-        state => state.clearDraft,
+    const clearMnemonic = useCloudBackupRestoreDraftStore(
+        state => state.clearMnemonic,
     )
 
-    useEffect(() => () => clearDraft(), [clearDraft])
+    useEffect(() => () => clearMnemonic(), [clearMnemonic])
 
     return hasMnemonic
 }

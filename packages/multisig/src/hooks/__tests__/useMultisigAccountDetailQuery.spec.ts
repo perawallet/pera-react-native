@@ -11,7 +11,11 @@
  */
 
 import React from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { useMultisigAccountDetailQuery } from '../useMultisigAccountDetailQuery'
@@ -175,5 +179,28 @@ describe('useMultisigAccountDetailQuery', () => {
         await waitFor(() =>
             expect(mocks.getMultisigAccountDetail).toHaveBeenCalled(),
         )
+    })
+
+    test('says it is paused when offline with nothing cached', () => {
+        onlineManager.setOnline(false)
+        try {
+            const { result } = renderHook(
+                () =>
+                    useMultisigAccountDetailQuery({
+                        scope: ALGORAND_MAINNET,
+                        address: 'MSIG_ADDR_ABC',
+                    }),
+                { wrapper },
+            )
+
+            expect(result.current).toMatchObject({
+                data: undefined,
+                isPaused: true,
+                isLoading: false,
+                isError: false,
+            })
+        } finally {
+            onlineManager.setOnline(true)
+        }
     })
 })

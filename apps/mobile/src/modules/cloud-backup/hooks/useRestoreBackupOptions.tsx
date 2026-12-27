@@ -11,7 +11,10 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { setCloudBackupImportedKey } from '@perawallet/wallet-core-backup'
+import {
+    clearCloudBackupRestoreDraft,
+    setCloudBackupImportedKey,
+} from '@perawallet/wallet-core-backup'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useAppNavigation } from '@hooks/useAppNavigation'
@@ -122,6 +125,9 @@ export const useRestoreBackupOptions = (): UseRestoreBackupOptionsResult => {
             })
             if (!choice) return null
             accountFunnel.started('cloud_restore')
+            // Left by a restore the user backed out of; its key may belong to
+            // another backup.
+            clearCloudBackupRestoreDraft()
             if (choice === 'scan') {
                 if (!shouldHandOff) return ['CloudBackupRestoreScan']
                 void openScanTab()

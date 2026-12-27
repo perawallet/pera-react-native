@@ -21,6 +21,7 @@ import {
     removeUnclaimedKeys,
     useAccountsStore,
     withDefaultChains,
+    withWatchReplaced,
 } from '../store'
 import type { WalletAccount } from '../models'
 import { NoHdSeedError } from '../errors'
@@ -180,7 +181,7 @@ export const useCreateAccount = (scope: ChainScope) => {
         return minted.account
     }
 
-    const saveAccount = async (account: WalletAccount) => {
+    const assertKeysHeld = async (account: WalletAccount): Promise<void> => {
         // A draft can wait on screen while a rollback of another draft of the
         // same HD slot removes their shared keys. Stored without them, the
         // account could receive funds and never sign.
@@ -192,7 +193,23 @@ export const useCreateAccount = (scope: ChainScope) => {
             id => !heldKeyIds.has(id),
         )
         if (missingKeyId !== undefined) throw new KeyNotFoundError(missingKeyId)
+    }
+
+    const saveAccount = async (account: WalletAccount) => {
+        await assertKeysHeld(account)
         await saveAndUpdateAccounts(account)
+    }
+
+    /** `saveAccount`, in place of a watch account that holds its address. */
+    const saveAccountOverWatch = async (
+        account: WalletAccount,
+    ): Promise<void> => {
+        await assertKeysHeld(account)
+        setAccounts(
+            withWatchReplaced(useAccountsStore.getState().accounts, account)
+                .accounts,
+        )
+        clearPendingAccountRollback()
     }
 
     const createHdWalletAccount = async (params: {
@@ -233,5 +250,6 @@ export const useCreateAccount = (scope: ChainScope) => {
         buildHdWalletAccountForSeed,
         buildSingleKeyAccount,
         saveAccount,
+        saveAccountOverWatch,
     }
 }

@@ -10,11 +10,20 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    describe,
+    it,
+    expect,
+    vi,
+    beforeEach,
+    afterEach,
+    type MockInstance,
+} from 'vitest'
 import '../../__tests__/registerAlgorandAccounts'
 import {
     AccountError,
     chainAccountOf,
+    AddressMismatchError,
     DuplicateAccountError,
     type MintedAccount,
     type WalletAccount,
@@ -28,7 +37,11 @@ import {
     PQ_DERIVATION_LEGACY,
     SeedScheme,
 } from '@perawallet/wallet-core-kms'
-import { encodeToBase64, isExpectedError } from '@perawallet/wallet-core-shared'
+import {
+    encodeToBase64,
+    isExpectedError,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { algorandAddressCodec } from '../address-codec'
 import { algorandAccountExists } from '../discovery'
@@ -49,6 +62,26 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => {
         ...actual,
         kmsCore: keystore,
         quantumAddressCandidates: vi.fn(actual.quantumAddressCandidates),
+    }
+})
+
+const heldKeys = vi.hoisted(() => ({ current: [] as unknown[] }))
+// The setup's provider with a keystore snapshot a spec can fill.
+vi.mock('@perawallet/wallet-extension-provider', async () => {
+    const { createChainRegistry } =
+        await import('@perawallet/wallet-core-chain-contract')
+    const chains = createChainRegistry()
+    const stored = new Map<string, string>()
+    const keyValueStorage = {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => {
+            stored.delete(key)
+        },
+    }
+    return {
+        getKeystoreStore: () => ({ state: { keys: heldKeys.current } }),
+        getProvider: () => ({ keyValueStorage, chains }),
     }
 })
 
@@ -100,9 +133,15 @@ const mockOnChain = (existence: Record<string, boolean | 'error'>) =>
 const importQuantum = (
     isHeld: (address: string) => boolean = () => false,
     save: (minted: MintedAccount) => Promise<void> = async () => {},
+    expectedAddress?: string,
 ) =>
     algorandSingleKeyAccounts.importMnemonic(
-        { seed: SeedScheme.Quantum, mnemonicIndices: MNEMONIC_INDICES, isHeld },
+        {
+            seed: SeedScheme.Quantum,
+            mnemonicIndices: MNEMONIC_INDICES,
+            isHeld,
+            expectedAddress,
+        },
         scope,
         save,
     ) as Promise<WalletAccount[]>
@@ -416,6 +455,121 @@ describe('algorandSingleKeyAccounts', () => {
             )
 
             expect(keystore.createQuantumKey).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['neither address exists', false],
+            ['only the other address exists', true],
+        ])('imports just the expected address when %s', async (_, exists) => {
+            mockOnChain({ [CANONICAL_ADDRESS]: exists })
+
+            const accounts = await importQuantum(
+                () => false,
+                undefined,
+                LEGACY_ADDRESS,
+            )
+
+            expect(accounts.map(a => entryOf(a)?.address)).toEqual([
+                LEGACY_ADDRESS,
+            ])
+            expect(algorandAccountExists).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['quantum', SeedScheme.Quantum],
+            ['standalone', null],
+        ])(
+            'mints nothing from %s words that do not control the expected address',
+            async (_, seed) => {
+                const save = vi.fn(async () => {})
+
+                await expect(
+                    algorandSingleKeyAccounts.importMnemonic(
+                        {
+                            seed,
+                            mnemonicIndices: MNEMONIC_INDICES,
+                            isHeld: () => false,
+                            expectedAddress: 'ANOTHER',
+                        },
+                        scope,
+                        save,
+                    ),
+                ).rejects.toBeInstanceOf(AddressMismatchError)
+
+                expect(keystore.createQuantumKey).not.toHaveBeenCalled()
+                expect(keystore.createAlgo25Key).not.toHaveBeenCalled()
+                expect(save).not.toHaveBeenCalled()
+            },
+        )
+
+        describe('a backup entry for one derivation of a quantum phrase', () => {
+            const HELD_PUBLIC_KEY = new Uint8Array(1793).fill(7)
+            let addressSpy: Optional<MockInstance>
+            const holdLegacyChild = (seedId: string) => {
+                const addressOf = algorandQuantumDerivation.addressFromPublicKey
+                addressSpy = vi.spyOn(
+                    algorandQuantumDerivation,
+                    'addressFromPublicKey',
+                )
+                addressSpy.mockImplementation(publicKey =>
+                    publicKey[0] === HELD_PUBLIC_KEY[0]
+                        ? LEGACY_ADDRESS
+                        : addressOf(publicKey),
+                )
+                heldKeys.current = [
+                    { id: seedId, type: 'seed', metadata: {} },
+                    {
+                        id: `${seedId}-quantum`,
+                        type: 'falcon-1024',
+                        publicKey: HELD_PUBLIC_KEY,
+                        metadata: { parentKeyId: seedId },
+                    },
+                ]
+            }
+
+            afterEach(() => {
+                addressSpy?.mockRestore()
+                heldKeys.current = []
+            })
+
+            it('attaches to the seed its other derivation already stored', async () => {
+                holdLegacyChild('HELD-SEED')
+                const save = vi.fn(async (_minted: MintedAccount) => {})
+
+                await importQuantum(
+                    address => address === LEGACY_ADDRESS,
+                    save,
+                    CANONICAL_ADDRESS,
+                )
+
+                expect(keystore.createQuantumKey).toHaveBeenCalledWith(
+                    expect.objectContaining({ reuseSeedId: 'HELD-SEED' }),
+                )
+                expect(save.mock.calls[0][0].isNewSeed).toBe(false)
+            })
+
+            it('stores a seed of its own when the other derivation is not held', async () => {
+                await importQuantum(() => false, undefined, CANONICAL_ADDRESS)
+
+                expect(keystore.createQuantumKey).toHaveBeenCalledWith(
+                    expect.objectContaining({ reuseSeedId: undefined }),
+                )
+            })
+        })
+
+        it('imports a standalone account at the expected address', async () => {
+            await algorandSingleKeyAccounts.importMnemonic(
+                {
+                    seed: null,
+                    mnemonicIndices: MNEMONIC_INDICES,
+                    isHeld: () => false,
+                    expectedAddress: ALGO25_ADDRESS,
+                },
+                scope,
+                async () => {},
+            )
+
+            expect(keystore.createAlgo25Key).toHaveBeenCalledTimes(1)
         })
 
         it('keeps what was saved when a later mint fails', async () => {

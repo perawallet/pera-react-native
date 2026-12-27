@@ -19,6 +19,7 @@ import {
     PWView,
 } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { MultisigInfoCard } from '@components/MultisigInfoCard'
 import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
@@ -33,6 +34,7 @@ export const ImportSharedAccountScreen = () => {
         address,
         isLoading,
         isError,
+        isOffline,
         threshold,
         participantAddresses,
         totalParticipants,
@@ -84,6 +86,24 @@ export const ImportSharedAccountScreen = () => {
                         {t('multisig.import.loading')}
                     </PWText>
                 </PWView>
+            </PWView>
+        )
+    }
+
+    if (isOffline) {
+        return (
+            <PWView
+                style={styles.container}
+                testID='import-shared-account-screen'
+            >
+                <OfflineTolerantView
+                    isOffline
+                    onRetry={handleRetry}
+                    offlineTestID='import-shared-account-offline'
+                    style={styles.centerState}
+                >
+                    {null}
+                </OfflineTolerantView>
             </PWView>
         )
     }

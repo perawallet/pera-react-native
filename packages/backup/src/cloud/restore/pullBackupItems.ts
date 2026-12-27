@@ -93,6 +93,9 @@ export type PulledAccount = {
     chain?: ChainId
     addressPayload: AccountEntryPayload
     secretsPayload: Nullable<SecretsBackupPayload>
+    /** This device had the account on this chain at an earlier sync, so a chain
+     *  it lacks now was turned off here. Absent when that isn't known. */
+    wasHeld?: boolean
 }
 
 /** What a tracked item caches about its payload; the key is a hash. */

@@ -27,6 +27,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
     fetchAndPersistAccount: vi.fn(),
+    removed: [] as string[],
     getAllHeldAssetIdsForNetwork: vi.fn(),
     fetchAndPersistAssets: vi.fn(),
     fetchAndPersistPrices: vi.fn(),
@@ -43,6 +44,9 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         get: (chainId: string) => mocks.adapters[chainId],
     },
     fetchAndPersistAccount: mocks.fetchAndPersistAccount,
+    findAccountByAddressOn: (_: unknown, __: string, address: string) =>
+        mocks.removed.includes(address) ? undefined : { id: address },
+    useAccountsStore: { getState: () => ({ accounts: [] }) },
     getAllHeldAssetIdsForNetwork: mocks.getAllHeldAssetIdsForNetwork,
 }))
 
@@ -109,6 +113,7 @@ describe('sync phases', () => {
         session = openDatabaseSession()
         vi.clearAllMocks()
         mocks.concurrencyLimits = []
+        mocks.removed = []
         mocks.adapters = {
             algorand: { maxConcurrentStateReads: 6 },
             ethereum: {},
@@ -144,6 +149,24 @@ describe('sync phases', () => {
             expect(result.changedAddresses).toEqual(['A'])
             expect(result.hasHoldingsChanged).toBe(true)
             expect(result.hasSuccess).toBe(true)
+            expect(result.hasFailure).toBe(false)
+        })
+
+        it('skips an account removed since the pass began', async () => {
+            mocks.removed = ['B']
+            mocks.fetchAndPersistAccount.mockResolvedValue(
+                syncResult({ changed: true }),
+            )
+
+            const result = await syncAccountsPhase(
+                ['A', 'B'],
+                MAINNET,
+                'account',
+                session,
+            )
+
+            expect(mocks.fetchAndPersistAccount).toHaveBeenCalledTimes(1)
+            expect(result.changedAddresses).toEqual(['A'])
             expect(result.hasFailure).toBe(false)
         })
 

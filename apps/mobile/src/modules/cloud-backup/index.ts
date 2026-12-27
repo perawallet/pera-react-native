@@ -24,6 +24,7 @@ export {
     useDisableCloudBackup,
     useEnableCloudBackup,
     useIsAccountInBackup,
+    useIsBackupOfAnotherHolder,
     useIsContactBackedUp,
     useRegisterCloudBackup,
     useRemoveCloudBackup,
