@@ -1256,6 +1256,7 @@ describe('useAccountHistory', () => {
             expect(mockRefreshAccounts).toHaveBeenCalledWith(
                 [ACCOUNT_ADDRESS],
                 { chainId: 'algorand', networkId: 'mainnet' },
+                { isPull: true },
             )
         })
 
@@ -1274,10 +1275,11 @@ describe('useAccountHistory', () => {
                 result.current.handleRefresh()
             })
 
-            expect(mockRefreshAccounts).toHaveBeenCalledWith([address], {
-                chainId: 'ethereum',
-                networkId: 'mainnet',
-            })
+            expect(mockRefreshAccounts).toHaveBeenCalledWith(
+                [address],
+                { chainId: 'ethereum', networkId: 'mainnet' },
+                { isPull: true },
+            )
         })
 
         it('reports isRefreshing while the sync refresh is in flight', async () => {

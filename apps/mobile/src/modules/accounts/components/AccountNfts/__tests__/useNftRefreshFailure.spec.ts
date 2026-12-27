@@ -91,7 +91,7 @@ describe('useNftRefreshFailure', () => {
 
         expect(mockRefreshSources).toHaveBeenCalledWith(
             [{ addresses: ['0xA'], scope: SOURCES[1]!.scope }],
-            { isUserRefresh: true },
+            { isUserRefresh: true, isPull: true },
         )
     })
 })
