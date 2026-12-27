@@ -35,6 +35,7 @@ import {
     localDayRange,
     logger,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     toScopeKey,
@@ -92,6 +93,91 @@ const keepStickyChainData = (
     )
 }
 
+type StoredRow = ReturnType<typeof toDb> & { roundTime: Nullable<number> }
+
+const getStoredRows = async ({
+    db = getDatabase(),
+    items,
+    accountAddress,
+    scope,
+}: UpsertTransactionsParams): Promise<Map<string, StoredRow>> => {
+    const rows = await db
+        .select({
+            id: TransactionsSchema.id,
+            txType: TransactionsSchema.txType,
+            sender: TransactionsSchema.sender,
+            receiver: TransactionsSchema.receiver,
+            status: TransactionsSchema.status,
+            fee: TransactionsSchema.fee,
+            amount: TransactionsSchema.amount,
+            assetSender: TransactionsSchema.assetSender,
+            assetJson: TransactionsSchema.assetJson,
+            interpretedMeaningJson: TransactionsSchema.interpretedMeaningJson,
+            balanceImpactsJson: TransactionsSchema.balanceImpactsJson,
+            chainData: TransactionsSchema.chainData,
+            roundTime: AccountTransactionsSchema.roundTime,
+        })
+        .from(AccountTransactionsSchema)
+        .innerJoin(
+            TransactionsSchema,
+            and(
+                eq(
+                    AccountTransactionsSchema.transactionId,
+                    TransactionsSchema.id,
+                ),
+                eq(AccountTransactionsSchema.scope, TransactionsSchema.scope),
+            ),
+        )
+        .where(
+            and(
+                eq(AccountTransactionsSchema.accountAddress, accountAddress),
+                eq(AccountTransactionsSchema.scope, toScopeKey(scope)),
+                inArray(
+                    AccountTransactionsSchema.transactionId,
+                    items.map(({ id }) => id),
+                ),
+            ),
+        )
+        .all()
+    return new Map(rows.map(row => [row.id, row]))
+}
+
+const isStoredUnchanged = (
+    stored: Optional<StoredRow>,
+    row: ReturnType<typeof toDb>,
+    roundTime: number,
+): boolean =>
+    stored !== undefined &&
+    stored.roundTime === roundTime &&
+    stored.txType === row.txType &&
+    stored.sender === row.sender &&
+    stored.receiver === (row.receiver ?? null) &&
+    stored.status === row.status &&
+    stored.fee.eq(row.fee) &&
+    (stored.amount === null || !row.amount
+        ? stored.amount === (row.amount ?? null)
+        : stored.amount.eq(row.amount)) &&
+    // An incoming null keeps the stored one, like the write's COALESCE.
+    (!row.assetSender || stored.assetSender === row.assetSender) &&
+    stored.assetJson === row.assetJson &&
+    stored.interpretedMeaningJson === row.interpretedMeaningJson &&
+    stored.balanceImpactsJson === row.balanceImpactsJson &&
+    stored.chainData === row.chainData
+
+const historyWrites = new Map<string, number>()
+
+const historyWritesKey = (accountAddress: string, scope: ChainScope) =>
+    `${toScopeKey(scope)}:${accountAddress}`
+
+/** Rows stored or changed for the account since launch; an unchanged row isn't counted. */
+export const getHistoryWriteCount = ({
+    accountAddress,
+    scope,
+}: {
+    accountAddress: string
+    scope: ChainScope
+}): number => historyWrites.get(historyWritesKey(accountAddress, scope)) ?? 0
+
 export async function upsertTransactions({
     db = getDatabase(),
     items,
@@ -104,10 +190,16 @@ export async function upsertTransactions({
     const now = Date.now()
     const codec = chainDataCodecFor(scope.chainId)
     const session = openDatabaseSession()
+    // The fetch starts at a day, so most of a page is usually stored already.
+    const storedRows = await getStoredRows({ db, items, accountAddress, scope })
 
     for (const item of items) {
         session.assertOpen()
         const row = toDb(item, codec)
+        if (isStoredUnchanged(storedRows.get(item.id), row, item.roundTime)) {
+            continue
+        }
+        storedRows.delete(item.id)
 
         await db
             .insert(TransactionsSchema)
@@ -171,6 +263,10 @@ export async function upsertTransactions({
                 set: { roundTime: item.roundTime },
             })
             .run()
+        historyWrites.set(
+            historyWritesKey(accountAddress, scope),
+            getHistoryWriteCount({ accountAddress, scope }) + 1,
+        )
     }
 }
 
@@ -478,6 +574,39 @@ export async function getLatestTransactionRoundTime({
         .all()
 
     return rows[0]?.maxRoundTime ?? null
+}
+
+type GetAddressesWithHistoryParams = {
+    db?: Database
+    addresses: readonly string[]
+    scope: ChainScope
+}
+
+/** Those of `addresses` with at least one cached history row on `scope`. */
+export async function getAddressesWithHistory({
+    db = getDatabase(),
+    addresses,
+    scope,
+}: GetAddressesWithHistoryParams): Promise<string[]> {
+    if (addresses.length === 0) return []
+
+    const rows = await db
+        .selectDistinct({
+            accountAddress: AccountTransactionsSchema.accountAddress,
+        })
+        .from(AccountTransactionsSchema)
+        .where(
+            and(
+                inArray(AccountTransactionsSchema.accountAddress, [
+                    ...addresses,
+                ]),
+                eq(AccountTransactionsSchema.scope, toScopeKey(scope)),
+                isNotNull(AccountTransactionsSchema.roundTime),
+            ),
+        )
+        .all()
+
+    return rows.map(row => row.accountAddress)
 }
 
 type ClearTransactionRoundTimesParams = {
