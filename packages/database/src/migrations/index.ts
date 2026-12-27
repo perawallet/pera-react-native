@@ -124,7 +124,7 @@ export const migrations: MigrationConfig = {
     '0029_rewalk_algorand_history': m0029,
     // Index only, rows are untouched. Removing an account looks up the links of every cached transaction.
     '0030_account_transactions_transaction_index': m0030,
-    // A miss stored beside a price used to be written for an unanswered id too. Those go, so a price
-    // is removed only after two "no price" answers given since. Misses of ids with no price stay.
+    // A miss stored beside a price can stand for an unanswered id, not a "no price" answer, and only answers
+    // may count towards removing a price. Misses of ids with no price stay.
     '0031_restart_price_miss_count': m0031,
 }
