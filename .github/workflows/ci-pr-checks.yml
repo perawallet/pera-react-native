@@ -512,12 +512,11 @@ jobs:
 
       # The bundle pulls in workspace packages (see the `...browser` filter in
       # `Build packages`), so this cannot key off `apps/browser/**` alone — a
-      # `packages/**` change breaks the bundle just as easily. Fails safe by
-      # inverting the test: skip ONLY when every changed path provably cannot
-      # reach the extension build graph (apps/mobile and docs are not in it —
-      # verified: mobile is absent from `turbo run build --filter=...browser`
-      # and nothing under extensions/ imports it). Anything else, including a
-      # path this list has never seen, runs the job.
+      # `packages/**` change breaks the bundle just as easily, and the UI itself
+      # is apps/mobile exported for web (apps/browser/scripts/build.mjs). Fails
+      # safe by inverting the test: skip ONLY when every changed path provably
+      # cannot reach the bundle or its specs. Anything else, including a path
+      # this list has never seen, runs the job.
       - name: Detect changes affecting the extension
         id: changes
         env:
@@ -533,7 +532,7 @@ jobs:
             exit 0
           fi
           # Paths that cannot affect the extension bundle.
-          irrelevant='^(apps/mobile/|docs/|[^/]*\.md$)'
+          irrelevant='^(docs/|e2e/|\.bitrise/|[^/]*\.md$|apps/mobile/(fastlane/|.*(__tests__|__integration__)/|.*\.(spec\.tsx?|(ios|android|native)\.[jt]sx?|md)$))'
           # Filtered once into a variable, then printed with a herestring.
           # Piping the filter straight into `head` sent SIGPIPE to `grep` the
           # moment `head` had its 20 lines, and under `pipefail` that failed
@@ -549,7 +548,7 @@ jobs:
             head -20 <<< "$relevant_files"
           else
             echo "affected=false" >> "$GITHUB_OUTPUT"
-            echo "Only mobile/docs paths changed — skipping the extension bundle and e2e."
+            echo "Only paths outside the extension bundle changed — skipping the extension bundle and e2e."
           fi
 
       - name: Install pnpm

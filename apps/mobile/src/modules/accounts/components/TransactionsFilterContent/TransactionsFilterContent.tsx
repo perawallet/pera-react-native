@@ -282,6 +282,7 @@ export const TransactionsFilterContent = ({
                     onPress={() => setView('main')}
                     accessibilityRole='button'
                     accessibilityLabel={t('common.go_back.label')}
+                    testID='history_custom_range_back'
                 >
                     <PWIcon name='chevron-left' />
                 </PWTouchableOpacity>
@@ -297,6 +298,7 @@ export const TransactionsFilterContent = ({
                 <PWTouchableOpacity
                     style={styles.headerAction}
                     onPress={handleApplyCustomRange}
+                    testID='history_custom_range_apply'
                 >
                     <PWText
                         variant='h4'
@@ -317,6 +319,7 @@ export const TransactionsFilterContent = ({
                                 styles.activeDateInput,
                         ]}
                         onPress={() => handleDatePress('from')}
+                        testID='history_custom_range_from'
                     >
                         <PWText
                             variant='body'
@@ -339,6 +342,7 @@ export const TransactionsFilterContent = ({
                             activeDateInput === 'to' && styles.activeDateInput,
                         ]}
                         onPress={() => handleDatePress('to')}
+                        testID='history_custom_range_to'
                     >
                         <PWText
                             variant='body'
@@ -369,6 +373,7 @@ export const TransactionsFilterContent = ({
                         onValueChange={handleDateValueChange}
                         onDismiss={handlePickerDismiss}
                         themeVariant={isDarkMode ? 'dark' : 'light'}
+                        testID='history_custom_range_picker'
                     />
                 )}
             </PWView>

@@ -121,6 +121,7 @@ export const useAccountHeaderMenu = ({
                           'settings.developer.node_settings.enable_developer_mode',
                       ),
                 icon: 'globe',
+                testID: 'account_header_menu_developer_mode',
                 onPress: handleModeToggle,
             })
         }

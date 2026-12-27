@@ -189,6 +189,7 @@ export const useMediaCarousel = ({
                             size='lg'
                             variant='white'
                             accessibilityLabel={t('common.full_screen.label')}
+                            testID='media_carousel_full_screen_button'
                         />
                     )}
                 </PWView>

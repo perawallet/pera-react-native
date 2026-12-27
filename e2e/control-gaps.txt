@@ -1,0 +1,914 @@
+# Controls and flags no scenario operates yet. Checked by tools/control_map.py; see README "Control map".
+# A line without a reason is waiting for a scenario. With one, it stays: `<control>  # <why a device cannot run it>`.
+# Drop the lines a new scenario closes with `python e2e/tools/control_map.py --prune`.
+account-recovery: found_wallets_do_not_show_again_button
+account-recovery: found_wallets_restore_button
+accounts: account-actions-*
+accounts: account-actions-add-contact
+accounts: account-actions-edit-contact-*
+accounts: account-actions-send-transaction
+accounts: account-actions-watch-address
+accounts: account-type-info-learn-more-button
+accounts: account_chain_unavailable-action
+accounts: account_drawer_search_button
+accounts: account_history_export_csv_button
+accounts: account_info_card_toggle
+accounts: account_info_rekeyed_to_copy
+accounts: account_key_missing_action_button  # shown only after a failure no scenario can cause
+accounts: account_key_missing_cancel_button  # shown only after a failure no scenario can cause
+accounts: account_key_missing_confirm_button  # shown only after a failure no scenario can cause
+accounts: account_menu_close_button
+accounts: account_menu_search_button
+accounts: account_menu_sort_button
+accounts: account_network_*_qr
+accounts: account_networks_unreachable_learn_more
+accounts: account_option_toggle-notifications
+accounts: account_option_write-down-passphrase
+accounts: account_portfolio
+accounts: account_screen_add_account_button
+accounts: account_screen_paste_link_button
+accounts: account_structure_address_*
+accounts: account_structure_row_*
+accounts: account_structure_scan_button
+accounts: asset_filter_display_opted_in_nfts
+accounts: asset_filter_hide_zero_balance
+accounts: asset_filter_show_suspicious
+accounts: backup_reminder_banner_cloud_backup_cta
+accounts: copy_address_button
+accounts: hide_tokens_toggle_*
+accounts: history-type-*
+accounts: history_custom_range_apply
+accounts: history_custom_range_back
+accounts: history_custom_range_from
+accounts: history_custom_range_picker
+accounts: history_custom_range_to
+accounts: history_network_failed-action
+accounts: history_network_unavailable-action
+accounts: info-button
+accounts: legacy_quantum_notice_marker
+accounts: manage_nfts_filter
+accounts: manage_nfts_sort
+accounts: network_funding_buy_button
+accounts: network_funding_receive_button
+accounts: network_funding_swap_button
+accounts: nft_filter_done_button
+accounts: nft_filter_hidden
+accounts: nft_filter_opted_in
+accounts: nft_filter_suspicious
+accounts: nft_load_retry
+accounts: nft_sort_done_button
+accounts: nft_sort_newest_first
+accounts: nft_sort_oldest_first
+accounts: nft_sort_recently_added
+accounts: nft_sort_title_asc
+accounts: nft_sort_title_desc
+accounts: nfts_add_button
+accounts: nfts_empty_opt_in_button
+accounts: nfts_layout_grid
+accounts: nfts_layout_list
+accounts: nfts_manage_button
+accounts: nfts_search_input
+accounts: no_funds_buy_button
+accounts: opt_out_cancel
+accounts: opt_out_copy_id
+accounts: pera_card_activate_button
+accounts: portfolio_chart_toggle
+accounts: portfolio_primary_value_swap
+accounts: portfolio_total_value_swap
+accounts: remove_account_backup_cancel_button
+accounts: remove_asset_row_*
+accounts: remove_assets_confirm_slide
+accounts: remove_assets_select_all_button
+accounts: shared_account_participant_edit_*_*
+accounts: show_qr_button
+accounts: sort_done_button
+accounts: sort_option_*
+accounts: swap_button
+accounts: token_approval_revoke_*
+accounts: token_approvals_incomplete-action  # shown only after a failure no scenario can cause
+accounts: token_approvals_retry
+accounts: token_inbox_row
+age-gate: age-gate-declaration-cancel
+age-gate: age-gate-declaration-confirm
+age-gate: age-gate-retry  # shown only after a failure no scenario can cause
+algorand: algorand_view_details
+algorand: asset_metadata_hash_button
+algorand: asset_security_info_close
+algorand: asset_verification_learn_more
+algorand: custom_network_algod_token_input
+algorand: custom_network_algod_url_input
+algorand: custom_network_fetch_button
+algorand: custom_network_genesis_hash_input
+algorand: custom_network_genesis_id_input
+algorand: custom_network_indexer_token_input
+algorand: custom_network_indexer_url_input
+algorand: custom_network_reset_button
+algorand: custom_network_save_button
+algorand: fee_view_details_button
+algorand: group_transaction_*
+algorand: info-button
+algorand: inner_transaction_*
+algorand: raw_transaction_button
+algorand: raw_transaction_copy_button
+algorand: send_confirm_add_note
+algorand: send_confirm_edit_note
+algorand: transaction-preview-external-pill
+algorand: transaction_asset_url_button
+algorand: transaction_preview_row
+algorand: transaction_warnings_button
+app-root/LaunchErrorScreen/LaunchErrorScreen.tsx: PWButton onPress={onKeepWaiting}  # shown only after a failure no scenario can cause
+app-root/LaunchErrorScreen/LaunchErrorScreen.tsx: PWButton onPress={onRetry}  # shown only after a failure no scenario can cause
+app-root/LaunchErrorScreen/LaunchErrorScreen.tsx: PWButton onPress={openSupport}  # shown only after a failure no scenario can cause
+app-root/LaunchErrorScreen/WalletKeysMissing.tsx: PWButton onPress={onContactSupport}  # shown only after a failure no scenario can cause
+app-root: continue_without_keys_back_button  # shown only after a failure no scenario can cause
+app-root: continue_without_keys_button  # shown only after a failure no scenario can cause
+app-root: continue_without_keys_confirm_button  # shown only after a failure no scenario can cause
+assets: add_asset_info_button
+assets: add_asset_info_learn_more
+assets: add_asset_partial_results-action
+assets: add_asset_remove_token_confirm
+assets: add_asset_suspicious_token_confirm
+assets: asset_about_copy_creator
+assets: asset_about_copy_id
+assets: asset_about_explorer
+assets: asset_about_project_url
+assets: asset_about_url
+assets: asset_detail_buy_button
+assets: asset_detail_copy_address_button
+assets: asset_detail_receive_button
+assets: asset_detail_send_button
+assets: asset_detail_swap_button
+assets: asset_details_toggle_hidden
+assets: asset_favorite_button
+assets: asset_group_row_*
+assets: asset_history_export_csv_button
+assets: asset_history_filter_button
+assets: asset_history_network_failed-action
+assets: asset_holdings_amount
+assets: asset_name_suspicious
+assets: asset_notification_button
+assets: asset_row_suspicious_*
+assets: asset_social_*
+assets: collectible_asset_id
+assets: collectible_copy_image_button
+assets: collectible_creator
+assets: collectible_explorer
+assets: collectible_opt_out_button
+assets: collectible_save_image_button
+assets: collectible_send_button
+assets: collectible_share_button
+assets: collectible_toggle_hidden
+assets: full_screen_media_close
+assets: info-button
+assets: opt_in_copy_id
+backup: backup_mnemonic_restore
+backup: restore_passphrase_submit
+backup: restore_passphrase_suggestion_*
+backup: restore_passphrase_word_input_*
+banners: banner_card_cta
+banners: banner_card_dismiss
+banners: home_banners_strip
+banners: spot_banner_card_dismiss
+banners: spot_banner_card_press
+card: card-auto-funding-signing-cancel  # needs an account at the card provider
+card: card-auto-funding-signing-confirm  # needs an account at the card provider
+card: card-balance-retry  # shown only after a failure no scenario can cause
+card: card-create-signing-close  # needs an account at the card provider
+card: card-create-signing-proceed  # needs an account at the card provider
+card: card-forgot-password-confirm  # needs an account at the card provider
+card: card-forgot-password-confirm-password-input  # needs an account at the card provider
+card: card-forgot-password-password-input  # needs an account at the card provider
+card: card-forgot-password-submit
+card: card-forgot-password-username  # needs an account at the card provider
+card: card-forgot-password-verify-confirm  # needs an account at the card provider
+card: card-forgot-password-verify-input  # needs an account at the card provider
+card: card-forgot-password-verify-resend  # needs an account at the card provider
+card: card-on-other-account-link  # needs an account at the card provider
+card: card-on-other-account-primary  # needs an account at the card provider
+card: card-on-other-account-secondary  # needs an account at the card provider
+card: card-onboarding-add-income-country  # needs an account at the card provider
+card: card-onboarding-add-nationality  # needs an account at the card provider
+card: card-onboarding-additional-details-confirm  # needs an account at the card provider
+card: card-onboarding-additional-nationality-field-*  # needs an account at the card provider
+card: card-onboarding-additional-nationality-field-*-input  # needs an account at the card provider
+card: card-onboarding-address-card-terms-checkbox  # needs an account at the card provider
+card: card-onboarding-address-card-terms-link  # needs an account at the card provider
+card: card-onboarding-address-city-input  # needs an account at the card provider
+card: card-onboarding-address-confirm  # needs an account at the card provider
+card: card-onboarding-address-country-field  # needs an account at the card provider
+card: card-onboarding-address-country-field-input  # needs an account at the card provider
+card: card-onboarding-address-line1-input  # needs an account at the card provider
+card: card-onboarding-address-line2-input  # needs an account at the card provider
+card: card-onboarding-address-marketing-checkbox  # needs an account at the card provider
+card: card-onboarding-address-platform-terms-checkbox  # needs an account at the card provider
+card: card-onboarding-address-platform-terms-link  # needs an account at the card provider
+card: card-onboarding-address-same-mailing-checkbox  # needs an account at the card provider
+card: card-onboarding-address-sms-checkbox  # needs an account at the card provider
+card: card-onboarding-address-state-field  # needs an account at the card provider
+card: card-onboarding-address-state-field-input  # needs an account at the card provider
+card: card-onboarding-address-zip-input  # needs an account at the card provider
+card: card-onboarding-annual-income-field  # needs an account at the card provider
+card: card-onboarding-annual-income-field-input  # needs an account at the card provider
+card: card-onboarding-birth-country-field  # needs an account at the card provider
+card: card-onboarding-birth-country-field-input  # needs an account at the card provider
+card: card-onboarding-business-sector-field  # needs an account at the card provider
+card: card-onboarding-business-sector-field-input  # needs an account at the card provider
+card: card-onboarding-confirm-password-input  # needs an account at the card provider
+card: card-onboarding-country-field-input  # needs an account at the card provider
+card: card-onboarding-dob-input  # needs an account at the card provider
+card: card-onboarding-email-confirm  # needs an account at the card provider
+card: card-onboarding-employment-sector-field  # needs an account at the card provider
+card: card-onboarding-employment-sector-field-input  # needs an account at the card provider
+card: card-onboarding-employment-status-field  # needs an account at the card provider
+card: card-onboarding-employment-status-field-input  # needs an account at the card provider
+card: card-onboarding-first-name-input  # needs an account at the card provider
+card: card-onboarding-income-country-field-*  # needs an account at the card provider
+card: card-onboarding-income-country-field-*-input  # needs an account at the card provider
+card: card-onboarding-last-name-input  # needs an account at the card provider
+card: card-onboarding-mailing-address-city-input  # needs an account at the card provider
+card: card-onboarding-mailing-address-confirm  # needs an account at the card provider
+card: card-onboarding-mailing-address-line1-input  # needs an account at the card provider
+card: card-onboarding-mailing-address-line2-input  # needs an account at the card provider
+card: card-onboarding-mailing-address-state-field  # needs an account at the card provider
+card: card-onboarding-mailing-address-state-field-input  # needs an account at the card provider
+card: card-onboarding-mailing-address-zip-input  # needs an account at the card provider
+card: card-onboarding-middle-name-input  # needs an account at the card provider
+card: card-onboarding-nationality-field  # needs an account at the card provider
+card: card-onboarding-nationality-field-input  # needs an account at the card provider
+card: card-onboarding-occupation-field  # needs an account at the card provider
+card: card-onboarding-occupation-field-input  # needs an account at the card provider
+card: card-onboarding-occupation-other-input  # needs an account at the card provider
+card: card-onboarding-password-confirm  # needs an account at the card provider
+card: card-onboarding-password-input  # needs an account at the card provider
+card: card-onboarding-password-marketing-checkbox  # needs an account at the card provider
+card: card-onboarding-password-sms-checkbox  # needs an account at the card provider
+card: card-onboarding-password-username  # needs an account at the card provider
+card: card-onboarding-personal-details-confirm  # needs an account at the card provider
+card: card-onboarding-personal-tin-country-field  # needs an account at the card provider
+card: card-onboarding-personal-tin-country-field-input  # needs an account at the card provider
+card: card-onboarding-personal-tin-input  # needs an account at the card provider
+card: card-onboarding-phone-calling-code  # needs an account at the card provider
+card: card-onboarding-phone-confirm  # needs an account at the card provider
+card: card-onboarding-phone-input  # needs an account at the card provider
+card: card-onboarding-phone-verify-confirm  # needs an account at the card provider
+card: card-onboarding-phone-verify-input  # needs an account at the card provider
+card: card-onboarding-phone-verify-resend  # needs an account at the card provider
+card: card-onboarding-portugal-scheme-checkbox  # needs an account at the card provider
+card: card-onboarding-remove-income-country-*  # needs an account at the card provider
+card: card-onboarding-remove-nationality-*  # needs an account at the card provider
+card: card-onboarding-source-of-wealth-field  # needs an account at the card provider
+card: card-onboarding-source-of-wealth-field-input  # needs an account at the card provider
+card: card-onboarding-source-of-wealth-other-input  # needs an account at the card provider
+card: card-onboarding-ssn-input  # needs an account at the card provider
+card: card-onboarding-status-change-account  # needs an account at the card provider
+card: card-onboarding-status-connect-cta  # needs an account at the card provider
+card: card-onboarding-status-contact-link  # needs an account at the card provider
+card: card-onboarding-status-create-card  # needs an account at the card provider
+card: card-onboarding-status-details-cta  # needs an account at the card provider
+card: card-onboarding-status-documents-continue  # needs an account at the card provider
+card: card-onboarding-status-documents-retry  # needs an account at the card provider
+card: card-onboarding-status-documents-sign-in  # needs an account at the card provider
+card: card-onboarding-status-documents-try-again  # needs an account at the card provider
+card: card-onboarding-status-documents-verify  # needs an account at the card provider
+card: card-onboarding-status-funding-type-auto  # needs an account at the card provider
+card: card-onboarding-status-funding-type-manual  # needs an account at the card provider
+card: card-onboarding-status-logout  # needs an account at the card provider
+card: card-onboarding-tin-country-field  # needs an account at the card provider
+card: card-onboarding-tin-country-field-input  # needs an account at the card provider
+card: card-onboarding-tin-input  # needs an account at the card provider
+card: card-onboarding-verification-contact-link  # needs an account at the card provider
+card: card-onboarding-verification-cta  # needs an account at the card provider
+card: card-onboarding-verification-logout  # needs an account at the card provider
+card: card-onboarding-verify-confirm  # needs an account at the card provider
+card: card-onboarding-verify-input  # needs an account at the card provider
+card: card-onboarding-verify-resend  # needs an account at the card provider
+card: card-onboarding-waitlist-join  # needs an account at the card provider
+card: card-sign-in-account-locked-contact  # needs an account at the card provider
+card: card-sign-in-otp-input  # needs an account at the card provider
+card: card-sign-in-otp-resend  # needs an account at the card provider
+card: card-sign-in-submit
+card: card-tax-id-continue  # needs an account at the card provider
+card: card-tax-id-country-field  # needs an account at the card provider
+card: card-tax-id-country-field-input  # needs an account at the card provider
+card: card-tax-id-ssn-input  # needs an account at the card provider
+card: card-tax-id-tin-input  # needs an account at the card provider
+card: card-waitlist-success-dismiss  # needs an account at the card provider
+card: card-wallet-balance-claim-cta  # needs an account at the card provider
+card: card-wallet-balance-retry  # needs an account at the card provider
+card: card_add_funds_deposit_button  # needs an account at the card provider
+card: card_authorize_delegation_cancel  # needs an account at the card provider
+card: card_authorize_delegation_confirm  # needs an account at the card provider
+card: card_confirm_swap_button  # needs an account at the card provider
+card: card_confirm_swap_retry_deposit_button  # needs an account at the card provider
+card: card_connect_create_account_button  # needs an account at the card provider
+card: card_funding_type_apply_button  # needs an account at the card provider
+card: card_funding_type_option_auto  # needs an account at the card provider
+card: card_funding_type_option_manual  # needs an account at the card provider
+card: card_picker_retry  # needs an account at the card provider
+card: card_picker_search  # needs an account at the card provider
+card: card_report_transactions_button  # needs an account at the card provider
+card: card_report_tx_*  # needs an account at the card provider
+card: card_tax_id_confirm_button  # needs an account at the card provider
+card: card_tax_id_edit_button  # needs an account at the card provider
+card: card_transaction_detail_copy_hash  # needs an account at the card provider
+card: card_transaction_detail_open_explorer  # needs an account at the card provider
+card: card_transaction_detail_report  # needs an account at the card provider
+card: card_transaction_detail_retry  # needs an account at the card provider
+card: card_transaction_item_*  # needs an account at the card provider
+card: card_transactions_export  # needs an account at the card provider
+card: card_transactions_retry  # needs an account at the card provider
+card: card_wallet_balance_withdraw_button  # needs an account at the card provider
+card: card_withdraw_button  # needs an account at the card provider
+card: card_withdraw_close_button  # needs an account at the card provider
+card: card_withdraw_confirm_button  # needs an account at the card provider
+card: card_withdraw_status_cancel_button  # needs an account at the card provider
+card: card_withdraw_status_complete_button  # needs an account at the card provider
+card: freeze_close_button  # needs an account at the card provider
+card: freeze_confirm_button  # needs an account at the card provider
+card: info-button  # needs an account at the card provider
+card: pera_card_account_scan_button  # needs an account at the card provider
+card: pera_card_apple_wallet_row  # needs an account at the card provider
+card: pera_card_change_funding_button  # needs an account at the card provider
+card: pera_card_freeze_row  # needs an account at the card provider
+card: pera_card_fund_linked_account_button  # needs an account at the card provider
+card: pera_card_google_pay_row  # needs an account at the card provider
+card: pera_card_intro_learn_more
+card: pera_card_issuance_delayed_retry_button  # needs an account at the card provider
+card: pera_card_issuance_edd_support_button  # needs an account at the card provider
+card: pera_card_issuance_retry_button  # needs an account at the card provider
+card: pera_card_issuance_support_button  # needs an account at the card provider
+card: pera_card_issuance_tax_id_button  # needs an account at the card provider
+card: pera_card_overview_funding_type_row  # needs an account at the card provider
+card: pera_card_reactivate_button  # needs an account at the card provider
+card: pera_card_refunds_row  # needs an account at the card provider
+card: pera_card_report_lost_row  # needs an account at the card provider
+card: pera_card_report_suspicious_row  # needs an account at the card provider
+card: pera_card_reveal_button  # needs an account at the card provider
+card: pera_card_set_pin_row  # needs an account at the card provider
+card: pera_card_unavailable_retry_button  # shown only after a failure no scenario can cause
+card: report_lost_close_button  # needs an account at the card provider
+card: report_lost_confirm_button  # needs an account at the card provider
+card: report_suspicious_cancel_button  # needs an account at the card provider
+card: report_suspicious_close_button  # needs an account at the card provider
+card: report_suspicious_continue_button  # needs an account at the card provider
+card: report_suspicious_freeze_button  # needs an account at the card provider
+card: unfreeze_close_button  # needs an account at the card provider
+card: unfreeze_confirm_button  # needs an account at the card provider
+card: wallet_instructions_done  # needs an account at the card provider
+card: wallet_withdraw_close_button  # needs an account at the card provider
+card: wallet_withdraw_confirm_button  # needs an account at the card provider
+cloud-backup: *s_to_review_card_button
+cloud-backup: accounts_to_review_card_button
+cloud-backup: add_*_from_backup_button
+cloud-backup: add_*_from_backup_toggle
+cloud-backup: add_from_backup_button
+cloud-backup: add_from_backup_toggle
+cloud-backup: backup_account_address_*
+cloud-backup: backup_account_row_toggle
+cloud-backup: backup_credentials_done_button
+cloud-backup: backup_review_*_back_up_button
+cloud-backup: backup_review_back_up_button
+cloud-backup: cloud_backup_account_back_up
+cloud-backup: cloud_backup_choose_credentials_file_*
+cloud-backup: cloud_backup_choose_credentials_file_sheet_header-close
+cloud-backup: cloud_backup_close_button
+cloud-backup: cloud_backup_confirm_credentials_button
+cloud-backup: cloud_backup_confirm_credentials_item_*_option_*
+cloud-backup: cloud_backup_confirm_credentials_key_input
+cloud-backup: cloud_backup_leave_setup_cancel
+cloud-backup: cloud_backup_leave_setup_confirm
+cloud-backup: cloud_backup_overview_confirm_credentials
+cloud-backup: cloud_backup_overview_credential_address
+cloud-backup: cloud_backup_overview_sync_devices
+cloud-backup: cloud_backup_restore_accounts_all
+cloud-backup: cloud_backup_restore_accounts_button
+cloud-backup: cloud_backup_restore_scan_button  # needs a camera
+cloud-backup: cloud_backup_restore_sheet_header-close
+cloud-backup: cloud_backup_restore_suggestion_*
+cloud-backup: cloud_backup_verify_item_*_option_*
+cloud-backup: confirm_turn_off_backup_cancel
+cloud-backup: confirm_turn_off_backup_checkbox
+cloud-backup: confirm_turn_off_backup_turn_off_anyway
+cloud-backup: delete_*_from_backup_button
+cloud-backup: delete_from_backup_button
+cloud-backup: delete_from_backup_cancel
+cloud-backup: delete_from_backup_confirm
+cloud-backup: store_backup_credentials_local | store_backup_credentials_icloud | store_backup_credentials_google_drive
+cloud-backup: store_backup_credentials_sheet_header-close
+cloud-backup: sync_devices_qr_close_button
+cloud-backup: turn_off_backup_keep
+cloud-backup: turn_off_backup_turn_off
+cloud-backup: turn_off_backup_turn_off_and_remove
+components/AccountHeaderMenu/useAccountHeaderMenu.ts: option onPress=() =>  # developer tooling
+components/ChainNotice/ChainNotice.tsx: PWButton onPress={action.onPress}
+components/ConfirmActionContent/ConfirmActionContent.tsx: ConfirmActionLayout onConfirm={onConfirm ?? (() => resolve(confirmValue))}
+components/CopyableText/CopyableText.tsx: PWTouchableOpacity onLongPress={handleLongPress}
+components/ExpandablePanel/TitledExpandablePanel.tsx: PWTouchableOpacity onPress={handleIconPress}  # display only: the row around it takes the tap
+components/ExpandablePanel/TitledExpandablePanel.tsx: PWTouchableOpacity onPress={onPress}
+components/OfflineTolerantView/IntegrityBlockedView.tsx: PWButton onPress={handleRetry}  # shown only after a failure no scenario can cause
+components/OfflineTolerantView/IntegrityBlockedView.tsx: PWButton onPress={verify}  # shown only after a failure no scenario can cause
+components/OfflineTolerantView/OfflineTolerantView.tsx: PWButton onPress={onRetry}  # shown only after a failure no scenario can cause
+components/PanelButton/PanelButton.tsx: PWTouchableOpacity onPress={event => { // Keep the tap on the link only — don't // also
+components/PanelButton/PanelButton.tsx: PWTouchableOpacity onPress={onPress}
+components/QRScannerView/ScannerErrorFallback/ScannerErrorFallback.tsx: PWButton onPress={onClose}  # shown only after a failure no scenario can cause
+components/QRScannerView/ScannerErrorFallback/ScannerErrorFallback.tsx: PWButton onPress={onRetry}  # shown only after a failure no scenario can cause
+components/QuantumDappWarningSheet/QuantumDappWarningSheet.tsx: PWText onPress={handleLearnMore}  # a link inside a sentence, which neither platform exposes as an element
+components/SearchInputTrigger/SearchInputTrigger.tsx: SearchInputComponent onChangeText={NOOP}  # display only: the row around it takes the tap
+components/SearchableList/SearchableListFull/useSearchableListFull.tsx: Pressable onPress={handleClearQuery}  # display only: the row around it takes the tap
+components/SearchableList/SearchableListFull/useSearchableListFull.tsx: SearchInputTrigger onPress={handleEnterSearch}  # display only: the row around it takes the tap
+components: *_clear
+components: account_chain_unavailable-action
+components: account_header_menu_developer_mode
+components: account_header_menu_lock_now
+components: address_entry_scan_button
+components: address_result_address_*
+components: address_result_contact_*
+components: address_result_name_*
+components: address_search_paste_from_clipboard
+components: audio_player_toggle_button
+components: balance-chart-retry
+components: chart_period_*
+components: contact_photo_picker
+components: expandable_text_toggle
+components: fee_max_info
+components: media_carousel_full_screen_button
+components: model-3d-badge
+components: model-viewer-close
+components: qr_scanner_close_button
+components: qr_scanner_permission_close_button
+components: view_text_copy_button
+components: view_text_format_base64
+components: view_text_format_hex
+components: view_text_format_text
+components: wealth-chart-failed-retry
+connections: watch_asset_confirm
+contacts: contact_address_paste_button
+contacts: contact_address_remove_*
+contacts: contact_network_*
+contacts: contact_qr_copy_button
+contacts: contact_qr_family_*
+contacts: contact_qr_share_button
+contacts: contact_replace_cancel_button
+contacts: contact_replace_confirm_button
+contacts: contacts_add_button
+contacts: view_contact_copy_*
+contacts: view_contact_explorer_*
+contacts: view_contact_share_button
+discover: discover_all_favorites_dapp_*_open
+discover: discover_all_favorites_dapp_*_star
+discover: discover_all_favorites_filters_category
+discover: discover_all_favorites_filters_sort
+discover: discover_all_favorites_rearrange
+discover: discover_all_favorites_search
+discover: discover_chain_filter_*
+discover: discover_dapp_details_open
+discover: discover_dapp_details_star
+discover: discover_dapps_apply_button
+discover: discover_dapps_category_*
+discover: discover_dapps_category_all
+discover: discover_dapps_chain_*
+discover: discover_dapps_retry
+discover: discover_dapps_row_*_details
+discover: discover_dapps_row_*_open
+discover: discover_dapps_row_*_star
+discover: discover_dapps_search
+discover: discover_dapps_sort_*
+discover: discover_favorites_category_*
+discover: discover_favorites_sort_*
+discover: discover_home_dapps_retry
+discover: discover_home_favorite_*
+discover: discover_home_favorites_filters_category
+discover: discover_home_favorites_filters_sort
+discover: discover_home_paste_link_button
+discover: discover_home_qr_scanner_button
+discover: discover_home_suggestion_*_add
+discover: discover_home_suggestion_*_open
+discover: discover_news_article_link
+discover: discover_news_card_*
+discover: discover_news_detail_retry
+discover: discover_news_retry
+discover: discover_rearrange_apply
+discover: discover_rearrange_cancel
+discover: discover_rearrange_remove_*
+discover: discover_search_assets_unavailable-action
+discover: discover_search_clear_all
+discover: discover_search_dapp_*_open
+discover: discover_search_dapp_*_star
+discover: discover_search_dapps_unavailable-action
+discover: discover_search_filter_all
+discover: discover_search_filter_dapps
+discover: discover_search_filter_markets
+discover: discover_search_partial_results-action
+discover: discover_search_recent_*
+discover: discover_search_recent_*_open
+discover: discover_search_recent_*_star
+discover: discover_search_show_unvetted
+discover: discover_search_typed_url_open
+discover: discover_search_typed_url_star
+discover: discover_search_web_row
+ethereum: ethereum_batch_fee_info
+ethereum: ethereum_contract_call_data_copy
+ethereum: ethereum_interacting_with_copy
+ethereum: ethereum_mined_approval_manage
+ethereum: ethereum_record_inferred_notice-action
+ethereum: ethereum_record_nft_open
+ethereum: ethereum_record_read_failed-action
+ethereum: ethereum_record_undecoded_warning-action
+ethereum: ethereum_review_fee_info
+ethereum: ethereum_view_details
+ethereum: transaction_preview_row
+feature flags: feature_flag_override_enable_backup_credentials_cloud_storage
+feature flags: feature_flag_override_enable_card_auto_funding  # needs an account at the card provider
+feature flags: feature_flag_override_enable_card_push_provisioning  # needs a card wallet provisioned by the OS
+feature flags: feature_flag_override_enable_device_proofs
+feature flags: feature_flag_override_enable_device_registration_v4
+feature flags: feature_flag_override_enable_listed_address_hard_block
+feature flags: feature_flag_override_enable_quantum_dapp_warning
+feature flags: feature_flag_override_enable_quantum_swap
+feature flags: feature_flag_override_force_platform_age_gate
+feature flags: feature_flag_override_pera_7_legacy_wipe  # Pera 6 import, which the migration suite sets through its fixture
+feature flags: feature_flag_override_pera_7_migration  # Pera 6 import, which the migration suite sets through its fixture
+feature flags: feature_flag_string_input_account_list_first_read_wait_ms  # tuning value, not a different flow
+feature flags: feature_flag_string_input_address_poisoning_dust_ceiling  # tuning value, not a different flow
+feature flags: feature_flag_string_input_address_poisoning_lookalike_chars  # tuning value, not a different flow
+feature flags: feature_flag_string_input_evm_history_page_budget  # tuning value, not a different flow
+feature flags: feature_flag_string_input_fee_asset_mbr  # tuning value, not a different flow
+feature flags: feature_flag_string_input_fee_base_account_mbr  # tuning value, not a different flow
+feature flags: feature_flag_string_input_fee_min_txn_fee  # tuning value, not a different flow
+feature flags: feature_flag_string_input_fee_pq_multiplier  # tuning value, not a different flow
+feature flags: feature_flag_string_input_fee_warning_standard_fee  # tuning value, not a different flow
+feature flags: feature_flag_string_input_fee_warning_usd_threshold  # tuning value, not a different flow
+feature flags: feature_flag_string_input_history_type_filter_scan_pages  # tuning value, not a different flow
+feature flags: feature_flag_string_input_network_reachability_url  # tuning value, not a different flow
+feature flags: feature_flag_string_input_onramp_currency_decimals  # tuning value, not a different flow
+feature flags: feature_flag_string_input_staking_projects_i18n  # tuning value, not a different flow
+feature flags: feature_flag_string_input_swap_price_impact_high_threshold  # tuning value, not a different flow
+feature flags: feature_flag_string_input_swap_price_impact_low_threshold  # tuning value, not a different flow
+feature flags: feature_flag_string_input_terms_version
+gift-card: account-row-*
+gift-card: bidali_error_close
+gift-card: bidali_intro_buy_button
+gift-card: bidali_intro_close
+ledger: ledger-fetch-accounts-error-link  # needs a Ledger device
+ledger: ledger-fetch-accounts-error-primary  # needs a Ledger device
+ledger: ledger-fetch-accounts-error-secondary  # needs a Ledger device
+ledger: ledger-handoff-added-primary  # needs a Ledger device
+ledger: ledger-same-wallet-cancel  # needs a Ledger device
+ledger: ledger-same-wallet-confirm  # needs a Ledger device
+ledger: ledger-same-wallet-separate  # needs a Ledger device
+ledger: ledger-verify-error-link  # needs a Ledger device
+ledger: ledger-verify-error-primary  # needs a Ledger device
+ledger: ledger-verify-error-secondary  # needs a Ledger device
+ledger: ledger-watch-upgrade-cancel  # needs a Ledger device
+ledger: ledger-watch-upgrade-confirm  # needs a Ledger device
+ledger: ledger_account_info_retry  # needs a Ledger device
+ledger: ledger_connecting_cancel_button  # needs a Ledger device
+ledger: ledger_device_item_*  # needs a Ledger device
+ledger: ledger_instructions_continue_button  # needs a Ledger device
+ledger: ledger_pair_how_does_it_work_button  # needs a Ledger device
+ledger: ledger_pair_info_button  # needs a Ledger device
+ledger: ledger_pair_primary_button  # needs a Ledger device
+ledger: ledger_scan_grant_permission_button  # needs a Ledger device
+ledger: ledger_scan_help_button  # needs a Ledger device
+ledger: ledger_scan_location_settings_button  # needs a Ledger device
+ledger: ledger_scan_retry_button  # needs a Ledger device
+ledger: ledger_scan_start_button  # needs a Ledger device
+ledger: ledger_scan_use_usb_button  # needs a Ledger device
+ledger: ledger_select_accounts_continue_button  # needs a Ledger device
+ledger: ledger_select_accounts_find_another  # needs a Ledger device
+ledger: ledger_select_accounts_select_all_checkbox  # needs a Ledger device
+ledger: ledger_select_row_*  # needs a Ledger device
+ledger: ledger_select_row_*-info  # needs a Ledger device
+ledger: ledger_troubleshooting_done_button  # needs a Ledger device
+ledger: ledger_verify_add_accounts_button  # needs a Ledger device
+menu: menu_button
+menu: menu_paste_link_button
+menu: paste-link-input
+menu: paste-link-submit
+messages: account_assets_inbox_item
+messages: inbox_info_button
+messages: inbox_info_learn_more
+messages: inbox_partly_failed-action
+messages: messages_settings_button
+messages: multisig_invitation_accept_button
+messages: multisig_invitation_ignore_button
+messages: multisig_invitation_inbox_item
+messages: multisig_invitation_inbox_item_cta
+messages: multisig_sign_inbox_item
+messages: notification_row_*
+messages: notifications_mark_all_read_button
+migration: migration_splash_continue  # shown only after a failure no scenario can cause
+migration: migration_splash_do_not_show_again  # shown only after a failure no scenario can cause
+migration: migration_splash_retry  # shown only after a failure no scenario can cause
+modules/accounts/components/AccountErrorBoundary/AccountErrorFallback/AccountErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
+modules/accounts/components/FilterRow/FilterRow.tsx: PWSwitch onValueChange={onToggle}  # display only: the row around it takes the tap
+modules/accounts/components/SelectableAccountCheckboxRow/SelectableAccountCheckboxRow.tsx: CopyableText onPress={isImported ? undefined : onToggle}  # display only: the row around it takes the tap
+modules/accounts/screens/TokenApprovalsScreen/TokenApprovalsScreen.tsx: option onPress=handleRetry  # shown only after a failure no scenario can cause
+modules/algorand/components/AssetSecurityTag/AssetSecurityTag.tsx: PWTouchableOpacity onPress={onPress}
+modules/bottom-sheet/components/SheetHeader/SheetHeader.tsx: PWIcon onPress={handleClose}
+modules/bottom-sheet/components/SheetHeader/SheetHeader.tsx: PWIcon onPress={onBack}
+modules/card/components/CardOptionPicker/FixedOptionPicker/FixedOptionPicker.tsx: CardPickerSheetContent onSelect={resolve}  # needs an account at the card provider
+modules/card/components/CardOptionPicker/SettingsOptionPicker/SettingsOptionPicker.tsx: CardPickerSheetContent onSelect={handleSelect}  # needs an account at the card provider
+modules/cloud-backup/screens/CloudBackupRestoreSelectAccountsScreen/CloudBackupRestoreSelectAccountsScreen.tsx: SelectableAccountCheckboxRow onToggle={() => handleToggleAccount(item.group)}  # display only: the row around it takes the tap
+modules/messages/screens/InboxScreen/InboxScreen.tsx: option onPress=refetch
+modules/multisig/components/PendingSignaturesContent/PendingSignaturesContent.tsx: option onPress=() => handleSignParticipant(signer.address)  # drawn as signer_status_action_*
+modules/onboarding/screens/AddAccountScreen/AddAccountScreen.tsx: PWText onPress={handlePrivacyPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/onboarding/screens/AddAccountScreen/AddAccountScreen.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/onboarding/screens/AsbImportSelectAccountsScreen/AsbImportSelectAccountsScreen.tsx: SelectableAccountCheckboxRow onToggle={() => toggleSelection(item.address)}  # display only: the row around it takes the tap
+modules/onboarding/screens/OnboardingScreen/OnboardingScreen.tsx: PWText onPress={handlePrivacyPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/onboarding/screens/OnboardingScreen/OnboardingScreen.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/onramp/components/OnrampHistoryContent/OnrampHistoryContent.tsx: PWButton onPress={refetch}  # shown only after a failure no scenario can cause
+modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink( withLanguageParam( config.termsOfServ  # a link inside a sentence, which neither platform exposes as an element
+modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink(EXODUS_PRIVACY_URL) }  # a link inside a sentence, which neither platform exposes as an element
+modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink(EXODUS_TERMS_URL)}  # a link inside a sentence, which neither platform exposes as an element
+modules/rekey/components/PreviousRekeyWarningSheet/PreviousRekeyWarningSheet.tsx: PWText onPress={onLearnMore}  # a link inside a sentence, which neither platform exposes as an element
+modules/rekey/components/RekeyConfirmView/RekeyConfirmView.tsx: PWText onPress={handleLearnMore}  # a link inside a sentence, which neither platform exposes as an element
+modules/rekey/components/RekeyIntroScreen/RekeyIntroScreen.tsx: PWText onPress={handleLearnMore}  # a link inside a sentence, which neither platform exposes as an element
+modules/rekey/screens/undo-rekey/UndoRekeyConfirmScreen/UndoRekeyConfirmScreen.tsx: PWText onPress={handleLearnMore}  # a link inside a sentence, which neither platform exposes as an element
+modules/security/components/AutoLockGuard/AutoLockGuard.tsx: PWButton onPress={retryWipeRecovery}  # shown only after a failure no scenario can cause
+modules/security/components/AutoLockGuard/AutoLockGuard.tsx: option onPress=restartApp  # shown only after a failure no scenario can cause
+modules/settings/components/PasskeysErrorState/PasskeysErrorState.tsx: PWButton onPress={onDismiss}  # shown only after a failure no scenario can cause
+modules/signing/components/LedgerErrorContent/LedgerErrorContent.tsx: ConfirmActionContent onConfirm={handleConfirm}  # needs a Ledger device
+modules/signing/components/LedgerReconnectingContent/LedgerReconnectingContent.tsx: ConfirmActionContent onConfirm={onCancel}  # needs a Ledger device
+modules/signing/components/SignRequestView/SignRequestErrorFallback/SignRequestErrorFallback.tsx: PWButton onPress={handleGoBack}  # shown only after a failure no scenario can cause
+modules/staking/components/StakingDisclaimerContent/StakingDisclaimerContent.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/staking/components/StakingErrorBoundary/StakingErrorFallback/StakingErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
+modules/staking/components/StakingHelpContent/StakingTypeRow.tsx: PWText onPress={handleDefiPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/swap/components/SwapHistoryList/SwapHistoryList.tsx: PWButton onPress={refetch}  # shown only after a failure no scenario can cause
+modules/swap/components/SwapIntroductionContent/SwapIntroductionContent.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
+modules/transactions/components/HistoryFailedNotice/useHistoryFailedNotice.ts: option onPress=onRetry  # shown only after a failure no scenario can cause
+modules/transactions/components/TransactionErrorBoundary/TransactionErrorFallback/TransactionErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
+modules/transactions/components/send-funds/SendFundsInfoContent/SendFundsInfoContent.tsx: PWText onPress={handleOpenInfoLink}  # a link inside a sentence, which neither platform exposes as an element
+modules/transactions/screens/claim-assets/AssetTransferRequestsScreen/AssetTransferRequestsScreen.tsx: option onPress=handleRetry
+modules/transactions/screens/send-funds/AssetInboxSendSummaryScreen/AssetInboxSendSummaryScreen.tsx: PWText onPress={handleReadMore}  # a link inside a sentence, which neither platform exposes as an element
+modules/walletconnect/components/BaseErrorBoundary/WalletConnectErrorFallback/WalletConnectErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
+modules/walletconnect/components/WalletConnectErrorContent/WalletConnectErrorContent.tsx: ConfirmActionLayout onConfirm={onConfirm}  # shown only after a failure no scenario can cause
+multisig: add_participant_close
+multisig: before_create_learn_more_button
+multisig: edit_participant_done
+multisig: edit_participant_remove
+multisig: export_share_account_copy
+multisig: export_share_account_share
+multisig: import-shared-account-close
+multisig: import-shared-account-retry
+multisig: multisig_decline_button
+multisig: participant_remove_*_*
+multisig: pending_signatures_cancel_button
+multisig: pending_signatures_close_button
+multisig: pending_signatures_close_for_now_button
+multisig: pending_signatures_retry_button
+multisig: pending_signatures_sign_button
+multisig: signer_status_action_*
+onboarding: add_account_create_universal_wallet_button
+onboarding: asb_import_backup_clear_button
+onboarding: asb_import_backup_continue_button
+onboarding: asb_import_backup_paste_button
+onboarding: asb_import_backup_pick_file_button
+onboarding: asb_import_key_continue_button
+onboarding: asb_import_key_suggestion_*
+onboarding: asb_import_key_word_*
+onboarding: asb_import_result-primary
+onboarding: asb_import_select_continue_button
+onboarding: asb_import_select_select_all
+onboarding: choose_networks_toggle_*
+onboarding: import_account_options_cloud_backup_button
+onboarding: import_account_options_recover_qr_button
+onboarding: import_account_support_options_button
+onboarding: import_rekeyed_addresses_item_info_*
+onboarding: import_select_addresses_item_*
+onboarding: import_select_addresses_retry_networks_button
+onboarding: import_support_learn_more
+onboarding: import_support_paste
+onboarding: import_support_scan
+onboarding: info-button
+onboarding: ledger_transport_options_usb_button  # needs a Ledger device
+onboarding: name_account_edit_networks_button
+onboarding: pera_web_import_info_scan_button  # needs a camera
+onboarding: pera_web_import_result-primary
+onboarding: pera_web_import_review_cancel_button  # needs a camera
+onboarding: pera_web_import_review_confirm_button  # needs a camera
+onboarding: quantum_passphrase_detected_sheet_back
+onboarding: quantum_passphrase_detected_sheet_import_quantum
+onboarding: scan_accounts_result-primary
+onboarding: scan_accounts_result-secondary
+onboarding: search_accounts_cancel_button
+onboarding: select_hd_wallet_create_new
+onboarding: suggestion_*
+onramp: onramp-buy-button
+onramp: onramp-cancel-order  # needs a paid order at a provider
+onramp: onramp-cancel-order-confirm  # needs a paid order at a provider
+onramp: onramp-cancel-order-keep  # needs a paid order at a provider
+onramp: onramp-contact-provider  # needs a paid order at a provider
+onramp: onramp-country-chip
+onramp: onramp-history-filter-*
+onramp: onramp-history-item-*
+onramp: onramp-max-button
+onramp: onramp-min-button
+onramp: onramp-order-details-close  # needs a paid order at a provider
+onramp: onramp-pair-selector
+onramp: onramp-pay-in-copy  # needs a paid order at a provider
+onramp: onramp-pay-input
+onramp: onramp-payment-method-apply
+onramp: onramp-payment-method-option-*
+onramp: onramp-payment-method-row
+onramp: onramp-provider-option-*
+onramp: onramp-provider-row
+onramp: onramp-sender-address-clear
+onramp: onramp-sender-address-confirm
+onramp: onramp-sender-address-input
+onramp: onramp-sender-address-row
+onramp: onramp-source-filter-*
+onramp: onramp-source-row-*
+onramp: onramp-source-search
+onramp: onramp-source-see-all-fiat
+onramp: onramp-terms-accept
+onramp: onramp_destination_chain_*
+onramp: onramp_source_chain_all
+prompts: analytics_consent_prompt_allow_button
+prompts: biometrics_disabled_prompt_enable_button
+prompts: biometrics_disabled_prompt_pin_close
+prompts: earlier_keystore_prompt_later_button  # shown only after a failure no scenario can cause
+prompts: earlier_keystore_prompt_return_button  # shown only after a failure no scenario can cause
+prompts: pin_security_prompt_set_pin_button
+rekey: *-success-done
+rekey: rekey-to-ledger-confirm-cta  # needs a Ledger device
+rekey: rekey-to-quantum-confirm-cta
+rekey: rekey-to-shared-confirm-cta
+rekey: rekey-to-standard-confirm-cta
+rekey: rekey_ledger_import_button  # needs a Ledger device
+rekey: rekey_quantum_create_button
+rekey: rekey_shared_create_button
+rekey: rekey_standard_add_account_button
+rekey: rescan-rekeyed-empty-skip
+rekey: rescan-rekeyed-retry
+rekey: rescan-rekeyed-row-*
+rekey: rescan-rekeyed-select-all-checkbox
+rekey: undo-rekey-confirm-cta
+search: search_filter_button
+search: search_filter_toggle_*
+search: search_input
+search: search_network_filter_*
+search: search_result_account_*
+search: search_result_asset_*_*
+search: search_result_contact_*
+search: search_show_more_*
+security: info-button
+security: security_lockout_cancel_button
+security: security_lockout_confirm_slide
+security: security_lockout_reset_button
+settings: account-row-* | settings_launch_account-*
+settings: connection_revoke_*
+settings: connection_row_*
+settings: connections_settings_connect_button
+settings: connections_settings_revoke_cancel_button
+settings: connections_settings_revoke_confirm_button
+settings: connections_settings_scan_button
+settings: info-button
+settings: notification_settings_account_*
+settings: notification_settings_add_account_button
+settings: notification_settings_system_switch
+settings: passkey_biometric_required_close
+settings: passkey_hd_wallet_required_close
+settings: passkeys_disabled_open_settings
+settings: rating_dislike_button
+settings: rating_like_button
+settings: secondary_crypto_option_*
+settings: settings_currency_crypto_item
+settings: settings_delete_all_success_close_button
+settings: settings_launch_last_used_radio
+settings: settings_notifications_network_*
+settings: settings_passkeys_item_*_remove
+settings: settings_passkeys_migration_dismiss
+settings: settings_passkeys_migration_recreate_*
+settings: settings_passkeys_scan_button
+settings: wallet_connect_clear_all_cancel
+settings: wallet_connect_clear_all_confirm
+settings: wallet_connect_connect_button
+settings: wallet_connect_details_url_link
+settings: wallet_connect_scan_button
+settings: wc_details_change_account
+signing: arbitrary-data-confirm-slide
+signing: arbitrary-data-quantum-blocked-close
+signing: arbitrary_data_details
+signing: arbitrary_data_details_*
+signing: arc60-invalid-close
+signing: arc60-quantum-blocked-close
+signing: arc60_show_details
+signing: collection-approval-warning
+signing: external_transaction_info_close
+signing: group_preview_item
+signing: ledger-error-troubleshoot  # needs a Ledger device
+signing: ledger-signing-cancel  # needs a Ledger device
+signing: ledger-troubleshooting-retry  # needs a Ledger device
+signing: message-signing-confirm-slide
+signing: message-signing-reject-button
+signing: message-signing-spend-approval-warning
+signing: multisig_cosign_close_button
+signing: request_address_acknowledge
+signing: request_site_acknowledge
+signing: review_scroll_hint
+signing: review_warnings_acknowledge
+signing: sign_in_acknowledge
+signing: sign_in_advanced
+signing: sign_in_chain_id
+signing: sign_request_failure_done
+signing: signing_completed_return
+signing: signing_source_url
+signing: signing_warnings_button
+signing: suspected_poisoning_dismiss
+signing: transaction_detail_explorer
+signing: transaction_detail_note_open
+signing: transaction_detail_retry
+signing: transaction_detail_swap_payout_explorer
+signing: transaction_details_notice-action
+signing: transaction_request_faq_close
+site-safety: site_blocked_acknowledge  # needs a site on the backend's block list
+site-safety: site_blocked_continue  # needs a site on the backend's block list
+site-safety: site_blocked_continue_anyway  # needs a site on the backend's block list
+site-safety: site_blocked_reject  # needs a site on the backend's block list
+site-safety: site_look_alike_acknowledge  # needs a site on the backend's block list
+site-safety: site_look_alike_continue  # needs a site on the backend's block list
+site-safety: site_look_alike_reject  # needs a site on the backend's block list
+staking: staking-retry-button
+swap: info-button
+swap: swap-config-close
+swap: swap-quote-retry
+swap: swap-quote-use-minimum
+swap: swap_from_zero_balance_toggle
+swap: swap_history_account_filter_*
+swap: swap_history_account_filter_all
+swap: swap_history_load_more
+swap: swap_source_account_header-back
+swap: swap_to_retry_button
+swap: swap_to_switch_network_button
+transactions: account-row-* | receive_account_row-*
+transactions: account-row-* | send_account-*
+transactions: add_note_done_button
+transactions: add_note_input
+transactions: asset_inbox_bulk_confirm
+transactions: asset_inbox_bulk_done
+transactions: asset_inbox_cancel_selection
+transactions: asset_inbox_claim_add_funds
+transactions: asset_inbox_claim_confirm_slide
+transactions: asset_inbox_claim_copy_id
+transactions: asset_inbox_claim_reject
+transactions: asset_inbox_claim_selected
+transactions: asset_inbox_partly_failed-action
+transactions: asset_inbox_reject_all
+transactions: asset_inbox_reject_all_confirm
+transactions: asset_inbox_reject_selected
+transactions: asset_inbox_request_imitated_currency_*-action
+transactions: asset_inbox_select_*
+transactions: asset_inbox_select_all
+transactions: asset_inbox_send_confirm_slide
+transactions: asset_inbox_sort_*
+transactions: asset_inbox_valued_only
+transactions: close_account_confirm_button
+transactions: close_account_keep_open_button
+transactions: express_continue_button
+transactions: express_dont_show_button
+transactions: history_search_older
+transactions: history_search_older_button
+transactions: info-button
+transactions: quantum-fee-explainer
+transactions: receive_chain_add_*
+transactions: receive_close_button
+transactions: receive_qr_back_button
+transactions: receive_qr_done_button
+transactions: recipient_look_alike_acknowledge
+transactions: replace_transaction_unblock
+transactions: send_chain_add_*
+transactions: send_confirm_recipient
+transactions: send_confirm_recipient_copy
+transactions: send_discard_cancel
+transactions: send_empty_receive_button
+transactions: send_fee_retry_button
+transactions: send_info_understand
+transactions: send_input_info_button
+transactions: send_input_note_button
+transactions: send_input_retry_button  # shown only after a failure no scenario can cause
+transactions: send_insufficient_balance-primary
+transactions: send_save_recipient_contact_button
+transactions: send_success-link
+transactions: suspected_address_reuse_warning_cancel
+transactions: suspected_address_reuse_warning_continue
+transactions: token_request_accept
+transactions: token_request_reject
+transactions: transaction_row_notice_*-action
+view-passphrase: passphrase_acknowledge_bottom_sheet_cancel
+view-passphrase: passphrase_acknowledge_bottom_sheet_row_*
+view-passphrase: view_passphrase_bottom_sheet_compatibility
+view-passphrase: view_passphrase_bottom_sheet_restore
+walletconnect: account-row-* | connect_account_picker-*
+walletconnect: wc_add_network_*
+walletconnect: wc_connection_success_return
+walletconnect: wc_connection_url
+walletconnect: wc_evm_account_row
+walletconnect: wc_requested_networks_toggle
+webview: webview_account_chip
+webview: webview_back_button
+webview: webview_favorite_button
+webview: webview_forward_button
+webview: webview_home_button
+webview: webview_reload_button
+webview: webview_retry_button

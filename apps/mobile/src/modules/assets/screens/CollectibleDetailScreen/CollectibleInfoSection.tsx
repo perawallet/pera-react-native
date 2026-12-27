@@ -62,6 +62,7 @@ export const CollectibleInfoSection = ({
                         onPress={onCreatorPressed}
                         onLongPress={onCreatorLongPressed}
                         accessibilityHint={t('common.long_press_to_copy')}
+                        testID='collectible_creator'
                     >
                         <PWText
                             variant='body'
@@ -90,6 +91,7 @@ export const CollectibleInfoSection = ({
                 onPress={onAssetIdPressed}
                 onLongPress={onAssetIdLongPressed}
                 accessibilityHint={t('common.long_press_to_copy')}
+                testID='collectible_asset_id'
             >
                 <PWText
                     variant='body'
@@ -158,6 +160,7 @@ export const CollectibleInfoSection = ({
                     <PWTouchableOpacity
                         style={styles.infoRow}
                         onPress={onOpenExplorer}
+                        testID='collectible_explorer'
                     >
                         <PWText
                             variant='body'

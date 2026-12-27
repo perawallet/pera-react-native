@@ -62,6 +62,7 @@ export const MultipleArbitrarySignRequestView = ({
                         variant='linkPositive'
                         paddingStyle='none'
                         onPress={() => onDetailsPress(request)}
+                        testID={`arbitrary_data_details_${index}`}
                     />
                 </PWView>
             ))}

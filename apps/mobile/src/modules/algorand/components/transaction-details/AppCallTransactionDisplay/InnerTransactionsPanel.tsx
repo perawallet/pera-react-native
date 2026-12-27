@@ -45,6 +45,7 @@ export const InnerTransactionsPanel = ({
                         onPress={onInnerTransactionPress}
                         key={tx.id ?? index}
                         transaction={tx}
+                        testID={`inner_transaction_${index}`}
                     />
                 ))}
             </PWView>
