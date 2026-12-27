@@ -489,6 +489,21 @@ describe('wipeMigratedLegacyData', () => {
             ).toBe(0)
         })
 
+        it('wipes although the WalletConnect history, which nothing imports, could not be read', async () => {
+            const { service } = buildService({
+                data: legacyData({
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        walletConnectHistory: readFailed('corrupt'),
+                    },
+                }),
+            })
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'wiped',
+            )
+        })
+
         it('wipes an empty store only when the read found no store at all', async () => {
             const empty = buildService({
                 data: legacyData({

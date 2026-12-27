@@ -120,12 +120,7 @@ const storeReadFault = (data: LegacyMigrationData): boolean => {
     if (reads === null) return true
     if (reads.storeCandidates.some(c => isFailed(c.accountCount))) return true
     if (
-        [
-            reads.contacts,
-            reads.passkeys,
-            reads.walletConnectV1,
-            reads.walletConnectHistory,
-        ].some(isFailed)
+        [reads.contacts, reads.passkeys, reads.walletConnectV1].some(isFailed)
     ) {
         return true
     }
@@ -157,7 +152,6 @@ const isStoreReadFaultLasting = (data: LegacyMigrationData): boolean => {
         reads.contacts,
         reads.passkeys,
         reads.walletConnectV1,
-        reads.walletConnectHistory,
         ...(android?.databases.map(db => db.schemaVersion) ?? []),
         ...(android ? [android.preSixxAccounts] : []),
         ...data.accounts.map(account => account.secretKey),

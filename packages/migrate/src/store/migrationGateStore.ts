@@ -54,11 +54,17 @@ type MigrationGateState = {
     legacyImportResults: LegacyAccountImportResults
     /** Import runs put off because the Pera 6 account names could not be read. */
     accountNamesDeferrals: number
+    /**
+     * Client ids of the WalletConnect sessions left for a retried account;
+     * `null` until the step has decided every session once.
+     */
+    waitingWalletConnectSessions: Nullable<string[]>
 }
 
 type MigrationGateActions = {
     setLegacyImportResults: (results: LegacyAccountImportResults) => void
     recordAccountNamesDeferral: () => void
+    setWaitingWalletConnectSessions: (clientIds: string[]) => void
     setLegacyWipeBlock: (block: Nullable<LegacyWipeBlock>) => void
     /** Call before deletion so the wipe can distinguish a retained legacy key. */
     recordRemovedAccount: (account: WalletAccount) => void
@@ -89,6 +95,7 @@ const initialState: MigrationGateState = {
     removedKeyAddresses: [],
     legacyImportResults: {},
     accountNamesDeferrals: 0,
+    waitingWalletConnectSessions: null,
 }
 
 export const useMigrationGateStore = create<MigrationGateStore>()(
@@ -127,6 +134,8 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
                 set(state => ({
                     accountNamesDeferrals: state.accountNamesDeferrals + 1,
                 })),
+            setWaitingWalletConnectSessions: clientIds =>
+                set({ waitingWalletConnectSessions: clientIds }),
             setLegacyWipeBlock: block => set({ legacyWipeBlock: block }),
             recordRemovedAccount: account => {
                 const { custody } = account
@@ -166,7 +175,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            // Only `skipped`, the wipe verdict, removals, import results and the names deferral count survive cold launches.
+            // Only `skipped`, the wipe verdict, removals, import results, the names deferral count and the waiting sessions survive cold launches.
             // Session-local fields (isChecking, needsMigration, dismissed,
             // hasStarted, isCheckInFlight, isWaitingOnFlag) re-evaluate on every launch.
             partialize: state => ({
@@ -176,6 +185,8 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
                 removedKeyAddresses: state.removedKeyAddresses,
                 legacyImportResults: state.legacyImportResults,
                 accountNamesDeferrals: state.accountNamesDeferrals,
+                waitingWalletConnectSessions:
+                    state.waitingWalletConnectSessions,
             }),
         },
     ),
