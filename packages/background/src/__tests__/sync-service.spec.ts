@@ -1666,6 +1666,38 @@ describe('SyncService', () => {
             expect(invalidateAssetQueries).not.toHaveBeenCalled()
         })
 
+        it("reloads the network reads of a pull's network though the tick has just stored the same prices", async () => {
+            const { fetchAndPersistAccount } =
+                await import('@perawallet/wallet-core-accounts')
+            const {
+                fetchAndPersistPrices,
+                invalidateAssetQueries,
+                invalidateAssetQueriesForScope,
+            } = await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistAccount).mockResolvedValue({
+                changed: false,
+                holdingsChanged: false,
+                observedCursor: null,
+            })
+            vi.mocked(fetchAndPersistPrices).mockResolvedValue({
+                hasChanges: false,
+            })
+
+            await service.refreshAccounts(['ADDR1'], MAINNET, { isPull: true })
+
+            expect(
+                invalidateAssetQueriesForScope,
+            ).toHaveBeenCalledExactlyOnceWith(queryClient, MAINNET, {
+                includeNetworkReads: true,
+            })
+            expect(invalidateAssetQueries).not.toHaveBeenCalled()
+            expect(fetchAndPersistAccount).toHaveBeenCalledWith(
+                'ADDR1',
+                MAINNET,
+                {},
+            )
+        })
+
         it('reloads no asset query when the price pass stored nothing', async () => {
             const { fetchAndPersistAccount, invalidateAccountQueriesForScope } =
                 await import('@perawallet/wallet-core-accounts')

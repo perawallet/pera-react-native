@@ -138,6 +138,15 @@ const isFailedOutcome = (outcome: ScopeSyncOutcome): boolean =>
 /** Addresses on one network, refreshed together. */
 export type RefreshSource = { addresses: string[]; scope: ChainScope }
 
+type RefreshRequest = RefreshOptions & {
+    /**
+     * A pull to refresh, as opposed to the refresh after a submission: the
+     * charts and market data of each network read reload whatever the price
+     * pass stored.
+     */
+    isPull?: boolean
+}
+
 type ChangeDecision = { changed: boolean; cursor: Nullable<number> }
 
 const isRefusedCredential = (error: unknown): boolean =>
@@ -1038,7 +1047,7 @@ export class SyncService {
     async refreshAccounts(
         addresses: string[],
         scope: ChainScope,
-        options?: RefreshOptions,
+        options?: RefreshRequest,
     ): Promise<void> {
         return this.refreshSources([{ addresses, scope }], options)
     }
@@ -1051,7 +1060,7 @@ export class SyncService {
      */
     async refreshSources(
         sources: readonly RefreshSource[],
-        options?: RefreshOptions,
+        { isPull = false, ...options }: RefreshRequest = {},
     ): Promise<void> {
         const targets = sources.filter(({ addresses }) => addresses.length > 0)
         if (targets.length === 0) return
@@ -1074,14 +1083,18 @@ export class SyncService {
         } else {
             // Prices alone: only this network's reads, as on the tick. The
             // other accounts' balances join in the same prices.
-            refreshed.forEach(({ scope }) => {
-                invalidateAssetQueriesForScope(this.deps.queryClient, scope, {
-                    includeNetworkReads: false,
-                })
+            refreshed.forEach(({ scope }) =>
                 invalidateAccountQueriesForScope(this.deps.queryClient, scope, {
                     includeCharts: false,
-                })
-            })
+                }),
+            )
+            // The user asked for a pull, so its charts and market data reload
+            // even when the tick has just stored the same prices.
+            ;(isPull ? landed : refreshed).forEach(({ scope }) =>
+                invalidateAssetQueriesForScope(this.deps.queryClient, scope, {
+                    includeNetworkReads: isPull,
+                }),
+            )
         }
         // A holdings change ripples beyond the refreshed addresses (any
         // mounted account read joins in the just-fetched asset metadata and
