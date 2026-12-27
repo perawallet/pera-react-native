@@ -26,21 +26,19 @@ import {
 } from './querykeys'
 
 export const useRemoveAccount = () => {
-    const accounts = useAccountsStore(state => state.accounts)
     const setAccounts = useAccountsStore(state => state.setAccounts)
     const queryClient = useQueryClient()
 
     return async (id: string) => {
+        // Read at the call: the caller may have waited on a sync that added
+        // accounts since it rendered.
+        const { accounts, preservedRecords } = useAccountsStore.getState()
         const account = accounts.find(a => a.id === id)
         const remaining = accounts.filter(a => a.id !== id)
         const plan = account
             ? planAccountKeyRemoval(
                   account,
-                  {
-                      accounts: remaining,
-                      preservedRecords:
-                          useAccountsStore.getState().preservedRecords,
-                  },
+                  { accounts: remaining, preservedRecords },
                   getKeystoreStore().state.keys,
               )
             : undefined

@@ -19,6 +19,7 @@ import {
     addressOn,
     authorityOf,
     chainAccountOf,
+    getAllAccounts,
     hasRecoverySeed,
     hasSigningKeys,
     isMultisigAccount,
@@ -281,7 +282,10 @@ export const useAccountOptions = ({
             },
         })
         if (!newName) return
-        updateAccount({ ...account, name: newName })
+        // The sheet's account is a copy from when it opened.
+        const current = getAllAccounts().find(({ id }) => id === account.id)
+        if (!current) return
+        updateAccount({ ...current, name: newName })
         showToast(
             {
                 title: t('account_options.rename_success'),
@@ -290,7 +294,7 @@ export const useAccountOptions = ({
             },
             { delayLength: 'short' },
         )
-    }, [onClose, requestBottomSheet, account, updateAccount, showToast, t])
+    }, [onClose, requestBottomSheet, account.id, updateAccount, showToast, t])
 
     const handleToggleNotifications = useCallback(() => {
         if (notificationsAddress === undefined) return

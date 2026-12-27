@@ -137,6 +137,24 @@ describe('useRemoveAccount', () => {
         )
     })
 
+    test('keeps an account and the seed it shares when both arrive after the caller captured the removal', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['key-b', 'seed'])
+        const removed = hdAccount('a', 'A', 'key-a')
+        useAccountsStore.setState({ accounts: [removed] })
+        const { result } = renderWithClient()
+        const removeCapturedBeforeWait = result.current
+
+        await act(async () => {
+            useAccountsStore
+                .getState()
+                .addAccount(hdAccount('b', 'B', 'key-b', 1))
+        })
+        await act(async () => removeCapturedBeforeWait(removed.id))
+
+        expect(ids()).toEqual(['b'])
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+    })
+
     test('records connection revocation in the same account-state update as removal', async () => {
         const removed = ledgerAccount('REMOVED', 0)
         useAccountsStore.setState({ accounts: [removed] })
