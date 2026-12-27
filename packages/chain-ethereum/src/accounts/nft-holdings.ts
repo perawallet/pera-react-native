@@ -23,7 +23,7 @@ import type { EvmChain } from '../chains/types'
 
 export type NftHoldingsRead = {
     holdings: AccountHoldingSnapshot[]
-    /** Metadata for every holding, to persist before the holdings point at it. */
+    /** Metadata to persist before the holdings point at it; none when already stored. */
     assets: PeraAsset[]
     listing: NftHoldingsListing
 }
@@ -33,9 +33,17 @@ export const readNftHoldings = async (
     scope: ChainScope,
     chain: EvmChain,
     address: string,
-    options: NftHoldingsOptions,
+    {
+        isFirstSync,
+        ...options
+    }: NftHoldingsOptions & {
+        /** Removing an account deletes its metadata, so its next first sync stores it again. */
+        isFirstSync: boolean
+    },
 ): Promise<NftHoldingsRead> => {
     const listing = await fetchNftHoldings(scope, chain, address, options)
+    // `prior` is only kept once its metadata was stored.
+    const isStored = listing === options.prior && !isFirstSync
     const held = listing.items.flatMap(
         item => toNftHolding(item, scope, chain) ?? [],
     )
@@ -44,7 +52,7 @@ export const readNftHoldings = async (
             assetId: asset.assetId,
             amount,
         })),
-        assets: held.map(({ asset }) => asset),
+        assets: isStored ? [] : held.map(({ asset }) => asset),
         listing,
     }
 }

@@ -28,6 +28,7 @@ import {
     getTransactionHistory,
     clearTransactionRoundTimes,
     getAddressesWithHistory,
+    getHistoryWriteCount,
     getLatestTransactionRoundTime,
     getRowsByChainData,
     getChainDataValue,
@@ -168,21 +169,23 @@ describe('transaction repository', () => {
             makeTx({ id: 'TX1' }),
             makeTx({ id: 'TX2', amount: null, status: 'pending' }),
         ]
+        const account = {
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        }
         const store = (items: TransactionHistoryItem[]) =>
-            upsertTransactions({
-                db,
-                items,
-                accountAddress: 'ACCT1',
-                scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
-            })
+            upsertTransactions({ db, items, ...account })
         await store(page)
         const insert = vi.spyOn(db, 'insert')
+        const writes = getHistoryWriteCount(account)
 
         await store(page)
         expect(insert).not.toHaveBeenCalled()
+        expect(getHistoryWriteCount(account)).toBe(writes)
 
         await store([page[0], { ...page[1], status: 'confirmed' }])
         expect(insert).toHaveBeenCalledTimes(2)
+        expect(getHistoryWriteCount(account)).toBe(writes + 1)
         expect(await db.select().from(TransactionsSchema).all()).toEqual([
             expect.objectContaining({ id: 'TX1', status: 'confirmed' }),
             expect.objectContaining({ id: 'TX2', status: 'confirmed' }),

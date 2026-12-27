@@ -36,6 +36,7 @@ import {
     MODULE_PREFIX,
     isAssetQuery,
     invalidateAssetQueries,
+    invalidateAssetQueriesForScope,
     getAssetPricesQueryKey,
     getAssetPriceHistoryQueryKey,
     getAssetMarketDataQueryKey,
@@ -226,6 +227,55 @@ describe('invalidateAssetQueries', () => {
         )
         expect(predicate({ queryKey: ['accounts'] } as never)).toBe(false)
     })
+})
+
+describe('invalidateAssetQueriesForScope', () => {
+    const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+    const BASE = { chainId: 'base', networkId: 'mainnet' } as const
+    const stored = getAssetPricesQueryKey(['1'], MAINNET)
+    const acrossScopes = [MODULE_PREFIX, 'stored-across-scopes', []]
+    const networkReads = [
+        getAssetPriceHistoryQueryKey('1', 'one-day', MAINNET),
+        getAssetMarketDataQueryKey('1', MAINNET),
+        getAssetAuthoritiesQueryKey('1', MAINNET),
+    ]
+    const otherNetwork = [
+        getAssetPricesQueryKey(['1'], BASE),
+        getAssetMarketDataQueryKey('1', BASE),
+    ]
+
+    test.each([
+        { includeNetworkReads: false, expected: [stored, acrossScopes] },
+        {
+            includeNetworkReads: true,
+            expected: [stored, acrossScopes, ...networkReads],
+        },
+    ])(
+        "marks the network's queries stale with network reads: $includeNetworkReads",
+        ({ includeNetworkReads, expected }) => {
+            const queryClient = new QueryClient()
+            for (const key of [
+                stored,
+                acrossScopes,
+                ...networkReads,
+                ...otherNetwork,
+            ]) {
+                queryClient.setQueryData(key, 'data')
+            }
+
+            invalidateAssetQueriesForScope(queryClient, MAINNET, {
+                includeNetworkReads,
+            })
+
+            expect(
+                queryClient
+                    .getQueryCache()
+                    .getAll()
+                    .filter(query => query.state.isInvalidated)
+                    .map(query => query.queryKey),
+            ).toEqual(expected)
+        },
+    )
 })
 
 describe('detail query keys', () => {

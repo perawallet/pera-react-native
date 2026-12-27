@@ -567,6 +567,7 @@ const readBatch = async (
                       forceRefresh: read.isUserRefresh,
                       prior: detection.nftListings.get(nftKeys[index]!),
                       now: detection.now,
+                      isFirstSync: read.isFirstSync,
                   }),
               ),
           )

@@ -21,6 +21,7 @@ import {
 import {
     assetsChainAdapters,
     invalidateAssetQueries,
+    invalidateAssetQueriesForScope,
 } from '@perawallet/wallet-core-assets'
 import {
     getAddressesWithHistory,
@@ -201,7 +202,8 @@ export class SyncService {
 
     // A network's charts reload with its prices at most every
     // CHART_REFRESH_INTERVAL_MS: on an EVM chain one chart is dozens of backend
-    // reads, and a price pass runs every minute per network. A chart still
+    // reads, and a price pass runs every minute per network. An open asset
+    // screen's own backend reads follow the same clock. A chart still
     // reloads on mount once stale, and on a pull to refresh.
     private chartsRefreshedAt = new Map<ChainScopeKey, number>()
 
@@ -845,11 +847,15 @@ export class SyncService {
             // the balance/holdings read joins in metadata + price, but only
             // this network's assets changed.
             if (assetPass.hasSuccess) {
-                this.debouncedInvalidate('assets', () =>
-                    invalidateAssetQueries(this.deps.queryClient),
-                )
                 const scopeKey = toScopeKey(scope)
                 const includeCharts = this.claimChartRefresh(scopeKey, nowMs)
+                this.debouncedInvalidate(`assets:${scopeKey}`, () =>
+                    invalidateAssetQueriesForScope(
+                        this.deps.queryClient,
+                        scope,
+                        { includeNetworkReads: includeCharts },
+                    ),
+                )
                 this.debouncedInvalidate(`accounts-assets:${scopeKey}`, () =>
                     invalidateAccountQueriesForScope(
                         this.deps.queryClient,
