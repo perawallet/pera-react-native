@@ -22,6 +22,7 @@ import {
 import { configuredScopes, deploymentOf } from '@perawallet/wallet-core-config'
 import {
     forEachWriteChunk,
+    openDatabaseSession,
     getDatabase,
     parseDecimalJson,
     type Database,
@@ -216,6 +217,7 @@ export async function upsertPeraAssets({
     items,
     scope,
 }: UpsertPeraAssetsParams): Promise<void> {
+    const session = openDatabaseSession()
     const scopeKey = toScopeKey(scope)
     if (items.length === 0) return
 
@@ -289,6 +291,7 @@ export async function upsertPeraAssets({
         }
     })
 
+    session.assertOpen()
     await forEachWriteChunk(rows, async chunk => {
         await db
             .insert(AssetsPeraSchema)
@@ -321,7 +324,9 @@ export async function upsertAssets({
     items,
     scope,
 }: UpsertAssetsParams): Promise<void> {
+    const session = openDatabaseSession()
     await upsertNodeAssets({ db, items, scope })
+    session.assertOpen()
     await upsertPeraAssets({ db, items, scope })
 }
 

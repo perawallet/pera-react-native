@@ -17,6 +17,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
     CloudBackupRestoreError,
+    isRestoreStopped,
     restoreErrorCategoryOf,
     type RestoreProgress,
 } from '../../restore/restoreCloudBackup'
@@ -69,6 +70,7 @@ import {
 import { applyBackupSettings } from '../../sync/backupSettingsStores'
 import { useCloudBackupRestoreProgressStore } from '../../store/restoreProgressStore'
 import { useCloudBackupRestoreSessionStore } from '../../store/restoreSessionStore'
+import { suspendBackupSync } from '../../sync/suspendBackupSync'
 import { useCompleteCloudBackupRestoreMutation } from '../useCompleteCloudBackupRestoreMutation'
 
 const SALT = 'c2FsdA=='
@@ -147,6 +149,7 @@ describe('useCompleteCloudBackupRestoreMutation', () => {
             importSettings: expect.any(Function),
             isOnDevice: expect.any(Function),
             onProgress: expect.any(Function),
+            isAborted: expect.any(Function),
         })
         const { importSettings } = completeMock.mock.calls[0][0]
         importSettings({ language: 'de' })
@@ -240,6 +243,49 @@ describe('useCompleteCloudBackupRestoreMutation', () => {
         // callback, so an unmount cannot skip them.
         await waitFor(() => expect(setConfiguredMock).toHaveBeenCalled())
         expect(setSyncStateMock).toHaveBeenCalledWith(SYNC_STATE)
+    })
+
+    test('stops for a wipe, which waits for it, and configures nothing', async () => {
+        let finish!: () => void
+        completeMock.mockImplementation(
+            () =>
+                new Promise(resolve => {
+                    finish = () => resolve(RESULT)
+                }),
+        )
+        const onError = vi.fn()
+        const { result } = renderComplete({ onError })
+        act(() => result.current.mutate('all'))
+        await waitFor(() => expect(completeMock).toHaveBeenCalled())
+        const { isAborted } = completeMock.mock.calls[0][0]
+        expect(isAborted()).toBe(false)
+
+        const onStopped = vi.fn()
+        const stopped = suspendBackupSync().then(onStopped)
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+        expect(isAborted()).toBe(true)
+        expect(onStopped).not.toHaveBeenCalled()
+
+        await act(async () => finish())
+        await stopped
+
+        await waitFor(() => expect(onError).toHaveBeenCalled())
+        expect(isRestoreStopped(onError.mock.calls[0][0])).toBe(true)
+        expect(setConfiguredMock).not.toHaveBeenCalled()
+        expect(setSyncStateMock).not.toHaveBeenCalled()
+    })
+
+    test('starts normally after an earlier restore was stopped', async () => {
+        await suspendBackupSync()
+        const onSuccess = vi.fn()
+        const { result } = renderComplete({ onSuccess })
+
+        act(() => result.current.mutate('all'))
+
+        await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+        expect(setConfiguredMock).toHaveBeenCalled()
     })
 
     test('ends the session and leaves the backup unconfigured when the restore fails', async () => {

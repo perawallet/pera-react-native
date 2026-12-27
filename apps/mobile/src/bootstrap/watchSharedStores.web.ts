@@ -11,12 +11,16 @@
  */
 
 import {
+    endDatabaseSessionsOnWipe,
+    followWipeInProgress,
     useAccountRemovalTombstoneStore,
     useAccountsStore,
     useHiddenTokensStore,
     useKeptTokensStore,
+    WIPE_IN_PROGRESS_KEY,
 } from '@perawallet/wallet-core-accounts'
 import {
+    suspendBackupSync,
     useBackupSyncStateStore,
     useCloudBackupStore,
 } from '@perawallet/wallet-core-backup'
@@ -67,7 +71,12 @@ const keepOwnSelection = (): void => {
  */
 export const watchSharedStores = (): (() => void) => {
     keepOwnSelection()
+    endDatabaseSessionsOnWipe()
     const stop = onExternalKvChange(key => {
+        if (key === WIPE_IN_PROGRESS_KEY) {
+            if (followWipeInProgress()) void suspendBackupSync()
+            return
+        }
         const isNamed = (store: {
             persist: { getOptions: () => { name?: string } }
         }) => store.persist.getOptions().name === key

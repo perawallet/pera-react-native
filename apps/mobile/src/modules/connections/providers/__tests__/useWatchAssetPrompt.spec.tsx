@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import { DatabaseClearedError } from '@perawallet/wallet-core-database'
 import { WatchAssetContent } from '../../components/WatchAssetContent'
 import { useWatchAssetPrompt } from '../useWatchAssetPrompt'
 
@@ -119,6 +120,13 @@ describe('useWatchAssetPrompt', () => {
         const { prompt } = openPrompt('add')
 
         await expect(prompt.decision).rejects.toBe(failure)
+    })
+
+    it('decides false when the wallet was wiped during the add', async () => {
+        mocks.addToken.mockRejectedValue(new DatabaseClearedError())
+        const { prompt } = openPrompt('add')
+
+        await expect(prompt.decision).resolves.toBe(false)
     })
 
     it('dismisses the very sheet it opened', () => {

@@ -22,6 +22,10 @@ import {
     fetchAndPersistPrices,
 } from '@perawallet/wallet-core-assets'
 import {
+    DatabaseClearedError,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     fetchAndPersistTransactions,
     hasCachedHistoryRows,
 } from '@perawallet/wallet-core-transactions'
@@ -109,6 +113,8 @@ export const logPhaseFailures = (
         if (result.status !== 'rejected') return
         // Rate limits are handled separately via backoff — skip noise.
         if (isRateLimitError(result.reason)) return
+        // Would log an address the user has just wiped.
+        if (result.reason instanceof DatabaseClearedError) return
         const context = {
             phase,
             scope,
@@ -139,13 +145,17 @@ export const syncAccountsPhase = async (
     addresses: string[],
     scope: ChainScope,
     phase: string,
+    session: DatabaseSession,
     options: RefreshOptions = {},
 ): Promise<AccountPhaseResult> => {
     const { maxConcurrentStateReads } = accountsChainAdapters.get(scope.chainId)
     const results = await mapWithConcurrency(
         addresses,
         maxConcurrentStateReads ?? addresses.length,
-        address => fetchAndPersistAccount(address, scope, options),
+        async address => {
+            session.assertOpen()
+            return fetchAndPersistAccount(address, scope, options)
+        },
     )
     logPhaseFailures(phase, results, scope, i => addresses[i])
 
@@ -163,6 +173,7 @@ export const syncTransactionsPhase = async (
     addresses: string[],
     scope: ChainScope,
     phase: string,
+    session: DatabaseSession,
 ): Promise<SyncPhaseResult<void>> => {
     // There is no cache to fill. Empty rather than successful, so callers
     // don't read it as new history to surface.
@@ -170,7 +181,15 @@ export const syncTransactionsPhase = async (
     const results = await mapWithConcurrency(
         addresses,
         ACCOUNT_FETCH_CONCURRENCY,
-        address => fetchAndPersistTransactions(address, scope),
+        async address => {
+            session.assertOpen()
+            return fetchAndPersistTransactions(address, scope).catch(
+                (error: unknown) => {
+                    session.assertOpen()
+                    throw error
+                },
+            )
+        },
     )
     logPhaseFailures(phase, results, scope, i => addresses[i])
     return summarize(results)
@@ -185,9 +204,11 @@ export const syncAssetsPhase = async (
     scope: ChainScope,
     kinds: AssetSyncKind[],
     phase: string,
+    session: DatabaseSession,
 ): Promise<AssetPhaseResult> => {
     // Fetched and stored under the synced scope so DB JOINs line up.
     const assetIds = await getAllHeldAssetIdsForNetwork({ scope })
+    session.assertOpen()
     const results = await Promise.allSettled(
         kinds.map(async kind =>
             kind === 'assets'

@@ -13,7 +13,11 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { SECONDS_PER_DAY } from '@perawallet/wallet-core-config'
-import type { Database } from '@perawallet/wallet-core-database'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+    type Database,
+} from '@perawallet/wallet-core-database'
 import {
     fetchTransactionHistory,
     getChainDataValue,
@@ -106,6 +110,7 @@ export async function backfillSwapAssetFacts({
     accountAddress,
     fetchHistory = defaultFetchHistory,
 }: BackfillParams): Promise<void> {
+    const session = openDatabaseSession()
     let windows: Window[]
     try {
         const rows = await getRowsByChainData({
@@ -123,22 +128,28 @@ export async function backfillSwapAssetFacts({
 
     for (const { afterTime, beforeTime, ids } of windows) {
         try {
+            session.assertOpen()
             const { transactions } = await fetchHistory({
                 accountAddress,
                 scope,
                 afterTime,
                 beforeTime,
                 limit: PAGE_LIMIT,
+            }).catch((error: unknown) => {
+                session.assertOpen()
+                throw error
             })
 
             const wanted = new Set(ids)
             const healed = transactions.filter(item => wanted.has(item.id))
-            await upsertTransactions({
-                db,
-                items: healed,
-                accountAddress,
-                scope,
-            })
+            await session.write(() =>
+                upsertTransactions({
+                    db,
+                    items: healed,
+                    accountAddress,
+                    scope,
+                }),
+            )
 
             const returned = new Set(healed.map(item => item.id))
             await persistResolvedSwapAssetFacts(
@@ -147,6 +158,8 @@ export async function backfillSwapAssetFacts({
                 ids.filter(id => !returned.has(id)),
             )
         } catch (error) {
+            // Would log an address the user has just wiped.
+            if (error instanceof DatabaseClearedError) return
             logger.warn('swap-facts backfill: refetch failed; will retry', {
                 error,
                 accountAddress,

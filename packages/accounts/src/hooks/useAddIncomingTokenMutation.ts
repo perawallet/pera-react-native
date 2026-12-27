@@ -13,8 +13,11 @@
 import { useCallback } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { isNativeAssetId } from '@perawallet/wallet-core-assets'
+import { DatabaseClearedError } from '@perawallet/wallet-core-database'
 import { logger } from '@perawallet/wallet-core-shared'
 import { receivesUnaskedAssets } from '../chainProtocol'
+import { useAccountsStore } from '../store'
+import { findAccountByAddressOn } from '../utils'
 import { useAddTokenMutation } from './useAddTokenMutation'
 
 type AddIncomingTokenVariables = {
@@ -47,8 +50,20 @@ export const useAddIncomingTokenMutation =
                     ) {
                         return
                     }
+                    // Asked once a swap is sent; a wipe may have come first.
+                    const { accounts } = useAccountsStore.getState()
+                    if (
+                        !findAccountByAddressOn(
+                            accounts,
+                            chainId,
+                            variables.accountAddress,
+                        )
+                    ) {
+                        return
+                    }
                     await addToken(variables)
                 } catch (error) {
+                    if (error instanceof DatabaseClearedError) return
                     logger.warn('Adding an incoming token failed', {
                         scope: variables.scope,
                         assetId: variables.assetId,

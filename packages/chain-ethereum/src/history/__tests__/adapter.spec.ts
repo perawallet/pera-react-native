@@ -24,6 +24,10 @@ import { getAddress } from 'viem'
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import { setupServer } from 'msw/node'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    DatabaseClearedError,
+    endDatabaseSessions,
+} from '@perawallet/wallet-core-database'
 import { isRequestBudgetSpentError } from '@perawallet/wallet-core-shared'
 import { peraEvmHandlers } from '../../accounts/msw-handlers'
 import { UnknownEvmNetworkError } from '../../blockchain/utils/caip19'
@@ -728,17 +732,33 @@ describe('storing the pages it reads', () => {
         })
     })
 
-    it('stores an unfiltered page for the account', async () => {
+    it('stores an unfiltered page for the account, in a session opened before the read', async () => {
         serve([[send]])
 
-        await read()
+        const page = read()
+        await endDatabaseSessions()
+        await page
 
         expect(storeEvmHistoryPage).toHaveBeenCalledTimes(1)
         expect(storeEvmHistoryPage).toHaveBeenCalledWith(
             [expect.objectContaining({ hash: hash(1) })],
             ME,
             MAINNET,
+            expect.anything(),
         )
+        const session = vi.mocked(storeEvmHistoryPage).mock.calls[0][3]
+        expect(() => session?.assertOpen()).toThrow(DatabaseClearedError)
+    })
+
+    it('keeps no moved token once the database was cleared during the read', async () => {
+        serve([[send]])
+        vi.mocked(keepTokensTheAccountSent).mockClear()
+
+        const page = read()
+        await endDatabaseSessions()
+        await page
+
+        expect(keepTokensTheAccountSent).not.toHaveBeenCalled()
     })
 
     it('stores a native-asset read, which is the unfiltered view', async () => {

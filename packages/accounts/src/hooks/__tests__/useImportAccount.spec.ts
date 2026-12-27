@@ -258,6 +258,33 @@ describe('useImportAccount', () => {
         expect(kmsMock.removeKeyAndChildren).toHaveBeenCalledWith('WALLET1')
     })
 
+    test.each([
+        { isNewSeed: true, removed: [['SEED2']] },
+        { isNewSeed: false, removed: [] },
+    ])(
+        'saves no account once stopped, and removes only a seed it made (isNewSeed: $isNewSeed)',
+        async ({ isNewSeed, removed }) => {
+            importOp().mockImplementation(async (_request, _scope, save) => {
+                await save({ ...mintedOf('ADDR2', 'SEED2'), isNewSeed })
+                return []
+            })
+            const { result } = renderHook(() => useImportAccount(MAINNET_SCOPE))
+
+            await expect(
+                result.current({
+                    mnemonicIndices: DUMMY_INDICES,
+                    seed: FAKE_SINGLE_SEED,
+                    assertCanSave: () => {
+                        throw new Error('stopped')
+                    },
+                }),
+            ).rejects.toThrow('stopped')
+
+            expect(useAccountsStore.getState().accounts).toEqual([])
+            expect(kmsMock.removeKeyAndChildren.mock.calls).toEqual(removed)
+        },
+    )
+
     test('keeps a seed that a sibling account still depends on when a duplicate is found', async () => {
         const sibling: WalletAccount = buildTestAccount(
             TEST_CUSTODY.explicit,
