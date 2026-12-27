@@ -24,6 +24,13 @@ const MAX_PEER_URL_LENGTH = 2048
 
 const FALLBACK_PEER_NAME = 'Unknown dApp'
 
+/** Never ends on half a surrogate pair, which renders as a broken character. */
+const cut = (text: string, maxLength: number): string => {
+    const head = text.slice(0, maxLength)
+    const last = head.charCodeAt(head.length - 1)
+    return last >= 0xd8_00 && last <= 0xdb_ff ? head.slice(0, -1) : head
+}
+
 const readTrimmed = (
     source: Record<string, unknown>,
     key: string,
@@ -41,11 +48,15 @@ export const toPeer = (peerMeta: unknown): ConnectionPeer => {
     const rawUrl = readTrimmed(source, 'url')
     const url =
         rawUrl && rawUrl.length <= MAX_PEER_URL_LENGTH ? rawUrl : undefined
-    const description = readTrimmed(source, 'description')?.slice(
-        0,
-        MAX_PEER_DESCRIPTION_LENGTH,
-    )
-    const name = readTrimmed(source, 'name') ?? url ?? FALLBACK_PEER_NAME
+    const rawDescription = readTrimmed(source, 'description')
+    const description =
+        rawDescription && cut(rawDescription, MAX_PEER_DESCRIPTION_LENGTH)
+    const rawName = readTrimmed(source, 'name')
+    const urlAsName =
+        url && url.length <= MAX_PEER_NAME_LENGTH ? url : undefined
+    const name = rawName
+        ? cut(rawName, MAX_PEER_NAME_LENGTH)
+        : (urlAsName ?? FALLBACK_PEER_NAME)
     const icons = Array.isArray(source.icons)
         ? source.icons
               .filter(
@@ -56,7 +67,7 @@ export const toPeer = (peerMeta: unknown): ConnectionPeer => {
         : undefined
 
     return {
-        name: name.slice(0, MAX_PEER_NAME_LENGTH),
+        name,
         ...(url ? { url } : {}),
         ...(description ? { description } : {}),
         ...(icons ? { icons } : {}),
