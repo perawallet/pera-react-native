@@ -12,7 +12,11 @@
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
-import type { Database } from '@perawallet/wallet-core-database'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+    type Database,
+} from '@perawallet/wallet-core-database'
 import {
     getRowsByChainData,
     setChainDataValue,
@@ -57,6 +61,7 @@ export async function backfillMissingCloseAmounts({
     accountAddress,
     fetchCloseAmount = defaultFetchCloseAmount,
 }: BackfillParams): Promise<void> {
+    const session = openDatabaseSession()
     let rows: Array<{ id: string }>
     try {
         rows = await getRowsByChainData({
@@ -73,7 +78,13 @@ export async function backfillMissingCloseAmounts({
 
     for (const { id } of rows) {
         try {
-            const closeAmount = await fetchCloseAmount(id, scope)
+            session.assertOpen()
+            const closeAmount = await fetchCloseAmount(id, scope).catch(
+                (error: unknown) => {
+                    session.assertOpen()
+                    throw error
+                },
+            )
             // The indexer answered and has no amount to give, so asking again
             // can't help; settle the row instead of leaving it on the list.
             await setChainDataValue({
@@ -85,6 +96,8 @@ export async function backfillMissingCloseAmounts({
                     : { path: CLOSE_AMOUNT_PATH, value: closeAmount }),
             })
         } catch (error) {
+            // Would log a transaction the user has just wiped.
+            if (error instanceof DatabaseClearedError) return
             logger.warn('close-amount backfill: lookup failed; will retry', {
                 error,
                 id,

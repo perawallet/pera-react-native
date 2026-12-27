@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { TransactionType, type OnApplicationComplete } from 'algosdk'
+import { Address, TransactionType, type OnApplicationComplete } from 'algosdk'
 import type {
     AlgorandTransactionKind,
     AlgorandTransactionView,
@@ -149,7 +149,20 @@ export const mapToDisplayableTransaction = (
                 applicationId: applTx.appIndex,
                 onCompletion: mapOnCompletion(applTx.onComplete),
                 applicationArgs: applTx.appArgs ? [...applTx.appArgs] : [],
-                accounts: applTx.accounts ? [...applTx.accounts] : [],
+                // An `access` list names its accounts instead of `accounts`. Its
+                // holdings and locals only point back at those entries.
+                accounts: [
+                    ...(applTx.accounts ?? []),
+                    ...(applTx.access ?? []).flatMap(({ address }) =>
+                        address
+                            ? [
+                                  typeof address === 'string'
+                                      ? Address.fromString(address)
+                                      : address,
+                              ]
+                            : [],
+                    ),
+                ],
                 foreignApps: applTx.foreignApps ? [...applTx.foreignApps] : [],
                 foreignAssets: applTx.foreignAssets
                     ? [...applTx.foreignAssets]

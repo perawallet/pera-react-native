@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useInfiniteQuery, onlineManager, hashKey } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import {
     localDayRange,
     type Maybe,
@@ -409,6 +410,8 @@ export const useTransactionHistoryQuery = (
                 }
             }
 
+            const session = openDatabaseSession()
+
             // Subsequent pages: fetch from API
             if (pageParam.url !== API_CURSOR) {
                 const result = await fetchMoreInRange(pageParam.url)
@@ -420,6 +423,7 @@ export const useTransactionHistoryQuery = (
                         result.transactions,
                         accountAddress,
                         scope,
+                        session,
                     )
                 }
 
@@ -465,6 +469,7 @@ export const useTransactionHistoryQuery = (
                     dedupedTransactions,
                     accountAddress,
                     scope,
+                    session,
                 )
             }
 

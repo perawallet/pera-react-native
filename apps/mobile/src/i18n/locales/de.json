@@ -2099,6 +2099,7 @@
             "status_waiting": "Bereit zum Abschließen in {{seconds}} s",
             "status_ready": "Bereit zum Abschließen. Bestätige die Transaktion, um das Guthaben auf dein Konto zu übertragen.",
             "status_none": "Keine Auszahlung in Bearbeitung.",
+            "status_error": "Wir konnten nicht prüfen, ob eine Auszahlung offen ist.",
             "complete_button": "Auszahlung abschließen",
             "cancel_button": "Auszahlung abbrechen",
             "in_progress_button": "Auszahlung in Bearbeitung",
@@ -2523,6 +2524,7 @@
         "inbox": {
             "empty_title": "Keine ausstehenden Nachrichten",
             "empty_body": "Im Posteingang warten Assets darauf, dass du sie annimmst: Algorand-Assets, die dir gesendet wurden, bevor du dich für sie angemeldet hast, und Tokens in Netzwerken wie Ethereum, die Pera nicht verifiziert hat. Auch Einladungen zu Gemeinschafts\u00ADkonten und Signaturanfragen landen hier.",
+            "partly_failed": "Einige Anfragen konnten nicht geladen werden",
             "asa_requests_one": "1 eingehendes Asset",
             "asa_requests_other": "{{count}} eingehende Assets",
             "multisig_sign": {
@@ -4964,7 +4966,7 @@
         "order_review": {
             "xo_title": "Tauschübersicht",
             "pay_in_address": "Einzahlungs\u00ADadresse",
-            "send_to_address": "Sende {{amount}} an diese Adresse.",
+            "send_to_address": "Sende {{amount}} an diese Adresse. Der volle Betrag muss ankommen: Falls dein Wallet oder deine Börse eine Gebühr davon abzieht, rechne sie zum gesendeten Betrag hinzu.",
             "address": "Adresse",
             "address_tag_label": "Adress-Tag / Memo",
             "cancel_order": "Bestellung stornieren",
@@ -5109,6 +5111,7 @@
             "default_title": "Ledger Nr. {{index}}",
             "can_be_signed_by": "Kann signiert werden von",
             "can_sign_for": "Kann signieren für",
+            "can_sign_for_unknown": "Wir konnten nicht prüfen, ob andere Konten auf dieses Konto rekeyed sind.",
             "error": "Konto\u00ADinformationen konnten nicht geladen werden.",
             "retry": "Erneut versuchen"
         },

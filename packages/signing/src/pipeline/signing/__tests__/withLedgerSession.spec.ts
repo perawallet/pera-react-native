@@ -38,6 +38,7 @@ import {
     LedgerAppOutdatedError,
     LedgerDeviceNotFoundError,
     LedgerDisconnectedError,
+    LedgerTimeoutError,
 } from '@perawallet/wallet-core-ledger'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
@@ -363,6 +364,77 @@ describe('withLedgerSession', () => {
                 },
             ),
         ).rejects.toBeInstanceOf(LedgerDisconnectedError)
+    })
+
+    describe('closing a stalled link', () => {
+        const VERIFY_TIMEOUT_MS = 50
+        const never = () => new Promise<never>(() => {})
+
+        beforeEach(() => {
+            vi.useFakeTimers()
+        })
+
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        const start = (
+            overrides: Partial<HardwareWalletTransport>,
+            operation: () => Promise<string>,
+        ) => {
+            transport = makeTransport(overrides)
+            const onError = vi.fn()
+            const onSettled = vi.fn()
+            void withLedgerSession(
+                makeAccount(),
+                ADDRESS,
+                {
+                    registry: makeRegistry(makeProvider(transport)),
+                    chainId: 'algorand',
+                    callbacks: { onError },
+                },
+                operation,
+            ).then(onSettled, onSettled)
+            return { onError, onSettled }
+        }
+
+        it('reports a stalled address check only once the link has closed, so a retry connects afresh', async () => {
+            const { onError } = start(
+                {
+                    getAddress: vi.fn(never),
+                    disconnect: vi.fn(
+                        () => new Promise<void>(r => setTimeout(r, 5000)),
+                    ),
+                },
+                async () => 'ok',
+            )
+
+            await vi.advanceTimersByTimeAsync(VERIFY_TIMEOUT_MS + 4999)
+            expect(transport.disconnect).toHaveBeenCalledOnce()
+            expect(onError).not.toHaveBeenCalled()
+            await vi.advanceTimersByTimeAsync(1)
+            expect(onError).toHaveBeenCalledWith(expect.any(LedgerTimeoutError))
+        })
+
+        it.each([
+            ['the address check', { getAddress: vi.fn(never) }],
+            ['the operation', {}],
+        ])(
+            'fails when %s fails and the close never settles',
+            async (_name, overrides) => {
+                const { onSettled } = start(
+                    { ...overrides, disconnect: vi.fn(never) },
+                    async () => {
+                        throw new LedgerTimeoutError('sign')
+                    },
+                )
+
+                await vi.advanceTimersByTimeAsync(10_000)
+                expect(onSettled).toHaveBeenCalledWith(
+                    expect.any(LedgerTimeoutError),
+                )
+            },
+        )
     })
 
     it('disconnects on abort mid-operation and stops listening once torn down', async () => {

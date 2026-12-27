@@ -443,7 +443,8 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isLoadingDapps: directory.isLoading,
         // An errored query with a cached list still searches that list.
         isDappSearchUnavailable:
-            directory.isError && directory.projects.length === 0,
+            directory.isOffline ||
+            (directory.isError && directory.projects.length === 0),
         isLoadingAssets:
             assetSearch.isLoading || (isFetchingMoreAssets && hasNoAssetToShow),
         isLoadingMoreAssets: isFetchingMoreAssets && !hasNoAssetToShow,

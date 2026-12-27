@@ -37,6 +37,8 @@ type UseCardWithdrawConfirmationSheetResult = {
     destinationAccount: Nullable<WalletAccount>
     /** True while the request is being signed and submitted. */
     isWithdrawing: boolean
+    /** True while reading whether an earlier request is still open. */
+    isConfirmDisabled: boolean
     onConfirm: () => void
     onClose: () => void
 }
@@ -52,7 +54,14 @@ export const useCardWithdrawConfirmationSheet = ({
     amount,
 }: UseCardWithdrawConfirmationSheetParams): UseCardWithdrawConfirmationSheetResult => {
     const { resolve, dismiss } = useBottomSheetResult<'confirm'>()
-    const { request, isRequesting, pending } = useCardWithdraw()
+    const {
+        request,
+        isRequesting,
+        pending,
+        isPendingLoading,
+        isPendingUnavailable,
+        refetchPending,
+    } = useCardWithdraw()
     const { balance: cardBalance } = useCardEscrowBalance()
     const destinationAccount = useCardOwnerAccount()
     const showError = useCardErrorToast({
@@ -65,7 +74,12 @@ export const useCardWithdrawConfirmationSheet = ({
 
     const confirm = useCallback(async () => {
         // Guard re-entry so a double-tap can't fire a second request.
-        if (isRequesting) return
+        if (isRequesting || isPendingLoading) return
+        if (isPendingUnavailable) {
+            refetchPending()
+            await showError(null)
+            return
+        }
         // The screen validated everything, but the sheet mounts its own
         // subscribers which can refetch a lower balance or a request that
         // landed meanwhile, so re-check rather than let the contract assert.
@@ -92,6 +106,9 @@ export const useCardWithdrawConfirmationSheet = ({
         isRequesting,
         destinationAccount,
         pending,
+        isPendingLoading,
+        isPendingUnavailable,
+        refetchPending,
         amount,
         cardBalance,
         request,
@@ -108,6 +125,7 @@ export const useCardWithdrawConfirmationSheet = ({
         amountDisplay,
         destinationAccount,
         isWithdrawing: isRequesting,
+        isConfirmDisabled: isPendingLoading,
         onConfirm,
         onClose: dismiss,
     }

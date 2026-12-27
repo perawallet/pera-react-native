@@ -18,6 +18,7 @@ import {
     type LedgerTransport,
     type LedgerTransportProvider,
 } from '@perawallet/wallet-extension-ledger-shared'
+import { LEDGER_DISCONNECT_TIMEOUT_MS } from '../ledgerTimeouts'
 import { ledgerReadableChainOf, readLedgerAddresses } from '../readAddresses'
 
 vi.mock('@perawallet/wallet-core-hardware-wallet', () => ({
@@ -110,9 +111,12 @@ describe('readLedgerAddresses', () => {
         expect(transport.disconnect).toHaveBeenCalledOnce()
     })
 
-    it('times out a read that never answers and disconnects', async () => {
+    it('times out a read that never answers, even if the disconnect stalls too', async () => {
         vi.useFakeTimers()
         const transport = transportReading(() => new Promise<never>(() => {}))
+        vi.mocked(transport.disconnect).mockReturnValue(
+            new Promise<never>(() => {}),
+        )
 
         const promise = readLedgerAddresses({
             provider: providerConnecting(async () => transport),
@@ -123,9 +127,34 @@ describe('readLedgerAddresses', () => {
         const assertion = expect(promise).rejects.toThrow(
             LedgerDeviceNotFoundError,
         )
-        await vi.advanceTimersByTimeAsync(LEDGER_CONNECTION_TIMEOUT_MS + 1)
+        await vi.advanceTimersByTimeAsync(
+            LEDGER_CONNECTION_TIMEOUT_MS + LEDGER_DISCONNECT_TIMEOUT_MS,
+        )
         await assertion
         expect(transport.disconnect).toHaveBeenCalledOnce()
+    })
+
+    it('reports a stalled read only once the link has closed', async () => {
+        vi.useFakeTimers()
+        const transport = transportReading(() => new Promise<never>(() => {}))
+        vi.mocked(transport.disconnect).mockImplementation(
+            () => new Promise<void>(r => setTimeout(r, 5000)),
+        )
+        const onFailure = vi.fn()
+
+        void readLedgerAddresses({
+            provider: providerConnecting(async () => transport),
+            deviceId: 'device',
+            chainId: 'algorand',
+            accountIndices: [0],
+        }).catch(onFailure)
+
+        await vi.advanceTimersByTimeAsync(LEDGER_CONNECTION_TIMEOUT_MS + 4999)
+        expect(onFailure).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(onFailure).toHaveBeenCalledWith(
+            expect.any(LedgerDeviceNotFoundError),
+        )
     })
 
     it('disconnects a transport that arrives after the connect timed out', async () => {

@@ -33,6 +33,7 @@ export const pullBackupDeltas = async (
         | 'importAccounts'
         | 'importContacts'
         | 'isAborted'
+        | 'onImported'
         | 'importPasskeys'
         | 'getSettings'
         | 'importSettings'
@@ -74,6 +75,8 @@ export const pullBackupDeltas = async (
             importContacts: deps.importContacts,
             importPasskeys: deps.importPasskeys,
             importSettings: deps.importSettings,
+            isAborted: deps.isAborted,
+            onImported: deps.onImported,
             readItems,
             decrypt: decryptItemPayload,
         },

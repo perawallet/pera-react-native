@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import { openDatabaseSession } from './session'
+
 /**
  * Max rows per multi-row INSERT/DELETE. Each statement is one round-trip
  * through the async sqlite-proxy bridge, so batching is far faster than
@@ -21,14 +23,16 @@ export const DB_WRITE_CHUNK_SIZE = 200
 /**
  * Runs `write` once per chunk of `rows`, sequentially. No transaction is
  * opened: each chunk commits on its own, so a caller needing atomicity across
- * chunks must wrap the call itself.
+ * chunks must wrap the call itself. Clearing the database stops the chunks left.
  */
 export async function forEachWriteChunk<T>(
     rows: readonly T[],
     write: (chunk: T[]) => Promise<unknown>,
     chunkSize: number = DB_WRITE_CHUNK_SIZE,
 ): Promise<void> {
+    const session = openDatabaseSession()
     for (let i = 0; i < rows.length; i += chunkSize) {
+        session.assertOpen()
         await write(rows.slice(i, i + chunkSize))
     }
 }

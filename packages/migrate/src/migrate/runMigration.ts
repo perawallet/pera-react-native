@@ -11,6 +11,7 @@
  */
 
 import {
+    isFailed,
     logger,
     migrationId,
     reportMigrationOutcome,
@@ -34,6 +35,7 @@ import {
     type ExtrasMigrationResult,
     type ExtrasMigrationStepName,
 } from './runExtrasMigration'
+import { isRetryableRead } from './retryableRead'
 import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import { useMigrationGateStore } from '../store'
@@ -200,6 +202,38 @@ const reportAccountsLoopResult = (
     }
 }
 
+// Pera 6 Android keeps account names, order and backed-up marks in this file, apart from the accounts.
+const ACCOUNT_NAMES_DB = 'pera_database'
+
+const MAX_ACCOUNT_NAMES_DEFERRALS = 2
+
+/**
+ * Names, order and backed-up marks are applied only as an account is imported,
+ * so a failed read that may work later defers the import. The count is capped
+ * because a file that never reads must not keep the accounts out.
+ */
+const requireAccountNamesRead = (data: LegacyMigrationData): void => {
+    const read = data.reads?.android?.databases.find(
+        database => database.dbName === ACCOUNT_NAMES_DB,
+    )?.schemaVersion
+    if (read === undefined || !isFailed(read)) return
+    const { accountNamesDeferrals, recordAccountNamesDeferral } =
+        useMigrationGateStore.getState()
+    if (
+        !isRetryableRead(read.reason) ||
+        accountNamesDeferrals >= MAX_ACCOUNT_NAMES_DEFERRALS
+    ) {
+        logger.error(
+            '[Migration] Pera 6 account names could not be read; importing without them',
+            { reason: read.reason, deferrals: accountNamesDeferrals },
+        )
+        return
+    }
+    scrubLegacyPayloadSecrets(data)
+    recordAccountNamesDeferral()
+    throw new LegacyStoreReadError(read.reason)
+}
+
 export const runMigration = async (
     migration: MigrationService,
     options: MigrationRunOptions,
@@ -256,6 +290,7 @@ export const runMigration = async (
     let data: LegacyMigrationData
     try {
         data = await migration.getLegacyData()
+        if (pending.includes('accounts')) requireAccountNamesRead(data)
     } catch (err) {
         const error = toError(err)
         logger.error(

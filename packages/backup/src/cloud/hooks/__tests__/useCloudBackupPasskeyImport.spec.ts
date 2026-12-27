@@ -186,6 +186,22 @@ describe('useCloudBackupPasskeyImport', () => {
             expect(resolveEntropy).not.toHaveBeenCalled()
         })
 
+        it('writes nothing once the sync is stopped', async () => {
+            const { result } = renderHook(() =>
+                useCloudBackupPasskeyImport('algorand', resolveEntropy),
+            )
+            const isAborted = vi.fn(() => true).mockReturnValueOnce(false)
+
+            await expect(
+                result.current.importPasskeys(
+                    [await buildPulledWithSecret()],
+                    isAborted,
+                ),
+            ).rejects.toThrow('aborted')
+
+            expect(writeEntry).not.toHaveBeenCalled()
+        })
+
         it('skips and never writes when the key does not produce the backed-up public key', async () => {
             const pulled = await buildPulledWithSecret()
             const other = await buildPulledWithSecret('mallory')

@@ -73,6 +73,26 @@ describe('useAssetConfigDisplay', () => {
         expect(result.current.metadataHash).toBe('test-metadata-hash')
     })
 
+    it.each([
+        [6, '1M'],
+        [0, '1T'],
+        [undefined, '1T'],
+    ])(
+        'shows the supply in whole units of an asset with %s decimals',
+        (decimals, expected) => {
+            const tx = {
+                ...baseTx,
+                assetConfigTransaction: {
+                    params: { total: 1_000_000_000_000n, decimals },
+                },
+            } as unknown as PeraDisplayableTransaction
+
+            const { result } = renderHook(() => useAssetConfigDisplay(tx))
+
+            expect(result.current.supply).toBe(expected)
+        },
+    )
+
     it('returns undefined metadataHash when not present', () => {
         const { result } = renderHook(() => useAssetConfigDisplay(baseTx))
 

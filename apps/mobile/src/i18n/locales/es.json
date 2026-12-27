@@ -2107,6 +2107,7 @@
             "status_waiting": "Listo para completar en {{seconds}} s",
             "status_ready": "Listo para completar. Confirma la transacción para mover los fondos a tu cuenta.",
             "status_none": "No hay ningún retiro en curso.",
+            "status_error": "No pudimos comprobar si hay un retiro en curso.",
             "complete_button": "Completar retiro",
             "cancel_button": "Cancelar retiro",
             "in_progress_button": "Retiro en curso",
@@ -2531,6 +2532,7 @@
         "inbox": {
             "empty_title": "No hay mensajes pendientes",
             "empty_body": "La bandeja guarda los activos que esperan a que los aceptes: activos de Algorand que te envían antes de que los hayas añadido y tokens de redes como Ethereum que Pera no ha verificado. Las invitaciones a cuentas compartidas y las solicitudes de firma también llegan aquí.",
+            "partly_failed": "No se pudieron cargar algunas solicitudes",
             "asa_requests_one": "1 activo entrante",
             "asa_requests_other": "{{count}} activos entrantes",
             "multisig_sign": {
@@ -4972,7 +4974,7 @@
         "order_review": {
             "xo_title": "Revisión del swap",
             "pay_in_address": "Dirección de pago",
-            "send_to_address": "Envía {{amount}} a esta dirección.",
+            "send_to_address": "Envía {{amount}} a esta dirección. Debe llegar la cantidad completa, así que si tu wallet o exchange descuenta una comisión de la cantidad que envías, súmasela.",
             "address": "Dirección",
             "address_tag_label": "Etiqueta / memo de la dirección",
             "cancel_order": "Cancelar orden",
@@ -5117,6 +5119,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "Puede ser firmada por",
             "can_sign_for": "Puede firmar por estas",
+            "can_sign_for_unknown": "No pudimos comprobar si otras cuentas tienen rekey hacia esta.",
             "error": "No se pudo cargar la información de la cuenta.",
             "retry": "Inténtalo de nuevo"
         },

@@ -36,6 +36,8 @@ const {
     sendConnectionApprovalRequest,
     broadcastConnectionsEvent,
     accountsGetState,
+    endDatabaseSessionsOnWipe,
+    followWipeInProgress,
     networkGetState,
     connectionStore,
     keyValueStorage,
@@ -87,6 +89,8 @@ const {
         sendConnectionApprovalRequest: vi.fn(),
         broadcastConnectionsEvent: vi.fn(),
         accountsGetState: vi.fn(),
+        endDatabaseSessionsOnWipe: vi.fn(),
+        followWipeInProgress: vi.fn(),
         networkGetState: vi.fn(),
         connectionStore: { list: vi.fn() },
         keyValueStorage: { getItem: vi.fn() },
@@ -191,6 +195,9 @@ vi.mock('@perawallet/wallet-core-background', () => ({
 // `.persist.rehydrate()`, so the app-wide selector-hook mocks are replaced
 // with the accessor shape these deps rely on.
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    endDatabaseSessionsOnWipe,
+    followWipeInProgress,
+    WIPE_IN_PROGRESS_KEY: 'wipe-in-progress',
     canSignWith,
     chainAccountOf: (
         account: TestAccount,
@@ -345,6 +352,24 @@ describe('runOffscreenApp connections wiring', () => {
         expect(options.chainId).toBe('algorand')
         expect(options.getNetworkId('algorand')).toBe('mainnet')
         expect(options.getCustomNetworkGenesisHash()).toBe('custom-genesis')
+    })
+
+    it('follows a wipe another page starts', async () => {
+        await boot()
+        const [, onChanged] = onLocalStorageKeyChanged.mock.calls.find(
+            ([keys]) => (keys as string[]).includes('kv:wipe-in-progress'),
+        ) as [string[], (key: string) => void]
+        expect(followWipeInProgress).not.toHaveBeenCalled()
+
+        onChanged('kv:wipe-in-progress')
+
+        expect(followWipeInProgress).toHaveBeenCalledOnce()
+    })
+
+    it('refuses late database writes once another page has removed every account', async () => {
+        await boot()
+
+        expect(endDatabaseSessionsOnWipe).toHaveBeenCalledOnce()
     })
 
     it('keeps the phishing lists fresh from this long-lived context', async () => {

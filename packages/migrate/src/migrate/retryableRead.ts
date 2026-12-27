@@ -10,13 +10,14 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
+import type { ReadFailureReason } from '@perawallet/wallet-core-shared'
 
-export const useStyles = makeStyles(theme => ({
-    container: {
-        gap: theme.spacing.xl,
-    },
-    section: {
-        gap: theme.spacing.sm,
-    },
-}))
+// Any other failed read stays failed, so retrying it would leave the import pending for good.
+const RETRYABLE_REASONS: readonly ReadFailureReason[] = [
+    'locked',
+    'unavailable',
+    'unknown',
+]
+
+export const isRetryableRead = (reason: ReadFailureReason): boolean =>
+    RETRYABLE_REASONS.includes(reason)
