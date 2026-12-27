@@ -43,6 +43,7 @@ import {
     migrateWalletConnect,
     type WalletConnectMigrationResult,
 } from './migrateWalletConnect'
+import { isRetryableRead } from './retryableRead'
 import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
@@ -147,7 +148,20 @@ export const runExtrasMigration = async (
             result.contacts = migrateContacts(data.contacts)
         })
 
-    if (enabled.has('notifications'))
+    const mutesRead = data.reads?.android?.notificationFilters
+    const areMutesLost =
+        mutesRead !== undefined &&
+        isFailed(mutesRead) &&
+        !isRetryableRead(mutesRead.reason)
+    if (enabled.has('notifications') && areMutesLost)
+        logger.error('Pera 6 muted accounts can never be read', {
+            reason: mutesRead.reason,
+        })
+    if (
+        enabled.has('notifications') &&
+        (areMutesLost ||
+            !failStepIfSourceUnread(result, 'notifications', mutesRead))
+    )
         runStep(result, 'notifications', () => {
             result.notifications = migrateNotificationMutes(
                 data.notificationFilters,
