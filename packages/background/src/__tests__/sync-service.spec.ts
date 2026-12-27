@@ -802,6 +802,19 @@ describe('SyncService', () => {
             expect(fetchAndPersistTransactions).not.toHaveBeenCalled()
         })
 
+        it('prices a quiet scope again at exactly a minute, and not on the tick before', async () => {
+            await startAfterFirstPass()
+            const { fetchAndPersistPrices } =
+                await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistPrices).mockClear()
+
+            await vi.advanceTimersByTimeAsync(60_000 - POLL_INTERVAL - 50)
+            expect(fetchAndPersistPrices).not.toHaveBeenCalled()
+
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+            expect(fetchAndPersistPrices).toHaveBeenCalledTimes(1)
+        })
+
         it('asks a failing price source once a minute, not on every tick', async () => {
             const { fetchAndPersistPrices } =
                 await import('@perawallet/wallet-core-assets')
@@ -2897,6 +2910,46 @@ describe('SyncService', () => {
                 .mocked(fetchAndPersistPrices)
                 .mock.calls.map(([, scope]) => scope)
             expect(pricedScopes).toEqual([MAINNET, ETHEREUM])
+        })
+
+        it('paces the quiet price round of each scope on its own', async () => {
+            const { fetchAndPersistPrices } =
+                await import('@perawallet/wallet-core-assets')
+            mockAssetsChains.add('ethereum')
+            mockSendShouldRefreshRequest.mockResolvedValue({
+                refresh: false,
+                round: null,
+            })
+            service = new SyncService({
+                queryClient,
+                stores: {
+                    ...createSyncStorePorts(),
+                    getChangeCursor: () => 42,
+                },
+                chains: chainsDep(),
+            })
+            const pricedScopes = () =>
+                vi
+                    .mocked(fetchAndPersistPrices)
+                    .mock.calls.map(([, scope]) => scope)
+            service.start()
+            await vi.advanceTimersByTimeAsync(30_000 - POLL_INTERVAL + 50)
+            vi.mocked(fetchAndPersistPrices).mockClear()
+
+            // First read, and so first priced, half a minute after Algorand.
+            addEthereumAccount('eth', { ethereum: { address: '0xabc' } })
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+            expect(pricedScopes()).toEqual([ETHEREUM])
+
+            await vi.advanceTimersByTimeAsync(30_000)
+            expect(pricedScopes()).toEqual([ETHEREUM, MAINNET])
+
+            await vi.advanceTimersByTimeAsync(30_000 - POLL_INTERVAL)
+            expect(pricedScopes()).toEqual([ETHEREUM, MAINNET])
+
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+            service.stop()
+            expect(pricedScopes()).toEqual([ETHEREUM, MAINNET, ETHEREUM])
         })
 
         it('skips pricing a scope whose chain has no assets adapter, leaving Algorand priced', async () => {
