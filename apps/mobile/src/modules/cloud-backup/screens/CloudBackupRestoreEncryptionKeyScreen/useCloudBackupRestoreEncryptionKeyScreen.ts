@@ -37,7 +37,8 @@ type Translate = ReturnType<typeof useLanguage>['t']
  * back-out and any other exit from that flow all pass through here. The
  * account choice sits above this screen, so the phrase outlives it until the
  * flow exits. A key read from a file stays: going back to correct a word
- * must not ask for the file again.
+ * must not ask for the file again, and the passphrase screen clears it when
+ * the flow is left.
  */
 const useRestoreDraft = (): boolean => {
     const hasMnemonic = useCloudBackupRestoreDraftStore(
