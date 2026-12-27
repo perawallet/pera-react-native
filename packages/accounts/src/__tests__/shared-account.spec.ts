@@ -17,6 +17,7 @@ import { multisigParametersOf } from '../multisig'
 import { addSharedAccount, sharedAccountAddress } from '../shared-account'
 import { useAccountsStore } from '../store'
 import { testAccount } from './accountFactory'
+import { ETHEREUM, registerChainFamilies } from './chainFamilies'
 import { FAKE_CHAIN_ID, registerFakeAccountsChain } from './fakeAccountsChain'
 
 const scope = { chainId: FAKE_CHAIN_ID, networkId: 'mainnet' } as const
@@ -66,6 +67,23 @@ describe('addSharedAccount', () => {
             DuplicateAccountError,
         )
         expect(accounts()).toHaveLength(1)
+    })
+
+    it('takes a claimed EVM address that differs from the derived one only in letter case', () => {
+        const derived = `0x${'aB'.repeat(20)}`
+        registerChainFamilies([ETHEREUM])
+        multisigChainAdapters.register({
+            chainId: ETHEREUM,
+            deriveAddress: () => derived,
+        } as never)
+        const evmScope = { chainId: ETHEREUM, networkId: 'mainnet' } as const
+
+        expect(
+            sharedAccountAddress(evmScope, parameters, derived.toLowerCase()),
+        ).toBe(derived)
+        expect(() =>
+            sharedAccountAddress(evmScope, parameters, `0x${'cd'.repeat(20)}`),
+        ).toThrow(AddressMismatchError)
     })
 
     it('gives the derived address when none is claimed', () => {

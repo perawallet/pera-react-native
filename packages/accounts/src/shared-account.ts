@@ -21,6 +21,7 @@ import { AddressMismatchError } from './errors'
 import type { WalletAccount } from './models'
 import { withMultisigParameters } from './multisig'
 import { useAccountsStore } from './store'
+import { isSameAddress } from './utils'
 
 /**
  * The address the participants control. An invitation, QR code or link names an
@@ -33,7 +34,10 @@ export const sharedAccountAddress = (
     claimedAddress: Optional<string>,
 ): string => {
     const address = multisigAdapterFor(scope).deriveAddress(parameters)
-    if (claimedAddress !== undefined && claimedAddress !== address) {
+    if (
+        claimedAddress !== undefined &&
+        !isSameAddress(scope.chainId, claimedAddress, address)
+    ) {
         throw new AddressMismatchError(claimedAddress, address)
     }
     return address
