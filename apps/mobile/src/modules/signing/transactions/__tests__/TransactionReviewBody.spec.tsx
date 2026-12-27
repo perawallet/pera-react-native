@@ -13,7 +13,7 @@
 import React, { type ComponentProps } from 'react'
 import { Decimal } from 'decimal.js'
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { screen } from '@test-utils/render'
+import { screen, within } from '@test-utils/render'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { useFindAccountByAddress } from '@perawallet/wallet-core-accounts'
 import type { AlgorandTransactionView } from '@perawallet/wallet-core-chain-algorand/blockchain'
@@ -136,11 +136,11 @@ const REVIEW_KINDS: Record<AlgorandDisplayFixtureKind, ReviewExpectation> = {
     },
     'asset-config': {
         icon: 'icon-transactions/asset-config',
-        header: ['transactions.list_item.asset_config'],
+        header: ['signing.review.title_asset_update'],
     },
     'asset-freeze': {
         icon: 'icon-transactions/asset-freeze',
-        header: ['transactions.list_item.asset_freeze'],
+        header: ['signing.review.title_asset_freeze'],
     },
     'key-registration': {
         icon: 'icon-transactions/key-registration',
@@ -200,7 +200,11 @@ describe('TransactionReviewBody', () => {
 
         it('renders the signing account in the From row', () => {
             expect(screen.getByText('transactions.common.from')).toBeTruthy()
-            expect(screen.getByText(SIGNER_NAME)).toBeTruthy()
+            expect(
+                within(screen.getByTestId('review_from')).getByText(
+                    SIGNER_NAME,
+                ),
+            ).toBeTruthy()
         })
 
         it('renders the fee and the link to the technical details', () => {
@@ -227,6 +231,20 @@ describe('TransactionReviewBody', () => {
 
         expect(screen.getByText(title)).toBeTruthy()
         expect(screen.getByText('signing.review.network_fee')).toBeTruthy()
+    })
+
+    it('lists every role of a reconfigured asset, the cleared ones as empty', () => {
+        renderReview(buildAlgorandDisplayFixture('asset-config'))
+
+        const roles = within(screen.getByTestId('algorand_new_asset_roles'))
+        for (const role of ['manager', 'reserve', 'freeze_addr', 'clawback']) {
+            expect(
+                roles.getByText(`transactions.asset_config.${role}`),
+            ).toBeTruthy()
+        }
+        expect(
+            roles.getAllByText('transactions.asset_config.no_role'),
+        ).toHaveLength(3)
     })
 
     it('renders nothing for a family with no registered body', () => {

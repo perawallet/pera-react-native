@@ -44,6 +44,12 @@ import {
     mockAlgodAccountInformation,
     mockAlgodTransactionParams,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
+import {
+    mapToDisplayableTransaction,
+    type PeraTransaction,
+} from '@perawallet/wallet-core-chain-algorand/blockchain'
+import { render } from '@test-utils/render'
+import { AlgorandTransactionDetailLayout } from '@modules/algorand/components/AlgorandTransactionDetailLayout'
 import { UserPreferences } from '@constants/user-preferences'
 
 const expectWarningPanel = async () => {
@@ -110,6 +116,25 @@ describe('Flow: signing review safety warnings', () => {
         })
         renderSignReview(request)
         await expectWarningPanel()
+    })
+
+    it('warns in the details of a transaction still to be signed, and not once it is on chain', async () => {
+        const details = mapToDisplayableTransaction(
+            buildPaymentTransaction({
+                closeRemainderTo: REVIEW_RECEIVER_ADDRESS,
+            }) as unknown as PeraTransaction,
+        )!
+        const { rerender } = render(
+            <AlgorandTransactionDetailLayout transaction={details} />,
+        )
+        expect(screen.getByText('transactions.warning.title')).toBeTruthy()
+
+        rerender(
+            <AlgorandTransactionDetailLayout
+                transaction={{ ...details, id: 'TXID', confirmedRound: 1n }}
+            />,
+        )
+        expect(screen.queryByText('transactions.warning.title')).toBeNull()
     })
 
     const renderRekeyReview = async () => {

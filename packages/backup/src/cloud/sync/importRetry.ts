@@ -19,6 +19,7 @@ import {
     type BackupItemKey,
     type SyncItemState,
 } from '../models'
+import type { PulledAccount } from '../restore'
 import type {
     ImportSummary,
     PasskeyImportSummary,
@@ -34,6 +35,32 @@ export const isImportRetryDue = (item: SyncItemState): boolean => {
     const failures = item.importFailures ?? 0
     return failures > 0 && failures < MAX_IMPORT_ATTEMPTS
 }
+
+/** What a stopped import had stored, out of the items it adopted. An account
+ *  that is only partly in is left unread and owed a retry, which also keeps the
+ *  next sync from taking that part for a local edit. */
+export const storedBeforeStop = (
+    adopted: Record<BackupItemKey, SyncItemState>,
+    accounts: readonly PulledAccount[],
+    storedGroups: ReadonlyMap<string, boolean>,
+): Record<BackupItemKey, SyncItemState> =>
+    Object.fromEntries(
+        Object.entries(adopted).flatMap(([key, item]) => {
+            const addresses = item.addresses ?? [item.address]
+            const stored = accounts
+                .filter(({ address }) => addresses.includes(address))
+                .map(({ group }) => storedGroups.get(group))
+            if (stored.length === 0 || stored.includes(undefined)) return []
+            return [
+                [
+                    key,
+                    stored.includes(false)
+                        ? { ...item, localContentHash: null, importFailures: 1 }
+                        : item,
+                ],
+            ]
+        }),
+    )
 
 /** `items` is mutated in place. A failed item is left unread, which is what
  *  sends it back through the next sync's read; a success clears the count.

@@ -18,6 +18,7 @@ import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
+import { useNetworkStatus } from '@modules/network'
 import {
     useCardErrorToast,
     useCardOwnerAccount,
@@ -32,6 +33,10 @@ type UseCardWithdrawStatusScreenResult = {
     amountDisplay: string
     hasPending: boolean
     isLoading: boolean
+    /** It could not be read whether a request is open. */
+    isUnavailable: boolean
+    isOffline: boolean
+    onRetry: () => void
     secondsUntilReady: number
     isReady: boolean
     isCompleting: boolean
@@ -50,6 +55,7 @@ export const useCardWithdrawStatusScreen =
         const navigation = useNavigation()
         const { t } = useLanguage()
         const { successToast } = useToast()
+        const { hasInternet } = useNetworkStatus()
         const destinationAccount = useCardOwnerAccount()
         const {
             pending,
@@ -57,6 +63,8 @@ export const useCardWithdrawStatusScreen =
             secondsUntilReady,
             isReady,
             isPendingLoading,
+            isPendingUnavailable,
+            refetchPending,
             complete,
             cancel,
             isCompleting,
@@ -113,6 +121,9 @@ export const useCardWithdrawStatusScreen =
             amountDisplay,
             hasPending: pending !== null,
             isLoading: isPendingLoading,
+            isUnavailable: isPendingUnavailable,
+            isOffline: !hasInternet,
+            onRetry: refetchPending,
             secondsUntilReady,
             isReady,
             isCompleting,

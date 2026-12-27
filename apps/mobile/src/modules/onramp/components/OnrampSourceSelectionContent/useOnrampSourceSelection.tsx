@@ -22,6 +22,10 @@ import { useCurrency } from '@perawallet/wallet-core-currencies'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { FilterOption } from '@components/FilterSelection'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
+import {
+    useRampTokensFailure,
+    type RampTokensFailure,
+} from '@modules/onramp/hooks/useRampTokensFailure'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useLanguage } from '@hooks/useLanguage'
 import { NetworkIcon } from '@modules/chain-ui/icon'
@@ -38,6 +42,7 @@ const isFiatToken = (token: RampToken): boolean => token.kind === 'fiat'
 
 type UseOnrampSourceSelectionResult = {
     isLoading: boolean
+    failure: RampTokensFailure
     filter: OnrampSourceFilter
     setFilter: (filter: OnrampSourceFilter) => void
     search: string
@@ -70,10 +75,12 @@ export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
     const { t } = useLanguage()
     const { scope } = useOnrampAccount()
     const { selectedDestinationTokenId } = useOnramp()
-    const { data: sourceTokens, isLoading } = useRampSourcesQuery({
+    const sourcesQuery = useRampSourcesQuery({
         scope,
         destinationId: selectedDestinationTokenId,
     })
+    const { data: sourceTokens, isLoading } = sourcesQuery
+    const failure = useRampTokensFailure(sourcesQuery)
     const { data: region } = useRampRegionQuery({ scope })
     // The preferred currency doesn't depend on the ramp's chain; a null ramp
     // scope just means Fund can't buy onto this account.
@@ -224,6 +231,7 @@ export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
 
     return {
         isLoading,
+        failure,
         filter,
         setFilter,
         search,

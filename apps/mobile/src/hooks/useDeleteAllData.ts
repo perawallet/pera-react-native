@@ -10,7 +10,11 @@
  limitations under the License
  */
 
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import {
+    useAccountsStore,
+    WIPE_IN_PROGRESS_KEY,
+} from '@perawallet/wallet-core-accounts'
+import { suspendBackupSync } from '@perawallet/wallet-core-backup'
 import {
     getActiveConnectionRegistry,
     useOptionalConnectionRegistry,
@@ -18,6 +22,7 @@ import {
 import {
     clearDatabase,
     discardKeptDatabase,
+    endDatabaseSessions,
 } from '@perawallet/wallet-core-database'
 import {
     captureDevicesForDeletion,
@@ -51,8 +56,11 @@ import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 import { withDevicesHeld } from './withDevicesHeld'
 
+// Past it a run still going is refused every later import, so nothing is lost
+// by not waiting: a backup request over a dead network can take minutes.
+const BACKUP_SYNC_WAIT_MS = 3000
+
 const REACT_QUERY_PERSIST_KEY = 'reactQuery'
-const WIPE_IN_PROGRESS_KEY = 'wipe-in-progress'
 const DISCONNECT_WAIT_MS = 3000
 
 /** What a wipe was for: a duress wipe ends on a decoy wallet, not onboarding. */
@@ -78,6 +86,19 @@ export const clearPendingWipe = (): void => {
         storage.trim?.()
     } catch (error) {
         logger.warn('Unable to compact storage after the wipe', { error })
+    }
+}
+
+// Never resumed: the lifecycle starts it again for the next backup set up.
+const stopBackupSync = async (): Promise<void> => {
+    try {
+        await withTimeout(
+            suspendBackupSync(),
+            BACKUP_SYNC_WAIT_MS,
+            'Stopping backup sync',
+        )
+    } catch (error) {
+        logger.warn('Wiping over a backup sync still running', { error })
     }
 }
 
@@ -114,6 +135,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // keep the marker; a persistent failure anywhere else would otherwise
         // hold the app on the recovery screen for good.
         const localFailures: unknown[] = []
+
+        // Before the keystore: an import under way would write keys back to it.
+        await stopBackupSync()
 
         // The key store is empty by the time the devices are deleted.
         const deleteDevices = await captureDevicesForDeletion()
@@ -214,26 +238,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to clear the PIN record', { error: e })
         }
 
-        // 8. Empty every table in place; never close + delete + reopen. Tearing the
-        // connection down while the sync service has a statement in flight frees
-        // the sqlite3 handle under it and SIGSEGVs libexpo-sqlite.so.
-        try {
-            await clearDatabase()
-        } catch (e) {
-            logger.error('Failed to clear database', { error: e })
-        }
-
-        // A rebuild keeps the file it replaced for diagnosis; emptying the live
-        // tables doesn't touch it.
-        try {
-            await discardKeptDatabase(getProvider().database)
-        } catch (e) {
-            logger.error('Failed to discard the kept database copies', {
-                error: e,
-            })
-        }
-
-        // 9. Remove legacy (v6) migration data + sentinel so a re-upgrade starts clean.
+        // 8. Remove legacy (v6) migration data + sentinel so a re-upgrade starts clean.
         // Deliberately not behind the legacy-wipe flag: a full wipe the user asked
         // for, duress included, must remove the Pera 6 copy too.
         try {
@@ -242,7 +247,10 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to reset legacy migration data', { error: e })
         }
 
-        // 10. Clear all registered stores (this will redirect to onboarding, then show the success popup)
+        // 9. Clear all registered stores (this will redirect to onboarding, then show the success popup)
+        // A save still under way would write to the stores just cleared, and a
+        // return to the foreground may have started the backup sync again.
+        await Promise.all([endDatabaseSessions(), stopBackupSync()])
         try {
             clearAllStores()
         } catch (e) {
@@ -267,7 +275,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // coercer that something was wiped.
         if (wipeKindRef.current === 'duress') denyAnalyticsConsent()
 
-        // 11. Drop the React Query cache last. With the active account gone,
+        // 10. Drop the React Query cache last. With the active account gone,
         // address-gated queries are disabled, so removing them can't make
         // React Query recreate and refetch against the now-deleted database.
         try {
@@ -275,6 +283,27 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             getProvider().keyValueStorage.removeItem(REACT_QUERY_PERSIST_KEY)
         } catch (e) {
             logger.error('Failed to clear the query cache', { error: e })
+        }
+
+        // 11. After the stores, or a read started while they still held the
+        // accounts could save them again. Empty every table in place; never
+        // close + delete + reopen. Tearing the connection down while the sync
+        // service has a statement in flight frees the sqlite3 handle under it
+        // and SIGSEGVs libexpo-sqlite.so.
+        try {
+            await clearDatabase()
+        } catch (e) {
+            logger.error('Failed to clear database', { error: e })
+        }
+
+        // A rebuild keeps the file it replaced for diagnosis; emptying the live
+        // tables doesn't touch it.
+        try {
+            await discardKeptDatabase(getProvider().database)
+        } catch (e) {
+            logger.error('Failed to discard the kept database copies', {
+                error: e,
+            })
         }
 
         // 12. Extension only: destroy the password vault so the next wallet
@@ -314,7 +343,13 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             wipeKindRef.current = kind
             // Before anything is destroyed, so a kill at any later step
             // relaunches into the rest of the wipe (see `readPendingWipe`).
-            getProvider().keyValueStorage.setItem(WIPE_IN_PROGRESS_KEY, kind)
+            const storage = getProvider().keyValueStorage
+            // The extension's other pages hear of changes only, and a wipe that
+            // died may have left the same mark.
+            if (storage.getItem(WIPE_IN_PROGRESS_KEY) === kind) {
+                storage.removeItem(WIPE_IN_PROGRESS_KEY)
+            }
+            storage.setItem(WIPE_IN_PROGRESS_KEY, kind)
             try {
                 await withDevicesHeld(runWipe)
                 if (kind !== 'duress') clearPendingWipe()

@@ -630,15 +630,15 @@ describe('evm dapp wallet_sendCalls against a node', () => {
         }
 
         try {
-            // The node goes away once the second call is signed, before the
-            // executor records it or sends it: the app's last act is the save.
+            // The node goes away as the second call is sent, once its signed
+            // bytes are saved.
             const { prepared, raws, positions, deps } = await startBatch(
                 setup,
                 validatedBatch(owner.address, calls),
                 {
                     ctx: lostCtx,
                     onSigned: position => {
-                        if (position === 1) proxy.sever()
+                        if (position === 1) proxy.severAtNextSend()
                     },
                 },
             )

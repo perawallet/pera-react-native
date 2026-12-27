@@ -13,7 +13,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { QueryClient } from '@tanstack/react-query'
-import { syncAndEnrichNewAccount } from '../account-syncer'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
+import {
+    ensureAccountFetched,
+    syncAndEnrichNewAccount,
+} from '../account-syncer'
 import {
     fakeAccountsChain,
     MAINNET_SCOPE,
@@ -117,6 +121,29 @@ describe('syncAndEnrichNewAccount', () => {
         )
         // Once after the account fetch, once after enrichment.
         expect(invalidateSpy).toHaveBeenCalledTimes(2)
+    })
+
+    it('asks for no metadata of tokens it read just before the database was cleared', async () => {
+        const { queryClient } = makeQueryClient()
+        mockGetAccountHoldings.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return [{ assetId: '100', amount: new Decimal(5) }]
+        })
+
+        await syncAndEnrichNewAccount('ADDR1', MAINNET_SCOPE, queryClient)
+
+        expect(mockFetchAndPersistAssets).not.toHaveBeenCalled()
+    })
+
+    it('does not fetch an account whose row it missed because the database was cleared', async () => {
+        mockGetAccountChainStateRow.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return undefined
+        })
+
+        await ensureAccountFetched('ADDR1', MAINNET_SCOPE)
+
+        expect(fetchAccountState()).not.toHaveBeenCalled()
     })
 
     it('skips enrichment when the account has no holdings', async () => {

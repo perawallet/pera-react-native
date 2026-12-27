@@ -295,4 +295,14 @@ describe('useOnrampPairSelectionContent', () => {
         expect(result.current.isLoading).toBe(true)
         expect(result.current.items).toEqual([])
     })
+
+    it("reports the failure when the chain's tokens did not load", () => {
+        mockUseRampDestinationsQuery.mockReturnValue({
+            data: [],
+            isLoading: false,
+            fetchStatus: 'paused',
+        })
+
+        expect(renderDestinations().result.current.failure.isOffline).toBe(true)
+    })
 })

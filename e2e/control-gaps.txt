@@ -316,19 +316,17 @@ card: unfreeze_confirm_button  # needs an account at the card provider
 card: wallet_instructions_done  # needs an account at the card provider
 card: wallet_withdraw_close_button  # needs an account at the card provider
 card: wallet_withdraw_confirm_button  # needs an account at the card provider
+cloud-backup: *s_to_review_card_button
 cloud-backup: accounts_to_review_card_button
-cloud-backup: add_contact_from_backup_button
-cloud-backup: add_contact_from_backup_toggle
+cloud-backup: add_*_from_backup_button
+cloud-backup: add_*_from_backup_toggle
 cloud-backup: add_from_backup_button
 cloud-backup: add_from_backup_toggle
-cloud-backup: add_passkey_from_backup_button
-cloud-backup: add_passkey_from_backup_toggle
 cloud-backup: backup_account_address_*
 cloud-backup: backup_account_row_toggle
 cloud-backup: backup_credentials_done_button
+cloud-backup: backup_review_*_back_up_button
 cloud-backup: backup_review_back_up_button
-cloud-backup: backup_review_contact_back_up_button
-cloud-backup: backup_review_passkey_back_up_button
 cloud-backup: cloud_backup_account_back_up
 cloud-backup: cloud_backup_choose_credentials_file_*
 cloud-backup: cloud_backup_choose_credentials_file_sheet_header-close
@@ -336,13 +334,11 @@ cloud-backup: cloud_backup_close_button
 cloud-backup: cloud_backup_confirm_credentials_button
 cloud-backup: cloud_backup_confirm_credentials_item_*_option_*
 cloud-backup: cloud_backup_confirm_credentials_key_input
-cloud-backup: cloud_backup_contact_back_up
 cloud-backup: cloud_backup_leave_setup_cancel
 cloud-backup: cloud_backup_leave_setup_confirm
 cloud-backup: cloud_backup_overview_confirm_credentials
 cloud-backup: cloud_backup_overview_credential_address
 cloud-backup: cloud_backup_overview_sync_devices
-cloud-backup: cloud_backup_passkey_back_up
 cloud-backup: cloud_backup_restore_accounts_all
 cloud-backup: cloud_backup_restore_accounts_button
 cloud-backup: cloud_backup_restore_scan_button  # needs a camera
@@ -352,13 +348,10 @@ cloud-backup: cloud_backup_verify_item_*_option_*
 cloud-backup: confirm_turn_off_backup_cancel
 cloud-backup: confirm_turn_off_backup_checkbox
 cloud-backup: confirm_turn_off_backup_turn_off_anyway
-cloud-backup: contacts_to_review_card_button
-cloud-backup: delete_contact_from_backup_button
+cloud-backup: delete_*_from_backup_button
 cloud-backup: delete_from_backup_button
 cloud-backup: delete_from_backup_cancel
 cloud-backup: delete_from_backup_confirm
-cloud-backup: delete_passkey_from_backup_button
-cloud-backup: passkeys_to_review_card_button
 cloud-backup: store_backup_credentials_local | store_backup_credentials_icloud | store_backup_credentials_google_drive
 cloud-backup: store_backup_credentials_sheet_header-close
 cloud-backup: sync_devices_qr_close_button
@@ -532,6 +525,7 @@ menu: menu_paste_link_button  # offered only in the browser extension
 menu: paste-link-input  # offered only in the browser extension
 menu: paste-link-submit  # offered only in the browser extension
 messages: account_assets_inbox_item
+messages: inbox_partly_failed-action
 messages: multisig_invitation_accept_button
 messages: multisig_invitation_ignore_button
 messages: multisig_invitation_inbox_item
@@ -552,6 +546,7 @@ modules/bottom-sheet/components/SheetHeader/SheetHeader.tsx: PWIcon onPress={onB
 modules/card/components/CardOptionPicker/FixedOptionPicker/FixedOptionPicker.tsx: CardPickerSheetContent onSelect={resolve}  # needs an account at the card provider
 modules/card/components/CardOptionPicker/SettingsOptionPicker/SettingsOptionPicker.tsx: CardPickerSheetContent onSelect={handleSelect}  # needs an account at the card provider
 modules/cloud-backup/screens/CloudBackupRestoreSelectAccountsScreen/CloudBackupRestoreSelectAccountsScreen.tsx: SelectableAccountCheckboxRow onToggle={() => handleToggleAccount(item.group)}  # display only: the row around it takes the tap
+modules/messages/screens/InboxScreen/InboxScreen.tsx: option onPress=refetch
 modules/multisig/components/PendingSignaturesContent/PendingSignaturesContent.tsx: option onPress=() => handleSignParticipant(signer.address)  # drawn as signer_status_action_*
 modules/onboarding/screens/AddAccountScreen/AddAccountScreen.tsx: PWText onPress={handlePrivacyPress}  # a link inside a sentence, which neither platform exposes as an element
 modules/onboarding/screens/AddAccountScreen/AddAccountScreen.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
@@ -580,6 +575,7 @@ modules/swap/components/SwapIntroductionContent/SwapIntroductionContent.tsx: PWT
 modules/transactions/components/HistoryFailedNotice/useHistoryFailedNotice.ts: option onPress=onRetry  # shown only after a failure no scenario can cause
 modules/transactions/components/TransactionErrorBoundary/TransactionErrorFallback/TransactionErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
 modules/transactions/components/send-funds/SendFundsInfoContent/SendFundsInfoContent.tsx: PWText onPress={handleOpenInfoLink}  # a link inside a sentence, which neither platform exposes as an element
+modules/transactions/screens/claim-assets/AssetTransferRequestsScreen/AssetTransferRequestsScreen.tsx: option onPress=handleRetry
 modules/transactions/screens/send-funds/AssetInboxSendSummaryScreen/AssetInboxSendSummaryScreen.tsx: PWText onPress={handleReadMore}  # a link inside a sentence, which neither platform exposes as an element
 modules/walletconnect/components/BaseErrorBoundary/WalletConnectErrorFallback/WalletConnectErrorFallback.tsx: PWButton onPress={reset}  # shown only after a failure no scenario can cause
 modules/walletconnect/components/WalletConnectErrorContent/WalletConnectErrorContent.tsx: ConfirmActionLayout onConfirm={onConfirm}  # shown only after a failure no scenario can cause
@@ -772,6 +768,7 @@ transactions: asset_inbox_claim_confirm_slide
 transactions: asset_inbox_claim_copy_id
 transactions: asset_inbox_claim_reject
 transactions: asset_inbox_claim_selected
+transactions: asset_inbox_partly_failed-action
 transactions: asset_inbox_reject_all
 transactions: asset_inbox_reject_all_confirm
 transactions: asset_inbox_reject_selected

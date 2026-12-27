@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
     pending: null as unknown,
     pendingAmount: '25',
     isReady: false,
+    isUnavailable: false,
+    refetchPending: vi.fn(),
     complete: vi.fn(),
     cancel: vi.fn(),
     showError: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock('../../../hooks', () => ({
         secondsUntilReady: mocks.isReady ? 0 : 12,
         isReady: mocks.isReady,
         isPendingLoading: false,
+        isPendingUnavailable: mocks.isUnavailable,
+        refetchPending: mocks.refetchPending,
         request: vi.fn(),
         complete: mocks.complete,
         cancel: mocks.cancel,
@@ -69,6 +73,7 @@ describe('useCardWithdrawStatusScreen', () => {
         mocks.pending = { amount: 25_000_000n }
         mocks.pendingAmount = '25'
         mocks.isReady = false
+        mocks.isUnavailable = false
         mocks.isFocused = true
         mocks.complete.mockResolvedValue(undefined)
         mocks.cancel.mockResolvedValue(undefined)
@@ -97,6 +102,16 @@ describe('useCardWithdrawStatusScreen', () => {
         const { result } = renderHook(() => useCardWithdrawStatusScreen())
 
         expect(result.current.hasPending).toBe(false)
+    })
+
+    it('offers a retry when it cannot tell whether a request is open', () => {
+        mocks.pending = null
+        mocks.isUnavailable = true
+        const { result } = renderHook(() => useCardWithdrawStatusScreen())
+
+        expect(result.current.isUnavailable).toBe(true)
+        result.current.onRetry()
+        expect(mocks.refetchPending).toHaveBeenCalledTimes(1)
     })
 
     it('completes the request, toasts the amount and leaves', async () => {

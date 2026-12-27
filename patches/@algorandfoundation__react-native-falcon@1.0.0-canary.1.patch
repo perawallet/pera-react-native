@@ -1,8 +1,8 @@
 diff --git a/cpp/HybridFalcon.hpp b/cpp/HybridFalcon.hpp
-index fdca4d59d2da1cf5184c821b8458ea0bae2d6cd5..7a5f0d019aa50b91169c84391e2799fc039cdb01 100644
+index 6adf85d08f04c6dba2e625d5f5c619289a8ed8ac..9dcd58696ae67729391ea54d8d69462a23c839f7 100644
 --- a/cpp/HybridFalcon.hpp
 +++ b/cpp/HybridFalcon.hpp
-@@ -37,6 +37,7 @@ namespace margelo::nitro::falcon {
+@@ -39,6 +39,7 @@ namespace margelo::nitro::falcon {
          auto privateKeyBuffer = ArrayBuffer::allocate(FALCON_DET1024_PRIVKEY_SIZE);
  
          int r = falcon_det1024_keygen(&rng, privateKeyBuffer->data(), publicKeyBuffer->data());
@@ -67,3 +67,43 @@ index 24fa8d677f749aa194d994a393a2539e68025b13..dcfd9f6c8f1d7ddff8d8e8ea67823054
  			break;
  		}
  	}
+diff --git a/lib/module/index.js b/lib/module/index.js
+index 4c90d5802b1e26437b0d2dca0ec954cd3309f266..0df971761329ad9d1ae2f5425360aaae6f12c065 100644
+--- a/lib/module/index.js
++++ b/lib/module/index.js
+@@ -7,6 +7,7 @@ import { makeApi } from "./falcon-core.js";
+  * Falcon-1024 signature API. Grouping the operations under a named object leaves
+  * room for a sibling `falcon512` export once Falcon-512 support is added.
+  */
+-export const falcon1024 = makeApi(NitroModules.createHybridObject("Falcon"));
++export const FalconModule = NitroModules.createHybridObject("Falcon");
++export const falcon1024 = makeApi(FalconModule);
+ export { FALCON_DET1024_PUBKEY_SIZE, FALCON_DET1024_PRIVKEY_SIZE, FALCON_DET1024_SIG_COMPRESSED_MAXSIZE, KeygenError, SigningError, VerificationError } from "./falcon-core.js";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/lib/typescript/src/index.d.ts b/lib/typescript/src/index.d.ts
+index b68ec5965692449c726bb9173d1a7726aa3e85e0..4aaa7abae71c80040866630be9d1210054fb30bb 100644
+--- a/lib/typescript/src/index.d.ts
++++ b/lib/typescript/src/index.d.ts
+@@ -2,6 +2,7 @@
+  * Falcon-1024 signature API. Grouping the operations under a named object leaves
+  * room for a sibling `falcon512` export once Falcon-512 support is added.
+  */
++export declare const FalconModule: import("./Falcon.nitro").Falcon;
+ export declare const falcon1024: import("./falcon-core").FalconApi;
+ export { FALCON_DET1024_PUBKEY_SIZE, FALCON_DET1024_PRIVKEY_SIZE, FALCON_DET1024_SIG_COMPRESSED_MAXSIZE, KeygenError, SigningError, VerificationError, } from "./falcon-core";
+ export type { FalconApi } from "./falcon-core";
+diff --git a/src/index.tsx b/src/index.tsx
+index e2b28e660dda8f6c91b5b59c652f193b7c679f17..6d42d229049ae2b1fa6c0408aa01b7e43b6979fd 100644
+--- a/src/index.tsx
++++ b/src/index.tsx
+@@ -6,7 +6,8 @@ import { makeApi } from "./falcon-core";
+  * Falcon-1024 signature API. Grouping the operations under a named object leaves
+  * room for a sibling `falcon512` export once Falcon-512 support is added.
+  */
+-export const falcon1024 = makeApi(NitroModules.createHybridObject<Falcon>("Falcon"));
++export const FalconModule = NitroModules.createHybridObject<Falcon>("Falcon");
++export const falcon1024 = makeApi(FalconModule);
+ 
+ export {
+   FALCON_DET1024_PUBKEY_SIZE,

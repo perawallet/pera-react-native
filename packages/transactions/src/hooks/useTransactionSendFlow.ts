@@ -22,6 +22,7 @@ import {
     fetchAndPersistAssets,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import {
     resolveMinFeeForSender,
     useFeeConfig,
@@ -399,6 +400,7 @@ export const useTransactionSendFlow = (
             if (!params.asset || !params.sender) {
                 throw new InvalidSendParamsError()
             }
+            const session = openDatabaseSession()
             const senderAddress = senderAddressOn(params.sender, scope)
 
             const assetInbox = sendFlowFeatureFor(scope, 'assetInbox')
@@ -431,12 +433,14 @@ export const useTransactionSendFlow = (
                 // truth, so a failed claim self-corrects within a poll tick.
                 if (params.amount) {
                     try {
-                        await addToAssetHolding({
+                        const credit = {
                             accountAddress: senderAddress,
                             assetId: String(params.asset.assetId),
                             scope: scope,
                             amount: params.amount,
-                        })
+                        }
+                        await session.write(() => addToAssetHolding(credit))
+                        session.assertOpen()
                         await fetchAndPersistAssets(
                             [String(params.asset.assetId)],
                             scope,

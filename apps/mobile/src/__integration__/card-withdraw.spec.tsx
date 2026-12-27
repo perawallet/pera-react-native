@@ -429,6 +429,32 @@ describe('Flow: Card withdraw', () => {
         expect(screen.queryByTestId('card-balance-unavailable')).toBeNull()
     })
 
+    it('holds a new withdrawal back until an open request can be ruled out', async () => {
+        await seedOwnerAccount()
+        box.pendingAmount = 40_000_000n
+        let failRead = () => {}
+        const readFailed = new Promise<void>(resolve => {
+            failRead = resolve
+        })
+        server.use(
+            http.get(`*/v2/applications/${APP_ID}/box`, async () => {
+                await readFailed
+                return HttpResponse.json({}, { status: 400 })
+            }),
+        )
+        renderOverviewWithWithdraw()
+        await goToWithdrawAndTypeAmount()
+        failRead()
+        const retry = await screen.findByTestId('card-balance-retry')
+
+        server.use(boxHandler(box))
+        fireEvent.click(retry)
+
+        expect(
+            await screen.findByTestId('card-withdraw-pending-hint'),
+        ).toBeTruthy()
+    })
+
     it('claims a matured request from the overview and clears it once the block lands', async () => {
         await seedOwnerAccount()
         box.pendingAmount = 40_000_000n

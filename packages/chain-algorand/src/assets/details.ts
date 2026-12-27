@@ -21,6 +21,10 @@ import {
 } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
+    DatabaseClearedError,
+    openDatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     getHttpStatus,
     logger,
     stripNulls,
@@ -80,6 +84,7 @@ export const fetchAssetFromApis = async (
     scope: ChainScope,
 ): Promise<PeraAsset> => {
     const network = algorandNetworkOf(scope)
+    const session = openDatabaseSession()
     const [peraResult, indexerResult, publicResult] = await Promise.allSettled([
         fetchAssetDetails(assetId, network).then(transformAssetResponse),
         fetchIndexerAssetDetails(assetId, network).then(
@@ -129,13 +134,17 @@ export const fetchAssetFromApis = async (
     // Guarded on an authoritative lane.
     if (peraData || indexerData) {
         try {
-            await upsertNodeAssets({ items: [asset], scope })
+            await session.write(() =>
+                upsertNodeAssets({ items: [asset], scope }),
+            )
         } catch (error) {
-            logger.warn('Asset detail persist failed', {
-                assetId,
-                network,
-                error,
-            })
+            if (!(error instanceof DatabaseClearedError)) {
+                logger.warn('Asset detail persist failed', {
+                    assetId,
+                    network,
+                    error,
+                })
+            }
         }
     }
 

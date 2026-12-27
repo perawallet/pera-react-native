@@ -23,6 +23,7 @@ import {
     type ConcurrencyLimit,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import { hasPeraBackend } from '@perawallet/wallet-core-config'
 import { fetchAddressNames } from '../api'
 import { nameServiceAdapterFor } from '../chain-adapter'
@@ -134,6 +135,7 @@ export async function fetchAndPersistNames(
     )
     if (dedup.length === 0) return unavailable
 
+    const session = openDatabaseSession()
     const stale = await getStaleOrMissingAddresses({
         addresses: dedup,
         scope,
@@ -152,6 +154,7 @@ export async function fetchAndPersistNames(
     // can hand this hundreds of uncached addresses, and one request per chunk
     // fired simultaneously is a burst that reads as rate-limit abuse.
     await mapWithConcurrency(batches, NAME_BULK_CONCURRENCY, async batch => {
+        session.assertOpen()
         const results = await fetchAddressNames({
             addresses: batch,
             scope,
@@ -177,7 +180,9 @@ export async function fetchAndPersistNames(
             unavailable.add(address)
             unavailableUntil.set(backoffKey(address, scope), retryAt)
         }
-        await upsertNameEntries({ scope, entries: verified.entries })
+        await session.write(() =>
+            upsertNameEntries({ scope, entries: verified.entries }),
+        )
     })
     return unavailable
 }

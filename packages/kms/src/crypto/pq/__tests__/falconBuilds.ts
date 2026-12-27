@@ -11,7 +11,7 @@
  */
 
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
@@ -33,11 +33,7 @@ const toHex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
 /** Both entry points falcon-1024 ships: node `require` gets one, bundlers the other. */
 export const falconWasmEntries = (): { cjs: string; esm: string } => {
     const cjs = require.resolve('falcon-1024')
-    const root = path.resolve(path.dirname(cjs), '..')
-    const manifest = JSON.parse(
-        readFileSync(path.join(root, 'package.json'), 'utf8'),
-    ) as { exports: { '.': { import: { default: string } } } }
-    return { cjs, esm: path.join(root, manifest.exports['.'].import.default) }
+    return { cjs, esm: path.join(path.dirname(cjs), 'index.js') }
 }
 
 // Run in a plain node child rather than here: vitest's vmThreads pool gives
