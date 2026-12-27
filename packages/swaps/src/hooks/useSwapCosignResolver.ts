@@ -49,7 +49,6 @@ import {
     STALE_OPEN_ATTEMPT_MS,
     useHandoffResolver,
     type SubmissionAttempt,
-    type SubmissionStatus,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
 import { swapFunnel } from '../analytics'
@@ -218,13 +217,6 @@ export const settleUnknownHandoff = async (
     swapFunnel.lateFailed(record.swapIdStr, 'submission', 'unknown')
     deps.removeHandoff(record.signRequestId)
 }
-
-const ALL_SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
-    ...OPEN_SUBMISSION_STATUSES,
-    'confirmed',
-    'failed',
-    'replaced',
-]
 
 /**
  * Sign requests a resolve, a settle or the ledger read is finishing. Two at
@@ -432,7 +424,12 @@ export const useSwapCosignResolver = ({
                 getSubmissionAttemptsByTxIds({
                     scope,
                     txIds,
-                    statuses: ALL_SUBMISSION_STATUSES,
+                    statuses: [
+                        ...OPEN_SUBMISSION_STATUSES,
+                        'confirmed',
+                        'failed',
+                        'replaced',
+                    ],
                 }),
         }),
         [markConfirmed, removeHandoff],
