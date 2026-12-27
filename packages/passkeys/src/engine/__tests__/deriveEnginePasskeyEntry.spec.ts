@@ -35,6 +35,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => engine.store,
     keystoreSubtle: webcrypto.subtle,
     PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
+    passkeyMainKeyId: (seedKeyId: string) => `${seedKeyId}-passkey-main`,
 }))
 
 import {
