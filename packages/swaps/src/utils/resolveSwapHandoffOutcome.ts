@@ -173,7 +173,10 @@ export const resolveSwapHandoffOutcome = async ({
         outcome,
         // A crash-recovered record that already landed on chain: the shared
         // orchestrator replays the post-submit tail instead of re-submitting.
-        alreadySubmittedTxIds: record.submission?.txIds,
+        // Ids of a submit that got no answer prove nothing landed.
+        alreadySubmittedTxIds: record.submission?.isUnknown
+            ? undefined
+            : record.submission?.txIds,
         deps: {
             recordSubmitted: deps.markSubmitted,
             // Interleave each group's pre-signed slots with the assembled

@@ -180,6 +180,23 @@ describe('resolveSwapHandoffOutcome', () => {
         ).toBeUndefined()
     })
 
+    test('does not claim a submission whose outcome is unknown as landed', async () => {
+        await resolve(
+            makeRecord({
+                submission: {
+                    txIds: ['txid-1'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            }),
+        )
+
+        expect(
+            vi.mocked(completeMultisigHandoff).mock.calls[0][1]
+                .alreadySubmittedTxIds,
+        ).toBeUndefined()
+    })
+
     test('submit: interleaves pre-signed + assembled bytes and submits the group', async () => {
         const completionDeps = await resolve()
 
