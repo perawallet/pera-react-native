@@ -366,7 +366,7 @@ describe('sync phases', () => {
         })
 
         it('runs only the requested kinds against the held asset ids', async () => {
-            mocks.fetchAndPersistPrices.mockResolvedValue(undefined)
+            mocks.fetchAndPersistPrices.mockResolvedValue({ hasChanges: true })
 
             const result = await syncAssetsPhase(
                 MAINNET,
@@ -386,9 +386,40 @@ describe('sync phases', () => {
             expect(result.succeededKinds).toEqual(['prices'])
         })
 
+        it('reports writes only when a kind stored something', async () => {
+            mocks.fetchAndPersistPrices.mockResolvedValue({ hasChanges: false })
+            const quiet = await syncAssetsPhase(
+                MAINNET,
+                ['prices'],
+                'x',
+                session,
+            )
+            expect(quiet.hasSuccess).toBe(true)
+            expect(quiet.hasWrites).toBe(false)
+
+            mocks.fetchAndPersistPrices.mockResolvedValue({ hasChanges: true })
+            const priced = await syncAssetsPhase(
+                MAINNET,
+                ['prices'],
+                'x',
+                session,
+            )
+            expect(priced.hasWrites).toBe(true)
+
+            mocks.fetchAndPersistPrices.mockResolvedValue({ hasChanges: false })
+            mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
+            const metadata = await syncAssetsPhase(
+                MAINNET,
+                ['assets', 'prices'],
+                'x',
+                session,
+            )
+            expect(metadata.hasWrites).toBe(true)
+        })
+
         it('reports which kinds succeeded when one fails', async () => {
             mocks.fetchAndPersistAssets.mockRejectedValue(new Error('boom'))
-            mocks.fetchAndPersistPrices.mockResolvedValue(undefined)
+            mocks.fetchAndPersistPrices.mockResolvedValue({ hasChanges: true })
 
             const result = await syncAssetsPhase(
                 MAINNET,
@@ -408,6 +439,7 @@ describe('sync phases', () => {
         it('leaves prices due when only the native price failed, and still shows the others', async () => {
             mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
             mocks.fetchAndPersistPrices.mockResolvedValue({
+                hasChanges: true,
                 nativeFailure: new Error('timeout'),
             })
 
@@ -431,7 +463,7 @@ describe('sync phases', () => {
 
         it('prices a non-Algorand scope under that scope', async () => {
             mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
-            mocks.fetchAndPersistPrices.mockResolvedValue(undefined)
+            mocks.fetchAndPersistPrices.mockResolvedValue({ hasChanges: true })
 
             const result = await syncAssetsPhase(
                 ETHEREUM,

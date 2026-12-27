@@ -88,6 +88,21 @@ describe('fetchAndPersistPrices', () => {
         expect(getPricesMock).not.toHaveBeenCalled()
     })
 
+    test('reports whether it stored a price', async () => {
+        answer([priced('0', '0.2')], [])
+        await expect(
+            fetchAndPersistPrices(['123', '0'], mainnetScope),
+        ).resolves.toEqual({ hasChanges: true })
+
+        getStaleOrMissingPriceAssetIdsMock.mockResolvedValue([])
+        await expect(
+            fetchAndPersistPrices(['123', '0'], mainnetScope),
+        ).resolves.toEqual({ hasChanges: false })
+        await expect(fetchAndPersistPrices([], mainnetScope)).resolves.toEqual({
+            hasChanges: false,
+        })
+    })
+
     test('saves no price, and asks for no more, when the database was cleared during the read', async () => {
         getPricesMock.mockImplementation(async (refs: AssetRef[]) => {
             await endDatabaseSessions()
@@ -169,7 +184,7 @@ describe('fetchAndPersistPrices', () => {
 
         await expect(
             fetchAndPersistPrices(['123', '0'], mainnetScope),
-        ).resolves.toBeUndefined()
+        ).resolves.toEqual({ hasChanges: true })
 
         const rows = upsertAssetPricesMock.mock.calls.flatMap(c => c[0].prices)
         expect(rows.map((r: { assetId: string }) => r.assetId)).toEqual(['123'])
@@ -180,7 +195,7 @@ describe('fetchAndPersistPrices', () => {
 
         await expect(
             fetchAndPersistPrices(['123', '0'], mainnetScope),
-        ).resolves.toBeUndefined()
+        ).resolves.toEqual({ hasChanges: true })
 
         expect(upsertAssetPricesMock).toHaveBeenCalledWith({
             prices: [expect.objectContaining({ assetId: '0' })],
@@ -194,7 +209,7 @@ describe('fetchAndPersistPrices', () => {
 
         await expect(
             fetchAndPersistPrices(['123', '0'], mainnetScope),
-        ).resolves.toEqual({ nativeFailure: failure })
+        ).resolves.toEqual({ hasChanges: true, nativeFailure: failure })
 
         expect(upsertAssetPricesMock).toHaveBeenCalledWith({
             prices: [expect.objectContaining({ assetId: '123' })],
@@ -275,6 +290,15 @@ describe('fetchAndPersistPrices', () => {
                 assetIds: ['456'],
                 scope: mainnetScope,
             })
+        })
+
+        test('counts as a change when it is dropped, though no price was stored', async () => {
+            answer([], [unpriced('456')] as unknown as AssetPrice[])
+            getPriceMissAssetIdsMock.mockResolvedValue(['456'])
+
+            await expect(
+                fetchAndPersistPrices(['456'], mainnetScope),
+            ).resolves.toEqual({ hasChanges: true })
         })
 
         test('is kept on the first such answer, which is recorded as a miss', async () => {

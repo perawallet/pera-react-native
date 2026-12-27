@@ -224,7 +224,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     invalidateAssetQueries: vi.fn(),
     invalidateAssetQueriesForScope: vi.fn(),
     fetchAndPersistAssets: vi.fn(() => Promise.resolve()),
-    fetchAndPersistPrices: vi.fn(() => Promise.resolve()),
+    fetchAndPersistPrices: vi.fn(() => Promise.resolve({ hasChanges: true })),
 }))
 
 vi.mock('@perawallet/wallet-core-transactions', () => ({
@@ -348,7 +348,7 @@ describe('SyncService', () => {
             Promise.resolve(),
         )
         vi.mocked(fetchAndPersistPrices).mockImplementation(() =>
-            Promise.resolve(),
+            Promise.resolve({ hasChanges: true }),
         )
         vi.mocked(fetchAndPersistTransactions).mockImplementation(() =>
             Promise.resolve(),
@@ -1613,11 +1613,57 @@ describe('SyncService', () => {
                 MAINNET,
             )
             expect(fetchAndPersistAssets).not.toHaveBeenCalled()
-            expect(invalidateAssetQueries).toHaveBeenCalledWith(queryClient)
+        })
 
-            vi.mocked(fetchAndPersistAccount).mockImplementation(() =>
-                Promise.resolve({ changed: true, holdingsChanged: true }),
+        it("reloads only the refreshed network's reads when prices were stored over unchanged holdings", async () => {
+            const { fetchAndPersistAccount, invalidateAccountQueriesForScope } =
+                await import('@perawallet/wallet-core-accounts')
+            const { invalidateAssetQueries, invalidateAssetQueriesForScope } =
+                await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistAccount).mockResolvedValue({
+                changed: true,
+                holdingsChanged: false,
+                observedCursor: null,
+            })
+
+            await service.refreshAccounts(['ADDR1'], MAINNET)
+
+            expect(invalidateAssetQueriesForScope).toHaveBeenCalledWith(
+                queryClient,
+                MAINNET,
+                { includeNetworkReads: false },
             )
+            expect(invalidateAccountQueriesForScope).toHaveBeenCalledWith(
+                queryClient,
+                MAINNET,
+                { includeCharts: false },
+            )
+            expect(invalidateAssetQueries).not.toHaveBeenCalled()
+        })
+
+        it('reloads no asset query when the price pass stored nothing', async () => {
+            const { fetchAndPersistAccount, invalidateAccountQueriesForScope } =
+                await import('@perawallet/wallet-core-accounts')
+            const {
+                fetchAndPersistPrices,
+                invalidateAssetQueries,
+                invalidateAssetQueriesForScope,
+            } = await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistAccount).mockResolvedValue({
+                changed: true,
+                holdingsChanged: false,
+                observedCursor: null,
+            })
+            vi.mocked(fetchAndPersistPrices).mockResolvedValue({
+                hasChanges: false,
+            })
+
+            await service.refreshAccounts(['ADDR1'], MAINNET)
+
+            expect(fetchAndPersistPrices).toHaveBeenCalled()
+            expect(invalidateAssetQueries).not.toHaveBeenCalled()
+            expect(invalidateAssetQueriesForScope).not.toHaveBeenCalled()
+            expect(invalidateAccountQueriesForScope).not.toHaveBeenCalled()
         })
 
         it('never throws and still invalidates account/tx queries when asset enrichment fails', async () => {
@@ -1798,8 +1844,32 @@ describe('SyncService', () => {
             Promise.resolve(),
         )
         vi.mocked(fetchAndPersistPrices).mockImplementation(() =>
-            Promise.resolve(),
+            Promise.resolve({ hasChanges: true }),
         )
+    })
+
+    it('reloads nothing after a quiet price round that stored nothing', async () => {
+        const { fetchAndPersistAccount, invalidateAccountQueriesForScope } =
+            await import('@perawallet/wallet-core-accounts')
+        const { fetchAndPersistPrices, invalidateAssetQueriesForScope } =
+            await import('@perawallet/wallet-core-assets')
+        vi.mocked(fetchAndPersistAccount).mockResolvedValue({
+            changed: false,
+            holdingsChanged: false,
+            observedCursor: null,
+        })
+        mockSyncedAt = { 'algorand/mainnet': { assets: Date.now() } }
+        vi.mocked(fetchAndPersistPrices).mockResolvedValue({
+            hasChanges: false,
+        })
+
+        service.start()
+        await vi.advanceTimersByTimeAsync(50)
+        service.stop()
+
+        expect(fetchAndPersistPrices).toHaveBeenCalled()
+        expect(invalidateAssetQueriesForScope).not.toHaveBeenCalled()
+        expect(invalidateAccountQueriesForScope).not.toHaveBeenCalled()
     })
 
     it('invalidates only the changed accounts after the debounce window', async () => {
@@ -2264,7 +2334,9 @@ describe('SyncService', () => {
                 holdingsChanged: false,
             })
             vi.mocked(fetchAndPersistAssets).mockResolvedValue()
-            vi.mocked(fetchAndPersistPrices).mockResolvedValue()
+            vi.mocked(fetchAndPersistPrices).mockResolvedValue({
+                hasChanges: true,
+            })
             vi.mocked(fetchAndPersistTransactions).mockResolvedValue()
 
             // tick2 fires at the backed-off +6000 and succeeds → interval resets.
