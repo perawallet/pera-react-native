@@ -405,7 +405,7 @@ describe('sync phases', () => {
             )
         })
 
-        it('leaves prices due when only the native price failed, and still shows the others', async () => {
+        it('paces the retry of a failed native price like any price pass, and still shows the others', async () => {
             mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
             mocks.fetchAndPersistPrices.mockResolvedValue({
                 nativeFailure: new Error('timeout'),
@@ -419,7 +419,7 @@ describe('sync phases', () => {
             )
 
             expect(result).toMatchObject({
-                succeededKinds: ['assets'],
+                succeededKinds: ['assets', 'prices'],
                 hasSuccess: true,
                 hasFailure: true,
             })
