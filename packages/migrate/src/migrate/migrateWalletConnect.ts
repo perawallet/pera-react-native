@@ -198,9 +198,15 @@ export const migrateWalletConnect = async (
 
     for (const session of sessions) {
         const reconstructed = toConnection(session)
+        // Decided, and counted, by the run that left the others waiting.
+        if (
+            reconstructed &&
+            options.onlyClientIds?.includes(reconstructed.clientId) === false
+        ) {
+            continue
+        }
         if (
             !reconstructed ||
-            options.onlyClientIds?.includes(reconstructed.clientId) === false ||
             seenIds.has(reconstructed.clientId) ||
             seenTopics.has(reconstructed.topic)
         ) {
