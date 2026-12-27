@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { ComponentProps } from 'react'
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { ThemeProvider, type Theme } from '@rneui/themed'
 import { fireEvent, render, screen } from '@test-utils/render'
@@ -24,6 +25,7 @@ describe('PWIcon forwarded props', () => {
     const theme = getTheme('light') as Theme
     let RealPWIcon: (typeof import('../PWIcon'))['PWIcon']
     let getCapturedProps: () => Record<string, unknown>
+    let getCapturedHitSlop: () => unknown
     let getCapturedStyle: () => StyleProp<ViewStyle> | undefined
 
     // Load the real component + its capturing icon leaf once — the icon
@@ -32,16 +34,33 @@ describe('PWIcon forwarded props', () => {
     // module. Both tests re-render through the one captured leaf instead.
     beforeAll(async () => {
         let capturedProps: Record<string, unknown> = {}
+        let capturedHitSlop: unknown
         vi.doMock('@assets/icons/algo.svg', () => ({
             default: (props: Record<string, unknown>) => {
                 capturedProps = props
                 return null
             },
         }))
+        vi.doMock('../../PWTouchableOpacity', async importOriginal => {
+            const actual =
+                await importOriginal<
+                    typeof import('../../PWTouchableOpacity')
+                >()
+            return {
+                ...actual,
+                PWTouchableOpacity: (
+                    props: ComponentProps<typeof actual.PWTouchableOpacity>,
+                ) => {
+                    capturedHitSlop = props.hitSlop
+                    return <actual.PWTouchableOpacity {...props} />
+                },
+            }
+        })
         const mod =
             await vi.importActual<typeof import('../PWIcon')>('../PWIcon')
         RealPWIcon = mod.PWIcon
         getCapturedProps = () => capturedProps
+        getCapturedHitSlop = () => capturedHitSlop
         getCapturedStyle = () =>
             capturedProps.style as StyleProp<ViewStyle> | undefined
     })
@@ -144,6 +163,55 @@ describe('PWIcon forwarded props', () => {
         fireEvent.click(button)
         expect(onPress).toHaveBeenCalledTimes(1)
     })
+
+    it.each(['sm', 'md', 'lg', 'xxl'] as const)(
+        'gives a pressable %s icon a target of at least 44 points',
+        size => {
+            render(
+                <ThemeProvider theme={theme}>
+                    <RealPWIcon
+                        name='algo'
+                        size={size}
+                        onPress={vi.fn()}
+                        accessibilityLabel='Info'
+                    />
+                </ThemeProvider>,
+                { bare: true },
+            )
+
+            const slop = getCapturedHitSlop() as number
+            expect(slop).toBeGreaterThanOrEqual(0)
+            expect(
+                getIconPixelSize(theme, size) + 2 * slop,
+            ).toBeGreaterThanOrEqual(44)
+        },
+    )
+
+    it.each([
+        { allowRapidPress: undefined, presses: 1 },
+        { allowRapidPress: true, presses: 2 },
+    ])(
+        'answers a double tap $presses time(s) when allowRapidPress is $allowRapidPress',
+        ({ allowRapidPress, presses }) => {
+            const onPress = vi.fn()
+            render(
+                <ThemeProvider theme={theme}>
+                    <RealPWIcon
+                        name='algo'
+                        onPress={onPress}
+                        allowRapidPress={allowRapidPress}
+                        accessibilityLabel='Info'
+                    />
+                </ThemeProvider>,
+                { bare: true },
+            )
+
+            fireEvent.click(screen.getByRole('button', { name: 'Info' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Info' }))
+
+            expect(onPress).toHaveBeenCalledTimes(presses)
+        },
+    )
 
     it('does not forward disabled to an icon with no onPress of its own', () => {
         render(

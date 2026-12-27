@@ -226,6 +226,7 @@ export const useCollectibleDetail = (
                                   : 'nft_visibility.hide',
                           ),
                           icon: 'eye',
+                          testID: 'collectible_toggle_hidden',
                           onPress: handleToggleHidden,
                       },
                   ]

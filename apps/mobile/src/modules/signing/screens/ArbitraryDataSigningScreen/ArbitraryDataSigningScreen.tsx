@@ -46,6 +46,7 @@ export const ArbitraryDataSigningScreen = () => {
                         title={t('common.close.label')}
                         variant='primary'
                         onPress={handleReject}
+                        testID='arbitrary-data-quantum-blocked-close'
                     />
                 }
             >

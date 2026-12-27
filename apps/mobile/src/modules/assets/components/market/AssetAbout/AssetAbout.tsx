@@ -78,6 +78,7 @@ export const AssetAbout = ({
                         }
                         variant='linkPositive'
                         paddingStyle='none'
+                        testID='asset_about_copy_id'
                     />
                 </KeyValueRow>
             )}
@@ -94,6 +95,7 @@ export const AssetAbout = ({
                         }
                         variant='linkPositive'
                         paddingStyle='none'
+                        testID='asset_about_copy_creator'
                     />
                 </KeyValueRow>
             )}
@@ -108,6 +110,7 @@ export const AssetAbout = ({
                         title={assetLink.label}
                         variant='link'
                         paddingStyle='none'
+                        testID='asset_about_url'
                     />
                 </KeyValueRow>
             )}
@@ -122,6 +125,7 @@ export const AssetAbout = ({
                         title={explorerLink.label}
                         variant='link'
                         paddingStyle='none'
+                        testID='asset_about_explorer'
                     />
                 </KeyValueRow>
             )}
@@ -135,6 +139,7 @@ export const AssetAbout = ({
                         title={t('asset_details.about.open_browser')}
                         onPress={() => openInBrowser(projectUrl)}
                         variant='link'
+                        testID='asset_about_project_url'
                     />
                 </KeyValueRow>
             )}

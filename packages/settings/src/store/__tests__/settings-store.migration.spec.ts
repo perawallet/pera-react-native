@@ -17,6 +17,7 @@ import { useSettingsStore } from '../store'
 import v1 from '../__fixtures__/settings-store/v1.json'
 import v2 from '../__fixtures__/settings-store/v2.json'
 import v3 from '../__fixtures__/settings-store/v3.json'
+import v4 from '../__fixtures__/settings-store/v4.json'
 
 describe('settings-store migration', () => {
     it.each([
@@ -46,7 +47,8 @@ describe('settings-store migration', () => {
                 },
             },
         },
-        { fixture: v3, expected: v3.state },
+        { fixture: v3, expected: v4.state },
+        { fixture: v4, expected: v4.state },
     ])(
         'hydrates the v$fixture.version fixture to its migrated state',
         async ({ fixture, expected }) => {

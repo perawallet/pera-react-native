@@ -12,7 +12,7 @@
 
 import { useMemo } from 'react'
 import { useLanguage } from '@hooks/useLanguage'
-import { PWIcon, PWTouchableOpacity, PWView, PWText } from '@components/core'
+import { PWIcon, PWView, PWText } from '@components/core'
 import { useStyles } from './styles'
 import { getDisplayHost } from './getDisplayHost'
 import { WebViewAccountChip } from './WebViewAccountChip'
@@ -45,18 +45,14 @@ export const WebViewTitleBar = ({
     return (
         <PWView style={styles.titleBar}>
             <PWView style={styles.titleIconContainer}>
-                <PWTouchableOpacity
+                <PWIcon
                     testID='webview_close_button'
+                    name='cross'
                     onPress={onCloseRequested}
-                    accessibilityRole='button'
+                    variant='primary'
+                    size='md'
                     accessibilityLabel={t('common.close.label')}
-                >
-                    <PWIcon
-                        name='cross'
-                        variant='primary'
-                        size='md'
-                    />
-                </PWTouchableOpacity>
+                />
             </PWView>
             <PWView style={styles.titleBarTextContainer}>
                 <PWText
@@ -68,6 +64,8 @@ export const WebViewTitleBar = ({
                 <PWText
                     variant='caption'
                     numberOfLines={1}
+                    // The end of a host names its owner; the start is free text.
+                    ellipsizeMode='head'
                     style={styles.url}
                 >
                     {domain}
@@ -82,6 +80,7 @@ export const WebViewTitleBar = ({
                         variant='primary'
                         size='md'
                         accessibilityLabel={t('common.webview.reload')}
+                        testID='webview_reload_button'
                     />
                 </PWView>
             </PWView>

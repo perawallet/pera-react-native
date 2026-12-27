@@ -78,6 +78,7 @@ export const RekeyedToRow = ({
                     onPress={handleCopyAddress}
                     onLongPress={handleCopyAddress}
                     hitSlop={8}
+                    testID='account_info_rekeyed_to_copy'
                 >
                     <PWView style={styles.rekeyedRowText}>
                         <PWText

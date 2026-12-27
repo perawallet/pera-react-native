@@ -93,12 +93,12 @@ export const toAssetMetadata = (
     isQuarantined: isQuarantined(item),
 })
 
-/** Null when the backend has no price: a miss, never a zero price. */
+/** Null when the item carries no price: a miss, never a zero price. */
 export const toPriceRow = (
     assetId: string,
     item: AssetItemSchemaOutput,
 ): Nullable<AssetPriceRow> =>
-    item.usd_value === null
+    item.usd_value == null
         ? null
         : {
               assetId,

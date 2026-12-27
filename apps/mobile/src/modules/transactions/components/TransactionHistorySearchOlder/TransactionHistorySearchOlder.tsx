@@ -28,6 +28,7 @@ export const TransactionHistorySearchOlder = ({
             title={t('asset_details.transaction_list.search_older')}
             variant='link'
             onPress={onPress}
+            testID='history_search_older'
         />
     )
 }

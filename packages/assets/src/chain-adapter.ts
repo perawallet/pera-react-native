@@ -47,6 +47,11 @@ export type AssetAuthorities = {
     clawbackAddress: Nullable<string>
 }
 
+/** `usdPrice: null`: the source answered that it knows no price for the asset. */
+export type AssetPriceAnswer =
+    | AssetPrice
+    | { assetRef: AssetRef; usdPrice: null; usdChange24hPercent?: undefined }
+
 export type AssetSearchParams = {
     query: string
     cursor?: string
@@ -165,12 +170,13 @@ export interface AssetsChainAdapter {
         scope: ChainScope,
     ): Promise<AssetSearchPage>
     /**
-     * USD per whole unit for each ref the source has a price for, keyed by the
-     * requested ref. A ref with no known price is left out, never priced 0, so
-     * the caller can record the miss under `scope`. Resolves `[]` for no refs;
-     * rejects a ref or a scope on another chain.
+     * USD per whole unit for each ref, keyed by the requested ref. A ref the
+     * source says it has no price for answers `null`, never 0; one it was not
+     * asked about or did not answer is left out, so that a gap can't pass for
+     * a lost price. Resolves `[]` for no refs; rejects a ref or a scope on
+     * another chain.
      */
-    getPrices(refs: AssetRef[], scope: ChainScope): Promise<AssetPrice[]>
+    getPrices(refs: AssetRef[], scope: ChainScope): Promise<AssetPriceAnswer[]>
     /**
      * USD per whole unit over `period`, oldest first; `[]` when the source has
      * no chart for the asset. Absent on a chain with no price history, whose

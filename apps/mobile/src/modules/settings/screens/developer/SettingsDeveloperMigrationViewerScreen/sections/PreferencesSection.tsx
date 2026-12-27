@@ -35,7 +35,6 @@ const PREFERENCE_KEYS: Array<keyof LegacyPreferences> = [
     'assetFilterDisplayNFT',
     'assetFilterDisplayOptedInNFT',
     'collectibleFilterNotOwned',
-    'nftFilterDisplayWatchAccountNFTs',
     'nftListingViewType',
     'accountSortPreference',
     'assetSortPreference',

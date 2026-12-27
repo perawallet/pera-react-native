@@ -39,7 +39,6 @@ export type MigrationStepName =
     | 'auth'
     | 'walletConnect'
     | 'passkeys'
-    | 'stashed'
 
 export type MigrationStepVersions = Partial<Record<MigrationStepName, number>>
 

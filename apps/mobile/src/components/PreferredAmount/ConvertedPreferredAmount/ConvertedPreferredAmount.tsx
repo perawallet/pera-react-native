@@ -20,7 +20,6 @@ import { useHomeChainScope } from '@hooks/useHomeChainScope'
 export const ConvertedPreferredAmount = ({
     sourceAmount,
     sourceAssetId,
-    forceFallback,
     usdPrice,
     scope,
     density = 'detailed',
@@ -30,11 +29,10 @@ export const ConvertedPreferredAmount = ({
     const { displayCurrency, convertedValue, isPending } = usePreferredAmount(
         sourceAmount,
         sourceAssetId,
-        forceFallback,
         usdPrice,
         scope,
     )
-    // The preferred/fallback currency is a settings value, so its ALGO ticker is
+    // The preferred currency is a settings value, so its ALGO ticker is
     // trusted — translate it into the id-keyed identity.
     const displayAssetId = displayCurrencyToAssetId(
         displayCurrency,

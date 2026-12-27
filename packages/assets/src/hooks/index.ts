@@ -30,6 +30,7 @@ export * from './useIsNativeAssetId'
 
 export {
     invalidateAssetQueries,
+    invalidateAssetQueriesForScope,
     isAssetQuery,
     getAssetsQueryKey,
     isAssetPriceHistoryQuery,

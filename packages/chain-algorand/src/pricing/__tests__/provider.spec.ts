@@ -20,6 +20,7 @@ vi.mock('../../assets/api', () => ({
     fetchPublicAssetDetails: fetchPublicAssetDetailsMock,
 }))
 
+import { Decimal } from 'decimal.js'
 import type { AssetRef } from '@perawallet/wallet-core-chain-contract'
 import { fetchPeraUsdPrices } from '../provider'
 
@@ -46,26 +47,28 @@ describe('fetchPeraUsdPrices', () => {
             ['555', '777'],
             'mainnet',
         )
-        expect(prices.map(p => [p.assetRef, p.usdPrice.toString()])).toEqual([
+        expect(prices.map(p => [p.assetRef, p.usdPrice?.toString()])).toEqual([
             [refs[0], '0.2'],
             [refs[1], '1.5'],
             [refs[2], '3'],
         ])
     })
 
-    test('drops a price: null row', async () => {
+    test('answers null for a price: null row and leaves out a ref with no row', async () => {
         fetchAssetPricesMock.mockResolvedValue([
             { asset_id: '555', price: '1.5', currency: 'USD' },
             { asset_id: '777', price: null, currency: 'USD' },
         ])
 
         const prices = await fetchPeraUsdPrices(
-            [ref('555'), ref('777')],
+            [ref('555'), ref('777'), ref('888')],
             'testnet',
         )
 
-        expect(prices).toHaveLength(1)
-        expect(prices[0].assetRef).toEqual(ref('555'))
+        expect(prices).toEqual([
+            { assetRef: ref('555'), usdPrice: new Decimal('1.5') },
+            { assetRef: ref('777'), usdPrice: null },
+        ])
     })
 
     test.each([
@@ -105,7 +108,7 @@ describe('fetchPeraUsdPrices', () => {
 
             const [price] = await fetchPeraUsdPrices([ref('0')], 'mainnet')
 
-            expect(price.usdPrice.toString()).toBe('0.2')
+            expect(price.usdPrice?.toString()).toBe('0.2')
             expect(price.usdChange24hPercent).toBeUndefined()
         },
     )
@@ -131,7 +134,7 @@ describe('fetchPeraUsdPrices', () => {
             'mainnet',
         )
 
-        expect(prices.map(p => p.usdPrice.toString())).toEqual(['1.5', '3'])
+        expect(prices.map(p => p.usdPrice?.toString())).toEqual(['1.5', '3'])
         expect(prices[0].usdChange24hPercent?.toString()).toBe('-1.25')
         expect(prices[1].usdChange24hPercent).toBeUndefined()
     })

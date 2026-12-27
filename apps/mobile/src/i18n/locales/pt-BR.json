@@ -4450,7 +4450,10 @@
             "asset_roles_warning": "Esta transação define quem controla o ativo {{id}}. Uma função deixada vazia nunca mais poderá ser atribuída. Revise com atenção antes de assinar.",
             "asset_roles_group_warning": "Este grupo de transações define quem controla um ativo. Uma função deixada vazia nunca mais poderá ser atribuída. Revise com atenção antes de assinar.",
             "asset_destroy_warning": "Esta transação destrói permanentemente o ativo {{id}}. Revise com atenção antes de assinar.",
-            "asset_destroy_group_warning": "Este grupo de transações destrói permanentemente um ativo. Revise com atenção antes de assinar."
+            "asset_destroy_group_warning": "Este grupo de transações destrói permanentemente um ativo. Revise com atenção antes de assinar.",
+            "non_participation_warning": "Esta transação marca a seguinte conta como não participante: {{address}}.",
+            "non_participation_group_warning": "Este grupo de transações marca uma das suas contas como não participante.",
+            "non_participation_warning_bold": "Isso é permanente. A conta nunca mais poderá ficar online nem ganhar recompensas de staking. Revise com atenção antes de assinar."
         },
         "fee_warning": {
             "title": "Taxas fora do padrão",
@@ -4501,7 +4504,8 @@
             "state_proof_key": "Chave de prova de estado",
             "status": "Status do registro",
             "online": "Online",
-            "offline": "Offline"
+            "offline": "Offline",
+            "non_participating": "Permanentemente não participante"
         },
         "heartbeat": {
             "description": "Um heartbeat comprova que uma conta continua online e participando do consenso da Algorand. Não movimenta fundos.",

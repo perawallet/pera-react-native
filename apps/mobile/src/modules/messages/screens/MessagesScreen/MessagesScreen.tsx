@@ -52,6 +52,7 @@ export const MessagesScreen = () => {
                     name='sliders'
                     onPress={openSettingsModal}
                     accessibilityLabel={t('screens.settings')}
+                    testID='messages_settings_button'
                 />
             ) : (
                 <PWTouchableIcon

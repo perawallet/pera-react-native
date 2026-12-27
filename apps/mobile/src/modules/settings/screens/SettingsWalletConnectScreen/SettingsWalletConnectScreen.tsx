@@ -59,6 +59,7 @@ export const SettingsWalletConnectScreen = () => {
                         name='camera'
                         onPress={scannerState.open}
                         accessibilityLabel={t('address_entry.scan_qr')}
+                        testID='wallet_connect_scan_button'
                     />
                 </PWView>
             ) : null,
@@ -140,11 +141,13 @@ export const SettingsWalletConnectScreen = () => {
                         titleStyle={styles.deleteButtonTitle}
                         onPress={handleDeleteAll}
                         disabled={isLoading}
+                        testID='wallet_connect_clear_all_confirm'
                     />
                     <Dialog.Button
                         title={t('common.cancel.label')}
                         onPress={deleteState.close}
                         disabled={isLoading}
+                        testID='wallet_connect_clear_all_cancel'
                     />
                 </Dialog.Actions>
             </Dialog>

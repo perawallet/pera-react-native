@@ -222,16 +222,29 @@ export const syncAssetsPhase = async (
     // Fetched and stored under the synced scope so DB JOINs line up.
     const assetIds = await getAllHeldAssetIdsForNetwork({ scope })
     session.assertOpen()
-    const results = await Promise.allSettled(
-        kinds.map(async kind =>
-            kind === 'assets'
-                ? fetchAndPersistAssets(assetIds, scope)
-                : fetchAndPersistPrices(assetIds, scope),
-        ),
+    let nativePriceFailure: Optional<PromiseRejectedResult>
+    const settled = await Promise.allSettled(
+        kinds.map(async kind => {
+            if (kind === 'assets') return fetchAndPersistAssets(assetIds, scope)
+            const incomplete = await fetchAndPersistPrices(assetIds, scope)
+            if (incomplete) {
+                nativePriceFailure = {
+                    status: 'rejected',
+                    reason: incomplete.nativeFailure,
+                }
+            }
+        }),
     )
-    logPhaseFailures(phase, results, scope, i => kinds[i])
+    // Beside the pass's own result, not in its place: the other prices were
+    // saved and have to be shown.
+    const results = nativePriceFailure
+        ? [...settled, nativePriceFailure]
+        : settled
+    logPhaseFailures(phase, results, scope, i => kinds[i] ?? 'native-price')
     const succeededKinds = kinds.filter(
-        (_, i) => results[i].status === 'fulfilled',
+        (kind, i) =>
+            settled[i].status === 'fulfilled' &&
+            !(kind === 'prices' && nativePriceFailure),
     )
     return { ...summarize(results), succeededKinds }
 }
