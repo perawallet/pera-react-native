@@ -82,6 +82,7 @@ export const WebViewTitleBar = ({
                         variant='primary'
                         size='md'
                         accessibilityLabel={t('common.webview.reload')}
+                        testID='webview_reload_button'
                     />
                 </PWView>
             </PWView>

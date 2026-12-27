@@ -175,6 +175,7 @@ export const ConnectionApprovalViewHeader = ({
                                     variant='link'
                                     onPress={onPressUrl}
                                     title={peerUrlLabel}
+                                    testID='wc_connection_url'
                                 />
                             ) : (
                                 <PWText

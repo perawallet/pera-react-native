@@ -42,6 +42,7 @@ export const SettingsPasskeyScreen = () => {
                     name='camera'
                     onPress={screen.onOpenScanner}
                     accessibilityLabel={t('address_entry.scan_qr')}
+                    testID='settings_passkeys_scan_button'
                 />
             </PWView>
         ) : null,

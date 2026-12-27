@@ -60,6 +60,7 @@ export const ReceiveFundsRoutes = () => {
                             name='cross'
                             onPress={onFinished}
                             accessibilityLabel={t('common.close.label')}
+                            testID='receive_close_button'
                         />
                     ),
                 }}
@@ -80,6 +81,7 @@ export const ReceiveFundsRoutes = () => {
                                       accessibilityLabel={t(
                                           'common.close.label',
                                       )}
+                                      testID='receive_close_button'
                                   />
                               ),
                           }),

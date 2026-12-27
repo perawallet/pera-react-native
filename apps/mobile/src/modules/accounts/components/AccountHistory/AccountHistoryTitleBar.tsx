@@ -89,6 +89,7 @@ export const AccountHistoryTitleBar = memo(
                                 paddingStyle='dense'
                                 onPress={onExportCsv}
                                 isLoading={isExportingCsv}
+                                testID='account_history_export_csv_button'
                             />
                         )}
                     </PWView>

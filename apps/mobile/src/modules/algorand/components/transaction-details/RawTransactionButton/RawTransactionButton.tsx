@@ -49,6 +49,7 @@ export const RawTransactionButton = ({
             iconRight='code'
             onPress={handleOpen}
             paddingStyle='dense'
+            testID='raw_transaction_button'
         />
     )
 }

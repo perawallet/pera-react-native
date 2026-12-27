@@ -61,6 +61,7 @@ export const TransactionWarnings = ({
                 rightIcon='chevron-right'
                 variant='error'
                 style={styles.panelButton}
+                testID='transaction_warnings_button'
             />
         </PWView>
     )

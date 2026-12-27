@@ -58,6 +58,7 @@ export const WebViewFooterBar = ({
                 variant='primary'
                 disabled={!canGoBack}
                 accessibilityLabel={t('common.go_back.label')}
+                testID='webview_back_button'
             />
             <PWIcon
                 name='chevron-right'
@@ -65,6 +66,7 @@ export const WebViewFooterBar = ({
                 variant='primary'
                 disabled={!canGoForward}
                 accessibilityLabel={t('common.forward.label')}
+                testID='webview_forward_button'
             />
             <PWIcon
                 name='house'
@@ -72,6 +74,7 @@ export const WebViewFooterBar = ({
                 variant='primary'
                 disabled={isHome}
                 accessibilityLabel={t('tabbar.home')}
+                testID='webview_home_button'
             />
             {showFavorite ? (
                 <PWIcon
@@ -83,6 +86,7 @@ export const WebViewFooterBar = ({
                             ? 'discover.dapp_row.unfavorite'
                             : 'discover.dapp_row.favorite',
                     )}
+                    testID='webview_favorite_button'
                 />
             ) : (
                 <PWView />

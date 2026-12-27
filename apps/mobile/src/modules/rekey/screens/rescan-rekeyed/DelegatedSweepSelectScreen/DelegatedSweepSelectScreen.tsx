@@ -87,6 +87,7 @@ export const DelegatedSweepSelectScreen = () => {
                         variant='primary'
                         title={t('ledger.fetch_accounts.retry')}
                         onPress={handleRetry}
+                        testID='rescan-rekeyed-retry'
                     />
                 }
             />
@@ -107,6 +108,7 @@ export const DelegatedSweepSelectScreen = () => {
                 action={{
                     label: t('rekey.rescan.empty_cta'),
                     onPress: handleSkip,
+                    testID: 'rescan-rekeyed-empty-skip',
                 }}
             />
         )

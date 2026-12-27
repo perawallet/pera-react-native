@@ -63,6 +63,7 @@ export const ChartPeriodSelection = ({
                                 ? styles.selectedButtonContainer
                                 : styles.unselectedButtonContainer,
                         ]}
+                        testID={`chart_period_${periodValue}`}
                     >
                         <PWText
                             style={
