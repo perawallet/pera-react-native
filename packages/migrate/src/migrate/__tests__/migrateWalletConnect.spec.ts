@@ -608,7 +608,7 @@ describe('migrateWalletConnect', () => {
                 onlyClientIds: ['shared'],
             })
 
-            expect(result).toEqual({ imported: 1, skipped: 2 })
+            expect(result).toEqual({ imported: 1, skipped: 0 })
             expect((await listConnections()).map(({ id }) => id)).toEqual([
                 'shared',
             ])

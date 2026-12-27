@@ -198,7 +198,7 @@ describe('runExtrasMigration > happy path', () => {
         expect(migrateDeviceIdentifiers).toHaveBeenCalledWith(
             data.deviceIdentifiers,
         )
-        expect(migrateContacts).toHaveBeenCalledWith(data.contacts)
+        expect(migrateContacts).toHaveBeenCalledWith(data.contacts, false)
         expect(migrateNotificationMutes).toHaveBeenCalledWith(
             data.notificationFilters,
         )
@@ -486,6 +486,34 @@ describe('runExtrasMigration > source reads', () => {
 
             expect(result.failed).toEqual([])
             expect(result.unrecoverable).toEqual([{ step, reason }])
+        },
+    )
+
+    it.each([
+        ['contacts', 'contacts', migrateContacts],
+        ['passkeys', 'passkeys', migratePasskeys],
+        ['walletConnectV1', 'walletConnect', migrateWalletConnect],
+    ] as const)(
+        'finishes the %s-backed step without running it once two earlier runs waited for its read',
+        async (key, step, migrate) => {
+            const data = () => buildData(failedReads(key, 'unknown'))
+
+            const waiting = await runExtrasMigration(data(), {
+                ...OPTIONS,
+                readDeferrals: { [step]: 1 },
+            })
+            const finished = await runExtrasMigration(data(), {
+                ...OPTIONS,
+                readDeferrals: { [step]: 2 },
+            })
+
+            expect(waiting.failed.map(failure => failure.step)).toEqual([step])
+            expect(waiting.unrecoverable).toBeUndefined()
+            expect(finished.failed).toEqual([])
+            expect(finished.unrecoverable).toEqual([
+                { step, reason: 'unknown' },
+            ])
+            expect(migrate).not.toHaveBeenCalled()
         },
     )
 

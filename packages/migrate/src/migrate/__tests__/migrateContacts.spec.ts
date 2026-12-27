@@ -71,6 +71,30 @@ describe('migrateContacts', () => {
         expect(writtenContacts()[0].name).toBe('ADDR_A')
     })
 
+    it('brings in only the contacts the first run dropped when it runs again', () => {
+        contactsStoreMock.contacts = [
+            { name: 'Kept', addresses: { algorand: 'ADDR_KEPT' } },
+        ]
+        const legacy = [
+            buildLegacyContact({ address: 'ADDR_KEPT', name: 'Kept' }),
+            buildLegacyContact({ address: 'ADDR_REMOVED', name: 'Removed' }),
+            buildLegacyContact({ address: 'ADDR_NULL', name: 'ADDR_NULL' }),
+            buildLegacyContact({ address: 'ADDR_EMPTY', name: '' }),
+        ]
+
+        const result = migrateContacts(legacy, true)
+        contactsStoreMock.contacts = writtenContacts()
+        const again = migrateContacts(legacy, true)
+
+        expect(result).toEqual({ imported: 2, skipped: 2 })
+        expect(writtenContacts().map(c => c.addresses.algorand)).toEqual([
+            'ADDR_KEPT',
+            'ADDR_NULL',
+            'ADDR_EMPTY',
+        ])
+        expect(again.imported).toBe(0)
+    })
+
     it('imports new contacts and writes them to the store', () => {
         const legacy = [
             buildLegacyContact({ address: 'ADDR_A', name: 'Alice' }),

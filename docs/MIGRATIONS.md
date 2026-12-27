@@ -134,10 +134,13 @@ once more before any other key is sealed, and device secrets that still don't op
 | `failed`   | Started, then a write or call threw. Rolled back where the mechanism can.                          |
 | `refused`  | The verified-delete gate refused a delete, or the SQLite runner refused a schema it won't migrate. |
 
-A marker advances only on `applied` or on `skipped` with `nothing-to-do`. A skip for `flag-off`,
+A marker advances on `applied` and on `skipped` with `nothing-to-do`. A skip for `flag-off`,
 `waiting-on-step` or `snapshot-exists` is not done, or a step would never run once its flag turned on.
-There is no permanent-failure outcome: `corrupt` and `undecryptable` data defer and report on every
-launch, because deciding it is gone is the loss this design prevents.
+A `deferred` step keeps its marker, except a Pera 6 import step whose source no retry can read (below):
+it reports `deferred` with the read's reason and its marker advances, because one step that never
+finishes would keep the whole import pending. There is no permanent-failure outcome: anywhere else
+`corrupt` and `undecryptable` data defer and report on every launch, because deciding it is gone is the
+loss this design prevents. The exception does not decide that either, since the Pera 6 store stays.
 
 Pera 6 account names, order and backed-up marks (`pera_database`, Android) are applied only as an account is
 imported. While that file reads `locked`, `unavailable` or `unknown` the import of accounts defers, for two runs
@@ -147,8 +150,18 @@ is logged. Muted accounts have a step of their own, so they keep deferring unles
 
 A Pera 6 source that holds no account is an exception: contacts, passkeys and WalletConnect. When its read
 is `corrupt` or `undecryptable` the step reports `deferred` with that reason and finishes, because a step
-that never finishes would keep the whole import pending. The Pera 6 store then stays: the wipe refuses while
-any of them reads `failed`, so a reader fix can bump the step and read it again.
+that never finishes would keep the whole import pending. A read that is `locked`, `unavailable` or `unknown`
+ends the same way once two runs have waited for it (`MAX_EXTRAS_READ_DEFERRALS`), as for the account names:
+some of those faults never clear.
+
+Such a step still owes its data. Before its marker moves, the gate store records it in `stepsWithoutData`
+with the version it held, so a crash in between leaves the step pending and never done without its data.
+The Pera 6 store then stays: both wipe paths end `steps-pending` while any step is recorded, whatever the
+source reads on that launch, because a fault that clears later would otherwise let the wipe delete data
+nothing imported. The next import that runs takes the step from the recorded version, so one that never ran
+does its first run in full, and the record is dropped only after the marker of a run that got the data is
+written. Nothing starts that import: the gate counts markers only, since a source that never reads would
+ask the user to import on every launch. A bumped step, which brings the gate back, is what runs it.
 
 The Pera 6 PIN is another exception. A `corrupt` or `undecryptable` PIN finishes the `auth` step, because
 the user can replace it and a step that never finishes would keep the whole import pending. The security

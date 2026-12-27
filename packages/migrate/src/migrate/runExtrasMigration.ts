@@ -87,6 +87,13 @@ export const EXTRAS_STEP_NAMES: ExtrasMigrationStepName[] = [
     'passkeys',
 ]
 
+/**
+ * Runs a contacts, passkeys or WalletConnect step waits for a read that may
+ * work later, as for the account names: some of those faults never clear, and
+ * a step that never finishes keeps the whole import pending.
+ */
+export const MAX_EXTRAS_READ_DEFERRALS = 2
+
 export type ExtrasMigrationOptions = {
     chainId: ChainId
     /** Defaults to every extras step. */
@@ -99,6 +106,8 @@ export type ExtrasMigrationOptions = {
         WalletConnectMigrationOptions,
         'failedAddresses' | 'onlyClientIds'
     >
+    /** Earlier runs each step was put off for an unread source. */
+    readDeferrals?: Partial<Record<ExtrasMigrationStepName, number>>
 }
 
 export const runExtrasMigration = async (
@@ -148,10 +157,18 @@ export const runExtrasMigration = async (
 
     if (
         enabled.has('contacts') &&
-        !failStepIfSourceUnread(result, 'contacts', data.reads?.contacts)
+        !failStepIfSourceUnread(
+            result,
+            'contacts',
+            data.reads?.contacts,
+            options.readDeferrals?.contacts,
+        )
     )
         runStep(result, 'contacts', () => {
-            result.contacts = migrateContacts(data.contacts)
+            result.contacts = migrateContacts(
+                data.contacts,
+                rerun.has('contacts'),
+            )
         })
 
     const mutesRead = data.reads?.android?.notificationFilters
@@ -198,6 +215,7 @@ export const runExtrasMigration = async (
             result,
             'walletConnect',
             data.reads?.walletConnectV1,
+            options.readDeferrals?.walletConnect,
         )
     )
         await runAsyncStep(result, 'walletConnect', async () => {
@@ -213,7 +231,12 @@ export const runExtrasMigration = async (
 
     if (
         enabled.has('passkeys') &&
-        !failStepIfSourceUnread(result, 'passkeys', data.reads?.passkeys)
+        !failStepIfSourceUnread(
+            result,
+            'passkeys',
+            data.reads?.passkeys,
+            options.readDeferrals?.passkeys,
+        )
     )
         await runAsyncStep(result, 'passkeys', async () => {
             result.passkeys = await migratePasskeys(
@@ -233,15 +256,20 @@ export const runExtrasMigration = async (
 /**
  * A collection whose read failed arrives empty, which a step would record as
  * done. Fails the step instead, so it runs again next launch, unless no retry
- * can read it: that would keep the whole import pending for good.
+ * can read it or `deferrals` earlier runs already waited: that would keep the
+ * whole import pending for good.
  */
 const failStepIfSourceUnread = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
     read: Optional<ReadResult<number>>,
+    deferrals?: number,
 ): boolean => {
     if (read === undefined || !isFailed(read)) return false
-    if (!isRetryableRead(read.reason)) {
+    if (
+        !isRetryableRead(read.reason) ||
+        (deferrals ?? 0) >= MAX_EXTRAS_READ_DEFERRALS
+    ) {
         logger.error('Pera 6 source can never be read', {
             step,
             reason: read.reason,
