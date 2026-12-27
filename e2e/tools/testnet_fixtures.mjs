@@ -430,7 +430,10 @@ const commands = {
     pay: () => pay(args[0], args[1]),
     // Reads the phrase from the named variable so it never appears on a command line.
     'address-of-env': async () => {
-        const phrase = process.env[args[0]].trim()
+        const phrase = process.env[args[0]]?.trim()
+        if (!phrase) {
+            throw new Error(`The variable ${args[0]} is not set or is empty.`)
+        }
         const isAlgo25 = phrase.split(/\s+/).length === 25
         console.log(
             isAlgo25
