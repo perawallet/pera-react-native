@@ -40,11 +40,12 @@ import {
     type ChainId,
     type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
+import { useRemoteConfig } from '@perawallet/wallet-core-remote-config'
 import {
-    RemoteConfigKeys,
-    useRemoteConfig,
-} from '@perawallet/wallet-core-remote-config'
-import { swapFunnel, swapRate } from '@perawallet/wallet-core-swaps'
+    readSwapPriceImpactThresholds,
+    swapFunnel,
+    swapRate,
+} from '@perawallet/wallet-core-swaps'
 import {
     logger,
     type Maybe,
@@ -179,9 +180,8 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     const navigation =
         useNavigation<NativeStackNavigationProp<PeraCardFlowParamList>>()
     const { t } = useLanguage()
-    const highImpactThreshold = useRemoteConfig().getNumberValue(
-        RemoteConfigKeys.swap_price_impact_high_threshold,
-    )
+    const { high: highImpactThreshold } =
+        readSwapPriceImpactThresholds(useRemoteConfig())
     const { successToast, errorToast, infoToast } = useToast()
     const { playSuccess } = useTransactionOutcomeHaptics()
     const { invalidate: invalidateBalances } = useAccountBalancesInvalidator()

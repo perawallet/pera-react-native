@@ -340,14 +340,26 @@ describe('useCardConfirmSwapScreen', () => {
         expect(result.current.isPriceImpactHigh).toBe(expected)
     })
 
-    it('follows the remote limit for a high price impact', () => {
-        mockHighImpact.value = 10
-        mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('6') }
+    it('follows a remote limit that warns earlier', () => {
+        mockHighImpact.value = 3
+        mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('4') }
         const { result } = renderHook(() => useCardConfirmSwapScreen())
         mockHighImpact.value = 5
 
-        expect(result.current.isPriceImpactHigh).toBe(false)
+        expect(result.current.isPriceImpactHigh).toBe(true)
     })
+
+    it.each([0, 10])(
+        'still warns at five percent when the remote limit is %s',
+        remote => {
+            mockHighImpact.value = remote
+            mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('5') }
+            const { result } = renderHook(() => useCardConfirmSwapScreen())
+            mockHighImpact.value = 5
+
+            expect(result.current.isPriceImpactHigh).toBe(true)
+        },
+    )
 
     it('offers a deposit retry without discarding the completed swap when the card owner check fails', async () => {
         mockSwap.quote = QUOTE

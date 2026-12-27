@@ -556,13 +556,13 @@ describe('useSwapConfirmation', () => {
         },
     )
     it.each([
-        ['2', false, 'priceImpactLow'],
-        ['7', false, 'priceImpactMedium'],
-        ['10', true, 'priceImpactHigh'],
+        ['1', false, 'priceImpactLow'],
+        ['3', false, 'priceImpactMedium'],
+        ['4', true, 'priceImpactHigh'],
     ] as const)(
         'grades a %s%% price impact by the remote thresholds',
         (impact, hasHighPriceImpact, style) => {
-            Object.assign(thresholds, { low: 3, high: 10 })
+            Object.assign(thresholds, { low: 2, high: 4 })
 
             const { result } = renderConfirmation(
                 makeQuote({ priceImpact: new Decimal(impact) }),

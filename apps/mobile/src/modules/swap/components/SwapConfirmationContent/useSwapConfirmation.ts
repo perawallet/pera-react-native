@@ -22,12 +22,10 @@ import {
 } from '@perawallet/wallet-core-assets'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
-import {
-    RemoteConfigKeys,
-    useRemoteConfig,
-} from '@perawallet/wallet-core-remote-config'
+import { useRemoteConfig } from '@perawallet/wallet-core-remote-config'
 import {
     formatSwapRate,
+    readSwapPriceImpactThresholds,
     swapRate,
     scopeOfSwapAsset,
     useSwapSourceCostQuery,
@@ -92,13 +90,8 @@ export const useSwapConfirmation = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const haptics = useHaptics()
-    const remoteConfig = useRemoteConfig()
-    const lowImpactThreshold = remoteConfig.getNumberValue(
-        RemoteConfigKeys.swap_price_impact_low_threshold,
-    )
-    const highImpactThreshold = remoteConfig.getNumberValue(
-        RemoteConfigKeys.swap_price_impact_high_threshold,
-    )
+    const { low: lowImpactThreshold, high: highImpactThreshold } =
+        readSwapPriceImpactThresholds(useRemoteConfig())
     const swapAccount = useSwapAccount()
     const { usdToPreferred } = useCurrency(scope)
     const { sourceCost, isLoading: isSourceCostLoading } =
