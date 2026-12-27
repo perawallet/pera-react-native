@@ -42,6 +42,7 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
+    clearWalletConnectV1Storage,
     clearWalletConnectV2Storage,
     LEGACY_IMPORTED_IDS_KEY,
     LEGACY_STORE_KEY,
@@ -53,6 +54,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
 import { QUERY_CACHE_STORAGE_KEY } from '@providers/query-cache-persister'
+import { clearStagedFiles } from '@utils/stagedFiles'
 import { clearWebViewData } from './clearWebViewData'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
@@ -323,7 +325,16 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             })
         }
 
-        // 12. Sites remember their visitor, and what they were connected to. After
+        // 12. The v1 keys go with their session, which a failed disconnect leaves.
+        try {
+            clearWalletConnectV1Storage(getProvider().keyValueStorage)
+        } catch (e) {
+            logger.error('Failed to clear the WalletConnect v1 storage', {
+                error: e,
+            })
+        }
+
+        // 13. Sites remember their visitor, and what they were connected to. After
         // the stores, which close the in-app browser.
         try {
             await clearWebViewData()
@@ -343,7 +354,14 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             }
         }
 
-        // 13. Extension only: destroy the password vault so the next wallet
+        // 14. History and statements that were shared, and saved NFT media.
+        try {
+            clearStagedFiles()
+        } catch (e) {
+            logger.error('Failed to delete the shared files', { error: e })
+        }
+
+        // 15. Extension only: destroy the password vault so the next wallet
         // gets a fresh master key. Last, because earlier steps may still open
         // sealed material; the shell then routes to CreatePasswordScreen.
         try {
@@ -353,7 +371,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to destroy the vault', { error: e })
         }
 
-        // 14. A device secret committed after step 3. One that is left can't
+        // 16. A device secret committed after step 3. One that is left can't
         // reopen the wallet, and the next one uses or replaces it.
         try {
             await removeLeftoverDeviceSecrets()

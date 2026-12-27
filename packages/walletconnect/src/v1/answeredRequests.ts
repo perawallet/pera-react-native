@@ -13,7 +13,7 @@
 import { logger } from '@perawallet/wallet-core-shared'
 import type { ConnectionPersistence } from '@perawallet/wallet-extension-connections'
 
-const PREFIX = 'wc1-answered:'
+export const ANSWERED_REQUESTS_PREFIX = 'wc1-answered:'
 
 // Request ids are dApp-generated and unique per request, so evicting the
 // oldest only matters for a replay older than this many later answers.
@@ -32,7 +32,8 @@ export interface WalletConnectV1AnsweredRequests {
     forget(clientId: string): void
 }
 
-const keyFor = (clientId: string): string => `${PREFIX}${clientId}`
+const keyFor = (clientId: string): string =>
+    `${ANSWERED_REQUESTS_PREFIX}${clientId}`
 
 export const createStorageAnsweredRequests = (
     // Resolved per call: the provider may not be configured when the handler

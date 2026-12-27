@@ -28,6 +28,7 @@ export {
     createStorageSessionKeyStore,
     type WalletConnectV1SessionKeyStore,
 } from './v1/secrets'
+export { clearWalletConnectV1Storage } from './v1/storage'
 export {
     importLegacyConnections,
     LEGACY_IMPORTED_IDS_KEY,
