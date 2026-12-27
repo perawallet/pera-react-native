@@ -164,8 +164,6 @@ async function runPricePass(
         const slice = batches.slice(i, i + PRICE_FETCH_CONCURRENCY)
         const sliceResults = await Promise.allSettled(
             slice.map(async batch => {
-                // An id the source has no price for is left out, not priced
-                // 0: persist it as a miss instead.
                 const prices = await adapter.getPrices(batch.map(ref), scope)
                 const unpricedIds = prices
                     .filter(p => p.usdPrice === null)
