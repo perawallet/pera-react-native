@@ -166,8 +166,9 @@ const zeroPrivateKeys = (passkeys: readonly { privateKey: Uint8Array }[]) => {
     for (const passkey of passkeys) zeroBytes(passkey.privateKey)
 }
 
-/** Absent rather than a failure when the seed can't be named: signing in
- *  needs only the key, and that must stay in the backup. */
+/** Left without a seed rather than dropped when the seed can't be named: a
+ *  restore then stamps the credential as having no secret, where a missing
+ *  `prf` would let it take a different one from the account root. */
 const prfForBackup = async (
     prf: PasskeyBackupInputs['prf'],
     chainId: ChainId,
@@ -180,7 +181,7 @@ const prfForBackup = async (
             seedAddress: await backupSeedReference(seedKeyId, chainId),
         }
     } catch {
-        return undefined
+        return inputs
     }
 }
 

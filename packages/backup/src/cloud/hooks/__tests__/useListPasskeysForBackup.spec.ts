@@ -140,7 +140,7 @@ describe('useListPasskeysForBackup', () => {
         expect(passkey.seedAddress).toBeUndefined()
     })
 
-    it('still backs up a credential when the seed of its PRF root is gone', async () => {
+    it('backs up a credential with its PRF scheme but no seed when the seed of its PRF root is gone', async () => {
         keystoreKeys.mockReturnValue([{ id: 'a' }])
         backupSeedReferenceMock.mockRejectedValue(new Error('gone'))
         inputsFor.mockResolvedValue({
@@ -159,7 +159,10 @@ describe('useListPasskeysForBackup', () => {
         const [passkey] = await result.current()
 
         expect(passkey.credentialId).toBe('a')
-        expect(passkey.prf).toBeUndefined()
+        expect(passkey.prf).toEqual({
+            scheme: 'pbkdf2-p256',
+            userHandle: 'alice',
+        })
     })
 
     it('caches the result in the proven-passkeys store', async () => {

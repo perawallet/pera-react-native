@@ -183,13 +183,15 @@ describe('useCloudBackupPasskeyImport', () => {
                 seedAddress: 'SEEDADDRESS',
             }
 
-            const importWithPrf = async () => {
+            const importWithPrf = async (
+                prf: Omit<typeof PRF, 'seedAddress'> = PRF,
+            ) => {
                 const pulled = await buildPulledWithSecret()
                 const { result } = renderHook(() =>
                     useCloudBackupPasskeyImport('algorand', resolveEntropy),
                 )
                 return result.current.importPasskeys([
-                    { ...pulled, payload: { ...pulled.payload, prf: PRF } },
+                    { ...pulled, payload: { ...pulled.payload, prf } },
                 ])
             }
 
@@ -229,6 +231,21 @@ describe('useCloudBackupPasskeyImport', () => {
                 expect(writeEntry).toHaveBeenCalledWith(
                     expect.objectContaining({
                         prf: PRF,
+                        parentKeyId: undefined,
+                    }),
+                )
+            })
+
+            it('writes it without a parent and never looks for a seed when the backup could not name one', async () => {
+                const { seedAddress: _seedAddress, ...unnamed } = PRF
+
+                const summary = await importWithPrf(unnamed)
+
+                expect(summary.imported).toBe(1)
+                expect(resolveSeedKeyId).not.toHaveBeenCalled()
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf: unnamed,
                         parentKeyId: undefined,
                     }),
                 )
