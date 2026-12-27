@@ -842,7 +842,7 @@ describe('useTransactionHistoryQuery', () => {
             currentRound: 12350,
         })
         const mount = (limit?: number) => {
-            const { result } = renderHook(
+            const { result, unmount } = renderHook(
                 () =>
                     useTransactionHistoryQuery({
                         accountAddress: mockAddress,
@@ -853,6 +853,7 @@ describe('useTransactionHistoryQuery', () => {
             )
             return {
                 result,
+                unmount,
                 ids: () => result.current.transactions.map(tx => tx.id),
             }
         }
@@ -881,6 +882,75 @@ describe('useTransactionHistoryQuery', () => {
             result.current.fetchNextPage()
             await waitFor(() =>
                 expect(ids()).toEqual(['A', 'B', 'C', 'D', 'E']),
+            )
+        })
+
+        test('stops reading ahead at its cap, keeps the cursor and carries on from it', async () => {
+            const cached = [row('A', 12345)]
+            mockGetTransactionHistory.mockResolvedValue(cached)
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage(cached, 'P1'),
+            )
+            const fetchMore = endpoints.fetchMoreTransactions as Mock
+            for (const next of ['P2', 'P3', 'P4', 'P5', 'P6']) {
+                fetchMore.mockResolvedValueOnce(apiPage(cached, next))
+            }
+            fetchMore.mockResolvedValueOnce(
+                apiPage([row('A', 12345), row('NEW', 12000)], null),
+            )
+
+            const { result, ids } = mount()
+            await waitFor(() => expect(ids()).toEqual(['A']))
+            result.current.fetchNextPage()
+            await waitFor(() => expect(ids()).toEqual(['A', 'NEW']))
+
+            const { data } = queryClient.getQueryCache().findAll()[0].state
+            const pages = (
+                data as { pages: ReturnType<typeof apiPage>[] }
+            ).pages.map(page => [
+                page.transactions.map(tx => tx.id),
+                page.pagination.nextUrl,
+            ])
+            expect(pages.slice(1)).toEqual([
+                [[], 'P6'],
+                [['NEW'], null],
+            ])
+            expect(fetchMore).toHaveBeenCalledTimes(6)
+            expect(fetchMore).toHaveBeenLastCalledWith(
+                expect.objectContaining({ url: 'P6' }),
+            )
+        })
+
+        test('reads no further page once the query is left', async () => {
+            const cached = [row('A', 12345)]
+            mockGetTransactionHistory.mockResolvedValue(cached)
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage(cached, 'P1'),
+            )
+            let resolveFirst: (
+                page: ReturnType<typeof apiPage>,
+            ) => void = () => {}
+            const fetchMore = endpoints.fetchMoreTransactions as Mock
+            fetchMore
+                .mockReturnValueOnce(
+                    new Promise(resolve => {
+                        resolveFirst = resolve
+                    }),
+                )
+                .mockResolvedValue(apiPage(cached, 'P3'))
+
+            const { result, ids, unmount } = mount()
+            await waitFor(() => expect(ids()).toEqual(['A']))
+            result.current.fetchNextPage()
+            await waitFor(() => expect(fetchMore).toHaveBeenCalledTimes(1))
+
+            unmount()
+            resolveFirst(apiPage(cached, 'P2'))
+            await new Promise(resolve => setTimeout(resolve, 0))
+
+            expect(fetchMore).toHaveBeenCalledTimes(1)
+            expect(fetchMore).toHaveBeenCalledWith(
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
             )
         })
 
