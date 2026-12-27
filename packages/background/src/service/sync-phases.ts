@@ -250,10 +250,11 @@ export const syncAssetsPhase = async (
         ? [...settled, nativePriceFailure]
         : settled
     logPhaseFailures(phase, results, scope, i => kinds[i] ?? 'native-price')
+    // A pass that missed only the native price still counts: left due, every
+    // read of the scope would ask for it again, with no backoff. Its row stays
+    // stale, so the next price pass asks.
     const succeededKinds = kinds.filter(
-        (kind, i) =>
-            settled[i].status === 'fulfilled' &&
-            !(kind === 'prices' && nativePriceFailure),
+        (_, i) => settled[i].status === 'fulfilled',
     )
     return { ...summarize(results), succeededKinds, hasWrites }
 }

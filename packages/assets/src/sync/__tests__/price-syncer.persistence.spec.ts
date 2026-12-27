@@ -39,6 +39,13 @@ const assetRef = { chainId: 'algorand', assetId: TOKEN } as const
 const PRICED: AssetPriceAnswer[] = [{ assetRef, usdPrice: new Decimal(2) }]
 const NO_PRICE: AssetPriceAnswer[] = [{ assetRef, usdPrice: null }]
 const UNANSWERED: AssetPriceAnswer[] = []
+const nativeRef = { chainId: 'algorand', assetId: '0' } as const
+const NATIVE_PRICED: AssetPriceAnswer[] = [
+    { assetRef: nativeRef, usdPrice: new Decimal('0.2') },
+]
+const NATIVE_NO_PRICE: AssetPriceAnswer[] = [
+    { assetRef: nativeRef, usdPrice: null },
+]
 
 const AFTER_TTL_MS = 60_000
 const AFTER_MISS_RETRY_MS = 11 * 60_000
@@ -46,6 +53,7 @@ const AFTER_MISS_RETRY_MS = 11 * 60_000
 describe('a stored price, over a migrated database', () => {
     let teardown: () => void
     let token: () => Promise<AssetPriceAnswer[]>
+    let native: AssetPriceAnswer[]
 
     const pass = async (answer: AssetPriceAnswer[]) => {
         token = async () => answer
@@ -60,9 +68,10 @@ describe('a stored price, over a migrated database', () => {
         teardown = test.teardown
         mocks.db = test.db
         await runMigrations(test.db, migrations)
+        native = NATIVE_PRICED
         registerFakeAssetsAdapter({
             getPrices: async refs =>
-                refs[0]?.assetId === TOKEN ? token() : [],
+                refs[0]?.assetId === TOKEN ? token() : native,
         })
         await pass(PRICED)
         vi.advanceTimersByTime(AFTER_TTL_MS)
@@ -78,6 +87,22 @@ describe('a stored price, over a migrated database', () => {
         expect(await isStored()).toBe(true)
         vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
 
+        await pass(NO_PRICE)
+
+        expect(await isStored()).toBe(false)
+    })
+
+    it('outlives a source that prices nothing for longer than a miss retry, and goes once it prices again', async () => {
+        native = NATIVE_NO_PRICE
+        await pass(NO_PRICE)
+        vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
+        await pass(NO_PRICE)
+        vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
+        await pass(NO_PRICE)
+        expect(await isStored()).toBe(true)
+
+        native = NATIVE_PRICED
+        vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
         await pass(NO_PRICE)
 
         expect(await isStored()).toBe(false)

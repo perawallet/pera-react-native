@@ -43,6 +43,7 @@ import m0027 from './0027_name_cache_verified_only.sql?raw'
 import m0028 from './0028_asset_prices_usd_change_24h.sql?raw'
 import m0029 from './0029_rewalk_algorand_history.sql?raw'
 import m0030 from './0030_account_transactions_transaction_index.sql?raw'
+import m0031 from './0031_restart_price_miss_count.sql?raw'
 
 // Rows cached before the close_amount column heal in place via the chain
 // backfill (chain-algorand's history-cache/close-amount-backfill.ts) — no
@@ -123,4 +124,7 @@ export const migrations: MigrationConfig = {
     '0029_rewalk_algorand_history': m0029,
     // Index only, rows are untouched. Removing an account looks up the links of every cached transaction.
     '0030_account_transactions_transaction_index': m0030,
+    // A miss stored beside a price can stand for an unanswered id, not a "no price" answer, and only answers
+    // may count towards removing a price. Misses of ids with no price stay.
+    '0031_restart_price_miss_count': m0031,
 }

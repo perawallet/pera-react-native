@@ -282,6 +282,12 @@ describe('fetchAndPersistPrices', () => {
             getPriceMissAssetIdsMock.mockImplementation(
                 async ({ assetIds }: { assetIds: string[] }) => assetIds,
             )
+            getAssetPricesByIdsMock.mockResolvedValue(
+                [priced('456', '1')].map(p => ({
+                    assetId: p.assetRef.assetId,
+                    usdPrice: p.usdPrice,
+                })),
+            )
 
             await fetchAndPersistPrices(['123', '456'], mainnetScope)
 
@@ -292,13 +298,57 @@ describe('fetchAndPersistPrices', () => {
             })
         })
 
+        test('asks for no delete of an id that never had a price', async () => {
+            answer([], [priced('123', '2'), unpriced('456')] as AssetPrice[])
+            getPriceMissAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) => assetIds,
+            )
+
+            await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
+        })
+
+        test('is kept while the source prices nothing, the native asset included', async () => {
+            answer(
+                [unpriced('0')] as unknown as AssetPrice[],
+                [unpriced('123'), unpriced('456')] as unknown as AssetPrice[],
+            )
+            getPriceMissAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) => assetIds,
+            )
+            getAssetPricesByIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) =>
+                    assetIds.map(assetId => ({
+                        assetId,
+                        usdPrice: new Decimal(1),
+                    })),
+            )
+
+            await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
+        })
+
         test('counts as a change when it is dropped, though no price was stored', async () => {
             answer([], [unpriced('456')] as unknown as AssetPrice[])
+            // The native price is still fresh, so the source is known to price.
+            getStaleOrMissingPriceAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) =>
+                    assetIds.filter(id => id !== '0'),
+            )
             getPriceMissAssetIdsMock.mockResolvedValue(['456'])
+            getAssetPricesByIdsMock.mockResolvedValue([
+                { assetId: '456', usdPrice: new Decimal(1) },
+            ])
 
             await expect(
                 fetchAndPersistPrices(['456'], mainnetScope),
             ).resolves.toEqual({ hasChanges: true })
+            expect(upsertAssetPricesMock).toHaveBeenCalledWith({
+                prices: [],
+                scope: mainnetScope,
+            })
         })
 
         test('is kept on the first such answer, which is recorded as a miss', async () => {
