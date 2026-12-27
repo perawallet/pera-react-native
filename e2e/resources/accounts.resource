@@ -92,7 +92,6 @@ ${ETHEREUM_OFFERED}                 ${None}
 ${NETWORKS_SEE_ALL}                 tid=account_networks_see_all
 ${ETHEREUM_ROW_OR_SEE_ALL}          xpath=//*[@name='account_network_ethereum' or @resource-id='account_network_ethereum' or @content-desc='account_network_ethereum' or @name='account_networks_see_all' or @resource-id='account_networks_see_all' or @content-desc='account_networks_see_all']
 ${ACCOUNT_TYPE_INFO_LEARN_MORE}     tid=account-type-info-learn-more-button
-# The toggle carries no testID.
 ${SEE_WALLET_STRUCTURE}             tid=account_info_card_toggle
 ${STRUCTURE_ROW_ANY}                xpath=//*[starts-with(@content-desc,'account_structure_row_') or starts-with(@resource-id,'account_structure_row_') or starts-with(@name,'account_structure_row_')]
 ${STRUCTURE_ETHEREUM_ICON}          tid=chain_icon_stack_ethereum

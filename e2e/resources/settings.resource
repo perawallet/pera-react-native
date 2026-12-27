@@ -79,7 +79,6 @@ ${NODE_BETANET_RADIO}                   tid=node_settings_algorand_betanet_radio
 ${NODE_CUSTOM_RADIO}                    tid=node_settings_algorand_custom_radio
 ${CUSTOM_NODE_ALGOD_URL}                https://testnet-api.algonode.cloud
 ${CUSTOM_NODE_URL_ERROR}                Enter a valid http
-# The scanner, or the notice it shows instead when the camera is refused.
 
 ${WALLET_CONNECT_CONNECT_BUTTON}        tid=wallet_connect_connect_button
 ${WEBVIEW_CLOSE_BUTTON}                 tid=webview_close_button

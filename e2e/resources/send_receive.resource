@@ -40,7 +40,6 @@ ${RECEIVE_QR_CODE}                  tid=receive_qr_code
 ${RECEIVE_COPY_ADDRESS}             tid=receive_copy_address_button
 ${RECEIVE_SHARE_ADDRESS}            tid=receive_share_address_button
 ${SEND_ALGO_ROW}                    tid=asset-list-item-0
-# The send-info sheet over the numpad has no testID on its button.
 ${SEND_INFO_UNDERSTAND}             tid=send_info_understand
 ${SEND_NEXT_BUTTON}                 tid=send_input_next_button
 ${SEND_MAX_BUTTON}                  tid=send_input_max_button
