@@ -814,6 +814,123 @@ describe('useTransactionHistoryQuery', () => {
         )
     })
 
+    describe('when a page holds rows already in the list', () => {
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        const row = (id: string, confirmedRound: number) => ({
+            ...mockTransaction,
+            id,
+            confirmedRound,
+            roundTime: 1704067200 - (12345 - confirmedRound),
+        })
+        const apiPage = (
+            transactions: ReturnType<typeof row>[],
+            nextUrl: string | null,
+        ) => ({
+            transactions,
+            pagination: {
+                hasNextPage: nextUrl !== null,
+                hasPreviousPage: true,
+                nextUrl,
+                previousUrl: null,
+                totalFetched: transactions.length,
+            },
+            currentRound: 12350,
+        })
+        const mount = (limit?: number) => {
+            const { result } = renderHook(
+                () =>
+                    useTransactionHistoryQuery({
+                        accountAddress: mockAddress,
+                        scope,
+                        limit,
+                    }),
+                { wrapper },
+            )
+            return {
+                result,
+                ids: () => result.current.transactions.map(tx => tx.id),
+            }
+        }
+
+        test('lists each row once when later API pages overlap the cached ones', async () => {
+            const cached = [row('A', 12345), row('B', 12344), row('C', 12343)]
+            mockGetTransactionHistory.mockResolvedValue(cached)
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage(cached.slice(0, 2), 'PAGE2'),
+            )
+            ;(endpoints.fetchMoreTransactions as Mock)
+                .mockResolvedValueOnce(
+                    apiPage([row('C', 12343), row('D', 12342)], 'PAGE3'),
+                )
+                .mockResolvedValueOnce(
+                    apiPage([row('D', 12342), row('E', 12341)], null),
+                )
+
+            const { result, ids } = mount()
+            await waitFor(() => expect(ids()).toEqual(['A', 'B', 'C']))
+
+            // The first API page adds nothing, so the next one is read too.
+            result.current.fetchNextPage()
+            await waitFor(() => expect(ids()).toEqual(['A', 'B', 'C', 'D']))
+
+            result.current.fetchNextPage()
+            await waitFor(() =>
+                expect(ids()).toEqual(['A', 'B', 'C', 'D', 'E']),
+            )
+        })
+
+        test('gets past a block time with more cached rows than a page', async () => {
+            const sameBlock = ['A', 'B', 'C', 'D', 'E'].map(id =>
+                row(id, 12345),
+            )
+            const stored = [...sameBlock, row('OLDER', 12000)]
+            mockGetTransactionHistory.mockImplementation(
+                async ({ limit }: { limit: number }) => stored.slice(0, limit),
+            )
+
+            const { result, ids } = mount(2)
+            for (const count of [2, 4, 6]) {
+                await waitFor(() => expect(ids()).toHaveLength(count))
+                result.current.fetchNextPage()
+            }
+
+            expect(ids()).toEqual(stored.map(tx => tx.id))
+        })
+    })
+
+    test('lists a row the cache never held when the API returns it', async () => {
+        const row = (id: string, confirmedRound: number) => ({
+            ...mockTransaction,
+            id,
+            confirmedRound,
+        })
+        mockGetTransactionHistory.mockResolvedValue([row('A', 3), row('C', 1)])
+        ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
+            transactions: [row('A', 3), row('B', 2), row('C', 1)],
+            pagination: { hasNextPage: false, nextUrl: null },
+            currentRound: 12350,
+        })
+
+        const { result } = renderHook(
+            () =>
+                useTransactionHistoryQuery({
+                    accountAddress: mockAddress,
+                    scope: { chainId: 'algorand', networkId: 'mainnet' },
+                }),
+            { wrapper },
+        )
+        await waitFor(() => expect(result.current.isFetched).toBe(true))
+        result.current.fetchNextPage()
+
+        await waitFor(() =>
+            expect(result.current.transactions.map(tx => tx.id)).toEqual([
+                'A',
+                'C',
+                'B',
+            ]),
+        )
+    })
+
     describe('with a date range read from the API', () => {
         const secondsAt = (...at: [number, number, number, number?]) =>
             new Date(...at).getTime() / 1000
@@ -1019,6 +1136,11 @@ describe('useTransactionHistoryQuery', () => {
         beforeEach(() => {
             mockGetOpenSubmissionAttempts.mockReset()
             mockGetOpenSubmissionAttempts.mockResolvedValue([])
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
+                transactions: [],
+                pagination: { hasNextPage: false, nextUrl: null },
+                currentRound: 12350,
+            })
         })
 
         const pendingAttempt = (overrides: Record<string, unknown> = {}) => ({
@@ -1061,6 +1183,47 @@ describe('useTransactionHistoryQuery', () => {
                 confirmedRound: 0,
                 status: 'pending',
             })
+        })
+
+        test('loads the newest confirmed rows behind a pending one when none is cached', async () => {
+            mockGetOpenSubmissionAttempts.mockResolvedValue([
+                pendingAttempt(),
+                pendingAttempt({ id: 'ATTEMPT-2', txIds: ['LANDED'] }),
+            ])
+            mockGetTransactionHistory.mockResolvedValue([])
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
+                transactions: [
+                    { ...mockTransaction, id: 'LANDED' },
+                    mockTransaction,
+                ],
+                pagination: { hasNextPage: false, nextUrl: null },
+                currentRound: 12350,
+            })
+
+            const { result } = renderHook(
+                () =>
+                    useTransactionHistoryQuery({
+                        accountAddress: mockAddress,
+                        scope: {
+                            chainId: 'algorand',
+                            networkId: 'mainnet',
+                        } as const,
+                    }),
+                { wrapper },
+            )
+
+            await waitFor(() =>
+                expect(
+                    result.current.transactions.map(({ id, status }) => [
+                        id,
+                        status,
+                    ]),
+                ).toEqual([
+                    ['PENDING-TX-1', 'pending'],
+                    ['LANDED', undefined],
+                    ['TX123', undefined],
+                ]),
+            )
         })
 
         test('dedupes a pending entry against an already-confirmed row of the same txid', async () => {

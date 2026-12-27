@@ -43,7 +43,6 @@ export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
         walletConnect: 1,
         // v2: a failed passkey import is a failure, not a skip.
         passkeys: 2,
-        stashed: 1,
     }
 
 export const ALL_MIGRATION_STEPS = Object.keys(

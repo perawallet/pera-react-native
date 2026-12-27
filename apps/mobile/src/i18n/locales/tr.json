@@ -4432,7 +4432,10 @@
             "asset_roles_warning": "Bu işlem {{id}} ID’li varlığı kimin kontrol edeceğini belirler. Boş bırakılan bir rol bir daha asla atanamaz. İmzalamadan önce dikkatlice incele.",
             "asset_roles_group_warning": "Bu işlem grubu bir varlığı kimin kontrol edeceğini belirler. Boş bırakılan bir rol bir daha asla atanamaz. İmzalamadan önce dikkatlice incele.",
             "asset_destroy_warning": "Bu işlem {{id}} ID’li varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele.",
-            "asset_destroy_group_warning": "Bu işlem grubu bir varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele."
+            "asset_destroy_group_warning": "Bu işlem grubu bir varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele.",
+            "non_participation_warning": "Bu işlem şu hesabı katılımsız olarak işaretler: {{address}}.",
+            "non_participation_group_warning": "Bu işlem grubu hesaplarından birini katılımsız olarak işaretler.",
+            "non_participation_warning_bold": "Bu kalıcıdır. Hesap bir daha asla çevrimiçi olamaz veya staking ödülü kazanamaz. İmzalamadan önce dikkatlice incele."
         },
         "fee_warning": {
             "title": "Standart dışı ücretler",
@@ -4483,7 +4486,8 @@
             "state_proof_key": "State proof anahtarı",
             "status": "Kayıt durumu",
             "online": "Çevrimiçi",
-            "offline": "Çevrimdışı"
+            "offline": "Çevrimdışı",
+            "non_participating": "Kalıcı olarak katılımsız"
         },
         "heartbeat": {
             "description": "Heartbeat, bir hesabın hâlâ çevrimiçi olduğunu ve Algorand konsensüsüne katıldığını kanıtlar. Hiçbir fon transfer edilmez.",

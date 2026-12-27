@@ -219,6 +219,21 @@ describe('useWarningItem', () => {
         ])
     })
 
+    it('emphasises that a non-participation key registration is permanent', () => {
+        const { result } = renderHook(() =>
+            useWarningItem({
+                warning: { ...closeAccount, type: 'non-participation' },
+                isGroup: false,
+                scope: ALGO_SCOPE,
+            }),
+        )
+
+        expect(result.current).toMatchObject({
+            message: 'transactions.warning.non_participation_warning',
+            emphasis: 'transactions.warning.non_participation_warning_bold',
+        })
+    })
+
     it('uses the group copy for a close-account warning in a group', () => {
         renderHook(() =>
             useWarningItem({

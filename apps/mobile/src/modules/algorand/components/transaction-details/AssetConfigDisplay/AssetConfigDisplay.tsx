@@ -146,6 +146,7 @@ export const AssetConfigDisplay = ({
                         paddingStyle='none'
                         title={t('transactions.common.view_metadata')}
                         onPress={openMetadataHashDetails}
+                        testID='asset_metadata_hash_button'
                     />
                 </KeyValueRow>
             )}

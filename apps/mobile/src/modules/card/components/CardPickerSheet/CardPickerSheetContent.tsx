@@ -92,6 +92,7 @@ export const CardPickerSheetContent = <T,>({
                             variant='secondary'
                             title={copy.retry}
                             onPress={onRetry}
+                            testID='card_picker_retry'
                         />
                     }
                 />
@@ -111,6 +112,7 @@ export const CardPickerSheetContent = <T,>({
                         value={search ?? ''}
                         onChangeText={onSearchChange}
                         placeholder={copy.searchPlaceholder}
+                        testID='card_picker_search'
                     />
                 ) : null}
                 <PWFlatList

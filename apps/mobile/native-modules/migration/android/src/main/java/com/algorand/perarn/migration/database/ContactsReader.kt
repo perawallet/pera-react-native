@@ -26,10 +26,9 @@ internal class ContactsReader(
     fun readContacts(): LegacyRead<ReadRows<ContactRow>> =
         openLegacyDatabaseReadOnly(coordinator, AlgorandDbMigrations.PLAN) { db ->
             db.readRows<ContactRow>("User", "SELECT name, public_key, uri FROM User") { c ->
-                val name = c.optString("name") ?: return@readRows null
                 val address = c.optString("public_key") ?: return@readRows null
                 ContactRow(
-                    name = name,
+                    name = c.optString("name") ?: address,
                     address = address,
                     avatar = normalizeContactAvatarUri(c.optString("uri")),
                 )

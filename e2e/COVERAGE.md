@@ -12,6 +12,8 @@ key (see the [README](README.md#funded-fixtures)).
 The flows below that are not driven on a device for lack of a camera, a Ledger, real funds or a third
 party's checkout are run by hand each release from the [manual checklist](MANUAL.md).
 
+For single buttons, inputs and flags rather than journeys, see the [control map](README.md#control-map).
+
 ## Onboarding and import
 
 | Flow                                        | Scenarios                                                                                                                                        | Not on a device because                                                                                                                                                                                        |

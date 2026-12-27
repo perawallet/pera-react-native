@@ -84,6 +84,7 @@ export const AccountStructureTree = ({
             <PWTouchableOpacity
                 style={styles.scanButton}
                 onPress={onScanAddresses}
+                testID='account_structure_scan_button'
             >
                 <PWIcon
                     name='scan'

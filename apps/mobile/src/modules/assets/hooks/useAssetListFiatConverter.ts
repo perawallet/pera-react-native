@@ -12,11 +12,8 @@
 
 import { useCallback } from 'react'
 import { Decimal } from 'decimal.js'
-import {
-    useCurrency,
-    usePreferredCurrencyPriceQuery,
-} from '@perawallet/wallet-core-currencies'
-import { findNativeAsset, useNativeAsset } from '@perawallet/wallet-core-assets'
+import { useCurrency } from '@perawallet/wallet-core-currencies'
+import { findNativeAsset } from '@perawallet/wallet-core-assets'
 import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 import {
     type AssetRef,
@@ -43,9 +40,8 @@ export type AssetFiatConverter = (
  * currency. The exchange rates are read **once** here at the list level (no
  * per-row React Query observers), and visible rows call the returned function
  * during render — so the conversion is done only for the ~handful of on-screen
- * rows, not all N holdings on every data change. Mirrors
- * `usePreferredAmount`'s conversion exactly so the result is
- * identical to the shared display component.
+ * rows, not all N holdings on every data change. Converts as `usePreferredAmount`
+ * does, a zero amount without a price included.
  */
 const NO_CHAIN_IDS: ReadonlySet<ChainId> = new Set()
 
@@ -59,17 +55,7 @@ export const useAssetListFiatConverter = (
     placeholderChainIds: ReadonlySet<ChainId> = NO_CHAIN_IDS,
 ): AssetFiatConverter => {
     const scope = useHomeChainScope()
-    const nativeAsset = useNativeAsset(scope)
-    const { preferredCurrency, fallbackCurrency, usdToPreferred } =
-        useCurrency(scope)
-    const isPreferredAlgo = preferredCurrency === nativeAsset.unitName
-
-    // ALGO-denominated holdings can't price in ALGO, so they fall back to the
-    // fiat currency — only fetch that rate when the preferred currency is ALGO.
-    const { data: fallbackRate } = usePreferredCurrencyPriceQuery(
-        fallbackCurrency,
-        isPreferredAlgo,
-    )
+    const { preferredCurrency, usdToPreferred } = useCurrency(scope)
 
     return useCallback(
         (ref, knownUsdPrice, amountDisplayUnits) => {
@@ -95,33 +81,14 @@ export const useAssetListFiatConverter = (
                 return { displayCurrency: preferredCurrency, value: null }
             }
 
-            // A chain's native asset can't price in itself, whichever chain
-            // the holding is on.
-            const native = ref ? findNativeAsset(ref.chainId) : undefined
-            const needsFallback =
-                native !== undefined &&
-                native.assetId === ref?.assetId &&
-                native.unitName === preferredCurrency
-            const usdValue = amountDisplayUnits.mul(usdPrice)
-            // An unresolved fallback rate yields no value, not a zero one —
-            // the row renders a placeholder instead of claiming the holding
-            // is worth nothing.
-            const value = needsFallback
-                ? (fallbackRate?.usdPrice?.mul(usdValue) ?? null)
-                : usdToPreferred(usdValue)
-
             return {
-                displayCurrency: needsFallback
-                    ? fallbackCurrency
-                    : preferredCurrency,
-                value,
+                displayCurrency: preferredCurrency,
+                value: usdToPreferred(amountDisplayUnits.mul(usdPrice)),
             }
         },
         [
             preferredCurrency,
-            fallbackCurrency,
             usdToPreferred,
-            fallbackRate,
             unreadChainIds,
             placeholderChainIds,
         ],

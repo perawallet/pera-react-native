@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 
 import {
     isUnsupportedChainLink,
@@ -19,6 +19,7 @@ import {
 } from '@perawallet/wallet-core-deeplinks'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
+    DeeplinkType,
     useDeepLink,
     PERAWALLET_UNIVERSAL_LINK_HOST,
     isOriginGatedDeeplinkType,
@@ -26,7 +27,10 @@ import {
 } from '@modules/deeplink'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { isTrustedWebviewOrigin } from '@modules/webview/hooks/handlers'
+import {
+    isTrustedWebviewOrigin,
+    toValidatedBrowserUrl,
+} from '@modules/webview/hooks/handlers'
 import { webViewScript } from '@modules/webview/utils/webViewScript'
 import { getDisplayHost } from './getDisplayHost'
 import {
@@ -94,6 +98,9 @@ const isPeraUniversalLink = (url: string): boolean =>
  *   from the trusted Discover origin, and are blocked outright elsewhere. Chain
  *   URIs (`algorand://`, `ethereum:`) follow the same policy as Pera links.
  *   OS/QR-sourced deeplinks come through a different path and are unaffected.
+ * - A browser deeplink from any other page loads in that page's own WebView: the
+ *   page needs no tap to fire one, so opening a sheet for each would let it
+ *   stack them faster than the user can close them.
  * - A chain URI the chain refuses (an `ethereum:` approve) reaches the
  *   dispatcher from any origin, which only shows why it was refused.
  * - WC wake links carry no actionable URI, so they don't parse as deeplinks and
@@ -212,6 +219,31 @@ export const useWebViewNavigationGuard = ({
                         t('errors.deeplink.blocked_origin_title'),
                         t('errors.deeplink.blocked_origin_body'),
                     )
+                    return false
+                }
+                const browserUrl =
+                    !isTrusted &&
+                    (parsed.type === DeeplinkType.INTERNAL_BROWSER ||
+                        parsed.type === DeeplinkType.DISCOVER_BROWSER)
+                        ? toValidatedBrowserUrl(parsed.url)
+                        : null
+                if (browserUrl) {
+                    // A subframe has no say over the page it sits in, and
+                    // Android reports every frame as the top one, so there
+                    // the link is dropped rather than loaded in place.
+                    if (Platform.OS === 'android') {
+                        logger.warn(
+                            'Dropped page-initiated browser deeplink: frame unknown on Android',
+                            {
+                                type: parsed.type,
+                                host: getDisplayHost(pageUrl),
+                            },
+                        )
+                    } else if (isTopFrameNavigation) {
+                        webviewRef?.current?.injectJavaScript(
+                            webViewScript`window.location.assign(${browserUrl});true;`,
+                        )
+                    }
                     return false
                 }
                 void handleDeepLink(url, false, 'in-app')

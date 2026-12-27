@@ -37,7 +37,6 @@ const { mockUseAssetPricesQuery, mockRampTokenAsset } = vi.hoisted(() => ({
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
     ...(await importOriginal<object>()),
-    useNativeAsset: () => ({ unitName: 'ALGO' }),
     useAssetPricesQuery: mockUseAssetPricesQuery,
 }))
 
