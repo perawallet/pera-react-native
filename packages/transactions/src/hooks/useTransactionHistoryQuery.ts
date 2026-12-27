@@ -282,7 +282,7 @@ export const useTransactionHistoryQuery = (
 
     const fetchMoreInRange = async (
         url: string,
-        signal?: AbortSignal,
+        signal: AbortSignal,
     ): Promise<TransactionHistoryResult> => {
         const result = await fetchMoreTransactions({
             url,
@@ -304,20 +304,21 @@ export const useTransactionHistoryQuery = (
             limit,
             signal,
         })
-        return keepInRange(result)
+        return keepInRange(result, signal)
     }
 
     // An empty list never asks for its next page, so a page trimmed down to
     // nothing is read past here.
     const keepInRange = (
         result: TransactionHistoryResult,
+        signal: AbortSignal,
     ): TransactionHistoryResult | Promise<TransactionHistoryResult> => {
         const kept = trimToRange(result, from, until)
         const { nextUrl } = kept.pagination
         const isAllTrimmed =
             result.transactions.length > 0 && kept.transactions.length === 0
-        return isAllTrimmed && nextUrl !== null
-            ? fetchMoreInRange(nextUrl)
+        return isAllTrimmed && nextUrl !== null && !signal.aborted
+            ? fetchMoreInRange(nextUrl, signal)
             : kept
     }
 
@@ -445,6 +446,9 @@ export const useTransactionHistoryQuery = (
                 }
             }
 
+            // Read here, not above: a query whose signal was read is cancelled
+            // when its last observer leaves, which a SQLite page has no need of.
+            const { signal } = context
             const session = openDatabaseSession()
 
             // Only the first API page has no URL of its own yet.
@@ -461,15 +465,15 @@ export const useTransactionHistoryQuery = (
                                       ? apiBeforeTime
                                       : toUtcDay(pageParam.beforeRoundTime),
                               limit,
+                              signal,
                           }),
+                          signal,
                       )
-                    : await fetchMoreInRange(pageParam.url)
-            // Read here, not above: a query whose signal was read is cancelled
-            // when its last observer leaves, which a SQLite page has no need of.
+                    : await fetchMoreInRange(pageParam.url, signal)
             const result = await keepUnheld(
                 page,
                 new Set(pageParam.heldTxIds),
-                context.signal,
+                signal,
             )
 
             // Unfiltered pages only: SQLite is read back as contiguous
