@@ -84,6 +84,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { NeutralSendFeeSection } from './NeutralSendFeeSection'
 import { useSendTotal, type UseSendTotalResult } from './useSendTotal'
 import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
+import { useNetworkStatus } from '@modules/network'
 
 type useTransactionConfirmationScreenResult = {
     asset: Maybe<PeraAsset>
@@ -409,8 +410,12 @@ export const useTransactionConfirmationScreen =
             !maxFeeAmount ||
             (isFeeCoverageChecked && (!nativeSpendable || !baseUnitAmount))
 
+        const { hasInternet } = useNetworkStatus()
+        // Offline the fee read pauses without an error; with no fee held it
+        // counts as failed so the reason and a retry show.
+        const isFeeFailed = isFeeError || (!hasInternet && !maxFeeAmount)
         const feeError = useMemo((): Optional<FeeErrorNotice> => {
-            if (isFeeError) {
+            if (isFeeFailed) {
                 return {
                     ...feeErrorCopy(feeEstimateError, t),
                     isRetrying: isFeeRetrying,
@@ -423,11 +428,11 @@ export const useTransactionConfirmationScreen =
                 canRetry: true,
                 isRetrying: false,
             }
-        }, [isFeeError, feeEstimateError, isFeeRetrying, isSpendableError, t])
+        }, [isFeeFailed, feeEstimateError, isFeeRetrying, isSpendableError, t])
         const retryFee = useCallback(() => {
-            if (isFeeError) refreshFee()
+            if (isFeeFailed) refreshFee()
             if (isSpendableError) refreshSpendable()
-        }, [isFeeError, refreshFee, isSpendableError, refreshSpendable])
+        }, [isFeeFailed, refreshFee, isSpendableError, refreshSpendable])
 
         const sendTotal = useSendTotal({
             scope,

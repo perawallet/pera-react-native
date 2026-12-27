@@ -94,6 +94,9 @@ const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
 }))
 
+const network = vi.hoisted(() => ({ hasInternet: true }))
+vi.mock('@modules/network', () => ({ useNetworkStatus: () => network }))
+
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: () => ({
         request: mockRequestBottomSheet,
@@ -345,6 +348,7 @@ describe('useTransactionConfirmationScreen', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        network.hasInternet = true
         focus.current = true
         translation.echoParams = false
         recipientSafety.current = {
@@ -1049,6 +1053,40 @@ describe('useTransactionConfirmationScreen', () => {
             })
 
             expect(refresh).toHaveBeenCalledTimes(1)
+        })
+
+        it('says the fee could not be read while offline holds it, keeps Confirm held and re-prices on retry', () => {
+            network.hasInternet = false
+            ;(useSendFeeQuery as Mock).mockReturnValue({
+                ...ETH_FEE,
+                feeAmount: undefined,
+                maxFeeAmount: undefined,
+                isPending: true,
+            })
+            const result = confirmNativeSend(new Decimal(1))
+            mockRefreshFee.mockClear()
+
+            expect(result.current.isFeeCoveragePending).toBe(true)
+            expect(result.current.feeError).toEqual({
+                title: 'send_funds.confirmation.fee_unavailable.title',
+                body: 'send_funds.confirmation.fee_unavailable.body',
+                canRetry: true,
+                isRetrying: false,
+            })
+
+            act(() => {
+                result.current.retryFee()
+            })
+
+            expect(mockRefreshFee).toHaveBeenCalledTimes(1)
+        })
+
+        it('shows no fee notice offline while a fee is still held', () => {
+            network.hasInternet = false
+
+            const result = confirmNativeSend(new Decimal(1))
+
+            expect(result.current.feeError).toBeUndefined()
         })
 
         it('re-prices the fee on retry', () => {
