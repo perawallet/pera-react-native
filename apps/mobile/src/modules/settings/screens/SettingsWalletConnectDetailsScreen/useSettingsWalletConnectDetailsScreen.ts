@@ -42,6 +42,7 @@ import {
 } from '@modules/walletconnect'
 import { useConnectionSettingsList } from '@modules/settings/hooks/useConnectionSettingsList'
 import type { ConnectionSettingsRow } from '@perawallet/wallet-core-connections'
+import { MAX_PEER_DESCRIPTION_LENGTH } from '@perawallet/wallet-core-walletconnect'
 import {
     connectionKindCopy,
     isSiteConnectionKind,
@@ -121,9 +122,6 @@ const toConnectedAccountRows = (
     }))
 }
 
-// Already bounded when stored, but a session saved by an older version is not.
-const PEER_DESCRIPTION_MAX_LENGTH = 300
-
 export type UseSettingsWalletConnectDetailsScreenResult = {
     isSite: boolean
     /** The dApp's own words, safe to render; empty when it gave none. */
@@ -195,7 +193,8 @@ export const useSettingsWalletConnectDetailsScreen = (
         ),
         description: toPeerDisplayText(
             connection.peer.description,
-            PEER_DESCRIPTION_MAX_LENGTH,
+            // Already bounded when stored, but a session saved by an older version is not.
+            MAX_PEER_DESCRIPTION_LENGTH,
         ),
     }
     const copy = connectionKindCopy(connection.kind)

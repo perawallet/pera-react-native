@@ -20,7 +20,7 @@ export * from './shared/chainSupport'
 export * from './shared/constants'
 export * from './shared/deeplink'
 export * from './shared/uri'
-export { toPeer } from './shared/peer'
+export { MAX_PEER_DESCRIPTION_LENGTH, toPeer } from './shared/peer'
 export * from './v1/connection'
 export * from './v1/handler'
 export {

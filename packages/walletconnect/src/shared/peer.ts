@@ -18,7 +18,7 @@ import { readString } from './read'
 const MAX_PEER_ICONS = 8
 
 const MAX_PEER_NAME_LENGTH = 100
-const MAX_PEER_DESCRIPTION_LENGTH = 300
+export const MAX_PEER_DESCRIPTION_LENGTH = 300
 /** A longer url is dropped, not cut: a cut one names another page. */
 const MAX_PEER_URL_LENGTH = 2048
 
