@@ -49,7 +49,7 @@ const upload = (server: Server, content: object, now: number): number => {
 }
 
 /** This build on a device that can state the PRF inputs, or can't. */
-const createDevice = (held: { prf?: typeof prf }) => {
+const createDevice = (held: { prf?: PasskeyBackupPayload['prf'] }) => {
     let state: SyncState = createEmptySyncState('b')
     let seenVer = 0
     return {
@@ -147,5 +147,18 @@ describe('passkey PRF inputs across app versions', () => {
 
         expect(server.payload.prf).toEqual(prf)
         expect(server.uploads).toBe(1)
+    })
+
+    it('keeps the seed one device can name when another holds the credential without it', () => {
+        const server = createServer()
+        const { seedAddress: _seedAddress, ...seedless } = prf
+        const devices = [createDevice({ prf: seedless }), createDevice({ prf })]
+
+        for (let hour = 0; hour < 48; hour += 1) {
+            for (const device of devices) device.sync(server, hour * HOUR)
+        }
+
+        expect(server.payload.prf).toEqual(prf)
+        expect(server.uploads).toBe(2)
     })
 })

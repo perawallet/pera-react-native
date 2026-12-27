@@ -57,6 +57,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
 }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
     getProvider: () => ({
         keyValueStorage: {
             getItem: (key: string) => kvStore.get(key) ?? null,

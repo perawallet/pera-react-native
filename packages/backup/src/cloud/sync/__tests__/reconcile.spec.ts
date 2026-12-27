@@ -17,6 +17,7 @@ import {
     BackupItemType,
     createEmptySyncState,
     type SyncItemState,
+    type SyncState,
 } from '../../models'
 import { reconcile } from '../reconcile'
 import type { LocalItem, LocalSnapshot } from '../types'
@@ -130,6 +131,88 @@ describe('reconcile', () => {
         }
         const second = reconcile(pushed, snapshot([passkey]), NOW)
         expect(second.items['passkeys/A'].isDirty).toBe(false)
+    })
+
+    describe('a passkey whose PRF inputs lack the seed of their main-key root', () => {
+        const SEEDLESS = { scheme: 'pbkdf2-p256', userHandle: 'alice' }
+        const COMPLETE = { ...SEEDLESS, seedAddress: 'SEED' }
+
+        const tracked = (hasRemotePrf?: boolean): SyncState => {
+            const base = createEmptySyncState('b')
+            base.items['passkeys/A'] = {
+                type: BackupItemType.PASSKEY,
+                knownVer: 1,
+                baseVer: 1,
+                isDirty: false,
+                status: BackupItemStatus.ACTIVE,
+                lastRemoteHash: 'r',
+                localContentHash: 'h1',
+                localUpdatedAt: null,
+                ...(hasRemotePrf === undefined ? {} : { hasRemotePrf }),
+            }
+            return base
+        }
+        const passkeyWith = (prf: typeof SEEDLESS): LocalItem => ({
+            ...item('passkeys/A', 'h1'),
+            type: BackupItemType.PASSKEY,
+            payload: { prf } as never,
+        })
+        const pushed = (state: SyncState): SyncState => ({
+            ...state,
+            items: {
+                'passkeys/A': { ...state.items['passkeys/A'], isDirty: false },
+            },
+        })
+
+        it('uploads again on the next sweep that can name the seed', () => {
+            const first = reconcile(
+                tracked(),
+                snapshot([passkeyWith(SEEDLESS)]),
+                NOW,
+            )
+            expect(first.items['passkeys/A']).toMatchObject({
+                isDirty: true,
+                hasRemotePrf: false,
+            })
+
+            const second = reconcile(
+                pushed(first),
+                snapshot([passkeyWith(COMPLETE)]),
+                NOW,
+            )
+            expect(second.items['passkeys/A']).toMatchObject({
+                isDirty: true,
+                hasRemotePrf: true,
+            })
+        })
+
+        it('is sent once, not on every sweep', () => {
+            const first = reconcile(
+                tracked(),
+                snapshot([passkeyWith(SEEDLESS)]),
+                NOW,
+            )
+
+            const second = reconcile(
+                pushed(first),
+                snapshot([passkeyWith(SEEDLESS)]),
+                NOW + 2 * 24 * 60 * 60 * 1000,
+            )
+            expect(second.items['passkeys/A'].isDirty).toBe(false)
+        })
+
+        it('never replaces inputs in the backup that name the seed', () => {
+            const next = reconcile(
+                tracked(true),
+                snapshot([passkeyWith(SEEDLESS)]),
+                NOW,
+            )
+
+            expect(next.items['passkeys/A']).toMatchObject({
+                isDirty: false,
+                hasRemotePrf: true,
+            })
+        })
     })
 
     it('leaves an ACTIVE account item alone when it is no longer local', () => {

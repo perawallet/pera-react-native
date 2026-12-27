@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     BACKUP_SECRETS_KEY_PREFIX,
     BackupItemStatus,
@@ -28,6 +28,7 @@ import {
 } from '../models'
 import { isImportRetryDue } from './importRetry'
 import { itemContentHash } from './itemContentHash'
+import { passkeyPrfState } from './passkeyPrfState'
 import type { LocalItem, LocalSnapshot } from './types'
 
 type SyncItems = Record<string, SyncItemState>
@@ -76,23 +77,33 @@ const identifiersOf = (item: LocalItem): Partial<SyncItemState> => ({
         : {}),
 })
 
-const carriesPrf = (item: LocalItem): boolean =>
-    isPasskeyItemKey(item.key) &&
-    (item.payload as PasskeyBackupPayload).prf !== undefined
+const prfStateOf = (item: LocalItem): Optional<boolean> =>
+    isPasskeyItemKey(item.key)
+        ? passkeyPrfState((item.payload as PasskeyBackupPayload).prf)
+        : undefined
 
-const prfSent = (item: LocalItem, now: number): Partial<SyncItemState> =>
-    carriesPrf(item) ? { hasRemotePrf: true, prfSentAt: now } : {}
+const prfSent = (item: LocalItem, now: number): Partial<SyncItemState> => {
+    const hasRemotePrf = prfStateOf(item)
+    return hasRemotePrf === undefined ? {} : { hasRemotePrf, prfSentAt: now }
+}
 
 const isPrfDue = (
     tracked: SyncItemState,
     item: LocalItem,
     now: number,
-): boolean =>
-    carriesPrf(item) &&
-    tracked.hasRemotePrf !== true &&
-    // Either way round: a clock set back must not hold it for good.
-    (tracked.prfSentAt === undefined ||
-        Math.abs(now - tracked.prfSentAt) >= PRF_RESEND_INTERVAL_MS)
+): boolean => {
+    const local = prfStateOf(item)
+    const remote = tracked.hasRemotePrf
+    if (local === undefined || remote === true) return false
+    // Inputs without their seed go only where there are none, and are
+    // replaced at once by a device that can name it.
+    if (remote === false) return local
+    return (
+        // Either way round: a clock set back must not hold it for good.
+        tracked.prfSentAt === undefined ||
+        Math.abs(now - tracked.prfSentAt) >= PRF_RESEND_INTERVAL_MS
+    )
+}
 
 /** A hash an older version stored can cover fields no longer hashed, so a
  *  mismatch counts only when the cached record differs too: a false edit gets a

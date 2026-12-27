@@ -89,9 +89,10 @@ export type SyncItemState = {
      *  remote value this device could not apply is not overwritten by it. */
     settingsFields?: SettingsDocument
     /** PASSKEY only. The backup's copy, as last sent or seen here, carries the
-     *  PRF inputs. The content hash leaves them out, so this is what sends
-     *  them where they are missing: a credential backed up before they existed,
-     *  or one an older build uploaded again without them. */
+     *  PRF inputs: `false` when they lack the seed of a main-key root. The
+     *  content hash leaves them out, so this is what sends them where they
+     *  are missing: a credential backed up before they existed, or one an
+     *  older build uploaded again without them. */
     hasRemotePrf?: boolean
     /** PASSKEY only. Epoch millis this device last marked the PRF inputs for
      *  upload, which spaces the attempts. */

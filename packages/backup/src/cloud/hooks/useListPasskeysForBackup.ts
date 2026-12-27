@@ -15,7 +15,9 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     BACKUP_ACCESS_DOMAIN,
     handOffSecret,
+    InvalidKeyError,
     KeyAccessError,
+    KeyNotFoundError,
     kmsCore,
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
@@ -166,9 +168,10 @@ const zeroPrivateKeys = (passkeys: readonly { privateKey: Uint8Array }[]) => {
     for (const passkey of passkeys) zeroBytes(passkey.privateKey)
 }
 
-/** Left without a seed rather than dropped when the seed can't be named: a
- *  restore then stamps the credential as having no secret, where a missing
- *  `prf` would let it take a different one from the account root. */
+/** Left without a seed rather than dropped when the seed is gone: a restore
+ *  then stamps the credential as having no secret, where a missing `prf`
+ *  would let it take a different one from the account root. Any other
+ *  failure may pass, so it throws and the credential waits for the next run. */
 const prfForBackup = async (
     prf: PasskeyBackupInputs['prf'],
     chainId: ChainId,
@@ -180,8 +183,14 @@ const prfForBackup = async (
             ...inputs,
             seedAddress: await backupSeedReference(seedKeyId, chainId),
         }
-    } catch {
-        return inputs
+    } catch (error) {
+        if (
+            error instanceof KeyNotFoundError ||
+            error instanceof InvalidKeyError
+        ) {
+            return inputs
+        }
+        throw error
     }
 }
 
