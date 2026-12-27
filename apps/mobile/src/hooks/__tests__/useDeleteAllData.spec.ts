@@ -420,7 +420,16 @@ describe('useDeleteAllData', () => {
         expect(readPendingWipe()).toBeNull()
     })
 
-    it('clears the in-app browser data once more at the next launch, and only after a failure', async () => {
+    const wipeWithBrowserDataLeft = async () => {
+        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
+        const { result } = renderHook(() => useDeleteAllData())
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+        mockClearWebViewData.mockClear()
+    }
+
+    it('clears the in-app browser data at the next launch only after a failure', async () => {
         const { result } = renderHook(() => useDeleteAllData())
         await act(async () => {
             await result.current.deleteAllData()
@@ -428,18 +437,56 @@ describe('useDeleteAllData', () => {
         mockClearWebViewData.mockClear()
 
         await retryWebViewDataClear()
+
         expect(mockClearWebViewData).not.toHaveBeenCalled()
+    })
 
-        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
-        await act(async () => {
-            await result.current.deleteAllData()
-        })
-        mockClearWebViewData.mockClear()
+    it('tries the in-app browser data again at the launch after a retry that failed', async () => {
+        await wipeWithBrowserDataLeft()
         mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
 
         await retryWebViewDataClear()
         await retryWebViewDataClear()
+
+        expect(mockClearWebViewData).toHaveBeenCalledTimes(2)
+    })
+
+    it('tries the in-app browser data again after a retry the launch was killed in', async () => {
+        await wipeWithBrowserDataLeft()
+        mockClearWebViewData.mockReturnValueOnce(new Promise(() => {}))
+
+        void retryWebViewDataClear()
+        await retryWebViewDataClear()
+
+        expect(mockClearWebViewData).toHaveBeenCalledTimes(2)
+    })
+
+    it('stops retrying once the in-app browser data is cleared', async () => {
+        await wipeWithBrowserDataLeft()
+
+        await retryWebViewDataClear()
+        await retryWebViewDataClear()
+
         expect(mockClearWebViewData).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives up on the in-app browser data after three retries, and says so', async () => {
+        await wipeWithBrowserDataLeft()
+        mockClearWebViewData.mockRejectedValue(new Error('no web view'))
+
+        try {
+            for (let launch = 0; launch < 5; launch++) {
+                await retryWebViewDataClear()
+            }
+        } finally {
+            mockClearWebViewData.mockResolvedValue(undefined)
+        }
+
+        expect(mockClearWebViewData).toHaveBeenCalledTimes(3)
+        expect(kvItems.has('web-view-clear-pending')).toBe(false)
+        expect(logger.error).toHaveBeenCalledWith(
+            'Gave up clearing the in-app browser data',
+        )
     })
 
     it('removes the v1 session keys and the shared files even when no connection could be ended', async () => {

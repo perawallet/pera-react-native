@@ -64,6 +64,7 @@ import { withDevicesHeld } from './withDevicesHeld'
 const BACKUP_SYNC_WAIT_MS = 3000
 const DISCONNECT_WAIT_MS = 3000
 const WEB_VIEW_CLEAR_PENDING_KEY = 'web-view-clear-pending'
+const WEB_VIEW_CLEAR_MAX_RETRIES = 3
 
 /** What a wipe was for: a duress wipe ends on a decoy wallet, not onboarding. */
 export type WipeKind = 'delete-all' | 'duress'
@@ -92,16 +93,25 @@ export const clearPendingWipe = (): void => {
 }
 
 /**
- * Clears the in-app browser data a wipe could not, at the next launch. Tries
- * once: a platform that always fails must not clear a later wallet's sites at
- * every launch.
+ * Clears the in-app browser data a wipe could not, at the next launches. Gives
+ * up after a few: a platform that always fails must not clear a later wallet's
+ * sites at every launch.
  */
 export const retryWebViewDataClear = async (): Promise<void> => {
     try {
         const storage = getProvider().keyValueStorage
-        if (storage.getItem(WEB_VIEW_CLEAR_PENDING_KEY) === null) return
-        storage.removeItem(WEB_VIEW_CLEAR_PENDING_KEY)
+        const pending = storage.getItem(WEB_VIEW_CLEAR_PENDING_KEY)
+        if (pending === null) return
+        const attempts = Number(pending) || 0
+        if (attempts >= WEB_VIEW_CLEAR_MAX_RETRIES) {
+            storage.removeItem(WEB_VIEW_CLEAR_PENDING_KEY)
+            logger.error('Gave up clearing the in-app browser data')
+            return
+        }
+        // Counted before the attempt, so a launch killed during it counts too.
+        storage.setItem(WEB_VIEW_CLEAR_PENDING_KEY, String(attempts + 1))
         await getProvider().webViewData.clear()
+        storage.removeItem(WEB_VIEW_CLEAR_PENDING_KEY)
     } catch (error) {
         logger.error('Failed to clear the in-app browser data again', { error })
     }
@@ -344,7 +354,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             try {
                 getProvider().keyValueStorage.setItem(
                     WEB_VIEW_CLEAR_PENDING_KEY,
-                    'true',
+                    '0',
                 )
             } catch (error) {
                 logger.warn('Unable to schedule another browser data clear', {
