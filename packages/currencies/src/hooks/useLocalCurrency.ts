@@ -16,8 +16,6 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useCurrency } from './useCurrency'
 import { useCurrenciesQuery } from './useCurrenciesQuery'
-import { nativeCurrencyFor } from './nativeCurrency'
-import { usePreferredCurrencyPriceQuery } from './usePreferredCurrencyPriceQuery'
 
 export type UseLocalCurrencyResult = {
     localCurrency: string
@@ -26,20 +24,13 @@ export type UseLocalCurrencyResult = {
 }
 
 /**
- * Resolves the user's local fiat currency and the USD→fiat rate used for
- * conversions. The local currency is the app's preferred currency when that
- * is a fiat, or the fallback fiat (USD) when the app currency is the native
- * asset. The symbol falls back to the currency code when unknown.
+ * The preferred currency, which is always a fiat one, with its symbol and the
+ * USD rate used for conversions. The symbol falls back to the currency code
+ * when unknown.
  */
 export const useLocalCurrency = (scope: ChainScope): UseLocalCurrencyResult => {
-    const { preferredCurrency, fallbackCurrency, usdToPreferred } =
+    const { preferredCurrency: localCurrency, usdToPreferred } =
         useCurrency(scope)
-
-    const isNativePreferred =
-        preferredCurrency === nativeCurrencyFor(scope).symbol
-    const localCurrency = isNativePreferred
-        ? fallbackCurrency
-        : preferredCurrency
 
     const { data: currencies } = useCurrenciesQuery()
     const localCurrencySymbol = useMemo(
@@ -49,14 +40,10 @@ export const useLocalCurrency = (scope: ChainScope): UseLocalCurrencyResult => {
         [currencies, localCurrency],
     )
 
-    const { data: fallbackRate } = usePreferredCurrencyPriceQuery(
-        fallbackCurrency,
-        isNativePreferred,
+    const localRate = useMemo(
+        () => usdToPreferred(new Decimal(1)),
+        [usdToPreferred],
     )
-    const localRate = useMemo<Nullable<Decimal>>(() => {
-        if (isNativePreferred) return fallbackRate?.usdPrice ?? null
-        return usdToPreferred(new Decimal(1))
-    }, [isNativePreferred, fallbackRate, usdToPreferred])
 
     return { localCurrency, localCurrencySymbol, localRate }
 }

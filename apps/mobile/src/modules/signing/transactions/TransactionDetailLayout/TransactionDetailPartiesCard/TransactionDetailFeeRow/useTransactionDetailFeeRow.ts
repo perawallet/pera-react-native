@@ -27,7 +27,6 @@ export const useTransactionDetailFeeRow = (
         fee.value,
         fee.asset.assetId,
         undefined,
-        undefined,
         scope,
     )
 

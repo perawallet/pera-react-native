@@ -69,6 +69,7 @@ export const SwapConfigurationContent = () => {
                             name='cross'
                             onPress={dismiss}
                             accessibilityLabel={t('common.close.label')}
+                            testID='swap-config-close'
                         />
                     }
                     center={

@@ -22,36 +22,19 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    useNativeAsset: () => ({ assetId: '0', unitName: 'ALGO' }),
     findNativeAsset: (chainId: string) =>
         chainId === 'ethereum' ? ETHER : undefined,
 }))
 
-// ETH is the preferred currency; USD converts at 1:0.5, USD to EUR at 1:2.
+// USD converts to EUR at 1:0.5.
 vi.mock('@perawallet/wallet-core-currencies', () => ({
     useCurrency: () => ({
-        preferredCurrency: 'ETH',
-        fallbackCurrency: 'EUR',
+        preferredCurrency: 'EUR',
         usdToPreferred: (usd: Decimal) => usd.mul('0.5'),
-    }),
-    usePreferredCurrencyPriceQuery: () => ({
-        data: { usdPrice: new Decimal(2) },
     }),
 }))
 
 describe('useAssetListFiatConverter', () => {
-    it('prices a native holding in the fallback currency when the preferred one is its own unit', () => {
-        const { result } = renderHook(() => useAssetListFiatConverter())
-
-        expect(
-            result.current(
-                { chainId: 'ethereum', assetId: ETHER.assetId },
-                new Decimal(3),
-                new Decimal(2),
-            ),
-        ).toEqual({ displayCurrency: 'EUR', value: new Decimal(12) })
-    })
-
     it('values a zero holding at zero without a price, and a held one as unknown', () => {
         const { result } = renderHook(() => useAssetListFiatConverter())
         const usdc = { chainId: 'ethereum' as const, assetId: '0xA0b8' }
@@ -122,7 +105,7 @@ describe('useAssetListFiatConverter', () => {
         const { result } = renderHook(() => useAssetListFiatConverter())
 
         expect(result.current(null, new Decimal(6), new Decimal(1))).toEqual({
-            displayCurrency: 'ETH',
+            displayCurrency: 'EUR',
             value: new Decimal(3),
         })
     })

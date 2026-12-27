@@ -55,6 +55,7 @@ export const NftFilterContent = () => {
                             title={t('common.apply')}
                             onPress={handleDone}
                             paddingStyle='none'
+                            testID='nft_filter_done_button'
                         />
                     }
                 />
@@ -81,6 +82,7 @@ export const NftFilterContent = () => {
                         accessibilityLabel={t(
                             'account_details.nfts.filter_opted_in',
                         )}
+                        testID='nft_filter_opted_in'
                     />
                 </PWView>
             )}

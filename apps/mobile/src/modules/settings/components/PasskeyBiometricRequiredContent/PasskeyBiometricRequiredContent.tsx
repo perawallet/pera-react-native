@@ -48,6 +48,7 @@ export const PasskeyBiometricRequiredContent = () => {
                     variant='primary'
                     onPress={dismiss}
                     title={t('settings.passkeys.biometric_required_dismiss')}
+                    testID='passkey_biometric_required_close'
                 />
             </PWView>
         </PWView>

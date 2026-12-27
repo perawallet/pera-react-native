@@ -62,7 +62,10 @@ export const AddressSearchRow = ({
         }
         case 'contact': {
             return (
-                <PWTouchableOpacity onPress={() => onSelected(item.address)}>
+                <PWTouchableOpacity
+                    onPress={() => onSelected(item.address)}
+                    testID={`address_result_contact_${item.address}`}
+                >
                     <AddressDisplay
                         scope={scope}
                         address={item.address}
@@ -96,6 +99,7 @@ export const AddressSearchRow = ({
                 <PWTouchableOpacity
                     onPress={() => onSelected(item.address)}
                     style={showAddIcon ? styles.foreignRow : undefined}
+                    testID={`address_result_address_${item.address}`}
                 >
                     <AddressDisplay
                         scope={scope}
@@ -131,6 +135,7 @@ export const AddressSearchRow = ({
                         onSelected(item.result.address, item.result.name)
                     }
                     style={showAddIcon ? styles.foreignRow : styles.nameRow}
+                    testID={`address_result_name_${item.result.address}`}
                 >
                     <AddressDisplay
                         scope={scope}

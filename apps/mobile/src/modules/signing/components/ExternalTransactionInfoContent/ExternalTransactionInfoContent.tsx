@@ -37,6 +37,7 @@ export const ExternalTransactionInfoContent = (
                 title={t('signing.external_transaction.sheet_dismiss')}
                 onPress={dismiss}
                 style={styles.button}
+                testID='external_transaction_info_close'
             />
         </PWView>
     )

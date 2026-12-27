@@ -394,6 +394,30 @@ describe('fetchAccountState NFT pages', () => {
         expect(state.unrefreshedHoldings).toBeUndefined()
     })
 
+    it('writes unchanged metadata again only on a first sync', async () => {
+        const { ops } = setup({ [FIRST]: [[ape], [swords]] })
+        const stored = {
+            priorChainState: {
+                family: 'evm' as const,
+                nonce: { latest: 0, pending: 0 },
+            },
+            isPersisted: true,
+        }
+        await ops.fetchAccountState(FIRST, SCOPE, HINT)
+        vi.mocked(upsertAssets).mockClear()
+
+        const state = await ops.fetchAccountState(FIRST, SCOPE, stored)
+        expect(state.holdings.map(h => h.assetId)).toEqual([
+            'native',
+            APE,
+            SWORD,
+        ])
+        expect(upsertAssets).not.toHaveBeenCalled()
+
+        await ops.fetchAccountState(FIRST, SCOPE, HINT)
+        expect(upsertAssets).toHaveBeenCalledTimes(1)
+    })
+
     it('reads every page again after a mined send, and only once', async () => {
         const { ops, tokenSightings } = setup({ [FIRST]: [[ape], [swords]] })
         await ops.fetchAccountState(FIRST, SCOPE, HINT)

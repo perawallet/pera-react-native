@@ -52,7 +52,6 @@ describe('useTransactionDetailHeroAmount', () => {
             AMOUNT.value,
             'native',
             undefined,
-            undefined,
             SCOPE,
         )
     })

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { eq, and, inArray, sql } from 'drizzle-orm'
+import { eq, and, inArray, lt, sql } from 'drizzle-orm'
 import type { Decimal } from 'decimal.js'
 import {
     toScopeKey,
@@ -159,12 +159,14 @@ export async function recordPriceMisses({
     })
 }
 
-/** The ids from `assetIds` the price source has answered with no price for, in `scope`. */
+/** The ids from `assetIds` the price source gave no price for, in `scope`;
+ *  with `olderThanMs`, only those whose latest miss is at least that old. */
 export async function getPriceMissAssetIds({
     db = getDatabase(),
     assetIds,
     scope,
-}: PriceMissesParams): Promise<string[]> {
+    olderThanMs,
+}: PriceMissesParams & { olderThanMs?: number }): Promise<string[]> {
     const scopeKey = toScopeKey(scope)
     if (assetIds.length === 0) return []
 
@@ -175,6 +177,12 @@ export async function getPriceMissAssetIds({
             and(
                 inArray(AssetPriceMissesSchema.assetId, assetIds),
                 eq(AssetPriceMissesSchema.scope, scopeKey),
+                olderThanMs === undefined
+                    ? undefined
+                    : lt(
+                          AssetPriceMissesSchema.attemptedAt,
+                          Date.now() - olderThanMs,
+                      ),
             ),
         )
         .all()

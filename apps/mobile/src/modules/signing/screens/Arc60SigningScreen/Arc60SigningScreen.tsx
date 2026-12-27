@@ -55,6 +55,7 @@ export const Arc60SigningScreen = () => {
                         title={t('common.close.label')}
                         variant='primary'
                         onPress={handleReject}
+                        testID='arc60-quantum-blocked-close'
                     />
                 }
             >
@@ -81,6 +82,7 @@ export const Arc60SigningScreen = () => {
                         title={t('common.close.label')}
                         variant='primary'
                         onPress={handleReject}
+                        testID='arc60-invalid-close'
                     />
                 }
             >

@@ -54,13 +54,14 @@ const defaultFetchCloseAmount = (txId: string, scope: ChainScope) =>
  * perspective-free truth. Bounded and best-effort: a failed lookup leaves the
  * row matching the predicate, so the next sync pass retries it naturally.
  * Never throws; the sync that triggered it must not fail on cosmetics.
+ * Resolves to whether there was nothing to repair.
  */
 export async function backfillMissingCloseAmounts({
     db,
     scope,
     accountAddress,
     fetchCloseAmount = defaultFetchCloseAmount,
-}: BackfillParams): Promise<void> {
+}: BackfillParams): Promise<boolean> {
     const session = openDatabaseSession()
     let rows: Array<{ id: string }>
     try {
@@ -73,7 +74,7 @@ export async function backfillMissingCloseAmounts({
         })
     } catch (error) {
         logger.warn('close-amount backfill: work-list query failed', { error })
-        return
+        return false
     }
 
     for (const { id } of rows) {
@@ -97,11 +98,12 @@ export async function backfillMissingCloseAmounts({
             })
         } catch (error) {
             // Would log a transaction the user has just wiped.
-            if (error instanceof DatabaseClearedError) return
+            if (error instanceof DatabaseClearedError) return false
             logger.warn('close-amount backfill: lookup failed; will retry', {
                 error,
                 id,
             })
         }
     }
+    return rows.length === 0
 }

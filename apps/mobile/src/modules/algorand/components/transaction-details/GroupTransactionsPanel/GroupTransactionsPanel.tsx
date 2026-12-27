@@ -45,6 +45,7 @@ export const GroupTransactionsPanel = (props: GroupTransactionsPanelProps) => {
                         onPress={handlePress}
                         key={row.view.id ?? index}
                         transaction={row.view}
+                        testID={`group_transaction_${index}`}
                     />
                 ))}
             </PWView>
