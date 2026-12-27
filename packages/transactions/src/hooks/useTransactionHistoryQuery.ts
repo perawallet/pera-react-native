@@ -52,6 +52,13 @@ import { persistTransactionsToDb } from './useTransactionHistoryDb'
  */
 const HISTORY_PAGE_SIZE = 100
 
+/**
+ * API pages one `fetchNextPage` reads past when each holds only rows already
+ * listed. A cached day far longer than a page would otherwise be walked in one
+ * call, which loses every page read if a later one fails.
+ */
+const MAX_READ_AHEAD_PAGES = 5
+
 /** Sentinel `nextUrl`s: the next page comes from SQLite / from the API. */
 const DB_CURSOR = '__load_more_from_db__'
 const API_CURSOR = '__load_more_from_api__'
@@ -275,6 +282,7 @@ export const useTransactionHistoryQuery = (
 
     const fetchMoreInRange = async (
         url: string,
+        signal: AbortSignal,
     ): Promise<TransactionHistoryResult> => {
         const result = await fetchMoreTransactions({
             url,
@@ -294,47 +302,61 @@ export const useTransactionHistoryQuery = (
             afterTime: apiAfterTime,
             beforeTime: apiBeforeTime,
             limit,
+            signal,
         })
-        return keepInRange(result)
+        return keepInRange(result, signal)
     }
 
     // An empty list never asks for its next page, so a page trimmed down to
     // nothing is read past here.
     const keepInRange = (
         result: TransactionHistoryResult,
+        signal: AbortSignal,
     ): TransactionHistoryResult | Promise<TransactionHistoryResult> => {
         const kept = trimToRange(result, from, until)
         const { nextUrl } = kept.pagination
         const isAllTrimmed =
             result.transactions.length > 0 && kept.transactions.length === 0
-        return isAllTrimmed && nextUrl !== null
-            ? fetchMoreInRange(nextUrl)
+        return isAllTrimmed && nextUrl !== null && !signal.aborted
+            ? fetchMoreInRange(nextUrl, signal)
             : kept
     }
 
-    // Reads past a page that adds no row, which would not grow the list.
+    // Reads past a page that adds no row, which would not grow the list. Past
+    // the cap the empty page is returned with its cursor, so the pages read so
+    // far are kept and the next call carries on from there.
     const keepUnheld = async (
         result: TransactionHistoryResult,
         heldTxIds: ReadonlySet<string>,
+        signal: AbortSignal,
     ): Promise<TransactionHistoryResult> => {
-        const transactions = result.transactions.filter(
-            tx => !heldTxIds.has(tx.id),
-        )
-        const { nextUrl } = result.pagination
-        const isAllHeld =
-            result.transactions.length > 0 && transactions.length === 0
-        return isAllHeld && nextUrl !== null
-            ? keepUnheld(await fetchMoreInRange(nextUrl), heldTxIds)
-            : { ...result, transactions }
+        let page = result
+        for (let readAhead = 0; ; readAhead++) {
+            const transactions = page.transactions.filter(
+                tx => !heldTxIds.has(tx.id),
+            )
+            const { nextUrl } = page.pagination
+            const isAllHeld =
+                page.transactions.length > 0 && transactions.length === 0
+            if (
+                !isAllHeld ||
+                nextUrl === null ||
+                readAhead >= MAX_READ_AHEAD_PAGES ||
+                signal.aborted
+            ) {
+                return { ...page, transactions }
+            }
+            page = await fetchMoreInRange(nextUrl, signal)
+        }
     }
 
     const query = useInfiniteQuery({
         queryKey,
-        queryFn: async ({
-            pageParam,
-        }: {
+        queryFn: async (context: {
             pageParam: PageParam
+            signal: AbortSignal
         }): Promise<TransactionHistoryResult> => {
+            const { pageParam } = context
             // DB pages: the first read and every cursor page after it. Only
             // once SQLite runs dry does pagination cross to the network —
             // crossing earlier would refetch already-synced history over the
@@ -424,6 +446,9 @@ export const useTransactionHistoryQuery = (
                 }
             }
 
+            // Read here, not above: a query whose signal was read is cancelled
+            // when its last observer leaves, which a SQLite page has no need of.
+            const { signal } = context
             const session = openDatabaseSession()
 
             // Only the first API page has no URL of its own yet.
@@ -440,10 +465,16 @@ export const useTransactionHistoryQuery = (
                                       ? apiBeforeTime
                                       : toUtcDay(pageParam.beforeRoundTime),
                               limit,
+                              signal,
                           }),
+                          signal,
                       )
-                    : await fetchMoreInRange(pageParam.url)
-            const result = await keepUnheld(page, new Set(pageParam.heldTxIds))
+                    : await fetchMoreInRange(pageParam.url, signal)
+            const result = await keepUnheld(
+                page,
+                new Set(pageParam.heldTxIds),
+                signal,
+            )
 
             // Unfiltered pages only: SQLite is read back as contiguous
             // history, and a filtered page skips the rows in between.
@@ -469,10 +500,6 @@ export const useTransactionHistoryQuery = (
             // Oldest across all pages, not just the last one: a page the
             // boundary filter emptied still has to hand a cursor forward.
             const oldest = findOldestLoaded(allPages)
-            const loaded = allPages
-                .flatMap(page => page.transactions)
-                .filter(tx => !isPending(tx))
-            const heldTxIds = loaded.map(tx => tx.id)
 
             if (!oldest) {
                 // Nothing cached at all — the initial sync hasn't written this
@@ -480,12 +507,18 @@ export const useTransactionHistoryQuery = (
                 // cursor rather than declaring the account empty.
                 return nextUrl === DB_CURSOR
                     ? undefined
-                    : { type: 'api', url: nextUrl, heldTxIds }
+                    : { type: 'api', url: nextUrl, heldTxIds: [] }
             }
 
+            // Query core asks for this on every render, so each branch walks
+            // the loaded rows no more than it has to.
             if (nextUrl === DB_CURSOR) {
-                const boundaryTxIds = loaded
-                    .filter(tx => tx.roundTime === oldest.roundTime)
+                const boundaryTxIds = allPages
+                    .flatMap(page => page.transactions)
+                    .filter(
+                        tx =>
+                            !isPending(tx) && tx.roundTime === oldest.roundTime,
+                    )
                     .map(tx => tx.id)
 
                 return {
@@ -498,6 +531,11 @@ export const useTransactionHistoryQuery = (
                     boundaryTxIds,
                 }
             }
+
+            const heldTxIds = allPages
+                .flatMap(page => page.transactions)
+                .filter(tx => !isPending(tx))
+                .map(tx => tx.id)
 
             if (nextUrl === API_CURSOR) {
                 return {
@@ -534,7 +572,13 @@ export const useTransactionHistoryQuery = (
         const heldTxIds = new Set(
             loaded.filter(tx => !isPending(tx)).map(tx => tx.id),
         )
-        return loaded.filter(tx => !isPending(tx) || !heldTxIds.has(tx.id))
+        // An API page can hold a row newer than cached ones already listed.
+        return [
+            ...loaded.filter(tx => isPending(tx) && !heldTxIds.has(tx.id)),
+            ...loaded
+                .filter(tx => !isPending(tx))
+                .sort((a, b) => b.roundTime - a.roundTime),
+        ]
     }, [query.data])
     const hasConfirmed = transactions.some(tx => !isPending(tx))
 
@@ -570,6 +614,19 @@ export const useTransactionHistoryQuery = (
         hasConfirmed,
         fetchNextPage,
     ])
+
+    // A read-ahead that stopped at its cap leaves a page with no row of its own,
+    // and a list that didn't grow never asks for the next page.
+    const lastPage = query.data?.pages.at(-1)
+    const isReadAheadCapped =
+        !!lastPage &&
+        lastPage.transactions.length === 0 &&
+        lastPage.pagination.totalFetched > 0
+    const { isError } = query
+    useEffect(() => {
+        if (!isReadAheadCapped || !hasNextPage || isFetching || isError) return
+        void fetchNextPage()
+    }, [isReadAheadCapped, hasNextPage, isFetching, isError, fetchNextPage])
 
     return {
         transactions,

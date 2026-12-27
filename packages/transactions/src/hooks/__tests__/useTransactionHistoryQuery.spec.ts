@@ -703,7 +703,12 @@ describe('useTransactionHistoryQuery', () => {
         // must filter those out client-side using `confirmedRound`.
         const apiOverlap = [
             { ...mockTransaction, id: 'TX24', confirmedRound: 12321 },
-            { ...mockTransaction, id: 'TX_OLDER', confirmedRound: 12300 },
+            {
+                ...mockTransaction,
+                id: 'TX_OLDER',
+                confirmedRound: 12300,
+                roundTime: 1704067200 - 45,
+            },
         ]
         ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
             transactions: apiOverlap,
@@ -837,7 +842,7 @@ describe('useTransactionHistoryQuery', () => {
             currentRound: 12350,
         })
         const mount = (limit?: number) => {
-            const { result } = renderHook(
+            const { result, unmount } = renderHook(
                 () =>
                     useTransactionHistoryQuery({
                         accountAddress: mockAddress,
@@ -848,6 +853,7 @@ describe('useTransactionHistoryQuery', () => {
             )
             return {
                 result,
+                unmount,
                 ids: () => result.current.transactions.map(tx => tx.id),
             }
         }
@@ -879,6 +885,113 @@ describe('useTransactionHistoryQuery', () => {
             )
         })
 
+        test('stops reading ahead at its cap, keeps the cursor and carries on from it', async () => {
+            const cached = [row('A', 12345)]
+            mockGetTransactionHistory.mockResolvedValue(cached)
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage(cached, 'P1'),
+            )
+            const fetchMore = endpoints.fetchMoreTransactions as Mock
+            for (const next of ['P2', 'P3', 'P4', 'P5', 'P6']) {
+                fetchMore.mockResolvedValueOnce(apiPage(cached, next))
+            }
+            fetchMore.mockResolvedValueOnce(
+                apiPage([row('A', 12345), row('NEW', 12000)], null),
+            )
+
+            const { result, ids } = mount()
+            await waitFor(() => expect(ids()).toEqual(['A']))
+            result.current.fetchNextPage()
+            await waitFor(() => expect(ids()).toEqual(['A', 'NEW']))
+
+            const { data } = queryClient.getQueryCache().findAll()[0].state
+            const pages = (
+                data as { pages: ReturnType<typeof apiPage>[] }
+            ).pages.map(page => [
+                page.transactions.map(tx => tx.id),
+                page.pagination.nextUrl,
+            ])
+            expect(pages.slice(1)).toEqual([
+                [[], 'P6'],
+                [['NEW'], null],
+            ])
+            expect(fetchMore).toHaveBeenCalledTimes(6)
+            expect(fetchMore).toHaveBeenLastCalledWith(
+                expect.objectContaining({ url: 'P6' }),
+            )
+        })
+
+        test('reads no further page once the query is left', async () => {
+            const cached = [row('A', 12345)]
+            mockGetTransactionHistory.mockResolvedValue(cached)
+            ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+                apiPage(cached, 'P1'),
+            )
+            let resolveFirst: (
+                page: ReturnType<typeof apiPage>,
+            ) => void = () => {}
+            const fetchMore = endpoints.fetchMoreTransactions as Mock
+            fetchMore
+                .mockReturnValueOnce(
+                    new Promise(resolve => {
+                        resolveFirst = resolve
+                    }),
+                )
+                .mockResolvedValue(apiPage(cached, 'P3'))
+
+            const { result, ids, unmount } = mount()
+            await waitFor(() => expect(ids()).toEqual(['A']))
+            result.current.fetchNextPage()
+            await waitFor(() => expect(fetchMore).toHaveBeenCalledTimes(1))
+
+            unmount()
+            resolveFirst(apiPage(cached, 'P2'))
+            await new Promise(resolve => setTimeout(resolve, 0))
+
+            expect(fetchMore).toHaveBeenCalledTimes(1)
+            expect(fetchMore).toHaveBeenCalledWith(
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
+            )
+        })
+
+        test('aborts the first API request when the query is left, and reads no further page', async () => {
+            const cached = [row('A', 12345)]
+            mockGetTransactionHistory.mockResolvedValue(cached)
+            let resolveFirst: (
+                page: ReturnType<typeof apiPage>,
+            ) => void = () => {}
+            const fetchFirst = endpoints.fetchTransactionHistory as Mock
+            fetchFirst.mockReturnValue(
+                new Promise(resolve => {
+                    resolveFirst = resolve
+                }),
+            )
+            const fetchMore = endpoints.fetchMoreTransactions as Mock
+            fetchMore.mockResolvedValue(apiPage(cached, 'P2'))
+
+            const { result, ids, unmount } = mount()
+            await waitFor(() => expect(ids()).toEqual(['A']))
+            result.current.fetchNextPage()
+            await waitFor(() => expect(fetchFirst).toHaveBeenCalledTimes(1))
+
+            unmount()
+            const { signal } = fetchFirst.mock.calls[0][0]
+            expect(signal?.aborted).toBe(true)
+            resolveFirst(apiPage(cached, 'P1'))
+            await new Promise(resolve => setTimeout(resolve, 0))
+
+            expect(fetchMore).not.toHaveBeenCalled()
+            expect(mockPersistTransactions).not.toHaveBeenCalled()
+            const [query] = queryClient.getQueryCache().findAll()
+            expect(query.state.status).toBe('success')
+            expect(query.state.error).toBeNull()
+
+            const back = mount()
+            await waitFor(() => expect(back.ids()).toEqual(['A']))
+            back.result.current.fetchNextPage()
+            await waitFor(() => expect(fetchFirst).toHaveBeenCalledTimes(2))
+        })
+
         test('gets past a block time with more cached rows than a page', async () => {
             const sameBlock = ['A', 'B', 'C', 'D', 'E'].map(id =>
                 row(id, 12345),
@@ -898,11 +1011,12 @@ describe('useTransactionHistoryQuery', () => {
         })
     })
 
-    test('lists a row the cache never held when the API returns it', async () => {
+    test('lists a row the cache never held, in time order, when the API returns it', async () => {
         const row = (id: string, confirmedRound: number) => ({
             ...mockTransaction,
             id,
             confirmedRound,
+            roundTime: mockTransaction.roundTime + confirmedRound,
         })
         mockGetTransactionHistory.mockResolvedValue([row('A', 3), row('C', 1)])
         ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
@@ -925,8 +1039,8 @@ describe('useTransactionHistoryQuery', () => {
         await waitFor(() =>
             expect(result.current.transactions.map(tx => tx.id)).toEqual([
                 'A',
-                'C',
                 'B',
+                'C',
             ]),
         )
     })
@@ -971,6 +1085,32 @@ describe('useTransactionHistoryQuery', () => {
 
         beforeEach(() => {
             mockGetTransactionHistory.mockResolvedValue([])
+        })
+
+        test('stops reading past trimmed pages when the query is left', async () => {
+            let resolveFirst: (
+                page: ReturnType<typeof apiPage>,
+            ) => void = () => {}
+            const fetchFirst = endpoints.fetchTransactionHistory as Mock
+            fetchFirst.mockReturnValue(
+                new Promise(resolve => {
+                    resolveFirst = resolve
+                }),
+            )
+            const fetchMore = endpoints.fetchMoreTransactions as Mock
+            fetchMore.mockResolvedValue(
+                apiPage({ JAN10: secondsAt(2024, 0, 10) }, null),
+            )
+
+            const { unmount } = mountRange()
+            await waitFor(() => expect(fetchFirst).toHaveBeenCalledTimes(1))
+
+            unmount()
+            expect(fetchFirst.mock.calls[0][0].signal?.aborted).toBe(true)
+            resolveFirst(apiPage({ JAN12: secondsAt(2024, 0, 12) }, 'CURSOR1'))
+            await new Promise(resolve => setTimeout(resolve, 0))
+
+            expect(fetchMore).not.toHaveBeenCalled()
         })
 
         test('asks for the UTC days the range touches and keeps the device days', async () => {
