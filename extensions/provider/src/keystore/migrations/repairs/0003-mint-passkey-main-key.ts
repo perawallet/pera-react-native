@@ -50,14 +50,11 @@ import { PASSKEY_MAIN_KEY_SCHEME, passkeyMainKeyId } from '../../passkeyMainKey'
  * accepts a parent only when `type === 'hd-root-key'` and
  * `metadata.scheme === 'pbkdf2-p256'` (`create.js:774`).
  *
- * Exactly one main key is minted per device, never one per wallet root. Both
- * native providers resolve the derivation parent with
- * `selectParentKey(candidates, requestedScheme)`, which for a new credential
- * takes `candidates.first { scheme == pbkdf2-p256 }`
- * (`PasskeyCredentialStore.swift:99-107`, `KeystoreRecords.kt:290`), so a
- * second main key would not be additive — it would make which secret new
- * credentials derive from depend on scan order. `usePasskeyMainKey` short-
- * circuits on the same device-wide basis.
+ * This revision mints one main key, never one per wallet root: new credentials
+ * derive from a single parent, so a second would only make which one depend on
+ * the order they are found in. `usePasskeyMainKey` short-circuits on the same
+ * device-wide basis. A Cloud Backup restore is the exception: it mints the
+ * main key of each seed a restored passkey's PRF secret is pinned to.
  *
  * Reaching the entropy needs the master key, so this revision **can raise a
  * biometric prompt** — but only when there is genuinely a main key to mint:
