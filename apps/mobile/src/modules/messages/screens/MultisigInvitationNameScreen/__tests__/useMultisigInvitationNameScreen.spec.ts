@@ -12,13 +12,19 @@
 
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    AddressMismatchError,
+    DuplicateAccountError,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import { useMultisigInvitationNameScreen } from '../useMultisigInvitationNameScreen'
 import type { MultisigInvitationParam } from '../../../routes/types'
 import { registerAlgorandAccountsAdapter } from '@test-utils/algorandAccountsAdapter'
 
 const mockMutateAsync = vi.fn()
-const mockSetAccounts = vi.fn()
+const mockAddSharedAccount = vi.fn()
+const mockEnsureAccountsWritable = vi.fn()
+const mockShowError = vi.fn()
 const mockSetSelectedAccountId = vi.fn()
 const mockSetShouldPlayConfetti = vi.fn()
 const mockErrorToast = vi.fn()
@@ -31,7 +37,6 @@ const mockAddListener = vi.fn(
 const mockSetOptions = vi.fn()
 const mockUseAllAccounts = vi.fn((): WalletAccount[] => [])
 const mockUseDeviceID = vi.fn(() => 'device-id')
-const mockDeriveMultisigAddress = vi.fn()
 
 const invitation: MultisigInvitationParam = {
     customId: 'invite-1',
@@ -73,13 +78,13 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
-        getAllAccounts: () => mockUseAllAccounts(),
+        ensureAccountsWritable: () => mockEnsureAccountsWritable(),
+        addSharedAccount: (_scope: unknown, account: unknown) =>
+            mockAddSharedAccount(account),
         useSelectedAccountId: () => ({
             selectedAccountId: null,
             setSelectedAccountId: mockSetSelectedAccountId,
         }),
-        useAccountsStore: (selector: (state: unknown) => unknown) =>
-            selector({ setAccounts: mockSetAccounts }),
     }
 })
 
@@ -105,27 +110,6 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     >()),
 }))
 
-vi.mock('@perawallet/wallet-core-multisig', async () => {
-    const actual = await vi.importActual<object>(
-        '@perawallet/wallet-core-multisig',
-    )
-    return {
-        ...actual,
-        multisigAdapterFor: () => ({
-            chainId: 'algorand',
-            deriveAddress: ({
-                version,
-                threshold,
-                addresses,
-            }: {
-                version: number
-                threshold: number
-                addresses: string[]
-            }) => mockDeriveMultisigAddress(version, threshold, addresses),
-        }),
-    }
-})
-
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
     useDeploymentDeviceID: () => mockUseDeviceID(),
@@ -135,6 +119,10 @@ vi.mock('@perawallet/wallet-core-messages', () => ({
     useDeleteMultisigInvitationMutation: () => ({
         mutateAsync: mockMutateAsync,
     }),
+}))
+
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: mockShowError }),
 }))
 
 vi.mock('@hooks/useToast', () => ({
@@ -167,8 +155,8 @@ describe('useMultisigInvitationNameScreen', () => {
         mockUseDeviceID.mockReturnValue('device-id')
         mockMutateAsync.mockResolvedValue(undefined)
         mockAddListener.mockReturnValue(vi.fn())
-        // Default: re-derived address matches the invitation's claimed address.
-        mockDeriveMultisigAddress.mockReturnValue(invitation.address)
+        mockAddSharedAccount.mockReturnValue({ id: 'saved' })
+        mockEnsureAccountsWritable.mockResolvedValue(undefined)
     })
 
     it('initializes with auto-numbered default name (#1) when no shared accounts exist', () => {
@@ -321,72 +309,29 @@ describe('useMultisigInvitationNameScreen', () => {
         expect(result.current.isFinishDisabled).toBe(true)
     })
 
-    it('keeps an account added while the request was under way', async () => {
-        const added = {
-            chains: { algorand: { address: 'ADDED' } },
-            name: 'Added meanwhile',
-            custody: { kind: 'watch' },
-        } as WalletAccount
-        mockMutateAsync.mockImplementation(async () => {
-            mockUseAllAccounts.mockReturnValue([added])
-        })
+    it('saves the account, then deletes the invitation, selects the account and leaves', async () => {
         const { result } = renderHook(() => useMultisigInvitationNameScreen())
 
         await act(async () => {
             await result.current.handleFinish()
         })
 
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            added,
-            expect.objectContaining({ custody: { kind: 'multisig' } }),
-        ])
-    })
-
-    it('handleFinish follows happy path: DELETE, setAccounts, select new account, play confetti, success toast, popToTop', async () => {
-        const existing = [
-            {
-                chains: { algorand: { address: 'X' } },
-                name: 'Other',
-                custody: { kind: 'watch' },
-            } as WalletAccount,
-        ]
-        mockUseAllAccounts.mockReturnValue(existing)
-
-        const { result } = renderHook(() => useMultisigInvitationNameScreen())
-
-        await act(async () => {
-            await result.current.handleFinish()
+        expect(mockAddSharedAccount).toHaveBeenCalledWith({
+            name: 'Shared Account #1',
+            parameters: {
+                version: 1,
+                threshold: 2,
+                addresses: ['ADDR1', 'ADDR2', 'ADDR3'],
+            },
+            claimedAddress: 'MSIG_ADDR',
         })
-
         expect(mockMutateAsync).toHaveBeenCalledWith({
             multisigAddress: 'MSIG_ADDR',
         })
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            ...existing,
-            expect.objectContaining({
-                custody: { kind: 'multisig' },
-                name: 'Shared Account #1',
-                chains: {
-                    algorand: {
-                        address: 'MSIG_ADDR',
-                        native: {
-                            family: 'algorand',
-                            multisig: {
-                                threshold: 2,
-                                addresses: ['ADDR1', 'ADDR2', 'ADDR3'],
-                                version: 1,
-                            },
-                        },
-                        enabledAt: expect.any(Number),
-                        enabledBy: 'created',
-                    },
-                },
-            }),
-        ])
-        const [savedAccounts] = mockSetAccounts.mock.calls[0]
-        expect(mockSetSelectedAccountId).toHaveBeenCalledWith(
-            savedAccounts.at(-1).id,
+        expect(mockAddSharedAccount.mock.invocationCallOrder[0]).toBeLessThan(
+            mockMutateAsync.mock.invocationCallOrder[0]!,
         )
+        expect(mockSetSelectedAccountId).toHaveBeenCalledWith('saved')
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockSuccessToast).toHaveBeenCalled()
         expect(mockPopToTop).toHaveBeenCalled()
@@ -397,76 +342,69 @@ describe('useMultisigInvitationNameScreen', () => {
         )
     })
 
-    it('handleFinish refuses to persist (and does not consume the invitation) when the re-derived address does not match the claimed address', async () => {
-        // Backend-supplied address disagrees with what the participant set
-        // actually derives to — corrupt or tampered invitation.
-        mockDeriveMultisigAddress.mockReturnValue('DERIVED_DIFFERENT_ADDR')
-
+    it.each([
+        [
+            'its participants give another address',
+            new AddressMismatchError('MSIG_ADDR', 'OTHER'),
+            [
+                'multisig.import.address_mismatch_title',
+                'multisig.import.address_mismatch_body',
+            ],
+        ],
+        [
+            'the wallet already holds the address',
+            new DuplicateAccountError('MSIG_ADDR'),
+            ['multisig.invitation.title', 'multisig.invitation.already_added'],
+        ],
+    ])('keeps the invitation and says why when %s', async (_, error, toast) => {
+        mockAddSharedAccount.mockImplementation(() => {
+            throw error
+        })
         const { result } = renderHook(() => useMultisigInvitationNameScreen())
 
         await act(async () => {
             await result.current.handleFinish()
         })
 
-        expect(mockDeriveMultisigAddress).toHaveBeenCalledWith(
-            invitation.version,
-            invitation.threshold,
-            invitation.participantAddresses,
-        )
-        expect(mockErrorToast).toHaveBeenCalledWith(
-            'multisig.import.address_mismatch_title',
-            'multisig.import.address_mismatch_body',
-        )
+        expect(mockErrorToast).toHaveBeenCalledWith(...toast)
         expect(mockFunnel.failed).toHaveBeenLastCalledWith(
             'import_shared',
-            null,
-            'invalid',
+            expect.any(Error),
         )
         expect(mockMutateAsync).not.toHaveBeenCalled()
-        expect(mockSetAccounts).not.toHaveBeenCalled()
         expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(mockPopToTop).not.toHaveBeenCalled()
         expect(result.current.isSaving).toBe(false)
     })
 
-    it('handleFinish bails with error toast when account with same address already exists', async () => {
-        mockUseAllAccounts.mockReturnValue([
-            {
-                chains: { algorand: { address: 'MSIG_ADDR' } },
-                name: 'Other',
-                custody: { kind: 'watch' },
-            } as WalletAccount,
-        ])
-
+    it('keeps the invitation when the account cannot be saved', async () => {
+        const error = new Error('unread')
+        mockEnsureAccountsWritable.mockRejectedValue(error)
         const { result } = renderHook(() => useMultisigInvitationNameScreen())
-
-        act(() => {
-            result.current.handleNameChange('Unique Name')
-        })
 
         await act(async () => {
             await result.current.handleFinish()
         })
 
-        expect(mockErrorToast).toHaveBeenCalled()
+        expect(mockShowError).toHaveBeenCalledWith(
+            error,
+            'multisig.invitation.accept_error',
+        )
+        expect(mockAddSharedAccount).not.toHaveBeenCalled()
         expect(mockMutateAsync).not.toHaveBeenCalled()
-        expect(mockSetAccounts).not.toHaveBeenCalled()
         expect(mockPopToTop).not.toHaveBeenCalled()
     })
 
-    it('handleFinish shows error toast and does not setAccounts when DELETE fails', async () => {
+    it('still adds the account when the invitation cannot be deleted', async () => {
         mockMutateAsync.mockRejectedValue(new Error('network'))
-
         const { result } = renderHook(() => useMultisigInvitationNameScreen())
 
         await act(async () => {
             await result.current.handleFinish()
         })
 
-        expect(mockErrorToast).toHaveBeenCalled()
-        expect(mockSetAccounts).not.toHaveBeenCalled()
-        expect(mockPopToTop).not.toHaveBeenCalled()
-        expect(result.current.isSaving).toBe(false)
+        expect(mockPopToTop).toHaveBeenCalled()
+        expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
     it('handleFinish shows error toast when deviceId is missing', async () => {
@@ -480,15 +418,15 @@ describe('useMultisigInvitationNameScreen', () => {
 
         expect(mockErrorToast).toHaveBeenCalled()
         expect(mockMutateAsync).not.toHaveBeenCalled()
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockAddSharedAccount).not.toHaveBeenCalled()
     })
 
     it('ignores concurrent handleFinish calls while isSaving', async () => {
-        let resolveMutation: (value: unknown) => void = () => {}
-        mockMutateAsync.mockImplementation(
+        let resolveWritable: (value: unknown) => void = () => {}
+        mockEnsureAccountsWritable.mockImplementation(
             () =>
                 new Promise(resolve => {
-                    resolveMutation = resolve
+                    resolveWritable = resolve
                 }),
         )
 
@@ -503,20 +441,20 @@ describe('useMultisigInvitationNameScreen', () => {
             await result.current.handleFinish()
         })
 
-        expect(mockMutateAsync).toHaveBeenCalledTimes(1)
+        expect(mockEnsureAccountsWritable).toHaveBeenCalledTimes(1)
 
         await act(async () => {
-            resolveMutation(undefined)
+            resolveWritable(undefined)
             await new Promise(resolve => setTimeout(resolve, 0))
         })
     })
 
     it('registers beforeRemove listener and disables headerLeft while saving', async () => {
-        let resolveMutation: (value: unknown) => void = () => {}
-        mockMutateAsync.mockImplementation(
+        let resolveWritable: (value: unknown) => void = () => {}
+        mockEnsureAccountsWritable.mockImplementation(
             () =>
                 new Promise(resolve => {
-                    resolveMutation = resolve
+                    resolveWritable = resolve
                 }),
         )
 
@@ -538,7 +476,7 @@ describe('useMultisigInvitationNameScreen', () => {
         })
 
         await act(async () => {
-            resolveMutation(undefined)
+            resolveWritable(undefined)
             await new Promise(resolve => setTimeout(resolve, 0))
         })
 

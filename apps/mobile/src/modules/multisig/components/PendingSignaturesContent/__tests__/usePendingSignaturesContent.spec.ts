@@ -122,10 +122,8 @@ vi.mock('@perawallet/wallet-core-messages', () => ({
     useInboxInvalidator: () => ({ invalidate: vi.fn() }),
 }))
 
-import {
-    FAILED_RECOVERY_WINDOW_MS,
-    usePendingSignaturesContent,
-} from '../usePendingSignaturesContent'
+import { usePendingSignaturesContent } from '../usePendingSignaturesContent'
+import { FAILED_RECOVERY_WINDOW_MS } from '../../../utils/failureRecovery'
 import { usePendingSignaturesSheetStore } from '../../../stores/usePendingSignaturesSheetStore'
 import {
     ETHEREUM_CHAIN_ID,
@@ -191,6 +189,7 @@ const buildAccount = (address: string): WalletAccount => ({
 describe('usePendingSignaturesContent', () => {
     beforeEach(() => {
         vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-05-06T10:00:00Z'))
         vi.setSystemTime(new Date('2026-05-06T10:00:00Z'))
         usePendingSignaturesSheetStore.setState({
             signRequestId: null,
@@ -271,6 +270,23 @@ describe('usePendingSignaturesContent', () => {
     )
 
     describe('failed-status recovery window', () => {
+        it('shows a request that failed long ago as failed and stops polling', () => {
+            vi.setSystemTime(new Date('2026-05-08T10:00:00Z'))
+            usePendingSignaturesSheetStore.setState({ signRequestId: 'sr-1' })
+            mockQueryReturn(buildSignRequest({ status: 'failed' }))
+
+            const { result } = renderHook(() => usePendingSignaturesContent())
+            expect(result.current.bannerVariant).toBe('failure')
+
+            act(() => {
+                vi.advanceTimersByTime(0)
+            })
+
+            expect(
+                useSignRequestDetailQueryMock.mock.calls.at(-1)?.[0],
+            ).toMatchObject({ pollWhileFailed: false })
+        })
+
         it('keeps the submitting banner when a request first becomes failed (transient backend false-negative)', () => {
             usePendingSignaturesSheetStore.setState({ signRequestId: 'sr-1' })
             mockQueryReturn(buildSignRequest({ status: 'failed' }))

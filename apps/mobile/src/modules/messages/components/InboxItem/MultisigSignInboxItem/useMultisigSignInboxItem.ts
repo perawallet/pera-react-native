@@ -29,7 +29,7 @@ import {
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { IconName } from '@components/core'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
-import { getSignedResponseCount } from '@modules/multisig'
+import { failureRecoveryMs, getSignedResponseCount } from '@modules/multisig'
 
 type MultisigSignItem = Extract<InboxItemModel, { type: 'multisig_sign' }>
 
@@ -45,18 +45,6 @@ type UseMultisigSignInboxItemResult = {
     threshold: number
     timeRemaining: Nullable<string>
 }
-
-/**
- * How long a `failed` async request is held as "still submitting" before the
- * inbox commits to the failure. An async (in-app) multisig broadcast can be
- * briefly reported `failed` by the backend for a transaction that actually
- * confirmed on chain; we keep re-polling within this window so a later
- * `confirmed` supersedes it. Mirrors the pending-signatures sheet
- * (`FAILED_RECOVERY_WINDOW_MS` there) — without it the inbox shows a permanent
- * red "Failed transaction" for a successful send, because the shared inbox-list
- * query stops polling the moment a request reaches any terminal status.
- */
-const FAILED_RECOVERY_WINDOW_MS = 30_000
 
 const STATUS_KEY_BY_STATUS: Record<string, I18nKey> = {
     pending: i18nKey('messages.inbox.multisig_sign.status_pending'),
@@ -87,6 +75,7 @@ export const useMultisigSignInboxItem = (
     // different request.
     const [isFailedRecoveryExpired, setIsFailedRecoveryExpired] =
         useState(false)
+    const recoveryMs = failureRecoveryMs(data)
     useEffect(() => {
         if (listStatus !== 'failed') {
             setIsFailedRecoveryExpired(false)
@@ -94,16 +83,17 @@ export const useMultisigSignInboxItem = (
         }
         const timer = setTimeout(
             () => setIsFailedRecoveryExpired(true),
-            FAILED_RECOVERY_WINDOW_MS,
+            recoveryMs,
         )
         return () => clearTimeout(timer)
-    }, [listStatus, data.id])
+    }, [listStatus, data.id, recoveryMs])
 
     // The inbox-list query goes quiet once a request is terminal, so it never
     // sees the backend correct a false-negative `failed` back to `confirmed`.
     // Re-poll the detail endpoint per item, but only while recovering, so a
     // genuinely failed request isn't polled forever.
-    const isRecovering = listStatus === 'failed' && !isFailedRecoveryExpired
+    const isRecovering =
+        listStatus === 'failed' && recoveryMs > 0 && !isFailedRecoveryExpired
     const { data: detail } = useSignRequestDetailQuery({
         scope,
         deviceId,
@@ -124,7 +114,7 @@ export const useMultisigSignInboxItem = (
     const status = source.status
 
     const isWithinFailureRecovery =
-        status === 'failed' && !isFailedRecoveryExpired
+        status === 'failed' && recoveryMs > 0 && !isFailedRecoveryExpired
     const isWaiting =
         IN_FLIGHT_SIGN_REQUEST_STATUSES.has(status) || isWithinFailureRecovery
     const isSuccess = status === 'confirmed'
