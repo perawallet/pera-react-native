@@ -1365,6 +1365,21 @@ describe('passkey review actions', () => {
             expect(next.items[PASSKEY_ONE_SECRET_KEY]).toBeUndefined()
         })
 
+        it('markPasskeyForBackup keeps the version of items the server still holds', () => {
+            const next = markPasskeyForBackup(
+                pair({ pendingDelete: true, knownVer: 2, baseVer: 2 }),
+                'one',
+            )
+
+            for (const key of [PASSKEY_ONE_KEY, PASSKEY_ONE_SECRET_KEY]) {
+                expect(next.items[key]).toMatchObject({
+                    pendingDelete: false,
+                    pendingImport: false,
+                    baseVer: 2,
+                })
+            }
+        })
+
         it('keepPasskeyInBackup holds both items, labelling the record', () => {
             const next = keepPasskeyInBackup(pair(), 'one', 'Alice')
 
