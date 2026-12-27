@@ -16,6 +16,7 @@ import {
     type AssetPrice,
     type AssetRef,
 } from '@perawallet/wallet-core-chain-contract'
+import type { AssetPriceAnswer } from '@perawallet/wallet-core-assets'
 import { hasPeraBackend } from '@perawallet/wallet-core-config'
 import {
     percentChange,
@@ -65,36 +66,36 @@ const fetchNativePrice = async (
 }
 
 // The endpoint answers every requested id; `price: null` means "no price
-// known", not a transport gap, so it is left out rather than priced 0.
+// known", not a transport gap.
 const fetchTokenPrices = async (
     refs: AssetRef[],
     network: AlgorandNetworkId,
-): Promise<AssetPrice[]> => {
+): Promise<AssetPriceAnswer[]> => {
     const response = await fetchAssetPrices(
         refs.map(ref => ref.assetId),
         network,
     )
     const refById = new Map(refs.map(ref => [ref.assetId, ref]))
-    return response.flatMap(row => {
+    return response.flatMap((row): AssetPriceAnswer[] => {
         const assetRef = refById.get(row.asset_id)
-        return assetRef && row.price !== null
-            ? [
-                  {
-                      assetRef,
-                      usdPrice: new Decimal(row.price),
-                      usdChange24hPercent: toChange(
-                          row.last_24_hours_usd_price_change_percentage,
-                      ),
-                  },
-              ]
-            : []
+        if (!assetRef) return []
+        if (row.price === null) return [{ assetRef, usdPrice: null }]
+        return [
+            {
+                assetRef,
+                usdPrice: new Decimal(row.price),
+                usdChange24hPercent: toChange(
+                    row.last_24_hours_usd_price_change_percentage,
+                ),
+            },
+        ]
     })
 }
 
 export const fetchPeraUsdPrices = async (
     refs: AssetRef[],
     network: AlgorandNetworkId,
-): Promise<AssetPrice[]> => {
+): Promise<AssetPriceAnswer[]> => {
     for (const ref of refs) algorandAssetIdOf(ref)
     // No Pera backend on this network: both endpoints below would only throw.
     if (!hasPeraBackend(algorandScope(network))) return []

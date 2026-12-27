@@ -132,10 +132,10 @@ const fake = fakeAssetsAdapter({
         if (refs.some(r => r.chainId !== scope.chainId)) {
             throw new Error('Not a fake-chain asset')
         }
-        return refs.flatMap(assetRef => {
-            const usdPrice = known.get(assetRefKey(assetRef))
-            return usdPrice ? [{ assetRef, usdPrice }] : []
-        })
+        return refs.map(assetRef => ({
+            assetRef,
+            usdPrice: known.get(assetRefKey(assetRef)) ?? null,
+        }))
     },
 })
 

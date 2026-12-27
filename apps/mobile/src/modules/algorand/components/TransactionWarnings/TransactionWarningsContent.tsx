@@ -94,6 +94,12 @@ const WARNING_DISPLAYS: WarningDisplay[] = [
         icon: 'transactions/asset-config',
         copyKey: i18nKey('transactions.warning.asset_destroy_warning'),
     },
+    {
+        type: 'non-participation',
+        icon: 'transactions/key-registration',
+        copyKey: i18nKey('transactions.warning.non_participation_warning'),
+        boldKey: i18nKey('transactions.warning.non_participation_warning_bold'),
+    },
 ]
 
 export const TransactionWarningsContent = ({

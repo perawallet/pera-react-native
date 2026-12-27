@@ -79,6 +79,7 @@ export const AssetSecurityInfoContent = ({
                     title={t('common.close.label')}
                     onPress={dismiss}
                     style={styles.button}
+                    testID='asset_security_info_close'
                 />
             </PWView>
         </PWSheetLayout>

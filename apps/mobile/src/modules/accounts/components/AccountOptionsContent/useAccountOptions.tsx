@@ -14,8 +14,10 @@ import { useCallback, useMemo, useState } from 'react'
 import {
     getAccountDisplayName,
     type WalletAccount,
+    AccountHasRekeyedDependentsError,
     accountChainIdOf,
     accountsChainAdapters,
+    accountsRekeyedTo,
     addressOn,
     chainAccountOf,
     getAllAccounts,
@@ -324,39 +326,38 @@ export const useAccountOptions = ({
         onClose,
     ])
 
+    const showRekeyedDependentsError = useCallback(
+        (count: number) =>
+            errorToast(
+                t('account_options.remove_rekey_error_title'),
+                t('account_options.remove_rekey_error_message', { count }),
+            ),
+        [errorToast, t],
+    )
+
     /** Runs before the cloud-backup question, not with the removal: answering
      *  "Delete" would drop the backup copy of an account the guard then
      *  refuses to remove. */
     const blockedByRekeyedDependents = useCallback((): boolean => {
-        // Asked on every chain it holds: the one the sheet shows may have no
-        // rekeys at all.
-        const dependents = Object.entries(account.chains).flatMap(
-            ([chainId, entry]) =>
-                entry && accountsChainAdapters.has(chainId as ChainId)
-                    ? (accountsChainAdapters
-                          .get(chainId as ChainId)
-                          .authority?.accountsDelegatedTo(
-                              entry.address,
-                              accounts,
-                          ) ?? [])
-                    : [],
-        )
-        const dependentIds = new Set(dependents.map(({ id }) => id))
-        if (dependentIds.size === 0) return false
+        const dependents = accountsRekeyedTo(account, getAllAccounts())
+        if (dependents.length === 0) return false
 
-        errorToast(
-            t('account_options.remove_rekey_error_title'),
-            t('account_options.remove_rekey_error_message', {
-                count: dependentIds.size,
-            }),
-        )
+        showRekeyedDependentsError(dependents.length)
         return true
-    }, [accounts, account.chains, errorToast, t])
+    }, [account, showRekeyedDependentsError])
 
-    const performRemoveAccount = useCallback(() => {
+    const performRemoveAccount = useCallback(async () => {
         const hasOtherAccounts = accounts.length > 1
         recordRemovedAccount(account)
-        void removeAccount(account.id)
+        try {
+            await removeAccount(account.id)
+        } catch (error) {
+            if (!(error instanceof AccountHasRekeyedDependentsError)) {
+                throw error
+            }
+            showRekeyedDependentsError(error.dependentCount)
+            return
+        }
         showToast(
             {
                 title: t('account_options.remove_account_success_message'),
@@ -374,6 +375,7 @@ export const useAccountOptions = ({
         account,
         recordRemovedAccount,
         removeAccount,
+        showRekeyedDependentsError,
         navigation,
         showToast,
         t,
@@ -402,8 +404,10 @@ export const useAccountOptions = ({
     const finishRemove = useCallback(() => {
         setRemoveConfirmView('none')
         onClose()
-        performRemoveAccount()
-    }, [onClose, performRemoveAccount])
+        // Asked again: a rekey can land while the backup choice is awaited.
+        if (blockedByRekeyedDependents()) return
+        void performRemoveAccount()
+    }, [onClose, blockedByRekeyedDependents, performRemoveAccount])
 
     const { pendingKey: pendingBackupChoice, run: runBackupChoice } =
         useSingleFlight<BackupChoice>()

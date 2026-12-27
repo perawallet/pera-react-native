@@ -63,6 +63,7 @@ export const SearchInput = forwardRef<SearchInputRef, SearchInputProps>(
                             size='md'
                             onPress={handleClear}
                             accessibilityLabel={t('common.clear.label')}
+                            testID={props.testID && `${props.testID}_clear`}
                         />
                     ) : undefined
                 }

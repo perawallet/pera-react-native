@@ -136,6 +136,7 @@ export const TransactionDetailsScreen = () => {
                         variant='primary'
                         title={t('common.retry.label')}
                         onPress={handleRetry}
+                        testID='transaction_detail_retry'
                     />
                 }
             />
@@ -152,6 +153,7 @@ export const TransactionDetailsScreen = () => {
                     variant='primary'
                     title={t('common.retry.label')}
                     onPress={handleRetry}
+                    testID='transaction_detail_retry'
                 />
             }
         />

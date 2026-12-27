@@ -27,7 +27,6 @@ export const useTransactionDetailHeroAmount = (
         amount.value,
         amount.asset.assetId,
         undefined,
-        undefined,
         scope,
     )
 

@@ -160,6 +160,18 @@ describe('useTransactionWarnings', () => {
         },
     )
 
+    it('buckets a non-participation key registration', () => {
+        const { result } = renderHook(() =>
+            useTransactionWarnings(
+                makeTx({ keyregTransaction: { nonParticipation: true } }),
+            ),
+        )
+
+        expect(result.current.warningsByType['non-participation']).toHaveLength(
+            1,
+        )
+    })
+
     it('reports no warnings for a plain payment', () => {
         const { result } = renderHook(() =>
             useTransactionWarnings(

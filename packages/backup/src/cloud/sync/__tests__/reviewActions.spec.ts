@@ -668,6 +668,21 @@ describe('deleteFromBackup for an account that holds no key', () => {
         )
     })
 
+    it('keeps the unpushed edit of the account that signs for the address', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        state.items[recordKeyOf('X')].isDirty = true
+        state.items[secretsKey('X')] = tracked('X', { isDirty: true })
+
+        const { state: next } = await run(state)
+
+        expect(next.items[recordKeyOf('X')].isDirty).toBe(true)
+        expect(next.items[secretsKey('X')].isDirty).toBe(true)
+    })
+
     it('leaves the HD account and its seed when the watched review row is deleted', async () => {
         const hdKey = accountRecordItemKey(hashAddress('FIRST/0/1'))
         const state = createEmptySyncState('b')
@@ -786,16 +801,56 @@ describe('deleteFromBackup for an account that holds no key', () => {
             'X',
             recordOf('X', 'watch'),
         )
-        state.items[secretsKey('X')] = tracked('X')
 
-        const { keys } = await deleteFromBackup({
+        const result = await deleteFromBackup({
             state,
             address: 'X',
             reviewedKind: 'watch',
             deps: baseDeps(),
         })
 
-        expect(keys).toEqual([recordKeyOf('X'), secretsKey('X')])
+        expect(result?.keys).toEqual([recordKeyOf('X')])
+    })
+
+    // An older client's watch account may have replaced the kind on the
+    // record of the account that signs for the address.
+    it('deletes nothing for a watched review row with a secret under it', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+        const deps = baseDeps()
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps,
+        })
+
+        expect(result).toBeNull()
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it('deletes nothing for a watched review row whose record holds a key by the time it runs', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        const deps = baseDeps()
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps,
+        })
+
+        expect(result).toBeNull()
+        expect(deps.deleteItem).not.toHaveBeenCalled()
     })
 
     it('limits a later retry to the kinds it may delete', async () => {

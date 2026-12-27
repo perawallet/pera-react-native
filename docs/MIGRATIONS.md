@@ -145,6 +145,11 @@ at most (a launch or a Retry each count as one): some of those faults never clea
 missing accounts. After that, or at once when it is `corrupt`, the accounts are imported without them and an error
 is logged. Muted accounts have a step of their own, so they keep deferring unless `corrupt` or `undecryptable`.
 
+A Pera 6 source that holds no account is an exception: contacts, passkeys and WalletConnect. When its read
+is `corrupt` or `undecryptable` the step reports `deferred` with that reason and finishes, because a step
+that never finishes would keep the whole import pending. The Pera 6 store then stays: the wipe refuses while
+any of them reads `failed`, so a reader fix can bump the step and read it again.
+
 The Pera 6 PIN is another exception. A `corrupt` or `undecryptable` PIN finishes the `auth` step, because
 the user can replace it and a step that never finishes would keep the whole import pending. The security
 store's `legacyPinImport` stays `owed`, and the app asks for a new PIN before it can be used, until one is

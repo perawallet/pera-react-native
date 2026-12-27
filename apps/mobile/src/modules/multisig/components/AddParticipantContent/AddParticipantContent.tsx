@@ -41,6 +41,7 @@ export const AddParticipantContent = ({
                         size='md'
                         onPress={dismiss}
                         accessibilityLabel={t('common.close.label')}
+                        testID='add_participant_close'
                     />
                 }
                 center={

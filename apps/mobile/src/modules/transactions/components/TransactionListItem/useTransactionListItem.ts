@@ -234,7 +234,6 @@ export const useTransactionListItem = (
         fiatSource?.value,
         fiatSource?.assetId ?? '',
         undefined,
-        undefined,
         scope,
     )
     const suspicionCopy = suspicion ? suspicionCopyOf(suspicion) : undefined

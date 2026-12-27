@@ -4431,7 +4431,10 @@
             "asset_roles_warning": "This transaction sets who controls asset {{id}}. A role left empty can never be set again. Please review carefully before signing.",
             "asset_roles_group_warning": "This transaction group sets who controls an asset. A role left empty can never be set again. Please review carefully before signing.",
             "asset_destroy_warning": "This transaction permanently destroys asset {{id}}. Please review carefully before signing.",
-            "asset_destroy_group_warning": "This transaction group permanently destroys an asset. Please review carefully before signing."
+            "asset_destroy_group_warning": "This transaction group permanently destroys an asset. Please review carefully before signing.",
+            "non_participation_warning": "This transaction marks the following account as non-participating: {{address}}.",
+            "non_participation_group_warning": "This transaction group marks one of your accounts as non-participating.",
+            "non_participation_warning_bold": "This is permanent. The account can never go online or earn staking rewards again. Please review carefully before signing."
         },
         "fee_warning": {
             "title": "Non-Standard Fees",
@@ -4482,7 +4485,8 @@
             "state_proof_key": "State Proof Key",
             "status": "Registration Status",
             "online": "Online",
-            "offline": "Offline"
+            "offline": "Offline",
+            "non_participating": "Permanently non-participating"
         },
         "heartbeat": {
             "description": "A heartbeat proves an account is still online and participating in Algorand consensus. It moves no funds.",

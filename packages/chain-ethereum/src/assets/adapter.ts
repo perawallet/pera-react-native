@@ -28,6 +28,7 @@ import {
     upsertPeraAssets,
     type AssetGroup,
     type AssetSearchPage,
+    type AssetPriceAnswer,
     type AssetsChainAdapter,
     type AssetVerdict,
     type DisplayableAsset,
@@ -665,7 +666,7 @@ const getAssetMetadata =
     }
 
 // Prices ride on the v4 asset items, so they need the `assets` service as
-// well as `prices`; without both every ref is a miss. A row is keyed back to
+// well as `prices`; without both no ref is answered. A row is keyed back to
 // the ref it was asked for, whatever case its address came in.
 const getPrices =
     (ctx: ChainContext, chain: EvmChain): AssetsChainAdapter['getPrices'] =>
@@ -684,17 +685,21 @@ const getPrices =
         const prices = await Promise.all(
             partition([...refById.keys()], ASSETS_MAX_IDS).map(async batch => {
                 const items = await fetchAssetItems(scope, chain, batch)
-                return items.flatMap((item, index) => {
-                    const row = item && toPriceRow(batch[index]!, item)
-                    return row
-                        ? [
-                              {
-                                  assetRef: refById.get(row.assetId)!,
-                                  usdPrice: row.usdPrice,
-                                  usdChange24hPercent: row.usdChange24hPercent,
-                              },
-                          ]
-                        : []
+                return items.flatMap((item, index): AssetPriceAnswer[] => {
+                    const id = batch[index]!
+                    const assetRef = refById.get(id)!
+                    if (item?.usd_value === null) {
+                        return [{ assetRef, usdPrice: null }]
+                    }
+                    const row = item && toPriceRow(id, item)
+                    if (!row) return []
+                    return [
+                        {
+                            assetRef,
+                            usdPrice: row.usdPrice,
+                            usdChange24hPercent: row.usdChange24hPercent,
+                        },
+                    ]
                 })
             }),
         )

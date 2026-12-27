@@ -101,6 +101,7 @@ export const AudioPlayer = ({
                             ? 'common.pause.label'
                             : 'common.play.label',
                     )}
+                    testID='audio_player_toggle_button'
                 />
                 <PWText
                     variant='caption'

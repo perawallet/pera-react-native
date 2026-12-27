@@ -296,7 +296,7 @@ describe('backfillSwapAssetFacts', () => {
         await seedStaleRow()
         const fetchHistory = vi.fn().mockRejectedValue(new Error('offline'))
 
-        await expect(run(fetchHistory)).resolves.toBeUndefined()
+        await expect(run(fetchHistory)).resolves.toBe(false)
         await run(fetchHistory)
 
         expect(fetchHistory).toHaveBeenCalledTimes(2)
@@ -352,7 +352,7 @@ describe('backfillSwapAssetFacts', () => {
                 accountAddress: ACCOUNT,
                 fetchHistory: fetchHistory as never,
             }),
-        ).resolves.toBeUndefined()
+        ).resolves.toBe(false)
         expect(fetchHistory).not.toHaveBeenCalled()
     })
 })

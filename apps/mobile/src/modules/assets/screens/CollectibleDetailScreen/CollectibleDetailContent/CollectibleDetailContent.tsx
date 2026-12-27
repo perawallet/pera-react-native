@@ -82,6 +82,7 @@ export const CollectibleDetailContent = ({
                     variant='primary'
                     onPress={handleSharePressed}
                     accessibilityLabel={t('common.share.label')}
+                    testID='collectible_share_button'
                 />
                 {headerMenuItems.length > 0 && (
                     <PWView testID='collectible_detail_menu'>
@@ -185,6 +186,7 @@ export const CollectibleDetailContent = ({
                                     variant='primary'
                                     size='md'
                                     onPress={handleSendPressed}
+                                    testID='collectible_send_button'
                                 />
                             )}
                             {hasImage && (
@@ -194,6 +196,7 @@ export const CollectibleDetailContent = ({
                                     variant='secondary'
                                     size='md'
                                     onPress={() => void handleCopyImage()}
+                                    testID='collectible_copy_image_button'
                                 />
                             )}
                             {hasSaveableMedia && (
@@ -203,6 +206,7 @@ export const CollectibleDetailContent = ({
                                     variant='secondary'
                                     size='md'
                                     onPress={() => void handleSaveImage()}
+                                    testID='collectible_save_image_button'
                                 />
                             )}
                         </PWView>
@@ -229,6 +233,7 @@ export const CollectibleDetailContent = ({
                                 title={t('asset_opt_out.opt_out_cta')}
                                 variant='secondary'
                                 onPress={() => void handleOptOutPressed()}
+                                testID='collectible_opt_out_button'
                             />
                         </PWView>
                     )}

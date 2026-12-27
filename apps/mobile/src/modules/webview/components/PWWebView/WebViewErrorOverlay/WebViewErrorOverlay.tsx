@@ -44,6 +44,7 @@ export const WebViewErrorOverlay = ({
                         title={t('common.webview.reload')}
                         onPress={onRetry}
                         variant='primary'
+                        testID='webview_retry_button'
                     />
                 }
             />

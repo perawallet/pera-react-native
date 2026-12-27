@@ -27,7 +27,6 @@ const nothingCarriedOver: ExtrasMigrationResult = {
     },
     walletConnect: { imported: 0, skipped: 1 },
     passkeys: { imported: 0, skipped: 1, failed: 0 },
-    stashed: { walletConnectHistoryBlobStashed: false },
     failed: [],
 }
 
@@ -47,7 +46,6 @@ describe('extrasStepChanges', () => {
                 },
                 walletConnect: { imported: 4, skipped: 0 },
                 passkeys: { imported: 1, skipped: 0, failed: 0 },
-                stashed: { walletConnectHistoryBlobStashed: true },
                 failed: [],
             }),
         ).toEqual({
@@ -59,13 +57,12 @@ describe('extrasStepChanges', () => {
             auth: 2,
             walletConnect: 4,
             passkeys: 1,
-            stashed: 1,
         })
     })
 
     it('counts zero for every step when only skips happened', () => {
         expect(Object.values(extrasStepChanges(nothingCarriedOver))).toEqual(
-            Array(9).fill(0),
+            Array(8).fill(0),
         )
     })
 })

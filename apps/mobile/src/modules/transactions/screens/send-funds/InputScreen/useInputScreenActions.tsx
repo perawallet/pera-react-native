@@ -119,6 +119,7 @@ export const useInputScreenActions = ({
                     name='info'
                     onPress={openInfo}
                     accessibilityLabel={t('common.more_info.label')}
+                    testID='send_input_info_button'
                 />
                 <SendFlowCloseButton />
             </PWView>

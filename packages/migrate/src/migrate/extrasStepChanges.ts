@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { LegacySkippedRows } from '@perawallet/wallet-extension-platform'
 import type {
     ExtrasMigrationResult,
     ExtrasMigrationStepName,
@@ -31,5 +32,14 @@ export const extrasStepChanges = (
     ].filter(Boolean).length,
     walletConnect: result.walletConnect.imported,
     passkeys: result.passkeys.imported,
-    stashed: result.stashed.walletConnectHistoryBlobStashed ? 1 : 0,
+})
+
+/** Records each step left behind, those the native reader could not use included. */
+export const extrasStepSkips = (
+    result: ExtrasMigrationResult,
+    skippedRows: LegacySkippedRows,
+): Partial<Record<ExtrasMigrationStepName, number>> => ({
+    contacts: result.contacts.skipped + skippedRows.contacts,
+    walletConnect: result.walletConnect.skipped + skippedRows.walletConnectV1,
+    passkeys: result.passkeys.skipped + skippedRows.passkeys,
 })

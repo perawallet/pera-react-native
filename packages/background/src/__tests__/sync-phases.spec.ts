@@ -428,6 +428,30 @@ describe('sync phases', () => {
             )
         })
 
+        it('leaves prices due when only the native price failed, and still shows the others', async () => {
+            mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
+            mocks.fetchAndPersistPrices.mockResolvedValue({
+                nativeFailure: new Error('timeout'),
+            })
+
+            const result = await syncAssetsPhase(
+                MAINNET,
+                ['assets', 'prices'],
+                'asset-metadata-or-prices',
+                session,
+            )
+
+            expect(result).toMatchObject({
+                succeededKinds: ['assets'],
+                hasSuccess: true,
+                hasFailure: true,
+            })
+            expect(mocks.warn).toHaveBeenCalledWith(
+                'Sync step failed',
+                expect.objectContaining({ subject: 'native-price' }),
+            )
+        })
+
         it('prices a non-Algorand scope under that scope', async () => {
             mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
             mocks.fetchAndPersistPrices.mockResolvedValue(undefined)

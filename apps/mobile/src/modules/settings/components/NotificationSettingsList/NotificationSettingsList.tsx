@@ -129,6 +129,7 @@ export const NotificationSettingsList = ({
                                     accessibilityLabel={t(
                                         'settings.notifications.push_notifications',
                                     )}
+                                    testID='notification_settings_system_switch'
                                 />
                             </PWView>
                         </PWView>
