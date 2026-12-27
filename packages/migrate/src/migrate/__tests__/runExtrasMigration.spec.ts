@@ -198,7 +198,7 @@ describe('runExtrasMigration > happy path', () => {
         expect(migrateDeviceIdentifiers).toHaveBeenCalledWith(
             data.deviceIdentifiers,
         )
-        expect(migrateContacts).toHaveBeenCalledWith(data.contacts)
+        expect(migrateContacts).toHaveBeenCalledWith(data.contacts, false)
         expect(migrateNotificationMutes).toHaveBeenCalledWith(
             data.notificationFilters,
         )

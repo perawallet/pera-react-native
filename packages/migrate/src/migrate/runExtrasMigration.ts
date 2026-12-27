@@ -165,7 +165,10 @@ export const runExtrasMigration = async (
         )
     )
         runStep(result, 'contacts', () => {
-            result.contacts = migrateContacts(data.contacts)
+            result.contacts = migrateContacts(
+                data.contacts,
+                rerun.has('contacts'),
+            )
         })
 
     const mutesRead = data.reads?.android?.notificationFilters
