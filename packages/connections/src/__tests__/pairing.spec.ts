@@ -17,6 +17,7 @@ import {
     CONNECTION_READY_TIMEOUT_MS,
     pairConnection,
     resetConnectionPairingStateForTesting,
+    trackedPairCallCountForTesting,
 } from '../pairing'
 import {
     CONNECTION_LATE_PAIRING_GRACE_MS,
@@ -55,6 +56,7 @@ const makeRegistry = () => {
     }
     return {
         registry,
+        listenerCount: () => proposalListeners.size + errorListeners.size,
         emitProposal: (pairingId?: string) => {
             for (const listener of [...proposalListeners]) {
                 listener({ pairingId } as ConnectionProposal)
@@ -305,6 +307,23 @@ describe('pairConnection', () => {
             expect(registry.abandonPairing).not.toHaveBeenCalled()
         })
 
+        it('is abandoned when the retry on its topic failed', async () => {
+            const { registry } = makeRegistry()
+            vi.mocked(registry.pair)
+                .mockReturnValueOnce(pairAfter(LATE_MS))
+                .mockRejectedValueOnce(new Error('bridge down'))
+            const first = pairConnection(registry, URI)
+            await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+            await first
+
+            await pairConnection(registry, URI)
+            await vi.advanceTimersByTimeAsync(5001)
+
+            expect(registry.abandonPairing).toHaveBeenCalledExactlyOnceWith(
+                'pairing-a',
+            )
+        })
+
         it.each([
             { retriedId: 'pairing-a', abandoned: [] },
             { retriedId: 'pairing-b', abandoned: [['pairing-a']] },
@@ -330,6 +349,72 @@ describe('pairConnection', () => {
                 )
             },
         )
+    })
+
+    describe('a pair step that never finishes', () => {
+        const URI = 'wc:topic@1?bridge=b'
+        const WATCH_MS =
+            CONNECTION_PAIR_TIMEOUT_MS + CONNECTION_LATE_PAIRING_GRACE_MS
+
+        it('stops listening for its answer in the end', async () => {
+            const { registry, listenerCount } = makeRegistry()
+            vi.mocked(registry.pair).mockReturnValueOnce(new Promise(() => {}))
+
+            const pairing = pairConnection(registry, URI)
+            await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+            await pairing
+            expect(listenerCount()).toBeGreaterThan(0)
+            await vi.advanceTimersByTimeAsync(CONNECTION_LATE_PAIRING_GRACE_MS)
+
+            expect(listenerCount()).toBe(0)
+        })
+
+        it('is abandoned when it comes up after the listening ended, whatever was answered before', async () => {
+            const { registry, emitProposal } = makeRegistry()
+            vi.mocked(registry.pair).mockReturnValueOnce(
+                new Promise<string>(resolve =>
+                    setTimeout(() => resolve('pairing-a'), WATCH_MS + 1000),
+                ),
+            )
+
+            const pairing = pairConnection(registry, URI)
+            await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+            await pairing
+            emitProposal('pairing-a')
+            await vi.advanceTimersByTimeAsync(
+                CONNECTION_LATE_PAIRING_GRACE_MS + 1001,
+            )
+
+            expect(registry.abandonPairing).toHaveBeenCalledExactlyOnceWith(
+                'pairing-a',
+            )
+        })
+    })
+
+    it('forgets a pair call once it settled, also one that finished late', async () => {
+        const { registry, emitProposal } = makeRegistry()
+        vi.mocked(registry.pair).mockReturnValueOnce(
+            new Promise<string>(resolve =>
+                setTimeout(
+                    () => resolve('pairing-late'),
+                    CONNECTION_PAIR_TIMEOUT_MS + 5000,
+                ),
+            ),
+        )
+
+        const late = pairConnection(registry, 'wc:late@1?bridge=b')
+        const prompt = pairConnection(registry, 'wc:prompt@1?bridge=b')
+        await settlePairCall()
+        emitProposal('pairing-a')
+        await prompt
+        expect(trackedPairCallCountForTesting()).toBe(1)
+
+        await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+        await late
+        expect(trackedPairCallCountForTesting()).toBe(1)
+        await vi.advanceTimersByTimeAsync(5001)
+
+        expect(trackedPairCallCountForTesting()).toBe(0)
     })
 
     it('gives the dApp its whole answer budget after a slow pair step', async () => {
