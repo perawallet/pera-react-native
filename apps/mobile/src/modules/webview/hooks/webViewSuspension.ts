@@ -21,7 +21,7 @@ const UNMOUNT_WAIT_MS = 1000
 const useWebViewSuspensionStore = create<boolean>(() => false)
 
 let mountedWebViews = 0
-let unmountWaiters: (() => void)[] = []
+const unmountWaiters: (() => void)[] = []
 
 /** Whether the caller must render no web view. Counts the one it renders otherwise. */
 export const useWebViewSuspension = (): boolean => {
