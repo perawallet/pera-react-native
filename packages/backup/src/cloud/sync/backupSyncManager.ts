@@ -475,16 +475,20 @@ export class BackupSyncManager {
         run: (
             state: SyncState,
             deps: SyncEngineDeps,
-        ) => Promise<BackupDeleteResult>,
+        ) => Promise<Nullable<BackupDeleteResult>>,
     ): Promise<BackupActionOutcome> {
-        let deleted: BackupItemKey[] = []
+        const outcome = { keys: [] as BackupItemKey[], isRefused: false }
         const staged = await this.withExclusiveState(async (state, deps) => {
             const result = await run(state, deps)
-            deleted = result.keys
+            if (!result) {
+                outcome.isRefused = true
+                return state
+            }
+            outcome.keys = result.keys
             return result.state
         })
-        if (!staged) return 'refused'
-        return areKeysDeletedFromBackup(this.state.getSyncState(), deleted)
+        if (!staged || outcome.isRefused) return 'refused'
+        return areKeysDeletedFromBackup(this.state.getSyncState(), outcome.keys)
             ? 'settled'
             : 'queued'
     }
@@ -504,14 +508,25 @@ export class BackupSyncManager {
             reviewedKind?: Nullable<BackupItemKind>
         } = {},
     ): Promise<BackupActionOutcome> {
+        const find = () => {
+            const accounts = this.deps.sources.listAccounts()
+            return accountId
+                ? accounts.find(({ id }) => id === accountId)
+                : accounts.find(each =>
+                      accountAddressesOf(each).includes(address),
+                  )
+        }
+        const requested = find()
+        const wasKeyless =
+            requested !== undefined && keylessBackupKindsOf(requested) !== null
         return this.trackAction('account', address, 'delete', () =>
             this.runDelete(async (state, deps) => {
-                const accounts = this.deps.sources.listAccounts()
-                const account =
-                    accounts.find(({ id }) => id === accountId) ??
-                    accounts.find(each =>
-                        accountAddressesOf(each).includes(address),
-                    )
+                // Read again: the delete waited behind a sync, which can
+                // remove the account or bring in its key under the same id.
+                const account = find()
+                const ownKinds = account && keylessBackupKindsOf(account)
+                const isGone = accountId !== undefined && !account
+                if (isGone || (wasKeyless && ownKinds === null)) return null
                 // One address at a time, so the seed outlives every sibling
                 // that still derives from it and goes with the last.
                 let current = state
@@ -522,7 +537,7 @@ export class BackupSyncManager {
                     const result = await deleteFromBackup({
                         state: current,
                         address: each,
-                        ownKinds: account && keylessBackupKindsOf(account),
+                        ownKinds,
                         reviewedKind,
                         deps: reviewActionDeps(deps),
                     })

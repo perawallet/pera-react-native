@@ -1645,6 +1645,59 @@ describe('BackupSyncManager', () => {
         mgr.stop()
     })
 
+    describe('an account that changed while its delete waited behind a sync', () => {
+        const holder = (id: string, kind: string) => ({
+            id,
+            custody: { kind },
+            chains: { algorand: { address: 'SHARED' } },
+        })
+        let releaseSync: () => void = () => {}
+
+        const deleteBehindSync = (mgr: BackupSyncManager) => {
+            mockSyncBackup.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        releaseSync = () => resolve(storedSyncState.current)
+                    }),
+            )
+            void mgr.syncNow()
+            return mgr.deleteAccountFromBackup('SHARED', { accountId: 'sees' })
+        }
+
+        beforeEach(() => {
+            mockDeleteFromBackup.mockClear()
+        })
+
+        it('refuses rather than delete for another account at the address once the named one is gone', async () => {
+            accountsState.current = [
+                holder('signs', 'local'),
+                holder('sees', 'watch'),
+            ]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr)
+            accountsState.current = [holder('signs', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a delete asked of a watch account that holds its key by the time it runs', async () => {
+            accountsState.current = [holder('sees', 'watch')]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr)
+            accountsState.current = [holder('sees', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+    })
+
     describe('an account held on two chains', () => {
         const heldOnTwoChains = {
             address: 'ALGO',
