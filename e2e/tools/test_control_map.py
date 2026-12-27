@@ -262,6 +262,7 @@ def test_wildcards_match_only_when_the_fixed_parts_agree():
     assert not matches(f"row_{ANY}", f"column_{WILD}")
     assert not matches("save", "save_all")
     assert not matches(f"row_notice_{ANY}-action", f"row_{WILD}")
+    assert not matches(f"backup_{ANY}_back_up", f"backup_restore_word_input_{WILD}")
 
 
 def test_a_control_only_a_local_case_operates_is_not_nightly_coverage(tmp_path):

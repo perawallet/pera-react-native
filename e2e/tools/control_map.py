@@ -614,14 +614,7 @@ def matches(control_id, locator):
     fixed = control_id.split(ANY)[0]
     if locator.endswith(WILD) and WILD not in prefix and fixed != prefix and fixed.startswith(prefix):
         return False
-    if _regex(control_id).fullmatch(locator) or _regex(locator).fullmatch(control_id):
-        return True
-    if ANY not in control_id or WILD not in locator:
-        return False
-    a, b = control_id.split(ANY), locator.split(WILD)
-    head = a[0].startswith(b[0]) or b[0].startswith(a[0])
-    tail = a[-1].endswith(b[-1]) or b[-1].endswith(a[-1])
-    return bool(a[0] and b[0]) and head and tail
+    return bool(_regex(control_id).fullmatch(locator) or _regex(locator).fullmatch(control_id))
 
 
 # browserstack.sh leaves these out, so a control only they operate is not covered nightly.
