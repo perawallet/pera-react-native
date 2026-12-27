@@ -89,7 +89,13 @@ export const SettingsWalletConnectDetailsScreen = ({
                         onPress={handleOpenLink}
                         testID='wallet_connect_details_url_link'
                     >
-                        <PWText style={styles.link}>{peer.url}</PWText>
+                        <PWText
+                            style={styles.link}
+                            numberOfLines={1}
+                            ellipsizeMode='head'
+                        >
+                            {peer.url}
+                        </PWText>
                     </PWTouchableOpacity>
                 )}
                 {!!peer.description && (

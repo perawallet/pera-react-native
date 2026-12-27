@@ -199,9 +199,44 @@ describe('useSettingsWalletConnectDetailsScreen', () => {
         )
 
         expect(result.current.peer.name).toBe(`${'n'.repeat(59)}…`)
-        expect(result.current.peer.url).toHaveLength(60)
+        expect(result.current.peer.url).toBe('d.app')
         expect(result.current.peer.description).toHaveLength(300)
     })
+
+    it('shows the whole host of a long peer url, down to its registrable domain', () => {
+        const host = `app.pera-wallet.${'secure-login-verify.'.repeat(5)}evil.com`
+        const { result } = renderHook(() =>
+            useSettingsWalletConnectDetailsScreen(
+                connectionRow(`https://${host}/${'p'.repeat(200)}`),
+            ),
+        )
+
+        expect(result.current.peer.url).toBe(host)
+    })
+
+    it('shows the host the tap opens, not one named later in the url', () => {
+        const { result } = renderHook(() =>
+            useSettingsWalletConnectDetailsScreen(
+                connectionRow('https://evil.com/?//app.perawallet.app'),
+            ),
+        )
+
+        expect(result.current.peer.url).toBe('evil.com')
+    })
+
+    it.each([
+        ['', ''],
+        ['\u202Enot a url', 'not a url'],
+    ])(
+        'shows a peer url that is not one as cleaned text (%j)',
+        (url, shown) => {
+            const { result } = renderHook(() =>
+                useSettingsWalletConnectDetailsScreen(connectionRow(url)),
+            )
+
+            expect(result.current.peer.url).toBe(shown)
+        },
+    )
 
     it('navigates back once the session is actually revoked', async () => {
         const { result } = renderHook(() =>

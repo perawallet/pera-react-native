@@ -47,7 +47,7 @@ import {
     isSiteConnectionKind,
     type ConnectionKindCopy,
 } from '@modules/settings/utils/connectionKindCopy'
-import { toPeerDisplayText } from '@utils/peerDisplay'
+import { toPeerDisplayText, toPeerHostLabel } from '@utils/peerDisplay'
 
 export type ConnectedNetworkLabel = {
     key: string
@@ -144,6 +144,15 @@ export type UseSettingsWalletConnectDetailsScreenResult = {
     handleChangeAccount: () => Promise<void>
 }
 
+const hostOf = (url: Nullable<string>): Optional<string> => {
+    if (!url) return undefined
+    try {
+        return new URL(url).host || undefined
+    } catch {
+        return undefined
+    }
+}
+
 export const useSettingsWalletConnectDetailsScreen = (
     routeConnection: ConnectionSettingsRow,
 ): UseSettingsWalletConnectDetailsScreenResult => {
@@ -172,9 +181,18 @@ export const useSettingsWalletConnectDetailsScreen = (
     )
 
     const isSite = isSiteConnectionKind(connection.kind)
+    // The peer url is dApp-asserted, never validated upstream; gate it to
+    // https:// before it reaches the WebView. The label is read from the same
+    // value, so the host shown is the host the tap opens.
+    const openableUrl = toValidatedBrowserUrl(connection.peer.url)
     const peer = {
         name: toPeerDisplayText(connection.peer.name),
-        url: toPeerDisplayText(connection.peer.url),
+        // Host only and never clamped: a cut from the end hides the
+        // registrable domain. The view ellipsizes at the head instead.
+        url: toPeerDisplayText(
+            hostOf(openableUrl) ?? toPeerHostLabel(connection.peer.url),
+            Number.POSITIVE_INFINITY,
+        ),
         description: toPeerDisplayText(
             connection.peer.description,
             PEER_DESCRIPTION_MAX_LENGTH,
@@ -228,13 +246,10 @@ export const useSettingsWalletConnectDetailsScreen = (
     })
 
     const handleOpenLink = () => {
-        // The peer url is dApp-asserted, never validated upstream; gate it to
-        // https:// before it reaches the WebView.
-        const validatedUrl = toValidatedBrowserUrl(connection.peer.url)
-        if (!validatedUrl) return
+        if (!openableUrl) return
         pushWebView({
             id: generateOrderedUniqueId(),
-            url: validatedUrl,
+            url: openableUrl,
         })
     }
 
