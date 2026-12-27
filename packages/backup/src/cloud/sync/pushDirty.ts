@@ -148,6 +148,24 @@ const isSeedOfOtherRecord = (
     })
 }
 
+/** Whether `item` is of `kinds`, none of which holds a key, with no secret of
+ *  its own filed under it. Another device may have filed a record that does
+ *  hold one under the same key, and an older client's watch account may have
+ *  replaced the kind on such a record, so a secret outweighs the kind. */
+export const isKeylessItemOfKinds = (
+    items: Record<string, SyncItemState>,
+    key: BackupItemKey,
+    item: SyncItemState,
+    kinds: ReadonlySet<string>,
+): boolean => {
+    const secretKey = `${BACKUP_SECRETS_KEY_PREFIX}${key.slice(key.indexOf('/') + 1)}`
+    const secret = items[secretKey]
+    const hasOwnSecret =
+        secret?.status === BackupItemStatus.ACTIVE &&
+        !isSeedOfOtherRecord(items, key, item, secret)
+    return !hasOwnSecret && isItemOfKinds(item, kinds)
+}
+
 /** Whether a delete queued by an account that holds no key now names a record
  *  another device has since filed under the same key for one that does. */
 const isNoLongerOwnDelete = (
@@ -160,12 +178,11 @@ const isNoLongerOwnDelete = (
     // also queued the items of the account that signs for it.
     if (!item.pendingDeleteKinds)
         return isHere && (isAccountKey(key) || isSecretsItemKey(key))
-    const secretKey = `${BACKUP_SECRETS_KEY_PREFIX}${key.slice(key.indexOf('/') + 1)}`
-    const secret = items[secretKey]
-    return (
-        (secret?.status === BackupItemStatus.ACTIVE &&
-            !isSeedOfOtherRecord(items, key, item, secret)) ||
-        !isItemOfKinds(item, new Set(item.pendingDeleteKinds))
+    return !isKeylessItemOfKinds(
+        items,
+        key,
+        item,
+        new Set(item.pendingDeleteKinds),
     )
 }
 

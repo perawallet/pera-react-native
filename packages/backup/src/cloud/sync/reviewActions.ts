@@ -67,7 +67,7 @@ import {
     buildPulledContacts,
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
-import { deleteItemIfPresent } from './pushDirty'
+import { deleteItemIfPresent, isKeylessItemOfKinds } from './pushDirty'
 import { KEYLESS_KINDS } from './serializeAccountItems'
 import { BackupSyncAbortedError } from './types'
 import type {
@@ -649,25 +649,25 @@ const deleteOwnKindsFromBackup = async (
     }
 }
 
-/** What a review row of a kind that holds no key may delete: its own records
- *  when another account's record shares the address, nothing (an empty list)
- *  when the row is the whole copy, and null when the copy is not the row's to
- *  delete. That is a record whose kind changed since the row was drawn, or a
- *  live secret under it: an older client's watch account may have replaced
- *  the record's kind, so a secret outweighs what the record says. */
+/** The records a review row of a kind that holds no key may delete, by the
+ *  rule a queued retry of that delete is held to. Null when the address has
+ *  records and none is the row's: its kind changed since the row was drawn,
+ *  or a secret of its own is filed under it. */
 const keylessRowKeys = (
     state: SyncState,
     address: string,
     kinds: ReadonlySet<string>,
-    deps: ReviewActionDeps,
 ): Nullable<BackupItemKey[]> => {
     const own = liveKeysFor(state, address).filter(isAccountKey)
-    const keyless = own.filter(key => isItemOfKinds(state.items[key], kinds))
-    if (keyless.length < own.length) return keyless.length > 0 ? keyless : null
-    const hasSecret = accountAddressesIn(state, address).some(each =>
-        isLiveIn(state)(secretsItemKey(deps.hashAddress(each))),
+    const keys = own.filter(key =>
+        isKeylessItemOfKinds(
+            state.items,
+            key,
+            state.items[key] as SyncItemState,
+            kinds,
+        ),
     )
-    return hasSecret ? null : []
+    return own.length > 0 && keys.length === 0 ? null : keys
 }
 
 /** `ownKinds` is set when the account being removed holds no key: it deletes
@@ -691,17 +691,17 @@ export const deleteFromBackup = async ({
         return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
     if (reviewedKind && KEYLESS_KINDS.has(reviewedKind)) {
         const onlyKinds = new Set<string>([reviewedKind])
-        const keys = keylessRowKeys(state, address, onlyKinds, deps)
+        // Never the unrestricted delete below: a keyless row removes keyless
+        // records only, now or on a retry, and never a secret.
+        const keys = keylessRowKeys(state, address, onlyKinds)
         if (keys === null) return null
-        if (keys.length > 0) {
-            const next = await deleteKeysFromBackup({
-                state,
-                keys,
-                onlyKinds,
-                deps,
-            })
-            return { state: next, keys }
-        }
+        const next = await deleteKeysFromBackup({
+            state,
+            keys,
+            onlyKinds,
+            deps,
+        })
+        return { state: next, keys }
     }
     const recordKey = recordKeyFor(state, address)
     const keys =

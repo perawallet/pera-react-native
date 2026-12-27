@@ -1715,6 +1715,19 @@ describe('BackupSyncManager', () => {
             mgr.stop()
         })
 
+        it('refuses a review delete of an address an account already held when it was asked', async () => {
+            accountsState.current = [holder('signs', 'local')]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            expect(
+                await mgr.deleteAccountFromBackup('SHARED', {
+                    reviewedKind: 'watch',
+                }),
+            ).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
         it('refuses a review delete the backup no longer leaves to its row', async () => {
             accountsState.current = []
             mockDeleteFromBackup.mockResolvedValueOnce(null)
@@ -1731,6 +1744,7 @@ describe('BackupSyncManager', () => {
 
     describe('an account held on two chains', () => {
         const heldOnTwoChains = {
+            id: 'two-chains',
             address: 'ALGO',
             custody: { kind: 'local', seed: null },
             chains: {
@@ -1799,7 +1813,9 @@ describe('BackupSyncManager', () => {
             )
             const mgr = new BackupSyncManager(makeDeps())
 
-            await mgr.deleteAccountFromBackup('ALGO')
+            await mgr.deleteAccountFromBackup('ALGO', {
+                accountId: 'two-chains',
+            })
 
             expect(
                 mockDeleteFromBackup.mock.calls.map(([{ address }]) => address),
