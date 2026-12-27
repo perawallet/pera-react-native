@@ -11,19 +11,19 @@
  */
 
 import { useCallback, useState } from 'react'
-import {
-    useCardTransactionsQuery,
-    type CardTransaction,
-} from '@perawallet/wallet-core-card'
+import type { CardTransaction } from '@perawallet/wallet-core-card'
 import { config } from '@perawallet/wallet-core-config'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSendEmail } from '@hooks/useSendEmail'
-import { useCardScope } from '../../hooks/useCardScope'
+import {
+    useRecentCardTransactions,
+    type CardTransactionsLoadState,
+} from '../../hooks/useRecentCardTransactions'
 
 type UseReportTransactionsSheetResult = {
     transactions: CardTransaction[]
-    isLoading: boolean
+    loadState: CardTransactionsLoadState
     isSelected: (id: string) => boolean
     onToggle: (id: string) => void
     /** True once at least one transaction is picked. */
@@ -38,10 +38,9 @@ type UseReportTransactionsSheetResult = {
  */
 export const useReportTransactionsSheet =
     (): UseReportTransactionsSheetResult => {
-        const scope = useCardScope()
         const { t } = useLanguage()
         const { resolve, dismiss } = useBottomSheetResult<'reported'>()
-        const { transactions, isLoading } = useCardTransactionsQuery(scope)
+        const { transactions, loadState } = useRecentCardTransactions()
         const { sendEmail } = useSendEmail()
 
         const [selectedIds, setSelectedIds] = useState<Set<string>>(
@@ -87,7 +86,7 @@ export const useReportTransactionsSheet =
 
         return {
             transactions,
-            isLoading,
+            loadState,
             isSelected,
             onToggle,
             canReport: selectedIds.size > 0,

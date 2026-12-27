@@ -11,22 +11,23 @@
  */
 
 import { PWText, PWTouchableOpacity, PWView } from '@components/core'
-import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { CardTransactionListItem } from '../CardTransactionListItem'
+import { CardTransactionsPlaceholder } from '../CardTransactionsPlaceholder'
+import type { CardTransactionsLoadState } from '../../hooks'
 import type { CardTransactionSection } from '../../utils/cardTransactions'
 import { useStyles } from './styles'
 
 type PeraCardTransactionsSectionProps = {
     sections: CardTransactionSection[]
-    isLoading: boolean
+    loadState: CardTransactionsLoadState
     onShowAll: () => void
     onPressTransaction: (id: string) => void
 }
 
 export const PeraCardTransactionsSection = ({
     sections,
-    isLoading,
+    loadState,
     onShowAll,
     onPressTransaction,
 }: PeraCardTransactionsSectionProps) => {
@@ -34,14 +35,11 @@ export const PeraCardTransactionsSection = ({
     const styles = useStyles()
 
     const renderTransactions = () => {
-        if (isLoading) return null
         if (sections.length === 0) {
             return (
-                <EmptyState
-                    visual='cardTransactions'
+                <CardTransactionsPlaceholder
+                    loadState={loadState}
                     placement='inline'
-                    title={t('peraCard.account.transactions_empty_title')}
-                    body={t('peraCard.account.transactions_empty')}
                 />
             )
         }

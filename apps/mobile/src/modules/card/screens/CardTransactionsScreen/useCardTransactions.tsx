@@ -80,6 +80,8 @@ export const useCardTransactions = (): UseCardTransactionsResult => {
         transactions,
         isLoading,
         isFetchingNextPage,
+        isPending,
+        isPaused,
         isError,
         hasNextPage,
         fetchNextPage,
@@ -190,6 +192,16 @@ export const useCardTransactions = (): UseCardTransactionsResult => {
                 />
             )
         }
+        if (isPending && isPaused) {
+            return (
+                <EmptyView
+                    title={t('common.offline_mode')}
+                    body={t('common.offline_refresh_body')}
+                    style={styles.emptyView}
+                    testID='card_transactions_offline'
+                />
+            )
+        }
         if (isError) {
             return (
                 <EmptyView
@@ -218,6 +230,8 @@ export const useCardTransactions = (): UseCardTransactionsResult => {
         )
     }, [
         isLoading,
+        isPending,
+        isPaused,
         isError,
         handleRetry,
         styles.loadingContainer,

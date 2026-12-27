@@ -19,9 +19,9 @@ import {
     PWView,
 } from '@components/core'
 import { ListItemDivider } from '@components/ListItemDivider'
-import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { CardTransactionListItem } from '../CardTransactionListItem'
+import { CardTransactionsPlaceholder } from '../CardTransactionsPlaceholder'
 import { useReportTransactionsSheet } from './useReportTransactionsSheet'
 import { useStyles } from './styles'
 
@@ -31,7 +31,7 @@ export const ReportTransactionsSheet = () => {
     const styles = useStyles()
     const {
         transactions,
-        isLoading,
+        loadState,
         isSelected,
         onToggle,
         canReport,
@@ -79,12 +79,10 @@ export const ReportTransactionsSheet = () => {
                 {t('peraCard.transactions.report_transactions_recent_label')}
             </PWText>
 
-            {!isLoading && transactions.length === 0 ? (
-                <EmptyState
-                    visual='cardTransactions'
+            {transactions.length === 0 ? (
+                <CardTransactionsPlaceholder
+                    loadState={loadState}
                     placement='sheet'
-                    title={t('peraCard.account.transactions_empty_title')}
-                    body={t('peraCard.account.transactions_empty')}
                 />
             ) : (
                 transactions.map((transaction, index) => (

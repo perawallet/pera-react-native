@@ -32,7 +32,7 @@ export const PeraCardOverview = () => {
         onRetryBalance,
         credits,
         transactionSections,
-        isLoadingTransactions,
+        transactionsLoadState,
         withdrawState,
         onWithdraw,
         onAddFunds,
@@ -74,7 +74,7 @@ export const PeraCardOverview = () => {
 
             <PeraCardTransactionsSection
                 sections={transactionSections}
-                isLoading={isLoadingTransactions}
+                loadState={transactionsLoadState}
                 onShowAll={onShowAllTransactions}
                 onPressTransaction={onPressTransaction}
             />
