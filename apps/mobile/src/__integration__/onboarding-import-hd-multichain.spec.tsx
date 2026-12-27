@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 
@@ -173,11 +173,23 @@ const importMnemonic = async ({
 }
 
 describe('Flow: Import HD wallet → discover the other chains it was used on', () => {
+    const spyOnWalk = () =>
+        vi.spyOn(useAccountsStore.getState(), 'discoverWalletAccounts')
+    let walk: ReturnType<typeof spyOnWalk>
+
     beforeEach(() => {
         resetTestKeystore()
         useAccountsStore.getState().setAccounts([])
         useOnboardingStore.getState().reset()
+        walk = spyOnWalk()
     })
+
+    // The import doesn't wait for its walk. Left running past the test, it
+    // loses its MSW handlers and sends its lookups to the real API.
+    afterEach(async () => {
+        await Promise.all(walk.mock.results.map(result => result.value))
+        walk.mockRestore()
+    }, SLOW_WAIT_TIMEOUT_MS)
 
     const serveSeedActivity = (ethereumOnlyAddress: string) =>
         server.use(
@@ -205,10 +217,6 @@ describe('Flow: Import HD wallet → discover the other chains it was used on', 
     it('Given a seed used on Algorand at its first address and on Ethereum alone at a later account, when the user imports only the first account, then that later account is listed but not added, and nothing past the gap', async () => {
         const ethereumOnlyAddress = HD_24_ETHEREUM_ACCOUNT_2_ADDRESS_0
         serveSeedActivity(ethereumOnlyAddress)
-        const walk = vi.spyOn(
-            useAccountsStore.getState(),
-            'discoverWalletAccounts',
-        )
 
         await importMnemonic({
             onlyAddress: HD_TEST_ADDRESS,
