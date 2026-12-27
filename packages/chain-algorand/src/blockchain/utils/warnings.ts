@@ -119,6 +119,14 @@ export const aggregateTransactionWarnings = (
             if (assetConfigWarning) {
                 warnings.push(assetConfigWarning)
             }
+
+            if (tx.keyregTransaction?.nonParticipation) {
+                warnings.push({
+                    type: 'non-participation',
+                    senderAddress: tx.sender,
+                    targetAddress: tx.sender,
+                })
+            }
         }
 
         // Gate rekey on signability, not mere ownership: only flag rekeys the

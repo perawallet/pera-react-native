@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    queryKeyReferencesScope,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import type { HistoryPeriod } from '@perawallet/wallet-core-shared'
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 
@@ -147,5 +150,43 @@ export const getAssetOnChainSupplyQueryKey = (
 export function invalidateAssetQueries(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({
         predicate: query => query.queryKey[0] === MODULE_PREFIX,
+    })
+}
+
+const NETWORK_READS = new Set<unknown>([
+    'history',
+    'market-data',
+    'authorities',
+    'on-chain-supply',
+    'detail-remote',
+    'collectible-metadata',
+    'search-across-scopes',
+])
+
+const isNetworkRead = ([, kind, priceKind]: QueryKey): boolean =>
+    NETWORK_READS.has(kind === 'prices' ? priceKind : kind)
+
+const hasOwnScope = (queryKey: QueryKey): boolean =>
+    queryKey.some(
+        part => typeof part === 'object' && part !== null && 'scope' in part,
+    )
+
+/**
+ * For a sync pass that stored assets or prices of `scope` alone. Queries that
+ * read the backend or the chain instead of those rows are left out unless
+ * `includeNetworkReads`.
+ */
+export function invalidateAssetQueriesForScope(
+    queryClient: QueryClient,
+    scope: ChainScope,
+    { includeNetworkReads }: { includeNetworkReads: boolean },
+): void {
+    void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+            isAssetQuery(queryKey) &&
+            // A query spanning several networks carries no scope of its own.
+            (!hasOwnScope(queryKey) ||
+                queryKeyReferencesScope(queryKey, scope)) &&
+            (includeNetworkReads || !isNetworkRead(queryKey)),
     })
 }

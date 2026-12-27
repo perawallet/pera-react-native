@@ -120,6 +120,9 @@ export const useTransactionWarnings = (
             'asset-destroy': addressWarnings.filter(
                 w => w.type === 'asset-destroy',
             ),
+            'non-participation': addressWarnings.filter(
+                w => w.type === 'non-participation',
+            ),
         }
     }, [warnings])
 

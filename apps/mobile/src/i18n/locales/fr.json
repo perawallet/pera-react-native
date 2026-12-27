@@ -4431,7 +4431,10 @@
             "asset_roles_warning": "Cette transaction définit qui contrôle l’actif {{id}}. Un rôle laissé vide ne pourra plus jamais être attribué. Veuillez l’examiner attentivement avant de signer.",
             "asset_roles_group_warning": "Ce groupe de transactions définit qui contrôle un actif. Un rôle laissé vide ne pourra plus jamais être attribué. Veuillez l’examiner attentivement avant de signer.",
             "asset_destroy_warning": "Cette transaction détruit définitivement l’actif {{id}}. Veuillez l’examiner attentivement avant de signer.",
-            "asset_destroy_group_warning": "Ce groupe de transactions détruit définitivement un actif. Veuillez l’examiner attentivement avant de signer."
+            "asset_destroy_group_warning": "Ce groupe de transactions détruit définitivement un actif. Veuillez l’examiner attentivement avant de signer.",
+            "non_participation_warning": "Cette transaction marque le compte suivant comme non participant : {{address}}.",
+            "non_participation_group_warning": "Ce groupe de transactions marque l’un de vos comptes comme non participant.",
+            "non_participation_warning_bold": "C’est définitif. Le compte ne pourra plus jamais être en ligne ni gagner de récompenses de staking. Veuillez l’examiner attentivement avant de signer."
         },
         "fee_warning": {
             "title": "Frais non standard",
@@ -4482,7 +4485,8 @@
             "state_proof_key": "Clé de preuve d’état",
             "status": "Statut d’enregistrement",
             "online": "En ligne",
-            "offline": "Hors ligne"
+            "offline": "Hors ligne",
+            "non_participating": "Définitivement non participant"
         },
         "heartbeat": {
             "description": "Un heartbeat prouve qu’un compte est toujours en ligne et participe au consensus Algorand. Aucun fonds n’est déplacé.",

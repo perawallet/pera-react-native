@@ -395,6 +395,22 @@ describe('aggregateTransactionWarnings', () => {
         ).toEqual([])
     })
 
+    test.each([
+        [true, ['non-participation']],
+        [false, []],
+    ])(
+        'warns about a key registration only when nonParticipation is set (%s)',
+        (nonParticipation, types) => {
+            const warnings = aggregateTransactionWarnings(
+                [makeTx({ keyregTransaction: { nonParticipation } })],
+                userAccountAddresses,
+                signableAddresses,
+            )
+
+            expect(warnings.map(({ type }) => type)).toEqual(types)
+        },
+    )
+
     test('detects asset-freeze alongside other warnings', () => {
         const txs = [
             makeTx({

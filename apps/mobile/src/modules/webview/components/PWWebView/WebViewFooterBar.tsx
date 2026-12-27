@@ -55,6 +55,7 @@ export const WebViewFooterBar = ({
             <PWIcon
                 name='chevron-left'
                 onPress={onBackRequested}
+                allowRapidPress
                 variant='primary'
                 disabled={!canGoBack}
                 accessibilityLabel={t('common.go_back.label')}
@@ -63,6 +64,7 @@ export const WebViewFooterBar = ({
             <PWIcon
                 name='chevron-right'
                 onPress={onForwardRequested}
+                allowRapidPress
                 variant='primary'
                 disabled={!canGoForward}
                 accessibilityLabel={t('common.forward.label')}

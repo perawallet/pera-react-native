@@ -143,6 +143,19 @@ const getWarningConfig = (type: AddressWarning['type'], isGroup: boolean) => {
                 boldKey: null,
             }
         }
+        case 'non-participation': {
+            return {
+                icon: 'transactions/key-registration' as const,
+                messageKey: isGroup
+                    ? i18nKey(
+                          'transactions.warning.non_participation_group_warning',
+                      )
+                    : i18nKey('transactions.warning.non_participation_warning'),
+                boldKey: i18nKey(
+                    'transactions.warning.non_participation_warning_bold',
+                ),
+            }
+        }
     }
 }
 

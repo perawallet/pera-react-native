@@ -80,11 +80,16 @@ export const useExternalUriHandlers = (
             if (!hasRequiredParams(['uri'], message)) {
                 return
             }
-            void Linking.canOpenURL(message.params!.uri as string).then(
-                supported => {
-                    sendMessageToWebview(message.id, { supported }, webview)
-                },
-            )
+            const answer = (supported: boolean) =>
+                sendMessageToWebview(message.id, { supported }, webview)
+            const { uri } = message.params!
+            // canOpenURL throws, rather than rejects, on anything but a string.
+            if (typeof uri !== 'string') {
+                answer(false)
+                return
+            }
+            // iOS rejects for a scheme the app doesn't declare.
+            Linking.canOpenURL(uri).then(answer, () => answer(false))
         },
         [hasRequiredParams, webview],
     )

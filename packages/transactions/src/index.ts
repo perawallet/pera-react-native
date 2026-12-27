@@ -95,6 +95,8 @@ export * from './utils'
 export {
     upsertTransactions,
     getTransactionHistory,
+    getAddressesWithHistory,
+    getHistoryWriteCount,
     getLatestTransactionRoundTime,
     deleteTransactionsForAccount,
     getRowsByChainData,

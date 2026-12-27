@@ -121,12 +121,15 @@ describe('refreshOpenSwapLegs', () => {
         )
         const fetchOrderStatus = vi.fn().mockResolvedValue('completed')
 
-        await refreshOpenSwapLegs({
-            db,
-            scope,
-            accountAddress: 'ACCT1',
-            fetchOrderStatus,
-        })
+        const refresh = () =>
+            refreshOpenSwapLegs({
+                db,
+                scope,
+                accountAddress: 'ACCT1',
+                fetchOrderStatus,
+            })
+        expect(await refresh()).toBe(false)
+        expect(await refresh()).toBe(true)
 
         expect(fetchOrderStatus).toHaveBeenCalledTimes(1)
         expect(fetchOrderStatus).toHaveBeenCalledWith('A', scope)
