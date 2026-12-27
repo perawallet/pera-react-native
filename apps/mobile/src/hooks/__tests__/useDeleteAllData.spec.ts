@@ -128,10 +128,13 @@ vi.mock('@perawallet/wallet-core-connections', () => ({
     getActiveConnectionRegistry: () => mockGetActiveConnectionRegistry(),
 }))
 
+const mockClearWalletConnectV1Storage = vi.fn()
 const mockClearWalletConnectV2Storage = vi.fn()
 vi.mock('@perawallet/wallet-core-walletconnect', () => ({
     LEGACY_STORE_KEY: 'wallet-connect-store',
     LEGACY_IMPORTED_IDS_KEY: 'wallet-connect-store:imported',
+    clearWalletConnectV1Storage: (...args: unknown[]) =>
+        mockClearWalletConnectV1Storage(...args),
     clearWalletConnectV2Storage: (...args: unknown[]) =>
         mockClearWalletConnectV2Storage(...args),
 }))
@@ -144,6 +147,11 @@ vi.mock('../destroyVault', () => ({
 const mockClearWebViewData = vi.fn().mockResolvedValue(undefined)
 vi.mock('../clearWebViewData', () => ({
     clearWebViewData: () => mockClearWebViewData(),
+}))
+
+const mockClearStagedFiles = vi.fn()
+vi.mock('@utils/stagedFiles', () => ({
+    clearStagedFiles: () => mockClearStagedFiles(),
 }))
 
 const { mockDenyAnalyticsConsent } = vi.hoisted(() => ({
@@ -212,7 +220,6 @@ describe('useDeleteAllData', () => {
         })
 
         expect(mockRemoveQueries).toHaveBeenCalledTimes(1)
-        expect(mockRemoveItem).toHaveBeenCalledWith('reactQuery')
         expect(mockDeleteKey).toHaveBeenCalledTimes(2)
         expect(mockDeleteKey).toHaveBeenCalledWith('key-1')
         expect(mockDeleteKey).toHaveBeenCalledWith('key-2')
@@ -436,6 +443,37 @@ describe('useDeleteAllData', () => {
         await retryWebViewDataClear()
         await retryWebViewDataClear()
         expect(mockClearWebViewData).toHaveBeenCalledTimes(1)
+    })
+
+    it('removes the v1 session keys and the shared files even when no connection could be ended', async () => {
+        mockUseOptionalConnectionRegistry.mockReturnValue({
+            disconnectAll: mockDisconnectAll,
+        })
+        mockDisconnectAll.mockRejectedValueOnce(new Error('no answer'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockClearWalletConnectV1Storage).toHaveBeenCalledTimes(1)
+        expect(mockClearStagedFiles).toHaveBeenCalledTimes(1)
+        expect(readPendingWipe()).toBeNull()
+    })
+
+    it('deletes the saved query cache before storage is compacted', async () => {
+        kvItems.set('REACT_QUERY_OFFLINE_CACHE', 'saved-cache')
+        let savedAtTrim: unknown = 'not compacted'
+        mockTrim.mockImplementationOnce(() => {
+            savedAtTrim = mockGetItem('REACT_QUERY_OFFLINE_CACHE')
+        })
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(savedAtTrim).toBeNull()
     })
 
     it('marks the wipe pending before destroying anything and clears the mark once it ends', async () => {

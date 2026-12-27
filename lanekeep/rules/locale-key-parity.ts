@@ -28,7 +28,7 @@ export default defineRule({
     },
     gates: { pathMatches: ['**/apps/mobile/src/i18n/locales.ts'] },
     query: `
-        ((import_statement source: (string (string_fragment) @source))
+        ((string (string_fragment) @source)
          (#match? @source "^[.]/locales/[^/]+[.]json$"))
     `,
     check(ctx, m) {

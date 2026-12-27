@@ -63,7 +63,10 @@ vi.mock('@providers/queryClient', () => ({
     queryClient: { invalidateQueries: mocks.invalidateQueries },
 }))
 
-import { usePasskeyAutofillLifecycle } from '../passkey-autofill'
+import {
+    runPasskeyAutofillBootstrap,
+    usePasskeyAutofillLifecycle,
+} from '../passkey-autofill'
 
 describe('usePasskeyAutofillLifecycle', () => {
     let appStateListener: ((state: string) => void) | undefined
@@ -109,13 +112,17 @@ describe('usePasskeyAutofillLifecycle', () => {
         })
     })
 
-    it('refreshes only the bootstrap when accounts change', async () => {
+    it('refreshes only the bootstrap when accounts change, and not before the cold-start run', async () => {
         mocks.liquidAuth = true
         renderHook(() => usePasskeyAutofillLifecycle())
 
         mocks.accountsListener?.({ accounts: [] }, { accounts: [] })
+        expect(mocks.bootstrapPasskeyAutofill).not.toHaveBeenCalled()
+
+        await runPasskeyAutofillBootstrap()
+        mocks.accountsListener?.({ accounts: [] }, { accounts: [] })
         await vi.waitFor(() =>
-            expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(1),
+            expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(2),
         )
 
         expect(mocks.reconcileKeystore).not.toHaveBeenCalled()

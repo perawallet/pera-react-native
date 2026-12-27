@@ -10,9 +10,10 @@
  limitations under the License
  */
 
-import { File, Paths } from 'expo-file-system'
+import { File } from 'expo-file-system'
 import * as MediaLibrary from 'expo-media-library/legacy'
 import { MediaPermissionDeniedError } from './mediaErrors'
+import { stageFile, unstageFile } from './stagedFiles'
 
 /**
  * Downloads a remote media file and saves it to the device gallery.
@@ -34,8 +35,11 @@ export const saveImageToDevice = async (
         throw new MediaPermissionDeniedError()
     }
 
-    const dest = new File(Paths.cache, filename)
-    const file = await File.downloadFileAsync(url, dest, { idempotent: true })
-
-    await MediaLibrary.saveToLibraryAsync(file.uri)
+    const staged = stageFile(filename)
+    try {
+        const file = await File.downloadFileAsync(url, staged)
+        await MediaLibrary.saveToLibraryAsync(file.uri)
+    } finally {
+        unstageFile(staged)
+    }
 }

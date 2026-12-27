@@ -55,10 +55,7 @@ describe('pera/locale-key-parity', () => {
 
         expect(files.length).toBeGreaterThan(0)
         for (const file of files) {
-            const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-            expect(source).toMatch(
-                new RegExp(`^import \\w+ from '\\./locales/${escaped}'$`, 'm'),
-            )
+            expect(source).toContain(`'./locales/${file}'`)
         }
     })
 

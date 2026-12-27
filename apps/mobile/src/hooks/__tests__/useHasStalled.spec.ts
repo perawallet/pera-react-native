@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { AppState } from 'react-native'
 import { STALL_LIMIT_MS, useHasStalled } from '../useHasStalled'
 
 describe('useHasStalled', () => {
@@ -21,7 +22,15 @@ describe('useHasStalled', () => {
 
     afterEach(() => {
         vi.useRealTimers()
+        AppState.currentState = 'active'
     })
+
+    const changeAppState = (state: 'active' | 'inactive' | 'background') =>
+        act(() => {
+            const [, listener] = vi.mocked(AppState.addEventListener).mock
+                .lastCall!
+            listener(state)
+        })
 
     const advance = (ms: number) =>
         act(() => {
@@ -72,5 +81,42 @@ describe('useHasStalled', () => {
         advance(STALL_LIMIT_MS * 2)
 
         expect(result.current).toBe(false)
+    })
+    it('does not count time in the background, and starts over on return', () => {
+        const { result } = render(true)
+        advance(STALL_LIMIT_MS - 1)
+
+        changeAppState('background')
+        advance(STALL_LIMIT_MS)
+        expect(result.current).toBe(false)
+
+        changeAppState('active')
+        advance(STALL_LIMIT_MS - 1)
+        expect(result.current).toBe(false)
+        advance(1)
+        expect(result.current).toBe(true)
+    })
+
+    it('waits for the first foreground when the launch began in the background', () => {
+        AppState.currentState = 'background'
+        const { result } = render(true)
+
+        advance(STALL_LIMIT_MS)
+        expect(result.current).toBe(false)
+
+        changeAppState('active')
+        advance(STALL_LIMIT_MS)
+        expect(result.current).toBe(true)
+    })
+
+    it('keeps counting through an iOS overlay', () => {
+        const { result } = render(true)
+        advance(STALL_LIMIT_MS - 1)
+
+        changeAppState('inactive')
+        changeAppState('active')
+        advance(1)
+
+        expect(result.current).toBe(true)
     })
 })
