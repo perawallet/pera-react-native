@@ -2531,6 +2531,7 @@
         "inbox": {
             "empty_title": "No pending messages",
             "empty_body": "The inbox holds assets waiting for you to accept them: Algorand assets sent to you before you’ve opted in, and tokens on networks like Ethereum that Pera hasn’t verified. Shared account invitations and signature requests arrive here too.",
+            "partly_failed": "Some requests couldn't be loaded",
             "asa_requests_one": "1 incoming asset",
             "asa_requests_other": "{{count}} incoming assets",
             "multisig_sign": {

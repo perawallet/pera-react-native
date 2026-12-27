@@ -17,6 +17,9 @@ export const useStyles = makeStyles(theme => ({
         paddingHorizontal: theme.spacing.xl,
         paddingBottom: theme.spacing.xl,
     },
+    failedNotice: {
+        marginTop: theme.spacing.md,
+    },
     rejectAll: {
         marginTop: theme.spacing.md,
     },

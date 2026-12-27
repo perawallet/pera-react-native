@@ -2531,6 +2531,7 @@
         "inbox": {
             "empty_title": "No hay mensajes pendientes",
             "empty_body": "La bandeja guarda los activos que esperan a que los aceptes: activos de Algorand que te envían antes de que los hayas añadido y tokens de redes como Ethereum que Pera no ha verificado. Las invitaciones a cuentas compartidas y las solicitudes de firma también llegan aquí.",
+            "partly_failed": "No se pudieron cargar algunas solicitudes",
             "asa_requests_one": "1 activo entrante",
             "asa_requests_other": "{{count}} activos entrantes",
             "multisig_sign": {

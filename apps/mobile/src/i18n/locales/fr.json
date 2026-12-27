@@ -2531,6 +2531,7 @@
         "inbox": {
             "empty_title": "Aucun message en attente",
             "empty_body": "La boîte de réception contient les actifs en attente de votre acceptation : les actifs Algorand qui vous ont été envoyés avant que vous n’ayez effectué l’opt-in, et les tokens sur des réseaux comme Ethereum que Pera n’a pas vérifiés. Les invitations à des comptes partagés et les demandes de signature arrivent aussi ici.",
+            "partly_failed": "Certaines demandes n'ont pas pu être chargées",
             "asa_requests_one": "1 actif entrant",
             "asa_requests_other": "{{count}} actifs entrants",
             "multisig_sign": {

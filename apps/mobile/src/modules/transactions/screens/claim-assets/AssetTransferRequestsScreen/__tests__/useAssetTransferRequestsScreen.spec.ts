@@ -28,6 +28,7 @@ const ACCOUNT = { id: 'acct-1', custody: { kind: 'local', seed: null } }
 
 const mocks = vi.hoisted(() => ({
     push: vi.fn(),
+    refetch: vi.fn(),
     showToast: vi.fn(),
     request: vi.fn(),
     setAccountAddress: vi.fn(),
@@ -109,11 +110,14 @@ const setInbox = ({
     claims = [] as unknown[],
     tokens = [] as unknown[],
     error = null as Error | null,
+    isPaused = false,
 } = {}) => {
     vi.mocked(useAssetInboxRequestsQuery).mockReturnValue({
         data: claims,
         isPending: false,
         isError: error !== null,
+        isPaused,
+        refetch: mocks.refetch,
         error,
         isUnavailableOnNetwork: false,
     } as unknown as ReturnType<typeof useAssetInboxRequestsQuery>)
@@ -376,4 +380,34 @@ describe('useAssetTransferRequestsScreen', () => {
 
         expect(render().result.current.isIntegrityBlocked).toBe(true)
     })
+
+    it('offers a retry instead of an empty inbox when the read failed', () => {
+        setInbox({ error: new Error('down') })
+
+        const { result } = render()
+        result.current.handleRetry()
+
+        expect(result.current.isError).toBe(true)
+        expect(result.current.isPartlyFailed).toBe(false)
+        expect(mocks.refetch).toHaveBeenCalledOnce()
+    })
+
+    it('reads as offline while the read waits for a connection', () => {
+        setInbox({ isPaused: true })
+
+        expect(render().result.current.isOffline).toBe(true)
+    })
+
+    it.each([{ error: new Error('down') }, { isPaused: true }])(
+        'says requests are missing when only the tokens on the device show',
+        failure => {
+            setInbox({ tokens: [holding(BASE, '0xb')], ...failure })
+
+            const { result } = render()
+
+            expect(result.current.isPartlyFailed).toBe(true)
+            expect(result.current.isError).toBe(false)
+            expect(result.current.isOffline).toBe(false)
+        },
+    )
 })

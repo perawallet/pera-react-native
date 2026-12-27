@@ -20,6 +20,7 @@ import {
 } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { useLanguage } from '@hooks/useLanguage'
 import { NewsCard } from '../../components/NewsCard'
 import type { DiscoverNewsCardItem } from '../DiscoverHomeScreen/useDiscoverHomeScreen'
@@ -100,7 +101,16 @@ export const DiscoverNewsScreen = () => {
                 renderItem={renderCard}
                 keyExtractor={item => item.id}
                 cardLayout
-                ListEmptyComponent={renderEmpty()}
+                ListEmptyComponent={
+                    <OfflineTolerantView
+                        isOffline={screen.isOffline}
+                        onRetry={screen.retry}
+                        offlineTestID='discover_news_offline'
+                        style={styles.empty}
+                    >
+                        {renderEmpty()}
+                    </OfflineTolerantView>
+                }
                 refreshControl={
                     <PWRefreshControl
                         isRefreshing={screen.isRefreshing}

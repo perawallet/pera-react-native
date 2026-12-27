@@ -2531,6 +2531,7 @@
         "inbox": {
             "empty_title": "Bekleyen mesaj yok",
             "empty_body": "Gelen kutusu, kabul etmeni bekleyen varlıkları tutar: opt-in olmadan önce sana gönderilen Algorand varlıkları ve Ethereum gibi ağlarda Pera’nın doğrulamadığı token’lar. Paylaşılan hesap davetleri ve imza istekleri de buraya gelir.",
+            "partly_failed": "Bazı istekler yüklenemedi",
             "asa_requests_one": "1 gelen varlık",
             "asa_requests_other": "{{count}} gelen varlık",
             "multisig_sign": {
