@@ -150,6 +150,11 @@ function cursorState(rounds: Record<string, number | null>) {
 const mockReconcileOpenSubmissions = vi.fn()
 const mockResetSubmissionBackoff = vi.fn()
 const mockLedgerListeners = new Set<() => void>()
+type AccountChangeListener = (
+    address: string,
+    scope: { chainId: string; networkId: string },
+) => void
+const mockAccountChangeListeners = new Set<AccountChangeListener>()
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
     broadcasterChainAdapters: {
@@ -181,6 +186,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     invalidateAccountQueriesForAddresses: vi.fn(),
     invalidateAccountQueriesForScope: vi.fn(),
     invalidateAccountChartsForAddresses: vi.fn(),
+    subscribeToAccountChanges: (listener: AccountChangeListener) => {
+        mockAccountChangeListeners.add(listener)
+        return () => {
+            mockAccountChangeListeners.delete(listener)
+        }
+    },
     fetchAndPersistAccount: vi.fn(() =>
         Promise.resolve({ changed: true, holdingsChanged: true }),
     ),
@@ -3799,6 +3810,24 @@ describe('SyncService', () => {
             changed = [ACTIVE]
 
             expect(await pass()).toEqual([ACTIVE, 'ACC2'])
+        })
+
+        it('reads an account whose change a screen stored, in a pass where another account changed', async () => {
+            await start()
+            mockAccountChangeListeners.forEach(listener =>
+                listener('ACC2', MAINNET),
+            )
+
+            changed = [ACTIVE]
+
+            expect(await pass()).toEqual([ACTIVE, 'ACC2'])
+        })
+
+        it('stops listening for account changes once stopped', async () => {
+            await start()
+            service.stop()
+
+            expect(mockAccountChangeListeners.size).toBe(0)
         })
 
         it('keeps reading a changed account when the pass that saw the change stops early', async () => {
