@@ -301,7 +301,11 @@ export const runMigration = async (
 
     let resolved: MigrationStepVersions
     try {
-        resolved = await resolveCompletedStepVersions(migration)
+        resolved = {
+            ...(await resolveCompletedStepVersions(migration)),
+            // A step that finished without its data is owed from the version it held before.
+            ...useMigrationGateStore.getState().stepsWithoutData,
+        }
     } catch (err) {
         reportImportStep('accounts', { outcome: 'deferred', reason: 'unknown' })
         throw err
@@ -471,6 +475,13 @@ const runMigrationWithLegacyData = async (
         if (unread !== undefined)
             useMigrationGateStore.getState().recordExtrasReadDeferral(step)
     }
+    const withoutData = (extrasResult.unrecoverable ?? []).map(u => u.step)
+    // Before the markers move: a crash in between must leave the step owed, never done without its data.
+    for (const step of withoutData) {
+        useMigrationGateStore
+            .getState()
+            .recordStepWithoutData(step, resolved[step] ?? 0)
+    }
     const waitingSteps = stepsWaitingOnAccounts(
         accountResult.failed.length > 0,
         extrasResult,
@@ -483,7 +494,8 @@ const runMigrationWithLegacyData = async (
     )
     if (
         pendingExtras.includes('walletConnect') &&
-        !extrasResult.failed.some(f => f.step === 'walletConnect')
+        !extrasResult.failed.some(f => f.step === 'walletConnect') &&
+        !withoutData.includes('walletConnect')
     ) {
         useMigrationGateStore
             .getState()
@@ -491,12 +503,17 @@ const runMigrationWithLegacyData = async (
                 extrasResult.walletConnect.waiting ?? [],
             )
     }
-    await recordSucceededSteps(migration, {
+    const recorded = await recordSucceededSteps(migration, {
         accountsSucceeded: accountsPending && accountResult.failed.length === 0,
         waitingSteps,
         extras: extrasResult,
         pendingExtras,
     })
+    useMigrationGateStore
+        .getState()
+        .clearStepsWithoutData(
+            recorded.filter(step => !withoutData.some(s => s === step)),
+        )
 
     if (accountResult.failed.length > 0) {
         logger.error(
@@ -578,7 +595,7 @@ const recordSucceededSteps = async (
         extras: Nullable<ExtrasMigrationResult>
         pendingExtras: ExtrasMigrationStepName[]
     },
-): Promise<void> => {
+): Promise<MigrationStepName[]> => {
     const succeeded: MigrationStepName[] = []
     if (args.accountsSucceeded) succeeded.push('accounts')
     if (args.extras) {
@@ -588,7 +605,7 @@ const recordSucceededSteps = async (
             if (!failedSteps.has(step)) succeeded.push(step)
         }
     }
-    if (succeeded.length === 0) return
+    if (succeeded.length === 0) return []
     try {
         const current = await resolveCompletedStepVersions(migration)
         const targets = getStepTargetVersions()
@@ -597,10 +614,12 @@ const recordSucceededSteps = async (
             next[step] = targets[step]
         }
         await migration.setCompletedStepVersions(next)
+        return succeeded
     } catch (err) {
         // allow-swallow: unrecorded step versions make the steps run again next launch
         logger.error('[Migration] failed to record step versions', {
             error: toError(err),
         })
+        return []
     }
 }

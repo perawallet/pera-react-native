@@ -22,6 +22,7 @@ import {
     chainAccountOf,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
+import { useContactsStore } from '@perawallet/wallet-core-contacts'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import {
     getStepTargetVersions,
@@ -219,6 +220,56 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
             }),
             `migration:legacy-import:${ACCOUNTS_STEP_ID()}:run:applied:none`,
         )
+    })
+
+    it('keeps the legacy store when the import finished without the contacts, until an import brings them in', async () => {
+        const reads = createLegacyReadReport('ios', readValue(1))
+        reads.contacts = readFailed('corrupt')
+        const data = {
+            ...createEmptyLegacyMigrationData('ios'),
+            accounts: [legacyAlgo25Account(ALGO25_TEST_ADDRESS)],
+            reads,
+        }
+        installStubMigrationService({ hasData: true, data })
+        useContactsStore.setState({ contacts: [] })
+        const migration = getProvider().migration
+        const importOnce = async () => {
+            renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
+            await waitFor(
+                () =>
+                    expect(
+                        outcomePayloads().filter(
+                            event =>
+                                event?.migration_id ===
+                                `legacy-import/contacts/v${getStepTargetVersions().contacts}`,
+                        ),
+                    ).toHaveLength(imports),
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            )
+            cleanup()
+        }
+        let imports = 1
+
+        await importOnce()
+        await expect(migration.isMigrationComplete()).resolves.toBe(true)
+
+        reads.contacts = readValue(1)
+        data.contacts = [
+            { name: 'Ada', address: HD_TEST_ADDRESS, avatar: null },
+        ]
+        await expect(
+            wipeMigratedLegacyData(migration, 'algorand'),
+        ).resolves.toBe('steps-pending')
+        await expect(migration.hasLegacyData()).resolves.toBe(true)
+
+        imports = 2
+        await importOnce()
+        expect(
+            useContactsStore.getState().contacts.map(contact => contact.name),
+        ).toEqual(['Ada'])
+        await expect(
+            wipeMigratedLegacyData(migration, 'algorand'),
+        ).resolves.toBe('wiped')
     })
 
     it('keeps the legacy store when a key could not be read, and says why', async () => {

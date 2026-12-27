@@ -25,6 +25,7 @@ describe('migration-gate-store migration', () => {
                 legacyImportResults: {},
                 accountNamesDeferrals: 0,
                 extrasReadDeferrals: {},
+                stepsWithoutData: {},
                 waitingWalletConnectSessions: null,
             },
         },

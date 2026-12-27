@@ -575,7 +575,12 @@ const resolveAndWipe = async (
         ) {
             return { outcome: 'steps-pending', path }
         }
-        const { legacyWipeBlock } = useMigrationGateStore.getState()
+        const { legacyWipeBlock, stepsWithoutData } =
+            useMigrationGateStore.getState()
+        // Its source may read again on a later launch; both paths wait, since a store that looks gone may be one that did not read.
+        if (Object.keys(stepsWithoutData).length > 0) {
+            return { outcome: 'steps-pending', path }
+        }
         // Reading the payload brings every legacy secret into the JS heap as
         // base64 strings that can't be zeroed, so a refused wipe is retried
         // only once something that refused it has changed.

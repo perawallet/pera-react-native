@@ -50,6 +50,7 @@ const {
         removedAccountAddresses: [] as string[],
         removedKeyAddresses: [] as string[],
         legacyImportResults: {} as Record<string, string>,
+        stepsWithoutData: {} as MigrationStepVersions,
     },
 }))
 
@@ -261,6 +262,7 @@ describe('wipeMigratedLegacyData', () => {
         gateMock.removedAccountAddresses = []
         gateMock.removedKeyAddresses = []
         gateMock.legacyImportResults = { ADDR: 'carried-over-with-key' }
+        gateMock.stepsWithoutData = {}
         replacements.clear()
         replacements.set('kp-ADDR', readValue(Uint8Array.from(KEY)))
         migrationChainAdapters.reset()
@@ -1439,6 +1441,42 @@ describe('wipeMigratedLegacyData', () => {
             } finally {
                 vi.useRealTimers()
             }
+        })
+
+        it('keeps a store that reads again while a step finished without its data', async () => {
+            gateMock.stepsWithoutData = { contacts: 0 }
+            const { service } = buildService()
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'steps-pending',
+            )
+            expect(service.getLegacyData).not.toHaveBeenCalled()
+            expect(service.wipeLegacyData).not.toHaveBeenCalled()
+            expect(reported()).toEqual([
+                wipeEvent({ outcome: 'skipped', reason: 'waiting-on-step' }),
+            ])
+        })
+
+        it('keeps the secrets with no store while a step finished without its data', async () => {
+            gateMock.stepsWithoutData = { walletConnect: 0 }
+            const { service } = buildService({
+                hasLegacyData: false,
+                orphans: readValue({
+                    accountKeys: [
+                        {
+                            address: 'ADDR',
+                            secretKey: readValue(Uint8Array.from(KEY)),
+                        },
+                    ],
+                    hdWallets: [],
+                }),
+            })
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'steps-pending',
+            )
+            expect(service.getOrphanedLegacySecrets).not.toHaveBeenCalled()
+            expect(service.wipeOrphanedLegacySecrets).not.toHaveBeenCalled()
         })
 
         it('keeps the store while a step is below its target version', async () => {

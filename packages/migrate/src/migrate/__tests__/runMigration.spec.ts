@@ -700,6 +700,159 @@ describe('step-version orchestration', () => {
     })
 })
 
+describe('a step that finished without its data', () => {
+    const gaveUp = (step: 'contacts' | 'walletConnect') => ({
+        ...successfulExtrasResult,
+        unrecoverable: [{ step, reason: 'unavailable' as const }],
+    })
+    const withoutData = () => useMigrationGateStore.getState().stepsWithoutData
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        useMigrationGateStore.getState().resetState()
+        mockedRunMigrationLoop.mockResolvedValue(successfulAccountResult)
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+    })
+
+    afterEach(() => {
+        useMigrationGateStore.getState().resetState()
+    })
+
+    it('is remembered, with the version it held, before its marker advances', async () => {
+        mockedRunExtrasMigration.mockResolvedValue(gaveUp('contacts'))
+        const seenAtMarkerWrite: unknown[] = []
+        const migration = buildMigrationService()
+        const write = vi.mocked(migration.setCompletedStepVersions)
+        const store = write.getMockImplementation()
+        write.mockImplementation(async versions => {
+            seenAtMarkerWrite.push(withoutData())
+            await store?.(versions)
+        })
+
+        const result = await runMigration(migration, buildDeps())
+
+        expect(result.completed).toBe(true)
+        expect(seenAtMarkerWrite).toEqual([{ contacts: 0 }])
+        expect(withoutData()).toEqual({ contacts: 0 })
+        expect((await migration.getCompletedStepVersions())?.contacts).toBe(
+            MIGRATION_STEP_TARGET_VERSIONS.contacts,
+        )
+    })
+
+    it('runs again as a first run once every marker is set, and is forgotten only after its marker is written', async () => {
+        useMigrationGateStore.getState().recordStepWithoutData('contacts', 0)
+        const seenAtMarkerWrite: unknown[] = []
+        const migration = buildMigrationService({
+            getCompletedStepVersions: vi
+                .fn()
+                .mockResolvedValue(allStepsAtTarget()),
+            setCompletedStepVersions: vi.fn().mockImplementation(async () => {
+                seenAtMarkerWrite.push(withoutData())
+            }),
+        })
+
+        const result = await runMigration(migration, buildDeps())
+
+        expect(result.completed).toBe(true)
+        expect(mockedRunMigrationLoop).not.toHaveBeenCalled()
+        expect(mockedRunExtrasMigration.mock.calls[0][1]).toMatchObject({
+            steps: ['contacts'],
+            rerunSteps: [],
+        })
+        expect(seenAtMarkerWrite).toEqual([{ contacts: 0 }])
+        expect(withoutData()).toEqual({})
+    })
+
+    it('runs again in rerun mode when it had run at an earlier version', async () => {
+        useMigrationGateStore.getState().recordStepWithoutData('contacts', 1)
+        const migration = buildMigrationService({
+            getCompletedStepVersions: vi
+                .fn()
+                .mockResolvedValue(allStepsAtTarget()),
+        })
+
+        await runMigration(migration, buildDeps())
+
+        expect(mockedRunExtrasMigration.mock.calls[0][1]).toMatchObject({
+            steps: ['contacts'],
+            rerunSteps: ['contacts'],
+        })
+    })
+
+    it('stays remembered while its source still cannot be read', async () => {
+        useMigrationGateStore.getState().recordStepWithoutData('contacts', 0)
+        mockedRunExtrasMigration.mockResolvedValue(gaveUp('contacts'))
+        const migration = buildMigrationService({
+            getCompletedStepVersions: vi
+                .fn()
+                .mockResolvedValue(allStepsAtTarget()),
+        })
+
+        await runMigration(migration, buildDeps())
+
+        expect(withoutData()).toEqual({ contacts: 0 })
+    })
+
+    it('stays remembered when the run that got its data failed, or could not write its marker', async () => {
+        useMigrationGateStore.getState().recordStepWithoutData('contacts', 0)
+        mockedRunExtrasMigration.mockResolvedValue({
+            ...successfulExtrasResult,
+            failed: [{ step: 'contacts', reason: 'boom' }],
+        })
+        const versions = {
+            getCompletedStepVersions: vi
+                .fn()
+                .mockResolvedValue(allStepsAtTarget()),
+        }
+
+        await runMigration(buildMigrationService(versions), buildDeps())
+        expect(withoutData()).toEqual({ contacts: 0 })
+
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+        await runMigration(
+            buildMigrationService({
+                ...versions,
+                setCompletedStepVersions: vi
+                    .fn()
+                    .mockRejectedValue(new Error('disk full')),
+            }),
+            buildDeps(),
+        )
+        expect(withoutData()).toEqual({ contacts: 0 })
+    })
+
+    it('leaves the WalletConnect sessions undecided, so its next run takes every session', async () => {
+        mockedRunExtrasMigration.mockResolvedValue(gaveUp('walletConnect'))
+        const migration = buildMigrationService()
+
+        await runMigration(migration, buildDeps())
+        expect(
+            useMigrationGateStore.getState().waitingWalletConnectSessions,
+        ).toBeNull()
+
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+        await runMigration(migration, buildDeps())
+
+        expect(mockedRunExtrasMigration.mock.calls[1][1]).toMatchObject({
+            steps: ['walletConnect'],
+            rerunSteps: [],
+            walletConnectSessions: { onlyClientIds: null },
+        })
+        expect(withoutData()).toEqual({})
+    })
+
+    it('changes nothing on a device where every step got its data', async () => {
+        const migration = buildMigrationService()
+
+        await runMigration(migration, buildDeps())
+        const again = await runMigration(migration, buildDeps())
+
+        expect(withoutData()).toEqual({})
+        expect(again.completed).toBe(true)
+        expect(migration.getLegacyData).toHaveBeenCalledOnce()
+    })
+})
+
 describe('WalletConnect sessions of an account that failed', () => {
     const failedRun = {
         ...successfulAccountResult,
@@ -982,6 +1135,7 @@ describe('step-version health logging', () => {
             setMigrationOutcomeSink(vi.fn())
             sink.mockReset()
             setMigrationOutcomeSink(sink)
+            useMigrationGateStore.getState().resetState()
         })
 
         afterEach(() => {
