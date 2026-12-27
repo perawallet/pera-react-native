@@ -67,7 +67,7 @@ import {
     buildPulledContacts,
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
-import { deleteItemIfPresent } from './pushDirty'
+import { deleteItemIfPresent, isKeylessItemOfKinds } from './pushDirty'
 import { KEYLESS_KINDS } from './serializeAccountItems'
 import { BackupSyncAbortedError } from './types'
 import type {
@@ -246,13 +246,22 @@ export const markAccountForBackup = (
 export const keepAccountInBackup = (
     state: SyncState,
     address: string,
+): SyncState => holdAddressInBackup(state, address, false)
+
+/** `staysDirty` is for an address another account still holds here: its
+ *  unpushed edit has nothing else to push it. */
+const holdAddressInBackup = (
+    state: SyncState,
+    address: string,
+    staysDirty: boolean,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of liveKeysFor(state, address)) {
+        const item = items[key] as SyncItemState
         items[key] = {
-            ...(items[key] as SyncItemState),
+            ...item,
             pendingImport: true,
-            isDirty: false,
+            isDirty: staysDirty && item.isDirty,
             pendingDelete: false,
         }
     }
@@ -628,7 +637,10 @@ const deleteOwnKindsFromBackup = async (
     const keys = liveKeysFor(state, address).filter(key => !kept.has(key))
     return {
         state: await deleteKeysFromBackup({
-            state: kept.size > 0 ? keepAccountInBackup(state, address) : state,
+            state:
+                kept.size > 0
+                    ? holdAddressInBackup(state, address, true)
+                    : state,
             keys,
             onlyKinds: ownKinds,
             deps,
@@ -637,21 +649,31 @@ const deleteOwnKindsFromBackup = async (
     }
 }
 
-/** The records of `address` of a kind that holds no key when another
- *  account's record shares it, which a review row for that kind must not reach. */
-const keylessKeysBesideOthers = (
+/** The records a review row of a kind that holds no key may delete, by the
+ *  rule a queued retry of that delete is held to. Null when the address has
+ *  records and none is the row's: its kind changed since the row was drawn,
+ *  or a secret of its own is filed under it. */
+const keylessRowKeys = (
     state: SyncState,
     address: string,
     kinds: ReadonlySet<string>,
-): BackupItemKey[] => {
+): Nullable<BackupItemKey[]> => {
     const own = liveKeysFor(state, address).filter(isAccountKey)
-    const keyless = own.filter(key => isItemOfKinds(state.items[key], kinds))
-    return keyless.length < own.length ? keyless : []
+    const keys = own.filter(key =>
+        isKeylessItemOfKinds(
+            state.items,
+            key,
+            state.items[key] as SyncItemState,
+            kinds,
+        ),
+    )
+    return own.length > 0 && keys.length === 0 ? null : keys
 }
 
 /** `ownKinds` is set when the account being removed holds no key: it deletes
  *  only items of those kinds and keeps the rest for review. `reviewedKind` is
- *  the kind shown on the review row being deleted. */
+ *  the kind shown on the review row being deleted; null when the backup's
+ *  copy is no longer that row's to delete. */
 export const deleteFromBackup = async ({
     state,
     address,
@@ -664,21 +686,22 @@ export const deleteFromBackup = async ({
     ownKinds?: Nullable<ReadonlySet<string>>
     reviewedKind?: Nullable<BackupItemKind>
     deps: ReviewActionDeps
-}): Promise<BackupDeleteResult> => {
+}): Promise<Nullable<BackupDeleteResult>> => {
     if (ownKinds)
         return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
     if (reviewedKind && KEYLESS_KINDS.has(reviewedKind)) {
         const onlyKinds = new Set<string>([reviewedKind])
-        const keys = keylessKeysBesideOthers(state, address, onlyKinds)
-        if (keys.length > 0) {
-            const next = await deleteKeysFromBackup({
-                state,
-                keys,
-                onlyKinds,
-                deps,
-            })
-            return { state: next, keys }
-        }
+        // Never the unrestricted delete below: a keyless row removes keyless
+        // records only, now or on a retry, and never a secret.
+        const keys = keylessRowKeys(state, address, onlyKinds)
+        if (keys === null) return null
+        const next = await deleteKeysFromBackup({
+            state,
+            keys,
+            onlyKinds,
+            deps,
+        })
+        return { state: next, keys }
     }
     const recordKey = recordKeyFor(state, address)
     const keys =

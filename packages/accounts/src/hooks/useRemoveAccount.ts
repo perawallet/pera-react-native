@@ -21,21 +21,42 @@ import {
 } from '../reconcile/accountKeyRemoval'
 import { cleanupRemovedAccountData } from '../cleanup'
 import { settleAccountFetches } from '../sync/account-syncer'
-import { findAccountByAnyChainAddress, isWatchAccount } from '../utils'
+import { AccountHasRekeyedDependentsError } from '../errors'
+import {
+    accountsRekeyedTo,
+    findAccountByAnyChainAddress,
+    isWatchAccount,
+} from '../utils'
 import {
     invalidateAccountQueries,
     removeAccountQueriesForAddresses,
 } from './querykeys'
 
+export type RemoveAccountOptions = {
+    /** Removes an account others are rekeyed to: its key is already gone,
+     *  and the record has to go before a restore can bring it back. */
+    allowRekeyedDependents?: boolean
+}
+
 export const useRemoveAccount = () => {
     const setAccounts = useAccountsStore(state => state.setAccounts)
     const queryClient = useQueryClient()
 
-    return async (id: string) => {
+    /** @throws AccountHasRekeyedDependentsError */
+    return async (
+        id: string,
+        { allowRekeyedDependents = false }: RemoveAccountOptions = {},
+    ) => {
         // Read at the call: the caller may have waited on a sync that added
         // accounts since it rendered.
         const { accounts, preservedRecords } = useAccountsStore.getState()
         const account = accounts.find(a => a.id === id)
+        const dependents =
+            account && !allowRekeyedDependents
+                ? accountsRekeyedTo(account, accounts)
+                : []
+        if (dependents.length > 0)
+            throw new AccountHasRekeyedDependentsError(dependents.length)
         const remaining = accounts.filter(a => a.id !== id)
         const plan = account
             ? planAccountKeyRemoval(

@@ -11,8 +11,9 @@ migration events. What the native readers send is in the
 `legacy-wipe/store`; every outcome of the orphan path (no store file, Keychain keys left) uses
 `legacy-wipe/orphaned-secrets`. Each exit emits one `run` event. The deletes go through `deleteVerified`,
 whose own `delete` event carries the gate's result, and a refusal that retrying cannot change calls
-`setLegacyWipeBlock`, so the next launch is `still-blocked`. Read faults are not remembered: the next
-launch reads again.
+`setLegacyWipeBlock`, so the next launch is `still-blocked`. A `store-unread` counts as one only when every
+failed read is `corrupt` or `undecryptable` or rows were skipped. Any other read fault is not remembered:
+the next launch reads again.
 
 | `LegacyWipeOutcome`                                                                             | Outcome    | Reason                |
 | ----------------------------------------------------------------------------------------------- | ---------- | --------------------- |
@@ -79,4 +80,11 @@ Each other step emits one `run` event with `counts.changed`, the records or valu
 (`extrasStepChanges` in `packages/migrate/src/migrate/runExtrasMigration.ts`). As for accounts, a step
 that carried something over is `applied` and one that carried nothing is `skipped` with
 `nothing-to-do`; a step that threw or whose source read failed is `failed` with `threw`. `passkeys` is
-`skipped` with `waiting-on-step` while accounts failed, since its marker stays unset.
+`skipped` with `waiting-on-step` while accounts failed, since its marker stays unset. So is
+`walletConnect`, but only while a session needs an account that failed: `waitingWalletConnectSessions`
+in `useMigrationGateStore` names those sessions, and the retry takes no other, because the user may have
+ended one that was already imported.
+
+`contacts`, `walletConnect` and `passkeys` also count `skipped`, with the rows the native reader could not
+use. The accounts step counts those rows (`reads.android.skippedAccountRows`) in `seen` and `skipped`.
+The user is not told about them.

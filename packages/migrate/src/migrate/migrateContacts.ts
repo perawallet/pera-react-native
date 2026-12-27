@@ -58,7 +58,7 @@ const toContact = (legacy: LegacyContact): Contact => {
     const addresses = { [LEGACY_CHAIN_FAMILY]: legacy.address }
     return {
         id: derivedContactId(addresses) ?? generateUniqueId(),
-        name: legacy.name,
+        name: legacy.name || legacy.address,
         addresses,
         image: legacy.avatar ?? undefined,
     }

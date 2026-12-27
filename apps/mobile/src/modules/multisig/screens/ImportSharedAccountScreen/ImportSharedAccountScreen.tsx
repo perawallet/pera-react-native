@@ -58,6 +58,7 @@ export const ImportSharedAccountScreen = () => {
                 name='chevron-left'
                 onPress={handleDismiss}
                 accessibilityLabel={t('common.go_back.label')}
+                testID='import-shared-account-close'
             />
         ),
         title: (

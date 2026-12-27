@@ -61,12 +61,14 @@ export const ExportShareAccountContent = ({
                     variant='primary'
                     icon='copy'
                     onPress={handleCopyUrl}
+                    testID='export_share_account_copy'
                 />
                 <PWButton
                     title={t('multisig.export.share_url')}
                     variant='secondary'
                     icon='share'
                     onPress={() => void handleShareUrl()}
+                    testID='export_share_account_share'
                 />
             </PWView>
         </PWSheetLayout>

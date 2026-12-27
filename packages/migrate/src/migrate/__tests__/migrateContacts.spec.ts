@@ -65,6 +65,12 @@ describe('migrateContacts', () => {
         expect(setStateMock).not.toHaveBeenCalled()
     })
 
+    it('names a contact without a name by its address', () => {
+        migrateContacts([buildLegacyContact({ address: 'ADDR_A', name: '' })])
+
+        expect(writtenContacts()[0].name).toBe('ADDR_A')
+    })
+
     it('imports new contacts and writes them to the store', () => {
         const legacy = [
             buildLegacyContact({ address: 'ADDR_A', name: 'Alice' }),

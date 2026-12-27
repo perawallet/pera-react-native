@@ -107,6 +107,7 @@ export const SignRequestView = ({ request }: SignRequestViewProps) => {
                         title={t('common.done')}
                         variant='primary'
                         onPress={handleDismiss}
+                        testID='sign_request_failure_done'
                     />
                 }
             />

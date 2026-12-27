@@ -75,6 +75,7 @@ export const SourceMetadataView = ({
                         variant='link'
                         onPress={handlePressUrl}
                         title={metadata.url}
+                        testID='signing_source_url'
                     />
                 )}
                 {!!requestOriginLabel && (

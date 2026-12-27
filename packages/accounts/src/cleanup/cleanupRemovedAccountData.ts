@@ -16,7 +16,12 @@ import {
     parseScopeKey,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import { logger, runAccountCleanups } from '@perawallet/wallet-core-shared'
+import {
+    createConcurrencyLimit,
+    logger,
+    runAccountCleanups,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     deleteAssets,
     deleteAssetPrices,
@@ -45,6 +50,11 @@ export type CleanupRemovedAccountDataResult = {
     prunedAssetIdsByNetwork: Record<string, string[]>
 }
 
+// One at a time, whoever asks: a read that ends after its account was removed
+// cleans up beside the removal's own pass, and both would disconnect the same
+// sessions. Created on first use: specs mock the shared package without it.
+let cleanupLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
+
 /**
  * Removes an account's holdings and chain-state rows, prunes any assets and prices
  * no remaining account holds, then runs any account-cleanup
@@ -56,16 +66,21 @@ export async function cleanupRemovedAccountData({
     db = getDatabase(),
     accountAddress,
 }: CleanupRemovedAccountDataParams): Promise<CleanupRemovedAccountDataResult> {
-    const heldChainIds = useAccountsStore
-        .getState()
-        .accounts.flatMap(account => chainIdsOfAddress(account, accountAddress))
-    try {
-        return await deleteAccountRows(db, accountAddress, heldChainIds)
-    } finally {
-        // In a `finally`: a handler may revoke the account's dApp sessions,
-        // which a failed row delete must not skip.
-        await runAccountCleanups({ db, accountAddress, heldChainIds })
-    }
+    cleanupLimit ??= createConcurrencyLimit(1)
+    return cleanupLimit(async () => {
+        const heldChainIds = useAccountsStore
+            .getState()
+            .accounts.flatMap(account =>
+                chainIdsOfAddress(account, accountAddress),
+            )
+        try {
+            return await deleteAccountRows(db, accountAddress, heldChainIds)
+        } finally {
+            // In a `finally`: a handler may revoke the account's dApp sessions,
+            // which a failed row delete must not skip.
+            await runAccountCleanups({ db, accountAddress, heldChainIds })
+        }
+    })
 }
 
 async function deleteAccountRows(

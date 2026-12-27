@@ -53,6 +53,7 @@ export const TransactionDetailNoteRow = ({
                 title={t('transactions.common.view_note')}
                 onPress={handleOpen}
                 paddingStyle='none'
+                testID='transaction_detail_note_open'
             />
         </KeyValueRow>
     )

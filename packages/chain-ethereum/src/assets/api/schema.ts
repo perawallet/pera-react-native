@@ -34,13 +34,14 @@ export const assetItemSchema = z.object({
     unit_name: z.string().nullable(),
     fraction_decimals: z.number().int().min(0).nullable(),
     logo: z.string().nullable(),
-    // A price of a shape this client predates reads as no price; failing the
+    // Null: the backend has no price. A price of a shape this client predates
+    // reads as absent, not null, which would drop the stored price; failing the
     // row would drop its logo and name along with it.
     usd_value: z
         .string()
         .regex(/^\d+\.\d{24}$/)
-        .nullable()
-        .catch(null),
+        .nullish()
+        .catch(undefined),
     last_24_hours_usd_price_change_percentage: z
         .number()
         .nullable()

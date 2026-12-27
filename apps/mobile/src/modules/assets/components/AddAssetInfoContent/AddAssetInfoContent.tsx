@@ -97,6 +97,7 @@ export const AddAssetInfoContent = (_: AddAssetInfoContentProps = {}) => {
                     title={t('asa_verification_info.learn_more')}
                     variant='secondary'
                     onPress={handleLearnMore}
+                    testID='add_asset_info_learn_more'
                 />
             </PWView>
         </PWSheetLayout>

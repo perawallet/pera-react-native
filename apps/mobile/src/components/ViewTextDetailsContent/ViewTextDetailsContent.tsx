@@ -56,11 +56,15 @@ export const ViewTextDetailsContent = ({
                                 variant='secondary'
                                 onPress={copyText}
                                 accessibilityLabel={t('common.copy')}
+                                testID='view_text_copy_button'
                             />
                         }
                     />
                     <PWView style={styles.buttonContainer}>
-                        <PWTouchableOpacity onPress={handleSelectText}>
+                        <PWTouchableOpacity
+                            onPress={handleSelectText}
+                            testID='view_text_format_text'
+                        >
                             <PWChip
                                 title={t('common.text.label')}
                                 variant={
@@ -70,7 +74,10 @@ export const ViewTextDetailsContent = ({
                                 paddingStyle='normal'
                             />
                         </PWTouchableOpacity>
-                        <PWTouchableOpacity onPress={handleSelectHex}>
+                        <PWTouchableOpacity
+                            onPress={handleSelectHex}
+                            testID='view_text_format_hex'
+                        >
                             <PWChip
                                 title={t('common.hex.label')}
                                 variant={
@@ -80,7 +87,10 @@ export const ViewTextDetailsContent = ({
                                 paddingStyle='normal'
                             />
                         </PWTouchableOpacity>
-                        <PWTouchableOpacity onPress={handleSelectBase64}>
+                        <PWTouchableOpacity
+                            onPress={handleSelectBase64}
+                            testID='view_text_format_base64'
+                        >
                             <PWChip
                                 title={t('common.base64.label')}
                                 variant={

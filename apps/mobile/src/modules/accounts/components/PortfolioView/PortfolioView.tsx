@@ -190,6 +190,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
                     <PWTouchableOpacity
                         style={styles.chartToggle}
                         onPress={toggleChartVisible}
+                        testID='portfolio_chart_toggle'
                     >
                         <PWText
                             style={styles.chartToggleText}

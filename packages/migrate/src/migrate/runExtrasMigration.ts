@@ -37,10 +37,10 @@ import {
     type PasskeysMigrationResult,
 } from './migratePasskeys'
 import { migratePreferences } from './migratePreferences'
-import { migrateStashed, type StashedMigrationResult } from './migrateStashed'
 import { migrateSwaps } from './migrateSwaps'
 import {
     migrateWalletConnect,
+    type WalletConnectMigrationOptions,
     type WalletConnectMigrationResult,
 } from './migrateWalletConnect'
 import { isRetryableRead } from './retryableRead'
@@ -56,8 +56,12 @@ export type ExtrasMigrationResult = {
     auth: AuthMigrationResult
     walletConnect: WalletConnectMigrationResult
     passkeys: PasskeysMigrationResult
-    stashed: StashedMigrationResult
     failed: ExtrasMigrationStepFailure[]
+    /** Steps finished without their data, because no retry can read it. */
+    unrecoverable?: {
+        step: ExtrasMigrationStepName
+        reason: ReadFailureReason
+    }[]
 }
 
 export type ExtrasMigrationStepFailure = {
@@ -81,7 +85,6 @@ export const EXTRAS_STEP_NAMES: ExtrasMigrationStepName[] = [
     'auth',
     'walletConnect',
     'passkeys',
-    'stashed',
 ]
 
 export type ExtrasMigrationOptions = {
@@ -92,6 +95,10 @@ export type ExtrasMigrationOptions = {
     rerunSteps?: ExtrasMigrationStepName[]
     /** Defaults to the keystore, as the v1 handler and blob importer do. */
     walletConnectSessionKeys?: WalletConnectV1SessionKeyStore
+    walletConnectSessions?: Pick<
+        WalletConnectMigrationOptions,
+        'failedAddresses' | 'onlyClientIds'
+    >
 }
 
 export const runExtrasMigration = async (
@@ -115,7 +122,6 @@ export const runExtrasMigration = async (
         },
         walletConnect: { imported: 0, skipped: 0 },
         passkeys: { imported: 0, skipped: 0, failed: 0 },
-        stashed: { walletConnectHistoryBlobStashed: false },
         failed: [],
     }
 
@@ -198,7 +204,10 @@ export const runExtrasMigration = async (
             result.walletConnect = await migrateWalletConnect(
                 data.walletConnectV1,
                 options.chainId,
-                { sessionKeys: options.walletConnectSessionKeys },
+                {
+                    ...options.walletConnectSessions,
+                    sessionKeys: options.walletConnectSessionKeys,
+                },
             )
         })
 
@@ -218,26 +227,13 @@ export const runExtrasMigration = async (
             }
         })
 
-    if (
-        enabled.has('stashed') &&
-        !failStepIfSourceUnread(
-            result,
-            'stashed',
-            data.reads?.walletConnectHistory,
-        )
-    )
-        runStep(result, 'stashed', () => {
-            result.stashed = migrateStashed({
-                walletConnectHistoryBlob: data.walletConnectHistoryBlob,
-            })
-        })
-
     return result
 }
 
 /**
  * A collection whose read failed arrives empty, which a step would record as
- * done. Fails the step instead, so it runs again next launch.
+ * done. Fails the step instead, so it runs again next launch, unless no retry
+ * can read it: that would keep the whole import pending for good.
  */
 const failStepIfSourceUnread = (
     result: ExtrasMigrationResult,
@@ -245,6 +241,17 @@ const failStepIfSourceUnread = (
     read: Optional<ReadResult<number>>,
 ): boolean => {
     if (read === undefined || !isFailed(read)) return false
+    if (!isRetryableRead(read.reason)) {
+        logger.error('Pera 6 source can never be read', {
+            step,
+            reason: read.reason,
+        })
+        result.unrecoverable = [
+            ...(result.unrecoverable ?? []),
+            { step, reason: read.reason },
+        ]
+        return true
+    }
     captureFailure(
         result,
         step,

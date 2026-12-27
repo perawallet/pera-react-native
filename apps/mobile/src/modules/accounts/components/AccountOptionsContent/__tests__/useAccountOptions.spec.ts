@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useAccountOptions } from '../useAccountOptions'
 import {
+    AccountHasRekeyedDependentsError,
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -1944,6 +1945,54 @@ describe('useAccountOptions', () => {
             expect(mockDeleteAccountFromBackup).not.toHaveBeenCalled()
             expect(mockKeepAccountInBackup).not.toHaveBeenCalled()
             expect(mockRemoveAccount).not.toHaveBeenCalled()
+        })
+
+        it('refuses the removal when an account is rekeyed to it while the backup choice is awaited', async () => {
+            mockIsInBackup.mockReturnValue(true)
+            mockAllAccounts.mockReturnValue([algo25Account, rekeyedAccount])
+            mockDeleteAccountFromBackup.mockImplementationOnce(async () => {
+                seedAuthority('REKEYEDADDRESS', 'ALGO25ADDRESS')
+                return 'settled'
+            })
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+            await act(async () => {
+                await result.current.handleDeleteFromBackup()
+            })
+
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+            expect(mockRecordRemovedAccount).not.toHaveBeenCalled()
+        })
+
+        it('shows the rekey error instead of success when the removal itself refuses', async () => {
+            mockAllAccounts.mockReturnValue([algo25Account, rekeyedAccount])
+            mockRemoveAccount.mockRejectedValueOnce(
+                new AccountHasRekeyedDependentsError(2),
+            )
+
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'account_options.remove_rekey_error_title',
+                'account_options.remove_rekey_error_message',
+            )
+            expect(mockShowToast).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
         })
 
         it('allows removal when no other accounts are rekeyed to it', async () => {

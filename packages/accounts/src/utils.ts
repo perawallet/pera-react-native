@@ -148,6 +148,24 @@ export const findAccountByAnyChainAddress = (
 ): Optional<WalletAccount> =>
     accounts.find(account => chainIdOfAddress(account, address) !== undefined)
 
+/** The held accounts rekeyed to `account` on any chain it holds: the chain
+ *  on screen may have no rekeys at all. */
+export const accountsRekeyedTo = (
+    account: WalletAccount,
+    accounts: WalletAccount[],
+): WalletAccount[] => [
+    ...new Set(
+        (Object.keys(account.chains) as ChainId[]).flatMap(chainId => {
+            const address = chainAccountOf(account, chainId)?.address
+            return address !== undefined && accountsChainAdapters.has(chainId)
+                ? (accountsChainAdapters
+                      .get(chainId)
+                      .authority?.accountsDelegatedTo(address, accounts) ?? [])
+                : []
+        }),
+    ),
+]
+
 const holdsAnEntryOf = (
     holder: WalletAccount,
     candidate: WalletAccount,

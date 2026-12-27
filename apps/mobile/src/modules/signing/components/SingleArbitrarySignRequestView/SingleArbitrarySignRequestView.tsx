@@ -68,6 +68,7 @@ export const SingleArbitrarySignRequestView = ({
                     variant='linkPositive'
                     paddingStyle='dense'
                     onPress={handleDetailsPress}
+                    testID='arbitrary_data_details'
                 />
             </PWView>
         </PWView>

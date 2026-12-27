@@ -1645,8 +1645,106 @@ describe('BackupSyncManager', () => {
         mgr.stop()
     })
 
+    describe('an account that changed while its delete waited behind a sync', () => {
+        const holder = (id: string, kind: string) => ({
+            id,
+            custody: { kind },
+            chains: { algorand: { address: 'SHARED' } },
+        })
+        let releaseSync: () => void = () => {}
+
+        const deleteBehindSync = (
+            mgr: BackupSyncManager,
+            options: Parameters<
+                BackupSyncManager['deleteAccountFromBackup']
+            >[1] = { accountId: 'sees' },
+        ) => {
+            mockSyncBackup.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        releaseSync = () => resolve(storedSyncState.current)
+                    }),
+            )
+            void mgr.syncNow()
+            return mgr.deleteAccountFromBackup('SHARED', options)
+        }
+
+        beforeEach(() => {
+            mockDeleteFromBackup.mockClear()
+        })
+
+        it('refuses rather than delete for another account at the address once the named one is gone', async () => {
+            accountsState.current = [
+                holder('signs', 'local'),
+                holder('sees', 'watch'),
+            ]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr)
+            accountsState.current = [holder('signs', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a delete asked of a watch account that holds its key by the time it runs', async () => {
+            accountsState.current = [holder('sees', 'watch')]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr)
+            accountsState.current = [holder('sees', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete once an account holds the address', async () => {
+            accountsState.current = []
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr, { reviewedKind: 'watch' })
+            accountsState.current = [holder('signs', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete of an address an account already held when it was asked', async () => {
+            accountsState.current = [holder('signs', 'local')]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            expect(
+                await mgr.deleteAccountFromBackup('SHARED', {
+                    reviewedKind: 'watch',
+                }),
+            ).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete the backup no longer leaves to its row', async () => {
+            accountsState.current = []
+            mockDeleteFromBackup.mockResolvedValueOnce(null)
+            const mgr = new BackupSyncManager(makeDeps())
+
+            expect(
+                await mgr.deleteAccountFromBackup('SHARED', {
+                    reviewedKind: 'watch',
+                }),
+            ).toBe('refused')
+            mgr.stop()
+        })
+    })
+
     describe('an account held on two chains', () => {
         const heldOnTwoChains = {
+            id: 'two-chains',
             address: 'ALGO',
             custody: { kind: 'local', seed: null },
             chains: {
@@ -1715,7 +1813,9 @@ describe('BackupSyncManager', () => {
             )
             const mgr = new BackupSyncManager(makeDeps())
 
-            await mgr.deleteAccountFromBackup('ALGO')
+            await mgr.deleteAccountFromBackup('ALGO', {
+                accountId: 'two-chains',
+            })
 
             expect(
                 mockDeleteFromBackup.mock.calls.map(([{ address }]) => address),

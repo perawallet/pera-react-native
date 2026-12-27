@@ -151,6 +151,7 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                                     variant='primary'
                                     title={t('common.close.label')}
                                     onPress={props.onClose}
+                                    testID='qr_scanner_permission_close_button'
                                 />
                             }
                         />
@@ -194,6 +195,7 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                                 onPress={props.onClose}
                                 containerStyle={styles.icon}
                                 accessibilityLabel={t('common.close.label')}
+                                testID='qr_scanner_close_button'
                             />
                             <PWText
                                 variant='h2'

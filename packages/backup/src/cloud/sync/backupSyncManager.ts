@@ -475,16 +475,20 @@ export class BackupSyncManager {
         run: (
             state: SyncState,
             deps: SyncEngineDeps,
-        ) => Promise<BackupDeleteResult>,
+        ) => Promise<Nullable<BackupDeleteResult>>,
     ): Promise<BackupActionOutcome> {
-        let deleted: BackupItemKey[] = []
+        const outcome = { keys: [] as BackupItemKey[], isRefused: false }
         const staged = await this.withExclusiveState(async (state, deps) => {
             const result = await run(state, deps)
-            deleted = result.keys
+            if (!result) {
+                outcome.isRefused = true
+                return state
+            }
+            outcome.keys = result.keys
             return result.state
         })
-        if (!staged) return 'refused'
-        return areKeysDeletedFromBackup(this.state.getSyncState(), deleted)
+        if (!staged || outcome.isRefused) return 'refused'
+        return areKeysDeletedFromBackup(this.state.getSyncState(), outcome.keys)
             ? 'settled'
             : 'queued'
     }
@@ -504,32 +508,48 @@ export class BackupSyncManager {
             reviewedKind?: Nullable<BackupItemKind>
         } = {},
     ): Promise<BackupActionOutcome> {
+        const find = () =>
+            this.deps.sources.listAccounts().find(({ id }) => id === accountId)
+        const requested = find()
+        const wasKeyless =
+            requested !== undefined && keylessBackupKindsOf(requested) !== null
         return this.trackAction('account', address, 'delete', () =>
             this.runDelete(async (state, deps) => {
-                const accounts = this.deps.sources.listAccounts()
-                const account =
-                    accounts.find(({ id }) => id === accountId) ??
-                    accounts.find(each =>
-                        accountAddressesOf(each).includes(address),
-                    )
+                // Read here: the delete waited behind a sync, which can remove
+                // the account, bring in its key under the same id, or add one
+                // at an address review offered as held by none.
+                const account = find()
+                const ownKinds = account && keylessBackupKindsOf(account)
+                const isHeld = this.deps.sources
+                    .listAccounts()
+                    .some(each => accountAddressesOf(each).includes(address))
+                if (accountId === undefined ? isHeld : !account) return null
+                if (wasKeyless && ownKinds === null) return null
                 // One address at a time, so the seed outlives every sibling
                 // that still derives from it and goes with the last.
                 let current = state
                 const keys: BackupItemKey[] = []
+                let isRefused = false
                 for (const each of account
                     ? accountAddressesOf(account)
                     : [address]) {
                     const result = await deleteFromBackup({
                         state: current,
                         address: each,
-                        ownKinds: account && keylessBackupKindsOf(account),
+                        ownKinds,
                         reviewedKind,
                         deps: reviewActionDeps(deps),
                     })
+                    if (!result) {
+                        isRefused = true
+                        continue
+                    }
                     current = result.state
                     keys.push(...result.keys)
                 }
-                return { state: current, keys }
+                return isRefused && keys.length === 0
+                    ? null
+                    : { state: current, keys }
             }),
         )
     }
