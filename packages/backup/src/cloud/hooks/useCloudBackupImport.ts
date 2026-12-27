@@ -20,6 +20,7 @@ import {
     findPathHolder,
     hasCustody,
     isSameAddress,
+    requirePasskeyAnchorSeedIds,
     useAccountsStore,
     useImportAccount,
     useUpdateAccount,
@@ -98,6 +99,7 @@ type ImportContext = Pick<
     ReturnType<typeof useKMS>,
     'keys' | 'hasSeedWithEntropy' | 'persistHDMasterKey'
 > & {
+    removeKeyAndChildren: (keyId: string) => Promise<void>
     adapter: BackupChainAdapter
     scope: ChainScope
     importAccount: ReturnType<typeof useImportAccount>
@@ -406,8 +408,15 @@ const importSeeds = async (
             }
             const { seedKeyId, firstDerivedAddress } =
                 await persistSeedFromBackup(context, secretsPayload)
+            // A wipe that began during the write emptied the keystore before
+            // the seed landed in it.
+            if (context.isStopped()) {
+                await context.removeKeyAndChildren(seedKeyId).catch(() => {})
+                context.abortIfStopped()
+            }
             seedKeyIdByFirstDerivedAddress.set(firstDerivedAddress, seedKeyId)
         } catch (error) {
+            if (error instanceof BackupSyncAbortedError) throw error
             const reason = toFailureReason(error)
             logger.warn('useCloudBackupImport: failed to import HD seed', {
                 address,
@@ -994,7 +1003,12 @@ const useImportContext = (
 > => {
     const importAccount = useImportAccount(scope)
     const updateAccount = useUpdateAccount()
-    const { keys, hasSeedWithEntropy, persistHDMasterKey } = useKMS()
+    const {
+        keys,
+        hasSeedWithEntropy,
+        persistHDMasterKey,
+        removeKeyAndChildren,
+    } = useKMS({ getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds })
     // Reading the hook-subscribed snapshot would close over a single render's
     // account list, so back-to-back appends in the loop would clobber each
     // other. We always read+write the live store instead.
@@ -1006,6 +1020,7 @@ const useImportContext = (
             keys,
             hasSeedWithEntropy,
             persistHDMasterKey,
+            removeKeyAndChildren,
             importAccount,
             updateAccount,
             appendAccount: newAccount =>
@@ -1028,6 +1043,7 @@ const useImportContext = (
             keys,
             hasSeedWithEntropy,
             persistHDMasterKey,
+            removeKeyAndChildren,
             importAccount,
             updateAccount,
             setAccounts,
