@@ -690,6 +690,44 @@ describe('useAccountOverviewHeader', () => {
         expect(result.current.hasBalance).toBe(false)
     })
 
+    it('shows the balance, not "get started", for a lone account whose balance couldn\'t be read', async () => {
+        const {
+            useAccountSummaryQuery,
+            useAccountValueTotalsQuery,
+            useAllAccounts,
+        } = await import('@perawallet/wallet-core-accounts')
+        vi.mocked(useAccountSummaryQuery).mockReturnValue({
+            nativeAmount: new Decimal('0'),
+            portfolioNativeValue: new Decimal('0'),
+            portfolioUsdValue: new Decimal('0'),
+            holdingsCount: 1,
+            isComplete: true,
+            isPending: false,
+            isError: false,
+            isPaused: false,
+        })
+        vi.mocked(useAllAccounts).mockReturnValue([
+            { address: 'a' },
+        ] as unknown as ReturnType<typeof useAllAccounts>)
+        vi.mocked(useAccountValueTotalsQuery).mockReturnValue({
+            accountValueTotals: new Map([
+                [
+                    accountValueKey('algorand', 'test-address'),
+                    { ...NO_CHANGE, nativeValue: null, fiatValue: null },
+                ],
+            ]),
+            isPending: false,
+        } as unknown as ReturnType<typeof useAccountValueTotalsQuery>)
+
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.hasBalance).toBe(true)
+        expect(result.current.portfolioPreferredValue).toBeNull()
+    })
+
     it('hasBalance is true for a 0-ALGO account in a multi-account wallet', async () => {
         const { useAccountSummaryQuery, useAllAccounts } =
             await import('@perawallet/wallet-core-accounts')

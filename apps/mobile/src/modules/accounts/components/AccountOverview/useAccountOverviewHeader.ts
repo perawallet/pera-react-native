@@ -152,11 +152,15 @@ export const useAccountOverviewHeader = (
     const allAccounts = useAllAccounts()
     // The account's first chain is the first source (registry order), and keeps
     // today's native-balance test; any other chain counts once it holds value.
-    const isEmptyOnOtherChains = sources.slice(1).every(source => {
+    // An unknown value, as when a first read failed, is never empty.
+    const isEmptyOnEveryChain = sources.every((source, index) => {
         const nativeValue = accountValueTotals.get(
             accountValueKey(source.scope.chainId, source.address),
         )?.nativeValue
-        return nativeValue !== null && (nativeValue?.isZero() ?? true)
+        if (nativeValue === null) return false
+        return index === 0
+            ? nativeAmount.isZero()
+            : (nativeValue?.isZero() ?? true)
     })
     // A test network's faucet does not fund a wallet.
     const fundedChainId = canSign
@@ -172,8 +176,7 @@ export const useAccountOverviewHeader = (
     // Show the "get started" empty state only for a lone account with nothing
     // on any chain (a brand-new wallet). Any funded account, or any account in a
     // multi-account wallet, shows its balance (even 0) — gated on data, not value.
-    const isOnlyEmptyAccount =
-        allAccounts.length <= 1 && nativeAmount.isZero() && isEmptyOnOtherChains
+    const isOnlyEmptyAccount = allAccounts.length <= 1 && isEmptyOnEveryChain
     const portfolioPreferredValue = useMemo(
         () => usdToPreferred(portfolioFiatValue),
         [usdToPreferred, portfolioFiatValue],
