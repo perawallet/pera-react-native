@@ -19,7 +19,7 @@ import {
     stageFile,
     unstageFile,
 } from '../stagedFiles'
-import { files, resetFiles } from './fakeFileSystem'
+import { Directory, files, Paths, resetFiles } from './fakeFileSystem'
 
 vi.mock('expo-file-system', () => import('./fakeFileSystem'))
 
@@ -87,5 +87,25 @@ describe('stagedFiles', () => {
         clearStagedFiles()
 
         expect(names()).toEqual(['image-cache.db'])
+    })
+
+    it.each([
+        ['the cache folder', Paths.cache, ['ADDRESS.csv']],
+        ['the staging folder', `${Paths.cache}/staged`, ['shared.csv']],
+    ])('clears the rest when %s cannot be listed', (_folder, uri, left) => {
+        keepStagedFile(stage('shared.csv'))
+        files.set('file:///cache/ADDRESS.csv', 'x')
+        const list = Directory.prototype.list
+        vi.spyOn(Directory.prototype, 'list').mockImplementation(function (
+            this: Directory,
+        ) {
+            if (this.uri === uri) throw new Error('unreadable')
+            return list.call(this)
+        })
+
+        expect(clearStagedFiles).toThrow('unreadable')
+
+        vi.restoreAllMocks()
+        expect(names()).toEqual(left)
     })
 })

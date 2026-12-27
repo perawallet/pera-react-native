@@ -75,10 +75,13 @@ export const keepStagedFile = (file: File): void => {
 
 /** Deletes every staged file but those still open, as under a share sheet. */
 export const clearStagedFiles = (): void => {
-    deleteAll([
-        ...stagedFolders().filter(({ name }) => !openFolders.has(name)),
-        ...new Directory(Paths.cache)
-            .list()
-            .filter(entry => UNSTAGED_FILE.test(entry.name)),
-    ])
+    try {
+        deleteAll(stagedFolders().filter(({ name }) => !openFolders.has(name)))
+    } finally {
+        deleteAll(
+            new Directory(Paths.cache)
+                .list()
+                .filter(entry => UNSTAGED_FILE.test(entry.name)),
+        )
+    }
 }
