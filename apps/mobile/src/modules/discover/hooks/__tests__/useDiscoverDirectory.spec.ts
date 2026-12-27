@@ -74,4 +74,23 @@ describe('useDiscoverDirectory', () => {
         expect(lastCall()?.isEnabled).toBe(false)
         expect(result.current.projects).toEqual([])
     })
+
+    it('reads as offline only while nothing loaded and the read waits', () => {
+        const paused = { isLoading: false, isError: false, isPaused: true }
+        vi.mocked(useDiscoverProjectsQuery).mockReturnValue({
+            ...paused,
+            data: undefined,
+        } as never)
+        expect(
+            renderHook(() => useDiscoverDirectory()).result.current.isOffline,
+        ).toBe(true)
+
+        vi.mocked(useDiscoverProjectsQuery).mockReturnValue({
+            ...paused,
+            data: [],
+        } as never)
+        expect(
+            renderHook(() => useDiscoverDirectory()).result.current.isOffline,
+        ).toBe(false)
+    })
 })

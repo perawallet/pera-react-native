@@ -642,6 +642,7 @@ describe('wipeMigratedLegacyData', () => {
                                 },
                             ],
                             preSixxAccounts: readAbsent(),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -659,6 +660,7 @@ describe('wipeMigratedLegacyData', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: readFailed('undecryptable'),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -676,6 +678,7 @@ describe('wipeMigratedLegacyData', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: readAbsent(),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 1,
                                 hdSeeds: 0,
@@ -693,6 +696,7 @@ describe('wipeMigratedLegacyData', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: readValue(1),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,

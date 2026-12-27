@@ -363,6 +363,9 @@ const summarizeReads = (reads: LegacyReadReport): Record<string, unknown> => ({
                   preSixxAccounts: describeLegacyCountRead(
                       reads.android.preSixxAccounts,
                   ),
+                  notificationFilters: describeLegacyCountRead(
+                      reads.android.notificationFilters,
+                  ),
                   skippedAccountRows: reads.android.skippedAccountRows,
               },
 })
@@ -846,6 +849,7 @@ const decodeAndroidReadReport = (
     return {
         databases,
         preSixxAccounts: decodeCountRead(raw.preSixxAccounts),
+        notificationFilters: decodeCountRead(raw.notificationFilters),
         skippedAccountRows,
     }
 }

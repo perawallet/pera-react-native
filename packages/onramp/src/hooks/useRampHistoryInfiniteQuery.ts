@@ -71,6 +71,8 @@ export type UseRampHistoryInfiniteQueryResult = {
     isLoading: boolean
     isFetchingNextPage: boolean
     isError: boolean
+    /** Waiting for a connection. */
+    isPaused: boolean
     /** The router doesn't hold this account on this device, so it has no history to give. */
     isAccountNotOnDevice: boolean
     error: Nullable<Error>
@@ -146,6 +148,7 @@ export const useRampHistoryInfiniteQuery = ({
         isLoading: query.isLoading || isReadingAgain,
         isFetchingNextPage: query.isFetchingNextPage,
         isError: query.isError && !isReadingAgain,
+        isPaused: query.isPaused,
         isAccountNotOnDevice: isAccountNotOnDeviceError(query.error),
         error: isReadingAgain ? null : query.error,
         hasNextPage: query.hasNextPage ?? false,

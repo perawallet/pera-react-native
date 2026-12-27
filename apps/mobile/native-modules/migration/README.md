@@ -32,7 +32,8 @@ and collection with `parseBridgedRead` on both platforms. `reads` is required: a
 valid one, or whose `reads.accounts` failed, rejects with `LegacyStoreReadError` before any secret is
 decoded, and `runMigration` defers with that error's reason. iOS fills `storeCandidates` and
 `selectedStore`; Android leaves them empty and fills `reads.android` instead: a schema-version read
-per database file, the entry count of the pre-6 account blob, and the account rows it skipped.
+per database file, the entry count of the pre-6 account blob, the muted-account count, and the account rows
+it skipped.
 
 An account `type` the reader did not understand is `unknown` and counted in `reads.accountTypes`;
 nothing defaults it to `standard`. The import treats a `failed` key, or an `absent` one on an account

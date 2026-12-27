@@ -22,9 +22,11 @@ import {
     classifyLedgerAppError,
     classifyLedgerError,
     isAppVersionAtLeast,
+    LedgerAppNotOpenError,
     LedgerAppOutdatedError,
     LedgerSigningError,
 } from '@perawallet/wallet-extension-ledger-shared'
+import { encodeAlgorandAddress } from '../blockchain'
 import {
     ALGORAND_LEDGER_APP,
     ALGORAND_LEDGER_MIN_SIGN_DATA_VERSION,
@@ -70,11 +72,16 @@ export const createAlgorandLedgerTransport = (
                     accountIndex,
                     verify,
                 )
-                return {
-                    address: result.address.toString(),
-                    publicKey: Uint8Array.from(result.publicKey),
-                    accountIndex,
+                const publicKey = Uint8Array.from(result.publicKey)
+                const address = encodeAlgorandAddress(publicKey)
+                // Another Ledger app can answer the same instruction with its
+                // own payload, which the library reads as a key and address.
+                if (result.address.toString() !== address) {
+                    throw new LedgerAppNotOpenError({
+                        appName: ALGORAND_LEDGER_APP.appName,
+                    })
                 }
+                return { address, publicKey, accountIndex }
             } catch (error) {
                 throw classifyError(error)
             }

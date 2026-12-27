@@ -39,9 +39,13 @@ import {
     LedgerSigningError,
     LedgerUserRejectedError,
 } from '@perawallet/wallet-extension-ledger-shared'
+import { encodeAlgorandAddress } from '../../blockchain'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { algorandLedgerAppDriver } from '../driver'
 import { encodeAlgorandLedgerMessage } from '../messagePayload'
+
+const DEVICE_PUBLIC_KEY = Buffer.alloc(32, 7)
+const DEVICE_ADDRESS = encodeAlgorandAddress(DEVICE_PUBLIC_KEY)
 
 const arbitrarySignRequest = {
     accountIndex: 0,
@@ -61,8 +65,8 @@ describe('algorandLedgerAppDriver', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         algorandGetAddressMock.mockResolvedValue({
-            address: Buffer.from('ALGO_ADDR'),
-            publicKey: Buffer.alloc(32),
+            address: Buffer.from(DEVICE_ADDRESS),
+            publicKey: DEVICE_PUBLIC_KEY,
         })
     })
 
@@ -81,21 +85,25 @@ describe('algorandLedgerAppDriver', () => {
     })
 
     test('getAddress delegates to the Algorand app and returns public key bytes', async () => {
-        algorandGetAddressMock.mockResolvedValue({
-            address: Buffer.from('ALGO_ADDR'),
-            publicKey: Buffer.from(
-                'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
-                'hex',
-            ),
-        })
-
         const account = await open().getAddress(0)
 
         expect(algorandGetAddressMock).toHaveBeenCalledWith(0, false)
-        expect(account.address).toBe('ALGO_ADDR')
+        expect(account.address).toBe(DEVICE_ADDRESS)
         expect(account.publicKey).toBeInstanceOf(Uint8Array)
         expect(account.publicKey.length).toBe(32)
         expect(account.accountIndex).toBe(0)
+    })
+
+    test('getAddress reports the app as not open when the reply is not the address of its own key', async () => {
+        algorandGetAddressMock.mockResolvedValue({
+            address: Buffer.from([0x41, 0x04, 0x9f, 0x00, 0x12]),
+            publicKey: DEVICE_PUBLIC_KEY,
+        })
+
+        const read = open().getAddress(0)
+
+        await expect(read).rejects.toBeInstanceOf(LedgerAppNotOpenError)
+        await expect(read).rejects.toMatchObject({ appName: 'Algorand' })
     })
 
     test('getAddress passes verify through so the device displays the address', async () => {
