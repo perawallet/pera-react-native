@@ -11,7 +11,12 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import type { LayoutChangeEvent, ViewStyle } from 'react-native'
+import type {
+    AccessibilityActionEvent,
+    LayoutChangeEvent,
+    ViewProps,
+    ViewStyle,
+} from 'react-native'
 import { useTheme } from '@rneui/themed'
 import { Gesture } from 'react-native-gesture-handler'
 import {
@@ -25,6 +30,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { SLIDE_TO_CONFIRM_ANIMATION_DURATION } from '@constants/ui'
 
 const COMPLETE_THRESHOLD_RATIO = 0.9
+const ACTIVATE_ACTIONS = [{ name: 'activate' }]
 
 type UsePWSlideToConfirmParams = {
     onConfirm: () => void
@@ -46,6 +52,16 @@ type UsePWSlideToConfirmResult = {
     loadingContentStyle: AnimatedStyle<ViewStyle>
     confirmedContentStyle: AnimatedStyle<ViewStyle>
     onTrackLayout: (event: LayoutChangeEvent) => void
+    accessibilityProps: Pick<
+        ViewProps,
+        | 'accessible'
+        | 'accessibilityRole'
+        | 'aria-disabled'
+        | 'aria-busy'
+        | 'accessibilityActions'
+        | 'onAccessibilityAction'
+        | 'onAccessibilityTap'
+    >
 }
 
 const getPhaseTarget = (isLoading: boolean, isConfirmed: boolean): number => {
@@ -96,8 +112,21 @@ export const usePWSlideToConfirm = ({
         [trackWidth],
     )
 
+    const isActive = !isLoading && !isDisabled && !isConfirmed
+
+    const handleActivate = useCallback(() => {
+        if (isActive) onConfirm()
+    }, [isActive, onConfirm])
+
+    const handleAccessibilityAction = useCallback(
+        (event: AccessibilityActionEvent) => {
+            if (event.nativeEvent.actionName === 'activate') handleActivate()
+        },
+        [handleActivate],
+    )
+
     const panGesture = Gesture.Pan()
-        .enabled(!isLoading && !isDisabled && !isConfirmed)
+        .enabled(isActive)
         .onUpdate(event => {
             const maxOffset = Math.max(
                 0,
@@ -188,5 +217,16 @@ export const usePWSlideToConfirm = ({
         loadingContentStyle,
         confirmedContentStyle,
         onTrackLayout,
+        accessibilityProps: {
+            accessible: true,
+            accessibilityRole: 'button',
+            'aria-disabled': !isActive,
+            'aria-busy': isLoading,
+            // A screen reader can't slide, and only its activation gesture fires
+            // these: iOS sends onAccessibilityTap, Android `activate`.
+            onAccessibilityTap: handleActivate,
+            accessibilityActions: ACTIVATE_ACTIONS,
+            onAccessibilityAction: handleAccessibilityAction,
+        },
     }
 }

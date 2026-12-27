@@ -12,7 +12,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import React from 'react'
-import { render, screen } from '@test-utils/render'
+import { fireEvent, render, screen } from '@test-utils/render'
 import { PWSlideToConfirm } from '../PWSlideToConfirm'
 
 vi.mock('lottie-react-native', () => ({
@@ -46,6 +46,27 @@ describe('PWSlideToConfirm', () => {
         expect(screen.getAllByText('Slide To Confirm').length).toBeGreaterThan(
             0,
         )
+    })
+
+    it('is one named button to a screen reader, and a touch tap does not confirm', () => {
+        const onConfirm = vi.fn()
+        render(
+            <PWSlideToConfirm
+                title='Slide To Confirm'
+                onConfirm={onConfirm}
+                testID='slider'
+            />,
+        )
+
+        const slider = screen.getByTestId('slider')
+        expect(slider.getAttribute('accessibilityrole')).toBe('button')
+        expect(slider.getAttribute('accessibilitylabel')).toBe(
+            'Slide To Confirm',
+        )
+
+        fireEvent.click(slider)
+
+        expect(onConfirm).not.toHaveBeenCalled()
     })
 
     it('plays the Pera lottie animation while loading', () => {
