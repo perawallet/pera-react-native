@@ -33,6 +33,7 @@ export type {
 } from './proveHolders'
 export {
     ledgerTimeoutReason,
+    closeLedgerTransport,
     withLedgerConfirmationTimeout,
     withLedgerConnectionTimeout,
 } from './ledgerTimeouts'

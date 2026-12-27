@@ -5127,6 +5127,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "Pode ser assinada por",
             "can_sign_for": "Pode assinar por estas",
+            "can_sign_for_unknown": "Não foi possível verificar se outras contas têm rekey para esta.",
             "error": "Não foi possível carregar as informações da conta.",
             "retry": "Tentar novamente"
         },

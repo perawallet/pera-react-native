@@ -5103,6 +5103,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "Can be signed by",
             "can_sign_for": "Can sign for these",
+            "can_sign_for_unknown": "We couldn't check whether other accounts are rekeyed to this one.",
             "error": "Couldn't load account information.",
             "retry": "Try again"
         },

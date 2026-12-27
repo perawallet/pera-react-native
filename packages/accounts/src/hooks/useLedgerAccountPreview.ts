@@ -20,6 +20,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import {
     baseUnitsToDisplayUnits,
+    type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -75,11 +76,23 @@ export const useLedgerAccountPreview = (
         if (!onChain.data) return undefined
 
         const nativeBalance = onChain.data.nativeBalance
-        const nativeUsdPrice =
-            prices?.get(nativeAsset.assetId)?.usdPrice ?? new Decimal(0)
+        const nativeUsdPrice = prices?.get(nativeAsset.assetId)?.usdPrice
 
         const previewAssets: LedgerAccountPreviewAsset[] = []
-        let totalUsd = nativeBalance.times(nativeUsdPrice)
+        let totalUsd = new Decimal(0)
+        let hasUnpricedHolding = false
+        const fiatValueOf = (
+            amount: Decimal,
+            usdPrice: Optional<Decimal>,
+        ): Nullable<Decimal> => {
+            if (!usdPrice) {
+                hasUnpricedHolding ||= !amount.isZero()
+                return null
+            }
+            const usdValue = amount.times(usdPrice)
+            totalUsd = totalUsd.plus(usdValue)
+            return usdToPreferred(usdValue)
+        }
 
         previewAssets.push({
             assetId: nativeAsset.assetId,
@@ -88,7 +101,7 @@ export const useLedgerAccountPreview = (
             decimals: nativeAsset.decimals,
             hasKnownDecimals: true,
             amount: nativeBalance,
-            fiatValue: usdToPreferred(nativeBalance.times(nativeUsdPrice)),
+            fiatValue: fiatValueOf(nativeBalance, nativeUsdPrice),
             usdPrice: nativeUsdPrice,
             verificationTier: PeraAssetVerificationTier.verified,
             logo: undefined,
@@ -102,13 +115,7 @@ export const useLedgerAccountPreview = (
             const hasKnownDecimals = meta?.decimals !== undefined
             const decimals = meta?.decimals ?? 0
             const amount = baseUnitsToDisplayUnits(holding.amount, decimals)
-            const usdPrice = prices?.get(id)?.usdPrice ?? new Decimal(0)
-            // Without decimals `amount` is raw base units — a price times
-            // that is garbage, so the holding contributes no fiat value.
-            const usdValue = hasKnownDecimals
-                ? amount.times(usdPrice)
-                : new Decimal(0)
-            totalUsd = totalUsd.plus(usdValue)
+            const usdPrice = prices?.get(id)?.usdPrice
             previewAssets.push({
                 assetId: id,
                 name: meta?.name ?? id,
@@ -116,7 +123,11 @@ export const useLedgerAccountPreview = (
                 decimals,
                 hasKnownDecimals,
                 amount,
-                fiatValue: usdToPreferred(usdValue),
+                // Without decimals `amount` is raw base units — a price times
+                // that is garbage, so the holding contributes no fiat value.
+                fiatValue: hasKnownDecimals
+                    ? fiatValueOf(amount, usdPrice)
+                    : new Decimal(0),
                 usdPrice,
                 verificationTier:
                     meta?.peraMetadata?.verificationTier ??
@@ -133,21 +144,25 @@ export const useLedgerAccountPreview = (
         let delegation: LedgerAccountDelegation = { kind: 'none' }
         if (authorityAddress && authorityAddress !== address) {
             delegation = { kind: 'delegatedTo', authorityAddress }
-        } else if (
-            !delegated.isError &&
-            delegated.delegatedAddresses &&
-            delegated.delegatedAddresses.length > 0
-        ) {
+        } else if (delegated.delegatedAddresses?.length) {
             delegation = {
                 kind: 'canSignFor',
                 addresses: delegated.delegatedAddresses,
             }
+        } else if (
+            delegated.isError ||
+            // Neither an answer nor a request in flight: paused offline.
+            (!delegated.delegatedAddresses && !delegated.isLoading)
+        ) {
+            delegation = { kind: 'unknown' }
         }
 
         return {
             address,
             nativeBalance,
-            totalFiatValue: usdToPreferred(totalUsd),
+            totalFiatValue: hasUnpricedHolding
+                ? null
+                : usdToPreferred(totalUsd),
             assets: previewAssets,
             delegation,
         }
@@ -162,6 +177,7 @@ export const useLedgerAccountPreview = (
         prices,
         delegated.delegatedAddresses,
         delegated.isError,
+        delegated.isLoading,
         usdToPreferred,
     ])
 

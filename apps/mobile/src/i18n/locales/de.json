@@ -5095,6 +5095,7 @@
             "default_title": "Ledger Nr. {{index}}",
             "can_be_signed_by": "Kann signiert werden von",
             "can_sign_for": "Kann signieren für",
+            "can_sign_for_unknown": "Wir konnten nicht prüfen, ob andere Konten auf dieses Konto rekeyed sind.",
             "error": "Konto\u00ADinformationen konnten nicht geladen werden.",
             "retry": "Erneut versuchen"
         },
