@@ -118,6 +118,23 @@ describe('cleanupRemovedAccountData', () => {
         })
     })
 
+    it('runs one cleanup at a time, so a read that ends late waits for the removal', async () => {
+        let running = 0
+        let mostAtOnce = 0
+        registerAccountCleanup(async () => {
+            mostAtOnce = Math.max(mostAtOnce, ++running)
+            await Promise.resolve()
+            running--
+        })
+
+        await Promise.all([
+            cleanupRemovedAccountData({ db, accountAddress: 'ACCT1' }),
+            cleanupRemovedAccountData({ db, accountAddress: 'ACCT1' }),
+        ])
+
+        expect(mostAtOnce).toBe(1)
+    })
+
     it('still runs registered cleanup handlers when deleting the rows fails', async () => {
         const handler = vi.fn().mockResolvedValue(undefined)
         registerAccountCleanup(handler)
