@@ -81,6 +81,9 @@ export type SyncItemState = {
      *  material; that lives in `secrets/` items. */
     record?: Nullable<Record<string, unknown>>
     accountType?: Nullable<BackupItemKind>
+    /** Account records only: every chain this device has held the account on. A
+     *  chain in `record` alone can also be one that failed to import. */
+    heldChains?: string[]
     /** SETTINGS only. Unlike every other type, a settings push is built from
      *  this document rather than from the device's current values, so a
      *  remote value this device could not apply is not overwritten by it. */

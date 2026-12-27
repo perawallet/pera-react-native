@@ -383,6 +383,7 @@ describe('useCloudBackupImport', () => {
             mnemonicIndices: expect.any(Uint16Array),
             seed: null,
             replacesWatch: true,
+            expectedAddress: 'ALGO25_ADDR',
         })
         expect(updateAccountMock).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'My Algo25' }),
@@ -391,14 +392,11 @@ describe('useCloudBackupImport', () => {
         expect(summary.failed).toEqual([])
     })
 
-    test('imports a quantum account through the same mnemonic primitive, counting both derivations', async () => {
-        // The quantum import path probes on chain and can adopt BOTH the
-        // canonical and legacy derivations off one mnemonic.
+    test('imports a quantum account through the same mnemonic primitive, at the address backed up', async () => {
         importAccountMock.mockImplementation(
             async (args: { mnemonicIndices?: Uint16Array }) => {
                 captureIndices(args)
                 const accounts = [
-                    held('PQ_CANONICAL', { kind: 'local', seed: 'quantum' }),
                     held('PQ_LEGACY', { kind: 'local', seed: 'quantum' }),
                 ]
                 storeState.accounts = [...storeState.accounts, ...accounts]
@@ -409,17 +407,17 @@ describe('useCloudBackupImport', () => {
 
         const summary = await current.importAccounts([
             {
-                address: 'PQ_CANONICAL',
-                group: 'PQ_CANONICAL',
+                address: 'PQ_LEGACY',
+                group: 'PQ_LEGACY',
                 addressPayload: {
                     type: FakeBackupKinds.quantum,
-                    address: 'PQ_CANONICAL',
+                    address: 'PQ_LEGACY',
                     customName: 'My PQ',
                 },
                 secretsPayload: {
                     type: FakeBackupKinds.quantum,
                     mnemonic: 'about above absent',
-                    address: 'PQ_CANONICAL',
+                    address: 'PQ_LEGACY',
                 },
             },
         ])
@@ -429,15 +427,38 @@ describe('useCloudBackupImport', () => {
             mnemonicIndices: expect.any(Uint16Array),
             seed: 'quantum',
             replacesWatch: true,
+            expectedAddress: 'PQ_LEGACY',
         })
-        // The name belongs to the backed-up address, not to the sibling
-        // derivation the probe happened to adopt alongside it.
         expect(updateAccountMock).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'PQ_CANONICAL', name: 'My PQ' }),
+            expect.objectContaining({ id: 'PQ_LEGACY', name: 'My PQ' }),
         )
         expect(updateAccountMock).toHaveBeenCalledTimes(1)
-        expect(summary.imported).toBe(2)
+        expect(summary.imported).toBe(1)
         expect(summary.failed).toEqual([])
+    })
+
+    test('reports an account as not restored when the import brings back another address', async () => {
+        const { current } = renderImport()
+
+        const summary = await current.importAccounts([
+            {
+                address: 'BACKED_UP',
+                group: 'BACKED_UP',
+                addressPayload: {
+                    type: FakeBackupKinds.standalone,
+                    address: 'BACKED_UP',
+                    customName: null,
+                },
+                secretsPayload: {
+                    type: FakeBackupKinds.standalone,
+                    mnemonic: 'abandon ability able',
+                    address: 'BACKED_UP',
+                },
+            },
+        ])
+
+        expect(summary.imported).toBe(0)
+        expect(summary.failed).toMatchObject([{ address: 'BACKED_UP' }])
     })
 
     test('records a mnemonic-backed account whose secret is missing as failed', async () => {
@@ -1293,6 +1314,53 @@ describe('useCloudBackupImport on another chain', () => {
         expect(storeState.accounts).toMatchObject([
             { id: 'watching', name: 'Main', custody: { kind: 'hardware' } },
         ])
+    })
+
+    describe('a chain the account was on here before', () => {
+        const algoEntry = { ...hdWalletEntry(), chain: 'algorand' as const }
+        const ethEntry = { ...hdChainEntry(), wasHeld: true }
+        const signingHere: WalletAccount = {
+            id: 'here',
+            name: 'Algo One',
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 0, keyIndex: 1 },
+            },
+            chains: { algorand: { address: 'ADDR-0-1', keyPairId: 'key' } },
+        }
+
+        beforeEach(() => {
+            seedKeysState.value = new Map([['HELD', {}]])
+            hasSeedWithEntropyMock.mockReturnValue(true)
+        })
+
+        test('stays off when the account changes on another device', async () => {
+            storeState.accounts = [signingHere]
+            const { current } = renderImport()
+
+            const summary = await current.importAccounts([algoEntry, ethEntry])
+
+            expect(addChainAccountMock).not.toHaveBeenCalled()
+            expect(summary.failed).toEqual([])
+        })
+
+        test('is added when this device never had it', async () => {
+            storeState.accounts = [signingHere]
+            const { current } = renderImport()
+
+            await current.importAccounts([algoEntry, hdChainEntry()])
+
+            expect(addChainAccountMock).toHaveBeenCalledTimes(1)
+        })
+
+        test('comes back with an account that is no longer here', async () => {
+            const { current } = renderImport()
+
+            await current.importAccounts([algoEntry, ethEntry])
+
+            expect(addChainAccountMock).toHaveBeenCalledTimes(1)
+        })
     })
 
     test('restores a watch record on several chains as one account when an account that signs holds one of them', async () => {

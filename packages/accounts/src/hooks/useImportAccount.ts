@@ -84,6 +84,7 @@ export const useImportAccount = (scope: ChainScope) => {
         mnemonicIndices,
         seed,
         replacesWatch = false,
+        expectedAddress,
     }: {
         /** Wordlist indices (`mnemonicWordsToIndices`) — never the phrase
          * itself. Caller owns zeroing after the import resolves. */
@@ -92,6 +93,8 @@ export const useImportAccount = (scope: ChainScope) => {
         /** Put a single-key account in place of a watch account at its
          * address instead of throwing `DuplicateAccountError`. */
         replacesWatch?: boolean
+        /** Single-key imports only: the one address the words must restore. */
+        expectedAddress?: string
     }): Promise<ImportAccountResult> => {
         if (localKeyKindOf(scope.chainId, seed)?.isHd) {
             const { walletKeyId } = await prepareImport({
@@ -113,6 +116,7 @@ export const useImportAccount = (scope: ChainScope) => {
                         address,
                         replacesWatch,
                     ),
+                expectedAddress,
             },
             scope,
             async ({ account, seedKeyId }) => {
