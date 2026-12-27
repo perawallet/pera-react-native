@@ -94,6 +94,22 @@ let applyLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
 const getApplyLimit = () =>
     (applyLimit ??= createConcurrencyLimit(MAX_CONCURRENT_APPLIES))
 
+type AccountChangeListener = (address: string, scope: ChainScope) => void
+const accountChangeListeners = new Set<AccountChangeListener>()
+
+/**
+ * Told of every read that stored a changed account, whoever asked for it: the
+ * next read finds that state already stored and reports nothing changed.
+ */
+export const subscribeToAccountChanges = (
+    listener: AccountChangeListener,
+): (() => void) => {
+    accountChangeListeners.add(listener)
+    return () => {
+        accountChangeListeners.delete(listener)
+    }
+}
+
 export function fetchAndPersistAccount(
     address: string,
     scope: ChainScope,
@@ -353,13 +369,17 @@ async function doFetchAndPersistAccount(
             throw error
         })
 
-    return getApplyLimit()(
+    const result = await getApplyLimit()(
         () =>
             session.write(() =>
                 applyAccountState(address, scope, prior, snapshot, session),
             ),
         { isPriority: () => priority.isPriority },
     )
+    if (result.changed) {
+        accountChangeListeners.forEach(listener => listener(address, scope))
+    }
+    return result
 }
 
 async function applyAccountState(

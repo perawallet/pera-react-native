@@ -17,6 +17,7 @@ import {
     invalidateAccountQueries,
     invalidateAccountQueriesForAddresses,
     invalidateAccountQueriesForScope,
+    subscribeToAccountChanges,
 } from '@perawallet/wallet-core-accounts'
 import {
     assetsChainAdapters,
@@ -193,6 +194,7 @@ export class SyncService {
     // tick. Cleared on stop() so the subscription lifecycle tracks running.
     private onlineUnsubscribe: Nullable<() => void> = null
     private ledgerUnsubscribe: Nullable<() => void> = null
+    private accountChangeUnsubscribe: Nullable<() => void> = null
     private readonly baseInterval: number
 
     constructor(private readonly deps: SyncServiceDeps) {
@@ -285,6 +287,11 @@ export class SyncService {
                 invalidateSpendableBalanceQueries(this.deps.queryClient),
             ),
         )
+        // A screen or mutation reads an account too. The pass after it finds
+        // that state stored, and would skip its history when another changed.
+        this.accountChangeUnsubscribe ??= subscribeToAccountChanges(
+            (address, scope) => this.oweHistory(scope, [address]),
+        )
         this.authRefusedScopes.clear()
         void this.tick()
     }
@@ -298,6 +305,10 @@ export class SyncService {
         if (this.ledgerUnsubscribe !== null) {
             this.ledgerUnsubscribe()
             this.ledgerUnsubscribe = null
+        }
+        if (this.accountChangeUnsubscribe !== null) {
+            this.accountChangeUnsubscribe()
+            this.accountChangeUnsubscribe = null
         }
         if (this.timer !== null) {
             clearTimeout(this.timer)
@@ -843,10 +854,10 @@ export class SyncService {
             for (const kind of assetPass.succeededKinds) {
                 this.deps.stores.setLastSyncAt(scope, kind, nowMs)
             }
-            // Skipped when every batch was rejected. Account queries go too:
+            // Skipped when nothing was stored. Account queries go too:
             // the balance/holdings read joins in metadata + price, but only
             // this network's assets changed.
-            if (assetPass.hasSuccess) {
+            if (assetPass.hasWrites) {
                 const scopeKey = toScopeKey(scope)
                 const includeCharts = this.claimChartRefresh(scopeKey, nowMs)
                 this.debouncedInvalidate(`assets:${scopeKey}`, () =>
@@ -1047,8 +1058,20 @@ export class SyncService {
                 : []
         })
 
-        if (landed.some(read => read.hasAssetsRefreshed)) {
+        const refreshed = landed.filter(read => read.hasAssetsRefreshed)
+        if (refreshed.some(read => read.hasHoldingsChanged)) {
             invalidateAssetQueries(this.deps.queryClient)
+        } else {
+            // Prices alone: only this network's reads, as on the tick. The
+            // other accounts' balances join in the same prices.
+            refreshed.forEach(({ scope }) => {
+                invalidateAssetQueriesForScope(this.deps.queryClient, scope, {
+                    includeNetworkReads: false,
+                })
+                invalidateAccountQueriesForScope(this.deps.queryClient, scope, {
+                    includeCharts: false,
+                })
+            })
         }
         // A holdings change ripples beyond the refreshed addresses (any
         // mounted account read joins in the just-fetched asset metadata and
@@ -1116,7 +1139,7 @@ export class SyncService {
             )
             return {
                 hasHoldingsChanged,
-                hasAssetsRefreshed: assetPass.hasSuccess,
+                hasAssetsRefreshed: assetPass.hasWrites,
             }
         } catch (error) {
             logger.warn('Refresh asset enrichment failed', {

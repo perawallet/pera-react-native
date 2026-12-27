@@ -28,11 +28,7 @@ import {
     type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
 import { openDatabaseSession } from '@perawallet/wallet-core-database'
-import {
-    isChainRefusedError,
-    partition,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
+import { isChainRefusedError, partition } from '@perawallet/wallet-core-shared'
 import { assetsAdapterFor, type AssetPriceAnswer } from '../chain-adapter'
 
 const PRICE_FETCH_CONCURRENCY = 5
@@ -69,9 +65,12 @@ const PRICE_MISS_RETRY_MS = 10 * 60 * 1000
 const WHOLE_WALLET_PASS_MIN_IDS = 256
 type InFlightPricePass = { ids: Set<string>; pass: Promise<PricePassResult> }
 
-/** Set when other prices were saved but the native asset's request failed, so
- *  the pass isn't complete. */
-export type PricePassResult = Optional<{ nativeFailure: unknown }>
+/**
+ * `hasChanges` is false when no price was stored or removed: every id was
+ * still fresh or stayed unpriced. `nativeFailure` is set when other prices
+ * were saved but the native asset's request failed, so the pass isn't complete.
+ */
+export type PricePassResult = { hasChanges: boolean; nativeFailure?: unknown }
 
 // Keyed by the scope key, not the scope: a fresh scope object per call
 // would never hit the map, so concurrent passes would stop sharing.
@@ -111,7 +110,7 @@ async function runPricePass(
     assetIds: string[],
     scope: ChainScope,
 ): Promise<PricePassResult> {
-    if (assetIds.length === 0) return
+    if (assetIds.length === 0) return { hasChanges: false }
     const adapter = assetsAdapterFor(scope)
     const nativeId = adapter.getNativeAsset().assetId
     const ref = (assetId: string): AssetRef => ({
@@ -133,6 +132,7 @@ async function runPricePass(
     // so neither failure sinks the other.
     let nativeSkippedFresh = false
     let isNativePriced = false
+    let hasChanges = false
     const nativeResult = await Promise.allSettled([
         (async () => {
             const staleNative = await getStaleOrMissingPriceAssetIds({
@@ -153,6 +153,7 @@ async function runPricePass(
                 upsertAssetPrices({ prices: rows, scope }),
             )
             isNativePriced = rows.length > 0
+            if (isNativePriced) hasChanges = true
         })(),
     ])
 
@@ -204,6 +205,7 @@ async function runPricePass(
                     if (deadIds.length > 0) {
                         await deleteAssetPrices({ assetIds: deadIds, scope })
                         session.assertOpen()
+                        hasChanges = true
                     }
                     if (missedIds.length > 0) {
                         await recordPriceMisses({ assetIds: missedIds, scope })
@@ -215,6 +217,7 @@ async function runPricePass(
                     }
                     await upsertAssetPrices({ prices: rows, scope })
                 })
+                if (rows.length > 0) hasChanges = true
             }),
         )
         batchResults.push(...sliceResults)
@@ -236,6 +239,6 @@ async function runPricePass(
     }
     const [native] = nativeResult
     return native.status === 'rejected'
-        ? { nativeFailure: native.reason }
-        : undefined
+        ? { hasChanges, nativeFailure: native.reason }
+        : { hasChanges }
 }
