@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { Key } from '@algorandfoundation/keystore-core'
 import {
     METADATA_PREFIX,
     readMasterKey,
@@ -22,6 +23,7 @@ import {
 import { notifyPasskeyChanged } from './passkeyChanges'
 import {
     PASSKEY_NO_PRF_SCHEME,
+    passkeyPrfAwaitingRoot,
     type PasskeyPrfInputs,
 } from '../models/passkeyPrf'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
@@ -183,6 +185,35 @@ const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
     }
 }
 
+type ProviderRecord = Record<string, unknown> & {
+    id: string
+    privateKey: Uint8Array
+    publicKey: Uint8Array
+}
+
+const writeProviderRecord = async (
+    subtle: SubtleCrypto,
+    masterKey: Uint8Array,
+    record: ProviderRecord,
+): Promise<void> => {
+    if (getProvider().deviceInfo.getDevicePlatform() === 'android') {
+        // The Android provider lists `k/` without decrypting and opens `m/`
+        // only after the user picks the credential.
+        await writePasskeyCredential(masterKey, record.id, record)
+        return
+    }
+
+    storage.set(
+        record.id,
+        await sealNativeProviderRecord(subtle, masterKey, {
+            ...record,
+            privateKey: toNativeByteArray(record.privateKey),
+            publicKey: toNativeByteArray(record.publicKey),
+        }),
+    )
+    notifyPasskeyChanged()
+}
+
 export type NativePasskeyWriter = ((
     params: WriteNativePasskeyEntryParams,
 ) => Promise<void>) & {
@@ -222,27 +253,12 @@ export const createNativePasskeyWriter = (
         return masterKeyPromise
     }
 
-    const write: NativePasskeyWriter = async params => {
-        const masterKey = await resolveMasterKey()
-        const record = buildKeystoreKeyData(params)
-
-        if (getProvider().deviceInfo.getDevicePlatform() === 'android') {
-            // The Android provider lists `k/` without decrypting and opens `m/`
-            // only after the user picks the credential.
-            await writePasskeyCredential(masterKey, params.credentialId, record)
-            return
-        }
-
-        storage.set(
-            params.credentialId,
-            await sealNativeProviderRecord(subtle, masterKey, {
-                ...record,
-                privateKey: toNativeByteArray(record.privateKey),
-                publicKey: toNativeByteArray(record.publicKey),
-            }),
+    const write: NativePasskeyWriter = async params =>
+        writeProviderRecord(
+            subtle,
+            await resolveMasterKey(),
+            buildKeystoreKeyData(params),
         )
-        notifyPasskeyChanged()
-    }
 
     write.dispose = (): Promise<void> => {
         const pending = masterKeyPromise
@@ -267,4 +283,34 @@ export const writeNativePasskeyEntry = async (
     } finally {
         await write.dispose()
     }
+}
+
+/**
+ * Stamps a restored credential with the PRF root its backup recorded, once
+ * `parentKeyId` (that root, resolved from the recorded seed) is on this device.
+ * Resolves to whether it wrote: only a record `passkeyPrfAwaitingRoot` accepts
+ * is touched. `privateKey` stays the caller's to zero.
+ */
+export const restoreNativePasskeyPrfRoot = async (
+    key: Key,
+    privateKey: Uint8Array,
+    parentKeyId: string,
+    subtle: SubtleCrypto = keystoreSubtle,
+): Promise<boolean> => {
+    const metadata = (key.metadata ?? {}) as Record<string, unknown>
+    const prf = passkeyPrfAwaitingRoot(metadata)
+    if (prf === null || !key.publicKey) return false
+
+    const masterKey = await readMasterKey()
+    try {
+        await writeProviderRecord(subtle, masterKey, {
+            ...key,
+            privateKey,
+            publicKey: key.publicKey,
+            metadata: { ...metadata, scheme: prf.scheme, parentKeyId },
+        })
+    } finally {
+        zeroBytes(masterKey)
+    }
+    return true
 }

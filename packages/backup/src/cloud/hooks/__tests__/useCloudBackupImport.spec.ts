@@ -198,6 +198,11 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
 
+const restorePrfRootsMock = vi.fn(async (_chainId: string) => {})
+vi.mock('../useCloudBackupPasskeyImport', () => ({
+    restorePasskeyPrfRoots: (chainId: string) => restorePrfRootsMock(chainId),
+}))
+
 // Imported after mocks are registered.
 import {
     ChainAdapterNotRegisteredError,
@@ -365,6 +370,7 @@ describe('useCloudBackupImport', () => {
         ])
 
         expect(importScopes.at(-1)).toEqual(SCOPE)
+        expect(restorePrfRootsMock).toHaveBeenCalledWith(SCOPE.chainId)
         expect(submittedIndices).toEqual([0, 1, 2])
         expect(importAccountMock).toHaveBeenCalledWith({
             mnemonicIndices: expect.any(Uint16Array),
@@ -2322,5 +2328,14 @@ describe('useCloudBackupImport restoring enablement', () => {
         )
 
         expect(summary).toMatchObject({ imported: 2, failed: [] })
+    })
+
+    test('leaves passkey PRF roots alone when no account came in', async () => {
+        restorePrfRootsMock.mockClear()
+        const { current } = renderImport()
+
+        await current.importAccounts([])
+
+        expect(restorePrfRootsMock).not.toHaveBeenCalled()
     })
 })

@@ -42,3 +42,22 @@ export const readPasskeyPrfInputs = (
         ...(typeof seedAddress === 'string' ? { seedAddress } : {}),
     }
 }
+
+/** The recorded inputs of a restored record left without a PRF root only
+ *  because the root was not on this device yet, or `null`. Its own handle
+ *  still has to be the recorded one, or the secret would come out different. */
+export const passkeyPrfAwaitingRoot = (
+    metadata: Record<string, unknown>,
+): Nullable<PasskeyPrfInputs & { seedAddress: string }> => {
+    if (metadata.scheme !== PASSKEY_NO_PRF_SCHEME) return null
+    const prf = readPasskeyPrfInputs(metadata.prf)
+    const { userHandle } = metadata
+    if (
+        prf?.seedAddress === undefined ||
+        typeof userHandle !== 'string' ||
+        prf.userHandle.toLowerCase() !== userHandle.toLowerCase()
+    ) {
+        return null
+    }
+    return { ...prf, seedAddress: prf.seedAddress }
+}

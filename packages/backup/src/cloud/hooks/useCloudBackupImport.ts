@@ -87,6 +87,7 @@ import {
     type ImportSummary,
     type SyncImportFn,
 } from '../sync/types'
+import { restorePasskeyPrfRoots } from './useCloudBackupPasskeyImport'
 
 type ImportFailure = ImportSummary['failed'][number]
 
@@ -1050,7 +1051,7 @@ export const useCloudBackupImport = (
         ) => {
             const storedGroups = new Map<string, boolean>()
             const isStopped = () => isAborted?.() ?? false
-            return importBatch(
+            const summary = await importBatch(
                 {
                     ...context,
                     adapter: backupAdapterFor(context.scope.chainId),
@@ -1064,6 +1065,11 @@ export const useCloudBackupImport = (
                 accounts,
                 onProgress,
             )
+            // A wallet can arrive after the passkeys whose PRF secret it roots.
+            if (summary.imported > 0) {
+                await restorePasskeyPrfRoots(context.scope.chainId)
+            }
+            return summary
         },
         [context],
     )

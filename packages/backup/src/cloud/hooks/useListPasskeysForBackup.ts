@@ -115,7 +115,7 @@ type KeystoreKey = ReturnType<typeof getKeystoreStore>['state']['keys'][number]
  *
  * Deduped by id, store first: it is already decrypted.
  */
-const collectCandidateKeys = async (): Promise<KeystoreKey[]> => {
+export const collectCandidateKeys = async (): Promise<KeystoreKey[]> => {
     const storeKeys = getKeystoreStore().state.keys
     const seen = new Set(storeKeys.map(key => key.id))
 

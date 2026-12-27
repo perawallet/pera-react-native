@@ -21,6 +21,7 @@ import {
     type DerivedPasskeyCredential,
 } from '@perawallet/wallet-core-passkeys'
 import {
+    restorePasskeyPrfRoots,
     useCloudBackupPasskeyImport,
     type ResolvedSeed,
 } from '../useCloudBackupPasskeyImport'
@@ -54,6 +55,17 @@ vi.mock('../useResolveSeedEntropyForBackup', () => ({
         resolveSeedKeyId(seedAddress, chainId),
 }))
 
+const candidateKeys = vi.fn<() => Promise<unknown[]>>()
+vi.mock('../useListPasskeysForBackup', () => ({
+    collectCandidateKeys: () => candidateKeys(),
+}))
+const restorePrfRoot = vi.fn(
+    async (_key: unknown, _privateKey: Uint8Array, _parentKeyId: string) =>
+        true,
+)
+const readStoredKey = vi.fn<(id: string) => Promise<Uint8Array | null>>()
+const disposeReader = vi.fn(async () => {})
+
 vi.mock('@perawallet/wallet-core-passkeys', async importOriginal => {
     const actual =
         await importOriginal<
@@ -70,6 +82,15 @@ vi.mock('@perawallet/wallet-core-passkeys', async importOriginal => {
         deriveEnginePasskeyEntry: (...args: unknown[]) =>
             deriveEngineEntry(...args),
         ensureSeedMainKey: (seedKeyId: string) => ensureMainKey(seedKeyId),
+        restoreNativePasskeyPrfRoot: (
+            key: unknown,
+            privateKey: Uint8Array,
+            parentKeyId: string,
+        ) => restorePrfRoot(key, privateKey, parentKeyId),
+        createPasskeyPrivateKeyReader: () =>
+            Object.assign((id: string) => readStoredKey(id), {
+                dispose: disposeReader,
+            }),
         enginePasskeyEntryExists: (...args: unknown[]) =>
             engineEntryExists(...args),
         usePasskeyAutofillService: () => ({
@@ -778,5 +799,103 @@ describe('useCloudBackupPasskeyImport', () => {
 
             expect(summary.imported).toBe(1)
         })
+    })
+})
+
+describe('restorePasskeyPrfRoots', () => {
+    /** As restore wrote it while its wallet was not on the device. */
+    const awaitingRecord = (prf: Record<string, unknown> = {}) => ({
+        id: 'cred-1',
+        type: 'hd-derived-p256',
+        metadata: {
+            origin: 'webauthn.io',
+            userHandle: 'dXNlcg==',
+            scheme: 'none',
+            prf: {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'dXNlcg==',
+                seedAddress: 'SEEDADDRESS',
+                ...prf,
+            },
+        },
+    })
+
+    beforeEach(() => {
+        engine.isEngine = false
+        candidateKeys.mockReset().mockResolvedValue([awaitingRecord()])
+        restorePrfRoot.mockClear()
+        readStoredKey
+            .mockReset()
+            .mockImplementation(async () => new Uint8Array(32).fill(5))
+        disposeReader.mockClear()
+        resolveSeedKeyId.mockClear()
+        isSeedOfScheme.mockReset().mockReturnValue(true)
+        ensureMainKey
+            .mockReset()
+            .mockImplementation(async seedKeyId => `${seedKeyId}-passkey-main`)
+    })
+
+    it('points a credential restored before its wallet at the main key of that wallet', async () => {
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(restorePrfRoot).toHaveBeenCalledExactlyOnceWith(
+            awaitingRecord(),
+            expect.any(Uint8Array),
+            'local-seed-id-passkey-main',
+        )
+        expect(disposeReader).toHaveBeenCalledOnce()
+    })
+
+    it('points one rooted in an account root at that seed and mints nothing', async () => {
+        candidateKeys.mockResolvedValue([awaitingRecord({ scheme: 'bip39' })])
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(ensureMainKey).not.toHaveBeenCalled()
+        expect(restorePrfRoot.mock.calls[0][2]).toBe('local-seed-id')
+    })
+
+    it('zeroes the private key it read once the record is written', async () => {
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(restorePrfRoot.mock.calls[0][1]).toEqual(new Uint8Array(32))
+    })
+
+    it('leaves a credential whose wallet is still not here, without reading its key', async () => {
+        resolveSeedKeyId.mockResolvedValueOnce(null)
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(readStoredKey).not.toHaveBeenCalled()
+        expect(restorePrfRoot).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['has a PRF root', { scheme: 'pbkdf2-p256' }],
+        ['is keyed by another handle here', { userHandle: 'alice' }],
+        ['was backed up without its PRF inputs', { prf: undefined }],
+    ])('never touches a credential that %s', async (_, metadata) => {
+        const record = awaitingRecord()
+        candidateKeys.mockResolvedValue([
+            { ...record, metadata: { ...record.metadata, ...metadata } },
+        ])
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(resolveSeedKeyId).not.toHaveBeenCalled()
+        expect(ensureMainKey).not.toHaveBeenCalled()
+        expect(restorePrfRoot).not.toHaveBeenCalled()
+    })
+
+    it('carries on with the next credential when one cannot be written', async () => {
+        candidateKeys.mockResolvedValue([
+            awaitingRecord(),
+            { ...awaitingRecord(), id: 'cred-2' },
+        ])
+        restorePrfRoot.mockRejectedValueOnce(new Error('locked'))
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(restorePrfRoot).toHaveBeenCalledTimes(2)
     })
 })

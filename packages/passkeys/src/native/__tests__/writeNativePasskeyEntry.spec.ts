@@ -51,6 +51,7 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 import {
     createNativePasskeyWriter,
     nativePasskeyEntryExists,
+    restoreNativePasskeyPrfRoot,
     writeNativePasskeyEntry,
     type WriteNativePasskeyEntryParams,
 } from '../writeNativePasskeyEntry'
@@ -295,6 +296,82 @@ describe('writeNativePasskeyEntry PRF parent', () => {
         const metadata = await metadataFor({})
 
         expect(metadata).not.toHaveProperty('scheme')
+    })
+})
+
+describe('restoreNativePasskeyPrfRoot', () => {
+    const PRF = {
+        scheme: 'pbkdf2-p256',
+        userHandle: OPAQUE_USER_ID,
+        seedAddress: 'SEED',
+    }
+    const PRIVATE_KEY = new Uint8Array(32).fill(3)
+
+    /** The stored record as a scan hands it back, after a write with `params`. */
+    const storedAfterWriting = async (
+        params: Partial<WriteNativePasskeyEntryParams>,
+    ) => {
+        platformMock.OS = 'ios'
+        await writeNativePasskeyEntry(
+            { ...entryParams('cred-1'), ...params },
+            subtle,
+        )
+        const { privateKey: _privateKey, ...record } = await lastWrittenRecord()
+        return {
+            ...record,
+            publicKey: Uint8Array.from(record.publicKey as number[]),
+        } as unknown as Parameters<typeof restoreNativePasskeyPrfRoot>[0]
+    }
+
+    it('gives a credential written before its wallet arrived the same root a restore with the wallet would have', async () => {
+        const key = await storedAfterWriting({ prf: PRF })
+        expect(key.metadata?.scheme).toBe(PASSKEY_NO_PRF_SCHEME)
+
+        const hasWritten = await restoreNativePasskeyPrfRoot(
+            key,
+            PRIVATE_KEY,
+            'seed-1-passkey-main',
+            subtle,
+        )
+
+        expect(hasWritten).toBe(true)
+        const record = await lastWrittenRecord()
+        expect(record.metadata).toEqual({
+            ...key.metadata,
+            scheme: 'pbkdf2-p256',
+            parentKeyId: 'seed-1-passkey-main',
+        })
+        expect(record.privateKey).toEqual(Array.from(PRIVATE_KEY))
+    })
+
+    it.each([
+        [
+            'is keyed by another handle on this platform',
+            { prf: { ...PRF, userHandle: HUMAN_USER_NAME } },
+        ],
+        ['has a root known to be lost', { prf: null }],
+        [
+            'was backed up without the seed of its root',
+            { prf: { scheme: 'pbkdf2-p256', userHandle: OPAQUE_USER_ID } },
+        ],
+        ['never recorded a PRF root', {}],
+        [
+            'already has its root',
+            { prf: PRF, parentKeyId: 'seed-1-passkey-main' },
+        ],
+    ])('writes nothing for a credential that %s', async (_, params) => {
+        const key = await storedAfterWriting(params)
+        storageMock.set.mockClear()
+
+        const hasWritten = await restoreNativePasskeyPrfRoot(
+            key,
+            PRIVATE_KEY,
+            'seed-2-passkey-main',
+            subtle,
+        )
+
+        expect(hasWritten).toBe(false)
+        expect(storageMock.set).not.toHaveBeenCalled()
     })
 })
 

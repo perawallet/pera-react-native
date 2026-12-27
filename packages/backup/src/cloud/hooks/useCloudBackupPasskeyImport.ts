@@ -21,22 +21,29 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
+    createPasskeyPrivateKeyReader,
     deriveEnginePasskeyEntry,
     derivePasskeyCredential,
     derivePasskeyMainKey,
     enginePasskeyEntryExists,
     ensureSeedMainKey,
+    isPasskeyKey,
     isStoreDisabledError,
     nativePasskeyEntryExists,
     p256PrivateKeyToSpkiDer,
     passkeyMainKeyIdFromSeedKeyId,
+    passkeyPrfAwaitingRoot,
     reproducesPasskeyPrfHandle,
+    restoreNativePasskeyPrfRoot,
     storesPasskeysInEngine,
     usePasskeyAutofillService,
     writeNativePasskeyEntry,
 } from '@perawallet/wallet-core-passkeys'
 import { handOffSecret, zeroBytes } from '@perawallet/wallet-core-kms'
-import { PASSKEY_MAIN_KEY_SCHEME } from '@perawallet/wallet-extension-provider'
+import {
+    keystoreSubtle,
+    PASSKEY_MAIN_KEY_SCHEME,
+} from '@perawallet/wallet-extension-provider'
 import type { PasskeyBackupPayload } from '../models'
 import { BackupSyncAbortedError } from '../sync/types'
 import type {
@@ -44,6 +51,7 @@ import type {
     PasskeyImportSummary,
     PasskeySkipReason,
 } from '../sync/types'
+import { collectCandidateKeys } from './useListPasskeysForBackup'
 import {
     isBackupSeedOfScheme,
     resolveBackupSeedKeyId,
@@ -80,6 +88,72 @@ type SeedIdCache = Map<string, Nullable<string>>
 type ResolvedKey =
     | { privateKey: Uint8Array; parentKeyId?: string }
     | { skip: PasskeySkipReason }
+
+/** This device's root of a PRF secret, or `undefined` when it can't have one.
+ *  A main key is minted when missing: a restore gives only the first wallet
+ *  saved one, which may be another. An account root is the seed's own key. */
+const resolvePrfRoot = async (
+    { scheme, seedAddress }: { scheme: string; seedAddress: string },
+    chainId: ChainId,
+    seedIds: SeedIdCache,
+): Promise<Optional<string>> => {
+    if (!seedIds.has(seedAddress)) {
+        seedIds.set(
+            seedAddress,
+            await resolveBackupSeedKeyId(seedAddress, chainId),
+        )
+    }
+    const seedKeyId = seedIds.get(seedAddress) ?? null
+    if (seedKeyId === null) return undefined
+    if (scheme === PASSKEY_MAIN_KEY_SCHEME) {
+        return ensureSeedMainKey(seedKeyId)
+    }
+    return isBackupSeedOfScheme(seedKeyId, scheme) ? seedKeyId : undefined
+}
+
+/**
+ * Gives the PRF root back to credentials restored before their wallet was on
+ * this device: written without one, they would stay without it, since a
+ * credential already here is never imported again.
+ */
+export const restorePasskeyPrfRoots = async (
+    chainId: ChainId,
+): Promise<void> => {
+    if (storesPasskeysInEngine()) return
+    const awaiting = (await collectCandidateKeys()).flatMap(key => {
+        const prf = isPasskeyKey(key)
+            ? passkeyPrfAwaitingRoot(key.metadata ?? {})
+            : null
+        return prf === null ? [] : [{ key, prf }]
+    })
+    if (awaiting.length === 0) return
+
+    const seedIds: SeedIdCache = new Map()
+    const readPrivateKey = createPasskeyPrivateKeyReader({
+        subtle: keystoreSubtle,
+    })
+    try {
+        for (const { key, prf } of awaiting) {
+            let privateKey: Nullable<Uint8Array> = null
+            try {
+                const parentKeyId = await resolvePrfRoot(prf, chainId, seedIds)
+                if (parentKeyId === undefined) continue
+                privateKey = await readPrivateKey(key.id)
+                if (privateKey === null) continue
+                await restoreNativePasskeyPrfRoot(key, privateKey, parentKeyId)
+            } catch (error) {
+                // Stays without a PRF secret, as it was; the next import retries.
+                logger.warn('restorePasskeyPrfRoots: PRF root not restored', {
+                    error: toError(error).message,
+                })
+            } finally {
+                zeroBytes(privateKey)
+            }
+        }
+    } finally {
+        await readPrivateKey.dispose()
+    }
+}
 
 const userIdOf = (payload: PasskeyBackupPayload): string =>
     payload.userId ?? payload.identity ?? ''
@@ -141,10 +215,6 @@ export const useCloudBackupPasskeyImport = (
         [resolveSeedEntropy],
     )
 
-    /** This device's root of the PRF secret, or `undefined` when it can't have
-     *  one. A main key is minted when missing: a restore gives only the first
-     *  wallet saved one, which may be another. An account root is the seed's
-     *  own key. */
     const prfParentKeyId = useCallback(
         async (
             payload: PasskeyBackupPayload,
@@ -165,20 +235,11 @@ export const useCloudBackupPasskeyImport = (
                 return undefined
             }
             try {
-                if (!seedIds.has(seedAddress)) {
-                    seedIds.set(
-                        seedAddress,
-                        await resolveBackupSeedKeyId(seedAddress, chainId),
-                    )
-                }
-                const seedKeyId = seedIds.get(seedAddress) ?? null
-                if (seedKeyId === null) return undefined
-                if (scheme === PASSKEY_MAIN_KEY_SCHEME) {
-                    return await ensureSeedMainKey(seedKeyId)
-                }
-                return isBackupSeedOfScheme(seedKeyId, scheme)
-                    ? seedKeyId
-                    : undefined
+                return await resolvePrfRoot(
+                    { scheme, seedAddress },
+                    chainId,
+                    seedIds,
+                )
             } catch (error) {
                 logger.warn(
                     'useCloudBackupPasskeyImport: passkey main key unavailable',
