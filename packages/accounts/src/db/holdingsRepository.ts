@@ -31,6 +31,7 @@ import {
 import {
     forEachWriteChunk,
     getDatabase,
+    openDatabaseSession,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { AssetsPeraSchema, PeraAssetType } from '@perawallet/wallet-core-assets'
@@ -75,6 +76,7 @@ export async function refreshAccountHoldings({
     scope,
     retain,
 }: UpsertAccountHoldingsParams): Promise<boolean> {
+    const session = openDatabaseSession()
     const scopeKey = toScopeKey(scope)
     const now = Date.now()
 
@@ -174,6 +176,8 @@ export async function refreshAccountHoldings({
 
     if (changed.length === 0 && removed.length === 0) return false
 
+    session.assertOpen()
+
     if (removed.length > 0) {
         await forEachWriteChunk(removed, async chunk => {
             await db
@@ -192,6 +196,7 @@ export async function refreshAccountHoldings({
         })
     }
 
+    session.assertOpen()
     if (changed.length > 0) {
         const rows = changed.map(h => ({
             accountAddress,

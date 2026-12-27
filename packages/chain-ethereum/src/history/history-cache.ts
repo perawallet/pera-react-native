@@ -13,6 +13,10 @@
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import {
     getTransactionHistory,
@@ -133,13 +137,18 @@ export const storeEvmHistoryPage = async (
     items: readonly EvmHistoryItem[],
     address: string,
     scope: ChainScope,
+    session: DatabaseSession = openDatabaseSession(),
 ): Promise<void> => {
     try {
-        await upsertTransactions({
-            items: items.flatMap(item => toEvmHistoryRow(item, address) ?? []),
-            accountAddress: address,
-            scope,
-        })
+        await session.write(() =>
+            upsertTransactions({
+                items: items.flatMap(
+                    item => toEvmHistoryRow(item, address) ?? [],
+                ),
+                accountAddress: address,
+                scope,
+            }),
+        )
     } catch (error) {
         logger.warn('evm history: storing a page failed', {
             error,

@@ -33,6 +33,7 @@ import {
     assetRefKey,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
+import { DatabaseClearedError } from '@perawallet/wallet-core-database'
 import type { Maybe } from '@perawallet/wallet-core-shared'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -226,6 +227,7 @@ export const useAddAssetToken = (
                     type: 'success',
                 })
             } catch (err) {
+                if (err instanceof DatabaseClearedError) return
                 showError(err, t('add_asset.token.add_failed_title'))
             } finally {
                 inFlightKeys.current.delete(key)

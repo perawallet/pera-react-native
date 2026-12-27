@@ -67,6 +67,8 @@ export type SigningPipeline = {
     // Display data — equivalent to useSigningRequestAnalysis output.
     // Populated from request.txs for transaction requests; empty for others.
     allTransactions: TransactionNative[]
+    /** The signer a source named instead of the sender, by index in `allTransactions`. */
+    authorizerByIndex: Map<number, string>
     listItems: TransactionListItem[]
     signableAddresses: Set<string>
     /**

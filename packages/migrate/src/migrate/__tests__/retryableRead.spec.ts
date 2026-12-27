@@ -10,5 +10,17 @@
  limitations under the License
  */
 
-export { BackupContactRow } from './BackupContactRow'
-export type { BackupContactRowProps } from './BackupContactRow'
+import { describe, expect, it } from 'vitest'
+import { isRetryableRead } from '../retryableRead'
+
+describe('isRetryableRead', () => {
+    it.each([
+        ['locked', true],
+        ['unavailable', true],
+        ['unknown', true],
+        ['corrupt', false],
+        ['undecryptable', false],
+    ] as const)('%s: %s', (reason, isRetryable) => {
+        expect(isRetryableRead(reason)).toBe(isRetryable)
+    })
+})

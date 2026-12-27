@@ -164,6 +164,7 @@ const buildRawAndroidReads = (overrides: Record<string, unknown> = {}) =>
                 { dbName: 'algorand-db', schemaVersion: BRIDGED_ABSENT },
             ],
             preSixxAccounts: BRIDGED_ABSENT,
+            notificationFilters: BRIDGED_ABSENT,
             skippedAccountRows: {
                 addressDatabase: 0,
                 hdSeeds: 0,
@@ -928,6 +929,8 @@ describe('RNMigrationService', () => {
                                     },
                                 ],
                                 preSixxAccounts: bridgedRead(2),
+                                notificationFilters:
+                                    bridgedFailed('unavailable'),
                                 skippedAccountRows: {
                                     addressDatabase: 1,
                                     hdSeeds: 0,
@@ -951,6 +954,7 @@ describe('RNMigrationService', () => {
                         },
                     ],
                     preSixxAccounts: readValue(2),
+                    notificationFilters: readFailed('unavailable'),
                     skippedAccountRows: {
                         addressDatabase: 1,
                         hdSeeds: 0,
@@ -994,6 +998,7 @@ describe('RNMigrationService', () => {
                                 },
                             ],
                             preSixxAccounts: BRIDGED_ABSENT,
+                            notificationFilters: BRIDGED_ABSENT,
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -1077,6 +1082,7 @@ describe('RNMigrationService', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: bridgedFailed('corrupt'),
+                            notificationFilters: BRIDGED_ABSENT,
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -1104,6 +1110,7 @@ describe('RNMigrationService', () => {
                             android: {
                                 databases: [],
                                 preSixxAccounts: bridgedRead(3),
+                                notificationFilters: BRIDGED_ABSENT,
                                 skippedAccountRows: {
                                     addressDatabase: 0,
                                     hdSeeds: 0,
@@ -1171,6 +1178,7 @@ describe('RNMigrationService', () => {
                                 { dbName: '', schemaVersion: bridgedRead(1) },
                             ],
                             preSixxAccounts: BRIDGED_ABSENT,
+                            notificationFilters: BRIDGED_ABSENT,
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -1185,6 +1193,7 @@ describe('RNMigrationService', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: BRIDGED_ABSENT,
+                            notificationFilters: BRIDGED_ABSENT,
                             skippedAccountRows: {
                                 addressDatabase: -1,
                                 hdSeeds: 0,

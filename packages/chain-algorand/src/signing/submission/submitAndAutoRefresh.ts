@@ -18,7 +18,11 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import type { Database } from '@perawallet/wallet-core-database'
+import {
+    openDatabaseSession,
+    type Database,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
 import {
     SubmissionError,
     markSubmissionUnknown,
@@ -60,6 +64,16 @@ const VERIFY_RETRY_DELAY_MS = 2000
 
 const defaultSleep = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms))
+
+/** Past a wipe, nothing here may ask about, log or refresh what was sent. */
+const isOver = (session: DatabaseSession): boolean => {
+    try {
+        session.assertOpen()
+        return false
+    } catch {
+        return true
+    }
+}
 
 /**
  * Inputs for the testable core helper.
@@ -129,6 +143,7 @@ export interface SubmitAndAutoRefreshCoreInput {
 export const submitAndAutoRefreshCore = async (
     input: SubmitAndAutoRefreshCoreInput,
 ): Promise<{ txIds: string[] }> => {
+    const session = openDatabaseSession()
     let txIds: string[]
     const attemptId = await recordLedgerRow(input)
     try {
@@ -138,7 +153,7 @@ export const submitAndAutoRefreshCore = async (
             [...input.signedTxns],
         )
     } catch (submitError) {
-        const expiry = await probeExpired(input, submitError)
+        const expiry = await probeExpired(input, submitError, session)
         const error =
             expiry && expiry.outcome !== 'failed' ? expiry.unknown : submitError
         // A submit failure with no node verdict is ambiguous: the bytes may
@@ -176,7 +191,7 @@ export const submitAndAutoRefreshCore = async (
         }
         const landed = expiry
             ? expiry.outcome === 'confirmed'
-            : await verifyLandedWithRetries(input, error.txIds[0]!)
+            : await verifyLandedWithRetries(input, error.txIds[0]!, session)
         if (!landed) throw error
         if (attemptId !== null) {
             await runLedgerBestEffort(() =>
@@ -190,7 +205,7 @@ export const submitAndAutoRefreshCore = async (
         txIds = error.txIds
     }
 
-    void backgroundConfirmAndRefresh(input, txIds, attemptId)
+    void backgroundConfirmAndRefresh(input, txIds, attemptId, session)
 
     return { txIds }
 }
@@ -250,6 +265,7 @@ const runLedgerBestEffort = async (run: () => Promise<void>): Promise<void> => {
 const probeExpired = async (
     input: SubmitAndAutoRefreshCoreInput,
     error: unknown,
+    session: DatabaseSession,
 ): Promise<
     Optional<{
         outcome: Awaited<ReturnType<typeof probeSubmissionAttempt>>
@@ -284,10 +300,12 @@ const probeExpired = async (
         )
         return { outcome, unknown }
     } catch (cause) {
-        logger.warn('submitAndAutoRefresh: expired submission probe failed', {
-            error: cause,
-            txIds,
-        })
+        if (!isOver(session)) {
+            logger.warn(
+                'submitAndAutoRefresh: expired submission probe failed',
+                { error: cause, txIds },
+            )
+        }
         return { outcome: null, unknown }
     }
 }
@@ -295,17 +313,20 @@ const probeExpired = async (
 const verifyLandedWithRetries = async (
     input: SubmitAndAutoRefreshCoreInput,
     txId: string,
+    session: DatabaseSession,
 ): Promise<boolean> => {
     const sleep = input.sleep ?? defaultSleep
     for (let attempt = 1; attempt <= VERIFY_ATTEMPTS; attempt++) {
         try {
             await input.verifyTxnLanded(txId)
+            if (isOver(session)) return true
             logger.info(
                 'submitAndAutoRefresh: unknown-outcome submission verified as landed',
                 { txId },
             )
             return true
         } catch (error) {
+            if (isOver(session)) return false
             logger.warn(
                 'submitAndAutoRefresh: post-error landing verification attempt failed',
                 { error, txId, attempt },
@@ -313,6 +334,7 @@ const verifyLandedWithRetries = async (
         }
         if (attempt < VERIFY_ATTEMPTS) {
             await sleep(VERIFY_RETRY_DELAY_MS)
+            if (isOver(session)) return false
         }
     }
     return false
@@ -322,12 +344,14 @@ const backgroundConfirmAndRefresh = async (
     input: SubmitAndAutoRefreshCoreInput,
     txIds: string[],
     attemptId: Nullable<string>,
+    session: DatabaseSession,
 ): Promise<void> => {
-    if (txIds.length === 0) return
+    if (txIds.length === 0 || isOver(session)) return
 
     try {
         await input.waitForConfirmation(txIds[0]!)
     } catch (error) {
+        if (isOver(session)) return
         logger.warn(
             'submitAndAutoRefresh: confirmation wait failed; relying on periodic sync',
             { error, txIds },
@@ -351,7 +375,7 @@ const backgroundConfirmAndRefresh = async (
         transactions,
         input.walletAddresses,
     )
-    if (affected.length === 0) return
+    if (affected.length === 0 || isOver(session)) return
 
     try {
         await input.onConfirmed(affected, input.network)

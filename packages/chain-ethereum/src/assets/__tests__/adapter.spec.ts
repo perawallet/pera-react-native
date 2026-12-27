@@ -34,6 +34,7 @@ import {
     upsertNodeAssets,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { isAssetSearchUnavailableError } from '@perawallet/wallet-core-assets'
 import {
     isChainRefusedError,
@@ -416,6 +417,25 @@ describe('getAssetMetadata', () => {
 })
 
 describe('syncAssets', () => {
+    it('saves no token when the database was cleared during the read', async () => {
+        server.use(
+            ...rpc({ [USDC]: usdcOnChain }),
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, async () => {
+                await endDatabaseSessions()
+                return HttpResponse.json({ results: [usdcFromPera] })
+            }),
+        )
+        const { node, full } = memoryPersistence()
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        await expect(ops.syncAssets([ref(USDC)], SCOPE)).rejects.toThrow()
+
+        expect([...node, ...full]).toEqual([])
+    })
+
     it('fetches only stale tokens from the backend and persists both halves', async () => {
         const requested: unknown[] = []
         server.use(

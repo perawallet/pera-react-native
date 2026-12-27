@@ -59,7 +59,7 @@ export type PreparedEthereumCallBatch = EthereumCallBatchRequest & {
     /**
      * Gas units, by position in `calls`; see
      * {@link EthereumTransactionPayload.gasCeiling}. Unset for the first call,
-     * which is signed as the review priced it.
+     * which is signed on the review, as priced there, and never built again.
      */
     gasCeilings: Optional<bigint>[]
 }

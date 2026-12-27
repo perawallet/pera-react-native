@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useInfiniteQuery, onlineManager, hashKey } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import {
     localDayRange,
     type Maybe,
@@ -423,6 +424,8 @@ export const useTransactionHistoryQuery = (
                 }
             }
 
+            const session = openDatabaseSession()
+
             // Only the first API page has no URL of its own yet.
             const page =
                 pageParam.url === API_CURSOR
@@ -449,6 +452,7 @@ export const useTransactionHistoryQuery = (
                     result.transactions,
                     accountAddress,
                     scope,
+                    session,
                 )
             }
 

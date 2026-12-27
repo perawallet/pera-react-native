@@ -21,6 +21,7 @@ import {
 } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
 import { useLanguage } from '@hooks/useLanguage'
@@ -193,7 +194,16 @@ export const DiscoverDappsScreen = () => {
                 renderItem={renderRow}
                 keyExtractor={item => item.dapp.url}
                 ListHeaderComponent={header}
-                ListEmptyComponent={renderEmpty()}
+                ListEmptyComponent={
+                    <OfflineTolerantView
+                        isOffline={screen.isOffline}
+                        onRetry={screen.retry}
+                        offlineTestID='discover_dapps_offline'
+                        style={styles.empty}
+                    >
+                        {renderEmpty()}
+                    </OfflineTolerantView>
+                }
                 ListFooterComponent={footer}
             />
         </PWScreen>

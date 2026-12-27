@@ -29,6 +29,7 @@ import {
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
 import { useHeldListedTokensStore } from '@perawallet/wallet-core-accounts'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { createEthereumAccountStateOps } from '../account-state'
 import type { WhitelistItemResponse } from '../../assets/api/schema'
 import {
@@ -773,6 +774,19 @@ describe('fetchAccountState held listed tokens', () => {
         await read({ isPersisted: true })
 
         expect(heldOf()).toEqual([USDC])
+    })
+
+    it('records nothing once the database was cleared during the read', async () => {
+        server.use(
+            ...rpcAtBlock('0x64', erc20CallResponder({ [USDC]: token(5n) })),
+            ...whitelist(USDC),
+        )
+
+        const pending = read({ isPersisted: true })
+        await endDatabaseSessions()
+        await pending
+
+        expect(heldOf()).toEqual([])
     })
 
     it('never records an off-list token, however it was found', async () => {

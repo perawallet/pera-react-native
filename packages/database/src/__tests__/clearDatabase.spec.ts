@@ -10,13 +10,84 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { createTestDatabase } from '../test-utils'
 import { RESET_PRESERVED_TABLES, clearDatabase } from '../database'
-import { migrations, runMigrations } from '../index'
+import {
+    DatabaseClearedError,
+    migrations,
+    openDatabaseSession,
+    resumeDatabaseSessions,
+    runMigrations,
+    suspendDatabaseSessions,
+} from '../index'
+import { forEachWriteChunk } from '../chunkedWrite'
 
 describe('clearDatabase', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+        resumeDatabaseSessions()
+    })
+
+    it('does not wait forever for a write that never ends', async () => {
+        vi.useFakeTimers()
+        const { db, teardown } = createTestDatabase()
+        try {
+            await db.run(sql`CREATE TABLE accounts (address TEXT)`)
+            await db.run(sql`INSERT INTO accounts (address) VALUES ('A')`)
+            void openDatabaseSession().write(() => new Promise(() => {}))
+
+            const cleared = clearDatabase(db)
+            await vi.advanceTimersByTimeAsync(5000)
+            await cleared
+
+            expect(await db.all(sql`SELECT * FROM accounts`)).toEqual([])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('stops a write in chunks at the chunk it had reached', async () => {
+        const { db, teardown } = createTestDatabase()
+        const written: number[] = []
+        try {
+            const write = forEachWriteChunk(
+                [1, 2],
+                async ([row]) => {
+                    await clearDatabase(db)
+                    written.push(row)
+                },
+                1,
+            )
+
+            await expect(write).rejects.toThrow(DatabaseClearedError)
+            expect(written).toEqual([1])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('refuses sessions while another page wipes, until it is over or takes too long', () => {
+        vi.useFakeTimers()
+        const canWrite = () => {
+            try {
+                openDatabaseSession().assertOpen()
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        suspendDatabaseSessions()
+        expect(canWrite()).toBe(false)
+        resumeDatabaseSessions()
+        expect(canWrite()).toBe(true)
+
+        suspendDatabaseSessions()
+        vi.advanceTimersByTime(60_000)
+        expect(canWrite()).toBe(true)
+    })
     it('deletes all rows from user tables', async () => {
         const { db, teardown } = createTestDatabase()
         try {
@@ -50,6 +121,52 @@ describe('clearDatabase', () => {
             await db.run(sql`INSERT INTO accounts (address) VALUES ('C')`)
             const accounts = await db.all(sql`SELECT * FROM accounts`)
             expect(accounts).toHaveLength(1)
+        } finally {
+            teardown()
+        }
+    })
+
+    it('refuses a write whose session began before the clear, and only that one', async () => {
+        const { db, teardown } = createTestDatabase()
+        try {
+            await db.run(sql`CREATE TABLE accounts (address TEXT)`)
+            const insert = async (address: string) => {
+                await db.run(sql`INSERT INTO accounts VALUES (${address})`)
+            }
+            const before = openDatabaseSession()
+
+            await clearDatabase(db)
+
+            await expect(before.write(() => insert('OLD'))).rejects.toThrow(
+                DatabaseClearedError,
+            )
+            await openDatabaseSession().write(() => insert('NEW'))
+            expect(await db.values(sql`SELECT * FROM accounts`)).toEqual([
+                ['NEW'],
+            ])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('waits for a write already under way, then deletes what it saved', async () => {
+        const { db, teardown } = createTestDatabase()
+        try {
+            await db.run(sql`CREATE TABLE accounts (address TEXT)`)
+            let resume = () => {}
+            const written = openDatabaseSession().write(async () => {
+                await new Promise<void>(resolve => {
+                    resume = resolve
+                })
+                await db.run(sql`INSERT INTO accounts VALUES ('OLD')`)
+            })
+
+            const cleared = clearDatabase(db)
+            await new Promise(resolve => setTimeout(resolve, 5))
+            resume()
+            await Promise.all([written, cleared])
+
+            expect(await db.all(sql`SELECT * FROM accounts`)).toEqual([])
         } finally {
             teardown()
         }

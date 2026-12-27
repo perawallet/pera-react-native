@@ -16,6 +16,8 @@ import { Decimal } from 'decimal.js'
 import {
     runMigrations,
     migrations,
+    DatabaseClearedError,
+    endDatabaseSessions,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
@@ -135,6 +137,23 @@ describe('transaction repository', () => {
     // The syncer only fetches transactions newer than the newest cached one,
     // so a row that captured the backend's `asset(0)` placeholder is never
     // refetched — the read path is the only place it can be repaired.
+    it('stores no further transaction once the database is cleared', async () => {
+        const write = expect(
+            upsertTransactions({
+                db,
+                items: [makeTx({ id: 'TX1' }), makeTx({ id: 'TX2' })],
+                accountAddress: 'ACCT1',
+                scope: { chainId: 'algorand', networkId: 'testnet' } as const,
+            }),
+        ).rejects.toThrow(DatabaseClearedError)
+        await endDatabaseSessions()
+        await write
+
+        expect(
+            await db.all(sql.raw('SELECT * FROM transactions')),
+        ).toHaveLength(1)
+    })
+
     it('overrides a cached ALGO balance-impact placeholder on read', async () => {
         registerPlaceholderRepair()
         await upsertTransactions({

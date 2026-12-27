@@ -41,6 +41,7 @@ import type {
     SyncItemState,
     SyncState,
 } from '../models'
+import { BackupSyncAbortedError } from '../sync/types'
 import type {
     ContactImportFn,
     ContactImportSummary,
@@ -56,12 +57,14 @@ import { readableBackupChains } from '../sync/backupChains'
 import { holdUnwrittenPasskeys, recordImportResults } from '../sync/importRetry'
 import { holdAccountsInBackup } from '../sync/reviewActions'
 import { mergeRemoteSettings } from '../sync/settingsDocument'
+import { useCloudBackupStore } from '../store/store'
 import type { BackupKeys } from '../crypto/deriveBackupKeys'
 import {
     collectBackupItems,
     fetchBackupItems,
     previewBackupAccounts,
 } from './pullBackupItems'
+import { throwIfAborted } from './restoreRuns'
 import type {
     BackupAccountOption,
     FetchedBackup,
@@ -88,7 +91,9 @@ export class CloudBackupRestoreError extends AppError {
             {
                 category: ErrorCategory.STORAGE,
                 // The app's mutation cache logs this wrapper, not its cause.
-                expected: category === 'INVALID_ENCRYPTION_KEY',
+                expected:
+                    category === 'INVALID_ENCRYPTION_KEY' ||
+                    cause instanceof BackupSyncAbortedError,
             },
             cause instanceof Error ? cause : undefined,
         )
@@ -115,6 +120,8 @@ type PrepareCloudBackupRestoreParams = {
     argon2id?: Argon2idConfig
     deviceId: DeviceId
     onProgress?: (progress: RestoreProgress) => void
+    /** Once true, the restore stops before its next write. */
+    isAborted?: () => boolean
 }
 
 /** A backup unlocked and downloaded, with nothing written to the wallet yet. */
@@ -147,6 +154,8 @@ type CompleteCloudBackupRestoreParams = {
     /** Runs last, so a pinned launch account is already in the wallet. */
     importSettings: SettingsImportFn
     onProgress?: (progress: RestoreProgress) => void
+    /** Once true, the restore stops before its next write. */
+    isAborted?: () => boolean
 }
 
 type RestoreCloudBackupParams = PrepareCloudBackupRestoreParams &
@@ -171,6 +180,12 @@ export type RestoreCloudBackupResult = {
     newerAccountCount: number
 }
 
+/** True when the app stopped the restore, which the user is not told about. */
+export const isRestoreStopped = (error: unknown): boolean =>
+    error instanceof BackupSyncAbortedError ||
+    (error instanceof CloudBackupRestoreError &&
+        error.cause instanceof BackupSyncAbortedError)
+
 /** Reads the category off a rejection from {@link restoreCloudBackup}. */
 export const restoreErrorCategoryOf = (error: unknown): RestoreErrorCategory =>
     error instanceof CloudBackupRestoreError ? error.category : 'UNKNOWN'
@@ -191,6 +206,10 @@ const logFailure = (error: unknown, category: RestoreErrorCategory): void => {
         category,
     })
 }
+
+/** Which restore wrote the stored keys last: every restore uses the same ids,
+ *  and one that stalls can end after a later one stored its own. */
+let lastKeyWrite = 0
 
 /** Don't leave half-configured keys (incl. the persisted phrase) behind. */
 const cleanUpAfterRestoreFailure = async (): Promise<void> => {
@@ -242,10 +261,11 @@ const trackedItemsFromPull = (
 const importPasskeysSafely = async (
     importPasskeys: PasskeyImportFn,
     passkeys: PulledPasskey[],
+    isAborted?: () => boolean,
 ): Promise<PasskeyImportSummary> => {
     if (passkeys.length === 0) return { imported: 0, skipped: [], failed: [] }
     try {
-        const summary = await importPasskeys(passkeys)
+        const summary = await importPasskeys(passkeys, isAborted)
         if (summary.skipped.length > 0 || summary.failed.length > 0) {
             logger.warn('restoreCloudBackup: some passkeys were not written', {
                 skipped: summary.skipped.length,
@@ -254,6 +274,7 @@ const importPasskeysSafely = async (
         }
         return summary
     } catch (error) {
+        if (error instanceof BackupSyncAbortedError) throw error
         const reason = toError(error).message
         logger.warn('restoreCloudBackup: passkey import failed', {
             error: reason,
@@ -376,10 +397,16 @@ const deriveKeys = async (
     }
 }
 
-const failWith = async (error: unknown): Promise<never> => {
+const failWith = async (
+    error: unknown,
+    keyWrite: Nullable<number>,
+): Promise<never> => {
     const category = categorize(error)
-    logFailure(error, category)
-    await cleanUpAfterRestoreFailure()
+    if (!(error instanceof BackupSyncAbortedError)) logFailure(error, category)
+    const ownsStoredKeys =
+        keyWrite === lastKeyWrite &&
+        !useCloudBackupStore.getState().isConfigured()
+    if (ownsStoredKeys) await cleanUpAfterRestoreFailure()
     throw new CloudBackupRestoreError(category, error)
 }
 
@@ -396,13 +423,18 @@ export const prepareCloudBackupRestore = async ({
     argon2id,
     deviceId,
     onProgress,
+    isAborted,
 }: PrepareCloudBackupRestoreParams): Promise<PreparedCloudBackupRestore> => {
     onProgress?.({ phase: 'unlocking' })
     const { backupId, encryptionKey, authSecretKey, itemKey } =
         await deriveKeys(mnemonic, salt, argon2id)
+    let keyWrite: Nullable<number> = null
 
     try {
         onProgress?.({ phase: 'downloading' })
+        throwIfAborted(isAborted)
+        lastKeyWrite += 1
+        keyWrite = lastKeyWrite
         await persistBackupKeys({
             encryptionKey,
             authSecretKey,
@@ -411,6 +443,7 @@ export const prepareCloudBackupRestore = async ({
         })
 
         const fetched = await fetchBackupItems({ backupId, deviceId })
+        throwIfAborted(isAborted)
 
         /* A legacy backup's secrets payloads lack the `address` field and no
          * longer parse, while its address records still do: importing would
@@ -436,7 +469,7 @@ export const prepareCloudBackupRestore = async ({
             fetched,
         }
     } catch (error) {
-        return failWith(error)
+        return failWith(error, keyWrite)
     } finally {
         zeroBytes(encryptionKey)
         zeroBytes(authSecretKey)
@@ -517,7 +550,9 @@ export const completeCloudBackupRestore = async ({
     importSettings,
     isOnDevice = () => false,
     onProgress,
+    isAborted,
 }: CompleteCloudBackupRestoreParams): Promise<RestoreCloudBackupResult> => {
+    const keyWrite = lastKeyWrite
     try {
         const pull = await decryptPrepared(prepared)
         const accounts =
@@ -530,7 +565,9 @@ export const completeCloudBackupRestore = async ({
                 ? accounts
                 : withTheirSeeds(accounts, pull.accounts),
             (done, total) => onProgress?.({ phase: 'importing', done, total }),
+            isAborted,
         )
+        throwIfAborted(isAborted)
         onProgress?.({ phase: 'finishing' })
         const contactSummary = await importContactsSafely(
             importContacts,
@@ -539,7 +576,9 @@ export const completeCloudBackupRestore = async ({
         const passkeySummary = await importPasskeysSafely(
             importPasskeys,
             pull.passkeys,
+            isAborted,
         )
+        throwIfAborted(isAborted)
         importSettingsSafely(importSettings, pull.settings)
 
         return {
@@ -561,7 +600,7 @@ export const completeCloudBackupRestore = async ({
             ).length,
         }
     } catch (error) {
-        return failWith(error)
+        return failWith(error, keyWrite)
     }
 }
 
@@ -573,6 +612,7 @@ export const restoreCloudBackup = async ({
     argon2id,
     deviceId,
     onProgress,
+    isAborted,
     ...imports
 }: RestoreCloudBackupParams): Promise<RestoreCloudBackupResult> =>
     completeCloudBackupRestore({
@@ -582,8 +622,10 @@ export const restoreCloudBackup = async ({
             argon2id,
             deviceId,
             onProgress,
+            isAborted,
         }),
         selection: 'all',
         onProgress,
+        isAborted,
         ...imports,
     })

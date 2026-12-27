@@ -13,11 +13,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
+    clearDatabase,
     runMigrations,
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     getTransactionHistory,
     historyChainAdapters,
@@ -78,6 +80,35 @@ describe('refreshOpenSwapLegs', () => {
         teardown()
         historyChainAdapters.reset()
     })
+
+    it.each([
+        ['answers', async () => 'completed'],
+        ['fails', () => Promise.reject(new Error('offline'))],
+    ])(
+        'asks for no further row, and logs nothing, when a lookup %s after the database was cleared',
+        async (_outcome, settle) => {
+            await write(
+                legRow('FIRST', algorandXoDepositLeg({ order_id: 'A' })),
+                legRow('SECOND', algorandXoDepositLeg({ order_id: 'B' })),
+            )
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            const fetchOrderStatus = vi.fn(async () => {
+                await clearDatabase(db)
+                return settle()
+            })
+
+            await refreshOpenSwapLegs({
+                db,
+                scope,
+                accountAddress: 'ACCT1',
+                fetchOrderStatus,
+            })
+
+            expect(fetchOrderStatus).toHaveBeenCalledOnce()
+            expect(warn).not.toHaveBeenCalled()
+            warn.mockRestore()
+        },
+    )
 
     it("writes a settled order's status onto its open legs, and asks only about open ones", async () => {
         await write(

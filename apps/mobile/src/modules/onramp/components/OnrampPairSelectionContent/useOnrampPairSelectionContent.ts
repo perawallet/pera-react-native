@@ -33,6 +33,10 @@ import type { FilterOption } from '@components/FilterSelection'
 import { toChainFilterOptions } from '@modules/assets'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
+import {
+    useRampTokensFailure,
+    type RampTokensFailure,
+} from '@modules/onramp/hooks/useRampTokensFailure'
 
 export type OnrampSelectableToken = {
     token: RampToken
@@ -57,6 +61,7 @@ type UseOnrampPairSelectionContentResult = {
     searchFilter: string
     setSearchFilter: (value: string) => void
     isLoading: boolean
+    failure: RampTokensFailure
     /** The scope the listed tokens are bought onto. */
     listScope: ChainScope
     /** One chip per chain the account can be funded on; empty for fewer than two. */
@@ -97,9 +102,11 @@ export const useOnrampPairSelectionContent = ({
         [chainIds],
     )
 
-    const { data: listed, isLoading } = useRampDestinationsQuery({
+    const destinationsQuery = useRampDestinationsQuery({
         scope: listScope,
     })
+    const { data: listed, isLoading } = destinationsQuery
+    const failure = useRampTokensFailure(destinationsQuery)
     const { accountBalances } = useAccountBalancesQuery(
         account ? [account] : [],
         listScope,
@@ -179,6 +186,7 @@ export const useOnrampPairSelectionContent = ({
         searchFilter,
         setSearchFilter,
         isLoading,
+        failure,
         listScope,
         chainOptions,
         selectedChainId,
