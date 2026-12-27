@@ -46,7 +46,10 @@ const resolveEntropy = vi.fn(async (seedAddress: string) =>
 const resolveSeedKeyId = vi.fn(async (seedAddress: string, _chainId: string) =>
     seedAddress === 'SEEDADDRESS' ? 'local-seed-id' : null,
 )
+const isSeedOfScheme = vi.fn<(seedKeyId: string, scheme: string) => boolean>()
 vi.mock('../useResolveSeedEntropyForBackup', () => ({
+    isBackupSeedOfScheme: (seedKeyId: string, scheme: string) =>
+        isSeedOfScheme(seedKeyId, scheme),
     resolveBackupSeedKeyId: (seedAddress: string, chainId: string) =>
         resolveSeedKeyId(seedAddress, chainId),
 }))
@@ -151,6 +154,7 @@ describe('useCloudBackupPasskeyImport', () => {
         deriveEngineEntry.mockReset().mockResolvedValue('written')
         engineEntryExists.mockReset().mockReturnValue(false)
         resolveSeedKeyId.mockClear()
+        isSeedOfScheme.mockReset().mockReturnValue(true)
         ensureMainKey
             .mockReset()
             .mockImplementation(async seedKeyId => `${seedKeyId}-passkey-main`)
@@ -250,6 +254,46 @@ describe('useCloudBackupPasskeyImport', () => {
                     }),
                 )
             })
+
+            it('pins a secret rooted in an account root to that seed and mints nothing', async () => {
+                const prf = { ...PRF, scheme: 'bip39' }
+
+                await importWithPrf(prf)
+
+                expect(isSeedOfScheme).toHaveBeenCalledWith(
+                    'local-seed-id',
+                    'bip39',
+                )
+                expect(ensureMainKey).not.toHaveBeenCalled()
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf,
+                        parentKeyId: 'local-seed-id',
+                    }),
+                )
+            })
+
+            it.each([
+                [
+                    'is not here',
+                    () => resolveSeedKeyId.mockResolvedValueOnce(null),
+                ],
+                [
+                    'roots another scheme here',
+                    () => isSeedOfScheme.mockReturnValue(false),
+                ],
+            ])(
+                'names no parent for an account root whose seed %s',
+                async (_, arrange) => {
+                    arrange()
+
+                    await importWithPrf({ ...PRF, scheme: 'bip39' })
+
+                    expect(writeEntry).toHaveBeenCalledWith(
+                        expect.objectContaining({ parentKeyId: undefined }),
+                    )
+                },
+            )
 
             it('mints no main key for a secret this platform keys by another handle', async () => {
                 const summary = await importWithPrf({

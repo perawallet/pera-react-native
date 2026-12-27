@@ -20,7 +20,7 @@ export type PasskeyPrfInputs = {
     scheme: string
     /** The provider's `userHandle`: the user name on Android, the base64 user id on iOS. */
     userHandle: string
-    /** First-derived address of the seed owning a passkey main key root. */
+    /** First-derived address of the seed the root belongs to. */
     seedAddress?: string
 }
 

@@ -138,7 +138,11 @@ const prfSchemeOf = (
     const isReproducible =
         prf !== null &&
         reproducesPasskeyPrfHandle(params) &&
-        (prf.scheme !== PASSKEY_MAIN_KEY_SCHEME || parentKeyId !== undefined)
+        // An unnamed account root predates the seed reference and is left to
+        // the provider; a named root must be on this device.
+        ((prf.scheme !== PASSKEY_MAIN_KEY_SCHEME &&
+            prf.seedAddress === undefined) ||
+            parentKeyId !== undefined)
     return isReproducible ? prf.scheme : PASSKEY_NO_PRF_SCHEME
 }
 

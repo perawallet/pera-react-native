@@ -57,6 +57,13 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => ({ state: { keys: keystoreKeys() } }),
     keystoreSubtle: {},
+    PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
+}))
+
+const isSeedOfScheme = vi.fn<(seedKeyId: string, scheme: string) => boolean>()
+vi.mock('../useResolveSeedEntropyForBackup', () => ({
+    isBackupSeedOfScheme: (seedKeyId: string, scheme: string) =>
+        isSeedOfScheme(seedKeyId, scheme),
 }))
 
 vi.mock('@perawallet/wallet-core-passkeys', () => ({
@@ -144,6 +151,44 @@ describe('useListPasskeysForBackup', () => {
             seedAddress: 'SEED-REF',
         })
         expect(passkey.seedAddress).toBeUndefined()
+    })
+
+    const prfOfAccountRoot = () => ({
+        ...derivedInputs(),
+        seedKeyId: undefined,
+        prf: { scheme: 'bip39', userHandle: 'alice', seedKeyId: 'seed-1' },
+    })
+
+    it('names the seed of an account root the PRF secret derives from', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        isSeedOfScheme.mockReturnValue(true)
+        inputsFor.mockResolvedValue(prfOfAccountRoot())
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(isSeedOfScheme).toHaveBeenCalledWith('seed-1', 'bip39')
+        expect(passkey.prf).toEqual({
+            scheme: 'bip39',
+            userHandle: 'alice',
+            seedAddress: 'SEED-REF',
+        })
+    })
+
+    it('names no seed for a PRF parent that is not a wallet root of its scheme', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        isSeedOfScheme.mockReturnValue(false)
+        inputsFor.mockResolvedValue(prfOfAccountRoot())
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(passkey.prf).toEqual({ scheme: 'bip39', userHandle: 'alice' })
+        expect(backupSeedReferenceMock).not.toHaveBeenCalled()
     })
 
     const prfOfMainKey = () => ({

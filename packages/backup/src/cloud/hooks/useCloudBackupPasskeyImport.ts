@@ -36,6 +36,7 @@ import {
     writeNativePasskeyEntry,
 } from '@perawallet/wallet-core-passkeys'
 import { handOffSecret, zeroBytes } from '@perawallet/wallet-core-kms'
+import { PASSKEY_MAIN_KEY_SCHEME } from '@perawallet/wallet-extension-provider'
 import type { PasskeyBackupPayload } from '../models'
 import { BackupSyncAbortedError } from '../sync/types'
 import type {
@@ -43,7 +44,10 @@ import type {
     PasskeyImportSummary,
     PasskeySkipReason,
 } from '../sync/types'
-import { resolveBackupSeedKeyId } from './useResolveSeedEntropyForBackup'
+import {
+    isBackupSeedOfScheme,
+    resolveBackupSeedKeyId,
+} from './useResolveSeedEntropyForBackup'
 
 /** The owning seed as this device knows it. `seedKeyId` is local — the id the
  *  restoring device minted, not the one the collecting device had — and is what
@@ -137,17 +141,18 @@ export const useCloudBackupPasskeyImport = (
         [resolveSeedEntropy],
     )
 
-    /** This device's passkey main key of the seed the PRF secret derives from,
-     *  or `undefined` when it can't have one. Minted when missing: a restore
-     *  gives only the first wallet saved a main key, which may be another one. */
+    /** This device's root of the PRF secret, or `undefined` when it can't have
+     *  one. A main key is minted when missing: a restore gives only the first
+     *  wallet saved one, which may be another. An account root is the seed's
+     *  own key. */
     const prfParentKeyId = useCallback(
         async (
             payload: PasskeyBackupPayload,
             seedIds: SeedIdCache,
         ): Promise<Optional<string>> => {
             const { prf, origin } = payload
-            const seedAddress = prf?.seedAddress
-            if (seedAddress === undefined) return undefined
+            if (prf?.seedAddress === undefined) return undefined
+            const { seedAddress, scheme } = prf
             // A secret this platform keys by another handle is written off, so
             // no main key is minted for it.
             if (
@@ -167,9 +172,13 @@ export const useCloudBackupPasskeyImport = (
                     )
                 }
                 const seedKeyId = seedIds.get(seedAddress) ?? null
-                return seedKeyId === null
-                    ? undefined
-                    : await ensureSeedMainKey(seedKeyId)
+                if (seedKeyId === null) return undefined
+                if (scheme === PASSKEY_MAIN_KEY_SCHEME) {
+                    return await ensureSeedMainKey(seedKeyId)
+                }
+                return isBackupSeedOfScheme(seedKeyId, scheme)
+                    ? seedKeyId
+                    : undefined
             } catch (error) {
                 logger.warn(
                     'useCloudBackupPasskeyImport: passkey main key unavailable',

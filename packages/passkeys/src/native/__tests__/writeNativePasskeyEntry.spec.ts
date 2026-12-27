@@ -249,6 +249,21 @@ describe('writeNativePasskeyEntry PRF parent', () => {
         expect(metadata).not.toHaveProperty('parentKeyId')
     })
 
+    it('pins a credential to the account root its backup named', async () => {
+        const prf = {
+            scheme: 'bip39',
+            userHandle: OPAQUE_USER_ID,
+            seedAddress: 'SEED',
+        }
+
+        const metadata = await metadataFor({ prf, parentKeyId: 'seed-1' })
+
+        expect(metadata).toMatchObject({
+            scheme: 'bip39',
+            parentKeyId: 'seed-1',
+        })
+    })
+
     it.each([
         [
             'the other platform keyed it by another handle',
@@ -258,6 +273,10 @@ describe('writeNativePasskeyEntry PRF parent', () => {
             },
         ],
         ['its main key is not on this device', { prf: IOS_PRF }],
+        [
+            'the account root its backup named is not on this device',
+            { prf: { ...IOS_PRF, scheme: 'bip39' } },
+        ],
         [
             'its root is known to be lost',
             { prf: null, parentKeyId: PARENT_KEY_ID },

@@ -201,10 +201,11 @@ const prfInputsOf = (
         userHandle: metadata.userHandle,
     })
     if (!recorded || recorded.scheme === PASSKEY_NO_PRF_SCHEME) return undefined
-    const seedKeyId = seedKeyIdFromPasskeyMainKeyId(
-        readString(metadata, 'parentKeyId') ?? '',
-    )
-    return seedKeyId === null ? recorded : { ...recorded, seedKeyId }
+    const parentKeyId = readString(metadata, 'parentKeyId')
+    if (!parentKeyId) return recorded
+    // A parent that is not a main key is an account root: the seed's own key.
+    const seedKeyId = seedKeyIdFromPasskeyMainKeyId(parentKeyId) ?? parentKeyId
+    return { ...recorded, seedKeyId }
 }
 
 /** Unix ms, or 0 when the record never stored one. Not the clock: `createdAt`

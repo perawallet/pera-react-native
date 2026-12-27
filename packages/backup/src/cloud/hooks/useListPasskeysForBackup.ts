@@ -34,8 +34,10 @@ import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     getKeystoreStore,
     keystoreSubtle,
+    PASSKEY_MAIN_KEY_SCHEME,
 } from '@perawallet/wallet-extension-provider'
 import { backupSeedReference } from '../../chain-adapter'
+import { isBackupSeedOfScheme } from './useResolveSeedEntropyForBackup'
 import { useProvenPasskeysStore } from '../store/provenPasskeysStore'
 import type { BackupPasskey, LocalPasskey } from '../sync/types'
 
@@ -178,6 +180,13 @@ const prfForBackup = async (
 ): Promise<BackupPasskey['prf']> => {
     if (prf?.seedKeyId === undefined) return prf
     const { seedKeyId, ...inputs } = prf
+    // Only a main key names its seed in its id; another parent is checked.
+    if (
+        inputs.scheme !== PASSKEY_MAIN_KEY_SCHEME &&
+        !isBackupSeedOfScheme(seedKeyId, inputs.scheme)
+    ) {
+        return inputs
+    }
     try {
         return {
             ...inputs,

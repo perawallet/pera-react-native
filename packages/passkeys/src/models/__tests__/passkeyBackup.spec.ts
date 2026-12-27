@@ -543,6 +543,25 @@ describe('storedPasskeyBackupInputs', () => {
         expect(inputs?.seedKeyId).toBeUndefined()
     })
 
+    it('names an account root as the seed of the PRF secret it roots', async () => {
+        const derived = await derive()
+
+        const inputs = storedPasskeyBackupInputs(
+            recordFor(derived.publicKeySpkiDer, {
+                userHandle: 'Alice',
+                parentKeyId: 'seed-1',
+                scheme: 'bip39',
+            }),
+            derived.privateKey,
+        )
+
+        expect(inputs?.prf).toEqual({
+            scheme: 'bip39',
+            userHandle: 'Alice',
+            seedKeyId: 'seed-1',
+        })
+    })
+
     it('hands on the PRF inputs a restored record was given', async () => {
         const derived = await derive()
         const prf = {

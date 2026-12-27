@@ -50,6 +50,19 @@ export const resolveBackupSeedKeyId = async (
     return null
 }
 
+/** Whether `seedKeyId` is a bip39 wallet root the native providers read as
+ *  rooting `scheme`: they take it from the same `metadata.scheme`. */
+export const isBackupSeedOfScheme = (
+    seedKeyId: string,
+    scheme: string,
+): boolean =>
+    getKeystoreStore().state.keys.some(
+        key =>
+            key.id === seedKeyId &&
+            seedSchemeOf(key) === SeedScheme.Bip39 &&
+            key.metadata?.scheme === scheme,
+    )
+
 /**
  * Mirrors `useResolveHdSeedForBackup`, but in reverse: that hook starts from
  * an account's `keyPairId` and derives its seed's first-derived address; this
