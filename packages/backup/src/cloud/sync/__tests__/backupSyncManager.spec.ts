@@ -1653,7 +1653,12 @@ describe('BackupSyncManager', () => {
         })
         let releaseSync: () => void = () => {}
 
-        const deleteBehindSync = (mgr: BackupSyncManager) => {
+        const deleteBehindSync = (
+            mgr: BackupSyncManager,
+            options: Parameters<
+                BackupSyncManager['deleteAccountFromBackup']
+            >[1] = { accountId: 'sees' },
+        ) => {
             mockSyncBackup.mockImplementationOnce(
                 () =>
                     new Promise(resolve => {
@@ -1661,7 +1666,7 @@ describe('BackupSyncManager', () => {
                     }),
             )
             void mgr.syncNow()
-            return mgr.deleteAccountFromBackup('SHARED', { accountId: 'sees' })
+            return mgr.deleteAccountFromBackup('SHARED', options)
         }
 
         beforeEach(() => {
@@ -1694,6 +1699,32 @@ describe('BackupSyncManager', () => {
 
             expect(await outcome).toBe('refused')
             expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete once an account holds the address', async () => {
+            accountsState.current = []
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr, { reviewedKind: 'watch' })
+            accountsState.current = [holder('signs', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete the backup no longer leaves to its row', async () => {
+            accountsState.current = []
+            mockDeleteFromBackup.mockResolvedValueOnce(null)
+            const mgr = new BackupSyncManager(makeDeps())
+
+            expect(
+                await mgr.deleteAccountFromBackup('SHARED', {
+                    reviewedKind: 'watch',
+                }),
+            ).toBe('refused')
             mgr.stop()
         })
     })

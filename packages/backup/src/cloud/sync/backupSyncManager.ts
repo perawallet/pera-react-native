@@ -522,15 +522,19 @@ export class BackupSyncManager {
         return this.trackAction('account', address, 'delete', () =>
             this.runDelete(async (state, deps) => {
                 // Read again: the delete waited behind a sync, which can
-                // remove the account or bring in its key under the same id.
+                // remove the account, add one at the address or bring in its
+                // key under the same id.
                 const account = find()
                 const ownKinds = account && keylessBackupKindsOf(account)
                 const isGone = accountId !== undefined && !account
-                if (isGone || (wasKeyless && ownKinds === null)) return null
+                const hasAppeared = !requested && account !== undefined
+                if (isGone || hasAppeared) return null
+                if (wasKeyless && ownKinds === null) return null
                 // One address at a time, so the seed outlives every sibling
                 // that still derives from it and goes with the last.
                 let current = state
                 const keys: BackupItemKey[] = []
+                let isRefused = false
                 for (const each of account
                     ? accountAddressesOf(account)
                     : [address]) {
@@ -541,10 +545,16 @@ export class BackupSyncManager {
                         reviewedKind,
                         deps: reviewActionDeps(deps),
                     })
+                    if (!result) {
+                        isRefused = true
+                        continue
+                    }
                     current = result.state
                     keys.push(...result.keys)
                 }
-                return { state: current, keys }
+                return isRefused && keys.length === 0
+                    ? null
+                    : { state: current, keys }
             }),
         )
     }

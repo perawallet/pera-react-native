@@ -637,21 +637,31 @@ const deleteOwnKindsFromBackup = async (
     }
 }
 
-/** The records of `address` of a kind that holds no key when another
- *  account's record shares it, which a review row for that kind must not reach. */
-const keylessKeysBesideOthers = (
+/** What a review row of a kind that holds no key may delete: its own records
+ *  when another account's record shares the address, nothing (an empty list)
+ *  when the row is the whole copy, and null when the copy is not the row's to
+ *  delete. That is a record whose kind changed since the row was drawn, or a
+ *  live secret under it: an older client's watch account may have replaced
+ *  the record's kind, so a secret outweighs what the record says. */
+const keylessRowKeys = (
     state: SyncState,
     address: string,
     kinds: ReadonlySet<string>,
-): BackupItemKey[] => {
+    deps: ReviewActionDeps,
+): Nullable<BackupItemKey[]> => {
     const own = liveKeysFor(state, address).filter(isAccountKey)
     const keyless = own.filter(key => isItemOfKinds(state.items[key], kinds))
-    return keyless.length < own.length ? keyless : []
+    if (keyless.length < own.length) return keyless.length > 0 ? keyless : null
+    const hasSecret = accountAddressesIn(state, address).some(each =>
+        isLiveIn(state)(secretsItemKey(deps.hashAddress(each))),
+    )
+    return hasSecret ? null : []
 }
 
 /** `ownKinds` is set when the account being removed holds no key: it deletes
  *  only items of those kinds and keeps the rest for review. `reviewedKind` is
- *  the kind shown on the review row being deleted. */
+ *  the kind shown on the review row being deleted; null when the backup's
+ *  copy is no longer that row's to delete. */
 export const deleteFromBackup = async ({
     state,
     address,
@@ -664,12 +674,13 @@ export const deleteFromBackup = async ({
     ownKinds?: Nullable<ReadonlySet<string>>
     reviewedKind?: Nullable<BackupItemKind>
     deps: ReviewActionDeps
-}): Promise<BackupDeleteResult> => {
+}): Promise<Nullable<BackupDeleteResult>> => {
     if (ownKinds)
         return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
     if (reviewedKind && KEYLESS_KINDS.has(reviewedKind)) {
         const onlyKinds = new Set<string>([reviewedKind])
-        const keys = keylessKeysBesideOthers(state, address, onlyKinds)
+        const keys = keylessRowKeys(state, address, onlyKinds, deps)
+        if (keys === null) return null
         if (keys.length > 0) {
             const next = await deleteKeysFromBackup({
                 state,
