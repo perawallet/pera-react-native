@@ -13,7 +13,7 @@ Test Tags           settings
 
 *** Test Cases ***
 Settings Lists Its Sections
-    [Tags]    id:settings.list.sections    p0    rc
+    [Tags]    id:settings.list.sections    p0    rc    smoke-core
     Page Should Contain Element    ${SETTINGS_ITEM_SECURITY}
     Page Should Contain Element    ${SETTINGS_ITEM_NOTIFICATIONS}
     Page Should Contain Element    ${SETTINGS_ITEM_THEME}
@@ -116,6 +116,56 @@ Developer Mode Lists The Test Networks
         END
     END
 
+Custom Node Reads Its Genesis And Refuses A Blank Form
+    [Documentation]    The form is filled and then dropped without a valid save, so the wallet never leaves
+    ...                its own node.
+    [Tags]    id:settings.developer.custom-node    p2
+    [Teardown]    Leave Node Settings
+    Open Custom Node Form
+    Tap    tid=custom_network_reset_button
+    Scroll Until Tappable    tid=custom_network_save_button
+    Tap    tid=custom_network_save_button
+    Wait Until Page Contains    ${CUSTOM_NODE_URL_ERROR}    timeout=10s
+    Type Exactly    tid=custom_network_algod_url_input    ${CUSTOM_NODE_ALGOD_URL}
+    Type Exactly    tid=custom_network_algod_token_input    e2e-token
+    Dismiss Keyboard
+    Tap    tid=custom_network_fetch_button
+    Scroll Until Present    tid=custom_network_genesis_id_input
+    Wait Until Keyword Succeeds    30s    1s    Element Text Should Be    tid=custom_network_genesis_id_input
+    ...    testnet-v1.0
+    Type Exactly    tid=custom_network_indexer_url_input    not-a-url
+    Type Exactly    tid=custom_network_indexer_token_input    e2e-token
+    Type Exactly    tid=custom_network_genesis_hash_input    e2e-hash
+    Dismiss Keyboard
+    Tap    tid=custom_network_save_button
+    Wait Until Page Contains    ${CUSTOM_NODE_URL_ERROR}    timeout=10s
+
+Launch Account Choice Is Kept
+    [Tags]    id:settings.launch.choice    p2
+    Open Advanced Preferences
+    Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
+    TRY
+        # Last used is the default, so only the other choice shows that a choice is stored.
+        Tap    ${LAUNCH_SPECIFIC_RADIO}
+        Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
+        Tap Back
+        Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
+        Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
+    FINALLY
+        # Reopened from Settings: the case may have stopped on any screen.
+        Open Settings
+        Open Advanced Preferences
+        Tap Until    ${ADVANCED_LAUNCH_ITEM}    ${LAUNCH_SCREEN}
+        Tap    ${LAUNCH_LAST_USED_RADIO}
+        Switch Should Be    ${LAUNCH_LAST_USED_RADIO}    ${True}
+    END
+
+Connect From WalletConnect Settings Opens The Scanner
+    [Tags]    id:settings.walletconnect.scan    p2
+    Open From Settings    ${SETTINGS_ITEM_WALLET_CONNECT}    ${WALLET_CONNECT_CONNECT_BUTTON}
+    Tap Until    ${WALLET_CONNECT_CONNECT_BUTTON}    ${SCANNER_CLOSE}
+    Tap Until Gone    ${SCANNER_CLOSE}    ${SCANNER_CLOSE}
+
 Manage Cache Resets Banners And Refreshes The Cache
     [Documentation]    Both buttons answer with a success toast. Clearing the one-time flags is left out:
     ...                the Discover and staking cases already use it, and it changes what the next case sees.
@@ -157,9 +207,13 @@ Crypto Totals Show Under The Portfolio
     [Tags]    id:settings.currency.secondary-crypto    p1
     Open Currency Overview
     ${was_on}=    Switch Is On    ${CURRENCY_SECONDARY_TOGGLE}
+    VAR    ${original}    algo
     TRY
         Set Secondary Crypto    ${True}
         Wait Until Page Contains Element    ${CURRENCY_CRYPTO_ITEM}    timeout=10s
+        Tap Until    ${CURRENCY_CRYPTO_ITEM}    tid=secondary_crypto_option_algo
+        ${original}=    Current Secondary Crypto
+        Tap    tid=secondary_crypto_option_algo
         Go Home
         ${priced}=    Run Keyword And Return Status
         ...    Wait Until Page Contains Element    ${PORTFOLIO_SECONDARY_TOTAL}    timeout=30s
@@ -167,6 +221,12 @@ Crypto Totals Show Under The Portfolio
     FINALLY
         Open Settings
         Open Currency Overview
+        # The picker's row is drawn only while the line is on.
+        IF    $original != 'algo'
+            Set Secondary Crypto    ${True}
+            Tap Until    ${CURRENCY_CRYPTO_ITEM}    tid=secondary_crypto_option_${original}
+            Tap Until Gone    tid=secondary_crypto_option_${original}    tid=secondary_crypto_option_${original}
+        END
         Set Secondary Crypto    ${was_on}
     END
 
@@ -217,6 +277,7 @@ Cancelling Remove All Keeps The Wallet
 Terms Of Service Open In A Webview
     [Tags]    id:settings.support.terms    p2
     Open From Settings    ${SETTINGS_ITEM_TERMS}    ${WEBVIEW_CLOSE_BUTTON}
+    Tap    tid=webview_reload_button
     Tap    ${WEBVIEW_CLOSE_BUTTON}
     Wait Until Page Contains Element    ${SETTINGS_ITEM_TERMS}    timeout=10s
 

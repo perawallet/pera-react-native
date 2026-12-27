@@ -13,7 +13,10 @@
 import { useCallback } from 'react'
 import { useQuery, type RefetchOptions } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import {
+    getQueryRenderState,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { MultiSigAccount } from '../models'
 import { getMultisigAccountDetail } from '../api/endpoints'
 import type { CreateMultisigAccountResponse } from '../api/schema'
@@ -31,6 +34,7 @@ export type UseMultisigAccountDetailQueryResult = {
     isLoading: boolean
     isFetching: boolean
     isError: boolean
+    isPaused: boolean
     refetch: (options?: RefetchOptions) => unknown
 }
 
@@ -52,6 +56,7 @@ export const useMultisigAccountDetailQuery = ({
         isLoading: query.isLoading,
         isFetching: query.isFetching,
         isError: query.isError,
+        isPaused: getQueryRenderState(query).isPaused,
         refetch: query.refetch,
     }
 }

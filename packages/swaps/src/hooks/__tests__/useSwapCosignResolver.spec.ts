@@ -21,6 +21,7 @@ import {
 } from '../../__tests__/fakeSwapAdapter'
 import {
     settleCosignAttempt,
+    settleUnknownHandoff,
     useSwapCosignResolver,
 } from '../useSwapCosignResolver'
 
@@ -43,6 +44,7 @@ const mocks = vi.hoisted(() => ({
     markSubmissionUnknown: vi.fn(),
     resolveSubmissionAttempt: vi.fn(),
     setSubmissionSettledHandler: vi.fn(),
+    getSubmissionAttemptsByTxIds: vi.fn(),
     markHandoffSubmitted: vi.fn(),
     removeHandoff: vi.fn(),
     markConfirmed: vi.fn(),
@@ -66,7 +68,10 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 vi.mock('../../api', () => ({
     reportSwapOrder: mocks.reportSwapOrder,
 }))
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     decodeFromBase64: mocks.decodeFromBase64,
     logger: { warn: mocks.loggerWarn },
     toError: (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
@@ -87,6 +92,9 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
     markSubmissionUnknown: mocks.markSubmissionUnknown,
     resolveSubmissionAttempt: mocks.resolveSubmissionAttempt,
     setSubmissionSettledHandler: mocks.setSubmissionSettledHandler,
+    getSubmissionAttemptsByTxIds: mocks.getSubmissionAttemptsByTxIds,
+    OPEN_SUBMISSION_STATUSES: ['submitted', 'unknown', 'confirming'],
+    STALE_OPEN_ATTEMPT_MS: 60 * 60 * 1000,
 }))
 vi.mock('../../utils', async importOriginal => ({
     ...(await importOriginal<typeof import('../../utils')>()),
@@ -163,6 +171,7 @@ beforeEach(() => {
         markConfirmed: mocks.markConfirmed,
     })
     mocks.resolveSwapHandoffOutcome.mockResolvedValue(undefined)
+    mocks.getSubmissionAttemptsByTxIds.mockResolvedValue([])
 })
 
 describe('swaps/useSwapCosignResolver', () => {
@@ -183,6 +192,22 @@ describe('swaps/useSwapCosignResolver', () => {
         expect(cfg.handoffs).toEqual([onMainnet])
         expect(cfg.activeNetwork).toBeUndefined()
         expect(cfg.keyOf(onMainnet)).toBe('a')
+    })
+
+    it('leaves a submission with an unknown outcome to the settle handler', () => {
+        const accepted = makeRecord({
+            signRequestId: 'a',
+            submission: { txIds: ['txid-1'], submittedAt: 2, isUnknown: false },
+        })
+        const unknown = makeRecord({
+            signRequestId: 'b',
+            submission: { txIds: ['txid-2'], submittedAt: 2, isUnknown: true },
+        })
+        mocks.handoffs = { a: accepted, b: unknown }
+
+        render()
+
+        expect(config().handoffs).toEqual([accepted])
     })
 
     it('builds a with-signatures poll keyed by scope + id, gated on foreground and device id', () => {
@@ -303,10 +328,12 @@ describe('swaps/useSwapCosignResolver', () => {
         })
         const { deps } = mocks.resolveSwapHandoffOutcome.mock.calls[0][0]
 
-        deps.markSubmitted(['txid-1'])
-        expect(mocks.markHandoffSubmitted).toHaveBeenCalledWith('req-1', [
-            'txid-1',
-        ])
+        deps.markSubmitted(['txid-1'], { isUnknown: true })
+        expect(mocks.markHandoffSubmitted).toHaveBeenCalledWith(
+            'req-1',
+            ['txid-1'],
+            { isUnknown: true },
+        )
     })
 
     it('resolves a terminal outcome through resolveSwapHandoffOutcome with the record', () => {
@@ -499,6 +526,88 @@ describe('swaps/useSwapCosignResolver', () => {
         expect(mocks.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 
+    it('defers a settle that fires while the submit is still waiting, then settles once', async () => {
+        const handoff = makeRecord()
+        mocks.handoffs = { 'req-1': handoff }
+        let finishResolve: () => void = () => undefined
+        mocks.resolveSwapHandoffOutcome.mockReturnValue(
+            new Promise<void>(resolve => {
+                finishResolve = resolve
+            }),
+        )
+        render()
+        const handler = mocks.setSubmissionSettledHandler.mock.calls[0][2]
+        const resolving = config().resolve(
+            { kind: 'ready', assembledBytes: [] },
+            handoff,
+            {},
+        )
+
+        await expect(
+            handler(['txid-1'], 'mainnet', 'confirmed'),
+        ).rejects.toThrow()
+        expect(mocks.reportSwapOrder).not.toHaveBeenCalled()
+
+        mocks.handoffs = {
+            'req-1': makeRecord({
+                submission: {
+                    txIds: ['txid-1'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            }),
+        }
+        finishResolve()
+        await resolving
+        await handler(['txid-1'], 'mainnet', 'confirmed')
+
+        expect(mocks.reportSwapOrder).toHaveBeenCalledTimes(1)
+        expect(mocks.markConfirmed).toHaveBeenCalledTimes(1)
+        expect(mocks.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('finishes an unknown handoff from the verdict the ledger kept when the settle never reached it', async () => {
+        mocks.handoffs = {
+            'req-1': makeRecord({
+                submission: {
+                    txIds: ['txid-1'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            }),
+        }
+        mocks.getSubmissionAttemptsByTxIds.mockResolvedValue([
+            { status: 'confirmed', txIds: ['txid-1'], chainData: null },
+        ])
+
+        render()
+
+        await vi.waitFor(() =>
+            expect(mocks.removeHandoff).toHaveBeenCalledWith('req-1'),
+        )
+        expect(mocks.getSubmissionAttemptsByTxIds).toHaveBeenCalledWith(
+            expect.objectContaining({ scope: MAINNET, txIds: ['txid-1'] }),
+        )
+        expect(mocks.reportSwapOrder).toHaveBeenCalledTimes(1)
+        expect(mocks.markConfirmed).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads no ledger verdict while backgrounded', () => {
+        mocks.handoffs = {
+            'req-1': makeRecord({
+                submission: {
+                    txIds: ['txid-1'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            }),
+        }
+
+        render(false)
+
+        expect(mocks.getSubmissionAttemptsByTxIds).not.toHaveBeenCalled()
+    })
+
     it('registers no settle handler for a chain that cannot finish co-signed groups', () => {
         registerFakeSwapAdapter({ supportsCosignedSwaps: false })
 
@@ -643,6 +752,43 @@ describe('settleCosignAttempt', () => {
         )
     })
 
+    it.each(['confirmed', 'failed'] as const)(
+        'unknown: an earlier group settling as %s decides nothing for the group still in doubt',
+        async status => {
+            const handoff = makeRecord({
+                submission: {
+                    txIds: ['first', 'last'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            })
+            const deps = settleDeps()
+
+            await settleCosignAttempt(
+                { 'req-1': handoff },
+                MAINNET,
+                ['first'],
+                status,
+                deps,
+            )
+
+            expect(deps.markConfirmed).not.toHaveBeenCalled()
+            expect(deps.reportOrder).not.toHaveBeenCalled()
+            expect(deps.removeHandoff).not.toHaveBeenCalled()
+
+            await settleCosignAttempt(
+                { 'req-1': handoff },
+                MAINNET,
+                ['last'],
+                'confirmed',
+                deps,
+            )
+
+            expect(deps.reportOrder).toHaveBeenCalledTimes(1)
+            expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+        },
+    )
+
     it('failed: reports nothing, since the router settles it from the chain, and removes the handoff', async () => {
         const handoff = makeRecord({
             submission: { txIds: ['txid-1'], submittedAt: 2 },
@@ -720,5 +866,95 @@ describe('settleCosignAttempt', () => {
         expect(deps.markConfirmed).not.toHaveBeenCalled()
         expect(deps.reportOrder).not.toHaveBeenCalled()
         expect(deps.removeHandoff).not.toHaveBeenCalled()
+    })
+})
+
+describe('settleUnknownHandoff', () => {
+    const HOUR_MS = 60 * 60 * 1000
+    const SUBMITTED_AT = 1_000_000
+
+    const unknownRecord = (txIds: string[] = ['first', 'last']) =>
+        makeRecord({
+            submission: { txIds, submittedAt: SUBMITTED_AT, isUnknown: true },
+        })
+
+    const unknownDeps = (attempts: object[] = []) => ({
+        markConfirmed: vi.fn().mockResolvedValue(undefined),
+        reportOrder: vi.fn().mockResolvedValue(undefined),
+        removeHandoff: vi.fn(),
+        readAttempts: vi.fn().mockResolvedValue(attempts),
+    })
+
+    it('reports a group the ledger settled as confirmed, once, by its last id', async () => {
+        const deps = unknownDeps([
+            { status: 'confirmed', txIds: ['last'], chainData: null },
+        ])
+
+        await settleUnknownHandoff(unknownRecord(), deps, SUBMITTED_AT)
+
+        expect(deps.readAttempts).toHaveBeenCalledWith(MAINNET, ['last'])
+        expect(deps.markConfirmed).toHaveBeenCalledTimes(1)
+        expect(deps.reportOrder).toHaveBeenCalledTimes(1)
+        expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('drops a group the ledger settled as failed without reporting it sent', async () => {
+        const deps = unknownDeps([
+            { status: 'failed', txIds: ['last'], chainData: null },
+        ])
+
+        await settleUnknownHandoff(unknownRecord(), deps, SUBMITTED_AT)
+
+        expect(deps.markConfirmed).not.toHaveBeenCalled()
+        expect(deps.reportOrder).not.toHaveBeenCalled()
+        expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('leaves a row the reconciler can still prove, however old', async () => {
+        const deps = unknownDeps([
+            { status: 'unknown', txIds: ['last'], chainData: {} },
+        ])
+
+        await settleUnknownHandoff(
+            unknownRecord(),
+            deps,
+            SUBMITTED_AT + 5 * HOUR_MS,
+        )
+
+        expect(deps.removeHandoff).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['a group with no tx ids', [], []],
+        [
+            'a row with no chain data',
+            ['last'],
+            [{ status: 'unknown', txIds: ['last'], chainData: null }],
+        ],
+    ])(
+        '%s is kept inside the stale bound and dropped unreported past it',
+        async (_label, txIds, attempts) => {
+            const deps = unknownDeps(attempts)
+            const record = unknownRecord(txIds)
+
+            await settleUnknownHandoff(record, deps, SUBMITTED_AT + HOUR_MS)
+            expect(deps.removeHandoff).not.toHaveBeenCalled()
+
+            await settleUnknownHandoff(record, deps, SUBMITTED_AT + HOUR_MS + 1)
+            expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+            expect(deps.markConfirmed).not.toHaveBeenCalled()
+            expect(deps.reportOrder).not.toHaveBeenCalled()
+        },
+    )
+
+    it('leaves a handoff whose submit was answered', async () => {
+        const deps = unknownDeps()
+
+        await settleUnknownHandoff(
+            makeRecord({ submission: { txIds: ['a'], submittedAt: 1 } }),
+            deps,
+        )
+
+        expect(deps.readAttempts).not.toHaveBeenCalled()
     })
 })

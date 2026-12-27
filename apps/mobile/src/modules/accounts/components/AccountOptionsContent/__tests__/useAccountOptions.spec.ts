@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useAccountOptions } from '../useAccountOptions'
 import {
+    AccountIsAuthorityError,
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -89,7 +90,8 @@ const { mockToggleAccountNotification, mockIsTogglePending } = vi.hoisted(
         mockIsTogglePending: vi.fn(() => false),
     }),
 )
-const { mockIsInBackup } = vi.hoisted(() => ({
+const { mockIsInBackup, mockIsBackupOfAnotherHolder } = vi.hoisted(() => ({
+    mockIsBackupOfAnotherHolder: vi.fn(() => false),
     mockIsInBackup: vi.fn((_address: string) => true),
 }))
 const { mockIsCoveredByCloudBackup, mockRequiresMnemonicBackup } = vi.hoisted(
@@ -188,6 +190,7 @@ vi.mock('@perawallet/wallet-core-messages', async importOriginal => ({
 
 vi.mock('@modules/cloud-backup', () => ({
     useIsAccountInBackup: (address: string) => mockIsInBackup(address),
+    useIsBackupOfAnotherHolder: mockIsBackupOfAnotherHolder,
     DeleteFromBackupSheet: () => null,
 }))
 
@@ -226,6 +229,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         useRemoveAccount: () => mockRemoveAccount,
         useUpdateAccount: () => mockUpdateAccount,
         useAllAccounts: () => mockAllAccounts(),
+        getAllAccounts: () => mockAllAccounts(),
         useCanSignWith: (account?: WalletAccount | null) =>
             mockUseCanSignWith(account),
         useMultisigDetailsBackfill: () => ({ isBackfilling: false }),
@@ -329,6 +333,7 @@ describe('useAccountOptions', () => {
         useRemoteConfigStore.getState().resetState()
         mockIsAccountEnabled.mockReturnValue(true)
         mockIsInBackup.mockReturnValue(false)
+        mockIsBackupOfAnotherHolder.mockReturnValue(false)
         mockIsCloudBackupEnabled.mockReturnValue(true)
         mockIsCoveredByCloudBackup.mockReturnValue(false)
         mockHasBackupChains.mockReturnValue(true)
@@ -768,6 +773,7 @@ describe('useAccountOptions', () => {
             expect(mockIsInBackup).toHaveBeenCalledWith(ETH_ADDRESS)
             expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
                 ETH_ADDRESS,
+                { accountId: ethWatchAccount.id },
             )
         })
 
@@ -852,6 +858,38 @@ describe('useAccountOptions', () => {
                     hd: { account: 0, keyIndex: 0 },
                 },
             }
+
+            it.each([
+                ['mainnet', undefined],
+                [
+                    'testnet, while mainnet is selected',
+                    { chainId: 'algorand', networkId: 'testnet' },
+                ],
+            ] as const)(
+                'refuses removal while another account is rekeyed to its Algorand address on %s',
+                (_network, scope) => {
+                    seedAuthority('SOMEOTHERADDRESS', 'HDALGOADDRESS', scope)
+                    mockAllAccounts.mockReturnValue([
+                        evmFirstAccount,
+                        {
+                            ...algo25Account,
+                            id: 'acc-rekeyed',
+                            chains: {
+                                algorand: { address: 'SOMEOTHERADDRESS' },
+                            },
+                        },
+                    ])
+                    const { result } = render(evmFirstAccount)
+
+                    act(() => result.current.handleConfirmRemove())
+
+                    expect(mockRemoveAccount).not.toHaveBeenCalled()
+                    expect(mockErrorToast).toHaveBeenCalledWith(
+                        'account_options.remove_rekey_error_title',
+                        'account_options.remove_rekey_error_message',
+                    )
+                },
+            )
 
             it('keeps view-passphrase on the chain that backs the phrase up', () => {
                 const { result } = render(evmFirstAccount)
@@ -1219,6 +1257,21 @@ describe('useAccountOptions', () => {
             })
         })
 
+        const renameAlgo25 = async () => {
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+            await act(async () => {
+                await sheetOptionsOf(result.current)
+                    .find(o => o.id === 'rename-account')
+                    ?.onPress()
+            })
+        }
+
         it('closes options sheet and requests rename bottom sheet when pressed', async () => {
             mockRequestBottomSheet.mockResolvedValueOnce(undefined)
             const { result } = renderHook(() =>
@@ -1277,6 +1330,39 @@ describe('useAccountOptions', () => {
                 }),
                 expect.anything(),
             )
+        })
+
+        it('keeps a network added to the account while the rename sheet was open', async () => {
+            const withEthereum: WalletAccount = {
+                ...algo25Account,
+                chains: {
+                    ...algo25Account.chains,
+                    ethereum: { address: '0xabc', keyPairId: 'key-e' },
+                },
+            }
+            mockRequestBottomSheet.mockImplementation(async () => {
+                mockAllAccounts.mockReturnValue([withEthereum])
+                return 'New Name'
+            })
+
+            await renameAlgo25()
+
+            expect(mockUpdateAccount).toHaveBeenCalledWith({
+                ...withEthereum,
+                name: 'New Name',
+            })
+        })
+
+        it('saves nothing when the account was removed while the rename sheet was open', async () => {
+            mockRequestBottomSheet.mockImplementation(async () => {
+                mockAllAccounts.mockReturnValue([])
+                return 'New Name'
+            })
+
+            await renameAlgo25()
+
+            expect(mockUpdateAccount).not.toHaveBeenCalled()
+            expect(mockShowToast).not.toHaveBeenCalled()
         })
 
         it('does not update the account when rename is cancelled', async () => {
@@ -1448,6 +1534,27 @@ describe('useAccountOptions', () => {
             expect(mockRemoveAccount).not.toHaveBeenCalled()
         })
 
+        it('keeps the backup without asking when it belongs to the account that signs', async () => {
+            mockIsInBackup.mockReturnValue(true)
+            mockIsBackupOfAnotherHolder.mockReturnValue(true)
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: watchAccount,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+
+            expect(result.current.removeConfirmView).toBe('none')
+            expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
+                expect.any(String),
+                { accountId: watchAccount.id },
+            )
+            expect(mockRemoveAccount).toHaveBeenCalledWith(watchAccount.id)
+        })
+
         it('removes without asking when cloud backup is off', async () => {
             mockIsCloudBackupEnabled.mockReturnValue(false)
             const { result } = renderHook(() =>
@@ -1480,6 +1587,7 @@ describe('useAccountOptions', () => {
 
             expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
                 'ALGO25ADDRESS',
+                { accountId: 'acc-1' },
             )
             expect(mockRemoveAccount).toHaveBeenCalledWith('acc-1')
         })
@@ -1837,6 +1945,54 @@ describe('useAccountOptions', () => {
             expect(mockDeleteAccountFromBackup).not.toHaveBeenCalled()
             expect(mockKeepAccountInBackup).not.toHaveBeenCalled()
             expect(mockRemoveAccount).not.toHaveBeenCalled()
+        })
+
+        it('refuses the removal when an account is rekeyed to it while the backup choice is awaited', async () => {
+            mockIsInBackup.mockReturnValue(true)
+            mockAllAccounts.mockReturnValue([algo25Account, rekeyedAccount])
+            mockDeleteAccountFromBackup.mockImplementationOnce(async () => {
+                seedAuthority('REKEYEDADDRESS', 'ALGO25ADDRESS')
+                return 'settled'
+            })
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+            await act(async () => {
+                await result.current.handleDeleteFromBackup()
+            })
+
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+            expect(mockRecordRemovedAccount).not.toHaveBeenCalled()
+        })
+
+        it('shows the rekey error instead of success when the removal itself refuses', async () => {
+            mockAllAccounts.mockReturnValue([algo25Account, rekeyedAccount])
+            mockRemoveAccount.mockRejectedValueOnce(
+                new AccountIsAuthorityError(2),
+            )
+
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'account_options.remove_rekey_error_title',
+                'account_options.remove_rekey_error_message',
+            )
+            expect(mockShowToast).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
         })
 
         it('allows removal when no other accounts are rekeyed to it', async () => {

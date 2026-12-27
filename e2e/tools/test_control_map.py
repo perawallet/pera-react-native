@@ -148,6 +148,62 @@ const SHARE_ID = 'menu_share'
     assert [c.handler for c in scan_controls(src) if not c.ids] == ["onPress=lock"]
 
 
+def test_a_notice_action_is_its_button_and_not_an_option_too(tmp_path):
+    src = app(
+        tmp_path,
+        Notice="export const Notice = ({ testID, action }) => <PWButton testID={`${testID}-action`} onPress={action.onPress} />",
+        Screen="export const Screen = () => <><Notice testID='failed' action={{ labelKey: 'common.retry.label', onPress: retry }} />"
+               "<Notice testID='stalled' action={on ? { title: 'Retry', onPress: retry } : undefined} />"
+               "<Overlay action={{ title: 'Restart', onPress: restart }} />"
+               "<Empty testID='empty' action={{ label: 'Skip', onPress: skip, testID: 'empty_skip' }} /></>",
+    )
+    assert [c.handler for c in scan_controls(src) if c.tag == "option" and not c.ids] == ["onPress=restart"]
+    assert ids(src) == ["empty_skip", "failed-action", "stalled-action"]
+
+
+def test_a_word_inside_a_string_does_not_name_an_option(tmp_path):
+    src = app(tmp_path, useMenu="const a = { key: 'common.retry.label', onPress: retry }\nconst b = { title, onPress: lock }\n")
+    assert [c.handler for c in scan_controls(src)] == ["onPress=lock"]
+
+
+def keys(src):
+    return [c.key for c in scan_controls(src)]
+
+
+def test_a_key_without_an_id_ignores_comments_and_how_the_handler_is_wrapped(tmp_path):
+    one = "export const Screen = () => <PWButton onPress={() => open(link({ to: url }), 'https://pera.app')} />"
+    wrapped = """export const Screen = () => <PWButton onPress={() =>
+    // why it opens
+    open(
+        link({
+            to: url, /* where */
+        }),
+        'https://pera.app',
+    )
+} />"""
+    assert keys(app(tmp_path / "a", Screen=one)) == keys(app(tmp_path / "b", Screen=wrapped)) == [
+        "modules/demo/Screen.tsx: PWButton onPress={() => open(link({to: url}), 'https://pera.app')}"]
+
+
+def test_two_controls_of_a_file_with_one_handler_text_are_two_keys(tmp_path):
+    src = app(tmp_path, useMenu="""
+const options = [
+    { label: 'Hide', onPress: () =>
+        toggle(first) },
+    { label: 'Lock', onPress: () =>
+        toggle(second) },
+    { label: 'Show', onPress: () => toggle(first) },
+]
+""", Screen="export const Screen = () => <>\n<PWButton onPress={go} />\n<PWButton onPress={go} />\n</>")
+    assert keys(src) == [
+        "modules/demo/Screen.tsx: PWButton onPress={go}",
+        "modules/demo/Screen.tsx: PWButton onPress={go} #2",
+        "modules/demo/useMenu.tsx: option onPress=() => toggle(first)",
+        "modules/demo/useMenu.tsx: option onPress=() => toggle(second)",
+        "modules/demo/useMenu.tsx: option onPress=() => toggle(first) #2",
+    ]
+
+
 @pytest.mark.parametrize("body, resource, expected", [
     (["Click Element    tid=save"], "", "operated"),
     (["Page Should Contain Element    tid=save"], "", "seen"),
@@ -206,6 +262,7 @@ def test_wildcards_match_only_when_the_fixed_parts_agree():
     assert not matches(f"row_{ANY}", f"column_{WILD}")
     assert not matches("save", "save_all")
     assert not matches(f"row_notice_{ANY}-action", f"row_{WILD}")
+    assert not matches(f"backup_{ANY}_back_up", f"backup_restore_word_input_{WILD}")
 
 
 def test_a_control_only_a_local_case_operates_is_not_nightly_coverage(tmp_path):

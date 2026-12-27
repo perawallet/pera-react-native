@@ -35,6 +35,7 @@ export const InputScreen = () => {
         unavailableReason,
         handleRetry,
         isMaxDisabled,
+        isNextDisabled,
         cryptoValue,
         isFeeReserveHintVisible,
         setMax,
@@ -123,7 +124,7 @@ export const InputScreen = () => {
                     title={t('send_funds.input.next')}
                     style={styles.nextButton}
                     onPress={() => void handleNext()}
-                    isDisabled={!cryptoValue}
+                    isDisabled={isNextDisabled}
                     testID='send_input_next_button'
                 />
             }

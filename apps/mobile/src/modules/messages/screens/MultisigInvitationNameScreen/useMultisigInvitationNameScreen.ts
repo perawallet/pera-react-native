@@ -18,22 +18,23 @@ import {
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
-    buildAccount,
+    addSharedAccount,
+    AddressMismatchError,
+    DuplicateAccountError,
+    ensureAccountsWritable,
     findAccountByAddressOn,
     getAllAccounts,
     nextAccountName,
-    useAccountsStore,
     useAllAccounts,
     useSelectedAccountId,
-    withMultisigParameters,
 } from '@perawallet/wallet-core-accounts'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { useDeleteMultisigInvitationMutation } from '@perawallet/wallet-core-messages'
-import { multisigAdapterFor } from '@perawallet/wallet-core-multisig'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import { logger, toError, type Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationLock } from '@hooks/useNavigationLock'
 import { useToast } from '@hooks/useToast'
@@ -69,12 +70,12 @@ export const useMultisigInvitationNameScreen =
 
         const { t } = useLanguage()
         const { errorToast, successToast } = useToast()
+        const { showError } = useErrorToast()
         const { isAccountNameTaken } = useUniqueAccountName()
         const scope = useSelectedScope(ALGORAND_CHAIN_ID)
         const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
 
         const accounts = useAllAccounts()
-        const setAccounts = useAccountsStore(state => state.setAccounts)
         const { setSelectedAccountId } = useSelectedAccountId()
         const { setShouldPlayConfetti } = useShouldPlayConfetti()
 
@@ -126,69 +127,32 @@ export const useMultisigInvitationNameScreen =
                 return
             }
 
-            const alreadyExists = findAccountByAddressOn(
-                accounts,
-                ALGORAND_CHAIN_ID,
-                invitation.address,
-            )
-            if (alreadyExists) {
-                accountFunnel.failed('import_shared', null, 'duplicate')
-                errorToast(
-                    t('multisig.invitation.title'),
-                    t('multisig.invitation.already_added'),
-                )
-                return
-            }
-
             try {
                 setIsSaving(true)
 
-                // Re-derive the address from the invitation's (version,
-                // threshold, participants) and refuse to persist on mismatch.
-                // The inbox backend is a relay, not a trust anchor: an address
-                // that doesn't match its own participant set means the
-                // invitation is corrupt or tampered. Checked before the inbox
-                // delete so a bad invitation isn't consumed. Mirrors the QR
-                // import path in useNameMultisigScreen.
-                const adapter = multisigAdapterFor(scope)
-                const derivedAddress = adapter.deriveAddress({
-                    version: invitation.version,
-                    threshold: invitation.threshold,
-                    addresses: invitation.participantAddresses,
-                })
-                if (derivedAddress !== invitation.address) {
-                    accountFunnel.failed('import_shared', null, 'invalid')
-                    errorToast(
-                        t('multisig.import.address_mismatch_title'),
-                        t('multisig.import.address_mismatch_body'),
-                    )
-                    return
-                }
-
-                await deleteImportInboxMutation.mutateAsync({
-                    multisigAddress: invitation.address,
-                })
-
-                const newAccount = withMultisigParameters(
-                    buildAccount({
-                        name: trimmedName,
-                        custody: { kind: 'multisig' },
-                        chainId: adapter.chainId,
-                        chains: {
-                            [adapter.chainId]: { address: derivedAddress },
-                        },
-                    }),
-                    adapter.chainId,
-                    {
+                await ensureAccountsWritable()
+                const before = getAllAccounts()
+                const newAccount = addSharedAccount(scope, {
+                    name: trimmedName,
+                    parameters: {
                         version: invitation.version,
                         threshold: invitation.threshold,
                         addresses: invitation.participantAddresses,
                     },
-                )
+                    claimedAddress: invitation.address,
+                })
+                // Only once the account is saved. One left behind is cleaned up
+                // the next time the inbox opens.
+                void deleteImportInboxMutation
+                    .mutateAsync({ multisigAddress: invitation.address })
+                    .catch((error: unknown) =>
+                        // The name only: the message can carry the address.
+                        logger.warn('Accepted invitation not deleted', {
+                            error: toError(error).name,
+                        }),
+                    )
 
-                const before = getAllAccounts()
-                setAccounts([...before, newAccount])
-                accountFunnel.added('import_shared', adapter.chainId, before)
+                accountFunnel.added('import_shared', scope.chainId, before)
                 setSelectedAccountId(newAccount.id)
                 setShouldPlayConfetti(true)
                 successToast(
@@ -199,10 +163,22 @@ export const useMultisigInvitationNameScreen =
                 navigation.popToTop()
             } catch (error) {
                 accountFunnel.failed('import_shared', error)
-                errorToast(
-                    t('multisig.invitation.title'),
-                    t('multisig.invitation.accept_error'),
-                )
+                if (error instanceof AddressMismatchError) {
+                    errorToast(
+                        t('multisig.import.address_mismatch_title'),
+                        t('multisig.import.address_mismatch_body'),
+                    )
+                } else if (error instanceof DuplicateAccountError) {
+                    errorToast(
+                        t('multisig.invitation.title'),
+                        t('multisig.invitation.already_added'),
+                    )
+                } else {
+                    logger.error('Failed to save the shared account', {
+                        error: toError(error).name,
+                    })
+                    showError(error, t('multisig.invitation.accept_error'))
+                }
             } finally {
                 setIsSaving(false)
             }
@@ -210,18 +186,17 @@ export const useMultisigInvitationNameScreen =
             isSaving,
             scope,
             deviceId,
-            accounts,
             invitation.address,
             invitation.threshold,
             invitation.participantAddresses,
             invitation.version,
             trimmedName,
             deleteImportInboxMutation,
-            setAccounts,
             setSelectedAccountId,
             setShouldPlayConfetti,
             successToast,
             errorToast,
+            showError,
             navigation,
             allowProgrammaticNavigation,
             t,

@@ -196,8 +196,16 @@ const screenDataRequest = (
     }
     // Structural shape only; canonification and signer authorization stay in the pipeline.
     const parsed = arc60WireSchema.safeParse(params)
-    if (!parsed.success)
-        return { ok: false, reason: 'ARC-60 payload failed schema' }
+    if (!parsed.success) {
+        // Names only: a value is the user's or the dApp's.
+        const fields = new Set(
+            parsed.error.issues.map(({ path }) => path.join('.') || '(root)'),
+        )
+        return {
+            ok: false,
+            reason: `ARC-60 payload failed schema: ${[...fields].join(', ')}`,
+        }
+    }
     return { ok: true }
 }
 

@@ -14,11 +14,11 @@ Test Tags           migration
 
 *** Test Cases ***
 Pera 6 Single Account Comes Through
-    [Tags]    id:migration.pera6.single-account    p0
+    [Tags]    id:migration.pera6.single-account    p0    smoke-secrets
     Switcher Should List    ${{ [$PERA6_SINGLE_ADDRESS] }}    ${{ [$PERA6_SINGLE_NAME] }}
 
 Pera 6 HD Wallet Accounts Come Through
-    [Tags]    id:migration.pera6.hd-wallet    p0
+    [Tags]    id:migration.pera6.hd-wallet    p0    smoke-secrets
     Switcher Should List    ${PERA6_HD_ADDRESSES}    ${PERA6_HD_NAMES}
 
 Imported Accounts Show A Portfolio
@@ -29,6 +29,6 @@ Imported Accounts Show A Portfolio
     Displayed Number Should Be At Least    portfolio_primary_value    ${0}
 
 Imported Accounts Survive A Restart
-    [Tags]    id:migration.pera6.restart-keeps-accounts    p1
+    [Tags]    id:migration.pera6.restart-keeps-accounts    p1    smoke-secrets
     Relaunch Pera
     Switcher Should List    ${PERA6_HD_ADDRESSES}    ${PERA6_HD_NAMES}

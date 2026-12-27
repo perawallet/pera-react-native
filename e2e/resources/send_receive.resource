@@ -39,10 +39,8 @@ ${RECEIVE_BUTTON}                   tid=receive_button
 ${RECEIVE_QR_CODE}                  tid=receive_qr_code
 ${RECEIVE_COPY_ADDRESS}             tid=receive_copy_address_button
 ${RECEIVE_SHARE_ADDRESS}            tid=receive_share_address_button
-${COPIED_TOAST_TEXT}                Copied to clipboard
 ${SEND_ALGO_ROW}                    tid=asset-list-item-0
-# The send-info sheet over the numpad has no testID on its button.
-${SEND_INFO_UNDERSTAND}             xpath=//*[@text='I Understand' or @label='I Understand']
+${SEND_INFO_UNDERSTAND}             tid=send_info_understand
 ${SEND_NEXT_BUTTON}                 tid=send_input_next_button
 ${SEND_MAX_BUTTON}                  tid=send_input_max_button
 ${ADDRESS_SEARCH_INPUT}             tid=address_search_input
@@ -258,3 +256,12 @@ Warning Should Show Both Addresses
     ${similar}=    Evaluate    ''.join($similar.split())
     Should Be Equal    ${recipient}    ${FIXTURE_LOOK_ALIKE_ADDRESS}
     Should Be Equal    ${similar}    ${FIXTURE_CONTACT_ADDRESS}
+
+Write Send Note
+    [Documentation]    Opens the note sheet from ${button}, replaces its text and saves it.
+    [Arguments]    ${button}    ${note}
+    Scroll Until Tappable    ${button}
+    Tap Until    ${button}    tid=add_note_input
+    Clear Text    tid=add_note_input
+    Type Exactly    tid=add_note_input    ${note}
+    Tap Until Gone    tid=add_note_done_button    tid=add_note_input

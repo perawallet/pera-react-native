@@ -17,6 +17,7 @@ import {
     type AccountChainState,
     type ChainScope,
     type ChainScopeKey,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     registerStore,
@@ -37,7 +38,11 @@ export type AccountChainStateStore = {
         state: AccountChainState,
     ): void
     fillAccountChainStates(states: AccountChainStateSlice): void
-    removeAccountChainStates(address: string): void
+    /** Keeps the address's states on `heldChainIds`, which another account holds it on. */
+    removeAccountChainStates(
+        address: string,
+        heldChainIds?: readonly ChainId[],
+    ): void
     resetState(): void
 }
 
@@ -99,12 +104,13 @@ export const useAccountChainStateStore = create<AccountChainStateStore>(
             }
             if (isChanged) set({ states })
         },
-        removeAccountChainStates: address => {
+        removeAccountChainStates: (address, heldChainIds = []) => {
             const states = { ...get().states }
             let isChanged = false
             for (const key of Object.keys(states) as ChainScopeKey[]) {
                 const entries = states[key]
                 if (!entries || !(address in entries)) continue
+                if (heldChainIds.some(id => key.startsWith(`${id}/`))) continue
                 const { [address]: _removed, ...rest } = entries
                 states[key] = rest
                 isChanged = true

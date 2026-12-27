@@ -23,6 +23,7 @@ import {
     useBackupSyncActivityStore,
     useBackupSyncStateStore,
     type BackupAccountReview,
+    type BackupItemKind,
     type BackupReviewAction,
 } from '@perawallet/wallet-core-backup'
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
@@ -30,6 +31,7 @@ import {
     NoConnectionError,
     logger,
     toError,
+    type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
@@ -47,7 +49,10 @@ export type UseBackupAccountReviewResult = {
     isBusy: (address: string) => boolean
     backUpAccount: (address: string) => void
     addFromBackup: (address: string) => void
-    deleteFromBackup: (address: string) => void
+    deleteFromBackup: (
+        address: string,
+        accountKind: Nullable<BackupItemKind>,
+    ) => void
 }
 
 const TOAST_KEY: Record<
@@ -129,7 +134,8 @@ export const useBackupAccountReview = (): UseBackupAccountReviewResult => {
         [mutate],
     )
     const deleteFromBackup = useCallback(
-        (address: string) => mutate({ action: 'delete', id: address }),
+        (address: string, accountKind: Nullable<BackupItemKind>) =>
+            mutate({ action: 'delete', id: address, accountKind }),
         [mutate],
     )
 

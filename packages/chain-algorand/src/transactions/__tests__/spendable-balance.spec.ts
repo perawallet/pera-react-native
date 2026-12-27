@@ -23,6 +23,7 @@ import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 const mocks = vi.hoisted(() => ({
     getAccountChainStateRow: vi.fn(),
+    fetchAndPersistAccount: vi.fn(),
     getAccountHoldings: vi.fn(),
     isDelegatedAccount: vi.fn(),
     fetchOnChainAccountState: vi.fn(),
@@ -181,14 +182,27 @@ describe('readAlgorandSpendableBalance', () => {
         expect(result.emptyAccount?.amount).toEqual(new Decimal(49_000))
     })
 
-    it('reads a never-synced account as empty', async () => {
-        mocks.getAccountChainStateRow.mockResolvedValue(undefined)
+    it('reads the chain for a never-synced account rather than calling it empty', async () => {
+        mocks.getAccountChainStateRow
+            .mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(syncedState(100_000, 0))
+        mocks.fetchAndPersistAccount.mockResolvedValue(undefined)
 
         const result = await spendableOf()
 
-        expect(result.balance).toEqual(new Decimal(0))
-        expect(result.max).toEqual(new Decimal(0))
-        expect(result.reserved).toEqual(new Decimal(0))
+        expect(mocks.fetchAndPersistAccount).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ chainId: ALGORAND_CHAIN_ID }),
+            { isPriority: true },
+        )
+        expect(result.balance).toEqual(BALANCE)
+    })
+
+    it('fails when a never-synced account cannot be read, instead of reporting zero', async () => {
+        mocks.getAccountChainStateRow.mockResolvedValue(undefined)
+        mocks.fetchAndPersistAccount.mockRejectedValue(new Error('offline'))
+
+        await expect(spendableOf()).rejects.toThrow('offline')
     })
 
     it('offers the whole holding of a token, with no reserve or close-out', async () => {

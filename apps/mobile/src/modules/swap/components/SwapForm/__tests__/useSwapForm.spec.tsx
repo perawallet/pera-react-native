@@ -197,8 +197,26 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
     nativeAssetFor: () => ({ assetId: '0', decimals: 6 }),
-    useAssetsQuery: () => ({
+    useAssetsQuery: (
+        _scope: unknown,
+        _ids: string[],
+        options?: { fetchMissing?: boolean },
+    ) => ({
         data: new Map([
+            // Picked from the receive list: known only to the entry it filled.
+            ...(options?.fetchMissing
+                ? ([
+                      [
+                          '999',
+                          {
+                              assetId: '999',
+                              name: 'Not Held',
+                              unitName: 'NOHD',
+                              decimals: 3,
+                          },
+                      ],
+                  ] as const)
+                : []),
             [
                 '0',
                 {
@@ -406,6 +424,19 @@ describe('useSwapForm', () => {
             expect(result.current.canChooseProvider).toBe(canChoose)
         },
     )
+
+    it('quotes a pay asset the wallet does not hold', async () => {
+        mockFromAsset = '999'
+        const { result } = renderHook(() => useSwapForm(SCOPE))
+
+        await act(async () => {
+            result.current.handlePayAmountChange(new Decimal(5))
+        })
+
+        expect(mockCreateQuotes).toHaveBeenCalledWith(
+            expect.objectContaining({ sourceAmount: new Decimal('5000') }),
+        )
+    })
 
     it("resolves a manually chosen provider to that provider's best offer", async () => {
         const assetIn = { assetId: '0', unitName: 'ALGO', decimals: 6 }

@@ -14,18 +14,21 @@ Test Tags           ethereum
 
 *** Test Cases ***
 Imported Seed Derives The Test Vector Ethereum Address
-    [Tags]    id:ethereum.import.address    p0
+    [Tags]    id:ethereum.import.address    p0    smoke-secrets
     # On an iPhone the 24 words go in a letter at a time (Enter Recovery Phrase), about three minutes alone.
     [Timeout]    10 minutes
     Import Ethereum Test Vector
     ${address}=    Ethereum Address Of Selected Account
     Should Be Equal As Strings    ${address}    ${ETHEREUM_VECTOR_ADDRESS}    ignore_case=True
     ...    msg=The imported seed derived ${address} on Ethereum; the test vector says ${ETHEREUM_VECTOR_ADDRESS}.
+    @{accounts}=    Accounts In The Wallet
+    Should Contain    ${accounts}    ${ALGORAND_VECTOR_ADDRESS}
+    ...    msg=The imported seed derived ${accounts} on Algorand; the test vector says ${ALGORAND_VECTOR_ADDRESS}.
 
 Ethereum Send Reaches History On Sepolia
     [Documentation]    Sends to its own address, so a run spends only gas.
     # p1 keeps it out of the critical profile: a public Sepolia RPC stall would turn that red.
-    [Tags]    id:ethereum.send.sepolia    p1
+    [Tags]    id:ethereum.send.sepolia    p1    smoke-money
     # An import and the twelve Sepolia blocks a send needs to confirm outlast the default five minutes.
     [Timeout]    10 minutes
     [Teardown]    Leave Sepolia
@@ -70,7 +73,7 @@ Pending Sepolia Send Can Be Cancelled
 Private Key Is Revealed Behind The PIN
     [Documentation]    The key sits behind the PIN: the right one opens the sheet, and what it shows is the
     ...                key the account was imported from. Skips on a build with no private-key import.
-    [Tags]    id:ethereum.private-key.reveal    p1
+    [Tags]    id:ethereum.private-key.reveal    p1    smoke-secrets
     [Timeout]    10 minutes
     [Teardown]    Leave Key Account Case
     Start With Key Account Behind A Pin
@@ -79,7 +82,7 @@ Private Key Is Revealed Behind The PIN
     Revealed Key Should Be The Test Key
 
 Wrong PIN Does Not Reveal The Private Key
-    [Tags]    id:ethereum.private-key.reveal-wrong-pin    p1
+    [Tags]    id:ethereum.private-key.reveal-wrong-pin    p1    smoke-secrets
     [Timeout]    10 minutes
     [Teardown]    Leave Key Account Case
     Start With Key Account Behind A Pin
@@ -107,7 +110,7 @@ EVM Send Review On Arbitrum Shows Network Coin Fee And Total
 EVM Send Review On Polygon Shows Network Coin Fee And Total
     [Documentation]    Unfunded and unsigned: a zero-value send is reviewed, never confirmed. Polygon's coin
     ...                is POL, which is what a review rendered with Ethereum's scope gets wrong.
-    [Tags]    id:ethereum.send-review.polygon    p1    multi-chain
+    [Tags]    id:ethereum.send-review.polygon    p1    multi-chain    smoke-money
     [Setup]    Start With Fresh EVM Wallet
     Open EVM Send Review    137    Polygon
     EVM Send Review Should Show    Polygon    POL    forbidden_symbol=ETH

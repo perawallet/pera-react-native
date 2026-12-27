@@ -15,7 +15,7 @@ Test Tags           quantum
 New Quantum Account Has A 25-Word Passphrase
     [Documentation]    A quantum passphrase is 25 words where an HD one is 24, so the count proves the
     ...                created account holds a quantum key and not an ordinary one.
-    [Tags]    id:quantum.create.passphrase    p0
+    [Tags]    id:quantum.create.passphrase    p0    smoke-secrets
     Create Quantum Account
     Reveal Passphrase
     Passphrase Should Have Words    25

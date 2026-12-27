@@ -1149,7 +1149,7 @@
             "add_success": "Compte ajouté",
             "add_error": "Impossible d’ajouter ce compte. Veuillez réessayer.",
             "delete_sheet_title": "Supprimer du Cloud Backup ?",
-            "delete_sheet_body": "Cette action supprimera définitivement la sauvegarde de ce compte dans le cloud. Vous pourrez la refaire depuis votre appareil à tout moment.",
+            "delete_sheet_body": "Cette action supprimera définitivement la sauvegarde de ce compte dans le cloud. Toute phrase de récupération ou clé privée enregistrée avec lui sera également supprimée. Assurez-vous d’en avoir votre propre copie.",
             "delete_sheet_confirm": "Supprimer",
             "delete_sheet_cancel": "Annuler",
             "keep_action": "Conserver",
@@ -3661,7 +3661,8 @@
             "fee_shortfall": {
                 "title": "Pas assez de {{symbol}} pour les frais",
                 "body": "Cet envoi peut coûter jusqu’à {{fee}} de frais. Réduisez le montant ou choisissez des frais plus lents.",
-                "body_non_native": "Cet envoi peut coûter jusqu’à {{fee}} de frais sur {{network}}. Ajoutez des {{symbol}} ou choisissez des frais plus lents."
+                "body_non_native": "Cet envoi peut coûter jusqu’à {{fee}} de frais sur {{network}}. Ajoutez des {{symbol}} ou choisissez des frais plus lents.",
+                "body_fixed_fee": "Cet envoi coûte {{fee}} de frais de réseau. Ajoutez des {{symbol}} à ce compte et réessayez."
             },
             "fee_unavailable": {
                 "title": "Impossible d’estimer les frais",

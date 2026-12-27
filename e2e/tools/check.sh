@@ -11,15 +11,21 @@ dryrun() {
     --console quiet --log NONE --report NONE --outputdir "$OUT/$1" "$E2E_DIR/tests"
 }
 
-# The three share nothing, so they run at once and report in order, each with its own output.
-"$PYTHON" -m pytest "$E2E_DIR/tools" -q >"$OUT/pytest.log" 2>&1 & pytest=$!
-dryrun android >"$OUT/android.log" 2>&1 & android=$!
-dryrun ios >"$OUT/ios.log" 2>&1 & ios=$!
+# The three share nothing, so they run at once. Each prints its lines as they come, under its name:
+# a job that hangs until the CI timeout has still shown how far it and the others got.
+job() {
+  local name=$1
+  shift
+  { if "$@" 2>&1; then echo passed; else echo FAILED; false; fi; } |
+    while IFS= read -r line; do printf '[%s] %s\n' "$name" "$line"; done
+}
+export PYTHONUNBUFFERED=1
+job pytest "$PYTHON" -m pytest "$E2E_DIR/tools" -q & pytest=$!
+job android dryrun android & android=$!
+job ios dryrun ios & ios=$!
 
 failed=0
-for name in pytest android ios; do
-  if wait "${!name}"; then result=passed; else result=FAILED failed=1; fi
-  cat "$OUT/$name.log"
-  echo "$name $result"
+for pid in "$pytest" "$android" "$ios"; do
+  wait "$pid" || failed=1
 done
 exit "$failed"

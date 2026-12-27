@@ -14,11 +14,13 @@ import { useCallback, useMemo, useState } from 'react'
 import {
     getAccountDisplayName,
     type WalletAccount,
+    AccountIsAuthorityError,
     accountChainIdOf,
     accountsChainAdapters,
+    accountsDelegatedToAccount,
     addressOn,
-    authorityOf,
     chainAccountOf,
+    getAllAccounts,
     hasRecoverySeed,
     hasSigningKeys,
     isMultisigAccount,
@@ -68,7 +70,10 @@ import {
     useRevealPrivateKeyFlow,
     useViewPassphraseFlow,
 } from '@modules/view-passphrase'
-import { useIsAccountInBackup } from '@modules/cloud-backup'
+import {
+    useIsAccountInBackup,
+    useIsBackupOfAnotherHolder,
+} from '@modules/cloud-backup'
 import {
     useIsCloudBackupAvailable,
     useIsCloudBackupAvailableFor,
@@ -155,6 +160,7 @@ export const useAccountOptions = ({
     const sheetTitle = getAccountDisplayName(account, accountChainId)
     const address = addressOn(account, scope) ?? ''
     const isInBackup = useIsAccountInBackup(address)
+    const isBackupOfAnotherHolder = useIsBackupOfAnotherHolder(account, address)
     const isCoveredByCloudBackup = useIsAccountCoveredByCloudBackup(account)
     const requiresMnemonicBackup = useRequiresMnemonicBackup(account)
     const launchBackupFlow = useBackupFlowLauncher()
@@ -277,7 +283,10 @@ export const useAccountOptions = ({
             },
         })
         if (!newName) return
-        updateAccount({ ...account, name: newName })
+        // The sheet's account is a copy from when it opened.
+        const current = getAllAccounts().find(({ id }) => id === account.id)
+        if (!current) return
+        updateAccount({ ...current, name: newName })
         showToast(
             {
                 title: t('account_options.rename_success'),
@@ -286,7 +295,7 @@ export const useAccountOptions = ({
             },
             { delayLength: 'short' },
         )
-    }, [onClose, requestBottomSheet, account, updateAccount, showToast, t])
+    }, [onClose, requestBottomSheet, account.id, updateAccount, showToast, t])
 
     const handleToggleNotifications = useCallback(() => {
         if (notificationsAddress === undefined) return
@@ -317,28 +326,38 @@ export const useAccountOptions = ({
         onClose,
     ])
 
+    const showRekeyedDependentsError = useCallback(
+        (count: number) =>
+            errorToast(
+                t('account_options.remove_rekey_error_title'),
+                t('account_options.remove_rekey_error_message', { count }),
+            ),
+        [errorToast, t],
+    )
+
     /** Runs before the cloud-backup question, not with the removal: answering
      *  "Delete" would drop the backup copy of an account the guard then
      *  refuses to remove. */
     const blockedByRekeyedDependents = useCallback((): boolean => {
-        const rekeyedToThisAccount = accounts.filter(
-            a => authorityOf(a, scope) === address && a.id !== account.id,
-        )
-        if (rekeyedToThisAccount.length === 0) return false
+        const dependents = accountsDelegatedToAccount(account, getAllAccounts())
+        if (dependents.length === 0) return false
 
-        errorToast(
-            t('account_options.remove_rekey_error_title'),
-            t('account_options.remove_rekey_error_message', {
-                count: rekeyedToThisAccount.length,
-            }),
-        )
+        showRekeyedDependentsError(dependents.length)
         return true
-    }, [accounts, scope, address, account.id, errorToast, t])
+    }, [account, showRekeyedDependentsError])
 
-    const performRemoveAccount = useCallback(() => {
+    const performRemoveAccount = useCallback(async () => {
         const hasOtherAccounts = accounts.length > 1
         recordRemovedAccount(account)
-        void removeAccount(account.id)
+        try {
+            await removeAccount(account.id)
+        } catch (error) {
+            if (!(error instanceof AccountIsAuthorityError)) {
+                throw error
+            }
+            showRekeyedDependentsError(error.dependentCount)
+            return
+        }
         showToast(
             {
                 title: t('account_options.remove_account_success_message'),
@@ -356,6 +375,7 @@ export const useAccountOptions = ({
         account,
         recordRemovedAccount,
         removeAccount,
+        showRekeyedDependentsError,
         navigation,
         showToast,
         t,
@@ -384,27 +404,10 @@ export const useAccountOptions = ({
     const finishRemove = useCallback(() => {
         setRemoveConfirmView('none')
         onClose()
-        performRemoveAccount()
-    }, [onClose, performRemoveAccount])
-
-    const handleConfirmRemove = useCallback(() => {
-        if (blockedByRekeyedDependents()) {
-            setRemoveConfirmView('none')
-            onClose()
-            return
-        }
-        if (isCloudBackupAvailable && isInBackup) {
-            setRemoveConfirmView('cloud-backup-delete')
-            return
-        }
-        finishRemove()
-    }, [
-        blockedByRekeyedDependents,
-        isCloudBackupAvailable,
-        isInBackup,
-        onClose,
-        finishRemove,
-    ])
+        // Asked again: a rekey can land while the backup choice is awaited.
+        if (blockedByRekeyedDependents()) return
+        void performRemoveAccount()
+    }, [onClose, blockedByRekeyedDependents, performRemoveAccount])
 
     const { pendingKey: pendingBackupChoice, run: runBackupChoice } =
         useSingleFlight<BackupChoice>()
@@ -438,16 +441,53 @@ export const useAccountOptions = ({
         [runBackupChoice, errorToast, t, finishRemove, address],
     )
 
+    const deleteFromBackup = useCallback(
+        async () =>
+            (await getBackupSyncManager().deleteAccountFromBackup(address, {
+                accountId: account.id,
+            })) !== 'refused',
+        [address, account.id],
+    )
+
     const handleDeleteFromBackup = useCallback(() => {
         return finishRemoveWithBackupChoice(
             'delete',
-            async () =>
-                (await getBackupSyncManager().deleteAccountFromBackup(
-                    address,
-                )) !== 'refused',
+            deleteFromBackup,
             i18nKey('cloud_backup.accounts.delete_error'),
         )
-    }, [finishRemoveWithBackupChoice, address])
+    }, [finishRemoveWithBackupChoice, deleteFromBackup])
+
+    const handleConfirmRemove = useCallback(() => {
+        if (blockedByRekeyedDependents()) {
+            setRemoveConfirmView('none')
+            onClose()
+            return
+        }
+        if (isCloudBackupAvailable && isInBackup) {
+            // The copy is another account's, so there is no choice: only what
+            // this account wrote itself goes.
+            if (isBackupOfAnotherHolder) {
+                void finishRemoveWithBackupChoice(
+                    'keep',
+                    deleteFromBackup,
+                    i18nKey('cloud_backup.accounts.keep_error'),
+                )
+                return
+            }
+            setRemoveConfirmView('cloud-backup-delete')
+            return
+        }
+        finishRemove()
+    }, [
+        blockedByRekeyedDependents,
+        isCloudBackupAvailable,
+        isInBackup,
+        isBackupOfAnotherHolder,
+        finishRemoveWithBackupChoice,
+        deleteFromBackup,
+        onClose,
+        finishRemove,
+    ])
 
     const handleKeepInBackup = useCallback(() => {
         return finishRemoveWithBackupChoice(

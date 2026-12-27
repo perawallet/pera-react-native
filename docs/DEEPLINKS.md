@@ -142,6 +142,11 @@ chain capability is off, whatever its source.
 - **A page has two ways in.** A navigation goes through `useWebViewNavigationGuard`, which applies the
   page policy per link type. The `openNativeURI` bridge method dispatches any parseable link without
   it, so the bridge's trusted-origin gate (`usePeraWebviewInterface`) is what keeps other origins out.
+- **A browser link from an untrusted page never stacks a sheet.** `internal-browser` and
+  `discover-browser` open a browser sheet only from the trusted Discover origin's top frame; any
+  other page could pile sheets over the app with them. From its top frame the link loads in place on
+  iOS, which gives the page nothing it could not do by navigating itself. On Android it is dropped:
+  the WebView reports every frame as the top one, and a subframe must not replace the page it sits in.
 - **The browser extension registers no schemes.** It reads chain URIs only from its paste field.
 
 ## Adding a chain

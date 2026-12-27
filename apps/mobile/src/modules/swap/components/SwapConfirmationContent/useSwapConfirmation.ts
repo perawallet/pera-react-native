@@ -22,8 +22,10 @@ import {
 } from '@perawallet/wallet-core-assets'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
+import { useRemoteConfig } from '@perawallet/wallet-core-remote-config'
 import {
     formatSwapRate,
+    readSwapPriceImpactThresholds,
     swapRate,
     scopeOfSwapAsset,
     useSwapSourceCostQuery,
@@ -88,6 +90,8 @@ export const useSwapConfirmation = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const haptics = useHaptics()
+    const { low: lowImpactThreshold, high: highImpactThreshold } =
+        readSwapPriceImpactThresholds(useRemoteConfig())
     const swapAccount = useSwapAccount()
     const { usdToPreferred } = useCurrency(scope)
     const { sourceCost, isLoading: isSourceCostLoading } =
@@ -95,10 +99,13 @@ export const useSwapConfirmation = ({
 
     const assetInId = quote.assetIn.assetId
     const assetOutId = quote.assetOut.assetId
-    const { data: inAssets } = useAssetsQuery(scope, [assetInId])
+    const { data: inAssets } = useAssetsQuery(scope, [assetInId], {
+        fetchMissing: true,
+    })
     const { data: outAssets } = useAssetsQuery(
         scopeOfSwapAsset(quote.assetOut.ref),
         [assetOutId],
+        { fetchMissing: true },
     )
     const receiveScope = useMemo<Nullable<ChainScope>>(
         () =>
@@ -200,7 +207,7 @@ export const useSwapConfirmation = ({
         [quote, t],
     )
 
-    const isPriceImpactHigh = hasHighPriceImpact(quote)
+    const isPriceImpactHigh = hasHighPriceImpact(quote, highImpactThreshold)
 
     useHapticOnCrossing(isPriceImpactHigh, haptics.warning)
 
@@ -211,10 +218,11 @@ export const useSwapConfirmation = ({
 
     const priceImpactStyle = useMemo(() => {
         if (!quote.priceImpact) return styles.detailValue
-        if (quote.priceImpact.lessThan(1)) return styles.priceImpactLow
+        if (quote.priceImpact.lessThan(lowImpactThreshold))
+            return styles.priceImpactLow
         if (!isPriceImpactHigh) return styles.priceImpactMedium
         return styles.priceImpactHigh
-    }, [quote.priceImpact, styles, isPriceImpactHigh])
+    }, [quote.priceImpact, lowImpactThreshold, isPriceImpactHigh, styles])
 
     const crossChainNote = useMemo(() => {
         if (!receiveScope) return null

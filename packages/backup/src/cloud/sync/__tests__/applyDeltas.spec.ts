@@ -10,13 +10,16 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     BackupItemStatus,
     BackupItemType,
     DeltaOperation,
     createEmptySyncState,
+    type SyncItemState,
 } from '../../models'
+import { registerAlgorandAccountsAdapter } from '../../../__tests__/backupChainFixtures'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { applyDeltas } from '../applyDeltas'
 import { BackupSyncAbortedError } from '../types'
 import { reconcileSettings } from '../reconcileSettings'
@@ -39,6 +42,7 @@ const baseDeps = () => ({
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
     isAborted: vi.fn(() => false),
+    listAccounts: vi.fn((): WalletAccount[] => []),
     importPasskeys: vi.fn(async () => ({
         imported: 0,
         skipped: [],
@@ -393,6 +397,52 @@ describe('applyDeltas', () => {
         })
     })
 
+    it('holds an account that now signs instead of importing it over a queued watch delete', async () => {
+        const deps = baseDeps()
+        deps.readItems.mockResolvedValue([
+            { key: 'accounts/X', ver: 4, hash: 'rh', payload: 'enc' },
+        ])
+        deps.decrypt.mockReturnValue(
+            JSON.stringify({ type: 'algo25', address: 'X', customName: null }),
+        )
+        const state = createEmptySyncState('b')
+        state.items['accounts/X'] = {
+            type: BackupItemType.ACCOUNT,
+            knownVer: 3,
+            baseVer: 3,
+            isDirty: false,
+            pendingDelete: true,
+            pendingDeleteKinds: ['watch'],
+            status: BackupItemStatus.ACTIVE,
+            lastRemoteHash: 'old',
+            localContentHash: 'h',
+            address: 'X',
+            accountType: 'watch',
+        }
+
+        const next = await applyDeltas({
+            state,
+            deltas: [
+                {
+                    seq: 9,
+                    key: 'accounts/X',
+                    type: BackupItemType.ACCOUNT,
+                    ver: 4,
+                    status: BackupItemStatus.ACTIVE,
+                    op: DeltaOperation.UPSERT,
+                    hash: 'rh',
+                },
+            ],
+            deps,
+        })
+
+        expect(deps.importAccounts).not.toHaveBeenCalled()
+        expect(next.items['accounts/X']).toMatchObject({
+            pendingImport: true,
+            accountType: 'algo25',
+        })
+    })
+
     // The address record is safe to read; the secret is not.
     it('leaves a held account secrets record undownloaded', async () => {
         const deps = baseDeps()
@@ -505,6 +555,142 @@ describe('applyDeltas', () => {
             status: BackupItemStatus.IGNORED,
             pendingImport: false,
         })
+    })
+})
+
+describe('applyDeltas: an account whose record changed but not its secret', () => {
+    const RECORD_KEY = 'account-records/X'
+    const SECRETS_KEY = 'secrets/X'
+    const contents: Record<string, unknown> = {
+        [RECORD_KEY]: {
+            formatVersion: 2,
+            customName: 'Renamed',
+            updatedAt: 2,
+            chains: [
+                { chain: 'algorand', type: 'standaloneKey', address: 'X' },
+            ],
+        },
+        [SECRETS_KEY]: {
+            type: 'standaloneKey',
+            chain: 'algorand',
+            address: 'X',
+            privateKey: 'aa',
+        },
+    }
+    const settled = {
+        type: BackupItemType.ACCOUNT,
+        knownVer: 1,
+        baseVer: 1,
+        isDirty: false,
+        status: BackupItemStatus.ACTIVE,
+        lastRemoteHash: 'h1',
+        localContentHash: 'c1',
+        address: 'X',
+    }
+    const applyRename = async (
+        held: Partial<Record<string, Partial<SyncItemState>>> = {},
+        accounts: WalletAccount[] = [],
+    ) => {
+        const deps = baseDeps()
+        deps.listAccounts.mockReturnValue(accounts)
+        deps.readItems.mockImplementation(
+            async (_backupId: string, _deviceId: string, keys: string[]) =>
+                keys.map(key => ({ key, ver: 2, hash: 'h2', payload: key })),
+        )
+        deps.decrypt.mockImplementation((payload: string) =>
+            JSON.stringify(contents[payload]),
+        )
+        const state = createEmptySyncState('b')
+        state.items[RECORD_KEY] = {
+            ...settled,
+            addresses: ['X'],
+            ...held[RECORD_KEY],
+        }
+        state.items[SECRETS_KEY] = { ...settled, ...held[SECRETS_KEY] }
+        state.items['secrets/OTHER'] = { ...settled, address: 'OTHER' }
+        await applyDeltas({
+            state,
+            deltas: [
+                {
+                    seq: 2,
+                    key: RECORD_KEY,
+                    type: BackupItemType.ACCOUNT,
+                    ver: 2,
+                    status: BackupItemStatus.ACTIVE,
+                    op: DeltaOperation.UPSERT,
+                    hash: 'h2',
+                },
+            ],
+            deps,
+        })
+        return deps
+    }
+
+    beforeEach(() => registerAlgorandAccountsAdapter())
+
+    it('imports the account with the secret the backup holds for it', async () => {
+        const deps = await applyRename()
+
+        expect(deps.readItems).toHaveBeenCalledWith('did:pera:ADDR', 'dev', [
+            RECORD_KEY,
+            SECRETS_KEY,
+        ])
+        expect(deps.importAccounts).toHaveBeenCalledWith(
+            [
+                expect.objectContaining({
+                    address: 'X',
+                    secretsPayload: contents[SECRETS_KEY],
+                }),
+            ],
+            undefined,
+            deps.isAborted,
+        )
+    })
+
+    it.each([
+        ['leaves the secret unread', 'local', [RECORD_KEY]],
+        ['reads the secret', 'watch', [RECORD_KEY, SECRETS_KEY]],
+    ] as const)(
+        '%s when a %s account here holds the address',
+        async (_name, kind, keys) => {
+            const deps = await applyRename({}, [
+                {
+                    id: 'here',
+                    name: '',
+                    custody: { kind },
+                    chains: { algorand: { address: 'X' } },
+                } as WalletAccount,
+            ])
+
+            expect(deps.readItems).toHaveBeenCalledWith(
+                'did:pera:ADDR',
+                'dev',
+                keys,
+            )
+        },
+    )
+
+    it('does not bring back an account whose delete is still queued', async () => {
+        const deps = await applyRename({
+            [RECORD_KEY]: { pendingDelete: true },
+            [SECRETS_KEY]: { pendingDelete: true },
+        })
+
+        expect(deps.readItems).toHaveBeenCalledWith('did:pera:ADDR', 'dev', [
+            RECORD_KEY,
+        ])
+        expect(deps.importAccounts).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['the account', RECORD_KEY],
+        ['its secret', SECRETS_KEY],
+    ])('leaves the secret unread while %s is held', async (_name, key) => {
+        const deps = await applyRename({ [key]: { pendingImport: true } })
+
+        expect(deps.readItems).toHaveBeenCalledWith('did:pera:ADDR', 'dev', [
+            RECORD_KEY,
+        ])
     })
 })
 

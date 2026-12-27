@@ -133,4 +133,51 @@ describe('BackupWebSocketClient', () => {
         sock._close(1000)
         expect(scheduled).toHaveLength(0)
     })
+
+    it('opens no socket when disconnected while the key is being read', async () => {
+        const key = Promise.withResolvers<string>()
+        const socketFactory = vi.fn(makeFakeSocket)
+        const client = new BackupWebSocketClient({
+            ...baseDeps(),
+            withAuthSecretKey: (() => key.promise) as never,
+            socketFactory,
+            onEvent: () => undefined,
+        })
+        const connecting = client.connect()
+
+        client.disconnect()
+        key.resolve('sig')
+        await connecting
+
+        expect(socketFactory).not.toHaveBeenCalled()
+    })
+
+    it('reports a key that could not be read and tries again', async () => {
+        const deps = baseDeps()
+        const withAuthSecretKey = vi
+            .fn(deps.withAuthSecretKey as () => Promise<string>)
+            .mockRejectedValueOnce(new Error('keystore busy'))
+        const scheduled: Array<() => void> = []
+        const socketFactory = vi.fn(makeFakeSocket)
+        const events: unknown[] = []
+        const client = new BackupWebSocketClient({
+            ...deps,
+            withAuthSecretKey: withAuthSecretKey as never,
+            socketFactory,
+            scheduler: {
+                setTimeout: ((fn: () => void) => {
+                    scheduled.push(fn)
+                    return 1
+                }) as never,
+                clearTimeout: () => undefined,
+            },
+            onEvent: e => events.push(e),
+        })
+
+        await client.connect()
+        expect(events).toEqual([{ kind: 'error', error: expect.any(Error) }])
+
+        await scheduled[0]()
+        expect(socketFactory).toHaveBeenCalledOnce()
+    })
 })
