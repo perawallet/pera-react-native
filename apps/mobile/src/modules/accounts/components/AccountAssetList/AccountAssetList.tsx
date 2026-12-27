@@ -211,9 +211,6 @@ export const AccountAssetList = ({
                 // the viewport to wherever that row went. This list only ever
                 // reorders or narrows — never prepends — so anchoring costs it.
                 maintainVisibleContentPosition={{ disabled: true }}
-                // Render further ahead so fast flings on a long asset list don't
-                // outrun the cell renderer and leave blank gaps.
-                drawDistance={2000}
                 ItemSeparatorComponent={ItemSeparator}
                 automaticallyAdjustKeyboardInsets
                 contentContainerStyle={styles.rootContainer}

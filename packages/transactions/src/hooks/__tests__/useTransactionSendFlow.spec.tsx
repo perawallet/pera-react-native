@@ -16,6 +16,7 @@ import { renderHook, act } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import {
     useTransactionSendFlow,
@@ -672,6 +673,33 @@ describe('useTransactionSendFlow', () => {
             networkId: 'mainnet',
         })
         expect(mockInvalidateBalances).toHaveBeenCalled()
+    })
+
+    it('claimAssetInbox: saves no credit when the database was cleared during submit', async () => {
+        mockSubmit.mockImplementationOnce(async () => {
+            await endDatabaseSessions()
+            return { txIds: ['tx1'] }
+        })
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
+        await act(async () => {
+            const id = await result.current.execute({
+                params: {
+                    sendMode: 'claimAssetInbox',
+                    sender: SENDER_ACCOUNT,
+                    asset: { assetId: '99', decimals: 0 } as any,
+                    shouldClaimAlgo: false,
+                    amount: new Decimal(250),
+                },
+            })
+            expect(id).toBe('tx1')
+        })
+        expect(mockAddToAssetHolding).not.toHaveBeenCalled()
+        expect(mockFetchAndPersistAssets).not.toHaveBeenCalled()
     })
 
     it('claimAssetInbox without amount: skips the optimistic credit', async () => {

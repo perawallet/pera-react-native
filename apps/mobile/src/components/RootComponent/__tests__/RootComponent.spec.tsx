@@ -132,6 +132,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAbandonedImportSeedSweep: vi.fn(),
     useHiddenTokensInvalidation: vi.fn(),
     useRegisteredChainIds: vi.fn(() => ['algorand']),
+    WIPE_IN_PROGRESS_KEY: 'wipe-in-progress',
 }))
 
 // The T&C gate is the trigger this test drives: real usePromptContainer,

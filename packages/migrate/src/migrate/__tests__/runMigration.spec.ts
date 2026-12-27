@@ -14,6 +14,8 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import {
     logger,
     readAbsent,
+    readFailed,
+    readValue,
     setMigrationOutcomeSink,
     type MigrationOutcomeEvent,
     type ReadFailureReason,
@@ -25,6 +27,7 @@ import {
     type MigrationStepName,
     type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
+import { createLegacyReadReport } from '@perawallet/wallet-extension-platform/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useMigrationGateStore } from '../../store'
 
@@ -576,6 +579,103 @@ describe('step-version orchestration', () => {
         expect(result.completed).toBe(false)
         expect(service.setCompletedStepVersions).not.toHaveBeenCalled()
         expect(mockedRunMigrationLoop).not.toHaveBeenCalled()
+    })
+
+    describe('when the database of account names could not be read', () => {
+        beforeEach(() => {
+            useMigrationGateStore.getState().resetState()
+        })
+
+        const dataWithNamesRead = (reason: ReadFailureReason) => {
+            const reads = createLegacyReadReport('android', readValue(1))
+            return {
+                ...emptyLegacyData(),
+                accounts: [
+                    {
+                        address: 'A',
+                        secretKey: readValue(new Uint8Array([1, 2])),
+                    },
+                ],
+                reads: {
+                    ...reads,
+                    android: {
+                        ...reads.android!,
+                        databases: [
+                            {
+                                dbName: 'pera_database',
+                                schemaVersion: readFailed(reason),
+                            },
+                        ],
+                    },
+                },
+            } as unknown as LegacyMigrationData
+        }
+
+        it('imports nothing yet when the read may work next launch', async () => {
+            const data = dataWithNamesRead('unavailable')
+            const service = buildMigrationService({
+                getLegacyData: vi.fn().mockResolvedValue(data),
+            })
+
+            const result = await runMigration(service, buildDeps())
+
+            expect(result).toMatchObject({
+                completed: false,
+                incompleteReason: 'get-legacy-data-threw',
+            })
+            expect(service.setCompletedStepVersions).not.toHaveBeenCalled()
+            expect(mockedRunMigrationLoop).not.toHaveBeenCalled()
+            expect(data.accounts[0].secretKey).toEqual(
+                readValue(new Uint8Array([0, 0])),
+            )
+        })
+
+        it('imports without the names once the read has failed on two earlier runs', async () => {
+            const service = buildMigrationService({
+                getLegacyData: vi
+                    .fn()
+                    .mockImplementation(async () =>
+                        dataWithNamesRead('unavailable'),
+                    ),
+            })
+
+            const deferred = [
+                await runMigration(service, buildDeps()),
+                await runMigration(service, buildDeps()),
+            ]
+            expect(deferred.map(result => result.incompleteReason)).toEqual([
+                'get-legacy-data-threw',
+                'get-legacy-data-threw',
+            ])
+            expect(mockedRunMigrationLoop).not.toHaveBeenCalled()
+
+            const result = await runMigration(service, buildDeps())
+
+            expect(result.completed).toBe(true)
+            expect(
+                mockedRunMigrationLoop.mock.calls[0][0].accounts,
+            ).toHaveLength(1)
+        })
+
+        it.each([
+            ['can never be read', 'corrupt', {}],
+            [
+                'may be read later but the accounts are in',
+                'unavailable',
+                { accounts: MIGRATION_STEP_TARGET_VERSIONS.accounts },
+            ],
+        ] as const)('imports when it %s', async (_label, reason, versions) => {
+            const service = buildMigrationService({
+                getLegacyData: vi
+                    .fn()
+                    .mockResolvedValue(dataWithNamesRead(reason)),
+            })
+            await service.setCompletedStepVersions(versions)
+
+            const result = await runMigration(service, buildDeps())
+
+            expect(result.completed).toBe(true)
+        })
     })
 
     it('writes the sentinel only when every step reached its target', async () => {

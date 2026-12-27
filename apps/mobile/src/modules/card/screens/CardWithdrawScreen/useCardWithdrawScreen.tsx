@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { useCardPendingWithdrawalQuery } from '@perawallet/wallet-core-card'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -30,10 +31,10 @@ type UseCardWithdrawScreenResult = {
     destinationAccount: Nullable<WalletAccount>
     /** USDC on the card, formatted; a placeholder while not read yet. */
     balanceDisplay: string
-    /** The balance could not be read, which blocks the form. */
-    isBalanceUnavailable: boolean
+    /** What could not be read, which blocks the form; null when all of it was. */
+    unavailableBodyKey: Nullable<I18nKey>
     isOffline: boolean
-    onRetryBalance: () => void
+    onRetry: () => void
     /** Raw typed amount string, or null/undefined when empty. */
     // lanekeep-ignore-next-line pera/amount-types reason: the keypad's raw text, which can be a partial entry like `0.`; the Decimal is derived from it
     amount: Maybe<string>
@@ -57,9 +58,14 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
         balance: cardBalance,
         isLoading: isBalanceLoading,
         isOffline,
-        refetch: onRetryBalance,
+        refetch: refetchBalance,
     } = useCardEscrowBalance()
-    const { pending } = useCardPendingWithdrawalQuery(scope)
+    const {
+        pending,
+        isLoading: isPendingLoading,
+        isUnavailable: isPendingUnavailable,
+        refetch: refetchPending,
+    } = useCardPendingWithdrawalQuery(scope)
 
     const {
         amount: value,
@@ -81,7 +87,28 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
         amountDecimal.gt(0) &&
         amountDecimal.lte(cardBalance)
     const isWithdrawDisabled =
-        !destinationAccount || !isValidAmount || hasPendingWithdrawal
+        !destinationAccount ||
+        !isValidAmount ||
+        hasPendingWithdrawal ||
+        isPendingLoading ||
+        isPendingUnavailable
+
+    const isBalanceUnavailable = cardBalance === null && !isBalanceLoading
+    const unavailableBodyKeyOf = (): Nullable<I18nKey> => {
+        if (isBalanceUnavailable) return i18nKey('peraCard.credits.error_body')
+        return isPendingUnavailable
+            ? i18nKey('peraCard.withdraw.status_error')
+            : null
+    }
+    const onRetry = useCallback(() => {
+        if (isBalanceUnavailable) refetchBalance()
+        if (isPendingUnavailable) refetchPending()
+    }, [
+        isBalanceUnavailable,
+        refetchBalance,
+        isPendingUnavailable,
+        refetchPending,
+    ])
 
     const isConfirmationOpenRef = useRef(false)
 
@@ -115,9 +142,9 @@ export const useCardWithdrawScreen = (): UseCardWithdrawScreenResult => {
     return {
         destinationAccount,
         balanceDisplay,
-        isBalanceUnavailable: cardBalance === null && !isBalanceLoading,
+        unavailableBodyKey: unavailableBodyKeyOf(),
         isOffline,
-        onRetryBalance,
+        onRetry,
         amount: value,
         handleKey,
         isWithdrawDisabled,

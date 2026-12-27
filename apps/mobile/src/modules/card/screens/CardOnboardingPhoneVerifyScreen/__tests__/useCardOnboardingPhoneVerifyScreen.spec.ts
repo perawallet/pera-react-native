@@ -321,6 +321,8 @@ describe('useCardOnboardingPhoneVerifyScreen', () => {
             result.current.handleResend()
         })
 
+        // The rejected code is no longer the one to enter.
+        expect(mockSetCodeVerificationError).toHaveBeenCalledWith(null)
         expect(mockSendMutateAsync).toHaveBeenCalledWith({
             phoneCountryCode: '44',
             phoneNumber: '7400846282',
@@ -330,14 +332,21 @@ describe('useCardOnboardingPhoneVerifyScreen', () => {
         expect(result.current.canResend).toBe(false)
     })
 
-    it('does not re-send while a send is already in flight', async () => {
-        mockSendIsPending = true
-        const { result } = renderVerifyHook()
+    it.each([
+        ['send', true, false],
+        ['verification', false, true],
+    ])(
+        'does not re-send while a %s is in flight',
+        async (_, isSending, isVerifying) => {
+            mockSendIsPending = isSending
+            mockVerifyIsPending = isVerifying
+            const { result } = renderVerifyHook()
 
-        await act(async () => {
-            result.current.handleResend()
-        })
+            await act(async () => {
+                result.current.handleResend()
+            })
 
-        expect(mockSendMutateAsync).not.toHaveBeenCalled()
-    })
+            expect(mockSendMutateAsync).not.toHaveBeenCalled()
+        },
+    )
 })

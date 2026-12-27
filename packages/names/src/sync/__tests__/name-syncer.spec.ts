@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { fetchAndPersistNames } from '../name-syncer'
 import {
     NAME_BULK_CHUNK_SIZE,
@@ -96,6 +97,32 @@ describe('fetchAndPersistNames', () => {
         expect(mockGetStaleOrMissingAddresses).toHaveBeenCalledTimes(1)
         const passed = mockGetStaleOrMissingAddresses.mock.calls[0][0].addresses
         expect(passed).toHaveLength(1)
+    })
+
+    it('saves no name when the database was cleared during the read', async () => {
+        mockFetchAddressNames.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return [{ address: ADDR_A, name: ALICE }]
+        })
+
+        await fetchAndPersistNames([ADDR_A], ALGORAND_MAINNET)
+
+        expect(mockUpsertNameEntries).not.toHaveBeenCalled()
+    })
+
+    it('asks for no further batch once the database was cleared', async () => {
+        mockFetchAddressNames.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return []
+        })
+        const addresses = Array.from(
+            { length: NAME_BULK_CHUNK_SIZE * 2 },
+            (_, i) => makeAddress(i),
+        )
+
+        await fetchAndPersistNames(addresses, ALGORAND_MAINNET)
+
+        expect(mockFetchAddressNames).toHaveBeenCalledOnce()
     })
 
     it('skips fetch when all addresses are cached and fresh', async () => {

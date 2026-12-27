@@ -34,6 +34,10 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { upsertAssets } from '@perawallet/wallet-core-assets'
 import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     createIntegrityHolds,
     isChainRefusedError,
     isIntegrityRequiredError,
@@ -109,6 +113,7 @@ type PendingRead = {
     isFirstSync: boolean
     /** The user asked for this read, so the backend's caches are skipped. */
     isUserRefresh: boolean
+    session: DatabaseSession
     resolve: (snapshot: AccountStateSnapshot) => void
     reject: (error: unknown) => void
 }
@@ -307,13 +312,14 @@ const toSnapshot = (
 const persistNftReads = async (
     scope: ChainScope,
     reads: NftRead[],
+    session: DatabaseSession,
 ): Promise<NftRead[]> => {
     const assets = reads.flatMap(read =>
         read?.status === 'fulfilled' ? read.value.assets : [],
     )
     if (assets.length === 0) return reads
     try {
-        await upsertAssets({ items: assets, scope })
+        await session.write(() => upsertAssets({ items: assets, scope }))
         return reads
     } catch (reason) {
         return reads.map(read =>
@@ -564,7 +570,10 @@ const readBatch = async (
                   }),
               ),
           )
-              .then(settled => persistNftReads(scope, settled))
+              // The oldest read's: if its session is open, so are the others.
+              .then(settled =>
+                  persistNftReads(scope, settled, reads[0]!.session),
+              )
               .then(settled => {
                   recordNftReads(detection, nftKeys, settled)
                   return settled
@@ -806,8 +815,9 @@ const readBatch = async (
             isPassDue[index] ? wholeListRead.balances : heldListedBalances
         ).get(getAddress(read.address))!
         // Recorded before the off-list merge, so an airdrop never counts. A
-        // preview of an address the wallet doesn't hold records nothing.
-        if (read.isPersisted) {
+        // preview of an address the wallet doesn't hold records nothing, nor
+        // does a read that outlived a wipe.
+        if (read.isPersisted && read.session.isOpen()) {
             const heldListedIds = [...holder.tokens]
                 .filter(([, balance]) => balance > 0n)
                 .map(([id]) => id)
@@ -915,6 +925,7 @@ const coalescedAccountReads = (
                 isPersisted: hint.isPersisted === true,
                 isFirstSync: hint.priorChainState === undefined,
                 isUserRefresh: hint.isUserRefresh === true,
+                session: openDatabaseSession(),
                 tokenScanBlock:
                     hint.priorChainState?.family === 'evm'
                         ? hint.priorChainState.tokenScanBlock

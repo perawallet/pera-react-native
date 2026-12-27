@@ -16,6 +16,7 @@ import {
     LedgerDeviceNotFoundError,
 } from '@perawallet/wallet-extension-ledger-shared'
 import { connectAndDiscoverAccounts } from '../connectAndDiscover'
+import { LEDGER_DISCONNECT_TIMEOUT_MS } from '../ledgerTimeouts'
 import type {
     LedgerTransport,
     LedgerTransportProvider,
@@ -117,9 +118,60 @@ describe('connectAndDiscoverAccounts', () => {
         expect(transport.disconnect).toHaveBeenCalled()
     })
 
-    describe('connect timeout', () => {
+    describe('timeouts', () => {
         afterEach(() => {
             vi.useRealTimers()
+        })
+
+        it('fails when an address read stalls, even if the disconnect stalls too', async () => {
+            vi.useFakeTimers()
+            const transport: LedgerTransport = {
+                ...createMockTransport(0),
+                getAddress: vi.fn(() => new Promise<never>(() => {})),
+                disconnect: vi.fn(() => new Promise<never>(() => {})),
+            }
+
+            const promise = connectAndDiscoverAccounts({
+                provider: createMockProvider(transport),
+                deviceId: 'test-device-id',
+                chainId: 'algorand',
+            })
+            const assertion = expect(promise).rejects.toThrow(
+                LedgerDeviceNotFoundError,
+            )
+            await vi.advanceTimersByTimeAsync(
+                LEDGER_CONNECTION_TIMEOUT_MS + LEDGER_DISCONNECT_TIMEOUT_MS,
+            )
+            await assertion
+            expect(transport.disconnect).toHaveBeenCalledOnce()
+        })
+
+        it('reports a stalled read only once the link has closed, so a retry connects afresh', async () => {
+            vi.useFakeTimers()
+            const transport: LedgerTransport = {
+                ...createMockTransport(0),
+                getAddress: vi.fn(() => new Promise<never>(() => {})),
+                disconnect: vi.fn(
+                    () => new Promise<void>(r => setTimeout(r, 5000)),
+                ),
+            }
+            const onFailure = vi.fn()
+
+            void connectAndDiscoverAccounts({
+                provider: createMockProvider(transport),
+                deviceId: 'test-device-id',
+                chainId: 'algorand',
+            }).catch(onFailure)
+
+            await vi.advanceTimersByTimeAsync(
+                LEDGER_CONNECTION_TIMEOUT_MS + 4999,
+            )
+            expect(transport.disconnect).toHaveBeenCalledOnce()
+            expect(onFailure).not.toHaveBeenCalled()
+            await vi.advanceTimersByTimeAsync(1)
+            expect(onFailure).toHaveBeenCalledWith(
+                expect.any(LedgerDeviceNotFoundError),
+            )
         })
 
         it('rejects as device-not-found when connect never settles', async () => {

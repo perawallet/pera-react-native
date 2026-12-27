@@ -11,6 +11,7 @@
  */
 
 import { logger, toError } from '@perawallet/wallet-core-shared'
+import { stopRestores } from '../restore/restoreRuns'
 import { getBackupSyncManager } from './backupSyncManager'
 
 const warn = (message: string, error: unknown): void => {
@@ -19,11 +20,13 @@ const warn = (message: string, error: unknown): void => {
     })
 }
 
-/** Resolves once no sync is under way. Never rejects: a sync that cannot be
- *  stopped must not keep the user from turning the backup off. */
+/** Resolves once no sync or restore is under way. Never rejects: a sync that
+ *  cannot be stopped must not keep the user from turning the backup off. */
 export const suspendBackupSync = async (): Promise<() => void> => {
+    const restoresStopped = stopRestores()
     try {
         const resume = await getBackupSyncManager().suspend()
+        await restoresStopped
         return () => {
             resume().catch(error =>
                 warn('suspendBackupSync: failed to resume sync', error),
@@ -31,6 +34,7 @@ export const suspendBackupSync = async (): Promise<() => void> => {
         }
     } catch (error) {
         warn('suspendBackupSync: failed to stop sync manager', error)
+        await restoresStopped
         return () => {}
     }
 }

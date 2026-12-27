@@ -356,12 +356,15 @@ describe('useSigningPipeline', () => {
             const adapter = registerFakeReviewerAdapter()
             mockSigningRequest.currentRequest = request
 
-            renderHook(() => useSigningPipeline())
+            const { result } = renderHook(() => useSigningPipeline())
 
             expect(adapter.aggregateTransactionWarnings).toHaveBeenCalledWith(
                 [tx0, tx1, tx2],
                 expect.any(Set),
                 expect.any(Set),
+                new Map([[2, 'AUTH']]),
+            )
+            expect(result.current.authorizerByIndex).toEqual(
                 new Map([[2, 'AUTH']]),
             )
         })
@@ -500,7 +503,20 @@ describe('useSigningPipeline', () => {
             senderAddress: 'A',
             targetId,
         })
+        const setRoles = (manager: string): TransactionWarning => ({
+            type: 'asset-roles',
+            senderAddress: 'A',
+            targetId: '1',
+            roles: {
+                manager,
+                reserve: undefined,
+                freeze: undefined,
+                clawback: undefined,
+            },
+        })
         const distinct = [
+            setRoles('A'),
+            setRoles('T1'),
             rekey('A'),
             rekey('B'),
             deleteApp('1'),
@@ -512,6 +528,7 @@ describe('useSigningPipeline', () => {
         registerFakeReviewerAdapter({
             aggregateTransactionWarnings: vi.fn(() => [
                 ...distinct,
+                setRoles('T1'),
                 rekey('A'),
                 deleteApp('2'),
                 optOut('T2', 2n),

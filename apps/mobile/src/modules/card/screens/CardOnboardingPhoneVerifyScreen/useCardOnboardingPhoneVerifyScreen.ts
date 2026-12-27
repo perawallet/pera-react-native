@@ -108,8 +108,9 @@ export const useCardOnboardingPhoneVerifyScreen =
         )
 
         const handleResend = useCallback(() => {
-            // Guard against duplicate sends from a double-tap while in flight.
-            if (sendPhoneVerification.isPending) return
+            // Blocked while a send OR the verify is in flight, so a fresh code
+            // can't race the verification of the one being checked.
+            if (sendPhoneVerification.isPending || verifyPhone.isPending) return
             if (
                 phoneCountryCode === null ||
                 phoneNumber === null ||
@@ -117,6 +118,7 @@ export const useCardOnboardingPhoneVerifyScreen =
             ) {
                 return
             }
+            setCodeVerificationError(null)
             const resend = async () => {
                 try {
                     await sendPhoneVerification.mutateAsync({
@@ -135,6 +137,8 @@ export const useCardOnboardingPhoneVerifyScreen =
             void resend()
         }, [
             sendPhoneVerification,
+            verifyPhone.isPending,
+            setCodeVerificationError,
             phoneCountryCode,
             phoneNumber,
             contactVerificationId,

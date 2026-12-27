@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-// SWAP: joe-p WASM Falcon-1024 (Seam A). Replace with an official PQ crypto lib
-// alongside `rnFalconProvider.ts`; both `getPQProvider` factories change together.
+// Seam A off-device implementation: WASM Falcon-1024. `falcon-1024` is an alias
+// for the Algorand Foundation's package (see the catalog in pnpm-workspace.yaml).
 import type { PQSignatureProvider } from './types'
 
 /**

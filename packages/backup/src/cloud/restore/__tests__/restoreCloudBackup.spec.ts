@@ -69,7 +69,11 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
                 secrets: { get: async (id: string) => secretBytesById.get(id) },
             },
         },
-        keyValueStorage: { getItem: () => null },
+        keyValueStorage: {
+            getItem: () => null,
+            setItem: () => {},
+            removeItem: () => {},
+        },
         passkeyAutofill: { refreshCredentialIdentities: async () => {} },
         deviceInfo: { getDevicePlatform: () => 'ios' },
         chains: {
@@ -111,6 +115,8 @@ import {
     restoreCloudBackup,
     restoreErrorCategoryOf,
 } from '../restoreCloudBackup'
+import { BackupSyncAbortedError } from '../../sync/types'
+import { useCloudBackupStore } from '../../store/store'
 import {
     derivePasskeyCredential,
     derivePasskeyMainKey,
@@ -240,6 +246,7 @@ describe('restoreCloudBackup', () => {
         expect(importAccounts).toHaveBeenCalledWith(
             pull.accounts,
             expect.any(Function),
+            undefined,
         )
         expect(importContacts).toHaveBeenCalledWith(pull.contacts)
         expect(result.backupId).toBe('did:pera:abc')
@@ -473,6 +480,7 @@ describe('restoreCloudBackup', () => {
         expect(importAccounts).toHaveBeenCalledWith(
             pull.accounts,
             expect.any(Function),
+            undefined,
         )
         expect(syncState.items[unknownKey]).toMatchObject({
             knownVer: 4,
@@ -838,6 +846,7 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
         expect(importAccounts).toHaveBeenCalledWith(
             [twoAccounts.accounts[1]],
             expect.any(Function),
+            undefined,
         )
         expect(result.syncState.items[ACCOUNT_KEY]?.pendingImport).toBe(true)
         expect(result.syncState.items[SECRETS_KEY]?.pendingImport).toBe(true)
@@ -945,6 +954,7 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
         expect(importAccounts).toHaveBeenCalledWith(
             twoAccounts.accounts,
             expect.any(Function),
+            undefined,
         )
         expect(
             Object.values(result.syncState.items).some(
@@ -970,6 +980,169 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
             }),
         ).rejects.toBeInstanceOf(CloudBackupRestoreError)
         expect(deleteBackupKeysMock).toHaveBeenCalled()
+    })
+
+    test.each([
+        ['accounts', importAccounts, [importContacts, importPasskeys]],
+        ['passkeys', importPasskeys, [importSettings]],
+    ])(
+        'stopped while it imports %s, it writes nothing more and removes the keys',
+        async (_label, lastImport, laterImports) => {
+            pullBackupItemsMock.mockResolvedValue({
+                ...twoAccounts,
+                settings: { key: SETTINGS_KEY, payload: {} },
+            })
+            const { mnemonic, salt, deviceId } = params()
+            const prepared = await prepareCloudBackupRestore({
+                mnemonic,
+                salt,
+                deviceId,
+            })
+            let isStopped = false
+            lastImport.mockImplementation(async () => {
+                isStopped = true
+                return lastImport === importAccounts ? SUMMARY : PASSKEY_SUMMARY
+            })
+
+            await expect(
+                completeCloudBackupRestore({
+                    prepared,
+                    selection: 'all',
+                    isAborted: () => isStopped,
+                    ...imports(),
+                }),
+            ).rejects.toMatchObject({
+                cause: expect.any(BackupSyncAbortedError),
+            })
+
+            for (const later of laterImports) {
+                expect(later).not.toHaveBeenCalled()
+            }
+            expect(deleteBackupKeysMock).toHaveBeenCalled()
+        },
+    )
+
+    test('does not take a stopped passkey import for a failed one', async () => {
+        const { mnemonic, salt, deviceId } = params()
+        const prepared = await prepareCloudBackupRestore({
+            mnemonic,
+            salt,
+            deviceId,
+        })
+        importPasskeys.mockRejectedValue(new BackupSyncAbortedError())
+
+        await expect(
+            completeCloudBackupRestore({
+                prepared,
+                selection: 'all',
+                ...imports(),
+            }),
+        ).rejects.toBeInstanceOf(CloudBackupRestoreError)
+    })
+
+    test('stopped while it downloads, it leaves no keys behind', async () => {
+        const { mnemonic, salt, deviceId } = params()
+        let isStopped = false
+        pullBackupItemsMock.mockImplementation(async () => {
+            isStopped = true
+            return twoAccounts
+        })
+
+        await expect(
+            prepareCloudBackupRestore({
+                mnemonic,
+                salt,
+                deviceId,
+                isAborted: () => isStopped,
+            }),
+        ).rejects.toBeInstanceOf(CloudBackupRestoreError)
+
+        expect(deleteBackupKeysMock).toHaveBeenCalled()
+    })
+
+    describe('stopped while it downloads, once another restore stored its keys', () => {
+        const prepareStalled = () => {
+            const { mnemonic, salt, deviceId } = params()
+            const download = Promise.withResolvers<typeof twoAccounts>()
+            pullBackupItemsMock.mockReturnValueOnce(download.promise)
+            let isStopped = false
+            const restore = prepareCloudBackupRestore({
+                mnemonic,
+                salt,
+                deviceId,
+                isAborted: () => isStopped,
+            })
+            return {
+                stop: () => {
+                    isStopped = true
+                },
+                end: async () => {
+                    download.resolve(twoAccounts)
+                    await expect(restore).rejects.toMatchObject({
+                        cause: expect.any(BackupSyncAbortedError),
+                    })
+                },
+            }
+        }
+
+        test('leaves the keys of a later restore still choosing accounts', async () => {
+            const stalled = prepareStalled()
+            await vi.waitFor(() =>
+                expect(pullBackupItemsMock).toHaveBeenCalledTimes(1),
+            )
+            stalled.stop()
+            const { mnemonic, salt, deviceId } = params()
+            const later = await prepareCloudBackupRestore({
+                mnemonic,
+                salt,
+                deviceId,
+            })
+
+            await stalled.end()
+
+            expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+
+            // The later restore still removes its own when it fails.
+            importAccounts.mockRejectedValue(new Error('kms down'))
+            await expect(
+                completeCloudBackupRestore({
+                    prepared: later,
+                    selection: 'all',
+                    ...imports(),
+                }),
+            ).rejects.toBeInstanceOf(CloudBackupRestoreError)
+            expect(deleteBackupKeysMock).toHaveBeenCalledTimes(1)
+        })
+
+        test('leaves the keys of a backup configured meanwhile', async () => {
+            const stalled = prepareStalled()
+            await vi.waitFor(() =>
+                expect(pullBackupItemsMock).toHaveBeenCalledTimes(1),
+            )
+            stalled.stop()
+            useCloudBackupStore.setState({ backupId: 'did:pera:new' })
+
+            await stalled.end()
+
+            useCloudBackupStore.getState().resetState()
+            expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+        })
+    })
+
+    test('stopped while it unlocks, it stores no keys and removes none', async () => {
+        const { mnemonic, salt, deviceId } = params()
+
+        await expect(
+            prepareCloudBackupRestore({
+                mnemonic,
+                salt,
+                deviceId,
+                isAborted: () => true,
+            }),
+        ).rejects.toBeInstanceOf(CloudBackupRestoreError)
+
+        expect(persistBackupKeysMock).not.toHaveBeenCalled()
+        expect(deleteBackupKeysMock).not.toHaveBeenCalled()
     })
 
     test('removes the stored keys when the user backs out before choosing', async () => {

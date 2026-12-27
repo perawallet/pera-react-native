@@ -2107,6 +2107,7 @@
             "status_waiting": "Listo para completar en {{seconds}} s",
             "status_ready": "Listo para completar. Confirma la transacción para mover los fondos a tu cuenta.",
             "status_none": "No hay ningún retiro en curso.",
+            "status_error": "No pudimos comprobar si hay un retiro en curso.",
             "complete_button": "Completar retiro",
             "cancel_button": "Cancelar retiro",
             "in_progress_button": "Retiro en curso",
@@ -2531,6 +2532,7 @@
         "inbox": {
             "empty_title": "No hay mensajes pendientes",
             "empty_body": "La bandeja guarda los activos que esperan a que los aceptes: activos de Algorand que te envían antes de que los hayas añadido y tokens de redes como Ethereum que Pera no ha verificado. Las invitaciones a cuentas compartidas y las solicitudes de firma también llegan aquí.",
+            "partly_failed": "No se pudieron cargar algunas solicitudes",
             "asa_requests_one": "1 activo entrante",
             "asa_requests_other": "{{count}} activos entrantes",
             "multisig_sign": {
@@ -4215,6 +4217,11 @@
             "title_app_clear": "Borrar datos de la app",
             "title_app_update": "Actualizar app",
             "title_app_delete": "Eliminar app",
+            "title_asset_create": "Crear activo",
+            "title_asset_update": "Cambiar roles del activo",
+            "title_asset_destroy": "Destruir activo",
+            "title_asset_freeze": "Congelar activo",
+            "title_asset_unfreeze": "Descongelar activo",
             "title_clawback": "Recuperación",
             "title_contract_interaction": "Interacción con contrato",
             "token_contract": "Contrato del token {{symbol}}",
@@ -4421,7 +4428,11 @@
             "app_update_warning": "Esta transacción reemplaza el código de la aplicación {{id}}. Revísalo con atención antes de firmar.",
             "app_update_group_warning": "Este grupo de transacciones reemplaza el código de una aplicación. Revísalo con atención antes de firmar.",
             "app_delete_warning": "Esta transacción elimina de forma permanente la aplicación {{id}}. Revísalo con atención antes de firmar.",
-            "app_delete_group_warning": "Este grupo de transacciones elimina de forma permanente una aplicación. Revísalo con atención antes de firmar."
+            "app_delete_group_warning": "Este grupo de transacciones elimina de forma permanente una aplicación. Revísalo con atención antes de firmar.",
+            "asset_roles_warning": "Esta transacción establece quién controla el activo {{id}}. Un rol que quede vacío no se podrá volver a asignar. Revísalo con atención antes de firmar.",
+            "asset_roles_group_warning": "Este grupo de transacciones establece quién controla un activo. Un rol que quede vacío no se podrá volver a asignar. Revísalo con atención antes de firmar.",
+            "asset_destroy_warning": "Esta transacción destruye de forma permanente el activo {{id}}. Revísalo con atención antes de firmar.",
+            "asset_destroy_group_warning": "Este grupo de transacciones destruye de forma permanente un activo. Revísalo con atención antes de firmar."
         },
         "fee_warning": {
             "title": "Comisiones no estándar",
@@ -4455,7 +4466,8 @@
             "reserve": "Reserva",
             "freeze_addr": "Dirección de congelación",
             "clawback": "Dirección de clawback",
-            "metadata_hash": "Metadatos"
+            "metadata_hash": "Metadatos",
+            "no_role": "Ninguno"
         },
         "asset_freeze": {
             "target": "Cuenta objetivo",
@@ -4959,7 +4971,7 @@
         "order_review": {
             "xo_title": "Revisión del swap",
             "pay_in_address": "Dirección de pago",
-            "send_to_address": "Envía {{amount}} a esta dirección.",
+            "send_to_address": "Envía {{amount}} a esta dirección. Debe llegar la cantidad completa, así que si tu wallet o exchange descuenta una comisión de la cantidad que envías, súmasela.",
             "address": "Dirección",
             "address_tag_label": "Etiqueta / memo de la dirección",
             "cancel_order": "Cancelar orden",
@@ -5104,6 +5116,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "Puede ser firmada por",
             "can_sign_for": "Puede firmar por estas",
+            "can_sign_for_unknown": "No pudimos comprobar si otras cuentas tienen rekey hacia esta.",
             "error": "No se pudo cargar la información de la cuenta.",
             "retry": "Inténtalo de nuevo"
         },
