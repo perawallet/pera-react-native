@@ -107,7 +107,9 @@ type PayloadBlock = {
     isLasting: boolean
 }
 
-const skippedAccountRowCount = ({ reads }: LegacyMigrationData): number => {
+export const skippedAccountRowCount = ({
+    reads,
+}: LegacyMigrationData): number => {
     const skipped = reads?.android?.skippedAccountRows
     return skipped === undefined
         ? 0

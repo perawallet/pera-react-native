@@ -47,6 +47,7 @@ import {
     resolveCompletedStepVersions,
 } from './stepVersions'
 import type { MigrationResult, MigrationRunOptions } from './types'
+import { skippedAccountRowCount } from './wipeMigratedLegacyData'
 
 export type MigrationRunIncompleteReason =
     | 'no-legacy-data'
@@ -382,9 +383,7 @@ const runMigrationWithLegacyData = async (
         importedByKind: {},
         results: {},
     }
-    const skippedAccounts = Object.values(
-        data.reads?.android?.skippedAccountRows ?? {},
-    ).reduce((sum, rows) => sum + rows, 0)
+    const skippedAccounts = skippedAccountRowCount(data)
     const seen =
         data.accounts.length + data.undecodableAccounts.length + skippedAccounts
     if (accountsPending) {
