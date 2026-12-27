@@ -668,6 +668,21 @@ describe('deleteFromBackup for an account that holds no key', () => {
         )
     })
 
+    it('keeps the unpushed edit of the account that signs for the address', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        state.items[recordKeyOf('X')].isDirty = true
+        state.items[secretsKey('X')] = tracked('X', { isDirty: true })
+
+        const { state: next } = await run(state)
+
+        expect(next.items[recordKeyOf('X')].isDirty).toBe(true)
+        expect(next.items[secretsKey('X')].isDirty).toBe(true)
+    })
+
     it('leaves the HD account and its seed when the watched review row is deleted', async () => {
         const hdKey = accountRecordItemKey(hashAddress('FIRST/0/1'))
         const state = createEmptySyncState('b')

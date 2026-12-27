@@ -246,13 +246,22 @@ export const markAccountForBackup = (
 export const keepAccountInBackup = (
     state: SyncState,
     address: string,
+): SyncState => holdAddressInBackup(state, address, false)
+
+/** `staysDirty` is for an address another account still holds here: its
+ *  unpushed edit has nothing else to push it. */
+const holdAddressInBackup = (
+    state: SyncState,
+    address: string,
+    staysDirty: boolean,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of liveKeysFor(state, address)) {
+        const item = items[key] as SyncItemState
         items[key] = {
-            ...(items[key] as SyncItemState),
+            ...item,
             pendingImport: true,
-            isDirty: false,
+            isDirty: staysDirty && item.isDirty,
             pendingDelete: false,
         }
     }
@@ -628,7 +637,10 @@ const deleteOwnKindsFromBackup = async (
     const keys = liveKeysFor(state, address).filter(key => !kept.has(key))
     return {
         state: await deleteKeysFromBackup({
-            state: kept.size > 0 ? keepAccountInBackup(state, address) : state,
+            state:
+                kept.size > 0
+                    ? holdAddressInBackup(state, address, true)
+                    : state,
             keys,
             onlyKinds: ownKinds,
             deps,
