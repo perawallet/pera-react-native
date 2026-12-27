@@ -518,6 +518,8 @@ export interface SpendAllowance {
     amount?: Decimal
     /** Set when the allowance is one non-fungible token; `collection` is its contract in the chain's address format, `tokenId` a decimal string. */
     nft?: { collection: string; tokenId: string }
+    /** Set when the allowance is every token of an NFT collection; assetRef then names its contract and there is no amount. */
+    isEntireCollection?: true
 }
 
 /** A spender in the chain's well-known contract registry; `name` is a proper noun, never translated. */
@@ -530,6 +532,8 @@ export interface SpendApproval {
     /** Requester-supplied, in the chain's address format. */
     spender: string
     knownSpender?: KnownSpender
+    /** Set when it can only pay each amount to `spender`, once: `spender` is a recipient, not someone given access. */
+    isTransfer?: true
     /** One per asset, in message order; never empty. */
     allowances: SpendAllowance[]
     /** Unix ms after which the approval can't be used; absent when it never lapses. */

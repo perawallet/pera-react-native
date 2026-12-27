@@ -31,10 +31,17 @@ export const useSpendApprovalTitle = (
     const allowances = approval?.allowances ?? []
     const [only] = allowances
     const singleTokenId =
-        allowances.length === 1 && !only.nft ? only.assetRef.assetId : ''
+        allowances.length === 1 && !only.nft && !only.isEntireCollection
+            ? only.assetRef.assetId
+            : ''
     const { data: asset } = useSingleAssetDetailsQuery(singleTokenId, scope)
     if (!approval) return undefined
     const unitName = singleTokenId ? asset?.unitName : undefined
+    if (approval.isTransfer) {
+        return unitName
+            ? t('signing.spend_approval.transfer_title', { asset: unitName })
+            : t('signing.spend_approval.transfer_title_assets')
+    }
     return spendApprovalTitleOf(t, {
         spenderName: approval.knownSpender?.name,
         unitName,

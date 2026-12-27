@@ -4053,7 +4053,11 @@
             "allow_title": "{{spender}} sözleşmesinin {{asset}} bakiyeni kullanmasına izin ver",
             "allow_title_assets": "{{spender}} sözleşmesinin varlıklarını kullanmasına izin ver",
             "allow_title_unknown": "Başka bir adresin {{asset}} bakiyeni kullanmasına izin ver",
-            "allow_title_unknown_assets": "Başka bir adresin varlıklarını kullanmasına izin ver"
+            "allow_title_unknown_assets": "Başka bir adresin varlıklarını kullanmasına izin ver",
+            "recipient_caption": "Alıcı: {{address}}",
+            "transfer_warning": "Bu imza, bu tutarın hesabından sana tekrar sormadan bir kez gönderilmesine izin verir.",
+            "transfer_title": "{{asset}} bakiyenden transfere izin ver",
+            "transfer_title_assets": "Varlıklarından transfere izin ver"
         },
         "collection_approval": {
             "warning": "Bu, operatörün bu koleksiyonda sahip olduğun tüm öğeleri, sonradan alacakların dahil, iptal edene kadar transfer etmesine izin verir.",

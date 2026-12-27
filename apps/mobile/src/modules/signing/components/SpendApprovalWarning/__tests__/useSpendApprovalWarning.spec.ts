@@ -94,6 +94,57 @@ describe('useSpendApprovalWarning', () => {
         ])
     })
 
+    it('warns of a transfer to its recipient, even one Pera knows, and never calls it a lasting permission', () => {
+        const { result } = renderHook(() =>
+            useSpendApprovalWarning(
+                approval({
+                    isTransfer: true,
+                    isLongLived: true,
+                    knownSpender: { name: 'Permit2' },
+                }),
+            ),
+        )
+
+        expect(result.current.rows).toEqual([
+            {
+                type: 'spend',
+                icon: 'outflow',
+                message: 'signing.spend_approval.transfer_warning',
+                emphasis: 'signing.spend_approval.spend_warning_bold',
+                caption: 'signing.spend_approval.recipient_caption',
+            },
+            expect.objectContaining({ type: 'long-lived-signature' }),
+        ])
+        expect(result.current.isTrusted).toBe(false)
+        expect(result.current.spenderLabelKey).toBe(
+            'signing.address_safety.role.recipient',
+        )
+    })
+
+    it('warns that an operator can move a whole collection, without calling an amount unlimited', () => {
+        const { result } = renderHook(() =>
+            useSpendApprovalWarning(
+                approval({
+                    allowances: [
+                        {
+                            ...unlimited('0xpositions'),
+                            isEntireCollection: true,
+                        },
+                    ],
+                }),
+            ),
+        )
+
+        expect(result.current.rows).toEqual([
+            expect.objectContaining({
+                type: 'spend',
+                message: 'signing.collection_approval.warning',
+                caption: 'signing.collection_approval.operator_caption',
+            }),
+        ])
+        expect(result.current.isUnlimited).toBe(false)
+    })
+
     it('adds the unlimited row when any one allowance is unlimited', () => {
         expect(
             rowTypes(

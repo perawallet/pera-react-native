@@ -51,6 +51,7 @@ export const SpendApprovalWarning = ({
     const { t } = useLanguage()
     const {
         rows,
+        spenderLabelKey,
         deadlineText,
         signatureDeadlineText,
         knownSpenderName,
@@ -64,6 +65,7 @@ export const SpendApprovalWarning = ({
         verifiedOrigin,
     })
     const { request: requestBottomSheet } = useBottomSheet()
+    const { isTransfer } = approval
 
     const title = isTrusted
         ? t('signing.spend_approval.known_title')
@@ -109,7 +111,7 @@ export const SpendApprovalWarning = ({
             />
             <KeyValueRow
                 testID='message-signing-spend-approval-spender'
-                title={t('signing.spend_approval.spender_label')}
+                title={t(spenderLabelKey)}
                 verticalAlignment={knownSpenderName ? 'top' : undefined}
             >
                 <PWView style={styles.spender}>
@@ -147,7 +149,11 @@ export const SpendApprovalWarning = ({
             {showsDeadline && (
                 <KeyValueRow
                     testID='message-signing-spend-approval-deadline'
-                    title={t('signing.spend_approval.expiry_label')}
+                    title={t(
+                        isTransfer
+                            ? 'signing.spend_approval.signature_deadline_label'
+                            : 'signing.spend_approval.expiry_label',
+                    )}
                 >
                     <PWText>{deadlineText}</PWText>
                 </KeyValueRow>

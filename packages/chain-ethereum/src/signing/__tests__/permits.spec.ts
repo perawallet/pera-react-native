@@ -40,9 +40,11 @@ import {
     PERMIT_NOW_MS,
     PERMIT_POSITIONS,
     PERMIT_SPENDER,
+    PERMIT_FOR_ALL_TYPED_DATA,
     PERMIT_USDC,
     PERMIT_WETH,
     SENDER,
+    TRANSFER_AUTHORIZATION_TYPED_DATA,
 } from './fixtures'
 import { ETHEREUM } from '../../__tests__/evm-chains'
 
@@ -326,6 +328,64 @@ describe('spend approval recognition', () => {
         })
     })
 
+    it.each(['TransferWithAuthorization', 'ReceiveWithAuthorization'])(
+        'reads a %s as one transfer of its amount to its recipient',
+        primaryType => {
+            const { types, ...fixture } = TRANSFER_AUTHORIZATION_TYPED_DATA
+
+            expect(
+                describeTyped({
+                    ...fixture,
+                    primaryType,
+                    types: { [primaryType]: types.TransferWithAuthorization },
+                }).spendApproval,
+            ).toEqual({
+                spender: getAddress(PERMIT_SPENDER),
+                isTransfer: true,
+                allowances: [asset(USDC, '5000000000')],
+                deadline: 1769817600000,
+                isLongLived: false,
+            })
+        },
+    )
+
+    it('reads a transfer authorization of any size as its exact amount', () => {
+        const typed = edit(TRANSFER_AUTHORIZATION_TYPED_DATA, copy => {
+            copy.message.value = maxUint256.toString()
+            copy.message.validBefore = maxUint256.toString()
+        })
+
+        const approval = describeTyped(typed).spendApproval
+
+        expect(approval?.allowances).toEqual([
+            asset(USDC, maxUint256.toString()),
+        ])
+        expect(approval?.isLongLived).toBe(true)
+        expect(approval).not.toHaveProperty('deadline')
+    })
+
+    it('reads a PermitForAll as access to the whole collection for its operator', () => {
+        expect(describeTyped(PERMIT_FOR_ALL_TYPED_DATA).spendApproval).toEqual({
+            spender: getAddress(PERMIT_SPENDER),
+            allowances: [
+                {
+                    ...asset(getAddress(PERMIT_POSITIONS)),
+                    isEntireCollection: true,
+                },
+            ],
+            isLongLived: true,
+            signature: { deadline: 1769817600000, isLongLived: false },
+        })
+    })
+
+    it('reads a PermitForAll that withdraws access as no approval', () => {
+        const typed = edit(PERMIT_FOR_ALL_TYPED_DATA, copy => {
+            copy.message.approved = false
+        })
+
+        expect(describeTyped(typed)).not.toHaveProperty('spendApproval')
+    })
+
     it('treats amounts of max uint160 and above as unlimited', () => {
         const nearMax = edit(PERMIT2_TRANSFER_FROM_TYPED_DATA, copy => {
             copy.message.permitted.amount = (maxUint160 + 5n).toString()
@@ -431,6 +491,12 @@ describe('spend approval recognition', () => {
                 'an ERC-721 Permit whose tokenId is past uint256',
                 edit(ERC721_PERMIT_TYPED_DATA, copy => {
                     copy.message.tokenId = (maxUint256 + 1n).toString()
+                }),
+            ],
+            [
+                'a TransferWithAuthorization with a string nonce',
+                edit(TRANSFER_AUTHORIZATION_TYPED_DATA, copy => {
+                    copy.types.TransferWithAuthorization[5].type = 'string'
                 }),
             ],
             [

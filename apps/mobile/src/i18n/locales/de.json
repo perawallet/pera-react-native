@@ -4045,7 +4045,11 @@
             "allow_title": "{{spender}} erlauben, deine {{asset}} zu verwenden",
             "allow_title_assets": "{{spender}} erlauben, deine Assets zu verwenden",
             "allow_title_unknown": "Einer anderen Adresse erlauben, deine {{asset}} zu verwenden",
-            "allow_title_unknown_assets": "Einer anderen Adresse erlauben, deine Assets zu verwenden"
+            "allow_title_unknown_assets": "Einer anderen Adresse erlauben, deine Assets zu verwenden",
+            "recipient_caption": "Empfänger: {{address}}",
+            "transfer_warning": "Mit dieser Signatur kann dieser Betrag einmalig ohne erneute Rückfrage von deinem Konto gesendet werden.",
+            "transfer_title": "Übertragung deiner {{asset}} erlauben",
+            "transfer_title_assets": "Übertragung deiner Assets erlauben"
         },
         "collection_approval": {
             "warning": "Damit kann der Operator jedes Objekt dieser Sammlung übertragen, das du besitzt, auch künftige, bis du die Freigabe widerrufst.",
