@@ -374,6 +374,9 @@ export class SubmissionLedgerUnreadableError extends TransportError {
     }
 }
 
+/** Refused before broadcast: another open send holds the nonce. Says nothing about an earlier send of the same bytes. */
+export class NonceCollisionError extends SubmissionError {}
+
 /**
  * Writes each transaction's ledger row before sending it, so a send that gets
  * no answer still holds its nonce. A ledger write failure never blocks the
@@ -427,7 +430,7 @@ export const submitAndRecordEthereumTransactions = async ({
                       throw new SubmissionLedgerUnreadableError(toError(error))
                   })
         if (isNonceCollision(replaced, parsed, sender, replacesTxId)) {
-            throw new SubmissionError(
+            throw new NonceCollisionError(
                 [hash],
                 'rejected-by-node',
                 new EvmError(EvmErrorCode.NONCE_TOO_LOW, {

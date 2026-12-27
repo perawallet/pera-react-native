@@ -16,6 +16,7 @@ import {
     BackupItemStatus,
     BackupItemType,
     createEmptySyncState,
+    type SyncState,
 } from '../../models'
 import { UpsertResult } from '../../api'
 import { decryptItemPayload } from '../../crypto/itemPayload'
@@ -385,6 +386,60 @@ describe('pushDirty', () => {
             }),
         )
         expect(next.items[key].pendingImport).toBe(false)
+    })
+
+    const queuedBeforeKinds = (): SyncState => {
+        const queued = {
+            ...queuedWatchDelete('algo25'),
+            pendingDeleteKinds: undefined,
+        }
+        const state = createEmptySyncState('b')
+        state.items['account-records/X'] = queued
+        state.items['secrets/X'] = { ...queued, record: null }
+        return state
+    }
+
+    it('holds a delete queued without kinds while its account is still here', async () => {
+        const deps = baseDeps()
+        const state = queuedBeforeKinds()
+
+        const next = await pushDirty({
+            state,
+            localItems: ['account-records/X', 'secrets/X'].map(key => ({
+                key,
+                type: BackupItemType.ACCOUNT,
+                address: 'X',
+                addresses: ['X'],
+                accountType: null,
+                payload: queuedWatchDelete('algo25').record,
+                contentHash: 'h',
+            })),
+            deps,
+        })
+
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+        expect(next.items['secrets/X']).toMatchObject({
+            status: BackupItemStatus.ACTIVE,
+            pendingDelete: false,
+            pendingImport: false,
+        })
+        expect(next.items['account-records/X']).toMatchObject({
+            status: BackupItemStatus.ACTIVE,
+            pendingDelete: false,
+        })
+    })
+
+    it('sends a delete queued without kinds once its account is gone', async () => {
+        const deps = baseDeps()
+
+        const next = await pushDirty({
+            state: queuedBeforeKinds(),
+            localItems: [],
+            deps,
+        })
+
+        expect(deps.deleteItem).toHaveBeenCalledTimes(2)
+        expect(next.items['secrets/X'].status).toBe(BackupItemStatus.IGNORED)
     })
 
     it('tombstones a pending delete the server no longer holds', async () => {

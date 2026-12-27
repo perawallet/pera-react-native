@@ -27,10 +27,12 @@ import {
     erc20Abi,
     getAddress,
     keccak256,
+    parseTransaction,
     type Hex,
 } from 'viem'
 import type {
     ChainScope,
+    SignedTransaction,
     UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -44,8 +46,10 @@ import {
     setOpenSubmissionStatus,
     REVIEW_APPROVAL_TTL_MS,
     updateTransactionBatch,
+    type SubmissionAttempt,
     type TransactionBatch,
 } from '@perawallet/wallet-core-signing'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import {
     initializeDatabase,
     resetDatabase,
@@ -53,6 +57,10 @@ import {
 import type { Database } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { TEST_RPC_URL, testChainContext } from '../../../__tests__/context'
+import {
+    evmRpcHandlers,
+    EvmRpcErrorFixture,
+} from '../../../blockchain/msw-handlers'
 import { ETHEREUM } from '../../../__tests__/evm-chains'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { evmCapabilityDefaults } from '../../../capability-defaults'
@@ -563,11 +571,38 @@ describe('call batch execution', () => {
 
     describe('resume', () => {
         const LANDED = `0x${'aa'.repeat(32)}`
-        const recordAt = (txIds: string[], position = 0, signedRaw?: string) =>
+        const OTHER_SEND = {
+            txIds: [`0x${'bb'.repeat(32)}`],
+            rawTransaction: null,
+        } as unknown as SubmissionAttempt
+
+        /** Answers the nonce lookups made once batch-1 has saved its signed call. */
+        const onLookupOnceSaved = (
+            answer: (batch: TransactionBatch) => Promise<SubmissionAttempt[]>,
+        ) => {
+            const lookup = vi.mocked(getSubmissionAttemptsAtNonce)
+            const original = lookup.getMockImplementation()!
+            onTestFinished(() => {
+                lookup.mockImplementation(original)
+            })
+            lookup.mockImplementation(async params => {
+                const batch = await readBatch()
+                return batch.signedRaw === null
+                    ? original(params)
+                    : answer(batch)
+            })
+        }
+
+        const recordAt = (
+            txIds: string[],
+            position = 0,
+            signedRaw?: string,
+            batchId = 'batch-1',
+        ) =>
             recordTransactionBatch({
                 scope: MAINNET,
                 sender: SENDER,
-                batchId: 'batch-1',
+                batchId,
                 approvalToken: APPROVAL.token,
                 payload: PAYLOAD,
                 txIds,
@@ -671,17 +706,24 @@ describe('call batch execution', () => {
             expect(node.events[0]).not.toBe(`send:${signed.id}`)
         })
 
-        it('Given a recorded approval that never left the device, when it resumes, then it is built and sent again', async () => {
+        it('Given a recorded approval with no bytes and no trace of a send, when it resumes, then the batch fails rather than signing it a second time', async () => {
             const node = fakeNode()
+            const signTransaction = vi.fn(signAsSender)
             const lost = keccak256('0x01')
             await recordAt([lost])
 
-            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+            await resumeEthereumCallBatches(ctx, ETHEREUM, {
+                ...deps,
+                signTransaction,
+            })
 
-            const batch = await readBatch()
-            expect(batch).toMatchObject({ outcome: 'confirmed', position: 1 })
-            expect(batch.txIds[0]).not.toBe(lost)
-            expect(node.sentCount()).toBe(2)
+            expect(await readBatch()).toMatchObject({
+                outcome: 'failed',
+                position: 0,
+                txIds: [lost],
+            })
+            expect(signTransaction).not.toHaveBeenCalled()
+            expect(node.sentCount()).toBe(0)
         })
 
         it('Given the app died between recording the approval and sending it, when it resumes, then the same signed bytes go out and the batch carries on', async () => {
@@ -778,6 +820,287 @@ describe('call batch execution', () => {
                 position: 0,
             })
             expect(node.sentCount()).toBe(0)
+        })
+
+        it.each(['submitted', 'confirmed'] as const)(
+            'Given another send took the nonce while the swap was being signed, when it is %s by the time signing returns, then nothing is saved or sent and the next tick signs at the next nonce',
+            async status => {
+                const node = fakeNode()
+                await recordAt([LANDED], 1)
+                const nonces: Optional<number>[] = []
+                const signing = {
+                    ...deps,
+                    signTransaction: async (tx: UnsignedTransaction) => {
+                        const signed = await signAsSender(tx)
+                        const raw = bytesToHex(signed.bytes)
+                        nonces.push(parseTransaction(raw).nonce)
+                        if (nonces.length > 1) return signed
+                        const [txId] = OTHER_SEND.txIds
+                        const id = await recordSubmissionAttempt({
+                            scope: MAINNET,
+                            txIds: [txId],
+                            flow: 'pipeline',
+                            sender: SENDER,
+                            nonce: 0,
+                        })
+                        if (status === 'confirmed') {
+                            node.sent.set(txId as Hex, raw)
+                            await resolveSubmissionAttempt({ id, status })
+                        }
+                        return signed
+                    },
+                }
+
+                await resumeEthereumCallBatches(ctx, ETHEREUM, signing)
+
+                expect(await readBatch()).toMatchObject({
+                    outcome: 'running',
+                    position: 1,
+                    txIds: [LANDED],
+                    signedRaw: null,
+                })
+                expect(node.sentCount()).toBe(0)
+
+                await resumeEthereumCallBatches(ctx, ETHEREUM, signing)
+
+                expect(nonces).toEqual([0, 1])
+                expect(await readBatch()).toMatchObject({
+                    outcome: 'confirmed',
+                })
+                expect(node.sentCount()).toBe(1)
+            },
+        )
+
+        it('Given the node cannot say which nonce is free once the swap is signed, when it is reached, then nothing is saved or sent and the batch stays running', async () => {
+            const node = fakeNode()
+            await recordAt([LANDED], 1)
+
+            await resumeEthereumCallBatches(ctx, ETHEREUM, {
+                ...deps,
+                signTransaction: async tx => {
+                    server.use(
+                        ...evmRpcHandlers({
+                            rpcUrl: TEST_RPC_URL,
+                            responses: {
+                                eth_getTransactionCount: new EvmRpcErrorFixture(
+                                    3,
+                                    'unavailable',
+                                ),
+                            },
+                        }),
+                    )
+                    return signAsSender(tx)
+                },
+            })
+
+            expect(await readBatch()).toMatchObject({
+                outcome: 'running',
+                txIds: [LANDED],
+                signedRaw: null,
+            })
+            expect(node.sentCount()).toBe(0)
+        })
+
+        it('Given another send holds the nonce of a first call signed on its review, when it is sent, then the batch fails and the call is never signed again', async () => {
+            const node = fakeNode()
+            const signTransaction = vi.fn(signAsSender)
+            const { first } = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+                from: SENDER,
+                calls: [APPROVE],
+            })
+            const signed = await signAsSender(first)
+            await recordAt([signed.id], 0, bytesToHex(signed.bytes))
+            vi.mocked(getSubmissionAttemptsAtNonce).mockResolvedValueOnce([
+                OTHER_SEND,
+            ])
+
+            for (let tick = 0; tick < 2; tick++) {
+                await resumeEthereumCallBatches(ctx, ETHEREUM, {
+                    ...deps,
+                    signTransaction,
+                })
+            }
+
+            expect(await readBatch()).toMatchObject({
+                outcome: 'failed',
+                position: 0,
+                txIds: [signed.id],
+            })
+            expect(signTransaction).not.toHaveBeenCalled()
+            expect(node.sentCount()).toBe(0)
+        })
+
+        it('Given another context sent the saved swap while its signer meets a taken nonce, when the batch runs, then it waits on that swap and signs no second one', async () => {
+            const node = fakeNode()
+            const signTransaction = vi.fn(signAsSender)
+            await recordAt([LANDED], 1)
+            onLookupOnceSaved(async ({ txIds, signedRaw }) => {
+                node.sent.set(txIds[1] as Hex, signedRaw as Hex)
+                return [OTHER_SEND]
+            })
+
+            for (let tick = 0; tick < 2; tick++) {
+                await resumeEthereumCallBatches(ctx, ETHEREUM, {
+                    ...deps,
+                    signTransaction,
+                })
+            }
+
+            expect(signTransaction).toHaveBeenCalledOnce()
+            expect(await readBatch()).toMatchObject({
+                outcome: 'confirmed',
+                txIds: [LANDED, ...node.sent.keys()],
+            })
+        })
+
+        it('Given one batch is still sending its call, when another batch of the account reaches its own, then that one is not signed until the first is on the ledger', async () => {
+            fakeNode()
+            const signTransaction = vi.fn(signAsSender)
+            await recordAt([LANDED], 1)
+            const other = await recordAt([LANDED], 1, undefined, 'batch-2')
+            onLookupOnceSaved(async () => {
+                await runEthereumCallBatch(ctx, ETHEREUM, other, {
+                    ...deps,
+                    signTransaction,
+                })
+                return []
+            })
+
+            await runEthereumCallBatch(ctx, ETHEREUM, await readBatch(), deps)
+
+            expect(await readBatch()).toMatchObject({ outcome: 'confirmed' })
+            expect(signTransaction).not.toHaveBeenCalled()
+            expect(await readBatch('batch-2')).toMatchObject({
+                outcome: 'running',
+                txIds: [LANDED],
+            })
+        })
+
+        it('Given two batches of one account at their next call, when ticks resume both, then each is signed at its own nonce and both finish', async () => {
+            fakeNode()
+            await recordAt([LANDED], 1)
+            await recordAt([LANDED], 1, undefined, 'batch-2')
+            const nonces: Optional<number>[] = []
+            const signing = {
+                ...deps,
+                signTransaction: async (tx: UnsignedTransaction) => {
+                    const signed = await signAsSender(tx)
+                    nonces.push(
+                        parseTransaction(bytesToHex(signed.bytes)).nonce,
+                    )
+                    return signed
+                },
+            }
+
+            await resumeEthereumCallBatches(ctx, ETHEREUM, signing)
+            await resumeEthereumCallBatches(ctx, ETHEREUM, signing)
+
+            expect(nonces).toEqual([0, 1])
+            expect(await readBatch('batch-1')).toMatchObject({
+                outcome: 'confirmed',
+            })
+            expect(await readBatch('batch-2')).toMatchObject({
+                outcome: 'confirmed',
+            })
+        })
+
+        describe('while another batch of the account holds unsent bytes', () => {
+            const signApprove = async () => {
+                const { first } = await prepareEthereumCallBatch(
+                    ctx,
+                    ETHEREUM,
+                    { from: SENDER, calls: [APPROVE] },
+                )
+                return signAsSender(first)
+            }
+            const recordHolder = (signed: SignedTransaction) =>
+                recordAt([signed.id], 0, bytesToHex(signed.bytes))
+
+            it('Given those bytes are at the nonce a call would get, when the call is reached, then it is not signed until they are sent, and both batches finish', async () => {
+                const node = fakeNode()
+                const signTransaction = vi.fn(signAsSender)
+                const signing = { ...deps, signTransaction }
+                const held = await signApprove()
+                await recordHolder(held)
+                const waiting = await recordAt(
+                    [LANDED],
+                    1,
+                    undefined,
+                    'batch-2',
+                )
+
+                await runEthereumCallBatch(ctx, ETHEREUM, waiting, signing)
+
+                expect(signTransaction).not.toHaveBeenCalled()
+                expect(await readBatch('batch-2')).toMatchObject({
+                    outcome: 'running',
+                    txIds: [LANDED],
+                    signedRaw: null,
+                })
+
+                for (let tick = 0; tick < 3; tick++) {
+                    await resumeEthereumCallBatches(ctx, ETHEREUM, signing)
+                }
+
+                expect(node.events[0]).toBe(`send:${held.id}`)
+                expect(node.sentCount()).toBe(3)
+                expect(await readBatch()).toMatchObject({
+                    outcome: 'confirmed',
+                })
+                expect(await readBatch('batch-2')).toMatchObject({
+                    outcome: 'confirmed',
+                })
+            })
+
+            it('Given the batch holding them fails, when the waiting batch is resumed, then it goes on', async () => {
+                const node = fakeNode()
+                const holder = await recordHolder(await signApprove())
+                const waiting = await recordAt(
+                    [LANDED],
+                    1,
+                    undefined,
+                    'batch-2',
+                )
+                await runEthereumCallBatch(ctx, ETHEREUM, waiting, deps)
+                expect(node.sentCount()).toBe(0)
+                await updateTransactionBatch({
+                    ...holder,
+                    expected: holder,
+                    outcome: 'failed',
+                })
+
+                await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+
+                expect(await readBatch('batch-2')).toMatchObject({
+                    outcome: 'confirmed',
+                })
+                expect(node.sentCount()).toBe(1)
+            })
+
+            it('Given they are saved while a call is being signed, when signing returns, then the signed call is dropped unsent and its batch stays running', async () => {
+                const node = fakeNode()
+                const waiting = await recordAt(
+                    [LANDED],
+                    1,
+                    undefined,
+                    'batch-2',
+                )
+
+                await runEthereumCallBatch(ctx, ETHEREUM, waiting, {
+                    ...deps,
+                    signTransaction: async tx => {
+                        await recordHolder(await signApprove())
+                        return signAsSender(tx)
+                    },
+                })
+
+                expect(await readBatch('batch-2')).toMatchObject({
+                    outcome: 'running',
+                    txIds: [LANDED],
+                    signedRaw: null,
+                })
+                expect(node.sentCount()).toBe(0)
+            })
         })
 
         it('Given a recorded approval with its bytes that the ledger never saw, when it resumes, then those bytes are sent rather than a new transaction', async () => {

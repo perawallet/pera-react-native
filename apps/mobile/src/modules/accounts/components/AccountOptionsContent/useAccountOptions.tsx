@@ -17,7 +17,6 @@ import {
     accountChainIdOf,
     accountsChainAdapters,
     addressOn,
-    authorityOf,
     chainAccountOf,
     getAllAccounts,
     hasRecoverySeed,
@@ -329,19 +328,30 @@ export const useAccountOptions = ({
      *  "Delete" would drop the backup copy of an account the guard then
      *  refuses to remove. */
     const blockedByRekeyedDependents = useCallback((): boolean => {
-        const rekeyedToThisAccount = accounts.filter(
-            a => authorityOf(a, scope) === address && a.id !== account.id,
+        // Asked on every chain it holds: the one the sheet shows may have no
+        // rekeys at all.
+        const dependents = Object.entries(account.chains).flatMap(
+            ([chainId, entry]) =>
+                entry && accountsChainAdapters.has(chainId as ChainId)
+                    ? (accountsChainAdapters
+                          .get(chainId as ChainId)
+                          .authority?.accountsDelegatedTo(
+                              entry.address,
+                              accounts,
+                          ) ?? [])
+                    : [],
         )
-        if (rekeyedToThisAccount.length === 0) return false
+        const dependentIds = new Set(dependents.map(({ id }) => id))
+        if (dependentIds.size === 0) return false
 
         errorToast(
             t('account_options.remove_rekey_error_title'),
             t('account_options.remove_rekey_error_message', {
-                count: rekeyedToThisAccount.length,
+                count: dependentIds.size,
             }),
         )
         return true
-    }, [accounts, scope, address, account.id, errorToast, t])
+    }, [accounts, account.chains, errorToast, t])
 
     const performRemoveAccount = useCallback(() => {
         const hasOtherAccounts = accounts.length > 1

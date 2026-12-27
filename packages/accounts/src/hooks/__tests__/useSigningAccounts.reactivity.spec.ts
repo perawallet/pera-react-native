@@ -22,6 +22,7 @@ import {
     registerFakeAccountsChain,
     seedAuthority,
 } from '../../__tests__/fakeAccountsChain'
+import { useCanSignWith } from '../useCanSignWith'
 import { useSigningAccounts, useSigningAccountsOn } from '../useSigningAccounts'
 
 const watch = testAccount('watch', 'W', { id: 'W' })
@@ -83,5 +84,20 @@ describe('useSigningAccountsOn', () => {
         rerender()
 
         expect(result.current).toBe(first)
+    })
+})
+
+describe('useCanSignWith', () => {
+    it('follows an authority recorded after mount and a network switch', () => {
+        useAccountsStore.getState().setAccounts([watch, signer])
+        resolveRekeyedSigner()
+        const { result } = renderHook(() => useCanSignWith(watch, 'algorand'))
+        expect(result.current).toBe(false)
+
+        act(() => seedAuthority('W', 'S'))
+        expect(result.current).toBe(true)
+
+        act(() => useNetworkStore.getState().setMode('test'))
+        expect(result.current).toBe(false)
     })
 })

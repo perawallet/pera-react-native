@@ -704,6 +704,27 @@ describe('mergeWalletCandidates', () => {
         expect(merged.failedChainIds).toEqual([])
     })
 
+    it("keeps a chain found active when the retry couldn't check it", () => {
+        const foundOn = (activeChainId: string) => {
+            const account = accountAt(0, { algorand: 'ALGO0', ethereum: '0x0' })
+            account.chains[activeChainId as ChainId]!.enabledBy = 'discovery'
+            return account
+        }
+        const first = {
+            accounts: [foundOn('algorand')],
+            failedChainIds: ['ethereum' as ChainId],
+        }
+        const retry = {
+            accounts: [foundOn('ethereum')],
+            failedChainIds: ['algorand' as ChainId],
+        }
+
+        const [merged] = mergeWalletCandidates(first, retry).accounts
+
+        expect(merged!.chains.algorand?.enabledBy).toBe('discovery')
+        expect(merged!.chains.ethereum?.enabledBy).toBe('discovery')
+    })
+
     it('drops the first account offered for want of activity once the other walk finds some', () => {
         const fallback = {
             accounts: [accountAt(0, { algorand: 'ALGO0' })],

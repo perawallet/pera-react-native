@@ -94,6 +94,11 @@ export {
     type AccountSyncResult,
 } from './sync/account-syncer'
 export {
+    endDatabaseSessionsOnWipe,
+    followWipeInProgress,
+    WIPE_IN_PROGRESS_KEY,
+} from './sync/endDatabaseSessionsOnWipe'
+export {
     getPasskeyAnchorSeedIds,
     requirePasskeyAnchorSeedIds,
 } from './import-session/provisionalImportSeeds'

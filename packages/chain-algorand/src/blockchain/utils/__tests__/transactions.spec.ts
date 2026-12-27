@@ -18,7 +18,15 @@ import {
     getAssetTransferType,
     getAssetConfigType,
 } from '../transactions'
-import { TransactionType, encodeAddress } from 'algosdk'
+import {
+    Address,
+    OnApplicationComplete,
+    TransactionType,
+    decodeUnsignedTransaction,
+    encodeAddress,
+    encodeUnsignedTransaction,
+    makeApplicationCallTxnFromObject,
+} from 'algosdk'
 import type { AlgorandTransactionView } from '../../models/transaction-view'
 import type { PeraTransaction } from '../../models/algosdk-shapes'
 
@@ -120,6 +128,46 @@ describe('transactions utils', () => {
             expect(result?.assetTransferTransaction?.sender).toBe(
                 encodeAddress(mockAddress(4).publicKey),
             ) // string
+        })
+
+        it('names the accounts of an access list, but not the sender its holdings stand for', () => {
+            const sender = encodeAddress(mockAddress(1).publicKey)
+            const referenced = encodeAddress(mockAddress(2).publicKey)
+            const built = makeApplicationCallTxnFromObject({
+                sender,
+                appIndex: 99,
+                onComplete: OnApplicationComplete.NoOpOC,
+                access: [
+                    { address: referenced },
+                    { assetIndex: 20 },
+                    {
+                        holding: {
+                            address: Address.zeroAddress(),
+                            assetIndex: 20,
+                        },
+                    },
+                ],
+                suggestedParams: {
+                    fee: 1000,
+                    minFee: 1000,
+                    firstValid: 1,
+                    lastValid: 2,
+                    genesisHash: new Uint8Array(32),
+                },
+            })
+            const tx = decodeUnsignedTransaction(
+                encodeUnsignedTransaction(built),
+            )
+
+            const result = mapToDisplayableTransaction(
+                tx as unknown as PeraTransaction,
+            )
+
+            expect(
+                result?.applicationTransaction?.accounts?.map(({ publicKey }) =>
+                    encodeAddress(publicKey),
+                ),
+            ).toEqual([referenced])
         })
 
         it('should map App Call transaction', () => {
@@ -467,6 +515,36 @@ describe('transactions utils', () => {
                 assetConfigTransaction: {
                     assetId: 100n,
                     params: {}, // all relevant fields undefined
+                },
+            } as AlgorandTransactionView
+            expect(getAssetConfigType(tx)).toBe('destroy')
+        })
+
+        it.each([{ defaultFrozen: true }, { total: 5n }, { name: 'Coin' }])(
+            'should return update when no role but %o is set',
+            params => {
+                const tx = {
+                    txType: 'acfg',
+                    assetConfigTransaction: {
+                        assetId: 100n,
+                        params: {
+                            total: 0n,
+                            decimals: 0,
+                            defaultFrozen: false,
+                            ...params,
+                        },
+                    },
+                } as AlgorandTransactionView
+                expect(getAssetConfigType(tx)).toBe('update')
+            },
+        )
+
+        it('should return destroy for the zero values of an empty config', () => {
+            const tx = {
+                txType: 'acfg',
+                assetConfigTransaction: {
+                    assetId: 100n,
+                    params: { total: 0n, decimals: 0, defaultFrozen: false },
                 },
             } as AlgorandTransactionView
             expect(getAssetConfigType(tx)).toBe('destroy')

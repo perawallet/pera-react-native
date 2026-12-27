@@ -79,11 +79,14 @@ export const useImportAccount = (scope: ChainScope) => {
     return async ({
         mnemonicIndices,
         seed,
+        assertCanSave,
     }: {
         /** Wordlist indices (`mnemonicWordsToIndices`) — never the phrase
          * itself. Caller owns zeroing after the import resolves. */
         mnemonicIndices: Uint16Array
         seed: LocalKeySeed
+        /** Throws once a single-key import must no longer store its account; the key it made is removed. */
+        assertCanSave?: () => void
     }): Promise<ImportAccountResult> => {
         if (localKeyKindOf(scope.chainId, seed)?.isHd) {
             const { walletKeyId } = await prepareImport({
@@ -106,7 +109,18 @@ export const useImportAccount = (scope: ChainScope) => {
                     ),
             },
             scope,
-            async ({ account, seedKeyId }) => {
+            async ({ account, seedKeyId, isNewSeed }) => {
+                try {
+                    assertCanSave?.()
+                } catch (error) {
+                    const isSeedUsed = useAccountsStore
+                        .getState()
+                        .accounts.some(held => seedOf(held) === seedKeyId)
+                    if (isNewSeed && !isSeedUsed) {
+                        await removeKeyAndChildren(seedKeyId).catch(() => {})
+                    }
+                    throw error
+                }
                 const address = account.chains[scope.chainId]?.address
                 if (address !== undefined) {
                     await throwIfDuplicate(address, seedKeyId)

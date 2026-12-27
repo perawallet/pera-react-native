@@ -20,7 +20,11 @@ describe('migration-gate-store migration', () => {
     it.each([
         {
             fixture: v0,
-            expected: { ...v0.state, legacyImportResults: {} },
+            expected: {
+                ...v0.state,
+                legacyImportResults: {},
+                accountNamesDeferrals: 0,
+            },
         },
     ])(
         'hydrates the v$fixture.version fixture to its migrated state',

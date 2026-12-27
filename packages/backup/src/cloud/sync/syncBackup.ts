@@ -48,6 +48,20 @@ const sameChains = (
     (stored ?? []).length === current.length &&
     current.every((chainId, index) => stored?.[index] === chainId)
 
+/** Only edits to what the backup already holds: an item it never took may be
+ *  gone from the device by the next run, and a legacy backup takes none. */
+const withEditsOf = (state: SyncState, reconciled: SyncState): SyncState => ({
+    ...state,
+    items: {
+        ...state.items,
+        ...Object.fromEntries(
+            Object.entries(reconciled.items).filter(
+                ([, item]) => item.knownVer > 0,
+            ),
+        ),
+    },
+})
+
 const hasPendingWork = (state: SyncState): boolean =>
     Object.values(state.items).some(i => i.isDirty || i.pendingDelete)
 
@@ -98,6 +112,7 @@ export const syncBackup = async (
         skipped: accounts.skipped,
     }
     let next = reconcileLocalSettings(reconcile(state, local, now), deps, now)
+    deps.onEditsStamped?.(withEditsOf(state, next))
 
     // 2. Manifest short-circuit.
     const manifest = await fetchManifestOrNull(deps)
@@ -162,6 +177,8 @@ export const syncBackup = async (
             importContacts: deps.importContacts,
             importPasskeys: deps.importPasskeys,
             importSettings: deps.importSettings,
+            isAborted: deps.isAborted,
+            onImported: deps.onImported,
             readItems,
             decrypt: decryptItemPayload,
         },

@@ -35,6 +35,7 @@ const openPage = async (beforeListening = () => {}) => {
     const keyValueStorage = new ChromeKeyValueStorageService()
     await keyValueStorage.hydrate()
     const refreshSharedKeys = vi.fn(() => Promise.resolve())
+    const suspendBackupSync = vi.fn(async () => () => {})
     vi.doMock('@perawallet/wallet-extension-platform-chrome', () => ({
         onExternalKvChange: (listener: (key: string) => void) =>
             keyValueStorage.onExternalChange(listener),
@@ -49,6 +50,10 @@ const openPage = async (beforeListening = () => {}) => {
         })
         return { ...actual, getProvider: () => provider, refreshSharedKeys }
     })
+    vi.doMock('@perawallet/wallet-core-backup', async original => ({
+        ...(await original<typeof import('@perawallet/wallet-core-backup')>()),
+        suspendBackupSync,
+    }))
     const accounts = await import('@perawallet/wallet-core-accounts')
     const { useSettingsStore } =
         await import('@perawallet/wallet-core-settings')
@@ -58,6 +63,8 @@ const openPage = async (beforeListening = () => {}) => {
     const { useCurrenciesStore } =
         await import('@perawallet/wallet-core-currencies')
     const { useDeviceStore } = await import('@perawallet/wallet-core-device')
+    const { openDatabaseSession } =
+        await import('@perawallet/wallet-core-database')
     const { watchSharedStores } = await import('../watchSharedStores.web')
     await accounts.rehydrateAccountsStore()
     beforeListening()
@@ -75,7 +82,10 @@ const openPage = async (beforeListening = () => {}) => {
         hiddenTokens: accounts.useHiddenTokensStore,
         keptTokens: accounts.useKeptTokensStore,
         device: useDeviceStore,
+        openDatabaseSession,
         refreshSharedKeys,
+        suspendBackupSync,
+        keyValueStorage,
         stop,
         ids: () => store.getState().accounts.map(({ id }) => id),
     }
@@ -237,6 +247,53 @@ describe('watchSharedStores', () => {
             secretDeployments: ['live'],
             pushToken: 'token',
         })
+    })
+
+    it('refuses a late database write once the popup has deleted every account', async () => {
+        const { tab, popup } = await openTabAndPopup()
+        const session = tab.openDatabaseSession()
+        const save = vi.fn(() => Promise.resolve())
+
+        popup.store.getState().setAccounts([account('A')])
+        await session.write(save)
+        expect(save).toHaveBeenCalledOnce()
+
+        popup.store.persist.clearStorage()
+        popup.store.getState().resetState()
+
+        await expect(session.write(save)).rejects.toThrow()
+        expect(save).toHaveBeenCalledOnce()
+    })
+
+    it('saves nothing and stops its backup sync from the start of a wipe in the popup to its end', async () => {
+        const { tab, popup } = await openTabAndPopup()
+        const save = vi.fn(() => Promise.resolve())
+        const before = tab.openDatabaseSession()
+
+        popup.keyValueStorage.setItem('wipe-in-progress', 'duress')
+
+        await expect(before.write(save)).rejects.toThrow()
+        await expect(tab.openDatabaseSession().write(save)).rejects.toThrow()
+        expect(tab.suspendBackupSync).toHaveBeenCalledOnce()
+        await popup.openDatabaseSession().write(save)
+        expect(save).toHaveBeenCalledOnce()
+
+        popup.keyValueStorage.removeItem('wipe-in-progress')
+        await tab.openDatabaseSession().write(save)
+        expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    it('still saves when a wipe that died left its mark before this page opened', async () => {
+        const first = await openPage()
+        first.keyValueStorage.setItem('wipe-in-progress', 'delete-all')
+        first.stop()
+        const tab = await openPage()
+        const save = vi.fn(() => Promise.resolve())
+
+        await tab.openDatabaseSession().write(save)
+
+        expect(save).toHaveBeenCalledOnce()
+        expect(tab.suspendBackupSync).not.toHaveBeenCalled()
     })
 
     it('does not bring accounts back after the popup deletes all data', async () => {

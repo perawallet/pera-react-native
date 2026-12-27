@@ -50,6 +50,8 @@ export type UseInboxScreenResult = {
     isError: boolean
     isOffline: boolean
     isIntegrityBlocked: boolean
+    /** The backend's items didn't load while the device's own rows show. */
+    isPartlyFailed: boolean
     isAwaitingRegistration: boolean
     isUnavailableOnNetwork: boolean
     refetch: () => void
@@ -139,6 +141,7 @@ export const useInboxScreen = (): UseInboxScreenResult => {
         isError,
         isOffline,
         isIntegrityBlocked,
+        isPartlyFailed: (isError || isOffline) && inboxEntries.length > 0,
         isAwaitingRegistration,
         isUnavailableOnNetwork,
         refetch: () => void refetch(),

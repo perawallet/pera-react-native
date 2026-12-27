@@ -50,7 +50,7 @@ export const accountBackupAddresses = (account: WalletAccount): string[] =>
 
 const WATCH_KINDS: ReadonlySet<string> = new Set([BackupAccountType.watch])
 
-const KEYLESS_KINDS: ReadonlySet<string> = new Set([
+export const KEYLESS_KINDS: ReadonlySet<string> = new Set([
     BackupAccountType.watch,
     BackupAccountType.hardware,
     BackupAccountType.multisig,

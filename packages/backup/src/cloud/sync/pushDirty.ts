@@ -31,6 +31,7 @@ import {
     isContactKey,
     isItemOfKinds,
     isPasskeyItemKey,
+    isSecretsItemKey,
     isSettingsItemKey,
     BACKUP_SECRETS_KEY_PREFIX,
     BackupAccountType,
@@ -153,8 +154,12 @@ const isNoLongerOwnDelete = (
     items: Record<string, SyncItemState>,
     key: BackupItemKey,
     item: SyncItemState,
+    isHere: boolean,
 ): boolean => {
-    if (!item.pendingDeleteKinds) return false
+    // Queued before deletes carried kinds, when removing a watched address
+    // also queued the items of the account that signs for it.
+    if (!item.pendingDeleteKinds)
+        return isHere && (isAccountKey(key) || isSecretsItemKey(key))
     const secretKey = `${BACKUP_SECRETS_KEY_PREFIX}${key.slice(key.indexOf('/') + 1)}`
     const secret = items[secretKey]
     return (
@@ -185,10 +190,10 @@ export const pushDirty = async ({
     // 1. Process pending-delete keys first.
     for (const [key, item] of Object.entries(items)) {
         if (!item.pendingDelete) continue
-        if (isNoLongerOwnDelete(items, key, item)) {
+        const isHere = localByKey.has(key)
+        if (isNoLongerOwnDelete(items, key, item, isHere)) {
             // Added back here before the retry ran: its record is this
             // device's to upload, with nothing left to review.
-            const isHere = localByKey.has(key)
             items[key] = {
                 ...item,
                 isDirty: isHere && item.isDirty,

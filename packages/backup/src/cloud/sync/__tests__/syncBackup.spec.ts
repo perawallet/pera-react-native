@@ -57,6 +57,7 @@ import { buildAccountRecord } from '../serializeAccountItems'
 import { serializeAccountForBackup } from '../serializeAccountForBackup'
 import { itemContentHash } from '../itemContentHash'
 import { MAX_IMPORT_ATTEMPTS } from '../importRetry'
+import { pullBackupDeltas } from '../pullBackupDeltas'
 import { syncBackup } from '../syncBackup'
 import { BackupSyncAbortedError } from '../types'
 import { TEST_SETTINGS } from './testSettings'
@@ -138,6 +139,53 @@ describe('syncBackup', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         registerFakeBackupAdapter()
+    })
+
+    it('hands over an offline edit stamped, and leaves out an item the backup never took', async () => {
+        fetchManifest.mockRejectedValue(new Error('offline'))
+        const known = {
+            ...withSyncedSettings(createEmptySyncState('b')),
+            items: {
+                [recordKey('W')]: {
+                    type: BackupItemType.ACCOUNT,
+                    knownVer: 3,
+                    baseVer: 3,
+                    isDirty: false,
+                    status: BackupItemStatus.ACTIVE,
+                    lastRemoteHash: 'r',
+                    localContentHash: 'before the edit',
+                },
+            },
+        }
+        const added = {
+            ...watch,
+            id: '2',
+            chains: { algorand: { address: 'NEW' } },
+        }
+        const run = async (state: SyncState, now: number) => {
+            const onEditsStamped = vi.fn()
+            await expect(
+                syncBackup(
+                    {
+                        ...deps(),
+                        listAccounts: () => [watch, added],
+                        onEditsStamped,
+                    },
+                    state,
+                    now,
+                ),
+            ).rejects.toThrow('offline')
+            return onEditsStamped.mock.calls[0][0] as SyncState
+        }
+
+        const first = await run(known, 10)
+        const second = await run(first, 12)
+
+        expect(second.items[recordKey('W')]).toMatchObject({
+            isDirty: true,
+            localUpdatedAt: 10,
+        })
+        expect(second.items[recordKey('NEW')]).toBeUndefined()
     })
 
     it('short-circuits to UpToDate when remote hash matches and nothing is dirty', async () => {
@@ -816,14 +864,18 @@ describe('syncBackup after a chain becomes readable', () => {
         const next = await syncBackup(dependencies, stateWithUnreadItem())
 
         expect(readItems).toHaveBeenCalledWith('b', 'dev', [ETH_KEY])
-        expect(dependencies.importAccounts).toHaveBeenCalledWith([
-            expect.objectContaining({
-                address: '0xabc',
-                addressPayload: expect.objectContaining({
-                    type: 'watch',
+        expect(dependencies.importAccounts).toHaveBeenCalledWith(
+            [
+                expect.objectContaining({
+                    address: '0xabc',
+                    addressPayload: expect.objectContaining({
+                        type: 'watch',
+                    }),
                 }),
-            }),
-        ])
+            ],
+            undefined,
+            dependencies.isAborted,
+        )
         expect(next.readableChains).toEqual(['algorand', 'ethereum'])
         expect(next.items[ETH_KEY]).toMatchObject({ address: '0xabc' })
     })
@@ -1548,5 +1600,194 @@ describe('syncBackup writing a contact record', () => {
 
         expect(fetchDelta).not.toHaveBeenCalled()
         expect(next.items[LEGACY_KEY]?.isDirty).toBe(false)
+    })
+})
+
+describe('a run stopped partway through an import', () => {
+    const FIRST = recordKey('W')
+    const SECOND = recordKey('V')
+    const CONTACT = contactRecordKey('C1')
+    const account = (address: string, customName: string, updatedAt = 1) => ({
+        formatVersion: 2,
+        customName,
+        updatedAt,
+        chains: [{ chain: 'algorand', type: 'watch', address }],
+    })
+    const contact = (name: string, updatedAt = 1) => ({
+        formatVersion: 1,
+        id: 'C1',
+        name,
+        updatedAt,
+        addresses: [{ family: 'algorand', address: 'C1' }],
+    })
+
+    const serve = (records: Record<string, Record<string, unknown>>) => {
+        fetchDelta.mockResolvedValue(
+            Object.entries(records).map(([key, record]) => ({
+                seq: 5,
+                key,
+                type:
+                    key === CONTACT
+                        ? BackupItemType.CONTACT
+                        : BackupItemType.ACCOUNT,
+                ver: 2,
+                status: BackupItemStatus.ACTIVE,
+                op: DeltaOperation.UPSERT,
+                hash: `r-${JSON.stringify(record)}`,
+            })),
+        )
+        readItems.mockImplementation(
+            async (_backup: string, _device: string, keys: string[]) =>
+                keys.map(key => ({
+                    ...encrypted(key, records[key]!),
+                    hash: `r-${JSON.stringify(records[key])}`,
+                })),
+        )
+    }
+
+    const emptyState = (): SyncState => {
+        const state = createEmptySyncState('b')
+        state.readableChains = ['algorand']
+        return withSyncedSettings(state)
+    }
+
+    const stoppedRun = async (
+        run: 'sync' | 'pull',
+        overrides: Record<string, unknown>,
+    ): Promise<SyncState> => {
+        const state = emptyState()
+        let imported: SyncState['items'] = {}
+        const engine = run === 'sync' ? syncBackup : pullBackupDeltas
+        await expect(
+            engine(
+                {
+                    ...deps(),
+                    listAccounts: () => [],
+                    onImported: items => {
+                        imported = { ...imported, ...items }
+                    },
+                    ...overrides,
+                },
+                state,
+            ),
+        ).rejects.toThrow(BackupSyncAbortedError)
+        return { ...state, items: { ...state.items, ...imported } }
+    }
+
+    const pushedKeys = () =>
+        batchUpsertItems.mock.calls.flatMap(([, , request]) =>
+            request.items.map((entry: { key: string }) => entry.key),
+        )
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        fetchManifest.mockResolvedValue({
+            backupGlobalHash: 'g2',
+            lastSeq: 5,
+            items: {},
+        })
+        batchUpsertItems.mockResolvedValue({ results: [] })
+    })
+
+    it.each(['sync', 'pull'] as const)(
+        'takes a rename made elsewhere since the %s, and the account it had not reached',
+        async run => {
+            serve({
+                [FIRST]: account('W', 'Watcher'),
+                [SECOND]: account('V', 'Second'),
+            })
+            const resumed = await stoppedRun(run, {
+                importAccounts: vi.fn(async accounts => {
+                    throw new BackupSyncAbortedError(
+                        new Map([[accounts[0].group, true]]),
+                    )
+                }),
+            })
+            expect(resumed.items[SECOND]).toBeUndefined()
+
+            serve({
+                [FIRST]: account('W', 'Renamed', 5),
+                [SECOND]: account('V', 'Second'),
+            })
+            const next = deps()
+            await syncBackup(next, resumed)
+
+            expect(next.importAccounts).toHaveBeenCalledWith(
+                [
+                    expect.objectContaining({
+                        address: 'W',
+                        addressPayload: expect.objectContaining({
+                            customName: 'Renamed',
+                        }),
+                    }),
+                    expect.objectContaining({ address: 'V' }),
+                ],
+                undefined,
+                next.isAborted,
+            )
+            expect(pushedKeys()).not.toContain(FIRST)
+        },
+    )
+
+    it('reads an account that is only partly in again instead of pushing that part', async () => {
+        serve({ [FIRST]: account('W', 'From backup') })
+        const resumed = await stoppedRun('pull', {
+            importAccounts: vi.fn(async accounts => {
+                throw new BackupSyncAbortedError(
+                    new Map([[accounts[0].group, false]]),
+                )
+            }),
+        })
+
+        const next = deps()
+        await syncBackup(next, resumed)
+
+        expect(next.importAccounts).toHaveBeenCalledOnce()
+        expect(pushedKeys()).not.toContain(FIRST)
+    })
+
+    it.each(['sync', 'pull'] as const)(
+        'takes a contact rename made elsewhere since the %s',
+        async run => {
+            serve({ [CONTACT]: contact('Alice') })
+            let isStopped = false
+            const resumed = await stoppedRun(run, {
+                isAborted: () => isStopped,
+                importContacts: vi.fn(async () => {
+                    isStopped = true
+                    return { imported: 1, failed: [] }
+                }),
+            })
+
+            serve({ [CONTACT]: contact('Alicia', 5) })
+            const next = {
+                ...deps(),
+                listAccounts: () => [],
+                listContacts: () => [
+                    { id: 'C1', addresses: { algorand: 'C1' }, name: 'Alice' },
+                ],
+            }
+            await syncBackup(next, resumed)
+
+            expect(next.importContacts).toHaveBeenCalledWith([
+                expect.objectContaining({ name: 'Alicia' }),
+            ])
+            expect(pushedKeys()).not.toContain(CONTACT)
+        },
+    )
+
+    it('leaves out a contact that failed to import', async () => {
+        serve({ [CONTACT]: contact('Alice') })
+        let isStopped = false
+
+        const resumed = await stoppedRun('pull', {
+            isAborted: () => isStopped,
+            importContacts: vi.fn(async () => {
+                isStopped = true
+                return { imported: 0, failed: [{ id: 'C1', reason: 'full' }] }
+            }),
+        })
+
+        expect(resumed.items[CONTACT]).toBeUndefined()
     })
 })

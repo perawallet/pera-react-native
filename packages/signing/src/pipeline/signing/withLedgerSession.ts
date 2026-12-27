@@ -26,6 +26,7 @@ import {
     LedgerDisconnectedError,
     LedgerTimeoutError,
     LEDGER_CONNECTION_TIMEOUT_MS,
+    closeLedgerTransport,
 } from '@perawallet/wallet-core-ledger'
 import {
     withTimeout,
@@ -154,7 +155,7 @@ const connectAndVerify = async (
         // Disconnect the (successfully connected) transport before surfacing
         // the verification error — otherwise the outer finally won't see a
         // transport handle and the BLE link leaks.
-        await transport.disconnect().catch(() => undefined)
+        await closeLedgerTransport(transport)
         throw error
     }
 
@@ -250,10 +251,6 @@ export const withLedgerSession = async <T>(
         // Before `disconnect()`, so our own teardown doesn't fire the
         // listener and mask the real outcome with a disconnect error.
         guard?.dispose()
-        try {
-            await transport?.disconnect()
-        } catch {
-            // Swallow disconnect errors to preserve original error
-        }
+        if (transport) await closeLedgerTransport(transport)
     }
 }

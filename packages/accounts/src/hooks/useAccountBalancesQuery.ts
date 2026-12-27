@@ -18,6 +18,10 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    DatabaseClearedError,
+    openDatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     logger,
     pow10,
     useStableIdList,
@@ -61,6 +65,7 @@ async function readAccountFromDb(
     scope: ChainScope,
     filters?: AccountHoldingsFilters,
 ): Promise<AccountDbSnapshot> {
+    const session = openDatabaseSession()
     // If this account has no chain-state row yet the background sync either
     // hasn't run or silently failed. Pull directly from the chain before
     // reading so the UI recovers without waiting for the next poll cycle.
@@ -70,16 +75,20 @@ async function readAccountFromDb(
     })
     if (!row) {
         try {
+            session.assertOpen()
             await fetchAndPersistAccount(address, scope, { isPriority: true })
         } catch (error) {
-            logger.warn('On-demand account fetch failed', {
-                address,
-                scope,
-                error:
-                    error instanceof Error
-                        ? { message: error.message, stack: error.stack }
-                        : error,
-            })
+            // Would log an address the user has just wiped.
+            if (!(error instanceof DatabaseClearedError)) {
+                logger.warn('On-demand account fetch failed', {
+                    address,
+                    scope,
+                    error:
+                        error instanceof Error
+                            ? { message: error.message, stack: error.stack }
+                            : error,
+                })
+            }
         }
     }
 

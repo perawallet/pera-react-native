@@ -52,10 +52,13 @@ type MigrationGateState = {
     removedKeyAddresses: string[]
     /** How the accounts step left each Pera 6 address on its last run; the wipe's proof. Addresses and result names only. */
     legacyImportResults: LegacyAccountImportResults
+    /** Import runs put off because the Pera 6 account names could not be read. */
+    accountNamesDeferrals: number
 }
 
 type MigrationGateActions = {
     setLegacyImportResults: (results: LegacyAccountImportResults) => void
+    recordAccountNamesDeferral: () => void
     setLegacyWipeBlock: (block: Nullable<LegacyWipeBlock>) => void
     /** Call before deletion so the wipe can distinguish a retained legacy key. */
     recordRemovedAccount: (account: WalletAccount) => void
@@ -85,6 +88,7 @@ const initialState: MigrationGateState = {
     removedAccountAddresses: [],
     removedKeyAddresses: [],
     legacyImportResults: {},
+    accountNamesDeferrals: 0,
 }
 
 export const useMigrationGateStore = create<MigrationGateStore>()(
@@ -119,6 +123,10 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
             clearSkipped: () => set({ skipped: false }),
             setLegacyImportResults: results =>
                 set({ legacyImportResults: results }),
+            recordAccountNamesDeferral: () =>
+                set(state => ({
+                    accountNamesDeferrals: state.accountNamesDeferrals + 1,
+                })),
             setLegacyWipeBlock: block => set({ legacyWipeBlock: block }),
             recordRemovedAccount: account => {
                 const { custody } = account
@@ -158,7 +166,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            // Only `skipped`, the wipe verdict, removals and import results survive cold launches.
+            // Only `skipped`, the wipe verdict, removals, import results and the names deferral count survive cold launches.
             // Session-local fields (isChecking, needsMigration, dismissed,
             // hasStarted, isCheckInFlight, isWaitingOnFlag) re-evaluate on every launch.
             partialize: state => ({
@@ -167,6 +175,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
                 removedAccountAddresses: state.removedAccountAddresses,
                 removedKeyAddresses: state.removedKeyAddresses,
                 legacyImportResults: state.legacyImportResults,
+                accountNamesDeferrals: state.accountNamesDeferrals,
             }),
         },
     ),

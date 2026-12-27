@@ -17,6 +17,7 @@ import type {
     PageRef,
     TransactionRecord,
 } from '@perawallet/wallet-core-chain-contract'
+import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import type { HistoryChainAdapter } from '@perawallet/wallet-core-transactions'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { isEvmNftAssetId, toCaip19 } from '../blockchain/utils/caip19'
@@ -78,6 +79,7 @@ export const getEvmTransactionHistory = async (
     }: EvmHistoryReadOptions = {},
 ): Promise<Page<TransactionRecord>> => {
     const caip19AssetId = filterIdOf(assetId, scope, chain)
+    const session = openDatabaseSession()
     const { items, next } = await fetchHistoryPage(
         scope,
         chain,
@@ -86,7 +88,8 @@ export const getEvmTransactionHistory = async (
         { caip19AssetId, signal, isSupplementary },
     )
     try {
-        keepTokensTheAccountSent(items, address, scope, chain)
+        if (session.isOpen())
+            keepTokensTheAccountSent(items, address, scope, chain)
     } catch (error) {
         logger.warn('evm history: keeping moved tokens failed', {
             error,
@@ -98,7 +101,7 @@ export const getEvmTransactionHistory = async (
     const [nftApprovals] = await Promise.all([
         readNftApprovals(items, address, scope),
         caip19AssetId === undefined
-            ? storeEvmHistoryPage(items, address, scope)
+            ? storeEvmHistoryPage(items, address, scope, session)
             : undefined,
     ])
     const records = items.flatMap(item =>

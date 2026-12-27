@@ -68,6 +68,8 @@ import {
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
 import { deleteItemIfPresent } from './pushDirty'
+import { KEYLESS_KINDS } from './serializeAccountItems'
+import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
     ContactImportSummary,
@@ -86,6 +88,7 @@ export type ReviewActionDeps = {
     importAccounts: SyncImportFn
     importContacts: ContactImportFn
     importPasskeys: PasskeyImportFn
+    isAborted: () => boolean
     readItems: (
         backupId: BackupId,
         deviceId: DeviceId,
@@ -114,6 +117,7 @@ export const reviewActionDeps = (deps: SyncEngineDeps): ReviewActionDeps => ({
     importAccounts: deps.importAccounts,
     importContacts: deps.importContacts,
     importPasskeys: deps.importPasskeys,
+    isAborted: deps.isAborted,
     readItems,
     deleteItem,
     decrypt: decryptItemPayload,
@@ -350,6 +354,19 @@ const seedReferenceOf = (collected: CollectedPayloads): Nullable<string> => {
     return null
 }
 
+const accountImportFailure = (
+    state: SyncState,
+    address: string,
+    reason: string,
+): { state: SyncState; summary: ImportSummary } => ({
+    state,
+    summary: {
+        imported: 0,
+        skippedDuplicate: 0,
+        failed: [{ address, reason }],
+    },
+})
+
 /** An HD account needs a second read: its key material lives under the seed's
  *  first derived address, not its own, and without it the import has no
  *  parent to derive from. A record restores every chain of the account. */
@@ -370,14 +387,7 @@ export const importFromBackup = async ({
         ? liveKeys.filter(key => !isAccountItemKey(key))
         : liveKeys
     if (readKeys.length === 0) {
-        return {
-            state,
-            summary: {
-                imported: 0,
-                skippedDuplicate: 0,
-                failed: [{ address, reason: 'Not present in the backup' }],
-            },
-        }
+        return accountImportFailure(state, address, 'Not present in the backup')
     }
 
     const fetched = await deps.readItems(deps.backupId, deps.deviceId, readKeys)
@@ -390,14 +400,11 @@ export const importFromBackup = async ({
     // Importing it would bring nothing back and clear the row; it stays held
     // for the version that can read it.
     if (collected.records.some(record => !isAccountRecordReadable(record))) {
-        return {
+        return accountImportFailure(
             state,
-            summary: {
-                imported: 0,
-                skippedDuplicate: 0,
-                failed: [{ address, reason: 'Needs a newer version of Pera' }],
-            },
-        }
+            address,
+            'Needs a newer version of Pera',
+        )
     }
 
     const seedReference = seedReferenceOf(collected)
@@ -419,7 +426,17 @@ export const importFromBackup = async ({
         }
     }
 
-    const summary = await deps.importAccounts(buildPulledAccounts(collected))
+    const accounts = buildPulledAccounts(collected)
+    if (accounts.length === 0)
+        return accountImportFailure(state, address, 'Could not be read')
+
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const summary = await deps.importAccounts(
+        accounts,
+        undefined,
+        deps.isAborted,
+    )
+    if (summary.failed.length > 0) return { state, summary }
 
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
@@ -620,19 +637,16 @@ const deleteOwnKindsFromBackup = async (
     }
 }
 
-const WATCH_KINDS: ReadonlySet<string> = new Set([BackupAccountType.watch])
-
-/** The watched records of `address` when another account's record shares it,
- *  which a review row for the watched one must not reach. */
-const watchKeysBesideOthers = (
+/** The records of `address` of a kind that holds no key when another
+ *  account's record shares it, which a review row for that kind must not reach. */
+const keylessKeysBesideOthers = (
     state: SyncState,
     address: string,
+    kinds: ReadonlySet<string>,
 ): BackupItemKey[] => {
     const own = liveKeysFor(state, address).filter(isAccountKey)
-    const watched = own.filter(key =>
-        isItemOfKinds(state.items[key], WATCH_KINDS),
-    )
-    return watched.length < own.length ? watched : []
+    const keyless = own.filter(key => isItemOfKinds(state.items[key], kinds))
+    return keyless.length < own.length ? keyless : []
 }
 
 /** `ownKinds` is set when the account being removed holds no key: it deletes
@@ -653,13 +667,14 @@ export const deleteFromBackup = async ({
 }): Promise<BackupDeleteResult> => {
     if (ownKinds)
         return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
-    if (reviewedKind === BackupAccountType.watch) {
-        const keys = watchKeysBesideOthers(state, address)
+    if (reviewedKind && KEYLESS_KINDS.has(reviewedKind)) {
+        const onlyKinds = new Set<string>([reviewedKind])
+        const keys = keylessKeysBesideOthers(state, address, onlyKinds)
         if (keys.length > 0) {
             const next = await deleteKeysFromBackup({
                 state,
                 keys,
-                onlyKinds: WATCH_KINDS,
+                onlyKinds,
                 deps,
             })
             return { state: next, keys }
@@ -857,7 +872,10 @@ export const importContactFromBackup = async ({
         return contactImportFailure(state, id, 'Needs a newer version of Pera')
 
     const contacts = buildPulledContacts({ records, legacy })
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
     const summary = await deps.importContacts(contacts)
+    if (summary.failed.length > 0) return { state, summary }
+
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
     for (const key of liveKeys) {
@@ -885,16 +903,21 @@ const passkeyKeysFor = (
         },
     )
 
-/** Mirror of `markContactForBackup`: dropping the tombstone rather than
- *  reviving it is what makes the re-upload correct, since the server deleted
- *  the key and it has to go back at version 0. */
+/** Mirror of `markContactForBackup`: a dead item's tombstone is dropped so it
+ *  goes back at version 0, and one the server still holds keeps its version,
+ *  or every push would conflict. */
 export const markPasskeyForBackup = (
     state: SyncState,
     credentialId: string,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of passkeyKeysFor(state, credentialId)) {
-        delete items[key]
+        const item = items[key] as SyncItemState
+        if (item.status === BackupItemStatus.ACTIVE && item.knownVer > 0) {
+            items[key] = { ...item, pendingDelete: false, pendingImport: false }
+        } else {
+            delete items[key]
+        }
     }
     return { ...state, items }
 }
@@ -1027,7 +1050,11 @@ export const importPasskeyFromBackup = async ({
         }
     }
 
-    const summary = await deps.importPasskeys([{ payload, secret }])
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const summary = await deps.importPasskeys(
+        [{ payload, secret }],
+        deps.isAborted,
+    )
     // Still held, so the row stays and Add can work once its wallet or key is here.
     const failed = unwrittenPasskeys(summary)
     if (failed.length > 0) return { state, summary: { ...summary, failed } }
