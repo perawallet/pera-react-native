@@ -534,7 +534,13 @@ export const useTransactionHistoryQuery = (
         const heldTxIds = new Set(
             loaded.filter(tx => !isPending(tx)).map(tx => tx.id),
         )
-        return loaded.filter(tx => !isPending(tx) || !heldTxIds.has(tx.id))
+        // An API page can hold a row newer than cached ones already listed.
+        return [
+            ...loaded.filter(tx => isPending(tx) && !heldTxIds.has(tx.id)),
+            ...loaded
+                .filter(tx => !isPending(tx))
+                .sort((a, b) => b.roundTime - a.roundTime),
+        ]
     }, [query.data])
     const hasConfirmed = transactions.some(tx => !isPending(tx))
 

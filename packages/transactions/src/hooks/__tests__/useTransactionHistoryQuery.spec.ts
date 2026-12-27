@@ -703,7 +703,12 @@ describe('useTransactionHistoryQuery', () => {
         // must filter those out client-side using `confirmedRound`.
         const apiOverlap = [
             { ...mockTransaction, id: 'TX24', confirmedRound: 12321 },
-            { ...mockTransaction, id: 'TX_OLDER', confirmedRound: 12300 },
+            {
+                ...mockTransaction,
+                id: 'TX_OLDER',
+                confirmedRound: 12300,
+                roundTime: 1704067200 - 45,
+            },
         ]
         ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
             transactions: apiOverlap,
@@ -898,11 +903,12 @@ describe('useTransactionHistoryQuery', () => {
         })
     })
 
-    test('lists a row the cache never held when the API returns it', async () => {
+    test('lists a row the cache never held, in time order, when the API returns it', async () => {
         const row = (id: string, confirmedRound: number) => ({
             ...mockTransaction,
             id,
             confirmedRound,
+            roundTime: mockTransaction.roundTime + confirmedRound,
         })
         mockGetTransactionHistory.mockResolvedValue([row('A', 3), row('C', 1)])
         ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue({
@@ -925,8 +931,8 @@ describe('useTransactionHistoryQuery', () => {
         await waitFor(() =>
             expect(result.current.transactions.map(tx => tx.id)).toEqual([
                 'A',
-                'C',
                 'B',
+                'C',
             ]),
         )
     })
