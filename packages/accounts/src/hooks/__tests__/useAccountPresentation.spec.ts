@@ -11,7 +11,7 @@
  */
 
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     i18nKey,
@@ -27,6 +27,7 @@ import {
     TESTNET_SCOPE,
     fakeAccountsChain,
     fakePresentationOf,
+    seedAuthority,
 } from '../../__tests__/fakeAccountsChain'
 import { accountKindId } from '../../chain-adapter'
 import { eligibleChains } from '../../credentials/eligibility'
@@ -102,6 +103,24 @@ describe('useAccountPresentation', () => {
             account,
             [account],
             TESTNET_SCOPE,
+        )
+    })
+
+    it('describes the account again when its authority changes', () => {
+        const account = testAccount('local', 'LOCAL')
+        useAccountsStore.getState().setAccounts([account])
+        const { adapter, presentation } = fakeAccountsChain()
+        renderHook(() => useAccountPresentation(account, MAINNET_SCOPE))
+        vi.mocked(adapter.resolveSigner).mockReturnValue({
+            kind: 'watch',
+            account,
+        })
+
+        act(() => seedAuthority('LOCAL', 'UNHELD'))
+
+        expect(presentation.describe).toHaveBeenLastCalledWith(
+            expect.anything(),
+            { canSign: false },
         )
     })
 

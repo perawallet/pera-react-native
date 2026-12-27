@@ -25,6 +25,7 @@ import {
     notExists,
     type SQL,
     type SQLWrapper,
+    notLike,
 } from 'drizzle-orm'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import {
@@ -631,6 +632,8 @@ export async function getCounterpartyTransfers({
 type DeleteTransactionsForAccountParams = {
     db?: Database
     accountAddress: string
+    /** Chains another account still holds the address on; their rows stay. */
+    heldChainIds?: readonly string[]
 }
 
 /**
@@ -644,10 +647,18 @@ type DeleteTransactionsForAccountParams = {
 export async function deleteTransactionsForAccount({
     db = getDatabase(),
     accountAddress,
+    heldChainIds = [],
 }: DeleteTransactionsForAccountParams): Promise<void> {
     await db
         .delete(AccountTransactionsSchema)
-        .where(eq(AccountTransactionsSchema.accountAddress, accountAddress))
+        .where(
+            and(
+                eq(AccountTransactionsSchema.accountAddress, accountAddress),
+                ...heldChainIds.map(chainId =>
+                    notLike(AccountTransactionsSchema.scope, `${chainId}/%`),
+                ),
+            ),
+        )
         .run()
 
     const stillReferenced = db

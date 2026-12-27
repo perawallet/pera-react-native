@@ -14,6 +14,8 @@ import { logger } from './logging'
 
 export type AccountCleanupContext = {
     accountAddress: string
+    /** Chains another account still holds the address on; their data stays. */
+    heldChainIds?: readonly string[]
     /**
      * Active database handle, forwarded so every handler cleans up against the
      * same connection the removal flow used. Typed as `unknown` to keep this

@@ -37,11 +37,15 @@ import {
     upsertAccountChainState,
     getAccountChainStateRow,
     getHeldAssetIdsByAccount,
+    addAccountToken,
+    getAddedTokenIdsByAccount,
 } from '../../db'
 import {
     getAccountChainState,
     useAccountChainStateStore,
 } from '../../store/accountChainState'
+import { useAccountsStore } from '../../store'
+import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
 import { cleanupRemovedAccountData } from '../cleanupRemovedAccountData'
 
 const MAINNET_SCOPE = {
@@ -77,6 +81,7 @@ describe('cleanupRemovedAccountData', () => {
         teardown()
         resetAccountCleanupRegistry()
         useAccountChainStateStore.getState().resetState()
+        useAccountsStore.getState().resetState()
     })
 
     it('drops the removed account from every chain-state scope and keeps others', async () => {
@@ -106,7 +111,11 @@ describe('cleanupRemovedAccountData', () => {
 
         await cleanupRemovedAccountData({ db, accountAddress: 'ADDR1' })
 
-        expect(handler).toHaveBeenCalledWith({ db, accountAddress: 'ADDR1' })
+        expect(handler).toHaveBeenCalledWith({
+            db,
+            accountAddress: 'ADDR1',
+            heldChainIds: [],
+        })
     })
 
     it('still runs registered cleanup handlers when deleting the rows fails', async () => {
@@ -121,6 +130,7 @@ describe('cleanupRemovedAccountData', () => {
         expect(handler).toHaveBeenCalledWith({
             db: broken,
             accountAddress: 'ADDR1',
+            heldChainIds: [],
         })
     })
 
@@ -156,7 +166,21 @@ describe('cleanupRemovedAccountData', () => {
         expect(result.prunedAssetIdsByNetwork).toEqual({
             'algorand/mainnet': ['100'],
         })
-        expect(handler).toHaveBeenCalledWith({ db, accountAddress: 'ADDR1' })
+        expect(handler).toHaveBeenCalledWith({
+            db,
+            accountAddress: 'ADDR1',
+            heldChainIds: [],
+        })
+    })
+
+    it('does not write the accounts store when it holds nothing of the address', async () => {
+        const onWrite = vi.fn()
+        const unsubscribe = useAccountsStore.subscribe(onWrite)
+
+        await cleanupRemovedAccountData({ db, accountAddress: 'ADDR1' })
+        unsubscribe()
+
+        expect(onWrite).not.toHaveBeenCalled()
     })
 
     it('removes the account holdings and chain-state rows', async () => {
@@ -363,5 +387,94 @@ describe('cleanupRemovedAccountData', () => {
         })
         expect(result.networksAffected).toEqual([])
         expect(result.prunedAssetIdsByNetwork).toEqual({})
+    })
+
+    it('keeps what another account still holds the address on, and drops the rest', async () => {
+        const handler = vi.fn().mockResolvedValue(undefined)
+        registerAccountCleanup(handler)
+        const address = '0xabc'
+        const chainData = {
+            family: 'evm' as const,
+            nonce: { latest: 0, pending: 0 },
+        }
+        const scopes = (['ethereum', 'base'] as const).map(chainId => ({
+            chainId,
+            networkId: 'mainnet',
+        }))
+        useAccountsStore.getState().recordAuthorities({
+            'ethereum/mainnet': { [address]: 'ETH_AUTHORITY' },
+            'base/mainnet': { [address]: 'BASE_AUTHORITY' },
+        })
+        for (const scope of scopes) {
+            for (const accountAddress of [address, 'OTHER']) {
+                await refreshAccountHoldings({
+                    db,
+                    accountAddress,
+                    holdings: [{ assetId: '100', amount: 5n }],
+                    scope,
+                })
+            }
+            await upsertAccountChainState({
+                db,
+                accountAddress: address,
+                scope,
+                nativeBalance: new Decimal(1),
+                chainData,
+            })
+            await addAccountToken({
+                db,
+                accountAddress: address,
+                assetId: '100',
+                scope,
+            })
+            useAccountChainStateStore
+                .getState()
+                .setAccountChainState(scope, address, chainData)
+        }
+        useAccountsStore
+            .getState()
+            .setAccounts([
+                buildTestAccount(TEST_CUSTODY.watch, { base: { address } }),
+            ])
+
+        await cleanupRemovedAccountData({ db, accountAddress: address })
+
+        const [ethereum, base] = scopes
+        const kept = async (scope: typeof ethereum) => ({
+            chainState: !!(await getAccountChainStateRow({
+                db,
+                accountAddress: address,
+                scope: scope!,
+            })),
+            tokens: (
+                await getAddedTokenIdsByAccount({
+                    db,
+                    accountAddresses: [address],
+                    scope: scope!,
+                })
+            ).get(address),
+            stored: !!getAccountChainState(scope!, address),
+        })
+        expect(await kept(ethereum)).toEqual({
+            chainState: false,
+            tokens: [],
+            stored: false,
+        })
+        expect(await kept(base)).toEqual({
+            chainState: true,
+            tokens: ['100'],
+            stored: true,
+        })
+        expect(
+            await getHeldAssetIdsByAccount({ db, accountAddress: address }),
+        ).toEqual([{ assetId: '100', network: 'base/mainnet' }])
+        expect(useAccountsStore.getState().authorities).toEqual({
+            'base/mainnet': { [address]: 'BASE_AUTHORITY' },
+        })
+        expect(handler).toHaveBeenCalledWith({
+            db,
+            accountAddress: address,
+            heldChainIds: ['base'],
+        })
     })
 })

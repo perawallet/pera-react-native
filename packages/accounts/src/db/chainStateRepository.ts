@@ -10,13 +10,14 @@
  limitations under the License
  */
 
-import { eq, and } from 'drizzle-orm'
+import { eq, and, notLike } from 'drizzle-orm'
 import type { Decimal } from 'decimal.js'
 import {
     toScopeKey,
     type AccountChainState,
     type ChainScope,
     type ChainScopeKey,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -120,15 +121,25 @@ export async function getAllAccountChainStateRows({
 type DeleteAccountChainStateParams = {
     db?: Database
     accountAddress: string
+    /** Chains another account still holds the address on; their rows stay. */
+    heldChainIds?: readonly ChainId[]
 }
 
 /** Deletes every chain-state row for an account, across all networks. */
 export async function deleteAccountChainState({
     db = getDatabase(),
     accountAddress,
+    heldChainIds = [],
 }: DeleteAccountChainStateParams): Promise<void> {
     await db
         .delete(AccountChainStateSchema)
-        .where(eq(AccountChainStateSchema.accountAddress, accountAddress))
+        .where(
+            and(
+                eq(AccountChainStateSchema.accountAddress, accountAddress),
+                ...heldChainIds.map(chainId =>
+                    notLike(AccountChainStateSchema.scope, `${chainId}/%`),
+                ),
+            ),
+        )
         .run()
 }
