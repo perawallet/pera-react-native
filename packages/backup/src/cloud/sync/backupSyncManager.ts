@@ -14,6 +14,10 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { config } from '@perawallet/wallet-core-config'
 import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     withBackupAuthSecretKey,
     withBackupEncryptionKey,
     withBackupItemKey,
@@ -55,6 +59,7 @@ import { mergeSyncState } from './mergeSyncState'
 import { syncBackup } from './syncBackup'
 import { pullBackupDeltas } from './pullBackupDeltas'
 import { fetchManifestOrNull } from './rebuildFromManifest'
+import { discoverOwedChains } from './discoverOwedChains'
 import { serializeAccountForBackup } from './serializeAccountForBackup'
 import { createBackupSyncStatePort } from './backupSyncStatePort'
 import { backupBusyItemKey, type BackupReviewItemKind } from './busyItems'
@@ -143,6 +148,10 @@ export class BackupSyncManager {
     /** The stored state the run in flight started from, or that an edit made
      *  here since left. Anything else in the store is another page's write. */
     private runBase: Nullable<SyncState> = null
+    /** What the run in flight has imported so far; a stop keeps it. */
+    private imported: SyncState['items'] = {}
+    /** Over once this or another extension page has wiped the wallet. */
+    private session: DatabaseSession = openDatabaseSession()
     private accountsFingerprint = ''
     private contactsFingerprint = ''
     private settingsFingerprint = ''
@@ -159,6 +168,8 @@ export class BackupSyncManager {
     private hold<T>(work: () => Promise<T>): Promise<T> {
         this.state.setIsSyncing(true)
         this.startFromSyncState()
+        this.imported = {}
+        this.session = openDatabaseSession()
         const run = (async () => {
             try {
                 return await work()
@@ -178,9 +189,23 @@ export class BackupSyncManager {
         return this.runBase
     }
 
-    /** Drops a run's result once its backup was turned off or replaced. */
+    /** Keeps what a stopped run had imported, or the next sync would take it
+     *  for new local edits and push it over a later change from another device.
+     *  The cursor stays, so the rest is read again. */
+    private commitImported(backupId: string): void {
+        if (Object.keys(this.imported).length === 0) return
+        const base = this.runBase ?? createEmptySyncState(backupId)
+        this.commitSyncState(
+            { ...base, items: { ...base.items, ...this.imported } },
+            backupId,
+        )
+    }
+
+    /** Drops a run's result once its backup was turned off or replaced, or the
+     *  wallet was wiped. */
     private commitSyncState(next: SyncState, backupId: string): void {
-        if (this.state.getBackupId() !== backupId) return
+        if (this.state.getBackupId() !== backupId || !this.session.isOpen())
+            return
         const edits = this.pendingLocalEdits
         this.pendingLocalEdits = []
         const merged = mergeSyncState({
@@ -314,6 +339,9 @@ export class BackupSyncManager {
                         getSettings: () => this.deps.sources.getSettings(),
                         importSettings: settings =>
                             this.deps.sources.importSettings(settings),
+                        onImported: items => {
+                            this.imported = { ...this.imported, ...items }
+                        },
                     }
                     const stored =
                         this.startFromSyncState() ??
@@ -379,7 +407,10 @@ export class BackupSyncManager {
             if (!ctx) return false
             const next = await this.withEngineDeps(ctx, (deps, state) =>
                 run(state, deps),
-            )
+            ).catch((error: unknown) => {
+                if (error instanceof BackupSyncAbortedError) return null
+                throw error
+            })
             if (!next) return false
             this.commitSyncState(next, ctx.backupId)
             return true
@@ -768,6 +799,15 @@ export class BackupSyncManager {
         backupId: string
         deviceId: string
     }): Promise<void> {
+        const epoch = this.stopEpoch
+        await this.pullAndPush(ctx)
+        await discoverOwedChains(() => this.wasInterrupted(epoch))
+    }
+
+    private async pullAndPush(ctx: {
+        backupId: string
+        deviceId: string
+    }): Promise<void> {
         try {
             const next = await this.withEngineDeps(ctx, (deps, state) =>
                 syncBackup(deps, state),
@@ -781,7 +821,10 @@ export class BackupSyncManager {
             }
         } catch (error) {
             // A stop mid-run is deliberate, not a failed sync.
-            if (error instanceof BackupSyncAbortedError) return
+            if (error instanceof BackupSyncAbortedError) {
+                this.commitImported(ctx.backupId)
+                return
+            }
             if (isBackupDeletedFailure(error)) {
                 await this.handleBackupDeleted(ctx.backupId)
                 return
@@ -821,7 +864,10 @@ export class BackupSyncManager {
                 )
                 if (next) this.commitSyncState(next, ctx.backupId)
             } catch (error) {
-                if (error instanceof BackupSyncAbortedError) return
+                if (error instanceof BackupSyncAbortedError) {
+                    this.commitImported(ctx.backupId)
+                    return
+                }
                 if (isBackupDeletedFailure(error)) {
                     await this.handleBackupDeleted(ctx.backupId)
                     return

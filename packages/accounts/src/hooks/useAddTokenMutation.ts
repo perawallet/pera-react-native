@@ -16,6 +16,10 @@ import {
     fetchAndPersistAssets,
     getAssetById,
 } from '@perawallet/wallet-core-assets'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+} from '@perawallet/wallet-core-database'
 import { logger } from '@perawallet/wallet-core-shared'
 import { addAccountToken, insertAssetHolding } from '../db'
 import { TokenMetadataUnavailableError } from '../errors'
@@ -39,17 +43,28 @@ export const useAddTokenMutation = (): UseAddTokenMutationResult => {
     const queryClient = useQueryClient()
     const { mutateAsync } = useMutation({
         throwOnError: false,
+        meta: {
+            isExpectedFailure: (error: unknown) =>
+                error instanceof DatabaseClearedError,
+        },
         mutationFn: async ({
             accountAddress,
             scope,
             assetId,
         }: AddTokenVariables) => {
+            const session = openDatabaseSession()
             await fetchAndPersistAssets([assetId], scope)
+            const asset = await getAssetById({ assetId, scope })
+            // First: a wipe leaves no asset to find either.
+            session.assertOpen()
             // The sync skips a token it can't read rather than throwing.
-            if (!(await getAssetById({ assetId, scope }))) {
+            if (!asset) {
                 throw new TokenMetadataUnavailableError(assetId)
             }
-            await addAccountToken({ accountAddress, scope, assetId })
+            await session.write(() =>
+                addAccountToken({ accountAddress, scope, assetId }),
+            )
+            session.assertOpen()
             // Adding a token is asking to see it: unhidden, and listed even
             // if Pera flags it. A swap or a purchase adds its token here too.
             useHiddenTokensStore.getState().setTokenHidden({
@@ -64,12 +79,16 @@ export const useAddTokenMutation = (): UseAddTokenMutationResult => {
                 assetId,
                 isKept: true,
             })
-            await insertAssetHolding({ accountAddress, assetId, scope })
+            await session.write(() =>
+                insertAssetHolding({ accountAddress, assetId, scope }),
+            )
+            session.assertOpen()
             // The change signal won't flag an account the add didn't touch on
             // chain, so a token already held would show zero until its next transfer.
             await fetchAndPersistAccount(accountAddress, scope, {
                 isPriority: true,
             }).catch((error: unknown) => {
+                if (error instanceof DatabaseClearedError) return
                 logger.warn('Account read after adding a token failed', {
                     scope,
                     assetId,

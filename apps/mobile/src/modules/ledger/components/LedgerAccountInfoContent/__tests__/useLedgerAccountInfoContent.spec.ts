@@ -247,7 +247,7 @@ describe('useLedgerAccountInfoContent', () => {
             expect(acct.nativeBalance).toBeInstanceOf(Decimal)
             expect(acct.nativeBalance.toString()).toBe('408.2')
             expect(acct.nativeUsdPrice).toBeInstanceOf(Decimal)
-            expect(acct.nativeUsdPrice.toString()).toBe('0.6')
+            expect(acct.nativeUsdPrice?.toString()).toBe('0.6')
         }
     })
 
@@ -337,7 +337,7 @@ describe('useLedgerAccountInfoContent', () => {
             expect(assetItems[0].accountBalance.amount).toBeInstanceOf(Decimal)
             expect(assetItems[0].accountBalance.amount.toString()).toBe('5')
             expect(assetItems[0].usdPrice).toBeInstanceOf(Decimal)
-            expect(assetItems[0].usdPrice.toString()).toBe('2')
+            expect(assetItems[0].usdPrice?.toString()).toBe('2')
             // ALGO holding: its ALGO value is the amount itself (5 * 2 / 2).
             expect(assetItems[0].accountBalance.nativeValue?.toString()).toBe(
                 '5',
@@ -346,7 +346,7 @@ describe('useLedgerAccountInfoContent', () => {
 
         if (assetItems[1].kind === 'asset') {
             expect(assetItems[1].accountBalance.assetId).toBe('12345')
-            expect(assetItems[1].usdPrice.toString()).toBe('1')
+            expect(assetItems[1].usdPrice?.toString()).toBe('1')
             // USDC holding value in ALGO = amount * usdPrice / nativeUsdPrice
             //                            = 100 * 1 / 2 = 50.
             expect(assetItems[1].accountBalance.nativeValue?.toString()).toBe(
@@ -389,14 +389,14 @@ describe('useLedgerAccountInfoContent', () => {
         }
     })
 
-    it('leaves nativeValue unknown when the ALGO USD price is unknown', () => {
+    it('shows an unknown price and a failed signer lookup as unknown', () => {
         mocks.useLedgerAccountPreview.mockReturnValue({
             preview: {
                 address: 'ADDR',
                 nativeBalance: new Decimal(5),
                 totalFiatValue: new Decimal(0),
-                assets: [{ ...baseAsset, usdPrice: new Decimal(0) }, asaAsset],
-                delegation: { kind: 'none' },
+                assets: [{ ...baseAsset, usdPrice: undefined }, asaAsset],
+                delegation: { kind: 'unknown' },
             },
             isLoading: false,
             isError: false,
@@ -411,6 +411,16 @@ describe('useLedgerAccountInfoContent', () => {
         if (assetItems[1].kind === 'asset') {
             expect(assetItems[1].accountBalance.nativeValue).toBeNull()
         }
+        expect(result.current.items[1]).toMatchObject({
+            kind: 'account',
+            nativeUsdPrice: undefined,
+        })
+        expect(assetItems[0]).toMatchObject({ usdPrice: undefined })
+        expect(result.current.items.at(-1)).toEqual({
+            kind: 'notice',
+            key: 'rekey-unknown',
+            text: 'ledger.account_info.can_sign_for_unknown',
+        })
     })
 
     it('section ordering: account_details → account → assets → asset(s) → rekey header + rekey rows', () => {

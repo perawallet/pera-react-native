@@ -20,6 +20,7 @@ import {
     isPasskeySecretsItemKey,
     isSettingsItemKey,
     passkeyPartnerKey,
+    trackedContactId,
     type BackupId,
     type BackupItemKey,
     type DeltaEntry,
@@ -29,15 +30,21 @@ import {
     type SyncState,
 } from '../models'
 import { collectAccountPayloads } from './collectAccountPayloads'
-import { holdUnwrittenPasskeys, recordImportResults } from './importRetry'
+import {
+    holdUnwrittenPasskeys,
+    recordImportResults,
+    storedBeforeStop,
+} from './importRetry'
 import { collectContactPayloads } from './collectContactPayloads'
 import { collectPasskeyPayloads } from './collectPasskeyPayloads'
 import { collectSettingsPayloads } from './collectSettingsPayloads'
 import type { CollectPayloadsDeps } from './collectPayloads'
+import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
     PasskeyImportFn,
     SettingsImportFn,
+    SyncEngineDeps,
     SyncImportFn,
 } from './types'
 
@@ -46,6 +53,8 @@ export type ApplyDeltasDeps = CollectPayloadsDeps & {
     importContacts: ContactImportFn
     importPasskeys: PasskeyImportFn
     importSettings: SettingsImportFn
+    isAborted: () => boolean
+    onImported?: SyncEngineDeps['onImported']
     readItems: (
         backupId: BackupId,
         deviceId: DeviceId,
@@ -196,7 +205,12 @@ export const applyDeltas = async ({
         deps.deviceId,
         withPasskeyPartners(downloadKeys, items),
     )
+    const abortIfStopped = () => {
+        if (deps.isAborted()) throw new BackupSyncAbortedError()
+    }
+    abortIfStopped()
 
+    const unread = { ...items }
     const accounts = collectAccountPayloads({
         fetched: fetched.filter(item => isAccountFamilyKey(item.key)),
         items,
@@ -219,17 +233,67 @@ export const applyDeltas = async ({
         deps,
     })
 
+    const adopted = fetched
+        .map(item => item.key)
+        .filter(
+            key =>
+                items[key] !== unread[key] &&
+                items[key].localContentHash != null &&
+                !items[key].isDirty &&
+                items[key].pendingImport !== true,
+        )
+    const adoptedItems = (isWanted: (key: BackupItemKey) => boolean) =>
+        Object.fromEntries(
+            adopted.filter(isWanted).map(key => [key, items[key]]),
+        )
+
     if (accounts.length > 0) {
-        const { failed } = await deps.importAccounts(accounts)
-        recordImportResults(
-            items,
-            fetched.map(item => item.key),
-            failed,
+        try {
+            const { failed } = await deps.importAccounts(
+                accounts,
+                undefined,
+                deps.isAborted,
+            )
+            recordImportResults(
+                items,
+                fetched.map(item => item.key),
+                failed,
+            )
+        } catch (error) {
+            if (error instanceof BackupSyncAbortedError) {
+                deps.onImported?.(
+                    storedBeforeStop(
+                        adoptedItems(isAccountFamilyKey),
+                        accounts,
+                        error.storedGroups,
+                    ),
+                )
+            }
+            throw error
+        }
+        deps.onImported?.(adoptedItems(isAccountFamilyKey))
+    }
+    abortIfStopped()
+    if (contacts.length > 0) {
+        const { failed } = await deps.importContacts(contacts)
+        const failedIds = new Set(failed.map(({ id }) => id))
+        deps.onImported?.(
+            adoptedItems(key => {
+                const id = isContactKey(key)
+                    ? trackedContactId(key, items[key])
+                    : null
+                return id !== null && !failedIds.has(id)
+            }),
         )
     }
-    if (contacts.length > 0) await deps.importContacts(contacts)
-    if (passkeys.length > 0)
-        holdUnwrittenPasskeys(items, await deps.importPasskeys(passkeys))
+    abortIfStopped()
+    if (passkeys.length > 0) {
+        holdUnwrittenPasskeys(
+            items,
+            await deps.importPasskeys(passkeys, deps.isAborted),
+        )
+    }
+    abortIfStopped()
     // Last, so a launch account that arrived in this same batch is already
     // held when it is pinned.
     if (Object.keys(settings).length > 0) deps.importSettings(settings)

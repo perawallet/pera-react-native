@@ -26,6 +26,7 @@ import {
 } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
 import { useLanguage } from '@hooks/useLanguage'
@@ -55,7 +56,10 @@ export const DiscoverHomeScreen = () => {
     const { topDapps, news } = home
 
     const isChainEmpty =
-        !topDapps.isLoading && !topDapps.isError && topDapps.count === 0
+        !topDapps.isLoading &&
+        !topDapps.isError &&
+        !topDapps.isOffline &&
+        topDapps.count === 0
 
     const renderTopDapps = () => {
         if (topDapps.isLoading) {
@@ -191,7 +195,14 @@ export const DiscoverHomeScreen = () => {
                         style={isChainEmpty ? undefined : styles.dappPreview}
                         testID='discover_home_dapp_preview'
                     >
-                        {renderTopDapps()}
+                        <OfflineTolerantView
+                            isOffline={topDapps.isOffline}
+                            onRetry={() => void topDapps.refetch()}
+                            offlineTestID='discover_home_dapps_offline'
+                            style={styles.emptyDapps}
+                        >
+                            {renderTopDapps()}
+                        </OfflineTolerantView>
                     </PWView>
                     {/* The directory would be just as empty on a chain with nothing listed. */}
                     {home.selectedChainId && !isChainEmpty && (

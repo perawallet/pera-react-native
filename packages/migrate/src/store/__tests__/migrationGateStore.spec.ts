@@ -166,6 +166,16 @@ describe('migrationGateStore', () => {
         },
     )
 
+    test('keeps the count of runs put off for account names across launches', () => {
+        useMigrationGateStore.getState().recordAccountNamesDeferral()
+        useMigrationGateStore.getState().recordAccountNamesDeferral()
+
+        const persisted = useMigrationGateStore.persist
+            .getOptions()
+            .partialize?.(useMigrationGateStore.getState())
+        expect(persisted).toMatchObject({ accountNamesDeferrals: 2 })
+    })
+
     test('keeps the import results across launches and clears them on reset', () => {
         useMigrationGateStore
             .getState()

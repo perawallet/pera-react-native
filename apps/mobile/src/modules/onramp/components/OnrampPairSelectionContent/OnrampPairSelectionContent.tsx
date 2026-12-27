@@ -18,6 +18,7 @@ import type {
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWView } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { FilterSelection } from '@components/FilterSelection'
 import { AssetSelectionList } from '@modules/assets'
 import { useLanguage } from '@hooks/useLanguage'
@@ -44,6 +45,7 @@ export const OnrampPairSelectionContent = ({
         searchFilter,
         setSearchFilter,
         isLoading,
+        failure,
         listScope,
         chainOptions,
         selectedChainId,
@@ -93,12 +95,14 @@ export const OnrampPairSelectionContent = ({
                     isLoading={isLoading && items.length === 0}
                     cardLayout
                     ListEmptyComponent={
-                        <EmptyState
-                            visual='assets'
-                            placement='sheet'
-                            title={t('onramp.pair_selection.empty')}
-                            body={t('onramp.pair_selection.empty_body')}
-                        />
+                        <OfflineTolerantView {...failure}>
+                            <EmptyState
+                                visual='assets'
+                                placement='sheet'
+                                title={t('onramp.pair_selection.empty')}
+                                body={t('onramp.pair_selection.empty_body')}
+                            />
+                        </OfflineTolerantView>
                     }
                 />
             </PWView>

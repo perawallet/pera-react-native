@@ -23,6 +23,8 @@ type CardConfirmationSheetProps = {
     /** True while the confirmed action runs — drives the confirm button.
      * Defaults to false for informational sheets that run no async action. */
     isPending?: boolean
+    /** Holds the confirm button back while leaving the sheet closable. */
+    isConfirmDisabled?: boolean
     onConfirm: () => void
     onClose: () => void
     /** Secondary button label; defaults to "Close". */
@@ -47,6 +49,7 @@ export const CardConfirmationSheet = ({
     body,
     confirmLabel,
     isPending = false,
+    isConfirmDisabled = false,
     onConfirm,
     onClose,
     closeLabel,
@@ -85,6 +88,7 @@ export const CardConfirmationSheet = ({
                     title={confirmLabel}
                     onPress={onConfirm}
                     isLoading={isPending}
+                    isDisabled={isConfirmDisabled}
                     testID={confirmTestID}
                 />
                 <PWButton

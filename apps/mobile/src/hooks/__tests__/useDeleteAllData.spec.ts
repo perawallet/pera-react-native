@@ -42,6 +42,8 @@ const mockGetItem = vi.fn((key: string) => kvItems.get(key) ?? null)
 const mockTrim = vi.fn()
 const mockClearKeystore = vi.fn().mockResolvedValue(undefined)
 const mockClearDatabase = vi.fn().mockResolvedValue(undefined)
+const mockEndDatabaseSessions = vi.fn().mockResolvedValue(undefined)
+const mockSuspendBackupSync = vi.fn().mockResolvedValue(() => {})
 const mockDiscardKeptDatabase = vi.fn().mockResolvedValue(undefined)
 const mockResetLegacyData = vi.fn().mockResolvedValue(undefined)
 const mockClearPasskeyCredentials = vi.fn().mockResolvedValue(undefined)
@@ -67,6 +69,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 vi.mock('@perawallet/wallet-core-database', () => ({
     clearDatabase: (...args: unknown[]) => mockClearDatabase(...args),
+    endDatabaseSessions: () => mockEndDatabaseSessions(),
     discardKeptDatabase: (...args: unknown[]) =>
         mockDiscardKeptDatabase(...args),
 }))
@@ -148,7 +151,12 @@ const { mockAccountsResetState, mockAccountsClearStorage } = vi.hoisted(() => ({
     mockAccountsResetState: vi.fn(),
     mockAccountsClearStorage: vi.fn(),
 }))
+vi.mock('@perawallet/wallet-core-backup', () => ({
+    suspendBackupSync: () => mockSuspendBackupSync(),
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    WIPE_IN_PROGRESS_KEY: 'wipe-in-progress',
     useAccountsStore: Object.assign(vi.fn(), {
         getState: () => ({ resetState: mockAccountsResetState }),
         persist: { clearStorage: mockAccountsClearStorage },
@@ -300,6 +308,73 @@ describe('useDeleteAllData', () => {
         expect(mockReleaseDeviceSecrets).toHaveBeenCalledTimes(1)
         expect(mockPauseEnded).toHaveBeenCalledTimes(1)
         expect(mockRequestRegistration).not.toHaveBeenCalled()
+    })
+
+    it('settles saves under way, clears the stores, then empties the database', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        const steps = [
+            mockEndDatabaseSessions,
+            clearAllStores as Mock,
+            mockRemoveQueries,
+            mockClearDatabase,
+        ].map(step => step.mock.invocationCallOrder[0])
+        expect(steps).toEqual(steps.toSorted((a, b) => a - b))
+    })
+
+    it('stops the backup sync before the keys go, and again before the stores do', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        const [first, second] =
+            mockSuspendBackupSync.mock.invocationCallOrder.slice(-2)
+        expect(first).toBeLessThan(mockDeleteKey.mock.invocationCallOrder[0])
+        expect(second).toBeGreaterThan(
+            mockClearKeystore.mock.invocationCallOrder[0],
+        )
+        expect(second).toBeLessThan(
+            (clearAllStores as Mock).mock.invocationCallOrder[0],
+        )
+    })
+
+    it('finishes over a backup sync that never stops', async () => {
+        vi.useFakeTimers()
+        mockSuspendBackupSync
+            .mockReturnValueOnce(new Promise(() => {}))
+            .mockReturnValueOnce(new Promise(() => {}))
+        try {
+            const { result } = renderHook(() => useDeleteAllData())
+            const wiped = result.current.deleteAllData()
+            await act(() => vi.advanceTimersByTimeAsync(10_000))
+            await wiped
+
+            expect(mockClearKeystore).toHaveBeenCalledTimes(1)
+            expect(clearAllStores).toHaveBeenCalled()
+            expect(readPendingWipe()).toBeNull()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('marks the wipe again when one that died left its mark, so other pages hear of it', async () => {
+        kvItems.set('wipe-in-progress', 'delete-all')
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockRemoveItem.mock.calls[0]).toEqual(['wipe-in-progress'])
+        expect(mockRemoveItem.mock.invocationCallOrder[0]).toBeLessThan(
+            mockSetItem.mock.invocationCallOrder[0],
+        )
     })
 
     it('marks the wipe pending before destroying anything and clears the mark once it ends', async () => {

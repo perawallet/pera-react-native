@@ -16,6 +16,7 @@ import {
     DappRequestExplainedError,
     type ConfirmWatchAsset,
 } from '@perawallet/wallet-core-connections'
+import { DatabaseClearedError } from '@perawallet/wallet-core-database'
 import { generateUniqueId } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
@@ -57,7 +58,13 @@ export const useWatchAssetPrompt = (): ConfirmWatchAsset => {
                     )
                 }
                 if (result !== 'add') return false
-                await addToken({ accountAddress, scope, assetId })
+                try {
+                    await addToken({ accountAddress, scope, assetId })
+                } catch (error) {
+                    // The account is gone with the wipe; an error would show a toast.
+                    if (error instanceof DatabaseClearedError) return false
+                    throw error
+                }
                 return true
             })
             return { decision, dismiss: () => dismiss(id) }

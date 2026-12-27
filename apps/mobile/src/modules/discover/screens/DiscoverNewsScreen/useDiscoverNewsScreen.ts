@@ -12,6 +12,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useDiscoverNewsQuery } from '@perawallet/wallet-core-discover'
+import { useNetworkStatus } from '@modules/network'
 import { useOpenNewsItem } from '../../hooks/useOpenNewsItem'
 import { formatNewsDate } from '../../utils/formatNewsDate'
 import type { DiscoverNewsCardItem } from '../DiscoverHomeScreen/useDiscoverHomeScreen'
@@ -20,6 +21,7 @@ export type UseDiscoverNewsScreenResult = {
     items: DiscoverNewsCardItem[]
     isLoading: boolean
     isError: boolean
+    isOffline: boolean
     isRefreshing: boolean
     refresh: () => Promise<void>
     retry: () => void
@@ -29,6 +31,7 @@ export type UseDiscoverNewsScreenResult = {
 export const useDiscoverNewsScreen = (): UseDiscoverNewsScreenResult => {
     const openNewsItem = useOpenNewsItem()
     const query = useDiscoverNewsQuery()
+    const { hasInternet } = useNetworkStatus()
     const [isRefreshing, setIsRefreshing] = useState(false)
 
     const data = query.data
@@ -64,6 +67,8 @@ export const useDiscoverNewsScreen = (): UseDiscoverNewsScreenResult => {
         items,
         isLoading: query.isLoading || isRetrying,
         isError: query.isError && !query.isFetching && hasNothing,
+        isOffline:
+            hasNothing && (query.isPaused || (query.isError && !hasInternet)),
         isRefreshing,
         refresh,
         retry,

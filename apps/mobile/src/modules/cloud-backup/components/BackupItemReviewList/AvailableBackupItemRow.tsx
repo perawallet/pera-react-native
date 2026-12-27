@@ -13,47 +13,54 @@
 import { memo, useCallback } from 'react'
 import { PWButton } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { BackupContactRow } from '../../components/BackupContactRow'
+import {
+    BACKUP_ITEM_COPY,
+    type BackupItemKind,
+} from '../../constants/backupItems'
+import { BackupItemRow } from '../BackupItemRow'
 import { useStyles } from './styles'
 
-type AvailableContactRowProps = {
-    id: string
-    address: string
-    name: string
+import type { BackupItemRowData } from '../../utils/backupItemRows'
+
+type AvailableBackupItemRowProps = {
+    kind: BackupItemKind
+    item: BackupItemRowData
     isBusy: boolean
     onAdd: (id: string) => void
     onDelete: (id: string) => Promise<void>
 }
 
-const AvailableContactRowComponent = ({
-    id,
-    address,
-    name,
+const AvailableBackupItemRowComponent = ({
+    kind,
+    item,
     isBusy,
     onAdd,
     onDelete,
-}: AvailableContactRowProps) => {
+}: AvailableBackupItemRowProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
 
-    const handleAdd = useCallback(() => onAdd(id), [onAdd, id])
-    const handleDelete = useCallback(() => void onDelete(id), [onDelete, id])
+    const handleAdd = useCallback(() => onAdd(item.id), [onAdd, item.id])
+    const handleDelete = useCallback(
+        () => void onDelete(item.id),
+        [onDelete, item.id],
+    )
 
     return (
-        <BackupContactRow
-            address={address}
-            name={name}
+        <BackupItemRow
+            kind={kind}
+            item={item}
             isBackedUp
             action={
                 <PWButton
                     variant='secondary'
                     icon='plus'
                     paddingStyle='dense'
-                    title={t('cloud_backup.contacts.add_action')}
+                    title={t(BACKUP_ITEM_COPY[kind].addActionKey)}
                     style={styles.addButton}
                     isLoading={isBusy}
                     onPress={handleAdd}
-                    testID='add_contact_from_backup_button'
+                    testID={`add_${kind}_from_backup_button`}
                 />
             }
             trailing={
@@ -62,13 +69,13 @@ const AvailableContactRowComponent = ({
                     icon='trash'
                     paddingStyle='dense'
                     onPress={handleDelete}
-                    testID='delete_contact_from_backup_button'
+                    testID={`delete_${kind}_from_backup_button`}
                     accessibilityLabel={t('common.delete.label')}
                 />
             }
-            testID={`backup_review_available_contact_${address}`}
+            testID={`backup_review_available_${kind}_${item.testIDSuffix}`}
         />
     )
 }
 
-export const AvailableContactRow = memo(AvailableContactRowComponent)
+export const AvailableBackupItemRow = memo(AvailableBackupItemRowComponent)

@@ -13,11 +13,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
+    clearDatabase,
     runMigrations,
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     getTransactionHistory,
     historyChainAdapters,
@@ -159,6 +161,65 @@ describe('backfillSwapAssetFacts', () => {
         })
         return rows.find(row => row.id === id)
     }
+
+    it('does not bring a row back after the database was cleared', async () => {
+        const scope = {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: NETWORK,
+        } as const
+        await upsertTransactions({
+            db,
+            items: [makeTx({ swapGroupDetail: legacySwapDetail })],
+            accountAddress: ACCOUNT,
+            scope,
+        })
+        const fetchHistory = vi.fn(async () => {
+            await clearDatabase(db)
+            return asResult([makeTx({ swapGroupDetail: healedSwapDetail })])
+        })
+
+        await backfillSwapAssetFacts({
+            db,
+            scope,
+            accountAddress: ACCOUNT,
+            fetchHistory,
+        })
+
+        expect(fetchHistory).toHaveBeenCalledOnce()
+        expect(
+            await getTransactionHistory({
+                db,
+                accountAddress: ACCOUNT,
+                scope,
+                limit: 10,
+            }),
+        ).toEqual([])
+    })
+
+    it.each([
+        ['answers', async () => asResult([makeTx()])],
+        ['fails', () => Promise.reject(new Error('offline'))],
+    ])(
+        'asks for no further window, and logs nothing, when a refetch %s after the database was cleared',
+        async (_outcome, settle) => {
+            await seedStaleRow()
+            await seedStaleRow({
+                id: 'SWAP002',
+                roundTime: ROUND_TIME + 5 * 86_400,
+            })
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            const fetchHistory = vi.fn(async () => {
+                await clearDatabase(db)
+                return settle()
+            })
+
+            await run(fetchHistory)
+
+            expect(fetchHistory).toHaveBeenCalledOnce()
+            expect(warn).not.toHaveBeenCalled()
+            warn.mockRestore()
+        },
+    )
 
     it('refetches a bounded window around the stale row and heals it', async () => {
         await seedStaleRow()

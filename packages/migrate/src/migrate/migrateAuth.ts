@@ -34,6 +34,7 @@ import type {
     LegacyMigrationSourcePlatform,
     LegacyPreferences,
 } from '@perawallet/wallet-extension-platform'
+import { isRetryableRead } from './retryableRead'
 
 export type AuthMigrationResult = {
     pinMigrated: boolean
@@ -42,13 +43,6 @@ export type AuthMigrationResult = {
     /** Set when the PIN could not be read for a reason that can clear, so the step must run again. */
     unread?: ReadFailureReason
 }
-
-// Any other failed read stays failed, so retrying it would leave the import pending for good.
-const RETRYABLE_REASONS: readonly ReadFailureReason[] = [
-    'locked',
-    'unavailable',
-    'unknown',
-]
 
 export const migrateAuth = async (
     auth: LegacyAuth,
@@ -97,7 +91,7 @@ export const migrateAuth = async (
             })
             if (preferences.biometricEnabled === true || isBiometricFlagUnread)
                 security.setBiometricsDisabledReason('rebind-required')
-            return RETRYABLE_REASONS.includes(pin.reason)
+            return isRetryableRead(pin.reason)
                 ? { ...result, unread: pin.reason }
                 : result
         }

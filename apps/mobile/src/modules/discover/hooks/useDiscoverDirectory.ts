@@ -15,6 +15,7 @@ import {
     useDiscoverProjectsQuery,
     type PeraProject,
 } from '@perawallet/wallet-core-projects'
+import { useNetworkStatus } from '@modules/network'
 import { discoverPlatform } from '../utils/discoverPlatform'
 import { verifiedDappUrls } from '../utils/toDiscoverDapp'
 import { useDiscoverCaip2s } from './useDiscoverCaip2s'
@@ -27,6 +28,8 @@ export type UseDiscoverDirectoryResult = {
     verifiedUrls: ReadonlySet<string>
     isLoading: boolean
     isError: boolean
+    /** Nothing loaded yet, and there is no connection to load it with. */
+    isOffline: boolean
     isFetching: boolean
     refetch: () => Promise<unknown>
 }
@@ -37,6 +40,7 @@ export const useDiscoverDirectory = ({
     isEnabled = true,
 }: UseDiscoverDirectoryParams = {}): UseDiscoverDirectoryResult => {
     const caip2s = useDiscoverCaip2s(useDiscoverChainIds())
+    const { hasInternet } = useNetworkStatus()
     const query = useDiscoverProjectsQuery({
         platform: discoverPlatform(),
         chains: caip2s,
@@ -49,6 +53,9 @@ export const useDiscoverDirectory = ({
         verifiedUrls,
         isLoading: query.isLoading,
         isError: query.isError,
+        isOffline:
+            query.data === undefined &&
+            (query.isPaused || (query.isError && !hasInternet)),
         isFetching: query.isFetching,
         refetch: query.refetch,
     }

@@ -79,9 +79,12 @@ const SECTIONS: readonly string[] = [
 const isNativeModule = (name: string): boolean =>
     name === 'expo' || name.startsWith('expo-') || NATIVE_MODULES.has(name)
 
-// `>=`, `*` and `1.x` float the same way a `^` does, so only a plain version passes.
+// `>=`, `*` and `1.x` float the same way a `^` does, so only a plain version passes,
+// on its own or behind an `npm:` alias.
 const isExactVersion = (spec: string): boolean =>
-    /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(spec)
+    /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+@)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(
+        spec,
+    )
 
 // A key with no scalar value opens a nested mapping, not a version.
 const scalarEntries = (

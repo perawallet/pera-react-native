@@ -427,6 +427,27 @@ describe('useLedgerSelectAccountsScreen', () => {
         expect(derived[2].address).toBe('CCC333')
     })
 
+    it('keeps the button busy until the failed link has closed', async () => {
+        let close: () => void = () => {}
+        mockDisconnectTransport.mockReturnValueOnce(
+            new Promise<void>(resolve => {
+                close = resolve
+            }),
+        )
+        mockGetAddress.mockRejectedValueOnce(new Error('stalled'))
+        const { result } = renderHook(() => useLedgerSelectAccountsScreen())
+
+        await act(async () => {
+            void result.current.handleFindAnother()
+        })
+        expect(mockDisconnectTransport).toHaveBeenCalledOnce()
+        expect(result.current.isFetchingMore).toBe(true)
+
+        await act(async () => close())
+        expect(result.current.isFetchingMore).toBe(false)
+        expect(mockErrorToast).toHaveBeenCalledTimes(1)
+    })
+
     it('does not surface a toast or setState if the screen unmounts during a fetch', async () => {
         let rejectFetch: (reason: Error) => void = () => {}
         mockGetAddress.mockImplementationOnce(
@@ -513,6 +534,27 @@ describe('useLedgerSelectAccountsScreen', () => {
         await waitFor(() => {
             expect(mockDisconnectTransport).toHaveBeenCalledTimes(1)
         })
+    })
+
+    it('releases a device that connects after the user left, without prompting it', async () => {
+        let connect: (value: HardwareWalletTransport) => void = () => {}
+        mockConnect.mockReturnValueOnce(
+            new Promise<HardwareWalletTransport>(resolve => {
+                connect = resolve
+            }),
+        )
+        const { result, unmount } = renderHook(() =>
+            useLedgerSelectAccountsScreen(),
+        )
+        act(() => {
+            void result.current.handleFindAnother()
+        })
+
+        unmount()
+        await act(async () => connect(buildTransport()))
+
+        expect(mockGetAddress).not.toHaveBeenCalled()
+        expect(mockDisconnectTransport).toHaveBeenCalledTimes(1)
     })
 
     it('prefetches a preview for every route account on mount', async () => {
