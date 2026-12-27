@@ -4960,7 +4960,7 @@
         "order_review": {
             "xo_title": "Tauschübersicht",
             "pay_in_address": "Einzahlungs\u00ADadresse",
-            "send_to_address": "Sende {{amount}} an diese Adresse.",
+            "send_to_address": "Sende {{amount}} an diese Adresse. Der volle Betrag muss ankommen: Falls dein Wallet oder deine Börse eine Gebühr davon abzieht, rechne sie zum gesendeten Betrag hinzu.",
             "address": "Adresse",
             "address_tag_label": "Adress-Tag / Memo",
             "cancel_order": "Bestellung stornieren",

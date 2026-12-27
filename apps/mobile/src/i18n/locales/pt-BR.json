@@ -4990,7 +4990,7 @@
         "order_review": {
             "xo_title": "Revisão da conversão",
             "pay_in_address": "Endereço de pagamento",
-            "send_to_address": "Envie {{amount}} para este endereço.",
+            "send_to_address": "Envie {{amount}} para este endereço. O valor total precisa chegar, então, se sua wallet ou exchange descontar uma taxa do valor enviado, some essa taxa ao valor.",
             "address": "Endereço",
             "address_tag_label": "Tag do endereço / memo",
             "cancel_order": "Cancelar pedido",

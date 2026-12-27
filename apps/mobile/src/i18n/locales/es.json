@@ -4968,7 +4968,7 @@
         "order_review": {
             "xo_title": "Revisión del swap",
             "pay_in_address": "Dirección de pago",
-            "send_to_address": "Envía {{amount}} a esta dirección.",
+            "send_to_address": "Envía {{amount}} a esta dirección. Debe llegar la cantidad completa, así que si tu wallet o exchange descuenta una comisión de la cantidad que envías, súmasela.",
             "address": "Dirección",
             "address_tag_label": "Etiqueta / memo de la dirección",
             "cancel_order": "Cancelar orden",
