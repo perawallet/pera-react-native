@@ -208,6 +208,22 @@ VIEW_ACTIONS = ("primary", "secondary", "link")
 CHIP_PREFIX = re.compile(r"(?:\btestIDPrefix:|\buse\w*FilterOptions\([^()]*,)\s*(['\"`])([^'\"`]+)\1,")
 
 
+def _handler(source):
+    """A handler's source as part of a key: comments and layout out, so re-wrapping it is not a new control."""
+    source = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", " ", source, flags=re.S)
+    source = re.sub(r",(?=\s*[)\]}])", "", source)
+    return re.sub(r"(?<=[(\[{]) | (?=[)\]}.]|\?\.)", "", re.sub(r"\s+", " ", source).strip())[:60]
+
+
+def _expression_end(text, i):
+    """Where the value starting at i ends: the next comma outside brackets."""
+    depth = 0
+    while i < len(text) and (depth or text[i] != ","):
+        depth += (text[i] in "([{") - (text[i] in ")]}")
+        i += 1
+    return i
+
+
 def _object_controls(name, text):
     """Buttons and options written as data, `{ label, onPress, testID }`, and drawn by a list."""
     for match in CHIP_PREFIX.finditer(text):
@@ -263,6 +279,8 @@ def _object_controls(name, text):
                 ids = [prefix + _template(STRING.search(body, re.search(r"\bid:", body).end()).group(2))]
         if press and not source and not ids:
             continue  # `{ label, onPress }` hands on what a caller named
+        if source:  # a handler can run over several lines, and `flat` has its braces blanked
+            source = body[press.start(1) : _expression_end(flat, press.start(1))]
         optional = ids and re.search(r"button|option|filter|chip|category|sort|type|chain", ids[0])
         # A key of this object, not a word inside one of its strings such as an i18n key.
         named = re.search(r"(?:^|,)\s*(?:label|title|text)\s*(?:[:,]|$)", STRING.sub("''", flat))
@@ -270,7 +288,7 @@ def _object_controls(name, text):
             continue
         line = text.count("\n", 0, match.start()) + 1
         # An id built from a prefix belongs to whoever passes the prefix; wild is close enough here.
-        yield Control(name, line, "option", [re.sub("\2.+?\2", ANY, i) for i in ids], f"onPress={source[:60]}")
+        yield Control(name, line, "option", [re.sub("\2.+?\2", ANY, i) for i in ids], f"onPress={_handler(source)}")
 
 
 @dataclass(frozen=True)
@@ -387,12 +405,21 @@ def scan_controls(src=SRC):
                 if owner not in unnamed or not handler or name.startswith("components/core/"):
                     continue
                 leaf = Leaf(())
-            source = re.sub(r"\s+", " ", props.get(handler, ""))[:60]
+            source = _handler(props.get(handler, ""))
             controls.append(Control(
                 name, text.count("\n", 0, match.start()) + 1, match.group(1),
                 sorted(i for i in leaf.ids if i.strip(ANY + "_-")), f"{handler}={source}",
             ))
-    return sorted(controls, key=lambda c: (c.file, c.line))
+    controls.sort(key=lambda c: (c.file, c.line))
+    # Without a testID the key is the handler's source, which two controls of one file can share.
+    places = defaultdict(list)
+    for control in controls:
+        lines = places[control.key]
+        if not control.ids and control.line not in lines:
+            lines.append(control.line)
+        if len(lines) > 1:
+            control.handler += f" #{len(lines)}"
+    return controls
 
 
 def scan_flags(root=E2E.parent):

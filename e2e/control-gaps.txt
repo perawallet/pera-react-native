@@ -358,7 +358,7 @@ cloud-backup: sync_devices_qr_close_button
 cloud-backup: turn_off_backup_keep
 cloud-backup: turn_off_backup_turn_off
 cloud-backup: turn_off_backup_turn_off_and_remove
-components/AccountHeaderMenu/useAccountHeaderMenu.ts: option onPress=() =>  # developer tooling
+components/AccountHeaderMenu/useAccountHeaderMenu.ts: option onPress=() => navigation.navigate('Settings', {screen: 'DeveloperSet  # developer tooling
 components/ChainNotice/ChainNotice.tsx: PWButton onPress={action.onPress}
 components/ConfirmActionContent/ConfirmActionContent.tsx: ConfirmActionLayout onConfirm={onConfirm ?? (() => resolve(confirmValue))}
 components/CopyableText/CopyableText.tsx: PWTouchableOpacity onLongPress={handleLongPress}
@@ -367,7 +367,7 @@ components/ExpandablePanel/TitledExpandablePanel.tsx: PWTouchableOpacity onPress
 components/OfflineTolerantView/IntegrityBlockedView.tsx: PWButton onPress={handleRetry}  # shown only after a failure no scenario can cause
 components/OfflineTolerantView/IntegrityBlockedView.tsx: PWButton onPress={verify}  # shown only after a failure no scenario can cause
 components/OfflineTolerantView/OfflineTolerantView.tsx: PWButton onPress={onRetry}  # shown only after a failure no scenario can cause
-components/PanelButton/PanelButton.tsx: PWTouchableOpacity onPress={event => { // Keep the tap on the link only — don't // also
+components/PanelButton/PanelButton.tsx: PWTouchableOpacity onPress={event => {event?.stopPropagation?.() learnMore.onPress()}}
 components/PanelButton/PanelButton.tsx: PWTouchableOpacity onPress={onPress}
 components/QRScannerView/ScannerErrorFallback/ScannerErrorFallback.tsx: PWButton onPress={onClose}  # shown only after a failure no scenario can cause
 components/QRScannerView/ScannerErrorFallback/ScannerErrorFallback.tsx: PWButton onPress={onRetry}  # shown only after a failure no scenario can cause
@@ -552,9 +552,9 @@ modules/onboarding/screens/AsbImportSelectAccountsScreen/AsbImportSelectAccounts
 modules/onboarding/screens/OnboardingScreen/OnboardingScreen.tsx: PWText onPress={handlePrivacyPress}  # a link inside a sentence, which neither platform exposes as an element
 modules/onboarding/screens/OnboardingScreen/OnboardingScreen.tsx: PWText onPress={handleTermsPress}  # a link inside a sentence, which neither platform exposes as an element
 modules/onramp/components/OnrampHistoryContent/OnrampHistoryContent.tsx: PWButton onPress={refetch}  # shown only after a failure no scenario can cause
-modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink( withLanguageParam( config.termsOfServ  # a link inside a sentence, which neither platform exposes as an element
-modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink(EXODUS_PRIVACY_URL) }  # a link inside a sentence, which neither platform exposes as an element
+modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink(EXODUS_PRIVACY_URL)}  # a link inside a sentence, which neither platform exposes as an element
 modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink(EXODUS_TERMS_URL)}  # a link inside a sentence, which neither platform exposes as an element
+modules/onramp/components/OnrampTermsContent/OnrampTermsContent.tsx: PWText onPress={() => handleOpenLink(withLanguageParam(config.termsOfServic  # a link inside a sentence, which neither platform exposes as an element
 modules/rekey/components/PreviousRekeyWarningSheet/PreviousRekeyWarningSheet.tsx: PWText onPress={onLearnMore}  # a link inside a sentence, which neither platform exposes as an element
 modules/rekey/components/RekeyConfirmView/RekeyConfirmView.tsx: PWText onPress={handleLearnMore}  # a link inside a sentence, which neither platform exposes as an element
 modules/rekey/components/RekeyIntroScreen/RekeyIntroScreen.tsx: PWText onPress={handleLearnMore}  # a link inside a sentence, which neither platform exposes as an element

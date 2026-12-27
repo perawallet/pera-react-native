@@ -166,6 +166,44 @@ def test_a_word_inside_a_string_does_not_name_an_option(tmp_path):
     assert [c.handler for c in scan_controls(src)] == ["onPress=lock"]
 
 
+def keys(src):
+    return [c.key for c in scan_controls(src)]
+
+
+def test_a_key_without_an_id_ignores_comments_and_how_the_handler_is_wrapped(tmp_path):
+    one = "export const Screen = () => <PWButton onPress={() => open(link({ to: url }), 'https://pera.app')} />"
+    wrapped = """export const Screen = () => <PWButton onPress={() =>
+    // why it opens
+    open(
+        link({
+            to: url, /* where */
+        }),
+        'https://pera.app',
+    )
+} />"""
+    assert keys(app(tmp_path / "a", Screen=one)) == keys(app(tmp_path / "b", Screen=wrapped)) == [
+        "modules/demo/Screen.tsx: PWButton onPress={() => open(link({to: url}), 'https://pera.app')}"]
+
+
+def test_two_controls_of_a_file_with_one_handler_text_are_two_keys(tmp_path):
+    src = app(tmp_path, useMenu="""
+const options = [
+    { label: 'Hide', onPress: () =>
+        toggle(first) },
+    { label: 'Lock', onPress: () =>
+        toggle(second) },
+    { label: 'Show', onPress: () => toggle(first) },
+]
+""", Screen="export const Screen = () => <>\n<PWButton onPress={go} />\n<PWButton onPress={go} />\n</>")
+    assert keys(src) == [
+        "modules/demo/Screen.tsx: PWButton onPress={go}",
+        "modules/demo/Screen.tsx: PWButton onPress={go} #2",
+        "modules/demo/useMenu.tsx: option onPress=() => toggle(first)",
+        "modules/demo/useMenu.tsx: option onPress=() => toggle(second)",
+        "modules/demo/useMenu.tsx: option onPress=() => toggle(first) #2",
+    ]
+
+
 @pytest.mark.parametrize("body, resource, expected", [
     (["Click Element    tid=save"], "", "operated"),
     (["Page Should Contain Element    tid=save"], "", "seen"),
