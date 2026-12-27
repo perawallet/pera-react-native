@@ -301,13 +301,15 @@ export class SyncService {
         // A read can also land after its account was removed, which is owed none.
         this.accountChangeUnsubscribe ??= subscribeToAccountChanges(
             (address, scope) => {
-                const isHeld = this.deps.stores
-                    .getAccountChainAddresses()
-                    .some(
-                        held =>
-                            held.address === address &&
-                            held.chainId === scope.chainId,
-                    )
+                const { stores } = this.deps
+                const isHeld = groupAddressesByScope(
+                    stores.getAccountChainAddresses(),
+                    stores.getSelectedScope,
+                ).some(
+                    group =>
+                        toScopeKey(group.scope) === toScopeKey(scope) &&
+                        group.addresses.includes(address),
+                )
                 if (isHeld) this.oweHistory(scope, [address])
             },
         )
