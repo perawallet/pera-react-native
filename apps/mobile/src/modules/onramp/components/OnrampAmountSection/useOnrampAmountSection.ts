@@ -17,11 +17,7 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import { useCurrency } from '@perawallet/wallet-core-currencies'
-import {
-    useAssetPricesQuery,
-    useNativeAsset,
-} from '@perawallet/wallet-core-assets'
+import { useAssetPricesQuery } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
@@ -65,7 +61,6 @@ export type OnrampFiatProps =
           sourceAmount: Decimal
           sourceAssetId: string
           usdPrice: Decimal
-          forceFallback: boolean
           scope: ChainScope
       }
 
@@ -133,12 +128,7 @@ export const useOnrampAmountSection = ({
     accountScope,
 }: UseOnrampAmountSectionParams): UseOnrampAmountSectionResult => {
     const scope = useHomeChainScope()
-    const nativeAsset = useNativeAsset(scope)
     const isPay = variant === 'pay'
-
-    const { preferredCurrency } = useCurrency(scope)
-    // ALGO-preferred users see fiat values in USD, like the rest of the app.
-    const shouldUseUsdFallback = preferredCurrency === nativeAsset.unitName
 
     const inputValue = isPay ? amountText : ''
     const receiveAmount = isPay ? null : amount
@@ -198,7 +188,6 @@ export const useOnrampAmountSection = ({
                   sourceAmount: fiatBaseAmount,
                   sourceAssetId: assetId ?? token?.id ?? '',
                   usdPrice: usdPrice ?? ZERO_DECIMAL,
-                  forceFallback: shouldUseUsdFallback,
                   scope: pricingScope,
               }
 

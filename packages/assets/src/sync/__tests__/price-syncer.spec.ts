@@ -188,6 +188,20 @@ describe('fetchAndPersistPrices', () => {
         })
     })
 
+    test('reports a failed native price beside a saved batch', async () => {
+        const failure = new Error('timeout')
+        answer(failure, [priced('123', '1.0')])
+
+        await expect(
+            fetchAndPersistPrices(['123', '0'], mainnetScope),
+        ).resolves.toEqual({ nativeFailure: failure })
+
+        expect(upsertAssetPricesMock).toHaveBeenCalledWith({
+            prices: [expect.objectContaining({ assetId: '123' })],
+            scope: mainnetScope,
+        })
+    })
+
     test('skips the ALGO fetch when the ALGO price is fresh', async () => {
         // Fresh only for the ALGO lookup — batch ids stay stale.
         getStaleOrMissingPriceAssetIdsMock.mockImplementation(
