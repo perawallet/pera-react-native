@@ -177,8 +177,8 @@ export const useTransactionConfirmationScreen =
         const isFocused = useIsFocused()
         const nativeAsset = useNativeAsset(scope)
         const isNativeAssetId = useIsNativeAssetId(scope)
-        // Algorand's amount step already sizes a native send against its reserve
-        // and close-out, but holds nothing back for an asset send's fee.
+        // With a send-flow adapter the amount step already sizes a native send
+        // against its reserve, but holds nothing back for an asset send's fee.
         const isFeeCoverageChecked =
             !sendFlowChainAdapters.has(scope.chainId) ||
             !isNativeAssetId(selectedAssetId)
