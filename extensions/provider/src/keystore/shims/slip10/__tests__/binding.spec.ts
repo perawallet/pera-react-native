@@ -20,7 +20,8 @@ import {
     slip10Ed25519Binding,
 } from '../binding'
 
-// Every HMAC output, captured to check none outlives the derivation.
+// Every HMAC input and output, captured to check none outlives the derivation.
+const messages = vi.hoisted((): Uint8Array[] => [])
 const digests = vi.hoisted((): Uint8Array[] => [])
 
 vi.mock('@noble/hashes/hmac.js', async importOriginal => {
@@ -30,6 +31,7 @@ vi.mock('@noble/hashes/hmac.js', async importOriginal => {
         ...actual,
         hmac: (...args: Parameters<typeof actual.hmac>) => {
             const digest = actual.hmac(...args)
+            messages.push(args[2])
             digests.push(digest)
             return digest
         },
@@ -131,6 +133,7 @@ const isZero = (bytes: Uint8Array): boolean => bytes.every(b => b === 0)
 
 describe('deriveSlip10Ed25519PrivateKey', () => {
     beforeEach(() => {
+        messages.length = 0
         digests.length = 0
     })
 
@@ -146,7 +149,7 @@ describe('deriveSlip10Ed25519PrivateKey', () => {
         },
     )
 
-    test('zeroes every node it creates and leaves the seed to its owner', () => {
+    test('zeroes every node and input it creates and leaves the seed to its owner', () => {
         const seed = hexToBytes(VECTOR_1_SEED)
 
         const key = deriveSlip10Ed25519PrivateKey(seed, "m/44'/501'/0'/0'")
@@ -154,6 +157,11 @@ describe('deriveSlip10Ed25519PrivateKey', () => {
         // m plus four path segments
         expect(digests).toHaveLength(5)
         expect(digests.every(isZero)).toBe(true)
+        // The master step reads the seed, each child step a parent private key.
+        const [masterInput, ...childInputs] = messages
+        expect(masterInput).toBe(seed)
+        expect(childInputs).toHaveLength(4)
+        expect(childInputs.every(isZero)).toBe(true)
         expect(isZero(key)).toBe(false)
         expect(bytesToHex(seed)).toBe(VECTOR_1_SEED)
     })
