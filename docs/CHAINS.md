@@ -101,7 +101,9 @@ A preset id is the chain's own string: only the package that issued it compares 
 an unset or unknown one means the default (`feePresetOf`), so the review shows what gets built.
 
 In the descriptor, `canChooseFeePreset` offers the choice between presets, and `signsMaxFee` says the
-signed fee is a ceiling the network usually charges less than, so a max send holds back more.
+signed fee is a ceiling the network usually charges less than, which explains the gap on MAX and
+marks a pending send's fee as a maximum. What MAX actually holds back is the preset's `maxAmount`,
+so such a chain sets it.
 
 ## Test networks in totals
 

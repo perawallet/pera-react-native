@@ -25,6 +25,7 @@ import {
     type FeePreset,
     type SigningScheme,
 } from '../domain'
+import { i18nKey } from '../i18n'
 import type { ChainId } from '../identity'
 
 // ChainId has one member today; a second chain is simulated with a cast.
@@ -155,7 +156,7 @@ describe('signingSchemeKey', () => {
 describe('feePresetOf', () => {
     const preset = (id: string, amount: number): FeePreset => ({
         id,
-        label: { key: 'send_funds.fee.normal' as FeePreset['label']['key'] },
+        label: { key: i18nKey('send_funds.fee.normal') },
         amount: new Decimal(amount),
     })
     const estimate: FeeEstimate = {

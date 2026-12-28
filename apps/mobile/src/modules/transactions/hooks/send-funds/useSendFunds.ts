@@ -60,7 +60,7 @@ type SendFundsState = {
     shouldContinueToConfirm: boolean
     /** Unset means the chain's default preset. */
     feePresetId: Optional<string>
-    /** The amount is the most the balance allows, so the review re-sizes it to the chosen fee speed. */
+    /** The amount is the most the balance allows, so the review re-sizes it to the chosen fee preset. */
     isMaxAmount: boolean
     /** Base units of the native asset: the max fee shown on the review, which the build must stay within. */
     confirmedMaxFee?: Decimal

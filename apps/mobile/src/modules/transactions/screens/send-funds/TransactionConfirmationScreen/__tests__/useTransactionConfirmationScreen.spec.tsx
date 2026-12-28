@@ -566,11 +566,24 @@ describe('useTransactionConfirmationScreen', () => {
     })
 
     describe('fee coverage on a chain priced by its transfer adapter', () => {
+        const ETH_PRESETS = [
+            {
+                id: 'slow',
+                label: { key: i18nKey('send_funds.fee.slow') },
+                amount: new Decimal(100),
+            },
+            {
+                id: 'normal',
+                label: { key: i18nKey('send_funds.fee.normal') },
+                amount: new Decimal(300),
+                maxAmount: new Decimal(500),
+            },
+        ]
         const ETH_FEE = {
             feeAmount: new Decimal(300),
             maxFeeAmount: new Decimal(500),
-            presets: undefined,
-            selectedPreset: undefined,
+            presets: ETH_PRESETS,
+            selectedPreset: ETH_PRESETS[1],
             canChoosePreset: true,
             isPending: false,
             isError: false,

@@ -51,7 +51,7 @@ export type { EthereumAmount } from './useEthereumStandardCall'
 /** Wei, both amounts: what the review's fee block shows. */
 export type EthereumReviewFee = {
     maxAmount: Decimal
-    estimate?: Extract<EthereumTransactionView, { fee: unknown }>['feeEstimate']
+    estimate?: { amount: Decimal }
 }
 
 export type EthereumTransactionPresentation = {

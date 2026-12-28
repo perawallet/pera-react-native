@@ -229,8 +229,8 @@ export const useTransactionConfirmationScreen =
             refresh: refreshSpendable,
         } = useSpendableBalanceQuery(nativeSpendableInput)
 
-        // The amount step sized MAX at the stored speed; the review re-sizes it to the speed picked
-        // here, so switching speed never leaves a shortfall or extra unspent fee. The fee is priced at
+        // The amount step sized MAX at the stored preset; the review re-sizes it to the one picked
+        // here, so switching never leaves a shortfall or extra unspent fee. The fee is priced at
         // the stored amount, which only changes on Confirm, so re-sizing never re-keys the quote.
         const reviewedAmount = useMemo(() => {
             if (
