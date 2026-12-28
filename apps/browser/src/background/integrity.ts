@@ -123,9 +123,11 @@ const hasEnrolledSince = async (
         getEnrolmentMarker(deployment),
         getInstallKeyId(),
     ])
-    return (
-        marker?.kid === kid && Date.parse(marker.enrolledAt) > Date.parse(since)
-    )
+    if (marker?.kid !== kid) return false
+    // A date still ahead of us comes from a clock since set back. Counting it
+    // would drop every refusal until the clock caught up.
+    const enrolledAt = Date.parse(marker.enrolledAt)
+    return enrolledAt > Date.parse(since) && enrolledAt <= Date.now()
 }
 
 // The key is sound; this backend just has no enrolment for it. A marker for this

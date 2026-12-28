@@ -394,9 +394,10 @@ describe('ensureIntegrityToken', () => {
 
     it('keeps an enrolment that landed while a refused attest was in flight', async () => {
         mockAttestDevice.mockImplementationOnce(async () => {
+            vi.setSystemTime(NOW + 1000)
             mockGetEnrolmentMarker.mockResolvedValue({
                 kid: 'kid-current',
-                enrolledAt: new Date(NOW + 1000).toISOString(),
+                enrolledAt: new Date().toISOString(),
             })
             throw forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED')
         })
@@ -413,14 +414,20 @@ describe('ensureIntegrityToken', () => {
 
     it.each([
         ['no marker', null],
-        ['a marker for another key', { kid: 'kid-old', enrolledAt: 'x' }],
+        // Dated inside the mint, so only the key id tells it apart from an
+        // enrolment that just landed.
+        [
+            'a marker for another key',
+            { kid: 'kid-old', enrolledAt: new Date(NOW + 1000).toISOString() },
+        ],
     ])(
         'leaves enrolment unthrottled on ENROLMENT_REQUIRED with %s',
         async (_label, marker) => {
-            mockGetEnrolmentMarker.mockResolvedValueOnce(marker)
-            mockAttestDevice.mockRejectedValueOnce(
-                forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED'),
-            )
+            mockGetEnrolmentMarker.mockResolvedValue(marker)
+            mockAttestDevice.mockImplementationOnce(async () => {
+                vi.setSystemTime(NOW + 1000)
+                throw forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED')
+            })
             const { ensureIntegrityToken } = await import('../integrity')
 
             await ensureIntegrityToken()
@@ -744,6 +751,10 @@ describe('integrity failures, recovery and control', () => {
         it.each([
             ['an earlier enrolment', new Date(NOW - 60 * 1000).toISOString()],
             ['an unreadable enrolment date', 'x'],
+            [
+                'an enrolment dated by a clock since set back',
+                new Date(NOW + 24 * 60 * 60 * 1000).toISOString(),
+            ],
         ])(
             'backs enrolment off when it contradicts %s for this key',
             async (_label, enrolledAt) => {
@@ -773,9 +784,10 @@ describe('integrity failures, recovery and control', () => {
 
         it('keeps an enrolment that landed while the attest was in flight', async () => {
             mockAttestDevice.mockImplementation(async () => {
+                vi.setSystemTime(NOW + 1000)
                 mockGetEnrolmentMarker.mockResolvedValue({
                     kid: 'kid-current',
-                    enrolledAt: new Date(NOW + 1000).toISOString(),
+                    enrolledAt: new Date().toISOString(),
                 })
                 return unenrolled
             })

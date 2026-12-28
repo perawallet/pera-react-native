@@ -414,8 +414,10 @@ key, so a page holding it could only be refused. It records no mint failure and 
 since the service did answer, and a token already held stays until it expires.
 
 Either answer is dropped when the marker for the current key has an `enrolledAt` later than the start
-of the mint: that enrolment landed while the answer was on its way, so the marker and flag are left
-alone and no backoff is recorded, which would hold the mint the enrolment queued.
+of the mint and no later than now: that enrolment landed while the answer was on its way, so the
+marker and flag are left alone and no backoff is recorded, which would hold the mint the enrolment
+queued. A date still ahead of the device clock is one the clock has since moved back from, and does
+not count.
 
 Every 403 also records a mint failure, and every re-enrolment goes through section 5.3's backoff,
 so a revoked install cannot spin. A second `APP_INTEGRITY_REVOKED` in one session sets the enrol
