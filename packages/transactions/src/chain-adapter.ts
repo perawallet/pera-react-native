@@ -141,6 +141,8 @@ export type TransferTxsParams = {
      * caller passes it only when its PQ-aware minimum exceeds that.
      */
     fee?: bigint
+    /** Unset or unknown means the chain's default preset. */
+    feePresetId?: string
     /** Allow the caller to review a fee above the network minimum. */
     allowFeeReview?: boolean
 }

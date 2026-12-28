@@ -263,6 +263,7 @@ export const useTransactionSendFlow = (
                 note: params.note,
                 isCloseAccount: params.isCloseAccount,
                 fee: resolvedFee > suggestedMinFee ? resolvedFee : undefined,
+                feePresetId: params.feePresetId,
                 allowFeeReview: true,
             })
         },

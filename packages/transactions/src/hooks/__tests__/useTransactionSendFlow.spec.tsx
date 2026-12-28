@@ -209,6 +209,30 @@ describe('useTransactionSendFlow', () => {
         )
     })
 
+    it('hands the chosen fee preset to the send-flow adapter', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            }),
+        )
+        await act(async () => {
+            await result.current.execute({
+                params: {
+                    sendMode: 'normal',
+                    sender: SENDER_ACCOUNT,
+                    receiver: 'B',
+                    asset: { assetId: '0', decimals: 6 } as any,
+                    amount: new Decimal(1),
+                    feePresetId: 'fast',
+                },
+            })
+        })
+        expect(mockBuildTransfer).toHaveBeenCalledWith(
+            expect.objectContaining({ feePresetId: 'fast' }),
+        )
+    })
+
     it.each([
         [1000, false],
         [1500, true],
