@@ -221,6 +221,20 @@ describe('FeeRow', () => {
             expect(screen.getByTestId('fee_max_info')).toBeTruthy()
         })
 
+        it('shows the rate of a preset the sender cannot choose', () => {
+            renderRow(
+                singleProps({
+                    ...preset('normal', 1000),
+                    rate: { value: new Decimal(2.5), unit: 'sat/vB' },
+                }),
+            )
+
+            expect(screen.getByTestId('fee_rate').textContent).toContain(
+                '2.5 sat/vB',
+            )
+            expect(screen.queryByTestId('fee_preset_toggle')).toBeNull()
+        })
+
         it('lists what the fee is made of, such as a priority fee on top of the base fee', () => {
             const withParts: FeePreset = {
                 ...preset('normal', 7000),
