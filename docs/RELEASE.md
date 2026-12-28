@@ -56,7 +56,7 @@ exports or uploads a Firebase IPA.
 Before enabling staging, select its iOS app in Firebase App Distribution and
 complete **Get started**. Prepare ad-hoc profiles for
 `com.algorandllc.perarn.staging` and the same id with
-`.PasskeyAutofillCredentialProvider` and `.widget` appended, including the
+`.PasskeyAutofillCredentialProvider`, `.widget` and `.watchkitapp` appended, including the
 QA devices' UDIDs and the same Apple Distribution certificate used by CI. App
 Store profiles cannot make an IPA installable through Firebase. Leave the
 existing TestFlight profiles unchanged.
@@ -70,6 +70,7 @@ values before bare names):
 - `IOS_FIREBASE_PROVISIONING_PROFILE_NAME`: app profile's name.
 - `IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME`: extension profile's name.
 - `IOS_FIREBASE_WIDGET_PROVISIONING_PROFILE_BASE64` and `_NAME`: the same two for the widget extension.
+- `IOS_FIREBASE_WATCH_PROVISIONING_PROFILE_BASE64` and `_NAME`: the same two for the watch app.
 
 Then change these two fields of `nightly.jobs.ios-staging` in
 `ci/pipelines.yml` (keep the other environment fields and job settings):
@@ -95,7 +96,7 @@ has one, else the changelog, and stores a separate
 Firebase uploads occur after TestFlight; a Firebase export/upload failure fails
 the job even if TestFlight has already accepted its build. A production opt-in
 uses the same flag and secret list but needs production-specific ad-hoc profiles
-for the main app, `.autofill-extension` and `.widget`, and `changelog` in its `needs`.
+for the main app, `.autofill-extension`, `.widget` and `.watchkitapp`, and `changelog` in its `needs`.
 
 See [Firebase's iOS fastlane guide](https://firebase.google.com/docs/app-distribution/ios/distribute-fastlane)
 and [ad-hoc tester device registration](https://firebase.google.com/docs/app-distribution/register-additional-devices).

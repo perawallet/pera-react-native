@@ -1,0 +1,11 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Pera",
+            "body": "You received 25 USDC in Main account."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    }
+}

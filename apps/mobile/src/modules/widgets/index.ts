@@ -10,4 +10,13 @@
  limitations under the License
  */
 
+export { useWidgetReceiveTargets } from './hooks/useWidgetReceiveTargets'
+export {
+    formatWidgetAmount,
+    MAX_WIDGET_NFTS,
+    selectWidgetNftImages,
+    toWidgetNftCandidate,
+    type WidgetNftCandidate,
+    type WidgetReceiveTarget,
+} from './snapshot'
 export { useWidgetWipeStore } from './store'
