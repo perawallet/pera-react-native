@@ -185,8 +185,8 @@ export const useSettingsWalletConnectDetailsScreen = (
     const openableUrl = toValidatedBrowserUrl(connection.peer.url)
     const peer = {
         name: toPeerDisplayText(connection.peer.name),
-        // Host only and never clamped: a cut from the end hides the
-        // registrable domain. The view ellipsizes at the head instead.
+        // Host only and never clamped, so the view wraps it: a cut from the end
+        // hides the registrable domain, and web ignores `ellipsizeMode`.
         url: toPeerDisplayText(
             hostOf(openableUrl) ?? toPeerHostLabel(connection.peer.url),
             Number.POSITIVE_INFINITY,
