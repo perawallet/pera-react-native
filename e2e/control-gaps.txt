@@ -305,6 +305,9 @@ card: pera_card_report_suspicious_row  # needs an account at the card provider
 card: pera_card_reveal_button  # needs an account at the card provider
 card: pera_card_set_pin_row  # needs an account at the card provider
 card: pera_card_unavailable_retry_button  # shown only after a failure no scenario can cause
+card: remove_funding_account_anyway_button  # needs an account at the card provider
+card: remove_funding_account_cancel_button  # needs an account at the card provider
+card: remove_funding_account_stop_button  # needs an account at the card provider
 card: report_lost_close_button  # needs an account at the card provider
 card: report_lost_confirm_button  # needs an account at the card provider
 card: report_suspicious_cancel_button  # needs an account at the card provider

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     getAccountDisplayName,
     type WalletAccount,
@@ -80,6 +80,10 @@ import {
 } from '@hooks/useIsCloudBackupAvailable'
 import { ExportShareAccountContent } from '@modules/multisig'
 import {
+    useAccountAutoFundingCheck,
+    type AccountAutoFunding,
+} from '@modules/card'
+import {
     SharedAccountDetailsContent,
     type SharedAccountDetails,
 } from '../SharedAccountDetailsContent'
@@ -100,6 +104,7 @@ export type RemoveConfirmView =
     | 'none'
     | 'backup-warning'
     | 'remove-confirm'
+    | 'card-auto-funding'
     | 'cloud-backup-delete'
 
 type BackupChoice = 'delete' | 'keep'
@@ -121,7 +126,11 @@ export type UseAccountOptionsResult = {
     handleUndoRekey: () => void
     removeConfirmView: RemoveConfirmView
     handleConfirmBackupWarning: () => void
-    handleConfirmRemove: () => void
+    handleConfirmRemove: () => Promise<void>
+    isCheckingAutoFunding: boolean
+    /** What the check before a removal found. */
+    autoFunding: Optional<AccountAutoFunding>
+    handleConfirmAutoFunding: () => void
     handleDeleteFromBackup: () => Promise<void>
     handleKeepInBackup: () => Promise<void>
     pendingBackupChoice: Optional<BackupChoice>
@@ -164,6 +173,8 @@ export const useAccountOptions = ({
     const isCoveredByCloudBackup = useIsAccountCoveredByCloudBackup(account)
     const requiresMnemonicBackup = useRequiresMnemonicBackup(account)
     const launchBackupFlow = useBackupFlowLauncher()
+    const [autoFunding, setAutoFunding] = useState<AccountAutoFunding>()
+    const checkAutoFunding = useAccountAutoFundingCheck(account)
 
     useMultisigDetailsBackfill(account, scope)
 
@@ -457,12 +468,16 @@ export const useAccountOptions = ({
         )
     }, [finishRemoveWithBackupChoice, deleteFromBackup])
 
-    const handleConfirmRemove = useCallback(() => {
-        if (blockedByRekeyedDependents()) {
-            setRemoveConfirmView('none')
-            onClose()
-            return
-        }
+    const closeIfBlocked = useCallback((): boolean => {
+        if (!blockedByRekeyedDependents()) return false
+        setRemoveConfirmView('none')
+        onClose()
+        return true
+    }, [blockedByRekeyedDependents, onClose])
+
+    const continueRemove = useCallback(() => {
+        // Asked again: a rekey can land while auto funding is checked or stopped.
+        if (closeIfBlocked()) return
         if (isCloudBackupAvailable && isInBackup) {
             // The copy is another account's, so there is no choice: only what
             // this account wrote itself goes.
@@ -479,15 +494,49 @@ export const useAccountOptions = ({
         }
         finishRemove()
     }, [
-        blockedByRekeyedDependents,
+        closeIfBlocked,
         isCloudBackupAvailable,
         isInBackup,
         isBackupOfAnotherHolder,
         finishRemoveWithBackupChoice,
         deleteFromBackup,
-        onClose,
         finishRemove,
     ])
+
+    // The auto funding check and stop wait on the network, and the backup state
+    // can change under them.
+    const continueRemoveRef = useRef(continueRemove)
+    useEffect(() => {
+        continueRemoveRef.current = continueRemove
+    }, [continueRemove])
+    const handleConfirmAutoFunding = useCallback(
+        () => continueRemoveRef.current(),
+        [],
+    )
+
+    const { isPending: isCheckingAutoFunding, run: runAutoFundingCheck } =
+        useSingleFlight()
+    const isMountedRef = useRef(true)
+    useEffect(() => {
+        isMountedRef.current = true
+        return () => {
+            isMountedRef.current = false
+        }
+    }, [])
+
+    const handleConfirmRemove = useCallback(async () => {
+        if (closeIfBlocked()) return
+        // Removing the account deletes the only key here that can stop it.
+        const found = await runAutoFundingCheck(checkAutoFunding)
+        // Closing the sheet during the check calls the removal off.
+        if (found === undefined || !isMountedRef.current) return
+        if (found.scopes.length > 0) {
+            setAutoFunding(found)
+            setRemoveConfirmView('card-auto-funding')
+            return
+        }
+        continueRemoveRef.current()
+    }, [closeIfBlocked, runAutoFundingCheck, checkAutoFunding])
 
     const handleKeepInBackup = useCallback(() => {
         return finishRemoveWithBackupChoice(
@@ -652,6 +701,9 @@ export const useAccountOptions = ({
         removeConfirmView,
         handleConfirmBackupWarning,
         handleConfirmRemove,
+        isCheckingAutoFunding,
+        autoFunding,
+        handleConfirmAutoFunding,
         handleDeleteFromBackup,
         handleKeepInBackup,
         pendingBackupChoice,

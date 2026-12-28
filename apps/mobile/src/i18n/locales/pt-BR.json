@@ -1963,6 +1963,16 @@
             "issuance_tax_id_body": "Seu cartão poderá ser emitido assim que você adicionar seu número de identificação fiscal.",
             "issuance_tax_id_button": "Adicionar TIN"
         },
+        "remove_funding_account": {
+            "title": "O financiamento automático ainda está ativado",
+            "body": "Seu cartão pode continuar debitando desta conta depois que você a remover, e não será possível desativar isso sem a conta. Desativar o financiamento automático primeiro?",
+            "unchecked_title": "Não foi possível verificar o financiamento automático",
+            "unchecked_body": "Não conseguimos verificar se um cartão ainda pode debitar desta conta. Se puder, ele continuará debitando depois que você remover a conta. Garantir primeiro que o financiamento automático esteja desativado?",
+            "other_network_body": "O financiamento automático na {{network}} só pode ser desativado com a {{network}} selecionada. Mude primeiro para a {{network}} e depois remova esta conta. Se você a remover agora, um cartão pode continuar debitando dela.",
+            "confirm": "Desativar e remover",
+            "remove_anyway": "Remover mesmo assim",
+            "cancel": "Cancelar"
+        },
         "rewards": {
             "navigation_title": "Recompensas",
             "withdraw_navigation_title": "Resgatar recompensas",

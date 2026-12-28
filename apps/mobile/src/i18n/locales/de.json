@@ -1955,6 +1955,16 @@
             "issuance_tax_id_body": "Deine Karte kann ausgestellt werden, sobald deine Steuer-Identifikations\u00ADnummer hinterlegt ist.",
             "issuance_tax_id_button": "Steuer-ID hinzufügen"
         },
+        "remove_funding_account": {
+            "title": "Auto-Funding ist noch aktiviert",
+            "body": "Deine Karte kann auch nach dem Entfernen von diesem Konto abbuchen, und ohne das Konto kannst du das nicht deaktivieren. Möchtest du Auto-Funding zuerst deaktivieren?",
+            "unchecked_title": "Auto-Funding konnte nicht überprüft werden",
+            "unchecked_body": "Wir konnten nicht überprüfen, ob eine Karte noch von diesem Konto abbuchen kann. Falls ja, kann sie das auch nach dem Entfernen des Kontos. Möchtest du zuerst sicherstellen, dass Auto-Funding deaktiviert ist?",
+            "other_network_body": "Auto-Funding auf {{network}} kann nur deaktiviert werden, während {{network}} ausgewählt ist. Wechsle zuerst zu {{network}} und entferne dann dieses Konto. Wenn du es jetzt entfernst, kann eine Karte weiterhin davon abbuchen.",
+            "confirm": "Deaktivieren und entfernen",
+            "remove_anyway": "Trotzdem entfernen",
+            "cancel": "Abbrechen"
+        },
         "rewards": {
             "navigation_title": "Prämien",
             "withdraw_navigation_title": "Prämien einlösen",

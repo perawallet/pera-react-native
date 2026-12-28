@@ -1963,6 +1963,16 @@
             "issuance_tax_id_body": "Vergi kimlik numaranı eklediğinde kartın oluşturulabilir.",
             "issuance_tax_id_button": "Vergi numarası ekle"
         },
+        "remove_funding_account": {
+            "title": "Otomatik fonlama hâlâ açık",
+            "body": "Kartın, sen kaldırdıktan sonra da bu hesaptan çekmeye devam edebilir ve hesap olmadan bunu kapatamazsın. Önce otomatik fonlama kapatılsın mı?",
+            "unchecked_title": "Otomatik fonlama kontrol edilemedi",
+            "unchecked_body": "Bir kartın bu hesaptan hâlâ çekim yapıp yapamadığını kontrol edemedik. Yapabiliyorsa hesabı kaldırdıktan sonra da çekmeye devam eder. Önce otomatik fonlamanın kapalı olduğundan emin olmak ister misin?",
+            "other_network_body": "{{network}} üzerindeki otomatik fonlama yalnızca {{network}} seçiliyken kapatılabilir. Önce {{network}} ağına geç, sonra bu hesabı kaldır. Şimdi kaldırırsan bir kart bu hesaptan çekmeye devam edebilir.",
+            "confirm": "Kapat ve kaldır",
+            "remove_anyway": "Yine de kaldır",
+            "cancel": "İptal"
+        },
         "rewards": {
             "navigation_title": "Ödüller",
             "withdraw_navigation_title": "Ödülleri Talep Et",
