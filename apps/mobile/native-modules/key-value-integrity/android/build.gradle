@@ -16,3 +16,9 @@ android {
     abortOnError false
   }
 }
+
+dependencies {
+  // Matched to the version react-native-webview already pulls in, so the app
+  // resolves a single androidx.webkit.
+  implementation 'androidx.webkit:webkit:1.14.0'
+}

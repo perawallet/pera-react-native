@@ -15,6 +15,8 @@ package com.algorand.perarn.perakeyvalueintegrity
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -52,7 +54,8 @@ class PeraKeyValueIntegrityModule : Module() {
   }
 
   private fun clearWebViewData(onCleared: (isCacheCleared: Boolean) -> Unit) {
-    WebStorage.getInstance().deleteAllData()
+    val storage = WebStorage.getInstance()
+    storage.deleteAllData()
     // The cache is shared by every WebView, but only an instance can clear it.
     val isCacheCleared = appContext.reactContext?.let { context ->
       runCatching {
@@ -65,7 +68,12 @@ class PeraKeyValueIntegrityModule : Module() {
     val cookies = CookieManager.getInstance()
     cookies.removeAllCookies {
       cookies.flush()
-      onCleared(isCacheCleared)
+      // deleteAllData leaves service workers and Cache Storage behind.
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+        WebStorageCompat.deleteBrowsingData(storage) { onCleared(isCacheCleared) }
+      } else {
+        onCleared(isCacheCleared)
+      }
     }
   }
 
