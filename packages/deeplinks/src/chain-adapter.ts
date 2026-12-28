@@ -16,6 +16,7 @@ import {
     type ChainActionData,
     type ChainAdapterRegistry,
     type ChainId,
+    type ChainPaymentData,
     type ChainScope,
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
@@ -26,6 +27,9 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import type { DeeplinkParseResult } from './models'
+
+/** A Pera link's query fields by wire name. */
+export type PeraLinkFields = Readonly<Record<string, Optional<string>>>
 
 export interface DeeplinkChainAdapter {
     readonly chainId: ChainId
@@ -50,6 +54,19 @@ export interface DeeplinkChainAdapter {
         chainData: ChainActionData,
         ctx: { scope: ChainScope },
     ): Promise<UnsignedTransaction>
+    /**
+     * The chain action a Pera link asks for, `undefined` when a field is
+     * malformed. Never throws.
+     */
+    toPeraLinkAction?(
+        sender: string,
+        fields: PeraLinkFields,
+    ): Optional<ChainActionData>
+    /**
+     * The chain's extra payment fields, `undefined` when the link has none.
+     * Never throws.
+     */
+    toPeraLinkPaymentData?(fields: PeraLinkFields): Optional<ChainPaymentData>
 }
 
 export type ChainActionBuildFailure = 'missing-fields'
