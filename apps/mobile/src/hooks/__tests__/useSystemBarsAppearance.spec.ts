@@ -61,9 +61,8 @@ describe('useSystemBarsAppearance', () => {
         expect(mockSetStyle).toHaveBeenCalledWith('dark')
     })
 
-    // Touching the status bar off Android is not merely redundant: it trips
-    // RCTStatusBarManager, which refuses to run while react-native-screens owns
-    // the iOS status bar via UIViewControllerBasedStatusBarAppearance.
+    // Off Android the call wouldn't theme the app's screens: react-native-screens
+    // overrides the root view controller that RN's StatusBar API styles.
     it('leaves both bars alone off Android', () => {
         Platform.OS = 'ios'
 

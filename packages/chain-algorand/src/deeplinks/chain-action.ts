@@ -35,6 +35,12 @@ export const buildAlgorandChainAction = async (
     chainData: ChainActionData,
     { scope }: { scope: ChainScope },
 ): Promise<UnsignedTransaction> => {
+    if (chainData.family !== 'algorand') {
+        throw new ChainActionBuildError(
+            'missing-fields',
+            'Not an Algorand chain action',
+        )
+    }
     // Editable note + locked xnote both end up in the txn note. Native shows
     // xnote read-only in its review UI; the signing modal here just displays
     // the resulting note string.

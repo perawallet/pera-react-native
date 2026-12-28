@@ -12,7 +12,10 @@
 
 import { Decimal } from 'decimal.js'
 import type { AddressCodec, ParsedPaymentUri } from '../contracts/address-codec'
-import type { KeyDerivation } from '../contracts/key-derivation'
+import {
+    assertFirstHdPath,
+    type KeyDerivation,
+} from '../contracts/key-derivation'
 import type { TransactionPlanner } from '../contracts/transaction-planner'
 import type {
     ReviewedTransaction,
@@ -111,6 +114,7 @@ const assertScheme = (opts: DeriveOpts): void => {
 export const fixtureDerivation: KeyDerivation = {
     chainId: FIXTURE_CHAIN_ID,
     deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
+        assertFirstHdPath(FIXTURE_CHAIN_ID, opts)
         assertScheme(opts)
         const key = await kms.deriveFromSeed(
             seedRef,

@@ -48,5 +48,7 @@
             ]
         }
     },
-    "include": ["src"]
+    // Never loads the chain package's entry, which is what brings its
+    // per-family types in.
+    "include": ["src", "../packages/chain-algorand/src/family.ts"]
 }

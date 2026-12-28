@@ -96,11 +96,6 @@ const ALLOWED: readonly Allowed[] = [
         reason: 'Checks the list in hand belongs to whichever chain the user chose, never a named chain.',
     },
     {
-        file: 'packages/chain-contract/src/models/domain.ts',
-        text: "'algorand'",
-        reason: 'The contract declares one discriminated-union variant per chain family; new chains add variants beside it.',
-    },
-    {
         file: 'packages/device/src/registrations/withoutNewestChain.ts',
         text: 'account.chainId !== newest',
         reason: 'Drops whichever chain was added most recently, never a named chain.',

@@ -288,6 +288,18 @@ describe('Pera links with chain=', () => {
         expect(peraLinkChainFailure(url)).toBeUndefined()
     })
 
+    it('carries the locked note whatever chain an asset-transfer link names', () => {
+        const link = parseDeeplink(
+            `perawallet://app/asset-transfer/?chain=${EVM_LINK_CAIP2}&receiverAddress=${EVM_ADDRESS}&amount=1&xnote=locked`,
+        )
+
+        expect(link).toMatchObject({
+            type: DeeplinkType.TRANSFER,
+            target: { chainId: EVM_LINK_CHAIN_ID },
+            chainData: { family: 'algorand', xnote: 'locked' },
+        })
+    })
+
     it('leaves a chain-agnostic path alone', () => {
         const url = `perawallet://app/discover-path/?chain=${UNKNOWN_CAIP2}&path=tokens`
 

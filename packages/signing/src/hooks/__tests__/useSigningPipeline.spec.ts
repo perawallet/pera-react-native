@@ -492,7 +492,7 @@ describe('useSigningPipeline', () => {
         })
         const optOut = (
             targetAddress: string,
-            assetId: bigint,
+            assetId: string,
         ): TransactionWarning => ({
             type: 'close-asset',
             senderAddress: 'A',
@@ -522,9 +522,9 @@ describe('useSigningPipeline', () => {
             rekey('B'),
             deleteApp('1'),
             deleteApp('2'),
-            optOut('T1', 1n),
-            optOut('T2', 1n),
-            optOut('T2', 2n),
+            optOut('T1', '1'),
+            optOut('T2', '1'),
+            optOut('T2', '2'),
         ]
         registerFakeReviewerAdapter({
             aggregateTransactionWarnings: vi.fn(() => [
@@ -532,7 +532,7 @@ describe('useSigningPipeline', () => {
                 setRoles('T1'),
                 rekey('A'),
                 deleteApp('2'),
-                optOut('T2', 2n),
+                optOut('T2', '2'),
             ]),
         })
         mockSigningRequest.currentRequest = {
