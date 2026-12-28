@@ -12,14 +12,16 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { onlineManager } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { createWrapper } from '@perawallet/wallet-extension-platform/test-utils'
 import {
     useAllAccounts,
     useSigningAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useInboxInvalidator } from '../useInboxInvalidator'
 import { useInboxQuery } from '../useInboxQuery'
+import { useNotificationsStore } from '../../store'
 import { fetchInbox } from '../../api/inbox'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import type { InboxResponse } from '../../api/inbox'
@@ -464,6 +466,69 @@ describe('useInboxQuery', () => {
 
             await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3)
             expect(fetchInbox).toHaveBeenCalledTimes(1)
+        })
+
+        describe('after the reply to a proposal is lost', () => {
+            const renderInbox = async () => {
+                const { result } = renderHook(
+                    () => ({
+                        inbox: useInboxQuery(scopeState.current),
+                        invalidator: useInboxInvalidator(),
+                    }),
+                    { wrapper: createWrapper() },
+                )
+                await waitFor(() =>
+                    expect(result.current.inbox.isPending).toBe(false),
+                )
+                vi.mocked(fetchInbox).mockClear()
+                return result
+            }
+
+            afterEach(() => useNotificationsStore.getState().resetState())
+
+            it('keeps asking until a request the backend was still storing shows up', async () => {
+                vi.mocked(fetchInbox).mockResolvedValue(buildResponse([]))
+                const result = await renderInbox()
+
+                act(() => result.current.invalidator.pollForRequest())
+                await vi.advanceTimersByTimeAsync(0)
+                expect(fetchInbox).toHaveBeenCalledTimes(1)
+                expect(result.current.inbox.data).toEqual([])
+
+                vi.mocked(fetchInbox).mockResolvedValue(
+                    buildResponse([buildSignRequest('pending')]),
+                )
+                await act(() => vi.advanceTimersByTimeAsync(3_100))
+
+                expect(result.current.inbox.data).toHaveLength(1)
+            })
+
+            it('gives up after 30 seconds when no request shows up', async () => {
+                vi.mocked(fetchInbox).mockResolvedValue(buildResponse([]))
+                const result = await renderInbox()
+
+                act(() => result.current.invalidator.pollForRequest())
+                await act(() => vi.advanceTimersByTimeAsync(35_000))
+                const calls = vi.mocked(fetchInbox).mock.calls.length
+                expect(calls).toBeGreaterThanOrEqual(10)
+
+                await act(() => vi.advanceTimersByTimeAsync(60_000))
+                expect(fetchInbox).toHaveBeenCalledTimes(calls)
+            })
+
+            it('keeps asking when the inbox itself could not be read', async () => {
+                vi.mocked(fetchInbox).mockRejectedValue(new Error('offline'))
+                const result = await renderInbox()
+
+                act(() => result.current.invalidator.pollForRequest())
+                await vi.advanceTimersByTimeAsync(0)
+                vi.mocked(fetchInbox).mockResolvedValue(
+                    buildResponse([buildSignRequest('pending')]),
+                )
+                await act(() => vi.advanceTimersByTimeAsync(3_100))
+
+                expect(result.current.inbox.data).toHaveLength(1)
+            })
         })
     })
 

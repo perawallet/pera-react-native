@@ -109,7 +109,7 @@ export const useTransactionProcessingScreen =
         const { handleSubmitError } = useTransactionOutcomeHaptics()
         const { invalidate: invalidateAccountBalances } =
             useAccountBalancesInvalidator()
-        const { invalidate: invalidateInbox } = useInboxInvalidator()
+        const { pollForRequest } = useInboxInvalidator()
 
         const { execute } = useTransactionSendFlow(scope)
 
@@ -238,8 +238,7 @@ export const useTransactionProcessingScreen =
                     if (error instanceof ProposalOutcomeUnknownError) {
                         showError(error)
                         onFinishedRef.current?.()
-                        // The inbox polls only once it lists a request, so it would open without this one.
-                        invalidateInbox()
+                        pollForRequest()
                         navigateToInbox()
                         return
                     }

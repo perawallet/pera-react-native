@@ -10,14 +10,7 @@
  limitations under the License
  */
 
-import {
-    act,
-    createQueryClientWrapper,
-    createTestQueryClient,
-    renderHook,
-    waitFor,
-} from '@test-utils/render'
-import { QueryObserver } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@test-utils/render'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
 import { registerEthereumAccountsAdapter } from '@test-utils/ethereumAccountsAdapter'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -122,6 +115,14 @@ vi.mock('@modules/deeplink/core', () => ({
     navigateToInbox: vi.fn(),
 }))
 
+const { mockPollForRequest } = vi.hoisted(() => ({
+    mockPollForRequest: vi.fn(),
+}))
+
+vi.mock('@perawallet/wallet-core-messages', () => ({
+    useInboxInvalidator: () => ({ pollForRequest: mockPollForRequest }),
+}))
+
 vi.mock('@utils/tabResumeIntent', () => ({
     registerTabResumeIntent: mockRegisterTabResume,
     clearTabResumeIntent: mockClearTabResume,
@@ -222,11 +223,6 @@ const defaultSender = {
 
 const testAsset = { id: '123', name: 'Test Asset' }
 
-const renderScreen = (queryClient = createTestQueryClient()) =>
-    renderHook(() => useTransactionProcessingScreen(), {
-        wrapper: createQueryClientWrapper(queryClient),
-    })
-
 describe('useTransactionProcessingScreen', () => {
     beforeEach(() => {
         setLateResultsAllowed(true)
@@ -256,7 +252,7 @@ describe('useTransactionProcessingScreen', () => {
         sendFundsState.note = 'rent'
         mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(mockRegisterTabResume).toHaveBeenCalledWith({
             flow: 'send',
@@ -273,7 +269,7 @@ describe('useTransactionProcessingScreen', () => {
     it('hands a sent transaction back to the popup with its success copy', async () => {
         mockExecute.mockResolvedValueOnce('TXID')
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() =>
             expect(mockReplace).toHaveBeenCalledWith('TransactionSuccess', {
@@ -291,7 +287,7 @@ describe('useTransactionProcessingScreen', () => {
         sendScope.chainId = 'ethereum'
         mockExecute.mockResolvedValueOnce('0xHASH')
 
-        const { result } = renderScreen()
+        const { result } = renderHook(() => useTransactionProcessingScreen())
         await new Promise(resolve => setTimeout(resolve, 0))
 
         expect(result.current).toMatchObject({
@@ -309,7 +305,7 @@ describe('useTransactionProcessingScreen', () => {
         sendFundsState.isCloseAccount = true
         mockExecute.mockReturnValue(new Promise(() => {}))
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(mockRegisterTabResume).not.toHaveBeenCalled()
     })
@@ -317,7 +313,7 @@ describe('useTransactionProcessingScreen', () => {
     it('calls navigation.goBack and does not show an error toast when user cancels the signing overlay', async () => {
         mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(mockShowToast).not.toHaveBeenCalledWith(
@@ -329,7 +325,7 @@ describe('useTransactionProcessingScreen', () => {
         const failure = new Error('Network error')
         mockExecute.mockRejectedValueOnce(failure)
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(mockHandleSubmitError).toHaveBeenCalledWith(failure)
@@ -338,7 +334,7 @@ describe('useTransactionProcessingScreen', () => {
     it('plays no transaction haptic when the user cancels the signing overlay', async () => {
         mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(mockHandleSubmitError).not.toHaveBeenCalled()
@@ -347,7 +343,7 @@ describe('useTransactionProcessingScreen', () => {
     it('shows an error toast and navigates back when execution fails with a non-cancel error', async () => {
         mockExecute.mockRejectedValueOnce(new Error('Network error'))
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(mockShowToast).toHaveBeenCalledWith(
@@ -367,7 +363,7 @@ describe('useTransactionProcessingScreen', () => {
             ),
         )
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(navigateToAccountHistory).toHaveBeenCalled())
         expect(mockOnFinished).toHaveBeenCalled()
@@ -388,7 +384,7 @@ describe('useTransactionProcessingScreen', () => {
             algorandBroadcasterAdapter.submitTimeoutError(120_000),
         )
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
         expect(mockGoBack).not.toHaveBeenCalled()
@@ -399,38 +395,13 @@ describe('useTransactionProcessingScreen', () => {
     it('closes the send and opens the inbox when a shared-account request may already exist', async () => {
         mockExecute.mockRejectedValueOnce(new ProposalOutcomeUnknownError())
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockOnFinished).toHaveBeenCalled()
+        expect(mockPollForRequest).toHaveBeenCalledTimes(1)
         expect(navigateToInbox).toHaveBeenCalled()
-    })
-
-    it('refreshes a still-fresh inbox before opening it when the reply to a proposal is lost', async () => {
-        const queryClient = createTestQueryClient()
-        const fetchInbox = vi
-            .fn()
-            .mockResolvedValueOnce([])
-            .mockResolvedValue(['the new sign request'])
-        const inbox = new QueryObserver(queryClient, {
-            queryKey: ['notifications', 'inbox'],
-            queryFn: fetchInbox,
-            staleTime: 60_000,
-        })
-        const unsubscribe = inbox.subscribe(() => {})
-        await waitFor(() => expect(inbox.getCurrentResult().data).toEqual([]))
-        mockExecute.mockRejectedValueOnce(new ProposalOutcomeUnknownError())
-
-        renderScreen(queryClient)
-
-        await waitFor(() => expect(navigateToInbox).toHaveBeenCalled())
-        await waitFor(() =>
-            expect(inbox.getCurrentResult().data).toEqual([
-                'the new sign request',
-            ]),
-        )
-        unsubscribe()
     })
 
     it('returns to Confirm when the outcome is unknown but a node did answer', async () => {
@@ -442,7 +413,7 @@ describe('useTransactionProcessingScreen', () => {
             ),
         )
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(navigateToAccountHistory).not.toHaveBeenCalled()
@@ -458,7 +429,7 @@ describe('useTransactionProcessingScreen', () => {
             ),
         )
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(navigateToAccountHistory).not.toHaveBeenCalled()
@@ -469,7 +440,7 @@ describe('useTransactionProcessingScreen', () => {
         sendScope.chainId = 'ethereum'
         mockExecute.mockRejectedValueOnce(new Error('boom 0xSECRET'))
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(mockTrack.mock.calls).toEqual([
@@ -493,7 +464,7 @@ describe('useTransactionProcessingScreen', () => {
                 return finish()
             })
 
-            renderScreen()
+            renderHook(() => useTransactionProcessingScreen())
 
             await waitFor(() => expect(mockClearTabResume).toHaveBeenCalled())
             expect(mockTrack).not.toHaveBeenCalled()
@@ -503,7 +474,7 @@ describe('useTransactionProcessingScreen', () => {
     it('reports a cancelled signing as cancelled', async () => {
         mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
         expect(mockTrack.mock.calls).toEqual([
@@ -514,7 +485,7 @@ describe('useTransactionProcessingScreen', () => {
     it('closes the send without an error once the request goes to co-signers', async () => {
         mockExecute.mockRejectedValueOnce(new SignRequestProposedError())
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockOnFinished).toHaveBeenCalledTimes(1))
         expect(mockGoBack).not.toHaveBeenCalled()
@@ -547,7 +518,7 @@ describe('useTransactionProcessingScreen', () => {
         vi.mocked(useSelectedAccount).mockReturnValue(sender as never)
         vi.mocked(useAllAccounts).mockReturnValue([sender, ledgerAuth] as never)
 
-        const { result } = renderScreen()
+        const { result } = renderHook(() => useTransactionProcessingScreen())
 
         expect(result.current.isHardwareSender).toBe(true)
         expect(result.current.hardwareDeviceName).toBe('Nano X')
@@ -563,7 +534,7 @@ describe('useTransactionProcessingScreen', () => {
         vi.mocked(useSelectedAccount).mockReturnValue(sender as never)
         vi.mocked(useAllAccounts).mockReturnValue([sender] as never)
 
-        const { result } = renderScreen()
+        const { result } = renderHook(() => useTransactionProcessingScreen())
 
         expect(result.current.isHardwareSender).toBe(false)
         expect(result.current.hardwareDeviceName).toBeNull()
@@ -580,7 +551,7 @@ describe('useTransactionProcessingScreen', () => {
             data: new Map([['123', testAsset]]),
         } as never)
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(mockExecute).toHaveBeenCalledWith({
             params: expect.objectContaining({
@@ -599,7 +570,7 @@ describe('useTransactionProcessingScreen', () => {
     // The mount-only submit effect is the whole reason this hook uses an empty
     // dependency array — a re-run is a duplicate send.
     it('submits exactly once across re-renders (regression)', async () => {
-        const { rerender } = renderScreen()
+        const { rerender } = renderHook(() => useTransactionProcessingScreen())
         await act(async () => {
             rerender()
         })
@@ -614,7 +585,7 @@ describe('useTransactionProcessingScreen', () => {
             destination: undefined,
         })
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(mockExecute).toHaveBeenCalledWith({
             params: expect.objectContaining({
@@ -631,7 +602,7 @@ describe('useTransactionProcessingScreen', () => {
         const confirmedMaxFee = new Decimal('1000000')
         Object.assign(sendFundsState, { confirmedMaxFee })
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(mockExecute).toHaveBeenCalledWith({
             params: expect.objectContaining({ maxFee: confirmedMaxFee }),
@@ -645,7 +616,7 @@ describe('useTransactionProcessingScreen', () => {
             assetInboxQuote,
         })
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(mockExecute).toHaveBeenCalledWith({
             params: expect.objectContaining({
@@ -673,7 +644,7 @@ describe('useTransactionProcessingScreen', () => {
             ]),
         } as never)
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() =>
             expect(mockTrack.mock.calls).toEqual([
@@ -699,7 +670,7 @@ describe('useTransactionProcessingScreen', () => {
             chains: { ethereum: { address: '0xTEST' } },
         } as never)
 
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() =>
             expect(mockTrack).toHaveBeenCalledWith(
@@ -712,7 +683,7 @@ describe('useTransactionProcessingScreen', () => {
     })
 
     it('swallows the hardware back press while sending', () => {
-        renderScreen()
+        renderHook(() => useTransactionProcessingScreen())
 
         expect(BackHandler.addEventListener).toHaveBeenCalledWith(
             'hardwareBackPress',
