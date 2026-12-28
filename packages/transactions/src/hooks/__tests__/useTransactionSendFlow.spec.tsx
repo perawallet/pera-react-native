@@ -82,6 +82,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 const fakeSendFlowAdapter: SendFlowChainAdapter = {
     chainId: 'algorand',
     buildTransferTxs: mockBuildTransfer,
+    minFeeEstimate: vi.fn(),
     transactionFee: vi.fn(() => new Decimal(1000)),
     express: { buildTxs: mockBuildExpress },
     assetInbox: {
@@ -858,7 +859,7 @@ describe('useTransactionSendFlow', () => {
                         asset: { assetId: 'native', decimals: 18 } as any,
                         amount: new Decimal('0.5'),
                         note: 'memo',
-                        feePreset: 'fast',
+                        feePresetId: 'fast',
                         maxFee: new Decimal('1000000'),
                     },
                 })
@@ -874,7 +875,7 @@ describe('useTransactionSendFlow', () => {
                     amount: new Decimal('500000000000000000'),
                     note: 'memo',
                 },
-                { scope, feePreset: 'fast', maxFee: new Decimal('1000000') },
+                { scope, feePresetId: 'fast', maxFee: new Decimal('1000000') },
             )
             expect(mockSubmit).toHaveBeenCalledWith(
                 expect.objectContaining({ scope, unsignedTxs: [TXN] }),
@@ -960,6 +961,7 @@ describe('useTransactionSendFlow', () => {
             sendFlowChainAdapters.register({
                 chainId: 'algorand',
                 buildTransferTxs: mockBuildTransfer,
+                minFeeEstimate: vi.fn(),
                 transactionFee: vi.fn(),
             })
             const { result } = renderHook(() =>

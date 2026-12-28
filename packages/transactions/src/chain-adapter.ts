@@ -16,6 +16,7 @@ import {
     createChainAdapterRegistry,
     type ChainId,
     type ChainScope,
+    type FeeEstimate,
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 
@@ -234,6 +235,8 @@ export interface SendFlowChainAdapter {
     }
     /** The fee `transaction` pays as built, in base units of the native asset. */
     transactionFee(transaction: UnsignedTransaction): Decimal
+    /** The chain's fee presets for a send whose minimum fee, in base units of the native asset, is `minFee`. */
+    minFeeEstimate(minFee: Decimal): FeeEstimate
 }
 
 export const sendFlowChainAdapters =

@@ -12,11 +12,13 @@
 
 import { useMemo } from 'react'
 import { Decimal } from 'decimal.js'
-import type {
-    ChainScope,
-    FeeEstimate,
-    FeePreset,
+import {
+    feePresetOf,
+    type ChainScope,
+    type FeeEstimate,
+    type FeePreset,
 } from '@perawallet/wallet-core-chain-contract'
+import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useMinFeeForSender } from '@perawallet/wallet-core-signing'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { sendFlowChainAdapters } from '../chain-adapter'
@@ -30,18 +32,23 @@ export type SendFeeQueryInput = {
     recipient?: string
     /** Base units of the sent asset; unknown before the amount is entered. */
     amount?: Decimal
-    feePreset: FeePreset
+    /** Unset or unknown means the chain's default preset. */
+    feePresetId?: string
     /** Keep re-pricing while mounted; for the screen whose fee the send is capped at. */
     isLive?: boolean
 }
 
 export type UseSendFeeQueryResult = {
-    /** Base units of the native asset: the expected cost at `feePreset`. */
+    /** Base units of the native asset: the expected cost at `selectedPreset`. */
     feeAmount: Optional<Decimal>
     /** Base units of the native asset: the most the send can be charged, which balances must cover. */
     maxFeeAmount: Optional<Decimal>
-    /** Set on a chain that prices speeds. */
-    presets: FeeEstimate['presets']
+    /** Unset until the fee is known. */
+    presets: Optional<FeeEstimate['presets']>
+    /** The preset the send is built at. */
+    selectedPreset: Optional<FeePreset>
+    /** The sender can pick between more than one preset. */
+    canChoosePreset: boolean
     isPending: boolean
     /** The estimate failed: the fee is unknown, never zero. */
     isError: boolean
@@ -67,7 +74,7 @@ export const useSendFeeQuery = ({
     assetId,
     recipient,
     amount,
-    feePreset,
+    feePresetId,
     isLive,
 }: SendFeeQueryInput): UseSendFeeQueryResult => {
     const hasSendFlow = sendFlowChainAdapters.has(scope.chainId)
@@ -104,16 +111,31 @@ export const useSendFeeQuery = ({
         refresh,
     } = useTransferFeeEstimateQuery(estimateInput, { isLive })
 
+    const minFeeEstimate = useMemo(
+        () =>
+            hasSendFlow && minFee !== undefined
+                ? sendFlowChainAdapters
+                      .get(scope.chainId)
+                      .minFeeEstimate(new Decimal(minFee.toString()))
+                : undefined,
+        [hasSendFlow, minFee, scope.chainId],
+    )
+    const { canChooseFeePreset } = getChainDescriptor(scope.chainId).protocol
+
     return useMemo(() => {
+        const priced = hasSendFlow ? minFeeEstimate : estimate
+        const selectedPreset = priced && feePresetOf(priced, feePresetId)
+        const fee = {
+            feeAmount: selectedPreset?.amount,
+            maxFeeAmount: selectedPreset?.maxAmount ?? selectedPreset?.amount,
+            presets: priced?.presets,
+            selectedPreset,
+            canChoosePreset:
+                canChooseFeePreset && (priced?.presets.length ?? 0) > 1,
+        }
         if (hasSendFlow) {
-            const fee =
-                minFee !== undefined
-                    ? new Decimal(minFee.toString())
-                    : undefined
             return {
-                feeAmount: fee,
-                maxFeeAmount: fee,
-                presets: undefined,
+                ...fee,
                 isPending: isMinFeePending,
                 isError: minFeeError !== null,
                 error: minFeeError,
@@ -121,11 +143,8 @@ export const useSendFeeQuery = ({
                 refresh: refreshMinFee,
             }
         }
-        const preset = estimate?.presets?.[feePreset]
         return {
-            feeAmount: preset?.amount ?? estimate?.amount,
-            maxFeeAmount: preset?.maxAmount ?? estimate?.amount,
-            presets: estimate?.presets,
+            ...fee,
             isPending: isEstimatePending,
             isError: isEstimateError,
             error: estimateError,
@@ -134,13 +153,14 @@ export const useSendFeeQuery = ({
         }
     }, [
         hasSendFlow,
-        minFee,
+        minFeeEstimate,
         isMinFeePending,
         minFeeError,
         isMinFeeRetrying,
         refreshMinFee,
         estimate,
-        feePreset,
+        feePresetId,
+        canChooseFeePreset,
         isEstimatePending,
         isEstimateError,
         estimateError,

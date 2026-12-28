@@ -12,9 +12,10 @@
 
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
-import type {
-    ChainScope,
-    UnsignedTransaction,
+import {
+    feePresetOf,
+    type ChainScope,
+    type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import type {
     AssetOptInTxsParams,
@@ -131,6 +132,14 @@ export const sendFlowContractTests = (
 
         it('builds transfers', () => {
             expect(adapter.buildTransferTxs).toBeTypeOf('function')
+        })
+
+        it('prices its default fee preset at the minimum fee it was given', () => {
+            const estimate = makeAdapter().minFeeEstimate(new Decimal(1234))
+
+            expect(
+                feePresetOf(estimate).amount.equals(new Decimal(1234)),
+            ).toBe(true)
         })
 
         for (const [name, scope, build] of builders) {

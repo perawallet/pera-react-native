@@ -31,6 +31,7 @@ const fakeAssetInbox = (): AssetInboxSendFlow => ({
 const bareAdapter = (): SendFlowChainAdapter => ({
     chainId: 'algorand',
     buildTransferTxs: vi.fn(),
+    minFeeEstimate: vi.fn(),
     transactionFee: vi.fn(),
 })
 

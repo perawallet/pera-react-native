@@ -33,7 +33,7 @@ const descriptor = (id: ChainId, hasL1DataFee?: boolean): ChainDescriptor =>
     ({
         id,
         networks: [],
-        protocol: { feeModel: 'gas', ...(hasL1DataFee && { hasL1DataFee }) },
+        protocol: { ...(hasL1DataFee && { hasL1DataFee }) },
     }) as unknown as ChainDescriptor
 
 const noCapabilities = Object.fromEntries(
