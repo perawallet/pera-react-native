@@ -77,6 +77,33 @@ describe('asset prices repository', () => {
             )
         })
 
+        it('reads each base58 id by its exact letter case', async () => {
+            const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+            await upsertAssetPrices({
+                db,
+                prices: [
+                    { assetId: mint, usdPrice: new Decimal('1') },
+                    {
+                        assetId: mint.toLowerCase(),
+                        usdPrice: new Decimal('2'),
+                    },
+                ],
+                scope: MAINNET_SCOPE,
+            })
+
+            const read = async (assetId: string) =>
+                (
+                    await getAssetPricesByIds({
+                        db,
+                        assetIds: [assetId],
+                        scope: MAINNET_SCOPE,
+                    })
+                ).map(price => price.usdPrice.toString())
+
+            expect(await read(mint)).toEqual(['1'])
+            expect(await read(mint.toLowerCase())).toEqual(['2'])
+        })
+
         it('reads the 24h move back with each price, and none where none was stored', async () => {
             await upsertAssetPrices({
                 db,

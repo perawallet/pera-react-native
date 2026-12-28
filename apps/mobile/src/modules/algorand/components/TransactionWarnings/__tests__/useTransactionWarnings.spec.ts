@@ -106,7 +106,7 @@ describe('useTransactionWarnings', () => {
         const { result } = renderHook(() =>
             useTransactionWarnings(
                 makeTx({
-                    assetTransferTransaction: { closeTo: TARGET },
+                    assetTransferTransaction: { assetId: 7n, closeTo: TARGET },
                 }),
             ),
         )
@@ -116,6 +116,7 @@ describe('useTransactionWarnings', () => {
                 type: 'close-asset',
                 senderAddress: SENDER,
                 targetAddress: TARGET,
+                assetId: '7',
             },
         ])
         expect(result.current.warningsByType['close-account']).toEqual([])

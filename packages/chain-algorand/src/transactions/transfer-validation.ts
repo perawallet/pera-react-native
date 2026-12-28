@@ -20,13 +20,10 @@ import {
     InvalidSendParamsError,
     UnsupportedTransactionIntentError,
 } from '@perawallet/wallet-core-transactions'
+import { parseAlgorandAssetId } from '../asset-id'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { isAlgorandNativeAssetId } from '../descriptor'
 import { algorandNetworkOf } from '../network-id'
-
-// `BigInt('')` and `BigInt('0x0')` are both 0n, so anything but a canonical
-// decimal id could quietly become ALGO at the builder.
-const CANONICAL_ASSET_ID = /^(0|[1-9]\d*)$/
 
 /** Throws unless the intent can be built on the context's Algorand network. */
 export function assertBuildableIntent(
@@ -40,12 +37,10 @@ export function assertBuildableIntent(
         )
     }
     algorandNetworkOf(context.scope)
-    if (
-        intent.assetRef.chainId !== ALGORAND_CHAIN_ID ||
-        !CANONICAL_ASSET_ID.test(intent.assetRef.assetId)
-    ) {
+    if (intent.assetRef.chainId !== ALGORAND_CHAIN_ID) {
         throw new InvalidSendParamsError()
     }
+    parseAlgorandAssetId(intent.assetRef.assetId)
     if (
         intent.kind === 'transfer' &&
         (!intent.amount.isInteger() || intent.amount.isNegative())

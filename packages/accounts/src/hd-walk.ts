@@ -44,6 +44,7 @@ import type {
     HdIndexLimit,
 } from './models'
 import { hdPathsOf } from './credentials'
+import { findHdPathIndex } from './hd-path'
 import { accountsChainAdapters, type GetPublicKey } from './chain-adapter'
 
 // How long the walk may hear nothing from any chain, once one has answered,
@@ -352,7 +353,9 @@ type DiscoverWalletActivityParams = {
     /**
      * Takes the keys a batch derived that no chain found active on its first
      * path, once its probes resolve. The keys of other paths are handed over
-     * again when the walk ends.
+     * again when the walk ends. It never gets the key of an account found
+     * active on a first path, and a key that a first path reaches at another
+     * index waits for the end of the walk.
      */
     onUnusedKeys?: (keyPairIds: string[]) => Promise<void>
     /** Called each time a chain's activity probe resolves, so a caller can tell "nothing active" from "nothing answered". */
@@ -507,13 +510,34 @@ export async function discoverWalletActivity({
         }
         return entry
     }
-    // Nothing else records these, and no account will ever take one over, so
-    // they go once more at the end: a batch that threw never dropped them, and
-    // a removal can fail.
+    // The keys of other paths. Nothing else records them, so they go once more
+    // at the end: a batch that threw never dropped them, and a removal can fail.
     const otherPathKeyIds = new Set<string>()
+    // The keys of accounts found active on a first path. An extra path can get
+    // one back, so every handover leaves them out.
+    const activeKeyIds = new Set<string>()
+    // Batches run in parallel, so one can drop a key before the batch of another
+    // index finds it active on a first path. These wait for the end instead.
+    const deferredKeyIds = new Set<string>()
+    const firstPaths = [
+        ...new Set(chainIds.flatMap(chainId => hdPathsOf(chainId).slice(0, 1))),
+    ]
+    const isOnFirstPathElsewhere = (
+        template: HdPathTemplate,
+        index: HdIndex,
+    ): boolean => {
+        const path = buildHdPath(template, index)
+        return firstPaths.some(firstPath => {
+            const reached = findHdPathIndex(path, firstPath)
+            return (
+                reached !== undefined && hdPathKey(reached) !== hdPathKey(index)
+            )
+        })
+    }
     // Deriving saves the private key, and chains of a family sharing a scheme
     // derive the same key at an index: derive it once and build each chain's
-    // address from it.
+    // address from it. Not on an extra path, which one chain may derive and
+    // another reject, so there each chain asks for its own.
     const keys = new Map<string, Promise<Optional<DerivedKey>>>()
     const keyFailures = new Map<string, unknown>()
 
@@ -525,7 +549,12 @@ export async function discoverWalletActivity({
     ): Promise<Optional<DerivedKey>> => {
         const { family } = registry.get(chainId).descriptor
         const { account, keyIndex } = index
-        const id = `${family}:${signingSchemeKey(opts.scheme)}:${buildHdPath(template, index)}`
+        const id = [
+            family,
+            signingSchemeKey(opts.scheme),
+            buildHdPath(template, index),
+            opts.hdPath ? chainId : 'first',
+        ].join(':')
         let key = keys.get(id)
         if (!key) {
             key = keyDerivations
@@ -604,6 +633,9 @@ export async function discoverWalletActivity({
                 }
                 const key = await keyAt(chainId, hdPath, index, opts)
                 if (key && !isFirstPath) otherPathKeyIds.add(key.keyPairId)
+                if (key && isOnFirstPathElsewhere(hdPath, index)) {
+                    deferredKeyIds.add(key.keyPairId)
+                }
                 query(
                     key && {
                         address: codec.fromPublicKey(key.publicKey, opts),
@@ -780,6 +812,13 @@ export async function discoverWalletActivity({
                 const found = probedAt(indices[position]!)
                 if (isFirstPath) {
                     found.active[chainId] = entry
+                    // One derived in memory has no id until an account takes it.
+                    activeKeyIds.add(
+                        entry!.keyPairId ??
+                            accountsChainAdapters
+                                .get(chainId)
+                                .hdKeyPairId(walletId, indices[position]!),
+                    )
                     continue
                 }
                 found.activeOnOtherPaths = [
@@ -796,9 +835,6 @@ export async function discoverWalletActivity({
         const unused = new Set<string>()
         const results = indices.map((index, position) => {
             const found = probedAt(index)
-            const kept = new Set(
-                Object.values(found.active).map(entry => entry?.keyPairId),
-            )
             const derivedHere = [
                 ...Object.values(found.derived),
                 ...otherPathQueries
@@ -807,7 +843,11 @@ export async function discoverWalletActivity({
             ]
             for (const entry of derivedHere) {
                 const keyPairId = entry?.keyPairId
-                if (keyPairId !== undefined && !kept.has(keyPairId)) {
+                if (
+                    keyPairId !== undefined &&
+                    !activeKeyIds.has(keyPairId) &&
+                    !deferredKeyIds.has(keyPairId)
+                ) {
                     unused.add(keyPairId)
                 }
             }
@@ -819,7 +859,8 @@ export async function discoverWalletActivity({
         // Every derive saves a private key, and the walk runs unawaited: an app
         // killed before it ends would leave them in secure storage for good.
         // Dropping each batch's unused keys here narrows that to the active
-        // ones, which live only until the walk stores their accounts.
+        // ones, which live only until the walk stores their accounts, and the
+        // deferred ones, which go when it ends.
         if (onUnusedKeys && unused.size > 0) {
             await onUnusedKeys([...unused]).catch(() => undefined)
         }
@@ -848,8 +889,11 @@ export async function discoverWalletActivity({
             })
         ).map(hdPathKey),
     )
-    if (onUnusedKeys && otherPathKeyIds.size > 0) {
-        await onUnusedKeys([...otherPathKeyIds]).catch(() => undefined)
+    const leftover = [
+        ...new Set([...otherPathKeyIds, ...deferredKeyIds]),
+    ].filter(keyPairId => !activeKeyIds.has(keyPairId))
+    if (onUnusedKeys && leftover.length > 0) {
+        await onUnusedKeys(leftover).catch(() => undefined)
     }
 
     logger.info('Wallet discovery walk timings', {

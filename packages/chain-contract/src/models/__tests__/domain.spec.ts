@@ -49,6 +49,17 @@ describe('assetRefKey', () => {
 
         expect(algorandKey).not.toBe(otherKey)
     })
+
+    it('keys a base58 id apart from its lower case twin', () => {
+        const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+
+        expect(assetRefKey({ chainId: OTHER, assetId: mint })).toBe(
+            `other/${mint}`,
+        )
+        expect(
+            assetRefKey({ chainId: OTHER, assetId: mint.toLowerCase() }),
+        ).toBe(`other/${mint.toLowerCase()}`)
+    })
 })
 
 describe('isNativeAsset', () => {

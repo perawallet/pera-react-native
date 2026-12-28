@@ -30,6 +30,7 @@ import {
     type TransferTxsParams,
 } from '@perawallet/wallet-core-transactions'
 import { partition, type Optional } from '@perawallet/wallet-core-shared'
+import { parseAlgorandAssetId } from '../asset-id'
 import { isAlgorandNativeAssetId } from '../descriptor'
 import { algorandNetworkOf } from '../network-id'
 import type { PeraTransaction } from '../blockchain/models/algosdk-shapes'
@@ -98,7 +99,7 @@ export const buildTransferTxs = async ({
             sender,
             receiver,
             amount,
-            assetId: BigInt(assetId),
+            assetId: parseAlgorandAssetId(assetId),
             note,
             ...feeOverride(allowFeeReview ? undefined : fee),
         })
@@ -115,7 +116,7 @@ export const buildTransferTxs = async ({
     return txns
 }
 
-export const buildExpressTransferTxs = ({
+export const buildExpressTransferTxs = async ({
     scope,
     sender,
     receiver,
@@ -125,6 +126,7 @@ export const buildExpressTransferTxs = ({
     senderFee,
     receiverFee,
 }: ExpressTransferTxsParams): Promise<PeraTransaction[]> => {
+    const asa = parseAlgorandAssetId(assetId)
     const client = clientFor(scope)
     const composer = client.newGroup()
 
@@ -140,14 +142,14 @@ export const buildExpressTransferTxs = ({
     composer
         .addAssetOptIn({
             sender: receiver,
-            assetId,
+            assetId: asa,
             ...feeOverride(receiverFee),
         })
         .addAssetTransfer({
             sender,
             receiver,
             amount,
-            assetId,
+            assetId: asa,
             ...feeOverride(senderFee),
         })
 
@@ -155,16 +157,17 @@ export const buildExpressTransferTxs = ({
     return buildGroup(client, composer, [], true)
 }
 
-export const buildOptInTxs = ({
+export const buildOptInTxs = async ({
     scope,
     sender,
     assetId,
     allowFeeReview,
 }: AssetOptInTxsParams): Promise<PeraTransaction[]> => {
+    const asa = parseAlgorandAssetId(assetId)
     const client = clientFor(scope)
     return buildGroup(
         client,
-        client.newGroup().addAssetOptIn({ sender, assetId }),
+        client.newGroup().addAssetOptIn({ sender, assetId: asa }),
         [],
         allowFeeReview,
     )
@@ -174,14 +177,19 @@ export const buildOptInTxs = ({
  * Opt-outs are independent, so they are chunked into groups of at most the
  * protocol's group size instead of being rejected past it.
  */
-export const buildOptOutGroups = ({
+export const buildOptOutGroups = async ({
     scope,
     optOuts,
     allowFeeReview,
 }: AssetOptOutTxsParams): Promise<PeraTransaction[][]> => {
+    // Parsed before the first group is built, so a bad id builds nothing.
+    const parsed = optOuts.map(optOut => ({
+        ...optOut,
+        assetId: parseAlgorandAssetId(optOut.assetId),
+    }))
     const client = clientFor(scope)
     return Promise.all(
-        partition(optOuts, AtomicTransactionComposer.MAX_GROUP_SIZE).map(
+        partition(parsed, AtomicTransactionComposer.MAX_GROUP_SIZE).map(
             chunk => {
                 const composer = client.newGroup()
                 for (const { sender, assetId, creator } of chunk) {

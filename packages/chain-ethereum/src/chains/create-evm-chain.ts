@@ -38,7 +38,7 @@ const networksOf = (row: EvmChainRow): readonly ChainNetwork[] =>
         displayName: network.displayName,
         isDefaultForTier: true,
         caip2: `eip155:${network.eip155ChainId}`,
-        nativeRef: { kind: 'evm', eip155ChainId: network.eip155ChainId },
+        nativeRef: { family: 'evm', eip155ChainId: network.eip155ChainId },
         status: 'active',
     }))
 
