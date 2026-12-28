@@ -23,6 +23,8 @@ import {
     eip155IdOf,
     evmScopeOf,
 } from '../../__tests__/evm-chains'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const codec = createEvmAddressCodec(ETHEREUM)
 
@@ -46,7 +48,7 @@ const EIP55_VECTORS = [
 for (const chain of EVM_TEST_CHAINS) {
     addressCodecContractTests(() => createEvmAddressCodec(chain), {
         publicKey: HARDHAT_PUBLIC_KEY,
-        deriveOpts: { scheme: 'secp256k1', networkId: 'mainnet' },
+        deriveOpts: { scheme: EVM_SIGNING_SCHEME, networkId: 'mainnet' },
         equivalentSpellings: [
             '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
             '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed',
@@ -122,7 +124,10 @@ describe('normalize', () => {
 })
 
 describe('fromPublicKey', () => {
-    const opts = { scheme: 'secp256k1', networkId: 'mainnet' } as const
+    const opts = {
+        scheme: EVM_SIGNING_SCHEME,
+        networkId: 'mainnet',
+    } as const
 
     it('derives the checksummed address of an uncompressed key', () => {
         expect(codec.fromPublicKey(HARDHAT_PUBLIC_KEY, opts)).toBe(
@@ -146,7 +151,7 @@ describe('fromPublicKey', () => {
         expect(() =>
             codec.fromPublicKey(HARDHAT_PUBLIC_KEY, {
                 ...opts,
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
             }),
         ).toThrow()
     })

@@ -73,6 +73,7 @@ import {
     vectorSignature,
 } from './fixtures'
 import { BASE, ETHEREUM } from '../../__tests__/evm-chains'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const MAINNET: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const OTHER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
@@ -1248,7 +1249,7 @@ describe('ethereumMessageSignerAdapter.assemble', () => {
     const signature: Signature = {
         requestIndex: 0,
         signer: planned.signer,
-        scheme: 'secp256k1',
+        scheme: EVM_SIGNING_SCHEME,
         bytes: vectorSignature(planned.payload),
     }
 
