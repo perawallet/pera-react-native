@@ -131,7 +131,7 @@ type DiscoverWalletCandidatesParams = {
     isHeld?: (found: ProbedHdIndex) => boolean
     /** Indexes known active, e.g. an earlier search's; the walk reaches past them. */
     heldIndexes?: readonly HdIndex[]
-    /** The limits an earlier walk stopped at; each goes one more default limit past `heldIndexes`. */
+    /** The limits an earlier walk stopped at; each goes one more index limit past `heldIndexes`. */
     extendLimits?: readonly HdIndexLimit[]
 }
 
