@@ -172,7 +172,7 @@ describe('describeError', () => {
             notFound(
                 'https://api.example/v1/next=eip155%253A0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045',
             ),
-        ).toBe('HTTPError 404 https://api.example/v1/next=eip155%25<address>')
+        ).toBe('HTTPError 404 https://api.example/v1/next=eip155%253A<address>')
     })
 
     test('leaves transaction hashes and ids readable', () => {

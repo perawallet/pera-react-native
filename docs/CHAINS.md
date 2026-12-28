@@ -258,7 +258,7 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] `packages/site-safety/src/addresses.ts`: the family's row in `LISTED_ADDRESS_FORMATS`, the
       address shape the phishing list keeps and whether letter case counts in it.
 - [ ] `packages/shared/src/utils/redaction.ts`: the family's address format in `ADDRESS_FORMATS`, so
-      its addresses stay out of error summaries.
+      its addresses stay out of the logs.
 
 **The package**
 

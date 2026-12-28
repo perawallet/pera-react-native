@@ -19,6 +19,7 @@ import {
     afterEach,
     type Mock,
 } from 'vitest'
+import { inspect } from 'node:util'
 import {
     logger,
     LogLevel,
@@ -27,6 +28,12 @@ import {
     type LogContext,
 } from '../logging'
 import { AppError, ErrorCategory, ErrorSeverity } from '../../errors/base'
+
+const ALGORAND_ADDRESS =
+    'HTJGYF56HKP5YLV6MLBOWROMYPZUONKBFLY2P2LNS3AHG5FFLHUKY7DCDY'
+const EVM_ADDRESS = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
+const SOLANA_ADDRESS = '7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV'
+const BITCOIN_ADDRESS = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
 
 describe('logging', () => {
     beforeEach(() => {
@@ -501,6 +508,75 @@ describe('logging', () => {
 
             expect(() => logger.error('still reports')).not.toThrow()
             expect(errorReporter).toHaveBeenCalled()
+        })
+
+        test.each([
+            ['Algorand', ALGORAND_ADDRESS],
+            ['EVM', EVM_ADDRESS],
+            ['Solana', SOLANA_ADDRESS],
+            ['Bitcoin', BITCOIN_ADDRESS],
+        ])(
+            'masks a %s address in the console line and the report',
+            (_, address) => {
+                const errorReporter = vi.fn()
+                logger.setErrorReporter(errorReporter)
+                const message = `account ${address} rejected`
+                const context = {
+                    detail: message,
+                    payload: { accounts: [address] },
+                    error: new Error('sync failed', {
+                        cause: new Error(message),
+                    }),
+                }
+
+                logger.error(new Error(message), context)
+                logger.error(message, context)
+
+                const consoleArgs = (console.error as Mock).mock.calls
+                expect(inspect(consoleArgs, { depth: 12 })).toContain(
+                    '[ERROR] account <address> rejected',
+                )
+                expect(inspect(consoleArgs, { depth: 12 })).not.toContain(
+                    address,
+                )
+                const reported = errorReporter.mock.calls.flatMap(
+                    ([report]) => {
+                        const { error, withoutContext, groupingKey } =
+                            report as {
+                                error: Error
+                                withoutContext?: Error
+                                groupingKey?: string
+                            }
+                        return [
+                            error.message,
+                            error.stack,
+                            withoutContext?.message,
+                            withoutContext?.stack,
+                            groupingKey,
+                        ]
+                    },
+                )
+                expect(reported.join('\n')).toContain('<address>')
+                expect(reported.join('\n')).not.toContain(address)
+            },
+        )
+
+        test('redacts a secret in the console line', () => {
+            logger.error(
+                'failed on perawallet://x?mnemonic=abandon+abandon+art',
+            )
+
+            expect(console.error).toHaveBeenCalledWith(
+                '[ERROR] failed on perawallet://x?mnemonic=[REDACTED]',
+            )
+        })
+
+        test('redacts a secret parameter that starts the message', () => {
+            logger.error('mnemonic=abandon abandon art')
+
+            expect(console.error).toHaveBeenCalledWith(
+                '[ERROR] mnemonic=[REDACTED]',
+            )
         })
 
         test('redacts mnemonic-bearing URLs in logger context', () => {
@@ -1395,6 +1471,100 @@ describe('logging', () => {
             }
         })
 
+        test('drops the query of a url with an address in its path', () => {
+            expect(
+                redactSensitiveUrl(
+                    `https://api.example/v1/accounts/${ALGORAND_ADDRESS}/assets?q=rent`,
+                ),
+            ).toBe('https://api.example/v1/accounts/<address>/assets')
+        })
+
+        test('cuts call data to its function selector', () => {
+            const word = (hex: string) => hex.padStart(64, '0')
+            const data = `0xa9059cbb${word(EVM_ADDRESS.slice(2).toLowerCase())}${word('1')}`
+            const message = [
+                'Estimate Gas Arguments:',
+                `  from:  ${EVM_ADDRESS}`,
+                `  to:    ${EVM_ADDRESS}`,
+                `  data:  ${data}`,
+            ].join('\n')
+
+            expect(redactSensitiveUrl(message)).toBe(
+                [
+                    'Estimate Gas Arguments:',
+                    '  from:  <address>',
+                    '  to:    <address>',
+                    '  data:  0xa9059cbb<data>',
+                ].join('\n'),
+            )
+        })
+
+        test('masks an address padded to a 32-byte log topic', () => {
+            const topic = `0x${EVM_ADDRESS.slice(2).padStart(64, '0')}`
+            const transfer = `0x${'ddf252ad'.repeat(8)}`
+
+            expect(
+                redactSensitiveUrl(`"topics":["${transfer}",null,"${topic}"]`),
+            ).toBe(`"topics":["${transfer}",null,"<address>"]`)
+        })
+
+        test.each([
+            [`solana%253A${SOLANA_ADDRESS}`, 'solana%253A<address>'],
+            [`bip122%25253A${BITCOIN_ADDRESS}`, 'bip122%25253A<address>'],
+            [`first%250A${SOLANA_ADDRESS}`, 'first%250A<address>'],
+            [
+                `first\\n${SOLANA_ADDRESS}\\t${BITCOIN_ADDRESS}`,
+                'first\\n<address>\\t<address>',
+            ],
+        ])('masks an address glued to an escape in %s', (input, expected) => {
+            expect(redactSensitiveUrl(input)).toBe(expected)
+        })
+
+        // `%25` or a backslash right before an address also reads as the start
+        // of an escape, which would take the address's first characters.
+        test.each([
+            [`x%25AB${ALGORAND_ADDRESS.slice(2)}`, 'x%25<address>'],
+            [`x%252C${ALGORAND_ADDRESS.slice(2)}`, 'x%25<address>'],
+            [`x%25AB${SOLANA_ADDRESS.slice(2)}`, 'x%25<address>'],
+            [`x%25${BITCOIN_ADDRESS}`, 'x%25<address>'],
+            [`x\\N${ALGORAND_ADDRESS.slice(1)}`, 'x\\<address>'],
+            [`x\\tb${BITCOIN_ADDRESS.slice(2)}`, 'x\\<address>'],
+        ])('masks an address right after a stray %s', (input, expected) => {
+            expect(redactSensitiveUrl(input)).toBe(expected)
+        })
+
+        test('keeps error and function names readable', () => {
+            const stack = [
+                'CardVerificationSessionNotReadyError: not ready',
+                '    at useEthereumTransactionPresentation (index.bundle:12:34)',
+            ].join('\n')
+
+            expect(redactSensitiveUrl(stack)).toBe(stack)
+        })
+
+        test.each([
+            'https://api.example/v3/assets/31566704/',
+            `0x${'88df0164'.repeat(8)}`,
+            'NTRZR6HGMMZGYMJKUNVNLKLA427ACAVIPFNC6JHA5XNBQQHW7MWA',
+            '6f1c2a9e-3b4d-4c8a-9f0e-1d2c3b4a5e6f',
+            'ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG',
+            // Zero-free hex is also valid base58.
+            'at run (https://app.example/js/web/index-9f3c1a7e5b2d4c8e6a1f3b9d7c5e2a4f.js:1:2345)',
+            '9F3C1A7E5B2D4C8E6A1F3B9D7C5E2A4F',
+            `0x${'1'.padStart(64, '0')}`,
+            `0x${(10n ** 24n).toString(16).padStart(64, '0')}`,
+        ])('leaves hashes, ids and urls without an address as %s', input => {
+            expect(redactSensitiveUrl(input)).toBe(input)
+        })
+
+        test('redacts secrets and addresses in the same string', () => {
+            expect(
+                redactSensitiveUrl(
+                    `perawallet://app/?mnemonic=word1+word2&account=${ALGORAND_ADDRESS}`,
+                ),
+            ).toBe('perawallet://app/?mnemonic=[REDACTED]&account=<address>')
+        })
+
         test('is a no-op for an app link without sensitive params', () => {
             const url = 'perawallet://app/path?foo=bar&baz=qux'
             expect(redactSensitiveUrl(url)).toBe(url)
@@ -1460,6 +1630,20 @@ describe('logging', () => {
     })
 
     describe('redactSensitiveContext', () => {
+        test('keeps addresses used as object keys apart', () => {
+            expect(
+                redactSensitiveContext({
+                    balances: { [ALGORAND_ADDRESS]: 1, [EVM_ADDRESS]: 2 },
+                    [SOLANA_ADDRESS]: 'first',
+                    [BITCOIN_ADDRESS]: 'second',
+                }),
+            ).toEqual({
+                balances: { '<address>': 1, '<address> (2)': 2 },
+                '<address>': 'first',
+                '<address> (2)': 'second',
+            })
+        })
+
         test('redacts sensitive top-level keys', () => {
             const out = redactSensitiveContext({
                 mnemonic: 'a b c',
