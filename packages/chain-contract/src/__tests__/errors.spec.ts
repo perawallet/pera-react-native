@@ -11,8 +11,13 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { InvalidScopeKeyError, ScopeChangedError } from '../errors'
+import {
+    HdPathUnsupportedError,
+    InvalidScopeKeyError,
+    ScopeChangedError,
+} from '../errors'
 import type { ChainScope } from '../models/identity'
+import { testHdPath } from './hd-paths'
 
 describe('ScopeChangedError', () => {
     it('carries both scopes and names them in its message', () => {
@@ -54,5 +59,22 @@ describe('InvalidScopeKeyError', () => {
         expect(error.name).toBe('InvalidScopeKeyError')
         expect(error.key).toBe('algorand')
         expect(error.message).toBe('Invalid chain scope key: "algorand"')
+    })
+})
+
+describe('HdPathUnsupportedError', () => {
+    it('carries the chain and the path, and names both in its message', () => {
+        const hdPath = testHdPath({ purpose: 84, coinType: 60 })
+
+        const error = new HdPathUnsupportedError('ethereum', hdPath)
+
+        expect(error).toBeInstanceOf(Error)
+        expect(error).toBeInstanceOf(HdPathUnsupportedError)
+        expect(error.name).toBe('HdPathUnsupportedError')
+        expect(error.chainId).toBe('ethereum')
+        expect(error.hdPath).toEqual(hdPath)
+        expect(error.message).toBe(
+            `Chain "ethereum" does not derive on HD path m/84'/60'`,
+        )
     })
 })

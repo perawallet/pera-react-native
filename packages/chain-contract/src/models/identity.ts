@@ -11,6 +11,7 @@
  */
 
 import evmNetworks from './evm-networks.json'
+import type { ChainFamilyUnion } from './family'
 
 /**
  * A chain package adds its own id here in the change that creates it; an EVM
@@ -97,22 +98,8 @@ export type ChainMode = WalletMode | 'developer-override'
 /** The modes a capability can be switched off in; `live` can't be restricted. */
 export type DeveloperChainMode = Exclude<ChainMode, 'live'>
 
-/**
- * The network as its own chain identifies it; one member per `ChainFamily`,
- * discriminated by `kind`.
- */
-export type NativeNetworkRef =
-    | {
-          kind: 'algorand'
-          genesisId: string
-          /** Base64, as algod reports it. */
-          genesisHash: string
-      }
-    | {
-          kind: 'evm'
-          /** EIP-155 chain id. */
-          eip155ChainId: number
-      }
+/** The network as its own chain identifies it. */
+export type NativeNetworkRef = ChainFamilyUnion<'networkRef'>
 
 export interface ChainNetwork {
     id: NetworkId

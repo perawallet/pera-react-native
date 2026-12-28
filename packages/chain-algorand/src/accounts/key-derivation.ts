@@ -13,6 +13,7 @@
 import { sha512_256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import {
+    assertFirstHdPath,
     isSameSigningScheme,
     signingSchemeKey,
     type DeriveOpts,
@@ -41,6 +42,7 @@ const assertEd25519 = (opts: DeriveOpts): void => {
 export const algorandKeyDerivation: KeyDerivation = {
     chainId: ALGORAND_CHAIN_ID,
     deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
+        assertFirstHdPath(ALGORAND_CHAIN_ID, opts)
         assertEd25519(opts)
         const key = await kms.deriveFromSeed(
             seedRef,
