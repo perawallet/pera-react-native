@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
 import { ethereumModule } from '..'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 
 const { descriptor, capabilityDefaults } = ethereumModule
 
@@ -46,9 +47,18 @@ describe('ethereum descriptor', () => {
         ])
     })
 
-    it('derives secp256k1 keys on the Ethereum BIP-44 path', () => {
-        expect(descriptor.signing.schemes).toEqual(['secp256k1'])
-        expect(descriptor.signing.derivationPaths.secp256k1?.(0, 1)).toBe(
+    it('declares ECDSA over secp256k1, derived with BIP-32', () => {
+        expect(EVM_SIGNING_SCHEME).toEqual({
+            curve: 'secp256k1',
+            algorithm: 'ecdsa',
+            derivation: 'bip32',
+        })
+        expect(descriptor.signing.schemes).toEqual([EVM_SIGNING_SCHEME])
+        expect(descriptor.signing.rawKeySchemes).toEqual([EVM_SIGNING_SCHEME])
+    })
+
+    it('derives BIP-32 keys on the Ethereum BIP-44 path', () => {
+        expect(descriptor.signing.derivationPaths.bip32?.(0, 1)).toBe(
             "m/44'/60'/0'/0/1",
         )
     })

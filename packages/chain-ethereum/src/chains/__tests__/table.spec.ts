@@ -22,6 +22,7 @@ import {
     evmChainOfEip155Id,
 } from '../table'
 import { ETHEREUM_NATIVE_ASSET } from '../..'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 for (const chain of EVM_CHAINS) {
     descriptorContractTests(
@@ -146,9 +147,10 @@ describe('the EVM chain table', () => {
         expect(defaults).toEqual([ETHEREUM_CHAIN_ID])
     })
 
-    it('derives every chain on the Ethereum BIP-44 path', () => {
+    it('declares the same scheme and Ethereum BIP-44 path on every chain', () => {
         for (const { descriptor } of EVM_CHAINS) {
-            expect(descriptor.signing.derivationPaths.secp256k1?.(0, 1)).toBe(
+            expect(descriptor.signing.schemes).toEqual([EVM_SIGNING_SCHEME])
+            expect(descriptor.signing.derivationPaths.bip32?.(0, 1)).toBe(
                 "m/44'/60'/0'/0/1",
             )
         }

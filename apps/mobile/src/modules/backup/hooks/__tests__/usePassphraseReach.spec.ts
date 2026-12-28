@@ -54,8 +54,14 @@ const descriptorOf = (id: string) => {
         id,
         family: entry.family,
         signing: {
-            schemes: ['scheme'],
-            derivationPaths: { scheme: () => 'm/0' },
+            schemes: [
+                {
+                    curve: 'ed25519',
+                    algorithm: 'eddsa',
+                    derivation: 'bip32-ed25519',
+                },
+            ],
+            derivationPaths: { 'bip32-ed25519': () => 'm/0' },
             rawKeySchemes: [],
         },
     }

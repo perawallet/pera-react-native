@@ -16,6 +16,7 @@ import {
     ErrorCategory,
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { deriveStage, derivePrimarySignerType, deriveEvent } from '../utils'
 import type { MachineSnapshot } from '../types'
 import type { PipelineStage } from '../../models'
@@ -54,7 +55,7 @@ describe('derivePrimarySignerType', () => {
             groupSigners: new Map(
                 custodies.map((custody, i) => [
                     `g${i}`,
-                    { custody, scheme: 'ed25519' },
+                    { custody, scheme: TEST_SIGNING_SCHEMES.ed25519 },
                 ]),
             ),
         }) as never
@@ -93,7 +94,13 @@ describe('deriveEvent', () => {
             {
                 analyses: [{ totalFees: 0n } as never],
                 groupSigners: new Map([
-                    ['g0', { custody: 'local', scheme: 'ed25519' }],
+                    [
+                        'g0',
+                        {
+                            custody: 'local',
+                            scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        },
+                    ],
                 ]),
             },
         )
@@ -112,7 +119,13 @@ describe('deriveEvent', () => {
             { signing: true },
             {
                 groupSigners: new Map([
-                    ['g0', { custody: 'hardware', scheme: 'ed25519' }],
+                    [
+                        'g0',
+                        {
+                            custody: 'hardware',
+                            scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        },
+                    ],
                 ]),
             },
         )

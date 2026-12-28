@@ -20,6 +20,7 @@ import {
     onTestFinished,
     vi,
 } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     registerAlgorandRulesAs,
     seedAuthority,
@@ -1138,10 +1139,13 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
         ])
         expect(context.groupSigners).toEqual(
             new Map([
-                [USER_ADDRESS, { custody: 'local', scheme: 'ed25519' }],
+                [
+                    USER_ADDRESS,
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
                 [
                     `${authAddr.toString()}#signer`,
-                    { custody: 'local', scheme: 'ed25519' },
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
                 ],
             ]),
         )
@@ -1169,7 +1173,7 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
         })
         expect(
             context.groupSigners?.get(`${authAddr.toString()}#signer`),
-        ).toEqual({ custody: 'local', scheme: 'ed25519' })
+        ).toEqual({ custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 })
     })
 
     it("refuses up front a named signer whose own key the wallet doesn't hold", () => {
@@ -1250,11 +1254,14 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
             new Map([
                 [
                     authAddr.toString(),
-                    { custody: 'hardware', scheme: 'ed25519' },
+                    {
+                        custody: 'hardware',
+                        scheme: TEST_SIGNING_SCHEMES.ed25519,
+                    },
                 ],
                 [
                     `${authAddr.toString()}#signer`,
-                    { custody: 'local', scheme: 'ed25519' },
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
                 ],
             ]),
         )
@@ -1349,10 +1356,16 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
         ).toBe(false)
         expect(context.groupSigners).toEqual(
             new Map([
-                [USER_ADDRESS, { custody: 'local', scheme: 'ed25519' }],
+                [
+                    USER_ADDRESS,
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
                 [
                     `${authAddr.toString()}#signer`,
-                    { custody: 'hardware', scheme: 'ed25519' },
+                    {
+                        custody: 'hardware',
+                        scheme: TEST_SIGNING_SCHEMES.ed25519,
+                    },
                 ],
             ]),
         )

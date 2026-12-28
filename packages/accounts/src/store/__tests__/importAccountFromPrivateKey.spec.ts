@@ -18,6 +18,7 @@ import {
     type ChainDescriptor,
 } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     AddressMismatchError,
     DuplicateAccountError,
@@ -73,9 +74,9 @@ const registerChain = (privateKeys: boolean) => {
         {
             id: FAKE_CHAIN_ID,
             signing: {
-                schemes: ['secp256k1'],
+                schemes: [TEST_SIGNING_SCHEMES.secp256k1],
                 derivationPaths: {},
-                rawKeySchemes: ['secp256k1'],
+                rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
                 standaloneSecret: 'privateKey',
             },
         } as unknown as ChainDescriptor,
@@ -105,7 +106,7 @@ describe('importAccountFromPrivateKey', () => {
             async (kms: typeof fakeKms, bytes: Uint8Array) => {
                 sawNonZeroBytes.push(!isZero(bytes))
                 const { keyPairId } = await kms.importRawKey(bytes, {
-                    scheme: 'secp256k1',
+                    scheme: TEST_SIGNING_SCHEMES.secp256k1,
                     id: KEY_ID,
                 })
                 return { keyPairId, address: HARDHAT_0_ADDRESS }

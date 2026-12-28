@@ -59,6 +59,7 @@ import { TEST_RPC_URL, testChainContext } from '../../__tests__/context'
 import { BASE, ETHEREUM, evmScopeOf } from '../../__tests__/evm-chains'
 import { createEvmTransferAdapter } from '../builder'
 import type { EthereumTransactionPayload } from '../../signing/adapter'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 // The empty pool by default, so the node's pending count decides the nonce.
 vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
@@ -309,7 +310,7 @@ describe('Ethereum transfer adapter', () => {
 
         expect(ethereumPlannerAdapter.plan(built)).toEqual([
             expect.objectContaining({
-                scheme: 'secp256k1',
+                scheme: EVM_SIGNING_SCHEME,
                 signer: getAddress(SENDER),
             }),
         ])

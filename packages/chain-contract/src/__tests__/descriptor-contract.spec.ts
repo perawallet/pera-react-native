@@ -21,6 +21,7 @@ import {
     descriptorContractTests,
     descriptorContractViolations,
 } from './descriptor-contract'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 const network = (
     overrides: Partial<ChainNetwork> & Pick<ChainNetwork, 'id'>,
@@ -66,9 +67,9 @@ const fixture: ChainDescriptor = {
         decimals: 6,
     },
     signing: {
-        schemes: ['ed25519'],
+        schemes: [TEST_SIGNING_SCHEMES.ed25519],
         derivationPaths: {
-            ed25519: (account, keyIndex) =>
+            'bip32-ed25519': (account, keyIndex) =>
                 `m/44'/283'/${account}'/0'/${keyIndex}'`,
         },
         rawKeySchemes: [],

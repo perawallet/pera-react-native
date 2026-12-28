@@ -15,6 +15,7 @@ import type {
     MessageRequest,
     SignedMessage,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { SIGNING_KEY_DOMAIN } from '../../../../constants'
 import { registerFakeMessageSignerAdapter } from '../../../../__tests__/fakeMessageSignerAdapter'
 import { TEST_CHAIN_ID, algo25Account } from '../../../../__tests__/accounts'
@@ -51,7 +52,7 @@ const signed: SignedMessage = {
     signature: {
         requestIndex: 0,
         signer: SIGNER,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         bytes: new Uint8Array([9, 9]),
     },
 }
@@ -66,7 +67,7 @@ describe('signMessageGroups', () => {
                 {
                     requestIndex: 0,
                     signer: SIGNER,
-                    scheme: 'ed25519' as const,
+                    scheme: TEST_SIGNING_SCHEMES.ed25519,
                     payload,
                 },
             ]),

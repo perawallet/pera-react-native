@@ -15,6 +15,7 @@ import {
     KeyContext,
 } from '@algorandfoundation/xhd-wallet-api'
 import type { KeyDerivationRequest } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 
 // BIP44 Algorand address path (coin type 283). The rn-keystore's `parsePath`
 // adds the hardened bit (0x80000000) to apostrophe-suffixed components, so
@@ -30,7 +31,7 @@ export const algorandHdDerivationRequest = (
 ): KeyDerivationRequest => {
     const path = buildAddressPath(account, keyIndex)
     return {
-        scheme: 'ed25519',
+        scheme: ALGORAND_ED25519_SCHEME,
         path,
         id: hdDerivedKeyId(seedKeyId, account, keyIndex, derivationType),
         params: {

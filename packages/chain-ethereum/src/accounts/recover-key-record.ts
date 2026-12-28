@@ -22,6 +22,7 @@ import {
     SeedScheme,
 } from '@perawallet/wallet-core-kms/constants'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import { evmAddressFromPublicKey } from './address-codec'
 import { ethereumHdKeyId, ethereumHdPath } from './hd-derivation'
 import { ETHEREUM_RAW_KEY_ID_PREFIX } from './key-derivation'
@@ -30,7 +31,7 @@ const HD_PATH = /^m\/44'\/60'\/(\d+)'\/0\/(\d+)$/
 
 const addressOf = (publicKey: Uint8Array, scope: ChainScope): string =>
     evmAddressFromPublicKey(publicKey, {
-        scheme: 'secp256k1',
+        scheme: EVM_SIGNING_SCHEME,
         networkId: scope.networkId,
     })
 

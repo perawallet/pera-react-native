@@ -11,8 +11,16 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '../../__tests__/signing-schemes'
 import type { ChainDescriptor } from '../descriptor'
-import { assetRefKey, isNativeAsset, isPostQuantumScheme } from '../domain'
+import {
+    assetRefKey,
+    isNativeAsset,
+    isPostQuantumScheme,
+    isSameSigningScheme,
+    signingSchemeKey,
+    type SigningScheme,
+} from '../domain'
 import type { ChainId } from '../identity'
 
 // ChainId has one member today; a second chain is simulated with a cast.
@@ -71,8 +79,45 @@ describe('isNativeAsset', () => {
 
 describe('isPostQuantumScheme', () => {
     it('classes Falcon as post-quantum and the elliptic-curve schemes as not', () => {
-        expect(isPostQuantumScheme('falcon-1024')).toBe(true)
-        expect(isPostQuantumScheme('ed25519')).toBe(false)
-        expect(isPostQuantumScheme('secp256k1')).toBe(false)
+        const { ed25519, secp256k1, postQuantum } = TEST_SIGNING_SCHEMES
+
+        expect(isPostQuantumScheme(postQuantum)).toBe(true)
+        expect(isPostQuantumScheme(ed25519)).toBe(false)
+        expect(isPostQuantumScheme(secp256k1)).toBe(false)
+    })
+})
+
+describe('isSameSigningScheme', () => {
+    const { ed25519 } = TEST_SIGNING_SCHEMES
+
+    it('is true for two separate objects with equal values', () => {
+        expect(isSameSigningScheme(ed25519, { ...ed25519 })).toBe(true)
+    })
+
+    it.each<[string, Partial<SigningScheme>]>([
+        ['curve', { curve: 'secp256k1' }],
+        ['algorithm', { algorithm: 'ecdsa' }],
+        ['derivation', { derivation: 'bip32' }],
+    ])('is false when only the %s differs', (_, difference) => {
+        expect(
+            isSameSigningScheme(ed25519, { ...ed25519, ...difference }),
+        ).toBe(false)
+    })
+})
+
+describe('signingSchemeKey', () => {
+    it('is different for each scheme', () => {
+        const keys = Object.values(TEST_SIGNING_SCHEMES).map(signingSchemeKey)
+
+        expect(new Set(keys).size).toBe(keys.length)
+    })
+
+    it('spells the three values, with none for a missing one', () => {
+        expect(signingSchemeKey(TEST_SIGNING_SCHEMES.ed25519)).toBe(
+            'ed25519/eddsa/bip32-ed25519',
+        )
+        expect(signingSchemeKey(TEST_SIGNING_SCHEMES.postQuantum)).toBe(
+            'none/falcon-1024/none',
+        )
     })
 })

@@ -11,6 +11,7 @@
  */
 
 import { beforeEach, describe, it, expect } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { seedAuthority } from '../../__tests__/registerAlgorandAccounts'
 import {
     chainAccountOf,
@@ -31,10 +32,10 @@ import {
 const PARTICIPANT = 'PARTICIPANT'
 const AUTH = 'AUTH'
 
-const LOCAL = { custody: 'local', scheme: 'ed25519' }
-const FALCON = { custody: 'local', scheme: 'falcon-1024' }
-const HARDWARE = { custody: 'hardware', scheme: 'ed25519' }
-const MULTISIG = { custody: 'multisig', scheme: 'ed25519' }
+const LOCAL = { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }
+const FALCON = { custody: 'local', scheme: TEST_SIGNING_SCHEMES.postQuantum }
+const HARDWARE = { custody: 'hardware', scheme: TEST_SIGNING_SCHEMES.ed25519 }
+const MULTISIG = { custody: 'multisig', scheme: TEST_SIGNING_SCHEMES.ed25519 }
 
 beforeEach(() => {
     useAccountChainStateStore.getState().resetState()

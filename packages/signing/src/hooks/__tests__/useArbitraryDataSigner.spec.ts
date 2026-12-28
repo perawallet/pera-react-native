@@ -17,6 +17,7 @@ import type {
     MessageRequest,
     SigningRequest,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { algo25Account } from '../../__tests__/accounts'
 import { registerFakeMessageSignerAdapter } from '../../__tests__/fakeMessageSignerAdapter'
 import { messageSignerChainAdapters } from '../../message-signer'
@@ -43,7 +44,7 @@ const planFor = vi.fn((request: MessageRequest): SigningRequest[] => [
     {
         requestIndex: 0,
         signer: request.signer,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         payload: new TextEncoder().encode(
             (request.payload as { data: string }).data,
         ),

@@ -17,6 +17,7 @@ import type {
     SigningScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { accountsChainAdapters } from '../../chain-adapter'
 import { fakeAccountsChain } from '../../__tests__/fakeAccountsChain'
 import type { AccountCustody, WalletAccount } from '../../models'
@@ -31,7 +32,10 @@ type Keys = NonNullable<Parameters<typeof credentialScheme>[2]>
 const algorand: SchemeChain = {
     id: 'algorand',
     signing: {
-        schemes: ['ed25519', 'falcon-1024'],
+        schemes: [
+            TEST_SIGNING_SCHEMES.ed25519,
+            TEST_SIGNING_SCHEMES.postQuantum,
+        ],
         derivationPaths: {},
         rawKeySchemes: [],
     },
@@ -77,7 +81,7 @@ describe('credentialScheme', () => {
                 algorand,
                 seedWithChild('algo25', 'ed25519'),
             ),
-        ).toBe('ed25519')
+        ).toEqual(TEST_SIGNING_SCHEMES.ed25519)
     })
 
     test('resolves falcon-1024 for a key under a quantum seed', () => {
@@ -87,7 +91,7 @@ describe('credentialScheme', () => {
                 algorand,
                 seedWithChild('quantum', 'falcon-1024'),
             ),
-        ).toBe('falcon-1024')
+        ).toEqual(TEST_SIGNING_SCHEMES.postQuantum)
     })
 
     test("follows the seed's scheme when the child entry carries a legacy type", () => {
@@ -97,7 +101,7 @@ describe('credentialScheme', () => {
                 algorand,
                 seedWithChild('quantum', 'falcon1024'),
             ),
-        ).toBe('falcon-1024')
+        ).toEqual(TEST_SIGNING_SCHEMES.postQuantum)
     })
 
     test('follows the seed over the custody when they disagree', () => {
@@ -107,16 +111,16 @@ describe('credentialScheme', () => {
                 algorand,
                 seedWithChild('algo25', 'ed25519'),
             ),
-        ).toBe('ed25519')
+        ).toEqual(TEST_SIGNING_SCHEMES.ed25519)
     })
 
     test.each([
-        ['quantum', quantum, 'falcon-1024'],
-        ['algo25', algo25, 'ed25519'],
+        ['quantum', quantum, TEST_SIGNING_SCHEMES.postQuantum],
+        ['algo25', algo25, TEST_SIGNING_SCHEMES.ed25519],
     ] as const)(
         'falls back to the %s seed while the keystore is not loaded',
         (_seed, build, expected) => {
-            expect(credentialScheme(build('missing'), algorand, [])).toBe(
+            expect(credentialScheme(build('missing'), algorand, [])).toEqual(
                 expected,
             )
         },
@@ -128,7 +132,11 @@ describe('credentialScheme', () => {
 
     test('has no scheme when the chain does not support the seed scheme', () => {
         expect(
-            credentialScheme(quantum('missing'), chainWith(['ed25519']), []),
+            credentialScheme(
+                quantum('missing'),
+                chainWith([TEST_SIGNING_SCHEMES.ed25519]),
+                [],
+            ),
         ).toBeNull()
     })
 
@@ -144,18 +152,30 @@ describe('credentialScheme', () => {
             accountIndex: 0,
         })
 
-        expect(credentialScheme(hardware, algorand, [])).toBe('ed25519')
-        expect(credentialScheme(hardware, chainWith(['falcon-1024']), [])).toBe(
-            'falcon-1024',
+        expect(credentialScheme(hardware, algorand, [])).toEqual(
+            TEST_SIGNING_SCHEMES.ed25519,
         )
+        expect(
+            credentialScheme(
+                hardware,
+                chainWith([TEST_SIGNING_SCHEMES.postQuantum]),
+                [],
+            ),
+        ).toEqual(TEST_SIGNING_SCHEMES.postQuantum)
     })
 
     test('signs multisig accounts only on chains with native multisig', () => {
         const multisig = account({ kind: 'multisig' })
 
-        expect(credentialScheme(multisig, algorand, [])).toBe('ed25519')
+        expect(credentialScheme(multisig, algorand, [])).toEqual(
+            TEST_SIGNING_SCHEMES.ed25519,
+        )
         expect(
-            credentialScheme(multisig, chainWith(['ed25519'], false), []),
+            credentialScheme(
+                multisig,
+                chainWith([TEST_SIGNING_SCHEMES.ed25519], false),
+                [],
+            ),
         ).toBeNull()
     })
 
@@ -217,13 +237,64 @@ describe('usesNonPrimaryScheme', () => {
         expect(usesNonPrimaryScheme(quantum(), 'algorand', [])).toBe(false)
     })
 
+    describe('with key kinds that declare their own copy of each scheme', () => {
+        const kind = (
+            seed: 'quantum' | null,
+            signingScheme: SigningScheme,
+        ) => ({
+            seed,
+            signingScheme: { ...signingScheme },
+            isHd: false,
+            mnemonicWordCounts: [25],
+            isAutoDetected: true,
+        })
+
+        beforeEach(() => {
+            accountsChainAdapters.reset()
+            accountsChainAdapters.register({
+                ...fakeAccountsChain().adapter,
+                chainId: 'algorand',
+                localKeyKinds: [
+                    kind(null, TEST_SIGNING_SCHEMES.ed25519),
+                    kind('quantum', TEST_SIGNING_SCHEMES.postQuantum),
+                ],
+            } as never)
+        })
+
+        afterEach(() => {
+            accountsChainAdapters.reset()
+        })
+
+        test('counts a standalone key, never derived, as the primary scheme', () => {
+            const keys = seedWithChild('algo25', 'ed25519')
+
+            expect(credentialScheme(algo25('child'), algorand, keys)).toEqual(
+                TEST_SIGNING_SCHEMES.ed25519,
+            )
+            expect(
+                usesNonPrimaryScheme(algo25('child'), 'algorand', keys),
+            ).toBe(false)
+        })
+
+        test('resolves a stored post-quantum account to Falcon and its premium', () => {
+            const keys = seedWithChild('quantum', 'falcon-1024')
+
+            expect(credentialScheme(quantum('child'), algorand, keys)).toEqual(
+                TEST_SIGNING_SCHEMES.postQuantum,
+            )
+            expect(
+                usesNonPrimaryScheme(quantum('child'), 'algorand', keys),
+            ).toBe(true)
+        })
+    })
+
     describe('a standalone key on another chain', () => {
         const ethereum: SchemeChain = {
             id: 'ethereum',
             signing: {
-                schemes: ['secp256k1'],
+                schemes: [TEST_SIGNING_SCHEMES.secp256k1],
                 derivationPaths: {},
-                rawKeySchemes: ['secp256k1'],
+                rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
             },
             protocol: { supportsNativeMultisig: false },
         }
@@ -235,7 +306,9 @@ describe('usesNonPrimaryScheme', () => {
         } as WalletAccount
 
         test("signs with the chain's primary scheme on its own chain", () => {
-            expect(credentialScheme(imported, ethereum, [])).toBe('secp256k1')
+            expect(credentialScheme(imported, ethereum, [])).toEqual(
+                TEST_SIGNING_SCHEMES.secp256k1,
+            )
         })
 
         describe('with the chain adapter registered', () => {
@@ -247,7 +320,7 @@ describe('usesNonPrimaryScheme', () => {
                     localKeyKinds: [
                         {
                             seed: 'bip39',
-                            signingScheme: 'secp256k1',
+                            signingScheme: TEST_SIGNING_SCHEMES.secp256k1,
                             isHd: true,
                             mnemonicWordCounts: [24],
                             isAutoDetected: true,
@@ -261,8 +334,8 @@ describe('usesNonPrimaryScheme', () => {
             })
 
             test("signs with the chain's raw-key scheme though no standalone kind is declared", () => {
-                expect(credentialScheme(imported, ethereum, [])).toBe(
-                    'secp256k1',
+                expect(credentialScheme(imported, ethereum, [])).toEqual(
+                    TEST_SIGNING_SCHEMES.secp256k1,
                 )
             })
 
@@ -276,7 +349,9 @@ describe('usesNonPrimaryScheme', () => {
                     },
                 } as WalletAccount
 
-                expect(credentialScheme(hd, ethereum, [])).toBe('secp256k1')
+                expect(credentialScheme(hd, ethereum, [])).toEqual(
+                    TEST_SIGNING_SCHEMES.secp256k1,
+                )
             })
         })
 

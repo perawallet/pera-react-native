@@ -16,10 +16,14 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { SigningScheme } from '@perawallet/wallet-core-chain-contract'
+import {
+    isSameSigningScheme,
+    type SigningScheme,
+} from '@perawallet/wallet-core-chain-contract'
 import type { MultisigParameters } from '@perawallet/wallet-core-multisig'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 import { algorandLocalKeyKinds } from './local-key-kinds'
 import { algorandMultisigNative } from './multisig-native'
 import { algorandAddressOf } from './vocabulary'
@@ -38,7 +42,7 @@ export const algorandMultisigOf = (
  */
 export const acceptsAlgorandParticipantScheme = (
     scheme: SigningScheme,
-): boolean => scheme === 'ed25519'
+): boolean => isSameSigningScheme(scheme, ALGORAND_ED25519_SCHEME)
 
 /**
  * A slot verifies against the address's own bytes as an Ed25519 key, whatever
@@ -54,9 +58,9 @@ export const acceptsAlgorandParticipantAddress = (address: string): boolean =>
 // custody that signs at all (a hardware key) signs Ed25519.
 const ownSchemeOf = (account: WalletAccount): SigningScheme => {
     const { custody } = account
-    if (custody.kind !== 'local') return 'ed25519'
+    if (custody.kind !== 'local') return ALGORAND_ED25519_SCHEME
     const kind = algorandLocalKeyKinds.find(({ seed }) => seed === custody.seed)
-    return kind?.signingScheme ?? 'ed25519'
+    return kind?.signingScheme ?? ALGORAND_ED25519_SCHEME
 }
 
 /**

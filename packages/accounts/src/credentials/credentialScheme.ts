@@ -10,10 +10,11 @@
  limitations under the License
  */
 
-import type {
-    ChainDescriptor,
-    ChainId,
-    SigningScheme,
+import {
+    isSameSigningScheme,
+    type ChainDescriptor,
+    type ChainId,
+    type SigningScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import {
@@ -84,7 +85,10 @@ export const credentialScheme = (
             const scheme = accountsChainAdapters.has(chain.id)
                 ? (kindOf()?.signingScheme ?? standaloneScheme() ?? null)
                 : primary
-            return scheme && chain.signing.schemes.includes(scheme)
+            return scheme &&
+                chain.signing.schemes.some(own =>
+                    isSameSigningScheme(own, scheme),
+                )
                 ? scheme
                 : null
         }
@@ -106,5 +110,8 @@ export const usesNonPrimaryScheme = (
 ): boolean => {
     const chain = getChainDescriptor(chainId)
     const scheme = credentialScheme(account, chain, keys)
-    return scheme !== null && scheme !== chain.signing.schemes[0]
+    return (
+        scheme !== null &&
+        !isSameSigningScheme(scheme, chain.signing.schemes[0])
+    )
 }

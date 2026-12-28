@@ -12,6 +12,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger, PeraNetworkError } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     discoverWalletActivity,
     walkHdTree,
@@ -543,6 +545,48 @@ describe('discoverWalletActivity', () => {
             [0, 1],
         ])
         expect(probed[0].derived[BASE]).toEqual(probed[0].derived[ETHEREUM])
+    })
+
+    it('derives a key of its own for a chain of the family with another derivation', async () => {
+        const families = registerChainFamilies([ETHEREUM, BASE])
+        const { chains } = getProvider()
+        const ethereum = chains.get(ETHEREUM).descriptor
+        const base = chains.get(BASE).descriptor
+        const capabilities = chains.capabilities(BASE)
+        chains.reset()
+        chains.register(ethereum, capabilities)
+        chains.register(
+            {
+                ...base,
+                signing: {
+                    ...base.signing,
+                    schemes: [TEST_SIGNING_SCHEMES.ed25519],
+                    derivationPaths: {
+                        'bip32-ed25519': base.signing.derivationPaths.bip32,
+                    },
+                },
+            },
+            capabilities,
+        )
+
+        await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM, BASE],
+            accountGapLimit: 1,
+            keyIndexGapLimit: 1,
+        })
+
+        for (const [chainId, scheme] of [
+            [ETHEREUM, TEST_SIGNING_SCHEMES.secp256k1],
+            [BASE, TEST_SIGNING_SCHEMES.ed25519],
+        ] as const) {
+            expect(
+                families.derivations.get(chainId)!.deriveAccount,
+            ).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'seed', 0, 0, {
+                scheme,
+                networkId: expect.any(String),
+            })
+        }
     })
 
     it("reads a chain whose probe rejects as inactive, keeping the other chains' answers", async () => {

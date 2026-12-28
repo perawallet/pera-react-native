@@ -20,6 +20,7 @@ import { hdDerivedKeyId } from '../../accounts/hd-derivation'
 import { algorandAccountPresentation } from '../../accounts/presentation'
 import { DerivationTypes } from '../../accounts/vocabulary'
 import { algorandBackupAdapter } from '../adapter'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 const recordingKms = () => {
     const kms = createFakeChainKeyStore()
@@ -51,7 +52,7 @@ describe('algorandBackupAdapter.deriveHdAccount', () => {
         )
 
         expect(derivations[0]).toMatchObject({
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
             path: "m/44'/283'/2'/0/5",
             id: hdDerivedKeyId('seed-1', 2, 5, derivationType),
         })

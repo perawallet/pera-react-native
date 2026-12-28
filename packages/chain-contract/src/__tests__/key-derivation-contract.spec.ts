@@ -12,10 +12,17 @@
 
 import { keyDerivationContractTests } from './key-derivation-contract'
 import { fixtureCodec, fixtureDerivation } from './fixture-chain'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 keyDerivationContractTests(() => fixtureDerivation, {
     codec: fixtureCodec,
-    deriveOpts: { scheme: 'ed25519', networkId: 'testnet' },
-    unsupportedOpts: { scheme: 'falcon-1024', networkId: 'testnet' },
+    deriveOpts: {
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
+        networkId: 'testnet',
+    },
+    unsupportedOpts: {
+        scheme: TEST_SIGNING_SCHEMES.postQuantum,
+        networkId: 'testnet',
+    },
     rawKey: new Uint8Array(32).fill(7),
 })

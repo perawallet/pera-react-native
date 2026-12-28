@@ -22,6 +22,7 @@ import {
     parseEthereumPrivateKey,
     revealEthereumPrivateKey,
 } from '../private-key'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const adapter = createEthereumAccountsAdapter({} as ChainContext, ETHEREUM)
 const ethereumKeyDerivation = createEvmKeyDerivation(ETHEREUM)
@@ -45,7 +46,7 @@ describe('createEthereumAccountsAdapter', () => {
                 'seed-1',
                 account,
                 keyIndex,
-                { scheme: 'secp256k1', networkId: 'mainnet' },
+                { scheme: EVM_SIGNING_SCHEME, networkId: 'mainnet' },
             )
 
             expect(adapter.hdKeyPairId('seed-1', { account, keyIndex })).toBe(

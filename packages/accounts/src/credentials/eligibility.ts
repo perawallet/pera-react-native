@@ -12,6 +12,7 @@
 
 import {
     addressCodecs,
+    isSameSigningScheme,
     type ChainDescriptor,
     type ChainFamily,
     type ChainId,
@@ -52,7 +53,9 @@ export const seedMintableScheme = (
     const { chains } = getProvider()
     if (!chains.has(chainId)) return undefined
     const { schemes, derivationPaths } = chains.get(chainId).descriptor.signing
-    return schemes.find(scheme => derivationPaths[scheme])
+    return schemes.find(
+        ({ derivation }) => derivation !== null && derivationPaths[derivation],
+    )
 }
 
 /**
@@ -119,7 +122,9 @@ const reachesChain = (
                 const scheme = schemes.get(family)
                 return (
                     scheme !== undefined &&
-                    signing.rawKeySchemes.includes(scheme)
+                    signing.rawKeySchemes.some(own =>
+                        isSameSigningScheme(own, scheme),
+                    )
                 )
             }
         }

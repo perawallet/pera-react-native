@@ -31,6 +31,7 @@ import {
 import {
     addressCodecs,
     i18nKey,
+    isSameSigningScheme,
     spendSigningCutoffOf,
     type ChainScope,
     type MessageRequest,
@@ -60,6 +61,7 @@ import {
 } from '../blockchain/utils/caip19'
 import { evmChainOfEip155Id } from '../chains/table'
 import type { EvmChain } from '../chains/types'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import { ETHEREUM_WC_V2_METHOD } from '../connect/walletConnect'
 import {
     encodeEthereumLedgerMessage,
@@ -613,7 +615,7 @@ const planWith =
             {
                 requestIndex: 0,
                 signer: ownAddress,
-                scheme: 'secp256k1',
+                scheme: EVM_SIGNING_SCHEME,
                 payload: digest,
                 ...(device && {
                     devicePayload: encodeEthereumLedgerMessage({
@@ -636,7 +638,7 @@ const assembleWith =
             !supports(request.method) ||
             signatures.length !== 1 ||
             signature.requestIndex !== 0 ||
-            signature.scheme !== 'secp256k1' ||
+            !isSameSigningScheme(signature.scheme, EVM_SIGNING_SCHEME) ||
             !areEvmAddressesEqual(signature.signer, request.signer)
         ) {
             throw new Error(

@@ -287,7 +287,16 @@ describe('buildAccountRecord', () => {
         getProvider().chains.register(
             {
                 id: 'algorand',
-                signing: { schemes: ['ed25519'], derivationPaths: {} },
+                signing: {
+                    schemes: [
+                        {
+                            curve: 'ed25519',
+                            algorithm: 'eddsa',
+                            derivation: 'bip32-ed25519',
+                        },
+                    ],
+                    derivationPaths: {},
+                },
             } as unknown as ChainDescriptor,
             Object.fromEntries([['cloudBackup', true]]) as never,
         )

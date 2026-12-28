@@ -25,6 +25,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountKindId,
     accountsChainAdapters,
@@ -74,21 +75,21 @@ export const FAKE_EXPLICIT_SEED = SeedScheme.Quantum
 export const FAKE_LOCAL_KEY_KINDS: readonly LocalKeyKind[] = [
     {
         seed: FAKE_HD_SEED,
-        signingScheme: 'ed25519',
+        signingScheme: TEST_SIGNING_SCHEMES.ed25519,
         isHd: true,
         mnemonicWordCounts: [12, 24],
         isAutoDetected: true,
     },
     {
         seed: FAKE_SINGLE_SEED,
-        signingScheme: 'ed25519',
+        signingScheme: TEST_SIGNING_SCHEMES.ed25519,
         isHd: false,
         mnemonicWordCounts: [25],
         isAutoDetected: true,
     },
     {
         seed: FAKE_EXPLICIT_SEED,
-        signingScheme: 'falcon-1024',
+        signingScheme: TEST_SIGNING_SCHEMES.postQuantum,
         isHd: false,
         mnemonicWordCounts: [25],
         isAutoDetected: false,

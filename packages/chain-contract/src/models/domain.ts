@@ -40,10 +40,47 @@ export const isNativeAsset = (
     ref.chainId === descriptor.id &&
     ref.assetId === descriptor.nativeAsset.ref.assetId
 
-export type SigningScheme = 'ed25519' | 'falcon-1024' | 'secp256k1'
+export type SigningCurve = 'ed25519' | 'secp256k1'
+
+export type SignatureAlgorithm = 'eddsa' | 'ecdsa' | 'falcon-1024'
+
+/** Named after the standard, never after a chain: chains can share one. */
+export type DerivationScheme = 'bip32-ed25519' | 'bip32'
+
+/**
+ * None of the three values follows from another: chains on one curve can derive
+ * or sign differently. Compare with `isSameSigningScheme`, never by reference.
+ */
+export interface SigningScheme {
+    /** Null for a lattice algorithm, which has no curve. */
+    curve: SigningCurve | null
+    algorithm: SignatureAlgorithm
+    /**
+     * How the chain turns a wallet seed and a path into a key of this scheme,
+     * null when it doesn't. An imported key keeps its chain's scheme and leaves
+     * this unused.
+     */
+    derivation: DerivationScheme | null
+}
+
+export const isSameSigningScheme = (
+    a: SigningScheme,
+    b: SigningScheme,
+): boolean =>
+    a.curve === b.curve &&
+    a.algorithm === b.algorithm &&
+    a.derivation === b.derivation
+
+/** For in-memory map keys and error text; never persisted. */
+export const signingSchemeKey = ({
+    curve,
+    algorithm,
+    derivation,
+}: SigningScheme): string =>
+    `${curve ?? 'none'}/${algorithm}/${derivation ?? 'none'}`
 
 export const isPostQuantumScheme = (scheme: SigningScheme): boolean =>
-    scheme === 'falcon-1024'
+    scheme.algorithm === 'falcon-1024'
 
 /**
  * Account data only its own chain reads, persisted on the account's chain
@@ -64,7 +101,7 @@ export type ChainAccountNative =
            * offscreen document) still has to describe the account's signature.
            */
           pq?: {
-              scheme: Extract<SigningScheme, 'falcon-1024'>
+              scheme: Extract<SignatureAlgorithm, 'falcon-1024'>
               publicKey: string
           }
       }

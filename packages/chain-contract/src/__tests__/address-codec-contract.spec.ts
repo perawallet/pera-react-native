@@ -13,10 +13,14 @@
 import { Decimal } from 'decimal.js'
 import { addressCodecContractTests } from './address-codec-contract'
 import { FIXTURE_CHAIN_ID, fixtureCodec } from './fixture-chain'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 addressCodecContractTests(() => fixtureCodec, {
     publicKey: new Uint8Array(32).fill(0xab),
-    deriveOpts: { scheme: 'ed25519', networkId: 'testnet' },
+    deriveOpts: {
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
+        networkId: 'testnet',
+    },
     equivalentSpellings: [`tfx${'ab'.repeat(20)}`, `TFX${'AB'.repeat(20)}`],
     lookAlikePair: [
         `tfxcdcd${'00'.repeat(16)}cdcd`,

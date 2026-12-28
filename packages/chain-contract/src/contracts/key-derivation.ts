@@ -47,11 +47,13 @@ export interface DerivedKey {
  * the chain decides paths, ids and address encoding. An unsupported scheme throws.
  */
 export interface ChainKeyStore {
+    /** Picks how to derive from `request.scheme.derivation`, never from its curve. */
     deriveFromSeed(
         seedRef: SeedRef,
         request: KeyDerivationRequest,
         domain: string,
     ): Promise<DerivedKey>
+    /** The bytes are already the key, so `request.scheme.derivation` is ignored. */
     importRawKey(
         bytes: Uint8Array,
         request: KeyImportRequest,
