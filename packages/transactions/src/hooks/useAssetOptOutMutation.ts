@@ -31,7 +31,7 @@ import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 type AssetOptOutParams = {
     sender: string
-    assetId: bigint
+    assetId: string
     /** Creator address. If omitted, it will be fetched from the indexer. */
     creator?: string
     /** The fee the user approved in native base units. */
@@ -49,7 +49,7 @@ type UseAssetOptOutMutationResult = {
 
 type ResolvedOptOutParams = {
     sender: string
-    assetId: bigint
+    assetId: string
     creator: string
     maxFee?: bigint
 }
@@ -66,7 +66,7 @@ const resolveCreator = async (
     if (params.creator) {
         return params as ResolvedOptOutParams
     }
-    const asset = await fetchOnChainAsset(String(params.assetId), scope)
+    const asset = await fetchOnChainAsset(params.assetId, scope)
     return {
         ...params,
         creator: asset.creator.address,
@@ -112,9 +112,7 @@ export const useAssetOptOutMutation = (
             // is stale) — submitting again would be rejected as
             // `duplicate_txn`. We still reconcile local state below.
             const toSubmit = paramsList.filter(p => {
-                const holding = holdings.find(
-                    h => h.assetId === String(p.assetId),
-                )
+                const holding = holdings.find(h => h.assetId === p.assetId)
                 assertCanOptOut(p, holding)
                 return holding !== undefined
             })
@@ -171,7 +169,7 @@ export const useAssetOptOutMutation = (
 
             const removedAssetIds = paramsList
                 .filter(p => !notRemoved.has(p.assetId))
-                .map(p => String(p.assetId))
+                .map(p => p.assetId)
             if (failure !== undefined && removedAssetIds.length === 0) {
                 throw failure
             }

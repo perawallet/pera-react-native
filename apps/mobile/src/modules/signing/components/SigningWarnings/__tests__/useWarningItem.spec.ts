@@ -116,7 +116,7 @@ describe('useWarningItem', () => {
     it('names the asset beside the account it leaves', () => {
         const { result } = renderHook(() =>
             useWarningItem({
-                warning: { ...closeAccount, type: 'close-asset', assetId: 7n },
+                warning: { ...closeAccount, type: 'close-asset', assetId: '7' },
                 isGroup: true,
                 scope: ALGO_SCOPE,
             }),
