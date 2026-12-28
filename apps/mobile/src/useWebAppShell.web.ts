@@ -52,6 +52,10 @@ import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 // waitForStoreHydration for why the wait needs a ceiling at all.
 const ACCOUNTS_HYDRATION_TIMEOUT_MS = 2000
 
+// Every open page asks the change signal for itself, so a wallet where nothing
+// happens still costs a request per page, chain and tick without this.
+const QUIET_SIGNAL_INTERVAL_MS = 10_000
+
 // The keystore asks for this on every seal and open. Registered here because
 // the provider cannot import the vault, and every surface that opens material
 // mounts this shell before its first operation.
@@ -175,6 +179,7 @@ export const useWebAppShell = (): UseWebAppShellResult => {
                 queryClient,
                 stores: createSyncStorePorts(),
                 chains: getProvider().chains,
+                quietSignalIntervalMs: QUIET_SIGNAL_INTERVAL_MS,
                 registerCompletionHandler: handler =>
                     broadcasterChainAdapters
                         .list()
