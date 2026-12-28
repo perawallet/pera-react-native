@@ -42,8 +42,8 @@ import type {
     AnalyzedSignableGroup,
     SignableGroup,
 } from '@perawallet/wallet-core-signing/pipeline/types'
-
 import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
+
 import {
     createRawKeyEvmAccount,
     fundEvmAccount,

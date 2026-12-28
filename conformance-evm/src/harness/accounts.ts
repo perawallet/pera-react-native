@@ -27,8 +27,8 @@ import {
     buildSeedMetadata,
     entropyChildMetadata,
 } from '@perawallet/wallet-core-kms/utils'
-
 import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
+
 import { castPrivateKeyFromMnemonic, fundFromDev } from './cast'
 import type { EvmConformanceEnv } from './context'
 
