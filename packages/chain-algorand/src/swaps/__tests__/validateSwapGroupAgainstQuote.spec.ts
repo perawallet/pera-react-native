@@ -211,7 +211,7 @@ describe('validateSwapGroupAgainstQuote', () => {
         ).toThrow(SwapQuoteMismatchError)
     })
 
-    it('rejects a large ALGO payment beyond the network-fee allowance', () => {
+    it('rejects a large ALGO payment beyond the payment allowance', () => {
         expect(() =>
             validateSwapGroupAgainstQuote(
                 [axfer(), payment({ amount: 1_000_000n })],
@@ -220,7 +220,7 @@ describe('validateSwapGroupAgainstQuote', () => {
         ).toThrow(SwapQuoteMismatchError)
     })
 
-    it('allows a small ALGO payment within the network-fee allowance', () => {
+    it('allows a small ALGO payment within the payment allowance', () => {
         expect(() =>
             validateSwapGroupAgainstQuote(
                 [axfer(), payment({ amount: 1000n })],
@@ -242,15 +242,6 @@ describe('validateSwapGroupAgainstQuote', () => {
         expect(() =>
             validateSwapGroupAgainstQuote([axfer({ fee: 70_000n })], baseQuote),
         ).not.toThrow()
-    })
-
-    it('counts fees and ALGO payments against the same allowance', () => {
-        expect(() =>
-            validateSwapGroupAgainstQuote(
-                [axfer({ fee: 60_000n }), payment({ amount: 40_000n })],
-                baseQuote,
-            ),
-        ).toThrow(SwapQuoteMismatchError)
     })
 
     const networkFee = (assetId: string, amount: number): SwapFee => ({
@@ -280,6 +271,83 @@ describe('validateSwapGroupAgainstQuote', () => {
                 quote,
             ),
         ).toThrow(SwapQuoteMismatchError)
+    })
+
+    describe('with 0.132 ALGO of fees, 0.133 quoted', () => {
+        const FEES = 132_000n
+        const quoted = networkFee('0', 133_000)
+
+        it.each([10_000n, 100_000n])(
+            'allows an ALGO payment of %s beside the fees',
+            amount => {
+                expect(() =>
+                    validateSwapGroupAgainstQuote(
+                        [axfer({ fee: FEES }), payment({ amount, fee: 0n })],
+                        quoteWith({ fees: [quoted] }),
+                    ),
+                ).not.toThrow()
+            },
+        )
+
+        it('rejects ALGO payments that total more than 0.1 ALGO', () => {
+            expect(() =>
+                validateSwapGroupAgainstQuote(
+                    [
+                        axfer({ fee: FEES }),
+                        payment({ amount: 50_000n, fee: 0n }),
+                        payment({ amount: 50_001n, fee: 0n }),
+                    ],
+                    quoteWith({ fees: [quoted] }),
+                ),
+            ).toThrow(SwapQuoteMismatchError)
+        })
+
+        it.each([
+            { name: 'the ALGO input', fees: [quoted], limit: 5_100_000n },
+            {
+                name: 'the ALGO input and a Pera fee in ALGO',
+                fees: [quoted, peraFee('0', 30_000)],
+                limit: 5_130_000n,
+            },
+        ])('adds the payment allowance to $name', ({ fees, limit }) => {
+            const quote = quoteWith({ sourceAssetId: '0', fees })
+
+            expect(() =>
+                validateSwapGroupAgainstQuote(
+                    [payment({ amount: limit, fee: FEES })],
+                    quote,
+                ),
+            ).not.toThrow()
+            expect(() =>
+                validateSwapGroupAgainstQuote(
+                    [payment({ amount: limit + 1n, fee: FEES })],
+                    quote,
+                ),
+            ).toThrow(SwapQuoteMismatchError)
+        })
+
+        it('adds the payment allowance to a Pera fee in ALGO on an asset input', () => {
+            const quote = quoteWith({ fees: [quoted, peraFee('0', 30_000)] })
+
+            expect(() =>
+                validateSwapGroupAgainstQuote(
+                    [
+                        axfer({ fee: FEES }),
+                        payment({ amount: 130_000n, fee: 0n }),
+                    ],
+                    quote,
+                ),
+            ).not.toThrow()
+            expect(() =>
+                validateSwapGroupAgainstQuote(
+                    [
+                        axfer({ fee: FEES }),
+                        payment({ amount: 130_001n, fee: 0n }),
+                    ],
+                    quote,
+                ),
+            ).toThrow(SwapQuoteMismatchError)
+        })
     })
 
     it('caps a quoted fee lift at the group fee ceiling', () => {
@@ -474,7 +542,7 @@ describe('validateSwapGroupAgainstQuote', () => {
                     quote,
                 ),
             ).not.toThrow()
-            // Request + fee + the 0.1 ALGO network allowance, and no further.
+            // Request + fee + the 0.1 ALGO payment allowance, and no further.
             expect(() =>
                 validateSwapGroupAgainstQuote(
                     [payment({ amount: 5_130_001n })],
