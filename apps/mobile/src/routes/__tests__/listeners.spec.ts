@@ -112,6 +112,7 @@ const UNREPORTED_ROUTES = new Set([
     'Gallery',
     'GalleryCategory',
     'GalleryPreview',
+    'KeystoreDiagnostics',
     'KeystoreMigrations',
     'ManageCache',
     'MigrationSimulator',
