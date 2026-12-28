@@ -69,7 +69,8 @@ const fixture: ChainDescriptor = {
         rawKeySchemes: [],
     },
     protocol: {
-        feeModel: 'flat',
+        canChooseFeePreset: false,
+        signsMaxFee: false,
         hasAccountNonce: false,
         supportsReplacement: false,
         supportsNativeMultisig: true,

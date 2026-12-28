@@ -38,15 +38,11 @@ export interface ChainSigning {
     standaloneSecret?: StandaloneSecret
 }
 
-/**
- * How a chain prices a transaction: `'flat'` charges one fixed amount, `'gas'`
- * prices per unit of execution with tip presets, `'rate'` prices per unit of
- * transaction size.
- */
-export type FeeModel = 'flat' | 'gas' | 'rate'
-
 export interface ChainProtocolFacts {
-    feeModel: FeeModel
+    /** The sender picks between the fee presets before sending. */
+    canChooseFeePreset: boolean
+    /** The signed fee is a ceiling and the network usually charges less. */
+    signsMaxFee: boolean
     /** The fee also pays for posting the transaction to the layer the chain settles on, such as an OP-stack chain's L1 data fee. */
     hasL1DataFee?: boolean
     hasAccountNonce: boolean

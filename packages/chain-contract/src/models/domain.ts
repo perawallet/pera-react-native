@@ -346,8 +346,8 @@ export type TransactionIntent =
 export interface BuildContext {
     scope: ChainScope
     chainState?: AccountChainState
-    /** The speed to price at; unset means `'normal'`. A chain without presets ignores it. */
-    feePreset?: FeePreset
+    /** The fee preset to price at; unset or unknown means the chain's default. */
+    feePresetId?: string
     /**
      * In base units of the native asset: the most the sender confirmed the send may be charged. A
      * chain that prices at build keeps its worst case within it and refuses to build when it can't.
@@ -355,27 +355,52 @@ export interface BuildContext {
     maxFee?: Decimal
 }
 
-/** Slowest first, which is the display order. */
-export const FEE_PRESETS = ['slow', 'normal', 'fast'] as const
+export interface FeeRate {
+    value: Decimal
+    /** Shown as is, never translated, such as 'sat/vB'. */
+    unit: string
+}
 
-export type FeePreset = (typeof FEE_PRESETS)[number]
+/** Amounts are in base units of the native asset. */
+export interface FeePart {
+    label: LocalizedText
+    amount: Decimal
+}
 
-/** Both amounts are in base units of the native asset. */
-export interface FeePresetEstimate {
+/** One way to price a transaction. Amounts are in base units of the native asset. */
+export interface FeePreset {
+    /** The chain's own id, unique within the estimate. */
+    id: string
+    label: LocalizedText
     /** The expected cost. */
     amount: Decimal
-    /** The most the transaction can be charged; the sender's balance must cover it on top of what it sends. */
-    maxAmount: Decimal
+    /** The most it can be charged; the sender's balance must cover it on top of what it sends. Unset when that is `amount`. */
+    maxAmount?: Decimal
+    rate?: FeeRate
+    /** What `amount` is made of, in display order. Adds up to `amount`. */
+    parts?: readonly FeePart[]
     /** Expected seconds until the transaction lands at this preset; a whole number, at least 1. */
-    estimatedWaitSeconds: number
+    estimatedWaitSeconds?: number
 }
 
 export interface FeeEstimate {
     assetRef: AssetRef
-    /** In base units of `assetRef`. With `presets` set, equals `presets[context.feePreset ?? 'normal'].amount`. */
-    amount: Decimal
-    /** Set by a chain whose `protocol.feeModel` is `'gas'`. */
-    presets?: Record<FeePreset, FeePresetEstimate>
+    /** Cheapest first, which is the display order. */
+    presets: readonly [FeePreset, ...FeePreset[]]
+    defaultPresetId: string
+}
+
+/** The preset with that id, else the default one. A build and a review must pick by this same rule. */
+export const feePresetOf = (
+    estimate: FeeEstimate,
+    presetId?: string,
+): FeePreset => {
+    const { presets, defaultPresetId } = estimate
+    return (
+        presets.find(preset => preset.id === presetId) ??
+        presets.find(preset => preset.id === defaultPresetId) ??
+        presets[0]
+    )
 }
 
 /** Opaque; only the adapter that issued it can interpret it. */
