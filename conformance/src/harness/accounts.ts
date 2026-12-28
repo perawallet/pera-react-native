@@ -40,6 +40,7 @@ import { entropyToMnemonic } from '@perawallet/wallet-core-kms/crypto/hdwallet-u
 import { mnemonicWordsToIndices } from '@perawallet/wallet-core-kms/crypto/mnemonic-indices'
 import { prepareHDMasterKey } from '@perawallet/wallet-core-kms/crypto/prepare-hd-master-key'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
+import { ALGORAND_ED25519_SCHEME } from '@perawallet/wallet-core-chain-algorand/signing-schemes'
 
 export type ConformanceAccountKind = 'algo25' | 'hd' | 'quantum'
 
@@ -121,7 +122,7 @@ export const createAlgo25Account = async (
     signPair.secretKey.fill(0)
     // LocalNet is the app's custom network, as the submission suite models it.
     const address = algorandAddressCodec.fromPublicKey(publicKey, {
-        scheme: 'ed25519',
+        scheme: ALGORAND_ED25519_SCHEME,
         networkId: CUSTOM_NETWORK_ID,
     })
     const keyId = await keyStore.import(

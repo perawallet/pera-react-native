@@ -30,6 +30,7 @@ import {
 
 import { castPrivateKeyFromMnemonic, fundFromDev } from './cast'
 import type { EvmConformanceEnv } from './context'
+import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 
 export type EvmConformanceAccount = {
     kind: 'hd' | 'raw'
@@ -45,7 +46,7 @@ export type EvmConformanceAccount = {
 }
 
 const deriveOptsOf = (env: EvmConformanceEnv): DeriveOpts => ({
-    scheme: 'secp256k1',
+    scheme: EVM_SIGNING_SCHEME,
     networkId: env.scope.networkId,
 })
 

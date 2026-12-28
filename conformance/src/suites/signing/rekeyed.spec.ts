@@ -47,6 +47,7 @@ import {
     createConformanceKeyStore,
     type ConformanceKeyStore,
 } from '../../harness/keystore'
+import { ALGORAND_ED25519_SCHEME } from '@perawallet/wallet-core-chain-algorand/signing-schemes'
 
 /**
  * Full construction-level rekey mechanics (rekey-in, rekey-out, auth-addr
@@ -298,7 +299,7 @@ describe('rekeyed signer resolution conformance', () => {
 
         expect(map.get(rekeyed.address)).toEqual({
             custody: 'local',
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
         })
     })
 })

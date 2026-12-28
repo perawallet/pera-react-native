@@ -55,6 +55,7 @@ import {
 } from '../../harness/context'
 import { EVMNET } from '../../harness/evmnet'
 import { broadcastAndConfirm, rejectionOf } from '../../harness/submit'
+import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 
 const CHAIN_ID = EVMNET.ethereum.eip155ChainId
 
@@ -257,7 +258,7 @@ describe('evm signer binding', () => {
                     {
                         requestIndex: 0,
                         signer: b.address,
-                        scheme: 'secp256k1',
+                        scheme: EVM_SIGNING_SCHEME,
                         bytes,
                     },
                 ]),
@@ -288,7 +289,7 @@ describe('evm signer binding', () => {
                 {
                     requestIndex: 0,
                     signer: a.address,
-                    scheme: 'secp256k1',
+                    scheme: EVM_SIGNING_SCHEME,
                     bytes,
                 },
             ]),
