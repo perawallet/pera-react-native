@@ -37,21 +37,26 @@ import { toUnsignedAlgorandTransactions } from '../signing/unsignedTransaction'
 import {
     encodeToBase64,
     logger,
+    toError,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
     isQuoteFresh,
     isSwapQuoteGoneError,
     signableStepsOn,
+    swapGroupFailureOf,
+    SwapPartlySentError,
     type ExecuteSwapParams,
     type ExecuteSwapResult,
     type SwapExecutionContext,
     type SwapExecutionFailure,
+    type SwapGroupFunds,
     type SwapOrder,
     type SwapReportedTransaction,
 } from '@perawallet/wallet-core-swaps'
 import { computeSwapAlgoShortfall } from './computeSwapAlgoShortfall'
 import { validateSwapGroupAgainstQuote } from './validateSwapGroupAgainstQuote'
+import { movesSwapperFunds, paysOnlyPeraFee } from './swapGroupTransfers'
 import {
     buildGroupPlans,
     scatterSigned,
@@ -328,6 +333,17 @@ export const executeAlgorandSwap = async (
         return failed({ phase: 'prepare', reason: 'quote-mismatch' })
     }
 
+    let offset = 0
+    const groupFunds = plans.map(({ slots }): SwapGroupFunds => {
+        const group = groupContext
+            .slice(offset, (offset += slots.length))
+            .map(mapToDisplayableTransaction)
+        return {
+            movesFunds: movesSwapperFunds(group, quote),
+            paysOnlyPeraFee: paysOnlyPeraFee(group, quote),
+        }
+    })
+
     // Shared-account (multisig) branch. Only the proposer's local key(s) are
     // available, so propose a `sync` multisig sign-request (backend collects
     // sigs but won't broadcast) and register a persisted handoff. The cosign
@@ -347,7 +363,7 @@ export const executeAlgorandSwap = async (
                 plans,
                 encodeSignedTransactions,
                 encodeToBase64,
-            )
+            ).map((plan, index) => ({ ...plan, ...groupFunds[index] }))
             await requestSwapProposal(
                 addSignRequest,
                 signer,
@@ -418,10 +434,12 @@ export const executeAlgorandSwap = async (
     }))
     const txIds: string[] = []
     const reported: SwapReportedTransaction[] = []
+    let sentGroupCount = 0
     onOrderSubmitting(orderId)
     try {
         onProgress('submitting')
         for (const [index, signedGroup] of allSignedGroups.entries()) {
+            sentGroupCount = index
             if (signedGroup.length === 0) continue
             const ids = await submitAndAutoRefresh(scope, signedGroup, {
                 flow: 'swap',
@@ -447,12 +465,27 @@ export const executeAlgorandSwap = async (
         ) {
             onOrderRejected(orderId)
         }
-        // A group may already be on chain; the router settles the order from
-        // the chain, so nothing is reported.
-        return failed({
-            phase: 'submission',
-            reason: 'submission-failed',
-            error: e,
+        const failure = swapGroupFailureOf(groupFunds, sentGroupCount)
+        if (failure !== 'only-fee-unsent') {
+            // A group may already be on chain; the router settles the order
+            // from the chain, so nothing is reported.
+            return failed(
+                failure === 'partly-sent'
+                    ? {
+                          phase: 'submission',
+                          reason: 'partly-sent',
+                          error: new SwapPartlySentError(txIds, toError(e)),
+                      }
+                    : {
+                          phase: 'submission',
+                          reason: 'submission-failed',
+                          error: e,
+                      },
+            )
+        }
+        logger.warn('[swap] Pera fee not sent after the swap', {
+            orderId,
+            error: `${e}`,
         })
     }
 

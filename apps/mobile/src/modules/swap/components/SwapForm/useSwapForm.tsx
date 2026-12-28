@@ -880,6 +880,10 @@ export const useSwapForm = (
                 result.title ?? t('swap.execution.error_title'),
                 result.message,
             )
+            if (result.isPartlySent) {
+                invalidateAccountBalances()
+                resetAmounts()
+            }
             return
         }
 

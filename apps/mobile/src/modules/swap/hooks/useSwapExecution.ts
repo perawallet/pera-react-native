@@ -98,6 +98,9 @@ export type SwapExecutionOutcome =
           // unknown-outcome headline); always set by this hook. Optional so
           // callers keep their own fallback title for outcomes they construct.
           title?: string
+          // Funds already left with part of the order, so the caller must not
+          // offer the same swap again.
+          isPartlySent?: boolean
       }
 
 type UseSwapExecutionResult = {
@@ -371,6 +374,7 @@ export const useSwapExecution = ({
                         title: stepTitle,
                     }
                 }
+                case 'partly-sent':
                 case 'device-proof-failed': {
                     const copy = copyOf(failure.error)
                     return { message: copy.body, title: copy.title }
@@ -598,7 +602,15 @@ export const useSwapExecution = ({
                 }
                 const { message, title } = describeFailure(result.failure)
                 setError({ phase, message })
-                return { kind: 'error', phase, message, title }
+                return {
+                    kind: 'error',
+                    phase,
+                    message,
+                    title,
+                    ...(result.failure.reason === 'partly-sent' && {
+                        isPartlySent: true,
+                    }),
+                }
             }
             return { kind: result.kind }
         },

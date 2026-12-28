@@ -4809,6 +4809,8 @@
             "simulation_refused_after_approval_single_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve hesabından takas ettiğinden fazlasını alacaktı, bu yüzden yalnızca token onayı imzalandı. Daha sonra tekrar dene.",
             "unsupported_order_body": "Pera bu sağlayıcının siparişini tamamlayamıyor, bu yüzden hiçbir şey imzalanmadı. Başka bir sağlayıcı seç.",
             "unsupported_order_single_body": "Pera bu sağlayıcının siparişini tamamlayamıyor, bu yüzden hiçbir şey imzalanmadı. Daha sonra tekrar dene.",
+            "partly_sent_title": "Swap kısmen tamamlandı",
+            "partly_sent_body": "Bu swap işleminin bir kısmı gerçekleşti, ancak geri kalanı gerçekleşmemiş olabilir. Tekrar denemeden önce bakiyeni kontrol et.",
             "signing_failed_body": "İşlem imzalanamadı, bu yüzden gönderilmedi. Tekrar dene.",
             "enable_network_failed_body": "Hesabında {{network}} ağı etkinleştirilemediği için swap işlemi başlatılmadı.",
             "order_insufficient_balance_body": "Bakiyen bu tutarı ve ağ ücretini karşılamıyor. Daha küçük bir tutar dene veya ücret için bakiye ekle.",

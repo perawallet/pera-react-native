@@ -113,7 +113,7 @@ vi.mock('../../blockchain', () => ({
     // the validator itself is mocked (`mockValidate`), so the shape is inert.
     mapToDisplayableTransaction: (tx: {
         sender?: { toString?: () => string }
-    }) => ({ sender: tx?.sender?.toString?.() ?? 'SENDER' }),
+    }) => ({ ...tx, sender: tx?.sender?.toString?.() ?? 'SENDER' }),
     compactSignedResults: (signed: unknown[]) =>
         signed.filter(tx => tx !== null),
 }))
@@ -1131,6 +1131,101 @@ describe('executeAlgorandSwap', () => {
         expect(mockReportOrder).not.toHaveBeenCalled()
     })
 
+    describe('when a later group fails', () => {
+        const pay = (amount: bigint) => ({ paymentTransaction: { amount } })
+        const axfer = (amount: bigint, assetId = 999n) => ({
+            assetTransferTransaction: { amount, assetId },
+        })
+        const refused = new MockSubmissionError('rejected-by-node')
+
+        const runGroups = (first: object, second: object, peraFee = 8_500) => {
+            mockCreateOrder.mockResolvedValue(
+                makeOrder({ steps: [signStep(['ZzE=']), signStep(['ZzI='])] }),
+            )
+            autoApproveWith([makeSigned('a'), makeSigned('b')])
+            for (const tx of [first, second]) {
+                mockDecodeTransaction.mockReturnValueOnce({
+                    sender: { toString: () => 'SWAPPER' },
+                    ...tx,
+                })
+            }
+            mockSendRawTransaction
+                .mockReset()
+                .mockResolvedValueOnce({ txid: 'group-1-id' })
+                .mockRejectedValueOnce(refused)
+            return run({
+                ...makeQuote('quote-partial'),
+                fees: [
+                    {
+                        kind: 'pera',
+                        asset: { ...SCOPE, assetId: '0' },
+                        amount: new Decimal(peraFee),
+                        usdValue: null,
+                    },
+                ],
+            })
+        }
+
+        it.each([
+            ['another part of the swap', pay(500_000n), pay(500_000n)],
+            ['the swap after its fee was paid', pay(8_500n), pay(1_000_000n)],
+            ['a call that is not the fee', pay(1_000_000n), {}],
+            [
+                'a payment in another asset than the fee',
+                pay(1_000_000n),
+                axfer(1n),
+            ],
+        ])(
+            'says the order was partly sent when it was %s',
+            async (_, first, second) => {
+                const result = await runGroups(first, second)
+
+                expect(result).toMatchObject({
+                    kind: 'failed',
+                    failure: {
+                        phase: 'submission',
+                        reason: 'partly-sent',
+                        error: { txIds: ['group-1-id'] },
+                    },
+                })
+                expect(mockReportOrder).not.toHaveBeenCalled()
+                expect(mockOnOrderRejected).not.toHaveBeenCalled()
+            },
+        )
+
+        it('succeeds when only the Pera fee was left to send', async () => {
+            const result = await runGroups(pay(1_000_000n), pay(8_500n))
+
+            expect(result).toEqual({
+                kind: 'success',
+                orderId: '12345',
+                txIds: ['group-1-id'],
+            })
+            expect(mockReportOrder).toHaveBeenCalledWith({
+                orderId: '12345',
+                report: {
+                    status: 'sent',
+                    transactions: [
+                        { scope: SCOPE, txHash: 'group-1-id', purpose: 'swap' },
+                    ],
+                },
+            })
+        })
+
+        it('is a plain failure when the first group moved no funds', async () => {
+            const result = await runGroups(axfer(0n), pay(1_000_000n))
+
+            expect(result).toEqual({
+                kind: 'failed',
+                failure: {
+                    phase: 'submission',
+                    reason: 'submission-failed',
+                    error: refused,
+                },
+            })
+        })
+    })
+
     it('gives up the order when a node refuses the first group', async () => {
         mockSendRawTransaction.mockRejectedValue(
             new MockSubmissionError('rejected-by-node'),
@@ -1273,6 +1368,45 @@ describe('executeAlgorandSwap', () => {
                 expectedRawTransactionsBase64: ['cmF3MQ==', 'cmF3Mg=='],
                 registeredAt: expect.any(Number),
             })
+        })
+
+        it("stores what each group moves, so a later group's failure can be judged", async () => {
+            mockCreateOrder.mockResolvedValue(
+                makeOrder({
+                    steps: ['ZzE=', 'ZzI=', 'ZzM='].map(tx => signStep([tx])),
+                }),
+            )
+            for (const tx of [
+                { assetTransferTransaction: { amount: 0n, assetId: 999n } },
+                { paymentTransaction: { amount: 1_000_000n } },
+                { paymentTransaction: { amount: 8_500n } },
+            ]) {
+                mockDecodeTransaction.mockReturnValueOnce({
+                    sender: { toString: () => 'SWAPPER' },
+                    ...tx,
+                })
+            }
+
+            await run(
+                {
+                    ...makeQuote('quote-msig-groups'),
+                    fees: [
+                        {
+                            kind: 'pera',
+                            asset: { ...SCOPE, assetId: '0' },
+                            amount: new Decimal(8_500),
+                            usdValue: null,
+                        },
+                    ],
+                },
+                { account: multisigAccount },
+            )
+
+            expect(mockRegisterHandoff.mock.calls[0][0].plan).toMatchObject([
+                { movesFunds: false, paysOnlyPeraFee: false },
+                { movesFunds: true, paysOnlyPeraFee: false },
+                { movesFunds: true, paysOnlyPeraFee: true },
+            ])
         })
 
         it('a single-signer account still takes the normal inline submit flow', async () => {

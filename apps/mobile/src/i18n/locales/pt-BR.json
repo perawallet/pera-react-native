@@ -4831,6 +4831,8 @@
             "simulation_refused_after_approval_single_body": "A Pera verificou a conversão deste provedor e ela tiraria da sua conta mais do que você está convertendo, então apenas a aprovação do token foi assinada. Tente novamente mais tarde.",
             "unsupported_order_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Escolha outro provedor.",
             "unsupported_order_single_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Tente novamente mais tarde.",
+            "partly_sent_title": "Conversão parcialmente concluída",
+            "partly_sent_body": "Parte desta conversão foi realizada, mas o restante pode não ter sido. Verifique seu saldo antes de tentar novamente.",
             "signing_failed_body": "Não foi possível assinar a transação, então ela não foi enviada. Tente novamente.",
             "enable_network_failed_body": "Não foi possível ativar a rede {{network}} na sua conta, então a conversão não foi iniciada.",
             "order_insufficient_balance_body": "Seu saldo não cobre este valor e a taxa de rede. Tente um valor menor ou adicione fundos para a taxa.",

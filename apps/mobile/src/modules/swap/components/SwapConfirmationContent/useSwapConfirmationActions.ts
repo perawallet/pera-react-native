@@ -135,6 +135,7 @@ export const useSwapConfirmationActions = ({
                 kind: 'error',
                 message: outcome.message,
                 title: outcome.title,
+                isPartlySent: outcome.isPartlySent,
             })
         } finally {
             inFlightRef.current = false

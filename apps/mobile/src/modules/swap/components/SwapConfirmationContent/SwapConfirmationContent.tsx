@@ -35,7 +35,12 @@ export type SwapConfirmationResult =
     | { kind: 'stale-quote' }
     // title is only set for a resolved submission-phase failure; other
     // phases fall back to the caller's default title.
-    | { kind: 'error'; message: string; title?: string }
+    | {
+          kind: 'error'
+          message: string
+          title?: string
+          isPartlySent?: boolean
+      }
 
 export type SwapConfirmationContentProps = {
     scope: ChainScope
