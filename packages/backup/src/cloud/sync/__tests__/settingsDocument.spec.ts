@@ -278,6 +278,51 @@ describe('mergeRemoteSettings', () => {
         })
     })
 
+    describe('base58 ids that differ only in case', () => {
+        const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        const tokens = (assetId: string) => ({
+            'algorand/mainnet': { ADDR: [assetId] },
+        })
+
+        it('stay two kept tokens when two devices are merged', () => {
+            const local = observeLocalSettings(
+                synced(5),
+                { ...TEST_SETTINGS, keptTokens: tokens(mint) },
+                100,
+            ).doc
+
+            const { toApply } = mergeRemoteSettings(local, {
+                ...remoteOf(5),
+                keptTokens: {
+                    value: tokens(mint.toLowerCase()),
+                    updatedAt: 200,
+                },
+            })
+
+            expect(toApply.keptTokens).toEqual({
+                'algorand/mainnet': { ADDR: [mint, mint.toLowerCase()] },
+            })
+        })
+
+        it('take a newer hidden map as it is written', () => {
+            const local = observeLocalSettings(
+                synced(5),
+                { ...TEST_SETTINGS, hiddenTokens: tokens(mint) },
+                100,
+            ).doc
+
+            const { toApply } = mergeRemoteSettings(local, {
+                ...remoteOf(5),
+                hiddenTokens: {
+                    value: tokens(mint.toLowerCase()),
+                    updatedAt: 200,
+                },
+            })
+
+            expect(toApply.hiddenTokens).toEqual(tokens(mint.toLowerCase()))
+        })
+    })
+
     it('adopts a newer remote field and asks for it to be applied', () => {
         const { doc, toApply, isRemoteBehind } = mergeRemoteSettings(
             synced(5),

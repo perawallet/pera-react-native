@@ -21,6 +21,7 @@ import { useAgeGateStore } from './store'
 export type ResolveAgeGateResult =
     | { kind: 'resolved'; status: AgeGateStatus }
     | { kind: 'needs-declaration' }
+    | { kind: 'deferred' }
 
 export const resolveAgeGate = async (
     options: { force?: boolean } = {},
@@ -36,6 +37,12 @@ export const resolveAgeGate = async (
     if (result.status === 'adult' || result.status === 'minor') {
         useAgeGateStore.getState().setDecision(result.status, 'platform')
         return { kind: 'resolved', status: result.status }
+    }
+
+    // Both fallbacks below end in a stored decision, after which the platform
+    // check no longer runs on its own.
+    if (result.isDeferred) {
+        return { kind: 'deferred' }
     }
 
     // Platform signal unavailable. In platform-strict jurisdictions we do NOT

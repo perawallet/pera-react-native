@@ -352,7 +352,7 @@ describe('useCollectibleDetail', () => {
 
         expect(mockOptOut).toHaveBeenCalledWith({
             sender: 'ACCOUNT_ADDRESS',
-            assetId: BigInt('12345'),
+            assetId: '12345',
             creator: 'CREATOR_ADDRESS',
             maxFee: 1000n,
         })

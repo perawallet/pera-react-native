@@ -171,6 +171,22 @@ describe('added tokens repository', () => {
         ).toEqual([])
     })
 
+    it('removes a base58 token and keeps its lower case twin', async () => {
+        const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        const token = { db, accountAddress: 'A', scope: ETHEREUM }
+        await addAccountToken({ ...token, assetId: mint })
+        await addAccountToken({ ...token, assetId: mint.toLowerCase() })
+
+        await removeAccountToken({ ...token, assetId: mint })
+
+        const byAccount = await getAddedTokenIdsByAccount({
+            db,
+            accountAddresses: ['A'],
+            scope: ETHEREUM,
+        })
+        expect(byAccount.get('A')).toEqual([mint.toLowerCase()])
+    })
+
     it('deletes every added token of a removed account', async () => {
         await addAccountToken({
             db,

@@ -236,21 +236,13 @@ export async function upsertTransactions({
             .run()
 
         session.assertOpen()
-        // assetId is a decimal string in current rows; numbers come from rows
-        // persisted before the uint64-string migration.
-        const assetId = row.assetJson
-            ? ((
-                  JSON.parse(row.assetJson) as { assetId?: number | string }
-              ).assetId?.toString() ?? null)
-            : null
-
         await db
             .insert(AccountTransactionsSchema)
             .values({
                 accountAddress,
                 transactionId: item.id,
                 scope: scopeKey,
-                assetId: assetId || null,
+                assetId: item.asset?.assetId || null,
                 roundTime: item.roundTime,
             })
             // History sorts and pages on the link's time, so it follows a

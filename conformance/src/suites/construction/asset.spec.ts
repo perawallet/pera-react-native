@@ -89,7 +89,11 @@ describe('asset transfer construction conformance', () => {
 
         const senderBalanceBefore = await balanceOf(holder.address)
         const txn = onlyTxn(
-            await buildOptInTxs({ scope, sender: holder.address, assetId }),
+            await buildOptInTxs({
+                scope,
+                sender: holder.address,
+                assetId: assetId.toString(),
+            }),
         )
         const signedBytes = await signWithKeystore(keyStore, holder, txn)
         const { txId } = await submitAndConfirm(signedBytes)
@@ -166,7 +170,7 @@ describe('asset transfer construction conformance', () => {
                     optOuts: [
                         {
                             sender: holder.address,
-                            assetId,
+                            assetId: assetId.toString(),
                             creator: creator.address,
                         },
                     ],
@@ -220,7 +224,11 @@ describe('multi-asset opt-out construction conformance', () => {
         ]
         for (const assetId of assetIds) {
             const optIn = onlyTxn(
-                await buildOptInTxs({ scope, sender: holder.address, assetId }),
+                await buildOptInTxs({
+                    scope,
+                    sender: holder.address,
+                    assetId: assetId.toString(),
+                }),
             )
             await submitAndConfirm(
                 await signWithKeystore(keyStore, holder, optIn),
@@ -237,7 +245,7 @@ describe('multi-asset opt-out construction conformance', () => {
             scope,
             optOuts: assetIds.map(assetId => ({
                 sender: holder.address,
-                assetId,
+                assetId: assetId.toString(),
                 creator: creator.address,
             })),
         })
