@@ -515,6 +515,10 @@ test.describe('signing from a connected dApp', () => {
         await expect(confirm).toBeInViewport()
         // Shrink so even a short review overflows and the body has to scroll.
         await approvalPage.setViewportSize({ width: 360, height: 420 })
+        // popup.html has a fixed height, so the viewport alone only clips it.
+        await approvalPage.addStyleTag({
+            content: 'html, body { height: 100% !important }',
+        })
         const viewDetails = approvalPage.getByTestId('ethereum_view_details')
         // Guards the premise: if the review fits, scrolling proves nothing.
         await expect(viewDetails).not.toBeInViewport()
