@@ -15,6 +15,7 @@ import { seedFromMnemonic } from 'algosdk'
 import { quantumAddressCandidates } from '@perawallet/wallet-core-kms'
 import { algorandAddressCodec } from '../address-codec'
 import { algorandQuantumDerivation } from '../quantum'
+import { ALGORAND_POST_QUANTUM_SCHEME } from '../../signing-schemes'
 
 // THROWAWAY TEST VECTOR — published in source; NEVER fund it.
 const TEST_MNEMONIC =
@@ -47,7 +48,7 @@ describe('algorandQuantumDerivation', () => {
 
         expect(algorandQuantumDerivation.addressFromPublicKey(publicKey)).toBe(
             algorandAddressCodec.fromPublicKey(publicKey, {
-                scheme: 'falcon-1024',
+                scheme: ALGORAND_POST_QUANTUM_SCHEME,
                 networkId: 'mainnet',
             }),
         )

@@ -53,6 +53,7 @@ import {
     watchAccount,
 } from '../../../__tests__/algorandAccounts'
 import { decodeAlgorandLedgerMessage } from '../../../ledger/messagePayload'
+import { ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME } from '../../../signing-schemes'
 
 const scope = getSelectedScope(ALGORAND_CHAIN_ID)
 const address = messageAddress
@@ -170,7 +171,7 @@ describe('algorand message signer', () => {
             expect(item).toEqual({
                 requestIndex: 0,
                 signer: address,
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 payload: concatBytes(
                     new TextEncoder().encode('MX'),
                     new TextEncoder().encode('hello'),
@@ -202,7 +203,7 @@ describe('algorand message signer', () => {
                 accounts: [quantum],
             })
 
-            expect(item.scheme).toBe('falcon-1024')
+            expect(item.scheme).toEqual(ALGORAND_POST_QUANTUM_SCHEME)
             expect(item.payload).toEqual(
                 planAlgorandMessage(mxRequest(b64('hello')), context)[0]
                     .payload,
@@ -294,7 +295,7 @@ describe('algorand message signer', () => {
 
                 const [item] = planAlgorandMessage(request, ledgerContext)
 
-                expect(item.scheme).toBe('ed25519')
+                expect(item.scheme).toEqual(ALGORAND_ED25519_SCHEME)
                 expect(item.payload).toEqual(
                     planAlgorandMessage(authRequest(), context)[0].payload,
                 )
@@ -355,7 +356,7 @@ describe('algorand message signer', () => {
         const signature: Signature = {
             requestIndex: 0,
             signer: address,
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
             bytes: new Uint8Array([1, 2, 3]),
         }
 

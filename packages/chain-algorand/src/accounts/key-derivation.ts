@@ -12,12 +12,15 @@
 
 import { sha512_256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import type {
-    DeriveOpts,
-    KeyDerivation,
+import {
+    isSameSigningScheme,
+    signingSchemeKey,
+    type DeriveOpts,
+    type KeyDerivation,
 } from '@perawallet/wallet-core-chain-contract'
 import { SIGNING_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 import { algorandAddressCodec } from './address-codec'
 import { ALGORAND_HD_DERIVATION_TYPE } from './constants'
 import { algorandHdDerivationRequest } from './hd-derivation'
@@ -28,8 +31,10 @@ export const ALGORAND_RAW_KEY_ID_PREFIX = 'algorand-raw-'
 // Quantum accounts are minted from a seed through the keystore's Falcon
 // generator, not derived along a BIP44 path, so this derivation is Ed25519 only.
 const assertEd25519 = (opts: DeriveOpts): void => {
-    if (opts.scheme !== 'ed25519') {
-        throw new Error(`Algorand HD derivation cannot derive ${opts.scheme}`)
+    if (!isSameSigningScheme(opts.scheme, ALGORAND_ED25519_SCHEME)) {
+        throw new Error(
+            `Algorand HD derivation cannot derive ${signingSchemeKey(opts.scheme)}`,
+        )
     }
 }
 

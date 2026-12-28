@@ -24,6 +24,7 @@ import {
     algorandDuplicateRank,
     algorandLocalKeyKinds,
 } from '../local-key-kinds'
+import { ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME } from '../../signing-schemes'
 
 describe('algorandLocalKeyKinds', () => {
     it('lists bip39, then standalone above quantum, so 25 words detect as standalone', () => {
@@ -38,21 +39,21 @@ describe('algorandLocalKeyKinds', () => {
         expect(algorandLocalKeyKinds).toEqual([
             {
                 seed: SeedScheme.Bip39,
-                signingScheme: 'ed25519',
+                signingScheme: ALGORAND_ED25519_SCHEME,
                 isHd: true,
                 mnemonicWordCounts: [24, 12],
                 isAutoDetected: true,
             },
             {
                 seed: null,
-                signingScheme: 'ed25519',
+                signingScheme: ALGORAND_ED25519_SCHEME,
                 isHd: false,
                 mnemonicWordCounts: [25],
                 isAutoDetected: true,
             },
             {
                 seed: SeedScheme.Quantum,
-                signingScheme: 'falcon-1024',
+                signingScheme: ALGORAND_POST_QUANTUM_SCHEME,
                 isHd: false,
                 mnemonicWordCounts: [25],
                 isAutoDetected: false,

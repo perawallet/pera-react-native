@@ -19,6 +19,10 @@ import {
 import { getChainConfig } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../signing-schemes'
 
 /** UTF-8 bytes an Algorand transaction note may hold. */
 export const MAX_TX_NOTE_BYTES = 1024
@@ -94,12 +98,12 @@ export const algorandDescriptor: ChainDescriptor = {
         decimals: 6,
     },
     signing: {
-        schemes: ['ed25519', 'falcon-1024'],
+        schemes: [ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME],
         derivationPaths: {
-            ed25519: (account, keyIndex) =>
+            'bip32-ed25519': (account, keyIndex) =>
                 `m/44'/283'/${account}'/0/${keyIndex}`,
         },
-        rawKeySchemes: ['ed25519'],
+        rawKeySchemes: [ALGORAND_ED25519_SCHEME],
         standaloneSecret: 'mnemonic',
     },
     protocol: {

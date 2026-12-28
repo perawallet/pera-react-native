@@ -53,13 +53,27 @@ describe('algorand descriptor', () => {
         ])
     })
 
-    it('derives ed25519 keys on the Algorand BIP-44 path and Falcon keys on none', () => {
-        expect(descriptor.signing.derivationPaths.ed25519?.(3, 7)).toBe(
-            "m/44'/283'/3'/0/7",
-        )
+    it('declares Ed25519 and Falcon with their curve, algorithm and derivation', () => {
+        const ed25519 = {
+            curve: 'ed25519',
+            algorithm: 'eddsa',
+            derivation: 'bip32-ed25519',
+        }
+
+        expect(descriptor.signing.schemes).toEqual([
+            ed25519,
+            { curve: null, algorithm: 'falcon-1024', derivation: null },
+        ])
+        expect(descriptor.signing.rawKeySchemes).toEqual([ed25519])
+    })
+
+    it('derives BIP32-Ed25519 keys on the Algorand BIP-44 path and has no other path', () => {
         expect(
-            descriptor.signing.derivationPaths['falcon-1024'],
-        ).toBeUndefined()
+            descriptor.signing.derivationPaths['bip32-ed25519']?.(3, 7),
+        ).toBe("m/44'/283'/3'/0/7")
+        expect(Object.keys(descriptor.signing.derivationPaths)).toEqual([
+            'bip32-ed25519',
+        ])
     })
 
     it('builds explorer links from the configured base', () => {

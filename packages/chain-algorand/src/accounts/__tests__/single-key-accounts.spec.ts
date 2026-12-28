@@ -47,6 +47,7 @@ import { algorandAddressCodec } from '../address-codec'
 import { algorandAccountExists } from '../discovery'
 import { algorandQuantumDerivation } from '../quantum'
 import { algorandSingleKeyAccounts } from '../single-key-accounts'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 const keystore = vi.hoisted(() => ({
     getKey: vi.fn(),
@@ -188,7 +189,7 @@ describe('algorandSingleKeyAccounts', () => {
             expect(minted.seedKeyId).toBe('SEED1')
             const address = algorandAddressCodec.fromPublicKey(
                 ALGO25_PUBLIC_KEY,
-                { scheme: 'ed25519', networkId: 'mainnet' },
+                { scheme: ALGORAND_ED25519_SCHEME, networkId: 'mainnet' },
             )
             expect(minted.account).toEqual({
                 id: expect.any(String),

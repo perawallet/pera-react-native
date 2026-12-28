@@ -19,6 +19,7 @@ import { deriveQuantumAddress } from '../../blockchain'
 import { algorandAddressCodec } from '../address-codec'
 import { hdDerivedKeyId } from '../hd-derivation'
 import { recoverAlgorandKeyRecord } from '../recover-key-record'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as ChainScope
 const ED_KEY = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(1)).publicKey
@@ -41,7 +42,7 @@ const key = (
 
 const addressOf = (publicKey: Uint8Array) =>
     algorandAddressCodec.fromPublicKey(publicKey, {
-        scheme: 'ed25519',
+        scheme: ALGORAND_ED25519_SCHEME,
         networkId: 'mainnet',
     })
 
