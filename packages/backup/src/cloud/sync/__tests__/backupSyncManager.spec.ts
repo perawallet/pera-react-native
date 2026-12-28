@@ -82,7 +82,7 @@ const {
     mockResetSyncState: vi.fn(),
     storedSyncState: { current: null as unknown },
     storedDeviceId: { current: null as string | null },
-    accountsState: { current: [] as WalletAccount[] },
+    accountsState: { current: [] as WalletAccount[], isTrusted: true },
     accountsListeners: {
         current: [] as ((accounts: unknown[]) => void)[],
     },
@@ -183,6 +183,7 @@ vi.mock('../../store', () => ({
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     hasCustody: (account: WalletAccount, kind: string) =>
         account.custody.kind === kind,
+    isAccountsStoreTrustedForDeletion: () => accountsState.isTrusted,
 }))
 // The contact record builder lists a contact's addresses in family order.
 vi.mock('@perawallet/wallet-core-contacts', () => ({
@@ -1589,6 +1590,33 @@ describe('BackupSyncManager', () => {
             const mgr = new BackupSyncManager(makeDeps())
 
             expect(await mgr.deleteAccountFromBackup(ADDR)).toBe('queued')
+            mgr.stop()
+        })
+
+        it.each([
+            ['an account that is not on this device', true, [], []],
+            ['nothing when the accounts failed to load', false, [], undefined],
+            ['nothing for an account still here', true, [ADDR], undefined],
+        ])('notes as gone %s', async (_label, isTrusted, held, heldChains) => {
+            const key = accountRecordItemKey(hashAddress(ADDR))
+            deleteLeaves({
+                [key]: {
+                    status: BackupItemStatus.IGNORED,
+                    addresses: [ADDR],
+                },
+            })
+            accountsState.isTrusted = isTrusted
+            accountsState.current = held.map(address => watch(address))
+            const mgr = new BackupSyncManager(makeDeps())
+
+            await mgr.deleteAccountFromBackup(ADDR, {
+                accountId: held[0],
+            })
+
+            expect(
+                (storedSyncState.current as SyncState).items[key].heldChains,
+            ).toEqual(heldChains)
+            accountsState.isTrusted = true
             mgr.stop()
         })
 

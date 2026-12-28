@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { isAccountsStoreTrustedForDeletion } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { config } from '@perawallet/wallet-core-config'
@@ -57,6 +58,7 @@ import {
     type BackupDeleteResult,
 } from './reviewActions'
 import { accountFingerprint } from './accountFingerprint'
+import { withGoneTombstones } from './buildLocalItems'
 import { contactsFingerprint } from './contactsFingerprint'
 import { canonicalJson } from './canonicalize'
 import { mergeSyncState } from './mergeSyncState'
@@ -479,13 +481,21 @@ export class BackupSyncManager {
     ): Promise<BackupActionOutcome> {
         const outcome = { keys: [] as BackupItemKey[], isRefused: false }
         const staged = await this.withExclusiveState(async (state, deps) => {
+            const accounts = isAccountsStoreTrustedForDeletion()
+                ? this.deps.sources.listAccounts()
+                : null
             const result = await run(state, deps)
             if (!result) {
                 outcome.isRefused = true
                 return state
             }
             outcome.keys = result.keys
-            return result.state
+            return accounts
+                ? withGoneTombstones(result.state, {
+                      items: [],
+                      skippedAccounts: accounts,
+                  })
+                : result.state
         })
         if (!staged || outcome.isRefused) return 'refused'
         return areKeysDeletedFromBackup(this.state.getSyncState(), outcome.keys)
