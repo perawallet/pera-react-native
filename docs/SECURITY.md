@@ -92,6 +92,17 @@ What it does not defend: a script running in the extension's own origin while th
 — a compromised dependency, XSS in an approval page, an open devtools session — which can read the
 session key from `chrome.storage.session` and use it directly.
 
+## Where derived keys live
+
+An HD wallet is stored as its XHD root and its BIP39 entropy. A BIP32-Ed25519 (XHD) child holds no
+private key, so signing reopens the root. BIP-32 secp256k1 and SLIP-10 ed25519 children are derived
+from the entropy inside the keystore shim and sealed when they're created, and signing opens only
+that child. None of them is extractable.
+
+SLIP-10 ed25519 has hardened children only. The KMS refuses any other path before it touches the
+keystore, and `extensions/provider/src/keystore/shims/slip10` refuses it again, so a caller going
+straight to the engine can't get a wrong key either.
+
 ## EVM
 
 ### The secp256k1 seam
