@@ -14,6 +14,7 @@ import type {
     AccountCustody,
     WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { holdKeys } from './heldKeys'
 
 /** The Algorand account kinds specs parameterise over; the app itself never names them. */
 export type AlgorandAccountKind =
@@ -64,7 +65,7 @@ export const accountForType = (
             algorand: {
                 address,
                 ...(custody.kind === 'local'
-                    ? { keyPairId: `${type}-key` }
+                    ? { keyPairId: holdKeys(`${type}-key`) }
                     : {}),
             },
         },

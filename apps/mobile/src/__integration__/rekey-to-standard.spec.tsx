@@ -43,6 +43,7 @@ import { Notifier } from 'react-native-notifier'
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import { holdKeys } from '@test-utils/heldKeys'
 import { NestedNavigateRedirect } from '@test-utils/nestedNavigateRedirect'
 import {
     resetTestDatabase,
@@ -83,8 +84,8 @@ const MAINNET_SCOPE = {
 } as const
 
 // The rekey txn is sent + signed by the source; the target only contributes
-// its address. A fake `keyPairId` is enough for the target to pass
-// `isEligibleRekeyTarget` (which only checks the field is non-empty).
+// its address. A key that is only listed in the keystore is enough for the
+// target to be eligible.
 const seedRekeyAccounts = async (): Promise<{
     source: WalletAccount
     target: WalletAccount
@@ -114,7 +115,7 @@ const seedRekeyAccounts = async (): Promise<{
         chains: {
             algorand: {
                 address: HD_TEST_ADDRESS,
-                keyPairId: 'rekey-target-key',
+                keyPairId: holdKeys('rekey-target-key'),
             },
         },
         name: 'Target',

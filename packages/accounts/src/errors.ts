@@ -54,6 +54,16 @@ export class NoHdSeedError extends AccountError {
     }
 }
 
+/** The account can't sign on this device, so handing it another account's authority would lock that account. */
+export class AuthorityCannotSignError extends AccountError {
+    constructor() {
+        super('The new authority cannot sign on this device', undefined, {
+            messageKey: i18nKey('errors.account.authority_cannot_sign'),
+        })
+        this.name = 'AuthorityCannotSignError'
+    }
+}
+
 /**
  * The wallet has no seed that can mint an account on the chain.
  */

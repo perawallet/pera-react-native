@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { authorityOf, chainAccountOf } from './credentials'
@@ -173,6 +176,43 @@ export const delegateTransitionFor = (
     const r = resolveSignerForAccount(account, accounts, chainId)
     return r.kind === 'ok' ? { from: account, to: r.signer } : null
 }
+
+/**
+ * Whether `source` can hand its authority to the held account at
+ * `authorityAddress` right now, under any of the chain's target kinds.
+ */
+export const canMoveAuthorityTo = (
+    authorityAddress: string,
+    sourceAddress: string,
+    accounts: WalletAccount[],
+    scope: ChainScope,
+): boolean => {
+    const { authority } = accountsChainAdapters.get(scope.chainId)
+    const source = findAccountByAddressOn(
+        accounts,
+        scope.chainId,
+        sourceAddress,
+    )
+    const target = findAccountByAddressOn(
+        accounts,
+        scope.chainId,
+        authorityAddress,
+    )
+    if (!authority || !source || !target) return false
+    return authority.targetKinds.some(({ id }) =>
+        authority.isEligibleTarget(id, target, source, accounts, scope),
+    )
+}
+
+/** Whether something held could sign for `account` if it were its own authority. */
+export const canSignForItself = (
+    account: WalletAccount,
+    accounts: WalletAccount[],
+    chainId: ChainId,
+): boolean =>
+    accountsChainAdapters
+        .get(chainId)
+        .authority?.canSignForItself(account, accounts) ?? false
 
 /** False on a chain whose signing authority can't be delegated. */
 export const isAuthorityDowngrade = (

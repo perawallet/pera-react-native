@@ -13,6 +13,7 @@
 import {
     canSignDirectly,
     hasCustody,
+    isAccountKeyMissing,
     localKeyKindOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -38,6 +39,7 @@ export const canBeMultisigParticipant = (
     chainId: ChainId,
 ): boolean =>
     (hasCustody(account, 'local') || hasCustody(account, 'hardware')) &&
+    !isAccountKeyMissing(account, chainId) &&
     signsWithParticipantScheme(account, chainId)
 
 /**
@@ -48,4 +50,6 @@ export const canSignAsParticipant = (
     account: WalletAccount,
     chainId: ChainId,
 ): boolean =>
-    canSignDirectly(account) && signsWithParticipantScheme(account, chainId)
+    canSignDirectly(account) &&
+    !isAccountKeyMissing(account, chainId) &&
+    signsWithParticipantScheme(account, chainId)
