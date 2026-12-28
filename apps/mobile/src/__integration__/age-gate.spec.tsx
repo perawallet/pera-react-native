@@ -19,11 +19,14 @@ vi.unmock('@perawallet/wallet-extension-platform')
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { withAgeGate } from '@components/AgeGated'
 import { DiscoverHomeScreen } from '@modules/discover/routes'
+import { StakingScreen } from '@modules/staking'
 import { useAgeGateStore } from '@perawallet/wallet-core-device'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 
 // The gate is applied at the navigator via withAgeGate (screens no longer
 // self-wrap), so exercise the gated screen as it is registered in the routes.
 const GatedDiscoverScreen = withAgeGate(DiscoverHomeScreen)
+const GatedStakingScreen = withAgeGate(StakingScreen)
 
 describe('Flow: Discover — age gate', () => {
     beforeEach(() => {
@@ -53,6 +56,50 @@ describe('Flow: Discover — age gate', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('age-gate-retry')).toBeTruthy()
+        })
+    })
+})
+
+describe('Flow: Staking — age prompt unavailable', () => {
+    const askPlatform = () => vi.mocked(getProvider().ageGate.requestAgeRange)
+
+    const deferOnce = () =>
+        askPlatform().mockResolvedValueOnce({
+            status: 'unknown',
+            source: 'platform',
+            isDeferred: true,
+        })
+
+    beforeEach(() => {
+        void act(() => useAgeGateStore.getState().resetState())
+    })
+
+    afterEach(() => {
+        void act(() => useAgeGateStore.getState().resetState())
+    })
+
+    it('Given the age prompt cannot be shown, when Staking mounts, then it stays locked with a re-check button and saves no decision', async () => {
+        deferOnce()
+
+        renderWithNavigation(GatedStakingScreen, 'Staking')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('age-gate-retry')).toBeTruthy()
+        })
+        expect(screen.queryByTestId('age-gate-declaration')).toBeNull()
+        expect(useAgeGateStore.getState().status).toBeNull()
+    })
+
+    it('Given an earlier visit could not show the prompt, when the user comes back to Staking, then the check runs again and offers self-declaration', async () => {
+        deferOnce()
+        const firstVisit = renderWithNavigation(GatedStakingScreen, 'Staking')
+        await waitFor(() => screen.getByTestId('age-gate-retry'))
+        firstVisit.unmount()
+
+        renderWithNavigation(GatedStakingScreen, 'Staking')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('age-gate-declaration')).toBeTruthy()
         })
     })
 })

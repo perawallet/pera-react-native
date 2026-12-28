@@ -12,18 +12,12 @@
 
 import { useCallback } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Maybe } from '@perawallet/wallet-core-shared'
 import { useNativeAsset } from './useNativeAsset'
 
-export type IsNativeAssetId = (
-    assetId: string | number | bigint | null | undefined,
-) => boolean
+export type IsNativeAssetId = (assetId: Maybe<string>) => boolean
 
-// Ids reach the UI as strings, numbers (DEX payloads) or bigints (AlgoKit), so
-// the predicate compares string forms; a raw `===` would miss `0n`.
 export const useIsNativeAssetId = (scope: ChainScope): IsNativeAssetId => {
     const nativeAssetId = useNativeAsset(scope).assetId
-    return useCallback(
-        assetId => assetId != null && String(assetId) === nativeAssetId,
-        [nativeAssetId],
-    )
+    return useCallback(assetId => assetId === nativeAssetId, [nativeAssetId])
 }

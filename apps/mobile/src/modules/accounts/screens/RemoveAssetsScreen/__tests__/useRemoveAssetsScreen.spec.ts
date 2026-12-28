@@ -224,7 +224,7 @@ describe('useRemoveAssetsScreen', () => {
         expect(mockOptOut).toHaveBeenCalledWith([
             {
                 sender: 'test-address',
-                assetId: BigInt('123'),
+                assetId: '123',
                 creator: undefined,
                 maxFee: 3000n,
             },
@@ -288,7 +288,7 @@ describe('useRemoveAssetsScreen', () => {
         expect(mockOptOut).toHaveBeenCalledWith([
             {
                 sender: 'test-address',
-                assetId: BigInt('123'),
+                assetId: '123',
                 creator: 'CREATOR_ADDR',
                 maxFee: 3000n,
             },

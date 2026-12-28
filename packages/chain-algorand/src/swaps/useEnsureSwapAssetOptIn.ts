@@ -16,6 +16,7 @@ import type { EnsureSwapReceivable } from '@perawallet/wallet-core-swaps'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { SignRequestProposedError } from '@perawallet/wallet-core-signing'
 import { useAssetOptInMutation } from '@perawallet/wallet-core-transactions'
+import { parseAlgorandAssetId } from '../asset-id'
 import {
     useAlgorandClient,
     useMinimumFeeConfig,
@@ -69,7 +70,7 @@ export const useEnsureAssetOptIn = (): ((
             sourceMetadata = SOURCE,
         }) => {
             if (isAlgorandNativeAssetId(assetId)) return true
-            const asa = BigInt(assetId)
+            const asa = parseAlgorandAssetId(assetId)
 
             const accountInfo = await algokit.client.algod
                 .accountInformation(address)
@@ -111,7 +112,7 @@ export const useEnsureAssetOptIn = (): ((
                 try {
                     ;({ txIds } = await optIn({
                         sender: address,
-                        assetId: asa,
+                        assetId,
                         maxFee:
                             typeof approval === 'bigint' ? approval : senderFee,
                     }))

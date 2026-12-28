@@ -316,7 +316,7 @@ export const useAddAssetView = (
             try {
                 await optIn({
                     sender,
-                    assetId: BigInt(assetId),
+                    assetId,
                     maxFee,
                 })
                 setRecentlyOptedInKeys(prev => withKey(prev, key))

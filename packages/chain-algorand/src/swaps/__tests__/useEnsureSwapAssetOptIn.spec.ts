@@ -141,7 +141,7 @@ describe('useEnsureSwapAssetOptIn', () => {
 
         expect(optInMock).toHaveBeenCalledWith({
             sender: ADDRESS,
-            assetId: ASA,
+            assetId: ASA.toString(),
             maxFee: 2000n,
         })
         expect(submitWithFeeDelegationMock).not.toHaveBeenCalled()
