@@ -25,11 +25,12 @@ import { DEFAULT_FEE_ALLOWANCE_MICRO_ALGO } from '../signing/fees'
 import { isAlgoFee } from './computeSwapAlgoShortfall'
 import type { PeraDisplayableTransaction } from '../blockchain/models/algosdk-shapes'
 
-// Bounds the swapper's fees together with any small native-ALGO movement a
-// provider routes through a payment `amount`. A router pools its inner fees on
-// the user's slot (~0.07 ALGO seen on Haystack), so this keeps headroom above
-// that while bounding an unexpected ALGO drain to a negligible amount.
+// Flat bound on the swapper's fees: a router pools its inner fees on the
+// user's slot.
 const NETWORK_FEE_ALLOWANCE_MICRO_ALGO = 100_000n // 0.1 ALGO
+// Bounds the small ALGO payments a provider adds, whatever the fees are: some
+// Deflex routes pay 0.01 ALGO to the router's account beside fees over 0.1 ALGO.
+const ALGO_PAYMENT_ALLOWANCE_MICRO_ALGO = 100_000n // 0.1 ALGO
 // A quote whose ALGO network fee is higher (multi-hop, pooled) lifts the bound
 // on the slots' fees, never on payments, to that fee plus a tenth. The quote
 // comes from the backend that builds the group, so the lift stops at the
@@ -132,9 +133,9 @@ const validateCrossChainSourceLeg = (
  *  - only transfers and NoOp/OptIn calls to an existing app;
  *  - the slots' summed fee within the larger of the quoted ALGO network fee
  *    (plus a margin) and a flat allowance, capped at the group fee ceiling;
- *  - ALGO payments within the flat allowance left after fees;
- *  - no outflow of an asset other than the quoted input, ALGO (fees), or the
- *    Pera fee asset (an unexpected asset gets a 0 bound, so it trips over-spend);
+ *  - small ALGO payments within a flat allowance of their own;
+ *  - no outflow of an asset other than the quoted input, ALGO, or the Pera fee
+ *    asset (an unexpected asset gets a 0 bound, so it trips over-spend);
  *  - the input / ALGO / Pera-fee asset is not spent beyond the bounds. The
  *    input bound is the request's own amount, never the router's figures; the
  *    Pera fee is the one the confirmation showed. Bounds are additive, so when
@@ -193,23 +194,18 @@ export const validateSwapGroupAgainstQuote = (
             'Swap fees exceed the quoted network fee',
         )
     }
-    // Fees past the flat allowance are admitted as fees only, so a payment
-    // can never spend the quote's lift.
-    const feeAboveFlatAllowance =
-        totalFee > NETWORK_FEE_ALLOWANCE_MICRO_ALGO
-            ? totalFee - NETWORK_FEE_ALLOWANCE_MICRO_ALGO
-            : 0n
 
-    // Upper bound the swapper may spend per asset. Anything not listed gets a 0
-    // bound, so both an unexpected-asset outflow and an over-spend trip the same
-    // check. Bounds are summed: if the input and Pera-fee asset are the same,
-    // the allowance is `maxInput + maxPeraFee` (both are spent in that asset).
-    // Rounded up so rounding can never falsely reject.
+    // Upper bound the swapper may send per asset, fees aside. Anything not
+    // listed gets a 0 bound, so both an unexpected-asset outflow and an
+    // over-spend trip the same check. Bounds are summed: if the input and
+    // Pera-fee asset are the same, the allowance is `maxInput + maxPeraFee`
+    // (both are spent in that asset). Rounded up so rounding can never falsely
+    // reject.
     const boundFor = (assetId: string): bigint =>
         (assetId === inputAssetId ? maxInput : 0n) +
         (assetId === peraFeeAssetId ? maxPeraFee : 0n) +
         (isAlgorandNativeAssetId(assetId)
-            ? NETWORK_FEE_ALLOWANCE_MICRO_ALGO + feeAboveFlatAllowance
+            ? ALGO_PAYMENT_ALLOWANCE_MICRO_ALGO
             : 0n)
 
     const outflow = new Map<string, bigint>()
@@ -256,8 +252,6 @@ export const validateSwapGroupAgainstQuote = (
                 throw new SwapQuoteMismatchError('Swap app call creates an app')
             }
         }
-
-        addOutflow(algorandDescriptor.nativeAsset.ref.assetId, toBig(tx.fee))
 
         const payment = tx.paymentTransaction
         if (payment) {
