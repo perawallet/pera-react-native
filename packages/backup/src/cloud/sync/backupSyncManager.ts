@@ -830,7 +830,7 @@ export class BackupSyncManager {
         }
     }
 
-    /** The socket event, a sync and a pull all land here. The id guard makes
+    /** A sync and a pull both land here. The id guard makes
      *  the second report of one deletion a no-op, and keeps a late answer about
      *  an old backup from wiping a newer one set up meanwhile. */
     private async handleBackupDeleted(
@@ -973,8 +973,12 @@ export class BackupSyncManager {
                 await this.runPull()
                 break
             }
+            // Unsigned, so only a hint: the pull's signed request has to be told
+            // the same before anything is wiped.
             case 'backupDeleted': {
-                await this.handleBackupDeleted(backupId)
+                if (backupId === null || this.state.getBackupId() !== backupId)
+                    break
+                await this.runPull()
                 break
             }
             default: {

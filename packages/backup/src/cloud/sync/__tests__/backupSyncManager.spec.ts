@@ -793,8 +793,14 @@ describe('BackupSyncManager', () => {
         mgr.stop()
     })
 
-    it('handleSocketEvent backupDeleted stops syncing, deletes on-device keys, resets stores, and notifies', async () => {
+    it('handleSocketEvent backupDeleted, once a signed request confirms it, stops syncing, deletes on-device keys, resets stores, and notifies', async () => {
         const onBackupDeleted = vi.fn()
+        mockPullBackupDeltas.mockRejectedValueOnce(
+            new PeraNetworkError('client', {
+                status: 410,
+                backendCode: 'BACKUP_DELETED',
+            }),
+        )
         const mgr = new BackupSyncManager({ ...makeDeps(), onBackupDeleted })
         await mgr.start()
         await mgr.handleSocketEvent({ kind: 'backupDeleted' })
@@ -933,6 +939,46 @@ describe('BackupSyncManager', () => {
             },
         )
 
+        it.each([
+            ['the backup answers', async () => ({ items: {} })],
+            [
+                'the request is refused',
+                async () => {
+                    throw new PeraNetworkError('client', {
+                        status: 401,
+                        backendCode: 'AUTH_FAILED',
+                    })
+                },
+            ],
+            [
+                'the backup is not found',
+                async () => {
+                    throw new PeraNetworkError('client', { status: 404 })
+                },
+            ],
+            [
+                'the device is offline',
+                async () => {
+                    throw new PeraNetworkError('offline')
+                },
+            ],
+        ])(
+            'keeps everything when a socket event reports it but %s',
+            async (_label, answer) => {
+                const onBackupDeleted = vi.fn()
+                mockPullBackupDeltas.mockImplementationOnce(answer)
+                const mgr = new BackupSyncManager({
+                    ...makeDeps(),
+                    onBackupDeleted,
+                })
+
+                await mgr.handleSocketEvent({ kind: 'backupDeleted' })
+
+                expect(mockPullBackupDeltas).toHaveBeenCalledTimes(1)
+                expectKept(onBackupDeleted)
+            },
+        )
+
         it('leaves no socket or periodic sync behind when the first sync of start() finds it', async () => {
             mockSyncBackup.mockRejectedValueOnce(deletedError())
             const mgr = new BackupSyncManager(makeDeps())
@@ -1043,6 +1089,7 @@ describe('BackupSyncManager', () => {
             socketParams.current?.onEvent({ kind: 'backupDeleted' })
             await vi.advanceTimersByTimeAsync(0)
 
+            expect(mockPullBackupDeltas).not.toHaveBeenCalled()
             expect(port.reset).not.toHaveBeenCalled()
             expect(onBackupDeleted).not.toHaveBeenCalled()
             mgr.stop()
