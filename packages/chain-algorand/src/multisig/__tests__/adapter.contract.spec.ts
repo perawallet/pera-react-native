@@ -18,7 +18,10 @@ import {
 import { multisigContractTests } from '@perawallet/wallet-core-multisig/testing'
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { algorandMultisigAdapter } from '../adapter'
-import { ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME } from '../../signing-schemes'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../signing-schemes'
 
 const parameters = {
     version: 1,

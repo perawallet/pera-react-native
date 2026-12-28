@@ -199,7 +199,9 @@ describe('wallet eligibility and holder lookups', () => {
             expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toEqual(
                 TEST_SIGNING_SCHEMES.ed25519,
             )
-            expect(seedMintableScheme(ALGORAND)).toEqual(TEST_SIGNING_SCHEMES.ed25519)
+            expect(seedMintableScheme(ALGORAND)).toEqual(
+                TEST_SIGNING_SCHEMES.ed25519,
+            )
         })
 
         test('is undefined for an unregistered chain', () => {

@@ -20,7 +20,10 @@ import { DerivationTypes } from '../vocabulary'
 import { algorandAddressCodec } from '../address-codec'
 import { hdDerivedKeyId } from '../hd-derivation'
 import { algorandKeyDerivation } from '../key-derivation'
-import { ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME } from '../../signing-schemes'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../signing-schemes'
 
 const MAINNET = {
     scheme: ALGORAND_ED25519_SCHEME,

@@ -179,9 +179,9 @@ export const fixturePlanner: TransactionPlanner = {
             signatures.length !== 1 ||
             signature.requestIndex !== 0 ||
             !isSameSigningScheme(
-                    signature.scheme,
-                    TEST_SIGNING_SCHEMES.ed25519,
-                ) ||
+                signature.scheme,
+                TEST_SIGNING_SCHEMES.ed25519,
+            ) ||
             !fixtureCodec.areEqual(signature.signer, signer)
         ) {
             throw new Error(

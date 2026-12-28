@@ -86,7 +86,10 @@ const descriptorFor = (id: ChainId, family: string): ChainDescriptor =>
                       rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
                   }
                 : {
-                      schemes: [TEST_SIGNING_SCHEMES.ed25519, TEST_SIGNING_SCHEMES.postQuantum],
+                      schemes: [
+                          TEST_SIGNING_SCHEMES.ed25519,
+                          TEST_SIGNING_SCHEMES.postQuantum,
+                      ],
                       derivationPaths: {
                           'bip32-ed25519': (a: number, k: number) =>
                               `m/44'/283'/${a}'/0/${k}`,

@@ -582,13 +582,10 @@ describe('discoverWalletActivity', () => {
         ] as const) {
             expect(
                 families.derivations.get(chainId)!.deriveAccount,
-            ).toHaveBeenCalledExactlyOnceWith(
-                expect.anything(),
-                'seed',
-                0,
-                0,
-                { scheme, networkId: expect.any(String) },
-            )
+            ).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'seed', 0, 0, {
+                scheme,
+                networkId: expect.any(String),
+            })
         }
     })
 

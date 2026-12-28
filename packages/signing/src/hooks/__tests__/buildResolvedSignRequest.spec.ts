@@ -71,7 +71,10 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [account],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    'A123',
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
             ]),
             request: {
                 id: 'r1',
@@ -109,7 +112,13 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [account],
             groupSigners: new Map([
-                ['A123', { custody: 'multisig', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    'A123',
+                    {
+                        custody: 'multisig',
+                        scheme: TEST_SIGNING_SCHEMES.ed25519,
+                    },
+                ],
             ]),
             request: {
                 id: 'r1',
@@ -163,7 +172,10 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [account],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    'A123',
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
             ]),
             request: authDataRequest,
             signableGroups: [
@@ -195,7 +207,10 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [makeAccount('A123', 'algo25')],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    'A123',
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
             ]),
             request: authDataRequest,
             signableGroups: [
@@ -241,7 +256,10 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [makeAccount('A123', 'algo25')],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    'A123',
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
             ]),
             request,
             signableGroups: [

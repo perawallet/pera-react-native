@@ -37,7 +37,10 @@ const neutralGroup = (
     signerAddress: SENDER.toString(),
 })
 
-const ED25519_LOCAL = { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 } as const
+const ED25519_LOCAL = {
+    custody: 'local',
+    scheme: TEST_SIGNING_SCHEMES.ed25519,
+} as const
 
 describe('isPlannerSigned', () => {
     beforeEach(() => {

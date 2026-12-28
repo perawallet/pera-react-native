@@ -244,7 +244,10 @@ describe('ethereumPlannerAdapter', () => {
         ['two signatures', [signature(), signature()]],
         ['another request index', [signature({ requestIndex: 1 })]],
         ['another signer', [signature({ signer: TRANSFER.to as string })]],
-        ['another scheme', [signature({ scheme: TEST_SIGNING_SCHEMES.ed25519 })]],
+        [
+            'another scheme',
+            [signature({ scheme: TEST_SIGNING_SCHEMES.ed25519 })],
+        ],
     ])('refuses %s', async (_label, signatures) => {
         await expect(assemble(unsigned(TRANSFER), signatures)).rejects.toThrow(
             'An EVM transaction takes exactly one secp256k1 signature, from its sender',

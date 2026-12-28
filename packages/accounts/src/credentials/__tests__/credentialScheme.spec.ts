@@ -32,7 +32,10 @@ type Keys = NonNullable<Parameters<typeof credentialScheme>[2]>
 const algorand: SchemeChain = {
     id: 'algorand',
     signing: {
-        schemes: [TEST_SIGNING_SCHEMES.ed25519, TEST_SIGNING_SCHEMES.postQuantum],
+        schemes: [
+            TEST_SIGNING_SCHEMES.ed25519,
+            TEST_SIGNING_SCHEMES.postQuantum,
+        ],
         derivationPaths: {},
         rawKeySchemes: [],
     },
@@ -129,7 +132,11 @@ describe('credentialScheme', () => {
 
     test('has no scheme when the chain does not support the seed scheme', () => {
         expect(
-            credentialScheme(quantum('missing'), chainWith([TEST_SIGNING_SCHEMES.ed25519]), []),
+            credentialScheme(
+                quantum('missing'),
+                chainWith([TEST_SIGNING_SCHEMES.ed25519]),
+                [],
+            ),
         ).toBeNull()
     })
 
@@ -145,16 +152,30 @@ describe('credentialScheme', () => {
             accountIndex: 0,
         })
 
-        expect(credentialScheme(hardware, algorand, [])).toEqual(TEST_SIGNING_SCHEMES.ed25519)
-        expect(credentialScheme(hardware, chainWith([TEST_SIGNING_SCHEMES.postQuantum]), [])).toEqual(TEST_SIGNING_SCHEMES.postQuantum)
+        expect(credentialScheme(hardware, algorand, [])).toEqual(
+            TEST_SIGNING_SCHEMES.ed25519,
+        )
+        expect(
+            credentialScheme(
+                hardware,
+                chainWith([TEST_SIGNING_SCHEMES.postQuantum]),
+                [],
+            ),
+        ).toEqual(TEST_SIGNING_SCHEMES.postQuantum)
     })
 
     test('signs multisig accounts only on chains with native multisig', () => {
         const multisig = account({ kind: 'multisig' })
 
-        expect(credentialScheme(multisig, algorand, [])).toEqual(TEST_SIGNING_SCHEMES.ed25519)
+        expect(credentialScheme(multisig, algorand, [])).toEqual(
+            TEST_SIGNING_SCHEMES.ed25519,
+        )
         expect(
-            credentialScheme(multisig, chainWith([TEST_SIGNING_SCHEMES.ed25519], false), []),
+            credentialScheme(
+                multisig,
+                chainWith([TEST_SIGNING_SCHEMES.ed25519], false),
+                [],
+            ),
         ).toBeNull()
     })
 
@@ -217,7 +238,10 @@ describe('usesNonPrimaryScheme', () => {
     })
 
     describe('with key kinds that declare their own copy of each scheme', () => {
-        const kind = (seed: 'quantum' | null, signingScheme: SigningScheme) => ({
+        const kind = (
+            seed: 'quantum' | null,
+            signingScheme: SigningScheme,
+        ) => ({
             seed,
             signingScheme: { ...signingScheme },
             isHd: false,
@@ -282,7 +306,9 @@ describe('usesNonPrimaryScheme', () => {
         } as WalletAccount
 
         test("signs with the chain's primary scheme on its own chain", () => {
-            expect(credentialScheme(imported, ethereum, [])).toEqual(TEST_SIGNING_SCHEMES.secp256k1)
+            expect(credentialScheme(imported, ethereum, [])).toEqual(
+                TEST_SIGNING_SCHEMES.secp256k1,
+            )
         })
 
         describe('with the chain adapter registered', () => {
@@ -308,7 +334,9 @@ describe('usesNonPrimaryScheme', () => {
             })
 
             test("signs with the chain's raw-key scheme though no standalone kind is declared", () => {
-                expect(credentialScheme(imported, ethereum, [])).toEqual(TEST_SIGNING_SCHEMES.secp256k1)
+                expect(credentialScheme(imported, ethereum, [])).toEqual(
+                    TEST_SIGNING_SCHEMES.secp256k1,
+                )
             })
 
             test('keeps an HD key on its seed kind', () => {
@@ -321,7 +349,9 @@ describe('usesNonPrimaryScheme', () => {
                     },
                 } as WalletAccount
 
-                expect(credentialScheme(hd, ethereum, [])).toEqual(TEST_SIGNING_SCHEMES.secp256k1)
+                expect(credentialScheme(hd, ethereum, [])).toEqual(
+                    TEST_SIGNING_SCHEMES.secp256k1,
+                )
             })
         })
 

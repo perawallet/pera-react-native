@@ -94,7 +94,13 @@ describe('deriveEvent', () => {
             {
                 analyses: [{ totalFees: 0n } as never],
                 groupSigners: new Map([
-                    ['g0', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                    [
+                        'g0',
+                        {
+                            custody: 'local',
+                            scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        },
+                    ],
                 ]),
             },
         )
@@ -113,7 +119,13 @@ describe('deriveEvent', () => {
             { signing: true },
             {
                 groupSigners: new Map([
-                    ['g0', { custody: 'hardware', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                    [
+                        'g0',
+                        {
+                            custody: 'hardware',
+                            scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        },
+                    ],
                 ]),
             },
         )

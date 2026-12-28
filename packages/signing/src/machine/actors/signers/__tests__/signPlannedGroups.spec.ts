@@ -319,7 +319,10 @@ describe('signPlannedGroups', () => {
 
     it("refuses a request in a scheme the account's key doesn't use", async () => {
         planning(transaction => [
-            { ...planFromPayload(transaction)[0], scheme: TEST_SIGNING_SCHEMES.secp256k1 },
+            {
+                ...planFromPayload(transaction)[0],
+                scheme: TEST_SIGNING_SCHEMES.secp256k1,
+            },
         ])
 
         await expect(run([neutralGroup()])).rejects.toBeInstanceOf(

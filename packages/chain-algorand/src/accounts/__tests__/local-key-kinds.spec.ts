@@ -24,7 +24,10 @@ import {
     algorandDuplicateRank,
     algorandLocalKeyKinds,
 } from '../local-key-kinds'
-import { ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME } from '../../signing-schemes'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../signing-schemes'
 
 describe('algorandLocalKeyKinds', () => {
     it('lists bip39, then standalone above quantum, so 25 words detect as standalone', () => {

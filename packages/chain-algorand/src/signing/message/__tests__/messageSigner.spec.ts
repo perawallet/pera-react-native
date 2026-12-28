@@ -53,7 +53,10 @@ import {
     watchAccount,
 } from '../../../__tests__/algorandAccounts'
 import { decodeAlgorandLedgerMessage } from '../../../ledger/messagePayload'
-import { ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME } from '../../../signing-schemes'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../../signing-schemes'
 
 const scope = getSelectedScope(ALGORAND_CHAIN_ID)
 const address = messageAddress

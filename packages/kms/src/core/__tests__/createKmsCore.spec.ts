@@ -166,7 +166,10 @@ describe('createKmsCore', () => {
         test.each<[string, KmsSigningScheme]>([
             ['SLIP-10 ed25519', { ...ED25519, derivation: 'slip10' }],
             ['underived ed25519', { ...ED25519, derivation: null }],
-            ['BIP32-Ed25519 on another curve', { ...ED25519, curve: 'secp256k1' }],
+            [
+                'BIP32-Ed25519 on another curve',
+                { ...ED25519, curve: 'secp256k1' },
+            ],
             ['BIP32-Ed25519 signing ECDSA', { ...ED25519, algorithm: 'ecdsa' }],
             [
                 'BIP-32 on another curve',

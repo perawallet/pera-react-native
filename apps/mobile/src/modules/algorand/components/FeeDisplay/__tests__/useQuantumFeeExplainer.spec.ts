@@ -207,7 +207,10 @@ describe('useQuantumFeeExplainer', () => {
         ;(useSigningPipeline as Mock).mockReturnValue({
             resolved: {
                 groupSigners: new Map([
-                    [STANDARD_ADDRESS, { custody: 'local', scheme: ED25519_SCHEME }],
+                    [
+                        STANDARD_ADDRESS,
+                        { custody: 'local', scheme: ED25519_SCHEME },
+                    ],
                 ]),
             },
         })

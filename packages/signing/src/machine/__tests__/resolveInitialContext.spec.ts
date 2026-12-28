@@ -1139,7 +1139,10 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
         ])
         expect(context.groupSigners).toEqual(
             new Map([
-                [USER_ADDRESS, { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    USER_ADDRESS,
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
                 [
                     `${authAddr.toString()}#signer`,
                     { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
@@ -1251,7 +1254,10 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
             new Map([
                 [
                     authAddr.toString(),
-                    { custody: 'hardware', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                    {
+                        custody: 'hardware',
+                        scheme: TEST_SIGNING_SCHEMES.ed25519,
+                    },
                 ],
                 [
                     `${authAddr.toString()}#signer`,
@@ -1350,10 +1356,16 @@ describe('resolveInitialContext: Algorand chain-neutral requests', () => {
         ).toBe(false)
         expect(context.groupSigners).toEqual(
             new Map([
-                [USER_ADDRESS, { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                [
+                    USER_ADDRESS,
+                    { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                ],
                 [
                     `${authAddr.toString()}#signer`,
-                    { custody: 'hardware', scheme: TEST_SIGNING_SCHEMES.ed25519 },
+                    {
+                        custody: 'hardware',
+                        scheme: TEST_SIGNING_SCHEMES.ed25519,
+                    },
                 ],
             ]),
         )

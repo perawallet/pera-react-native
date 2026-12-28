@@ -386,8 +386,8 @@ describe('Flow: an account enables chains as it is used on them', () => {
         const { address: ethereumAddress } = await keyDerivations
             .get('ethereum')
             .deriveAccount(kmsCore, walletId, 0, 0, {
-                scheme: getProvider().chains.get('ethereum').descriptor
-                    .signing.schemes[0],
+                scheme: getProvider().chains.get('ethereum').descriptor.signing
+                    .schemes[0],
                 networkId: 'mainnet',
             })
         activeChainsForAddress = ['ethereum']

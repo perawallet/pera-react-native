@@ -647,7 +647,13 @@ describe('useSigningPipeline', () => {
                 context: {
                     error: null,
                     groupSigners: new Map([
-                        ['g0', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                        [
+                            'g0',
+                            {
+                                custody: 'local',
+                                scheme: TEST_SIGNING_SCHEMES.ed25519,
+                            },
+                        ],
                     ]),
                 },
             })
@@ -665,7 +671,13 @@ describe('useSigningPipeline', () => {
                 signerAddress: 'A123',
                 allAccounts: [algo25Account('A123')],
                 groupSigners: new Map([
-                    ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
+                    [
+                        'A123',
+                        {
+                            custody: 'local',
+                            scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        },
+                    ],
                 ]),
                 request: {
                     id: 'r1',
