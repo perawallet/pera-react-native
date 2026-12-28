@@ -163,6 +163,13 @@ export const applyDeltas = async ({
         lastSyncedSeq = Math.max(lastSyncedSeq, d.seq)
         const existing = items[d.key]
         if (d.op === DeltaOperation.DELETE) {
+            // Added here since: the delete is of a copy this item never was.
+            if (
+                existing?.status === BackupItemStatus.ACTIVE &&
+                existing.isDirty &&
+                existing.knownVer === 0
+            )
+                continue
             items[d.key] = {
                 ...(existing ?? {
                     type: d.type,
