@@ -91,6 +91,7 @@ export const AddPasswordScreen = () => {
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry
+                    isSensitive
                     showVisibilityToggle
                     autoCapitalize='none'
                     autoComplete='new-password'

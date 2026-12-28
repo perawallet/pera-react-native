@@ -38,6 +38,11 @@ import { AppRegistry } from 'react-native'
 import { App } from './src/App'
 import { AutofillPickerRoot } from './src/modules/passwords/AutofillPickerRoot'
 import AUTOFILL_PICKER_COMPONENT from './autofill-picker-component'
+// Imports are hoisted, so every module above has evaluated by the time this
+// runs; the call, not the import's position, is what orders startup.
+import { initRuntime } from './src/bootstrap/preReact'
+
+initRuntime()
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,

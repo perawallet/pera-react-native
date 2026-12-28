@@ -12,6 +12,7 @@
 
 import { v4 as uuidv4 } from 'uuid'
 import type { Key } from '@algorandfoundation/keystore-core'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 /** Plaintext discriminator written to the keystore's unsealed `k/<id>` record. */
 export const LOGIN_KIND = 'login'
@@ -27,7 +28,7 @@ export type Login = {
     id: string
     domain: string
     username: string
-    note: string | null
+    note: Nullable<string>
     /** Epoch millis. */
     createdAt: number
     /** Epoch millis. */
@@ -54,7 +55,7 @@ export const loginPasswordId = (id: string): string => `${id}.password`
  * instead — it is the only login field that is not sealed.
  */
 export const isLoginKey = (key: Key): boolean =>
-    (key.metadata as Record<string, unknown> | undefined)?.kind === LOGIN_KIND
+    (key.metadata as Optional<Record<string, unknown>>)?.kind === LOGIN_KIND
 
 export const encodeLoginPayload = (summary: Omit<Login, 'id'>): Uint8Array =>
     new TextEncoder().encode(
@@ -76,7 +77,9 @@ export const encodePasswordPayload = (password: string): Uint8Array =>
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isNumber = (value: unknown): value is number => typeof value === 'number'
 
-const parseVersioned = (bytes: Uint8Array): Record<string, unknown> | null => {
+const parseVersioned = (
+    bytes: Uint8Array,
+): Nullable<Record<string, unknown>> => {
     let parsed: unknown
     try {
         parsed = JSON.parse(new TextDecoder().decode(bytes))
@@ -92,7 +95,7 @@ const parseVersioned = (bytes: Uint8Array): Record<string, unknown> | null => {
 export const decodeLoginPayload = (
     id: string,
     bytes: Uint8Array,
-): Login | null => {
+): Nullable<Login> => {
     const record = parseVersioned(bytes)
     if (
         record === null ||
@@ -114,7 +117,7 @@ export const decodeLoginPayload = (
     }
 }
 
-export const decodePasswordPayload = (bytes: Uint8Array): string | null => {
+export const decodePasswordPayload = (bytes: Uint8Array): Nullable<string> => {
     const record = parseVersioned(bytes)
     return record !== null && isString(record.password) ? record.password : null
 }

@@ -19,13 +19,14 @@ import {
     useLoginsQuery,
     type Login,
 } from '@perawallet/wallet-core-passwords'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useClipboard } from '@hooks/useClipboard'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 
 export type UseViewPasswordScreenResult = {
-    login: Login | null
-    password: string | null
+    login: Nullable<Login>
+    password: Nullable<string>
     isRevealed: boolean
     isLoading: boolean
     isNotFound: boolean
@@ -45,7 +46,7 @@ export const useViewPasswordScreen = (
     const { errorToast } = useToast()
     const { t } = useLanguage()
 
-    const [password, setPassword] = useState<string | null>(null)
+    const [password, setPassword] = useState<Nullable<string>>(null)
 
     const login = useMemo(
         () => logins.find(candidate => candidate.id === id) ?? null,

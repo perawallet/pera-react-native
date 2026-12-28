@@ -13,23 +13,19 @@
 // Rollout-safety proof for `enable_password_manager`: the flag defaults to
 // OFF, so Settings must hide the Passwords row unless Remote Config (or the
 // developer Feature Flags override, which writes the same store) turns it on.
-// The flag-on CRUD flow itself is covered by settings-passwords.test.tsx.
+// The flag-on CRUD flow itself is covered by settings-passwords.spec.tsx.
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { screen } from '@testing-library/react'
 
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
-import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { SettingsScreen } from '@modules/settings/screens/SettingsScreen/SettingsScreen'
 
 describe('password manager flag gating on the Settings screen', () => {
-    beforeAll(() => server.listen({ onUnhandledRequest: 'warn' }))
     afterEach(() => {
-        server.resetHandlers()
         useRemoteConfigStore.getState().resetState()
     })
-    afterAll(() => server.close())
 
     it('hides the Passwords row when the flag is unset (the default)', () => {
         renderWithNavigation(SettingsScreen, 'SettingsHome')

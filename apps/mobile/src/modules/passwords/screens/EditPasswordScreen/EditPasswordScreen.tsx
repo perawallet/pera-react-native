@@ -11,9 +11,15 @@
  */
 
 import { useState } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { useRoute, type RouteProp } from '@react-navigation/native'
-import { PWButton, PWInput, PWScreen, PWText, PWView } from '@components/core'
+import {
+    PWButton,
+    PWInput,
+    PWLoadingIndicator,
+    PWScreen,
+    PWText,
+    PWView,
+} from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
 import type { SettingsStackParamsList } from '@modules/settings/routes'
@@ -66,7 +72,7 @@ export const EditPasswordScreen = () => {
                 style={styles.centered}
                 testID='edit_password_loading_state'
             >
-                <ActivityIndicator />
+                <PWLoadingIndicator />
             </PWView>
         )
     }
@@ -106,6 +112,7 @@ export const EditPasswordScreen = () => {
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry
+                    isSensitive
                     showVisibilityToggle
                     autoCapitalize='none'
                     autoComplete='new-password'

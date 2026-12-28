@@ -11,12 +11,12 @@
  */
 
 import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
 import {
     PWButton,
     PWFlatList,
     PWIcon,
     PWListItem,
+    PWLoadingIndicator,
     PWScreen,
     PWText,
     PWTouchableIcon,
@@ -48,6 +48,7 @@ export const PasswordListScreen = () => {
             <PWTouchableIcon
                 name='plus'
                 onPress={handleAdd}
+                accessibilityLabel={t('settings.passwords.add_action')}
                 testID='password_list_add_button'
             />
         ),
@@ -144,21 +145,23 @@ export const PasswordListScreen = () => {
                     )}
                 </PWView>
             )}
-            {isLoading ? (
+            {isLoading && (
                 <PWView
                     style={styles.centered}
                     testID='password_list_loading_state'
                 >
-                    <ActivityIndicator />
+                    <PWLoadingIndicator />
                 </PWView>
-            ) : logins.length === 0 ? (
+            )}
+            {!isLoading && logins.length === 0 && (
                 <EmptyView
                     icon='key'
                     title={t('settings.passwords.empty_title')}
                     body={t('settings.passwords.empty_body')}
                     testID='password_list_empty_state'
                 />
-            ) : (
+            )}
+            {!isLoading && logins.length > 0 && (
                 <PWFlatList
                     data={logins}
                     keyExtractor={keyExtractor}

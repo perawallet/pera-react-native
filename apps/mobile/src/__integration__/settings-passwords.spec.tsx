@@ -18,8 +18,8 @@
 //
 // The screens themselves don't consult the enable_password_manager flag (only
 // the settings stack's route *registration* and the Settings row do, see
-// settings-passwords-flag.test.tsx), so mounting them directly through
-// `renderWithNavigation` — the same approach `settings-passkeys.test.tsx`
+// settings-passwords-flag.spec.tsx), so mounting them directly through
+// `renderWithNavigation` — the same approach `settings-passkeys.spec.tsx`
 // uses for a screen reached from a real registered route — reaches the flow
 // without turning the flag on.
 //
@@ -27,19 +27,18 @@
 // both live in the navigation header (`useNavigationHeader`), which the
 // integration test-navigator (`test-navigator.tsx`) never renders — its
 // `setOptions` is a no-op and the mock Navigator only mounts the screen body.
-// `contacts-crud.test.tsx`'s `EditContactHost` hits the same wall for
+// `contacts-crud.spec.tsx`'s `EditContactHost` hits the same wall for
 // `EditContactScreen`'s header "Done" button; its fix is the one applied
 // here: call the real screen hook once and expose the same action through a
 // body element, so the flow still runs the production save/navigate logic.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { type ParamListBase, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
-import { server } from '@test-utils/msw-server'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { PWButton, PWInput } from '@components/core'
 import { PasswordListScreen, ViewPasswordScreen } from '@modules/passwords'
@@ -132,9 +131,6 @@ const renderPasswordsFlow = () =>
     })
 
 describe('Flow: Settings → Passwords', () => {
-    beforeAll(() => server.listen({ onUnhandledRequest: 'warn' }))
-    afterAll(() => server.close())
-
     beforeEach(() => {
         resetTestKeystore()
         // The default provider mock has no `replacePasswordCredentialIdentities`
@@ -208,9 +204,7 @@ describe('Flow: Settings → Passwords', () => {
             const listItem = screen.getByTestId((testId: string) =>
                 testId.startsWith('password_list_item_'),
             )
-            // PWListItem is a test-only stub that surfaces its title/value via
-            // props rather than text content — see PWListItem's own tests.
-            expect(listItem.getAttribute('value')).toBe(LOGIN.username)
+            expect(within(listItem).getByText(LOGIN.username)).toBeTruthy()
             fireEvent.click(listItem)
 
             await waitFor(() => {

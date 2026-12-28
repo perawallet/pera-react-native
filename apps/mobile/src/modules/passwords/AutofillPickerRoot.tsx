@@ -11,32 +11,13 @@
  */
 
 import React from 'react'
-import { ThemeProvider } from '@rneui/themed'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
-import type { Persister } from '@tanstack/react-query-persist-client'
 import { PeraWalletProvider } from '@perawallet/wallet-extension-provider'
-import { useIsDarkMode } from '@hooks/useIsDarkMode'
-import { getTheme } from '@theme/theme'
-import { QueryProvider } from '../../providers/QueryProvider'
-import {
-    AutofillPickerScreen,
-    type AutofillPickerCaller,
-} from './screens/AutofillPickerScreen'
+import { ThemedPicker } from './ThemedPicker'
 
 type AutofillPickerRootProps = {
     callerPackage: string
     callerLabel?: string
     callerHost?: string
-}
-
-// QueryProvider's persister prop is required, but login queries are already
-// excluded from dehydration (shouldDehydrateQuery in query-persistence.ts),
-// and this root never runs any other query. A persister that never touches
-// storage satisfies the type without pretending disk persistence is wanted.
-const noopPersister: Persister = {
-    persistClient: () => {},
-    restoreClient: () => undefined,
-    removeClient: () => {},
 }
 
 /**
@@ -62,20 +43,3 @@ export const AutofillPickerRoot = ({
         />
     </PeraWalletProvider>
 )
-
-// Separate component so useIsDarkMode runs inside PeraWalletProvider: it
-// reads the persisted theme setting, which is empty until the provider has
-// hydrated the settings store.
-const ThemedPicker = ({ caller }: { caller: AutofillPickerCaller }) => {
-    const isDarkMode = useIsDarkMode()
-
-    return (
-        <ThemeProvider theme={getTheme(isDarkMode ? 'dark' : 'light')}>
-            <SafeAreaProvider>
-                <QueryProvider persister={noopPersister}>
-                    <AutofillPickerScreen caller={caller} />
-                </QueryProvider>
-            </SafeAreaProvider>
-        </ThemeProvider>
-    )
-}

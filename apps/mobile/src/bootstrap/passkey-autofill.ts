@@ -33,8 +33,9 @@ import {
     publishLoginIdentities,
 } from '@perawallet/wallet-core-passwords'
 import { isProd } from '@perawallet/wallet-core-config'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
+import { queryClient } from '@providers/queryClient'
 
 const PASSKEY_INTENT_ACTIONS = {
     getPasskeyAction: 'com.algorand.perarn.passkeyautofill.GET_PASSKEY',
@@ -123,17 +124,10 @@ const syncLoginIdentities = (
 }
 
 /**
- * App-lifetime side effects for the passkey autofill subsystem:
- *
- *  - Re-bootstrap when the keystore's reactive store changes (keys hydrated
- *    on cold start, or a wallet imported/created mid-session). This is the
- *    primary path that hands the HD root key id to the native side — the
- *    first cold-start bootstrap can run before hydration has populated the
- *    store, so we must re-run once the seed key appears.
- *  - Re-bootstrap when the app returns to the foreground (e.g. after the user
- *    enabled the credential provider in system settings).
- *  - Re-bootstrap when the native side reports a passkey was registered or
- *    authenticated via the system credential provider.
+ * Re-bootstraps on keystore store changes (the first cold-start bootstrap can
+ * run before hydration populates the seed key), on foreground return (the user
+ * may have enabled the credential provider in settings), and when the native
+ * side reports a passkey registered or authenticated.
  *
  * Login identities are republished on foreground, on keystore hydration and
  * when the feature flag flips. Saves and deletes publish from their own
@@ -161,11 +155,17 @@ export const usePasskeyAutofillLifecycle = (): void => {
         const service = getService()
         if (!service) return
 
+        const refreshBootstrap = () => {
+            runPasskeyAutofillBootstrap().catch(err =>
+                logger.error(err as Error, {
+                    step: 'passkeyAutofillRefresh',
+                }),
+            )
+        }
+
         const handleRefresh = (shouldPublishLogins: boolean) => {
-            // Pull any keys the credential provider wrote to MMKV out-of-process
-            // (e.g. a passkey just registered via the system UI) into the
-            // reactive store so the Settings list reflects them without a
-            // cold-start re-hydration.
+            // Keys the credential provider wrote to MMKV out-of-process must be
+            // pulled into the reactive store, or Settings misses them until a cold start.
             reconcileKeystore()
                 .then(({ failedIds }) => {
                     if (failedIds.length > 0) {
@@ -182,11 +182,12 @@ export const usePasskeyAutofillLifecycle = (): void => {
                         step: 'passkeyAutofillReconcile',
                     }),
                 )
-            runPasskeyAutofillBootstrap().catch(err =>
-                logger.error(err as Error, {
-                    step: 'passkeyAutofillRefresh',
-                }),
-            )
+            // iOS lists passkeys from this query alone, and its provider stamps
+            // last-use out-of-process, so the cached rows go stale on return.
+            void queryClient.invalidateQueries({
+                queryKey: passkeysQueryKeyRoot,
+            })
+            refreshBootstrap()
             // The publishers swallow their own failures; the OS index is a
             // cache of the keystore, so a missed publish costs autofill
             // availability rather than data.
@@ -213,8 +214,9 @@ export const usePasskeyAutofillLifecycle = (): void => {
                 if (state.accounts !== previous.accounts) refreshBootstrap()
             },
         )
-        const hydrationUnsubscribe =
-            useAccountsStore.persist.onFinishHydration(handleRefresh)
+        const hydrationUnsubscribe = useAccountsStore.persist.onFinishHydration(
+            () => handleRefresh(false),
+        )
 
         const appStateSub = AppState.addEventListener('change', state => {
             if (state === 'active') handleRefresh(true)

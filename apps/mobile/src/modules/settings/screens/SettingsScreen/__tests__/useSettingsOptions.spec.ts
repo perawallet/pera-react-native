@@ -16,6 +16,8 @@ import { useSettingsOptions } from '../useSettingsOptions'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsLanguageSelectionEnabled } from '@hooks/useIsLanguageSelectionEnabled'
 import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
+import { useIsCloudBackupEnabled } from '@hooks/useIsCloudBackupEnabled'
+import { capabilityState } from '@test-utils/capability-mock'
 
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: vi.fn(),
@@ -27,6 +29,32 @@ vi.mock('@hooks/useIsLanguageSelectionEnabled', () => ({
 
 vi.mock('@hooks/useIsPasswordManagerEnabled', () => ({
     useIsPasswordManagerEnabled: vi.fn(),
+}))
+
+vi.mock('@hooks/useIsCloudBackupEnabled', () => ({
+    useIsCloudBackupEnabled: vi.fn(),
+}))
+
+// The hook reads the store through a selector, so the mock has to run the
+// selector rather than return a value.
+const { mockCloudBackupState } = vi.hoisted(() => ({
+    mockCloudBackupState: {
+        isConfigured: (): boolean => false,
+        needsCredentialsConfirmation: (): boolean => false,
+    },
+}))
+
+vi.mock('@perawallet/wallet-core-backup', () => ({
+    useCloudBackupStore: (selector: (state: unknown) => unknown) =>
+        selector(mockCloudBackupState),
+}))
+
+const { mockLegacyImport } = vi.hoisted(() => ({
+    mockLegacyImport: { isImportAvailable: false },
+}))
+
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useLegacyImportAvailabilityQuery: () => mockLegacyImport,
 }))
 
 vi.mock('@perawallet/wallet-core-config', () => ({
@@ -81,6 +109,10 @@ describe('useSettingsOptions', () => {
         })
         ;(useIsLanguageSelectionEnabled as Mock).mockReturnValue(false)
         ;(useIsPasswordManagerEnabled as Mock).mockReturnValue(false)
+        ;(useIsCloudBackupEnabled as Mock).mockReturnValue(false)
+        mockCloudBackupState.isConfigured = () => false
+        mockCloudBackupState.needsCredentialsConfirmation = () => false
+        mockLegacyImport.isImportAvailable = false
         Object.assign(mockCapabilities, {
             discoverTab: true,
             swapTab: true,
