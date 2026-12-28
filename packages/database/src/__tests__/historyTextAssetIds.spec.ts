@@ -94,6 +94,7 @@ const UNTOUCHED: Documents[] = [
     ['NULLS', null, null, '{"algorand":{"swapGroupDetail":null}}'],
     ['BROKEN', '{"assetId":1', '[{"assetId":1}', '{"algorand":'],
     ['EMPTY', '{}', '[]', '{}'],
+    ['NOT_OBJECTS', null, '["x",{"assetId":1}]', '{}'],
 ]
 
 describe('history text asset ids migration', () => {
