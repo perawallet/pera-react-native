@@ -40,9 +40,26 @@ describe('mapNativeAgeResult — iOS', () => {
         expect(result).toEqual({ status: 'minor', source: 'platform' })
     })
 
-    it('maps declined sharing to unknown', () => {
+    it('maps declined sharing to an unknown that was not deferred', () => {
         const result = mapNativeAgeResult({ status: 'declined' }, 'ios')
-        expect(result).toEqual({ status: 'unknown', source: 'platform' })
+        expect(result).toStrictEqual({ status: 'unknown', source: 'platform' })
+    })
+
+    it('maps a plain unknown to an unknown that was not deferred', () => {
+        const result = mapNativeAgeResult({ status: 'unknown' }, 'ios')
+        expect(result).toStrictEqual({ status: 'unknown', source: 'platform' })
+    })
+
+    it('keeps a deferred unknown apart from a plain one', () => {
+        const result = mapNativeAgeResult(
+            { status: 'unknown', isDeferred: true },
+            'ios',
+        )
+        expect(result).toStrictEqual({
+            status: 'unknown',
+            source: 'platform',
+            isDeferred: true,
+        })
     })
 
     it('maps an ambiguous range (no bounds) to unknown', () => {
@@ -132,6 +149,21 @@ describe('RNAgeGateService', () => {
             source: 'platform',
         })
         await expect(service.getDeviceCapability()).resolves.toBe('platform')
+    })
+
+    it('passes a deferred iOS answer through to the caller', async () => {
+        nativeAgeGateMock.current = {
+            requestAgeRange: vi
+                .fn()
+                .mockResolvedValue({ status: 'unknown', isDeferred: true }),
+            getDeviceCapability: vi.fn().mockResolvedValue('platform'),
+        }
+        const service = new RNAgeGateService()
+        await expect(service.requestAgeRange(18)).resolves.toStrictEqual({
+            status: 'unknown',
+            source: 'platform',
+            isDeferred: true,
+        })
     })
 
     it('returns unknown when the native call throws', async () => {
