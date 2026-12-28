@@ -19,7 +19,12 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import type { Secp256k1Binding } from './binding'
 import { parseBip32Path } from './binding'
 import { bip39SeedFromEntropy } from './bip39Seed'
-import { algorithmNameOf, bytesOf, extendHost } from '../hostSubtle'
+import {
+    algorithmNameOf,
+    bytesOf,
+    extendHost,
+    paramBytes,
+} from '../hostSubtle'
 
 export const SECP256K1_ALGORITHM = 'ECDSA-secp256k1'
 
@@ -30,19 +35,6 @@ type Secp256k1Params = {
     entropy?: BufferSource
     path?: string
     privateKey?: BufferSource
-}
-
-const paramBytes = (
-    algorithm: AlgorithmIdentifier,
-    field: 'entropy' | 'privateKey',
-): Uint8Array => {
-    const source = (algorithm as Secp256k1Params)[field]
-    if (source === undefined) {
-        throw new MaterialAccessError(
-            `algorithm parameter "${field}" is required and must be supplied per-operation`,
-        )
-    }
-    return bytesOf(source)
 }
 
 const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
