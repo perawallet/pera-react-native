@@ -19,7 +19,6 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     type ChainScope,
-    type FeePreset,
     type I18nKey,
     type TransactionNative,
 } from '@perawallet/wallet-core-chain-contract'
@@ -52,7 +51,7 @@ export type { EthereumAmount } from './useEthereumStandardCall'
 /** Wei, both amounts: what the review's fee block shows. */
 export type EthereumReviewFee = {
     maxAmount: Decimal
-    estimate?: { preset: FeePreset; amount: Decimal }
+    estimate?: Extract<EthereumTransactionView, { fee: unknown }>['feeEstimate']
 }
 
 export type EthereumTransactionPresentation = {

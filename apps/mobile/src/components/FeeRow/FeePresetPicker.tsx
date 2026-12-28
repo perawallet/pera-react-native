@@ -10,10 +10,9 @@
  limitations under the License
  */
 
-import {
-    FEE_PRESETS,
-    type FeePreset,
-    type FeePresetEstimate,
+import type {
+    ChainScope,
+    FeePreset,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     PWIcon,
@@ -22,33 +21,36 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
-import { InfoButton } from '@components/InfoButton'
 import { useLanguage } from '@hooks/useLanguage'
 import { FeeAmount } from './FeeAmount'
-import { FEE_PRESET_LABELS } from './feePresetLabels'
+import { FeeDetails } from './FeeDetails'
+import { describeFeeRate } from './feeRate'
 import { describeFeeWait } from './feeWait'
 import { FEE_ROW_TEST_ID, type FeeRowProps } from './types'
-import { useGasFeeEditor } from './useGasFeeEditor'
+import { useFeePresetPicker } from './useFeePresetPicker'
 import { useStyles } from './styles'
 
-type GasFeeEditorProps = Pick<
-    FeeRowProps,
-    'scope' | 'selectedPreset' | 'onPresetChange' | 'accessory'
-> & { presets: Record<FeePreset, FeePresetEstimate> }
+type FeePresetPickerProps = {
+    scope: ChainScope
+    presets: readonly FeePreset[]
+    selectedPreset: FeePreset
+    onPresetChange: FeeRowProps['onPresetChange']
+    accessory?: FeeRowProps['accessory']
+}
 
 // Full width rather than a KeyValueRow: the value column there is too narrow
 // for a tier, its wait and two amounts on a small screen.
-export const GasFeeEditor = ({
+export const FeePresetPicker = ({
     scope,
     presets,
     selectedPreset,
     onPresetChange,
     accessory,
-}: GasFeeEditorProps) => {
+}: FeePresetPickerProps) => {
     const styles = useStyles()
-    const { t } = useLanguage()
-    const { isExpanded, toggleExpanded, selectPreset, hasL1DataFee } =
-        useGasFeeEditor({ scope, onPresetChange })
+    const { t, currentLanguage } = useLanguage()
+    const { isExpanded, toggleExpanded, selectPreset } =
+        useFeePresetPicker(onPresetChange)
 
     return (
         <PWView
@@ -76,7 +78,10 @@ export const GasFeeEditor = ({
                         style={styles.secondaryText}
                         testID='fee_preset_selected_label'
                     >
-                        {t(FEE_PRESET_LABELS[selectedPreset])}
+                        {t(
+                            selectedPreset.label.key,
+                            selectedPreset.label.params,
+                        )}
                     </PWText>
                     <PWView
                         style={isExpanded ? styles.chevronExpanded : undefined}
@@ -90,72 +95,66 @@ export const GasFeeEditor = ({
                 </PWView>
                 <FeeAmount
                     scope={scope}
-                    amount={presets[selectedPreset].amount}
+                    amount={selectedPreset.amount}
                     testID='fee_preset_selected_amount'
                 />
             </PWTouchableOpacity>
             {isExpanded &&
-                FEE_PRESETS.map(preset => {
-                    const wait = describeFeeWait(
-                        presets[preset].estimatedWaitSeconds,
-                    )
+                presets.map(preset => {
+                    const { id, label, estimatedWaitSeconds, rate } = preset
+                    const wait =
+                        estimatedWaitSeconds === undefined
+                            ? undefined
+                            : describeFeeWait(estimatedWaitSeconds)
                     return (
                         <PWRadioButton
-                            key={preset}
-                            testID={`fee_preset_${preset}`}
-                            isSelected={preset === selectedPreset}
-                            onPress={() => selectPreset(preset)}
+                            key={id}
+                            testID={`fee_preset_${id}`}
+                            isSelected={id === selectedPreset.id}
+                            onPress={() => selectPreset(id)}
                         >
                             <PWView style={styles.presetRow}>
                                 <PWView style={styles.presetLabel}>
                                     <PWText>
-                                        {t(FEE_PRESET_LABELS[preset])}
+                                        {t(label.key, label.params)}
                                     </PWText>
-                                    <PWText
-                                        variant='caption'
-                                        style={styles.secondaryText}
-                                        testID={`fee_preset_${preset}_wait`}
-                                    >
-                                        {t(wait.key, wait.params)}
-                                    </PWText>
+                                    {wait && (
+                                        <PWText
+                                            variant='caption'
+                                            style={styles.secondaryText}
+                                            testID={`fee_preset_${id}_wait`}
+                                        >
+                                            {t(wait.key, wait.params)}
+                                        </PWText>
+                                    )}
+                                    {rate && (
+                                        <PWText
+                                            variant='caption'
+                                            style={styles.secondaryText}
+                                            testID={`fee_preset_${id}_rate`}
+                                        >
+                                            {describeFeeRate(
+                                                rate,
+                                                currentLanguage,
+                                            )}
+                                        </PWText>
+                                    )}
                                 </PWView>
                                 <FeeAmount
                                     scope={scope}
-                                    amount={presets[preset].amount}
-                                    testID={`fee_preset_${preset}_amount`}
+                                    amount={preset.amount}
+                                    testID={`fee_preset_${id}_amount`}
                                 />
                             </PWView>
                         </PWRadioButton>
                     )
                 })}
-            <PWView style={styles.maxFeeRow}>
-                <PWView style={styles.maxFeeLabel}>
-                    <PWText
-                        variant='caption'
-                        style={styles.secondaryText}
-                    >
-                        {t('send_funds.fee.max_fee_for_preset', {
-                            preset: t(FEE_PRESET_LABELS[selectedPreset]),
-                        })}
-                    </PWText>
-                    <InfoButton
-                        testID='fee_max_info'
-                        title={t('send_funds.fee.max_fee')}
-                    >
-                        {t(
-                            hasL1DataFee
-                                ? 'send_funds.fee.max_fee_info_l1'
-                                : 'send_funds.fee.max_fee_info',
-                        )}
-                    </InfoButton>
-                    {accessory}
-                </PWView>
-                <FeeAmount
-                    scope={scope}
-                    amount={presets[selectedPreset].maxAmount}
-                    testID='fee_preset_max'
-                />
-            </PWView>
+            <FeeDetails
+                scope={scope}
+                preset={selectedPreset}
+                isPresetNamed
+                accessory={accessory}
+            />
         </PWView>
     )
 }

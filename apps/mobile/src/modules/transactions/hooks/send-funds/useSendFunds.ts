@@ -15,9 +15,8 @@ import type { Decimal } from 'decimal.js'
 import type {
     AssetRef,
     ChainId,
-    FeePreset,
 } from '@perawallet/wallet-core-chain-contract'
-import { registerStore } from '@perawallet/wallet-core-shared'
+import { registerStore, type Optional } from '@perawallet/wallet-core-shared'
 import type { AssetInboxQuote } from '@perawallet/wallet-core-transactions'
 
 type SendMode = 'normal' | 'express' | 'sendAssetInbox'
@@ -62,7 +61,8 @@ type SendFundsState = {
      * on its confirmation step.
      */
     shouldContinueToConfirm: boolean
-    feePreset: FeePreset
+    /** Unset means the chain's default preset. */
+    feePresetId: Optional<string>
     /** The amount is the most the balance allows, so the review re-sizes it to the chosen fee speed. */
     isMaxAmount: boolean
     /** Base units of the native asset: the max fee shown on the review, which the build must stay within. */
@@ -85,7 +85,7 @@ type SendFundsActions = {
     setIsCloseAccount: (isClose: boolean) => void
     setHasUnsavedInput: (hasInput: boolean) => void
     setShouldContinueToConfirm: (shouldContinue: boolean) => void
-    setFeePreset: (preset: FeePreset) => void
+    setFeePresetId: (presetId: string) => void
     setIsMaxAmount: (isMax: boolean) => void
     setConfirmedMaxFee: (fee?: Decimal) => void
     reset: () => void
@@ -110,7 +110,7 @@ const initialState: SendFundsState = {
     isCloseAccount: false,
     hasUnsavedInput: false,
     shouldContinueToConfirm: false,
-    feePreset: 'normal',
+    feePresetId: undefined,
     isMaxAmount: false,
     confirmedMaxFee: undefined,
 }
@@ -136,7 +136,7 @@ export const useSendFundsStore = create<SendFundsStore>()(set => ({
     setHasUnsavedInput: hasInput => set({ hasUnsavedInput: hasInput }),
     setShouldContinueToConfirm: shouldContinue =>
         set({ shouldContinueToConfirm: shouldContinue }),
-    setFeePreset: preset => set({ feePreset: preset }),
+    setFeePresetId: presetId => set({ feePresetId: presetId }),
     setIsMaxAmount: isMax => set({ isMaxAmount: isMax }),
     setConfirmedMaxFee: fee => set({ confirmedMaxFee: fee }),
     reset: () => set(initialState),
@@ -169,7 +169,7 @@ type UseSendFundsResult = {
     isCloseAccount: boolean
     hasUnsavedInput: boolean
     shouldContinueToConfirm: boolean
-    feePreset: FeePreset
+    feePresetId: Optional<string>
     isMaxAmount: boolean
     confirmedMaxFee?: Decimal
     setSelectedAsset: (asset?: AssetRef) => void
@@ -187,7 +187,7 @@ type UseSendFundsResult = {
     setIsCloseAccount: (isClose: boolean) => void
     setHasUnsavedInput: (hasInput: boolean) => void
     setShouldContinueToConfirm: (shouldContinue: boolean) => void
-    setFeePreset: (preset: FeePreset) => void
+    setFeePresetId: (presetId: string) => void
     setIsMaxAmount: (isMax: boolean) => void
     setConfirmedMaxFee: (fee?: Decimal) => void
     reset: () => void
@@ -248,8 +248,8 @@ export const useSendFunds = (): UseSendFundsResult => {
     const setShouldContinueToConfirm = useSendFundsStore(
         state => state.setShouldContinueToConfirm,
     )
-    const feePreset = useSendFundsStore(state => state.feePreset)
-    const setFeePreset = useSendFundsStore(state => state.setFeePreset)
+    const feePresetId = useSendFundsStore(state => state.feePresetId)
+    const setFeePresetId = useSendFundsStore(state => state.setFeePresetId)
     const isMaxAmount = useSendFundsStore(state => state.isMaxAmount)
     const setIsMaxAmount = useSendFundsStore(state => state.setIsMaxAmount)
     const confirmedMaxFee = useSendFundsStore(state => state.confirmedMaxFee)
@@ -275,7 +275,7 @@ export const useSendFunds = (): UseSendFundsResult => {
         isCloseAccount,
         hasUnsavedInput,
         shouldContinueToConfirm,
-        feePreset,
+        feePresetId,
         isMaxAmount,
         confirmedMaxFee,
         setSelectedAsset,
@@ -293,7 +293,7 @@ export const useSendFunds = (): UseSendFundsResult => {
         setIsCloseAccount,
         setHasUnsavedInput,
         setShouldContinueToConfirm,
-        setFeePreset,
+        setFeePresetId,
         setIsMaxAmount,
         setConfirmedMaxFee,
         reset,

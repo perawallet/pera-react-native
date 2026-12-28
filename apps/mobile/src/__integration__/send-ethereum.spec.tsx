@@ -577,7 +577,7 @@ describe('Flow: send from an Ethereum account', () => {
                 // What the amount step stored at some other speed; the review re-sizes it.
                 useSendFundsStore.getState().setAmount(new Decimal('9.5'))
                 useSendFundsStore.getState().setIsMaxAmount(true)
-                useSendFundsStore.getState().setFeePreset(preset)
+                useSendFundsStore.getState().setFeePresetId(preset)
                 useSendFundsStore.getState().setDestination(RECEIVER)
                 useSendFundsStore.getState().setSendMode('normal')
 
@@ -654,7 +654,7 @@ describe('Flow: send from an Ethereum account', () => {
         fireEvent.click(screen.getByTestId('fee_preset_slow'))
 
         await waitFor(() =>
-            expect(useSendFundsStore.getState().feePreset).toBe('slow'),
+            expect(useSendFundsStore.getState().feePresetId).toBe('slow'),
         )
         expect(screen.queryByTestId('fee_preset_fast')).toBeNull()
         expect(screen.getByTestId('fee_preset_toggle').textContent).toContain(

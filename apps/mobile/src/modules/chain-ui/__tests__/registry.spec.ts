@@ -18,14 +18,14 @@ import { algorandChainUi } from '@modules/algorand/chain-ui'
 import { ethereumChainUi } from '@modules/ethereum/chain-ui'
 import { chainUiFor } from '../registry'
 
-const mocks = vi.hoisted(() => ({ BaseFeeSection: () => null }))
+const mocks = vi.hoisted(() => ({ BaseTrailingSection: () => null }))
 
 vi.mock('@modules/ethereum/chain-ui', async importOriginal => ({
     ...(await importOriginal<typeof import('@modules/ethereum/chain-ui')>()),
     evmChainUiOverrides: {
-        base: { sendConfirmation: { FeeSection: mocks.BaseFeeSection } },
+        base: { sendConfirmation: { TrailingSection: mocks.BaseTrailingSection } },
         arbitrum: {
-            sendConfirmation: { FeeSection: mocks.BaseFeeSection },
+            sendConfirmation: { TrailingSection: mocks.BaseTrailingSection },
             assetDetails: undefined,
         },
     },
@@ -79,8 +79,8 @@ describe('chainUiFor', () => {
     })
 
     it("replaces the family's slot with the chain's own", () => {
-        expect(chainUiFor('evm', 'base').sendConfirmation?.FeeSection).toBe(
-            mocks.BaseFeeSection,
+        expect(chainUiFor('evm', 'base').sendConfirmation?.TrailingSection).toBe(
+            mocks.BaseTrailingSection,
         )
     })
 
@@ -99,14 +99,14 @@ describe('chainUiFor', () => {
         const ui = chainUiFor('evm', 'arbitrum')
 
         expect(ui.assetDetails).toBe(ethereumChainUi?.assetDetails)
-        expect(ui.sendConfirmation?.FeeSection).toBe(mocks.BaseFeeSection)
+        expect(ui.sendConfirmation?.TrailingSection).toBe(mocks.BaseTrailingSection)
     })
 
     it("leaves a chain with no override on the family's entry", () => {
         const ui = chainUiFor('evm', 'ethereum')
 
         expect(ui).toBe(ethereumChainUi)
-        expect(ui.sendConfirmation?.FeeSection).not.toBe(mocks.BaseFeeSection)
+        expect(ui.sendConfirmation?.TrailingSection).not.toBe(mocks.BaseTrailingSection)
     })
 
     it("never lets one family's override reach another family", () => {

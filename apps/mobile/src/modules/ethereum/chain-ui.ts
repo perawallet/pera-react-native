@@ -39,7 +39,6 @@ import { EthereumTransactionPreviewRow } from './components/EthereumTransactionP
 import { EthereumBatchTotalFee } from './components/EthereumBatchTotalFee'
 import { EthereumBatchBalanceChange } from './components/EthereumBatchBalanceChange'
 import { EthereumTransactionReviewBody } from './components/EthereumTransactionReviewBody'
-import { EthereumSendFeeSection } from './components/EthereumSendFeeSection'
 import { EVM_NATIVE_COIN_ABOUT } from './native-coin-about'
 
 export const resolveEthereumAssetAbout = ({
@@ -105,9 +104,6 @@ export const ethereumChainUi: Optional<ChainUi> = {
         PreviewRow: EthereumTransactionPreviewRow,
         TotalFee: EthereumBatchTotalFee,
         BalanceChange: EthereumBatchBalanceChange,
-    },
-    sendConfirmation: {
-        FeeSection: EthereumSendFeeSection,
     },
     assetDetails: {
         resolveAbout: resolveEthereumAssetAbout,

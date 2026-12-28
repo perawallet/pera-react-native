@@ -3629,6 +3629,7 @@
             "max_fee_for_preset": "Maximale Gebühr ({{preset}})",
             "max_fee_info": "Das Maximum, das du zahlst, falls die Netzwerkgebühren steigen. Meist zahlst du weniger.",
             "max_fee_info_l1": "Das Maximum, das du zahlst, falls die Netzwerkgebühren steigen, einschließlich der L1-Datengebühr für die Aufzeichnung deiner Transaktion auf Ethereum. Meist zahlst du weniger.",
+            "rate": "Gebührensatz",
             "wait_seconds": "~{{seconds}} Sek.",
             "wait_minutes": "~{{minutes}} Min.",
             "show_options": "Zeigt die Gebührenoptionen an"
