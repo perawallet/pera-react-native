@@ -1,0 +1,7 @@
+UPDATE `transactions` SET `asset_json` = json_set(`asset_json`, '$.assetId', CAST(json_extract(`asset_json`, '$.assetId') AS TEXT)) WHERE CASE WHEN json_valid(`asset_json`) THEN json_type(`asset_json`, '$.assetId') = 'integer' END;
+--> statement-breakpoint
+UPDATE `transactions` SET `chain_data` = json_set(`chain_data`, '$.algorand.swapGroupDetail.assetInId', CAST(json_extract(`chain_data`, '$.algorand.swapGroupDetail.assetInId') AS TEXT)) WHERE CASE WHEN json_valid(`chain_data`) THEN json_type(`chain_data`, '$.algorand.swapGroupDetail.assetInId') = 'integer' END;
+--> statement-breakpoint
+UPDATE `transactions` SET `chain_data` = json_set(`chain_data`, '$.algorand.swapGroupDetail.assetOutId', CAST(json_extract(`chain_data`, '$.algorand.swapGroupDetail.assetOutId') AS TEXT)) WHERE CASE WHEN json_valid(`chain_data`) THEN json_type(`chain_data`, '$.algorand.swapGroupDetail.assetOutId') = 'integer' END;
+--> statement-breakpoint
+UPDATE `transactions` SET `balance_impacts_json` = (SELECT json_group_array(json(CASE WHEN json_type(`value`, '$.assetId') = 'integer' THEN json_set(`value`, '$.assetId', CAST(json_extract(`value`, '$.assetId') AS TEXT)) ELSE `value` END)) FROM json_each(`balance_impacts_json`)) WHERE CASE WHEN json_valid(`balance_impacts_json`) THEN EXISTS (SELECT 1 FROM json_each(`balance_impacts_json`) WHERE CASE WHEN `type` = 'object' THEN json_type(`value`, '$.assetId') = 'integer' END) END;
