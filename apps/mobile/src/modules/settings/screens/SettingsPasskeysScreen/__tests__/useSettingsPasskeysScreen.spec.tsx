@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     isPasskeysError: false,
     refetch: vi.fn(),
     removePasskey: vi.fn(),
+    recordRemovedPasskey: vi.fn(),
     isStatusLoading: false,
     isProviderActive: true,
     hasHDWallet: true,
@@ -54,6 +55,12 @@ vi.mock('@perawallet/wallet-core-passkeys', () => ({
         openProviderSettings: vi.fn(),
     }),
     useRemovePasskeyMutation: () => ({ removePasskey: mocks.removePasskey }),
+}))
+
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useMigrationGateStore: (
+        selector: (state: { recordRemovedPasskey: unknown }) => unknown,
+    ) => selector({ recordRemovedPasskey: mocks.recordRemovedPasskey }),
 }))
 
 vi.mock('@perawallet/wallet-core-security', () => ({
@@ -384,6 +391,29 @@ describe('useSettingsPasskeysScreen', () => {
             expect(mocks.requestSheet).toHaveBeenCalledTimes(1)
             expect(mocks.deletePasskeyFromBackup).not.toHaveBeenCalled()
             expect(mocks.removePasskey).toHaveBeenCalledWith(unbackedPasskey)
+        })
+
+        it('records the removal before deleting, so a kill in between cannot lose it', async () => {
+            mocks.recordRemovedPasskey.mockClear()
+            mocks.removePasskey.mockClear()
+
+            await requestDelete(unbackedPasskey)
+
+            expect(mocks.recordRemovedPasskey).toHaveBeenCalledExactlyOnceWith(
+                unbackedPasskey.id,
+            )
+            expect(mocks.recordRemovedPasskey).toHaveBeenCalledBefore(
+                mocks.removePasskey,
+            )
+        })
+
+        it('records nothing when the user cancels', async () => {
+            mocks.recordRemovedPasskey.mockClear()
+            mocks.requestSheet.mockResolvedValueOnce(false)
+
+            await requestDelete(unbackedPasskey)
+
+            expect(mocks.recordRemovedPasskey).not.toHaveBeenCalled()
         })
 
         // The backup keys on the raw keystore id; `Passkey.id` is its base64url

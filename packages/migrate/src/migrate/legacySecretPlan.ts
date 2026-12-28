@@ -83,7 +83,7 @@ const PROVEN_IMPORT_RESULTS: ReadonlySet<string> = new Set([
     'skipped-existing-verified',
 ])
 
-const isDiscarded = (
+export const isDiscarded = (
     address: string,
     migrated: Optional<WalletAccount>,
 ): boolean =>
