@@ -28,6 +28,7 @@ import {
 import type { ChainDescriptor } from '../models/descriptor'
 import type { ChainId, ChainMode, ChainNetwork } from '../models/identity'
 import type { ChainContext, ChainModule } from '../models/module'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 import { descriptorContractViolations } from './descriptor-contract'
 
 const network = (
@@ -66,7 +67,11 @@ const descriptor: ChainDescriptor = {
         name: 'Algo',
         decimals: 6,
     },
-    signing: { schemes: ['ed25519'], derivationPaths: {}, rawKeySchemes: [] },
+    signing: {
+        schemes: [TEST_SIGNING_SCHEMES.ed25519],
+        derivationPaths: {},
+        rawKeySchemes: [],
+    },
     protocol: {
         feeModel: 'flat',
         hasAccountNonce: false,

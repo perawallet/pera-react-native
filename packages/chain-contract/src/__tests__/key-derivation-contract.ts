@@ -19,7 +19,7 @@ import type {
     KeyDerivationRequest,
     KeyImportRequest,
 } from '../contracts/key-derivation'
-import type { DeriveOpts } from '../models/domain'
+import { signingSchemeKey, type DeriveOpts } from '../models/domain'
 
 export interface KeyDerivationContractFixtures {
     /** The chain's own codec: every derived or imported address must pass it. */
@@ -66,7 +66,7 @@ export const createFakeChainKeyStore = (
                 keyPairId: request.id,
                 publicKey: shapePublicKey(
                     fakeKeyBytes(
-                        `${seedRef}|${request.scheme}|${request.path}`,
+                        `${seedRef}|${signingSchemeKey(request.scheme)}|${request.path}`,
                     ),
                 ),
             }
@@ -76,7 +76,9 @@ export const createFakeChainKeyStore = (
             return {
                 keyPairId: request.id,
                 publicKey: shapePublicKey(
-                    fakeKeyBytes(`${request.scheme}|${bytes.join(',')}`),
+                    fakeKeyBytes(
+                        `${signingSchemeKey(request.scheme)}|${bytes.join(',')}`,
+                    ),
                 ),
             }
         },

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { AssetRef, SigningScheme } from './domain'
+import type { AssetRef, DerivationScheme, SigningScheme } from './domain'
 import type { ChainFamily, ChainId, ChainNetwork, NetworkId } from './identity'
 
 export interface NativeAssetInfo {
@@ -31,8 +31,8 @@ export type StandaloneSecret = 'mnemonic' | 'privateKey'
 
 export interface ChainSigning {
     schemes: readonly SigningScheme[]
-    /** Partial: a scheme whose keys are not path-derived (e.g. Algorand's Falcon) has none. */
-    derivationPaths: Partial<Record<SigningScheme, DerivationPathBuilder>>
+    /** The chain's path for each derivation its schemes use. */
+    derivationPaths: Partial<Record<DerivationScheme, DerivationPathBuilder>>
     /** Schemes whose keys a user can import from raw private-key bytes; a subset of `schemes`. */
     rawKeySchemes: readonly SigningScheme[]
     /** Absent on a chain without standalone accounts. */
