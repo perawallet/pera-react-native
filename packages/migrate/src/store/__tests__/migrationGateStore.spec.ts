@@ -209,6 +209,16 @@ describe('migrationGateStore', () => {
         })
     })
 
+    test('keeps the skipped account rows across launches', () => {
+        useMigrationGateStore.getState().setSkippedLegacyAccountRows(2)
+
+        expect(
+            useMigrationGateStore.persist
+                .getOptions()
+                .partialize?.(useMigrationGateStore.getState()),
+        ).toMatchObject({ skippedLegacyAccountRows: 2 })
+    })
+
     test('keeps the import results across launches and clears them on reset', () => {
         useMigrationGateStore
             .getState()

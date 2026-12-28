@@ -3777,6 +3777,7 @@
             "remove_all_accounts": "Tüm verileri sil ve çıkış yap",
             "remove_title": "Tüm verileri sil",
             "remove_message": "Kayıtlı hesapların da dahil olmak üzere cüzdandaki tüm verileri silmek üzeresin. Onaylamadan önce hesap passphrase’lerini başka bir yerde sakladığından emin ol. Aksi hâlde hesaplarını geri yükleyemezsin. Devam etmek istediğinden emin misin?",
+            "remove_unimported_warning": "Bu cihazda Pera’nın önceki sürümünden kalan ve içe aktarılmamış olabilecek cüzdanlar da var. Bunlar da silinecek. Onları korumak için önce içe aktar veya kurtarma passphrase’lerinin sende olduğundan emin ol.",
             "remove_confirm": "Evet, tüm hesapları sil ve çıkış yap",
             "remove_cancel": "Kalsın",
             "remove_success_title": "Verilerin başarıyla silindi",

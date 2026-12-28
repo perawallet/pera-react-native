@@ -75,6 +75,14 @@ vi.mock('@modules/settings/components/RatingsContent', () => ({
     RatingsContent: () => null,
 }))
 
+const mockHasUnimported = vi.hoisted(() => vi.fn())
+vi.mock('@perawallet/wallet-core-migrate', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-migrate')
+    >()),
+    hasUnimportedLegacyAccounts: mockHasUnimported,
+}))
+
 vi.mock('../useSettingsOptions', () => ({
     useSettingsOptions: vi.fn(() => ({
         settingsOptions: [],
@@ -99,6 +107,7 @@ describe('useSettingsScreen', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        mockHasUnimported.mockResolvedValue(false)
         routeCapabilities.deleteAllDataSuccessSheet = true
         mockRequestBottomSheet.mockResolvedValue(undefined)
         ;(useAppNavigation as Mock).mockReturnValue({
@@ -229,6 +238,64 @@ describe('useSettingsScreen', () => {
 
             expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
             expect(mockDeleteAllData).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            [false, 'settings.main.remove_message'],
+            [
+                true,
+                'settings.main.remove_unimported_warning\n\nsettings.main.remove_message',
+            ],
+        ])(
+            'names the accounts left to import only when there are some (%s)',
+            async (mayHaveUnimportedAccounts, message) => {
+                mockHasUnimported.mockResolvedValue(mayHaveUnimportedAccounts)
+                const { result } = renderHook(() => useSettingsScreen())
+
+                await act(async () => {
+                    await result.current.openDeleteConfirm()
+                })
+
+                const { contents } = mockRequestBottomSheet.mock.calls[0][0]
+                expect(contents.props.message).toBe(message)
+            },
+        )
+
+        it('names them when the check fails', async () => {
+            mockHasUnimported.mockRejectedValue(new Error('unreadable'))
+            const { result } = renderHook(() => useSettingsScreen())
+
+            await act(async () => {
+                await result.current.openDeleteConfirm()
+            })
+
+            expect(
+                mockRequestBottomSheet.mock.calls[0][0].contents.props.message,
+            ).toContain('settings.main.remove_unimported_warning')
+        })
+
+        it('opens the sheet only once the check has answered', async () => {
+            let answer = (_mayHave: boolean) => {}
+            mockHasUnimported.mockReturnValue(
+                new Promise<boolean>(resolve => {
+                    answer = resolve
+                }),
+            )
+            const { result } = renderHook(() => useSettingsScreen())
+
+            let opened: Promise<void> | undefined
+            await act(async () => {
+                opened = result.current.openDeleteConfirm()
+            })
+            expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+
+            await act(async () => {
+                answer(true)
+                await opened
+            })
+            expect(
+                mockRequestBottomSheet.mock.calls[0][0].contents.props.message,
+            ).toContain('settings.main.remove_unimported_warning')
         })
 
         it('clears data and shows the success sheet when user confirms', async () => {

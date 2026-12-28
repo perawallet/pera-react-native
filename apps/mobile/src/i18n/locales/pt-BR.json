@@ -3793,6 +3793,7 @@
             "remove_all_accounts": "Remover todos os dados e sair",
             "remove_title": "Excluir todos os dados",
             "remove_message": "Você está prestes a excluir todos os dados da wallet, incluindo suas contas salvas. Certifique-se de ter as passphrases das suas contas guardadas em outro lugar antes de confirmar. Caso contrário, você não conseguirá restaurar suas contas. Tem certeza de que deseja continuar?",
+            "remove_unimported_warning": "Este dispositivo também contém wallets da versão anterior do Pera que talvez não tenham sido importadas. Elas também serão excluídas. Para mantê-las, importe-as primeiro ou confirme que você tem as passphrases de recuperação delas.",
             "remove_confirm": "Sim, remover todas as contas e sair",
             "remove_cancel": "Manter",
             "remove_success_title": "Seus dados foram excluídos com sucesso",

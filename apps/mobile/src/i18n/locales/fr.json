@@ -3777,6 +3777,7 @@
             "remove_all_accounts": "Supprimer toutes les données et se déconnecter",
             "remove_title": "Supprimer toutes les données",
             "remove_message": "Vous êtes sur le point de supprimer toutes les données du wallet, y compris vos comptes enregistrés. Assurez-vous d’avoir conservé ailleurs les passphrases de vos comptes avant de confirmer. Sinon, vous ne pourrez pas restaurer vos comptes. Voulez-vous vraiment continuer ?",
+            "remove_unimported_warning": "Cet appareil contient aussi des wallets de la version précédente de Pera qui n’ont peut-être pas été importés. Ils seront également supprimés. Pour les conserver, importez-les d’abord ou assurez-vous d’avoir leurs passphrases de récupération.",
             "remove_confirm": "Oui, supprimer tous les comptes et se déconnecter",
             "remove_cancel": "Conserver",
             "remove_success_title": "Vos données ont été supprimées",

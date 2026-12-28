@@ -69,6 +69,8 @@ type MigrationGateState = {
      * `null` until the step has decided every session once.
      */
     waitingWalletConnectSessions: Nullable<string[]>
+    /** Pera 6 account rows and keys the accounts step could not use; `null` until a run has counted them. */
+    skippedLegacyAccountRows: Nullable<number>
 }
 
 type MigrationGateActions = {
@@ -80,6 +82,8 @@ type MigrationGateActions = {
     /** Call after the markers of the steps that got their data are written. */
     clearStepsWithoutData: (steps: readonly MigrationStepName[]) => void
     setWaitingWalletConnectSessions: (clientIds: string[]) => void
+    /** Call before the accounts marker advances. */
+    setSkippedLegacyAccountRows: (count: number) => void
     setLegacyWipeBlock: (block: Nullable<LegacyWipeBlock>) => void
     /** Call before deletion so the wipe can distinguish a retained legacy key. */
     recordRemovedAccount: (account: WalletAccount) => void
@@ -113,6 +117,7 @@ const initialState: MigrationGateState = {
     extrasReadDeferrals: {},
     stepsWithoutData: {},
     waitingWalletConnectSessions: null,
+    skippedLegacyAccountRows: null,
 }
 
 export const useMigrationGateStore = create<MigrationGateStore>()(
@@ -176,6 +181,8 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
                 })),
             setWaitingWalletConnectSessions: clientIds =>
                 set({ waitingWalletConnectSessions: clientIds }),
+            setSkippedLegacyAccountRows: count =>
+                set({ skippedLegacyAccountRows: count }),
             setLegacyWipeBlock: block => set({ legacyWipeBlock: block }),
             recordRemovedAccount: account => {
                 const { custody } = account
@@ -215,7 +222,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            // Only `skipped`, the wipe verdict, removals, import results, the deferral counts, the steps without data and the waiting sessions survive cold launches.
+            // Only `skipped`, the wipe verdict, removals, import results, the deferral counts, the steps without data, the waiting sessions and the skipped account rows survive cold launches.
             // Session-local fields (isChecking, needsMigration, dismissed,
             // hasStarted, isCheckInFlight, isWaitingOnFlag) re-evaluate on every launch.
             partialize: state => ({
@@ -229,6 +236,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
                 stepsWithoutData: state.stepsWithoutData,
                 waitingWalletConnectSessions:
                     state.waitingWalletConnectSessions,
+                skippedLegacyAccountRows: state.skippedLegacyAccountRows,
             }),
         },
     ),
