@@ -53,6 +53,7 @@ import type { MigrationDeps, MigrationRunOptions } from '../types'
 
 vi.mock('../runMigrationLoop', () => ({ runMigrationLoop: vi.fn() }))
 vi.mock('../runExtrasMigration', () => ({ runExtrasMigration: vi.fn() }))
+vi.mock('../migratePasskeys', () => ({}))
 
 const mockedRunMigrationLoop = runMigrationLoop as ReturnType<typeof vi.fn>
 const mockedRunExtrasMigration = runExtrasMigration as ReturnType<typeof vi.fn>

@@ -22,6 +22,8 @@ describe('migration-gate-store migration', () => {
             fixture: v0,
             expected: {
                 ...v0.state,
+                removedPasskeyIds: [],
+                arePasskeyRemovalsRecorded: false,
                 legacyImportResults: {},
                 accountNamesDeferrals: 0,
                 extrasReadDeferrals: {},
