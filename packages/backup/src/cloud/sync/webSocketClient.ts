@@ -169,9 +169,9 @@ export class BackupWebSocketClient {
                 this.params.onEvent({ kind: 'backupDeleted' })
                 return
             }
-            // `backupDeleted` wipes the on-device keys, so a new message type
-            // must never reach it by falling through. Adding one to the schema
-            // breaks this line until it is handled explicitly.
+            // `backupDeleted` can end in wiping the on-device keys, so a new
+            // message type must never reach it by falling through. Adding one
+            // to the schema breaks this line until it is handled explicitly.
             default: {
                 return message
             }
