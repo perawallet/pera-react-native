@@ -3,7 +3,8 @@ name: Linear / Release Sync
 # A green release build moves the Pera (PER) tickets named in its commit subjects:
 #
 #   nightly (alpha) or rc  -> In QA, assigned to QA
-#   store (vX.Y.Z)         -> Done, only from In QA or a later state
+#   store (vX.Y.Z)         -> Done, only from In QA or a later state, and labelled
+#                             "Release: vX.Y.Z" whatever the state
 #
 # The range is the previous tag on the same channel (tools/release/tickets.sh), so
 # a ticket reaches QA with the first build that can be installed to test it.
@@ -88,6 +89,7 @@ jobs:
               # Forward-only is not enough: In Progress is behind Done too, and
               # closing work QA has not had would be wrong.
               export LINEAR_MIN_FROM_STATUS="In QA"
+              export LINEAR_ADD_LABEL="Release: ${TAG}"
               ;;
           esac
           tickets=()

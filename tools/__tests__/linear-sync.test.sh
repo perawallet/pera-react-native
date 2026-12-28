@@ -30,6 +30,20 @@ case "$query" in
         jq -c '.variables' <<<"$body" >>"$STUB_WRITES"
         emit "{\"data\":{\"issueUpdate\":{\"success\":${STUB_UPDATE_SUCCESS:-true}}}}" "${STUB_UPDATE_CODE:-200}"
         ;;
+    *issueAddLabel*)
+        jq -c '.variables' <<<"$body" >>"$STUB_WRITES"
+        emit "{\"data\":{\"issueAddLabel\":{\"success\":${STUB_LABEL_ADD_SUCCESS:-true}}}}" 200
+        ;;
+    *issueLabelCreate*)
+        jq -c '.variables' <<<"$body" >>"$STUB_WRITES"
+        emit '{"data":{"issueLabelCreate":{"success":true,"issueLabel":{"id":"label-new"}}}}' 200
+        ;;
+    *issueLabels*)
+        jq -nc --arg l "${STUB_LABEL_ID:-}" \
+            '{data: {teams: {nodes: [{id: "team-uuid"}]},
+              issueLabels: {nodes: (if $l == "" then [] else [{id: $l}] end)}}}' |
+            { read -r out; emit "$out" 200; }
+        ;;
     *users*)
         nodes=$(jq -nc --argjson n "${STUB_USERS:-1}" '[range($n) | {id: "user-\(.)"}]')
         emit "{\"data\":{\"users\":{\"nodes\":${nodes}}}}" 200
@@ -55,8 +69,10 @@ case "$query" in
         jq -nc --arg id "$(jq -r '.variables.id' <<<"$body")" \
             --arg state "${STUB_STATE:-In Progress}" --arg team "${STUB_TEAM:-PER}" \
             --arg assignee "${STUB_ASSIGNEE:-}" --argjson states "$states" \
+            --arg labels "${STUB_ISSUE_LABELS:-}" \
             '{data: {issue: {id: "uuid", identifier: $id,
               assignee: (if $assignee == "" then null else {id: $assignee} end),
+              labels: {nodes: ($labels | split(",") | map({id: .}))},
               state: {name: $state}, team: {key: $team, states: {nodes: $states}}}}}' |
             { read -r out; emit "$out" "${STUB_ISSUE_CODE:-200}"; }
         ;;
@@ -267,6 +283,38 @@ expect "a release moves every delivered ticket" \
     "PER-2: 'In Progress' → 'Done'" "" \
     'length == 2' \
     -- "Done" "PER-1" "PER-2"
+
+expect "a store release labels the ticket and closes it" \
+    "'In QA' → 'Done'" "" \
+    '.[0] == {id: "uuid", labelId: "label-1"} and .[1].input == {stateId: "s-done"}' \
+    STUB_STATE="In QA" STUB_LABEL_ID=label-1 LINEAR_MIN_FROM_STATUS="In QA" \
+    LINEAR_ADD_LABEL="Release: v8.0.1" -- "Done" "PER-12"
+
+expect "a store release labels a ticket it does not close" \
+    "PER-12: labelled 'Release: v8.0.1'" "" \
+    '. == [{id: "uuid", labelId: "label-1"}]' \
+    STUB_LABEL_ID=label-1 LINEAR_MIN_FROM_STATUS="In QA" \
+    LINEAR_ADD_LABEL="Release: v8.0.1" -- "Done" "PER-12"
+
+expect "a missing release label is created on the team first" \
+    "created label 'Release: v8.0.1'" "" \
+    '.[0] == {input: {name: "Release: v8.0.1", teamId: "team-uuid"}} and .[1].labelId == "label-new"' \
+    STUB_STATE=Done LINEAR_ADD_LABEL="Release: v8.0.1" -- "Done" "PER-12"
+
+expect "a ticket that already has the label is not relabelled" \
+    "already labelled" "" '' \
+    STUB_STATE=Done STUB_LABEL_ID=label-1 STUB_ISSUE_LABELS=other,label-1 \
+    LINEAR_ADD_LABEL="Release: v8.0.1" -- "Done" "PER-12"
+
+expect "a failed label write is reported, not fatal" \
+    "adding label failed" "" \
+    'length == 1' \
+    STUB_STATE=Done STUB_LABEL_ID=label-1 STUB_LABEL_ADD_SUCCESS=false \
+    LINEAR_ADD_LABEL="Release: v8.0.1" -- "Done" "PER-12"
+
+expect "dry run neither creates nor adds a label" \
+    "would label PER-12" "" '' \
+    DRY_RUN=1 STUB_STATE=Done LINEAR_ADD_LABEL="Release: v8.0.1" -- "Done" "PER-12"
 
 if [ "$failures" -gt 0 ]; then
     echo "linear-sync: ${failures} failure(s)"

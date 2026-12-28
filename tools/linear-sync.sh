@@ -28,6 +28,9 @@ set -uo pipefail
 #   LINEAR_MIN_FROM_STATUS optional — act only on issues at this state or later
 #   LINEAR_ALLOW_BACKWARD  when "1": the target may be behind the current state;
 #                          pair it with LINEAR_ONLY_FROM_STATUSES
+#   LINEAR_ADD_LABEL       optional — team label to add to every issue of the
+#                          team, whatever its state; created if missing. The
+#                          store release uses it to record "Release: vX.Y.Z"
 #   LINEAR_THROTTLE_SECONDS optional — pause between issues (default 0.1)
 #   DRY_RUN                when "1": read and report, but withhold every write
 #
@@ -114,10 +117,36 @@ if [ -n "${LINEAR_ASSIGNEE:-}" ]; then
     fi
 fi
 
+LABEL_ID=""
+if [ -n "${LINEAR_ADD_LABEL:-}" ]; then
+    resp=$(gql 'query($team: String!, $name: String!) {
+  teams(filter: { key: { eq: $team } }) { nodes { id } }
+  issueLabels(filter: { team: { key: { eq: $team } }, name: { eq: $name } }) { nodes { id } }
+}' "$(jq -nc --arg team "$TEAM_KEY" --arg name "$LINEAR_ADD_LABEL" '{team: $team, name: $name}')")
+    if gql_ok "$resp"; then
+        LABEL_ID=$(body_of "$resp" | jq -r '.data.issueLabels.nodes[0].id // empty')
+        team_id=$(body_of "$resp" | jq -r '.data.teams.nodes[0].id // empty')
+        if [ -z "$LABEL_ID" ] && [ "${DRY_RUN:-}" = "1" ]; then
+            echo "  would create label '${LINEAR_ADD_LABEL}'" >&2
+            LABEL_ID=dry-run
+        elif [ -z "$LABEL_ID" ] && [ -n "$team_id" ]; then
+            resp=$(gql 'mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id } } }' \
+                "$(jq -nc --arg name "$LINEAR_ADD_LABEL" --arg team "$team_id" '{input: {name: $name, teamId: $team}}')" write)
+            gql_ok "$resp" && LABEL_ID=$(body_of "$resp" | jq -r '.data.issueLabelCreate.issueLabel.id // empty')
+            [ -n "$LABEL_ID" ] && echo "linear-sync: created label '${LINEAR_ADD_LABEL}'"
+        fi
+    fi
+    if [ -z "$LABEL_ID" ]; then
+        echo "::warning::linear-sync: could not find or create label '${LINEAR_ADD_LABEL}' — skipping labels"
+        degraded=1
+    fi
+fi
+
 ISSUE_QUERY='query($id: String!) {
   issue(id: $id) {
     id identifier
     assignee { id }
+    labels { nodes { id } }
     state { name }
     team { key states { nodes { id name type position } } }
   }
@@ -164,6 +193,25 @@ for key in $KEYS; do
     if [ "$team" != "$TEAM_KEY" ]; then
         echo "${key}: now in team ${team} — left alone"
         continue
+    fi
+
+    # Before the state gates: a release ships the code whatever column the
+    # ticket sits in, so the label goes on even when the state is left alone.
+    if [ -n "$LABEL_ID" ]; then
+        if jq -e --arg l "$LABEL_ID" 'any(.data.issue.labels.nodes[]; .id == $l)' <<<"$issue" >/dev/null; then
+            echo "${key}: already labelled '${LINEAR_ADD_LABEL}'"
+        elif [ "${DRY_RUN:-}" = "1" ]; then
+            echo "  would label ${key} '${LINEAR_ADD_LABEL}'" >&2
+        else
+            resp=$(gql 'mutation($id: String!, $labelId: String!) { issueAddLabel(id: $id, labelId: $labelId) { success } }' \
+                "$(jq -c --arg l "$LABEL_ID" '{id: .data.issue.id, labelId: $l}' <<<"$issue")" write)
+            if gql_ok "$resp" && [ "$(body_of "$resp" | jq -r '.data.issueAddLabel.success')" = "true" ]; then
+                echo "${key}: labelled '${LINEAR_ADD_LABEL}'"
+            else
+                echo "::warning::${key}: adding label failed (HTTP $(code_of "$resp"))"
+                degraded=1
+            fi
+        fi
     fi
 
     if ! current_rank=$(jq -re --arg name "$current" --arg parked "$PARKED" "$RANK_JQ" <<<"$issue" 2>/dev/null); then
