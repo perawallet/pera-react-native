@@ -27,6 +27,35 @@ import {
     type KeyStoreState,
 } from '@algorandfoundation/keystore-core'
 import { createKmsCore } from '../../../../../packages/kms/src/core/createKmsCore'
+
+// Stands in for a driver that fails before it takes over the bytes, as the
+// native one does when the master key can't be read.
+const failingPut = vi.hoisted(
+    (): { handed?: Uint8Array; isFailing: boolean } => ({ isFailing: false }),
+)
+
+vi.mock('@algorandfoundation/keystore-web', async importOriginal => {
+    const original =
+        await importOriginal<
+            typeof import('@algorandfoundation/keystore-web')
+        >()
+    return {
+        ...original,
+        createIndexedDBDriver: (
+            ...args: Parameters<typeof original.createIndexedDBDriver>
+        ) => {
+            const driver = original.createIndexedDBDriver(...args)
+            const put: typeof driver.put = async (id, material) => {
+                if (failingPut.isFailing && material.kind === 'bytes') {
+                    failingPut.handed = material.bytes
+                    throw new Error('master key unavailable')
+                }
+                return driver.put(id, material)
+            }
+            return { ...driver, put }
+        },
+    }
+})
 import { createPeraKeystore } from '../createKeystore.web'
 import { setEngineKeySource } from '../engineKeySource'
 import { slip10Ed25519Binding } from '../shims/slip10/binding'
@@ -101,6 +130,8 @@ describe('SLIP-10 ed25519 through the patched engine and the provider shim', () 
     beforeEach(() => {
         globalThis.indexedDB = new IDBFactory()
         setEngineKeySource(async () => Uint8Array.from(SESSION_KEY))
+        failingPut.isFailing = false
+        failingPut.handed = undefined
     })
 
     it('derives and signs both an XHD and a SLIP-10 key from one stored wallet', async () => {
@@ -217,6 +248,25 @@ describe('SLIP-10 ed25519 through the patched engine and the provider shim', () 
         expect(await keystore.export(id)).not.toHaveProperty('privateKey')
         expect(children).toHaveLength(1)
         expect(children[0].every(byte => byte === 0)).toBe(true)
+    })
+
+    it('wipes the copy of the child it could not seal', async () => {
+        const { keystore, store } = await freshKeystore()
+        await storeEntropy(keystore)
+        failingPut.isFailing = true
+
+        await expect(
+            keystore.deriveFromSeed!(
+                `${SEED_ID}-entropy`,
+                SLIP10_PATH,
+                slip10Options('sol-0'),
+            ),
+        ).rejects.toThrow('master key unavailable')
+
+        // A 16-byte PKCS#8 prefix and the 32-byte key.
+        expect(failingPut.handed).toHaveLength(48)
+        expect(failingPut.handed!.every(byte => byte === 0)).toBe(true)
+        expect(store.state.keys.map(k => k.id)).not.toContain('sol-0')
     })
 
     it.each([
