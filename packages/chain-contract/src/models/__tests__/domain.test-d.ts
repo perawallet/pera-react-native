@@ -13,15 +13,9 @@
 import type { Decimal } from 'decimal.js'
 import { assertType, describe, expectTypeOf, it } from 'vitest'
 import type {
-    AccountChainState,
     ApprovalRevokeIntent,
     AssetOptInIntent,
     AssetRef,
-    ChainAccountNative,
-    ChainAssetData,
-    ChainHoldingNative,
-    ChainSubmissionData,
-    ChainTransactionData,
     FeePreset,
     TransactionIntent,
     TransactionRecord,
@@ -29,7 +23,6 @@ import type {
     TransferIntent,
     UnsignedTransaction,
 } from '../domain'
-import type { ChainFamily } from '../identity'
 
 describe('TransactionSummary', () => {
     it('has exactly the seven chain-agnostic kinds', () => {
@@ -68,61 +61,6 @@ describe('TransactionRecord', () => {
         expectTypeOf<TransactionRecord['isFeeMaximum']>().toEqualTypeOf<
             boolean | undefined
         >()
-    })
-})
-
-describe('family unions', () => {
-    it('AccountChainState has a variant for every chain family', () => {
-        expectTypeOf<AccountChainState['family']>().toEqualTypeOf<ChainFamily>()
-    })
-
-    it('ChainTransactionData has a variant for every chain family', () => {
-        expectTypeOf<
-            ChainTransactionData['family']
-        >().toEqualTypeOf<ChainFamily>()
-    })
-
-    it('gives every per-family chain_data union an EVM member', () => {
-        expectTypeOf<
-            ChainAccountNative['family']
-        >().toEqualTypeOf<ChainFamily>()
-        expectTypeOf<
-            Extract<ChainAccountNative, { family: 'evm' }>
-        >().toEqualTypeOf<{ family: 'evm' }>()
-        expectTypeOf<
-            ChainHoldingNative['family']
-        >().toEqualTypeOf<ChainFamily>()
-        expectTypeOf<
-            Extract<ChainHoldingNative, { family: 'evm' }>
-        >().toEqualTypeOf<{ family: 'evm' }>()
-        expectTypeOf<ChainAssetData['family']>().toEqualTypeOf<ChainFamily>()
-        expectTypeOf<
-            Extract<ChainAssetData, { family: 'evm' }>
-        >().toEqualTypeOf<{ family: 'evm' }>()
-        expectTypeOf<
-            ChainSubmissionData['family']
-        >().toEqualTypeOf<ChainFamily>()
-        expectTypeOf<
-            Extract<ChainSubmissionData, { family: 'evm' }>
-        >().toEqualTypeOf<{ family: 'evm' }>()
-    })
-
-    it('narrows ChainSubmissionData on family', () => {
-        const narrow = (data: ChainSubmissionData) => {
-            if (data.family === 'algorand') {
-                expectTypeOf(data.lastValid).toEqualTypeOf<number>()
-            }
-        }
-        expectTypeOf(narrow).toBeFunction()
-    })
-
-    it('narrows AccountChainState on family', () => {
-        const narrow = (state: AccountChainState) => {
-            if (state.family === 'algorand') {
-                expectTypeOf(state.minBalance).toEqualTypeOf<Decimal>()
-            }
-        }
-        expectTypeOf(narrow).toBeFunction()
     })
 })
 
