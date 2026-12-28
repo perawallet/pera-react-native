@@ -498,7 +498,7 @@ describe('useInboxQuery', () => {
                 vi.mocked(fetchInbox).mockResolvedValue(
                     buildResponse([buildSignRequest('pending')]),
                 )
-                await act(() => vi.advanceTimersByTimeAsync(3_100))
+                await act(() => vi.advanceTimersByTimeAsync(3100))
 
                 expect(result.current.inbox.data).toHaveLength(1)
             })
@@ -525,7 +525,7 @@ describe('useInboxQuery', () => {
                 vi.mocked(fetchInbox).mockResolvedValue(
                     buildResponse([buildSignRequest('pending')]),
                 )
-                await act(() => vi.advanceTimersByTimeAsync(3_100))
+                await act(() => vi.advanceTimersByTimeAsync(3100))
 
                 expect(result.current.inbox.data).toHaveLength(1)
             })

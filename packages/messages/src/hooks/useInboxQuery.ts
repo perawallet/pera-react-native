@@ -35,7 +35,7 @@ import { useNotificationsStore } from '../store'
 import { sortInboxItems } from '../utils'
 
 const INBOX_IN_FLIGHT_POLL_INTERVAL_MS = 10_000
-const INBOX_LOST_REQUEST_POLL_INTERVAL_MS = 3_000
+const INBOX_LOST_REQUEST_POLL_INTERVAL_MS = 3000
 
 const addressesOn = (
     accounts: readonly WalletAccount[],
