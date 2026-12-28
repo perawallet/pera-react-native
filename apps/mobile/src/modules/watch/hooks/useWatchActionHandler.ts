@@ -37,8 +37,8 @@ import type {
 } from '../watchActionState'
 import { useWatchSummaryContext } from './useWatchSummaryContext'
 
-// WatchSessionBridge.swift answers `openPhone` 20 s after the action reached the
-// phone, so this budget runs from that arrival too, not from when JS first saw it.
+// WatchSessionBridge.swift and WatchActions.kt answer `openPhone` 20 s after the
+// action reached the phone, so this budget runs from that arrival too, not from when JS first saw it.
 const WATCH_ACTION_TIMEOUT_MS = 15_000
 
 // Falls back to now for a stamp that is missing, or ahead of the JS clock, which

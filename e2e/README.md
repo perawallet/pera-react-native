@@ -136,7 +136,7 @@ Each test has a five-minute timeout; override it with `E2E_TEST_TIMEOUT="10 minu
 
 ```sh
 pip install -r e2e/requirements.txt
-(cd apps/mobile/android && E2E_FIXTURES=1 APP_ENV=development ./gradlew assembleRelease)
+(cd apps/mobile/android && E2E_FIXTURES=1 APP_ENV=development ./gradlew :app:assembleRelease)
 (cd apps/mobile && E2E_FIXTURES=1 APP_ENV=development npx expo run:ios --configuration Release --device <simulator-udid> --no-bundler)
 appium &                                     # the suite talks to a device through this
 ANDROID_UDID=emulator-5554 E2E_RESULTS_DIR=e2e/results/android e2e/tools/run.sh android

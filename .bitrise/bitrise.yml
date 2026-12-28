@@ -448,8 +448,8 @@ workflows:
 
             if [ "${E2E_BUILD:-}" == "true" ]; then
               # E2E build: the APK only, never sent to Firebase or Play.
-              TASKS="assembleRelease"
-              if [ "$CLEAN" == "true" ]; then TASKS="clean assembleRelease"; fi
+              TASKS=":app:assembleRelease"
+              if [ "$CLEAN" == "true" ]; then TASKS="clean :app:assembleRelease"; fi
               (cd android && CI=true ./gradlew $TASKS)
             elif [ "$DISTRIBUTION" == "firebase" ]; then
               bundle exec fastlane android deploy_firebase flavor:$ANDROID_FLAVOR clean:$CLEAN
