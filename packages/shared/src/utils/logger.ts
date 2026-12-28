@@ -284,7 +284,9 @@ class Logger {
             messageOrError instanceof Error
                 ? messageOrError.message
                 : messageOrError
-        const line = redactSensitiveUrl(`${prefix} ${message}`)
+        // Redacted before the prefix goes on: a message that starts with a secret
+        // parameter only matches at the start of the text.
+        const line = `${prefix} ${redactSensitiveUrl(`${message}`)}`
 
         // A throwing getter (e.g. a native module's `code` accessor) must not
         // escape into the caller's error handler — this file's whole premise is

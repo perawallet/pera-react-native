@@ -571,6 +571,14 @@ describe('logging', () => {
             )
         })
 
+        test('redacts a secret parameter that starts the message', () => {
+            logger.error('mnemonic=abandon abandon art')
+
+            expect(console.error).toHaveBeenCalledWith(
+                '[ERROR] mnemonic=[REDACTED]',
+            )
+        })
+
         test('redacts mnemonic-bearing URLs in logger context', () => {
             const errorReporter = vi.fn()
             logger.setErrorReporter(errorReporter)
@@ -1491,6 +1499,26 @@ describe('logging', () => {
             )
         })
 
+        test('masks an address padded to a 32-byte log topic', () => {
+            const topic = `0x${EVM_ADDRESS.slice(2).padStart(64, '0')}`
+            const transfer = `0x${'ddf252ad'.repeat(8)}`
+
+            expect(
+                redactSensitiveUrl(`"topics":["${transfer}",null,"${topic}"]`),
+            ).toBe(`"topics":["${transfer}",null,"<address>"]`)
+        })
+
+        test.each([
+            [`solana%253A${SOLANA_ADDRESS}`, 'solana%253A<address>'],
+            [`bip122%25253A${BITCOIN_ADDRESS}`, 'bip122%25253A<address>'],
+            [
+                `first\\n${SOLANA_ADDRESS}\\t${BITCOIN_ADDRESS}`,
+                'first\\n<address>\\t<address>',
+            ],
+        ])('masks an address glued to an escape in %s', (input, expected) => {
+            expect(redactSensitiveUrl(input)).toBe(expected)
+        })
+
         test('keeps error and function names readable', () => {
             const stack = [
                 'CardVerificationSessionNotReadyError: not ready',
@@ -1506,6 +1534,11 @@ describe('logging', () => {
             'NTRZR6HGMMZGYMJKUNVNLKLA427ACAVIPFNC6JHA5XNBQQHW7MWA',
             '6f1c2a9e-3b4d-4c8a-9f0e-1d2c3b4a5e6f',
             'ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG',
+            // Zero-free hex is also valid base58.
+            'at run (https://app.example/js/web/index-9f3c1a7e5b2d4c8e6a1f3b9d7c5e2a4f.js:1:2345)',
+            '9F3C1A7E5B2D4C8E6A1F3B9D7C5E2A4F',
+            `0x${'1'.padStart(64, '0')}`,
+            `0x${(10n ** 24n).toString(16).padStart(64, '0')}`,
         ])('leaves hashes, ids and urls without an address as %s', input => {
             expect(redactSensitiveUrl(input)).toBe(input)
         })

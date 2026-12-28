@@ -118,21 +118,26 @@ const ADDRESS_FORMATS: Readonly<
 > = {
     // Unanchored, so a longer base32 run holding an address is masked too.
     algorand: /[A-Z2-7]{58}/,
-    // Only the end is bounded: a double-encoded `%253A` leaves `3A` glued in
-    // front, and the lookahead keeps 64-hex transaction hashes readable.
-    evm: /0x[0-9a-f]{40}(?![0-9a-f])/i,
+    // The end lookahead keeps 64-hex transaction hashes readable. Log topics
+    // and ABI arguments pad an address with 24 zeros; 8 more make it a number.
+    evm: /0x(?:0{24}(?!0{8}))?[0-9a-f]{40}(?![0-9a-f])/i,
     solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
     bitcoin:
         /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
 }
 
-// A percent escape is its own token, or the `3A` of `%3A` would join the
-// address after it and hide it from the anchored formats.
-const URL_TOKEN = /%[0-9a-f]{2}|[a-z0-9]+/gi
+// A percent escape (`%3A`, or `%253A` encoded twice) or a JSON `\n` is its own
+// token, or it would join the address after it and hide it from the anchored
+// formats.
+const URL_TOKEN = /%(?:25)*[0-9a-f]{2}|\\[nrt]|[a-z0-9]+/gi
 
 // The Solana and Bitcoin formats are only letters and digits, which long
 // camelCase names in our stacks fit too.
 const CODE_NAME = /^[A-Z]?[a-z]+(?:[A-Z][a-z]+)*$/
+
+// A hex digest, like the md5 in a web chunk's name, passes for base58 when it
+// has no 0. The letter keeps the all-ones Solana address masked.
+const HEX_DIGEST = /^(?=\d*[a-f])[0-9a-f]{26,44}$/i
 
 // EVM call data holds addresses without their `0x`, at offsets we can't rely
 // on, so a run longer than a 32-byte hash keeps only its function selector.
@@ -145,7 +150,8 @@ const EVM_CALL_DATA = /(0x[0-9a-f]{8})[0-9a-f]{57,}/i
 const maskAddresses = (text: string): string =>
     text.replace(URL_TOKEN, token =>
         Object.values(ADDRESS_FORMATS).some(format => format.test(token)) &&
-        !CODE_NAME.test(token)
+        !CODE_NAME.test(token) &&
+        !HEX_DIGEST.test(token)
             ? '<address>'
             : token.replace(EVM_CALL_DATA, '$1<data>'),
     )
