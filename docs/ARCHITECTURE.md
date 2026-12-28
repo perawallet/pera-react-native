@@ -407,6 +407,7 @@ when the app reinitializes (see `BaseStoreState`).
 | `assets`         | Asset information and pricing                                |
 | `chain-algorand` | Algorand chain: node/indexer access and per-package adapters |
 | `chain-ethereum` | Ethereum chain: JSON-RPC client and per-package adapters     |
+| `chain-solana`   | Solana's per-family contract types only                      |
 | `signing`        | Transaction signing and submission                           |
 | `database`       | Local persistence                                            |
 | `settings`       | User preferences                                             |
