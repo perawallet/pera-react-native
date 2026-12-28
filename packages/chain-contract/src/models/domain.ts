@@ -540,7 +540,7 @@ export interface DeriveOpts {
     scheme: SigningScheme
     /** Address encoding can differ per network (e.g. a bech32 testnet prefix). */
     networkId: NetworkId
-    /** Set only for a declared path other than the chain's first. The chain must give such a key an id of its own. */
+    /** Set only for a declared path other than the chain's first. The chain must give such a key an id of its own, or throw `HdPathUnsupportedError` if it can't derive on it. */
     hdPath?: HdPathTemplate
 }
 

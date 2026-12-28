@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { HdPathUnsupportedError } from '../errors'
 import type { DeriveOpts, SigningScheme } from '../models/domain'
 import type { ChainId } from '../models/identity'
 import { createChainAdapterRegistry } from '../registry'
@@ -88,6 +89,15 @@ export interface KeyDerivation {
         bytes: Uint8Array,
         opts: DeriveOpts,
     ): Promise<ImportedAccount>
+}
+
+/**
+ * For a chain that declares a single HD path. Throws
+ * {@link HdPathUnsupportedError} when `opts.hdPath` is set, so the caller never
+ * gets the first path's key back for another one.
+ */
+export const assertFirstHdPath = (chainId: ChainId, opts: DeriveOpts): void => {
+    if (opts.hdPath) throw new HdPathUnsupportedError(chainId, opts.hdPath)
 }
 
 export const keyDerivations =
