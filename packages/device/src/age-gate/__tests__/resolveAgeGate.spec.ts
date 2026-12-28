@@ -95,6 +95,54 @@ describe('resolveAgeGate', () => {
         expect(useAgeGateStore.getState().status).toBe('minor')
     })
 
+    it.each([false, true])(
+        'records nothing on a deferred answer when force_platform_age_gate is %s',
+        async forcePlatform => {
+            ageGate.requestAgeRange.mockResolvedValue({
+                status: 'unknown',
+                source: 'platform',
+                isDeferred: true,
+            })
+            remoteConfig.getBooleanValue.mockReturnValue(forcePlatform)
+
+            const result = await resolveAgeGate()
+
+            expect(result).toEqual({ kind: 'deferred' })
+            expect(useAgeGateStore.getState().status).toBeNull()
+        },
+    )
+
+    it('asks the platform again after a deferred answer and records what it says', async () => {
+        ageGate.requestAgeRange
+            .mockResolvedValueOnce({
+                status: 'unknown',
+                source: 'platform',
+                isDeferred: true,
+            })
+            .mockResolvedValueOnce({ status: 'adult', source: 'platform' })
+
+        await resolveAgeGate()
+        const result = await resolveAgeGate()
+
+        expect(ageGate.requestAgeRange).toHaveBeenCalledTimes(2)
+        expect(result).toEqual({ kind: 'resolved', status: 'adult' })
+        expect(useAgeGateStore.getState().status).toBe('adult')
+    })
+
+    it('keeps an earlier minor decision when a forced re-check is deferred', async () => {
+        useAgeGateStore.getState().setDecision('minor', 'platform')
+        ageGate.requestAgeRange.mockResolvedValue({
+            status: 'unknown',
+            source: 'platform',
+            isDeferred: true,
+        })
+
+        const result = await resolveAgeGate({ force: true })
+
+        expect(result).toEqual({ kind: 'deferred' })
+        expect(useAgeGateStore.getState().status).toBe('minor')
+    })
+
     it('force re-runs even when a minor decision is cached', async () => {
         useAgeGateStore.getState().setDecision('minor', 'self-declared')
         ageGate.requestAgeRange.mockResolvedValue({

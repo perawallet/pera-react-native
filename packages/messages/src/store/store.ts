@@ -23,6 +23,7 @@ const STORE_NAME = 'notifications-store'
 
 const initialState = {
     notificationDisabledAccounts: [] as string[],
+    inboxPollUntil: 0,
 }
 
 export const useNotificationsStore: UseBoundStore<
@@ -53,6 +54,7 @@ export const useNotificationsStore: UseBoundStore<
             isAccountNotificationEnabled: (address: string) => {
                 return !get().notificationDisabledAccounts.includes(address)
             },
+            setInboxPollUntil: inboxPollUntil => set({ inboxPollUntil }),
             resetState: () => set(initialState),
         }),
         {

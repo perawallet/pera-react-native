@@ -397,7 +397,7 @@ export const useAccountAssetList = ({
             try {
                 await optOut({
                     sender: accountAddress,
-                    assetId: BigInt(item.assetId),
+                    assetId: item.assetId,
                     creator: asset?.creator.address,
                     maxFee,
                 })

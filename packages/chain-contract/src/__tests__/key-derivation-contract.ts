@@ -20,6 +20,7 @@ import type {
     KeyImportRequest,
 } from '../contracts/key-derivation'
 import { signingSchemeKey, type DeriveOpts } from '../models/domain'
+import { testHdPath } from './hd-paths'
 
 export interface KeyDerivationContractFixtures {
     /** The chain's own codec: every derived or imported address must pass it. */
@@ -183,6 +184,25 @@ export const keyDerivationContractTests = (
             expect(codec.isValid(first.address, deriveOpts.networkId)).toBe(
                 true,
             )
+        })
+
+        it('rejects an HD path it does not declare', async () => {
+            const kms = createKeyStore()
+            const hdPath = testHdPath({
+                scheme: deriveOpts.scheme,
+                purpose: 9999,
+                coinType: 9999,
+            })
+
+            // By name: a chain package runs this suite from source but takes
+            // the error from `dist`, so `instanceof` would fail there.
+            await expect(
+                makeDerivation().deriveAccount(kms, SEED, 0, 0, {
+                    ...deriveOpts,
+                    hdPath,
+                }),
+            ).rejects.toMatchObject({ name: 'HdPathUnsupportedError' })
+            expect(kms.derivations).toEqual([])
         })
 
         it.runIf(fixtures.unsupportedOpts !== undefined)(

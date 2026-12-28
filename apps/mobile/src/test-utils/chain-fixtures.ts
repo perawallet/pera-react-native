@@ -48,7 +48,7 @@ const ethereumNetwork = (
     isDefaultForTier: false,
     status: 'active',
     nativeRef: {
-        kind: 'algorand',
+        family: 'algorand',
         genesisId: network.id,
         genesisHash: `${network.id}-hash`,
     },

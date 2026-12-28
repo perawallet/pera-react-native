@@ -28,15 +28,12 @@ describe('useIsNativeAssetId', () => {
     })
 
     it.each([ALGORAND_MAINNET, ETHEREUM_SEPOLIA])(
-        'matches the native id in every shape an id arrives in ($chainId)',
+        'matches the native id ($chainId)',
         scope => {
             registerFakeAssetsAdapter({ chainId: scope.chainId })
             const { result } = renderHook(() => useIsNativeAssetId(scope))
-            const native = FAKE_NATIVE_ASSET.assetId
 
-            expect(result.current(native)).toBe(true)
-            expect(result.current(Number(native))).toBe(true)
-            expect(result.current(BigInt(native))).toBe(true)
+            expect(result.current(FAKE_NATIVE_ASSET.assetId)).toBe(true)
         },
     )
 
@@ -46,7 +43,6 @@ describe('useIsNativeAssetId', () => {
         )
 
         expect(result.current('31566704')).toBe(false)
-        expect(result.current(31566704n)).toBe(false)
         expect(result.current(null)).toBe(false)
         expect(result.current(undefined)).toBe(false)
     })

@@ -14,6 +14,7 @@ import {
     hdPathHolds,
     type HdPathTemplate,
 } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { InvalidHdPathError } from './errors'
 import type { HdIndex } from './models'
 
@@ -94,6 +95,30 @@ export const hdPathMatchesIndex = (
                 ('index' in segment ? index[segment.index] : segment.value),
         )
     )
+}
+
+/**
+ * The index at which `template` gives `hdPath`, or `undefined` when it gives it
+ * at none, a path of another shape included. An index the template has no
+ * segment for is 0.
+ */
+export const findHdPathIndex = (
+    hdPath: string,
+    template: HdPathTemplate,
+): Optional<HdIndex> => {
+    let numbers: readonly number[]
+    try {
+        numbers = parseHdPath(hdPath, template)
+    } catch (error) {
+        if (error instanceof InvalidHdPathError) return undefined
+        throw error
+    }
+    const index: HdIndex = { account: 0, keyIndex: 0 }
+    for (const [i, segment] of template.segments.entries()) {
+        if ('index' in segment) index[segment.index] = numbers[i]!
+    }
+    // A fixed segment with another value parses, but no index gives it.
+    return hdPathMatchesIndex(hdPath, index, template) ? index : undefined
 }
 
 /** Throws {@link InvalidHdPathError}: `'malformed'` when unparseable, `'mismatch'` when it names other coordinates. */
