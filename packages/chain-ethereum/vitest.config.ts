@@ -28,6 +28,11 @@ export default defineConfig({
         globals: true,
         environment: 'node',
         setupFiles: [vmGlobalsSetup, './vitest.setup.ts'],
+        typecheck: {
+            enabled: true,
+            include: ['src/**/*.test-d.ts'],
+            tsconfig: './tsconfig.typecheck.json',
+        },
     },
     resolve: {
         conditions: ['default'],
