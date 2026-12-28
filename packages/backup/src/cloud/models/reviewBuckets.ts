@@ -325,22 +325,14 @@ export const isAddressInBackup = (
         key => isAccountKey(key) || isSecretsItemKey(key),
     )
 
-/**
- * Whether the latest sync succeeded and the backup holds a live record naming
- * every address in `addresses`, plus the live secret that record restores
- * from. A record with no secret to restore from reads false.
- * Fails closed: an empty list, a missing or unreadable record, or a secret
- * with no cached address all read false.
- */
-export const isAccountRestorableFromLatestSync = (
-    syncState: Nullable<SyncState>,
+/** Whether a live record names every address in `addresses` and the live
+ *  secret it restores from is there too. */
+export const isAccountHeldWithSecret = (
+    { items: tracked }: SyncState,
     addresses: readonly string[],
 ): boolean => {
-    if (syncState?.lastSyncResult !== 'SUCCESS' || addresses.length === 0) {
-        return false
-    }
-
-    const items = Object.entries(syncState.items)
+    if (addresses.length === 0) return false
+    const items = Object.entries(tracked)
     const liveSecretAddresses = liveSecretAddressesOf(items)
     return items.some(
         ([key, item]) =>
@@ -353,6 +345,48 @@ export const isAccountRestorableFromLatestSync = (
             accountRecordCoverage(item, liveSecretAddresses) === 'with-secret',
     )
 }
+
+/** Whether the user, here or on another device, took the account out of the
+ *  backup. Its record decides; legacy items do only when it has none. */
+export const isAccountLeftOut = (
+    { items }: SyncState,
+    addresses: readonly string[],
+): boolean => {
+    const named = Object.entries(items).filter(
+        ([key, item]) =>
+            isAccountKey(key) &&
+            addressesOfItem(item).some(address => addresses.includes(address)),
+    )
+    const records = named.filter(([key]) => isAccountRecordKey(key))
+    const deciding = records.length > 0 ? records : named
+    return (
+        deciding.length > 0 &&
+        deciding.every(
+            // Empty `heldChains`: deleted elsewhere while the account was not
+            // here, so having it now is a fresh import, not a choice.
+            ([, item]) =>
+                item.pendingDelete === true ||
+                (item.status === BackupItemStatus.IGNORED &&
+                    item.heldChains?.length !== 0),
+        )
+    )
+}
+
+/**
+ * Whether the latest sync finished and the backup holds a live record naming
+ * every address in `addresses`, plus the live secret that record restores
+ * from. A record with no secret to restore from reads false.
+ * Fails closed: an empty list, a missing or unreadable record, or a secret
+ * with no cached address all read false.
+ */
+export const isAccountRestorableFromLatestSync = (
+    syncState: Nullable<SyncState>,
+    addresses: readonly string[],
+): boolean =>
+    syncState != null &&
+    syncState.lastSyncResult !== null &&
+    syncState.lastSyncResult !== 'FAILED' &&
+    isAccountHeldWithSecret(syncState, addresses)
 
 export const isContactBackedUp = (
     syncState: Nullable<SyncState>,

@@ -90,7 +90,9 @@ export type SyncItemState = {
     settingsFields?: SettingsDocument
 }
 
-export type BackupSyncResult = 'SUCCESS' | 'FAILED'
+/** `INCOMPLETE`: the sync finished, but an account was left out because its key
+ *  could not be read, and the backup does not hold it. */
+export type BackupSyncResult = 'SUCCESS' | 'INCOMPLETE' | 'FAILED'
 
 export type SyncState = {
     backupId: BackupId
