@@ -359,6 +359,11 @@
             "title_timeout": "Çok uzun sürdü",
             "body_timeout": "İstek zamanında tamamlanmadı. Ağını kontrol et ve tekrar dene."
         },
+        "open_site": {
+            "title": "Bu site açılsın mı?",
+            "body": "Bu bağlantı, bir Pera sitesi olmayan {{host}} adresini açar. Yalnızca siteyi tanıyor ve güveniyorsan devam et.",
+            "confirm": "Siteyi aç"
+        },
         "select_chain": {
             "title": "Bu adres hangi blokzincirde?"
         }

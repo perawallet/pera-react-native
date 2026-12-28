@@ -33,6 +33,7 @@ import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
 import { useWebView, toValidatedBrowserUrl } from '@modules/webview'
+import { toPeerHostLabel } from '@utils/peerDisplay'
 import {
     getPreferredDappIcon,
     toConnectionPermissions,
@@ -129,6 +130,8 @@ export type UseSettingsWalletConnectDetailsScreenResult = {
     isLoading: boolean
     deleteModalState: ReturnType<typeof useModalState>
     handleDelete: () => void
+    /** Host of the dApp-asserted peer url, for display. */
+    peerUrlLabel: Optional<string>
     handleOpenLink: () => void
     /** The session's first EVM chain; absent when it holds none. */
     evmChainId: Optional<ChainId>
@@ -233,6 +236,7 @@ export const useSettingsWalletConnectDetailsScreen = (
         isLoading,
         deleteModalState,
         handleDelete,
+        peerUrlLabel: toPeerHostLabel(connection.peer.url),
         handleOpenLink,
         evmChainId,
         activeEvmAccount,

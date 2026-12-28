@@ -33,6 +33,7 @@ export const SourceMetadataView = ({
         displayName,
         verificationTier,
         requestOriginLabel,
+        urlLabel,
         handlePressUrl,
     } = useSourceMetadataView(metadata, verifiedOrigin)
 
@@ -70,11 +71,11 @@ export const SourceMetadataView = ({
                         />
                     )}
                 </PWView>
-                {!!metadata.url && (
+                {!!urlLabel && (
                     <PWButton
                         variant='link'
                         onPress={handlePressUrl}
-                        title={metadata.url}
+                        title={urlLabel}
                         testID='signing_source_url'
                     />
                 )}

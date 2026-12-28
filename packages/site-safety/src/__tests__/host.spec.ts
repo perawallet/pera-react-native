@@ -37,6 +37,12 @@ describe('toSiteHost', () => {
         )
     })
 
+    it('ends the host at a backslash, as browsers do', () => {
+        expect(
+            toSiteHost('https://evil.example\\@perawallet.app/')?.ascii,
+        ).toBe('evil.example')
+    })
+
     it('reads a host made of a long run of dots in linear time', () => {
         const dots = '.'.repeat(100_000)
 

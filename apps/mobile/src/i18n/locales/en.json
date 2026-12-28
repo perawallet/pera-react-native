@@ -359,6 +359,11 @@
             "title_timeout": "Took too long",
             "body_timeout": "The request didn't complete in time. Check your network and try again."
         },
+        "open_site": {
+            "title": "Open this site?",
+            "body": "This link opens {{host}}, which is not a Pera site. Continue only if you know and trust it.",
+            "confirm": "Open site"
+        },
         "select_chain": {
             "title": "Which blockchain is this address on?"
         }

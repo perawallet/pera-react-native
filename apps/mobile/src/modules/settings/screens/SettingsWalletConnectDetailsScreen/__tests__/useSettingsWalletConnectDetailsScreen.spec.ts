@@ -448,6 +448,18 @@ describe('useSettingsWalletConnectDetailsScreen — hostile peer URL gating', ()
         expect(mocks.pushWebView).not.toHaveBeenCalled()
     })
 
+    it('names the real host of a disguised peer URL and does not open it', () => {
+        const { result } = renderHook(() =>
+            useSettingsWalletConnectDetailsScreen(
+                connectionRow('https://perawallet.app@evil.example/'),
+            ),
+        )
+        act(() => result.current.handleOpenLink())
+
+        expect(result.current.peerUrlLabel).toBe('evil.example')
+        expect(mocks.pushWebView).not.toHaveBeenCalled()
+    })
+
     it('opens the WebView for a valid https peer URL', () => {
         const { result } = renderHook(() =>
             useSettingsWalletConnectDetailsScreen(
