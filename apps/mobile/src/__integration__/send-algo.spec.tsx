@@ -259,16 +259,20 @@ describe('Flow: Send ALGO end-to-end (Confirmation → Processing → Success)',
             { timeout: 10_000 },
         )
         expect(
-            screen.getByText(i18n.t('send_funds.success.title')),
+            screen.getByText(i18n.t('send_funds.success.pending_title')),
         ).toBeTruthy()
         expect(
-            screen.getByText(i18n.t('send_funds.success.view_in_explorer')),
+            screen.getByText(
+                i18n.t('send_funds.success.view_on_explorer', {
+                    explorer: 'Pera Explorer',
+                }),
+            ),
         ).toBeTruthy()
         expect(screenAtBroadcast).toContain(
-            'Your transaction is being processed by the Algorand network.',
+            'Your transaction is being sent to the Algorand network.',
         )
         expect(screen.getByTestId('send_success').textContent).toContain(
-            'Your transaction was successfully received by the Algorand network',
+            'Your transaction was sent to the Algorand network and is waiting for confirmation.',
         )
 
         // Algod POST happened with the signed, grouped transaction.

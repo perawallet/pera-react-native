@@ -542,6 +542,24 @@ describe('useSwapExecution', () => {
         expect(result.current.txIds).toEqual(['group-1-id', 'group-2-id'])
     })
 
+    it('tells the caller a broadcast swap has not been seen to land', async () => {
+        resolveWith({
+            kind: 'success',
+            orderId: '1',
+            txIds: ['tx-1'],
+            isUnconfirmed: true,
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'success',
+            isPaidOutLater: false,
+            isUnconfirmed: true,
+        })
+    })
+
     describe('haptics', () => {
         const failedSubmission = (error: unknown) =>
             failWith({
