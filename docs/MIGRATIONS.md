@@ -265,8 +265,8 @@ the newest bundled tag whatever the run did; `<store name>/v<to version>`;
 ### What never appears in an event
 
 Key material, addresses, account names, key ids, storage keys, raw error messages or stacks, device
-ids, free text. Addresses are out although `docs/SECURITY.md` allows them in logs: one ties an event to
-a person, and counts already answer "how often".
+ids, free text. Addresses are out because one ties an event to a person, and counts already answer
+"how often".
 
 ### Sinks
 

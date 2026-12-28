@@ -113,21 +113,6 @@ const dropWebUrlQueries = (input: string): string =>
             base + (STACK_POSITION_REGEX.exec(query)?.[0] ?? ''),
     )
 
-/** Idempotent on plain strings with no query or JSON syntax. */
-export const redactSensitiveUrl = (input: string): string => {
-    let out = input
-    if (out.includes('?')) {
-        out = dropWebUrlQueries(out)
-    }
-    if (out.includes('=')) {
-        out = out.replace(SENSITIVE_QUERY_REGEX, `$1${REDACTED}`)
-    }
-    if (out.includes('"')) {
-        out = out.replace(SENSITIVE_JSON_REGEX, `$1"${REDACTED}"`)
-    }
-    return out
-}
-
 const ADDRESS_FORMATS: Readonly<
     Record<ChainFamily | 'solana' | 'bitcoin', RegExp>
 > = {
@@ -145,13 +130,54 @@ const ADDRESS_FORMATS: Readonly<
 // address after it and hide it from the anchored formats.
 const URL_TOKEN = /%[0-9a-f]{2}|[a-z0-9]+/gi
 
-/** Replaces anything written like an address of a known format with `<address>`. */
-export const maskAddresses = (text: string): string =>
+// The Solana and Bitcoin formats are only letters and digits, which long
+// camelCase names in our stacks fit too.
+const CODE_NAME = /^[A-Z]?[a-z]+(?:[A-Z][a-z]+)*$/
+
+// EVM call data holds addresses without their `0x`, at offsets we can't rely
+// on, so a run longer than a 32-byte hash keeps only its function selector.
+const EVM_CALL_DATA = /(0x[0-9a-f]{8})[0-9a-f]{57,}/i
+
+/**
+ * Replaces anything written like an address of a known format with `<address>`,
+ * and cuts long `0x` data to its first 4 bytes.
+ */
+const maskAddresses = (text: string): string =>
     text.replace(URL_TOKEN, token =>
-        Object.values(ADDRESS_FORMATS).some(format => format.test(token))
+        Object.values(ADDRESS_FORMATS).some(format => format.test(token)) &&
+        !CODE_NAME.test(token)
             ? '<address>'
-            : token,
+            : token.replace(EVM_CALL_DATA, '$1<data>'),
     )
+
+// Two addresses mask to the same key, which would drop one of the entries.
+const maskedKey = (key: string, target: Record<string, unknown>): string => {
+    const masked = maskAddresses(key)
+    if (masked === key) return key
+    let candidate = masked
+    for (let n = 2; candidate in target; n++) candidate = `${masked} (${n})`
+    return candidate
+}
+
+/**
+ * Takes any text, not only a URL: drops web URL queries, redacts secrets and
+ * masks addresses. Running it twice gives the same result.
+ */
+export const redactSensitiveUrl = (input: string): string => {
+    let out = input
+    if (out.includes('?')) {
+        out = dropWebUrlQueries(out)
+    }
+    if (out.includes('=')) {
+        out = out.replace(SENSITIVE_QUERY_REGEX, `$1${REDACTED}`)
+    }
+    if (out.includes('"')) {
+        out = out.replace(SENSITIVE_JSON_REGEX, `$1"${REDACTED}"`)
+    }
+    // Last: WEB_URL_REGEX stops at `<`, so masking first would keep the query
+    // that follows a masked path segment.
+    return maskAddresses(out)
+}
 
 // `message` and `stack` are typed as strings but a native module can set either
 // to anything; redactSensitiveUrl would throw on a non-string and cost the whole
@@ -166,13 +192,13 @@ const MAX_REDACT_DEPTH = 8
 const TRUNCATED = '[…]'
 
 /**
- * Every string value also goes through `redactSensitiveUrl`, so a stray URL
- * under a non-sensitive key still gets its query params scrubbed. An `Error`
- * found while walking becomes its `ownProperties` serialization, each field
- * walked in turn; a top-level context Error never reaches here (see
- * `redactSensitiveContext`). Typed arrays become a `[Ctor(length)]`
- * placeholder rather than being enumerated byte by byte, and cycles or depth
- * past MAX_REDACT_DEPTH short-circuit.
+ * Every string value also goes through `redactSensitiveUrl`, so a stray URL or
+ * address under a non-sensitive key is still scrubbed, and object keys get
+ * their addresses masked. An `Error` found while walking becomes its
+ * `ownProperties` serialization, each field walked in turn; a top-level context
+ * Error never reaches here (see `redactSensitiveContext`). Typed arrays become
+ * a `[Ctor(length)]` placeholder rather than being enumerated byte by byte, and
+ * cycles or depth past MAX_REDACT_DEPTH short-circuit.
  */
 const redactSensitiveValue = (
     value: unknown,
@@ -221,7 +247,7 @@ const redactSensitiveValue = (
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value)) {
         const isScopedSignData = isSignDataPayload && k.toLowerCase() === 'data'
-        out[k] =
+        out[maskedKey(k, out)] =
             isSensitiveKey(k) || isScopedSignData
                 ? REDACTED
                 : redactSensitiveValue(v, depth + 1, seen)
@@ -264,7 +290,7 @@ export const redactSensitiveContext = (context: LogContext): LogContext => {
     const seen = new WeakSet<object>()
     const out: LogContext = {}
     for (const [k, v] of Object.entries(context)) {
-        out[k] = redactedValueAt(k, v, seen)
+        out[maskedKey(k, out)] = redactedValueAt(k, v, seen)
     }
     return out
 }
