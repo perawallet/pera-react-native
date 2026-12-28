@@ -33,7 +33,7 @@ const networkOf = (tier: NetworkTier, caip2: string): ChainNetwork => ({
     displayName: tier,
     isDefaultForTier: true,
     caip2,
-    nativeRef: { kind: 'evm', eip155ChainId: 0 },
+    nativeRef: { family: 'evm' },
     status: 'active',
 })
 

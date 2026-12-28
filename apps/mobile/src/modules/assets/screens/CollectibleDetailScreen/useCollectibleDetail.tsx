@@ -272,7 +272,7 @@ export const useCollectibleDetail = (
         try {
             await optOut({
                 sender: accountAddress,
-                assetId: BigInt(assetId),
+                assetId,
                 creator: asset.creator.address,
                 maxFee,
             })

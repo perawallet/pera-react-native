@@ -156,7 +156,7 @@ const resolveNetwork = (
 
     const known = algorandDescriptor.networks.find(network => {
         const ref = network.nativeRef
-        if (ref.kind !== 'algorand') return false
+        if (ref.family !== 'algorand') return false
         return kind === 'net'
             ? network.id === wanted || ref.genesisId === wanted
             : normalizeGenesisHash(ref.genesisHash) === wanted

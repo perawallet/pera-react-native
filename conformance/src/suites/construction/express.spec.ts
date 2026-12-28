@@ -92,7 +92,7 @@ describe('express send construction conformance', () => {
             scope,
             sender: sender.address,
             receiver: receiver.address,
-            assetId,
+            assetId: assetId.toString(),
             amount,
             funding,
         })
@@ -169,7 +169,7 @@ describe('express send construction conformance', () => {
             scope,
             sender: sender.address,
             receiver: receiver.address,
-            assetId,
+            assetId: assetId.toString(),
             amount,
             funding,
         })
