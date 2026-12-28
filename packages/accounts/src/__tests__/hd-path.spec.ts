@@ -11,7 +11,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
+import {
+    buildHdPath,
+    type HdPathTemplate,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     FOUR_LEVEL_HD_PATH,
     PURPOSE_HD_PATHS,
@@ -19,12 +22,26 @@ import {
 } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     assertHdPathMatches,
+    findHdPathIndex,
     hdPathMatchesIndex,
     parseHdPath,
 } from '../hd-path'
 
 const FIVE_LEVEL = testHdPath({ coinType: 60 })
 const [, BIP84] = PURPOSE_HD_PATHS
+/** Holds the account where `FIVE_LEVEL` holds the key index. */
+const SHIFTED: HdPathTemplate = {
+    ...FIVE_LEVEL,
+    segments: [
+        { value: 0, isHardened: true },
+        { value: 0, isHardened: false },
+        {
+            index: 'account',
+            isHardened: false,
+            walk: { gapLimit: 5, indexLimit: 50 },
+        },
+    ],
+}
 
 describe('parseHdPath', () => {
     it.each([
@@ -91,6 +108,35 @@ describe('hdPathMatchesIndex', () => {
                 FOUR_LEVEL_HD_PATH,
             ),
         ).toBe(false)
+    })
+})
+
+describe('findHdPathIndex', () => {
+    it.each([
+        ['five-level', FIVE_LEVEL, { account: 4, keyIndex: 9 }],
+        ['four-level', FOUR_LEVEL_HD_PATH, { account: 4, keyIndex: 0 }],
+    ])(
+        'gives back the index a %s path was built from',
+        (_label, template, index) => {
+            const path = buildHdPath(template, index)
+
+            expect(findHdPathIndex(path, template)).toEqual(index)
+        },
+    )
+
+    it('reads each number as the index its segment holds', () => {
+        expect(findHdPathIndex("m/44'/60'/0'/0/3", SHIFTED)).toEqual({
+            account: 3,
+            keyIndex: 0,
+        })
+    })
+
+    it.each([
+        ["m/44'/283'/2'/0/7", 'another coin type', FIVE_LEVEL],
+        ["m/44'/60'/2'/0'", 'another shape', FIVE_LEVEL],
+        ["m/44'/60'/2'/0/7", 'a fixed segment with another value', SHIFTED],
+    ])('finds no index for %s (%s)', (path, _label, template) => {
+        expect(findHdPathIndex(path, template)).toBeUndefined()
     })
 })
 

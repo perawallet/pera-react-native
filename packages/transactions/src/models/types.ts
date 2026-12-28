@@ -24,7 +24,7 @@ export const TransactionHistoryStatuses = {
 } as const satisfies Record<string, TransactionHistoryStatus>
 
 export interface TransactionAssetSummary {
-    /** Decimal string — uint64 ids must never live in a JS number. */
+    /** Chain-native and opaque, as on `AssetRef`. */
     assetId: string
     name: string
     unitName: string
@@ -39,7 +39,7 @@ export interface TransactionAssetSummary {
  * account is the sender.
  */
 export interface TransactionBalanceImpact {
-    /** Decimal string; "0" for ALGO. */
+    /** Chain-native and opaque, as on `AssetRef`; native assets have one too. */
     assetId: string
     unitName: string
     /** 0-19. */
