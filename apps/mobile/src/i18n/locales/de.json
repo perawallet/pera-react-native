@@ -3779,6 +3779,7 @@
             "remove_all_accounts": "Alle Daten entfernen und abmelden",
             "remove_title": "Alle Daten löschen",
             "remove_message": "Du bist dabei, alle Daten im Wallet zu löschen, einschließlich deiner gespeicherten Konten.  Stelle sicher, dass du die Passphrasen deiner Konten an anderer Stelle gespeichert hast, bevor du bestätigst.  Du kannst deine Konten andernfalls nicht wiederherstellen.  Möchtest du wirklich fortfahren?",
+            "remove_unimported_warning": "Auf diesem Gerät befinden sich auch Wallets aus der vorherigen Version von Pera, die möglicherweise nicht importiert wurden. Sie werden ebenfalls gelöscht. Wenn du sie behalten möchtest, importiere sie zuerst oder stelle sicher, dass du ihre Wiederherstellungs\u00ADphrasen hast.",
             "remove_confirm": "Ja, alle Konten entfernen und abmelden",
             "remove_cancel": "Behalten",
             "remove_success_title": "Deine Daten wurden erfolgreich gelöscht",

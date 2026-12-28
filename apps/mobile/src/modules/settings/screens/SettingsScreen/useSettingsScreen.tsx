@@ -13,12 +13,16 @@
 import { useCallback } from 'react'
 import { Linking } from 'react-native'
 
-import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
+import {
+    hasUnimportedLegacyAccounts,
+    useMigrationGateStore,
+} from '@perawallet/wallet-core-migrate'
 import {
     deferToNextCycle,
     generateUniqueId,
     logger,
 } from '@perawallet/wallet-core-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { useAppNavigation } from '@hooks/useAppNavigation'
@@ -124,13 +128,23 @@ export const useSettingsScreen = () => {
     }, [navigation, requestBottomSheet])
 
     const openDeleteConfirm = useCallback(async () => {
+        const mayHaveUnimportedAccounts = await hasUnimportedLegacyAccounts(
+            getProvider().migration,
+        ).catch((error: unknown) => {
+            logger.warn('Could not check for unimported accounts', { error })
+            return true
+        })
         const confirmed = await requestBottomSheet<boolean>({
             contents: (
                 <ConfirmActionContent
                     icon='trash'
                     iconVariant='error'
                     title={t('settings.main.remove_title')}
-                    message={t('settings.main.remove_message')}
+                    message={
+                        mayHaveUnimportedAccounts
+                            ? `${t('settings.main.remove_unimported_warning')}\n\n${t('settings.main.remove_message')}`
+                            : t('settings.main.remove_message')
+                    }
                     confirmLabel={t('settings.main.remove_confirm')}
                     cancelLabel={t('settings.main.remove_cancel')}
                     testID='settings_delete_all_confirm_bottom_sheet'

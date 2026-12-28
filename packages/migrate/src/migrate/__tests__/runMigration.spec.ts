@@ -19,6 +19,7 @@ import {
     setMigrationOutcomeSink,
     type MigrationOutcomeEvent,
     type ReadFailureReason,
+    type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import {
     LegacyStoreReadError,
@@ -46,6 +47,7 @@ import {
     ALL_MIGRATION_STEPS,
     MIGRATION_STEP_TARGET_VERSIONS,
     getStepTargetVersions,
+    hasUnimportedLegacyAccounts,
 } from '../stepVersions'
 import type { MigrationDeps, MigrationRunOptions } from '../types'
 
@@ -1458,6 +1460,102 @@ describe('step-version health logging', () => {
             expect(skippedOf('contacts')).toBe(5)
             expect(skippedOf('walletConnect')).toBe(6)
             expect(skippedOf('passkeys')).toBe(5)
+        })
+
+        describe('skipped account rows', () => {
+            beforeEach(() => useMigrationGateStore.getState().resetState())
+
+            const dataSkipping = (
+                hdSeeds: number,
+                preSixxAccounts: ReadResult<number> = readValue(0),
+            ): LegacyMigrationData => {
+                const reads = createLegacyReadReport('android', readValue(0))
+                return {
+                    ...emptyLegacyData(),
+                    reads: {
+                        ...reads,
+                        android: {
+                            ...reads.android!,
+                            preSixxAccounts,
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    },
+                }
+            }
+            const serviceFor = (
+                data: LegacyMigrationData,
+                completed: MigrationStepVersions = {},
+            ) =>
+                buildMigrationService({
+                    getLegacyData: vi.fn().mockResolvedValue(data),
+                    getCompletedStepVersions: vi
+                        .fn()
+                        .mockResolvedValue(completed),
+                })
+            const owesContacts = () => ({ ...allStepsAtTarget(), contacts: 1 })
+            const stored = () =>
+                useMigrationGateStore.getState().skippedLegacyAccountRows
+
+            it('are recorded before the accounts step finishes', async () => {
+                const recordedAtMarker: unknown[] = []
+                const service = serviceFor(dataSkipping(2))
+                vi.mocked(service.setCompletedStepVersions).mockImplementation(
+                    async () => {
+                        recordedAtMarker.push(stored())
+                    },
+                )
+
+                await runMigration(service, buildDeps())
+
+                expect(recordedAtMarker[0]).toBe(2)
+            })
+
+            it.each([2, 0])(
+                'are counted (%i) for a user whose accounts finished before the count existed',
+                async count => {
+                    const service = serviceFor(
+                        dataSkipping(count),
+                        owesContacts(),
+                    )
+                    await expect(
+                        hasUnimportedLegacyAccounts(service),
+                    ).resolves.toBe(true)
+
+                    await runMigration(service, buildDeps())
+
+                    expect(stored()).toBe(count)
+                    vi.mocked(
+                        service.getCompletedStepVersions,
+                    ).mockResolvedValue(allStepsAtTarget())
+                    await expect(
+                        hasUnimportedLegacyAccounts(service),
+                    ).resolves.toBe(count > 0)
+                },
+            )
+
+            it('are not lowered by a run that imports no accounts', async () => {
+                useMigrationGateStore.getState().setSkippedLegacyAccountRows(2)
+
+                await runMigration(
+                    serviceFor(dataSkipping(0), owesContacts()),
+                    buildDeps(),
+                )
+
+                expect(stored()).toBe(2)
+            })
+
+            it('stay uncounted while the pre-6 copy can not be read', async () => {
+                await runMigration(
+                    serviceFor(dataSkipping(0, readFailed('locked'))),
+                    buildDeps(),
+                )
+
+                expect(stored()).toBeNull()
+            })
         })
 
         it.each([
