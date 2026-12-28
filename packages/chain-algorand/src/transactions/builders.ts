@@ -192,13 +192,15 @@ export const buildOptOutGroups = async ({
         partition(parsed, AtomicTransactionComposer.MAX_GROUP_SIZE).map(
             chunk => {
                 const composer = client.newGroup()
-                for (const { sender, assetId, creator } of chunk) {
+                for (const { sender, assetId } of chunk) {
                     composer.addAssetTransfer({
                         sender,
                         receiver: sender,
                         assetId,
                         amount: 0n,
-                        closeAssetTo: creator,
+                        // Not to the creator: a deposit that lands after the
+                        // balance check then fails this instead of going there.
+                        closeAssetTo: sender,
                     })
                 }
                 return buildGroup(client, composer, [], allowFeeReview)
