@@ -25,8 +25,12 @@ public class PeraKeyValueIntegrityModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PeraKeyValueIntegrity")
 
-    Function("preserveIfDamaged") { (id: String) throws -> [String: String] in
-      ["status": try Self.preserveIfDamaged(id: id).rawValue]
+    Function("preserveIfDamaged") { (id: String, isRemembered: Bool?) throws -> [String: String] in
+      ["status": try Self.preserveIfDamaged(id: id, isRemembered: isRemembered ?? false).rawValue]
+    }
+
+    Function("forgetDamage") { (id: String) throws in
+      try Self.forgetDamage(id: id)
     }
 
     Function("discardPreserved") { (id: String) throws in
@@ -53,38 +57,75 @@ public class PeraKeyValueIntegrityModule: Module {
     directory.appendingPathComponent("preserved", isDirectory: true)
   }
 
-  private static func preserveIfDamaged(id: String) throws -> Status {
-    let fileManager = FileManager.default
+  private static func preserveIfDamaged(id: String, isRemembered: Bool) throws -> Status {
     let directory = try directory()
     let dataURL = directory.appendingPathComponent(id)
     let metaURL = directory.appendingPathComponent(id + ".crc")
-    guard fileManager.fileExists(atPath: dataURL.path) else { return .absent }
-    let data: Data
-    do {
-      data = try Data(contentsOf: dataURL)
-    } catch {
-      throw FileUnreadableException()
+    let noteURL = damageNote(id: id, in: directory)
+    guard var data = try read(dataURL), !data.isEmpty else { return .absent }
+    if KeyValueFile.isDamaged(data: data, meta: try read(metaURL)) {
+      // The AutoFill extension may be mid-write: the data and its CRC sit in two files.
+      Thread.sleep(forTimeInterval: 0.05)
+      data = try read(dataURL) ?? Data()
     }
-    if data.isEmpty { return .absent }
-    if !isDamaged(data: data, metaURL: metaURL) { return .intact }
+    if !KeyValueFile.isDamaged(data: data, meta: try read(metaURL)) {
+      return FileManager.default.fileExists(atPath: noteURL.path) ? .preserved : .intact
+    }
     try copyAside(id: id, dataURL: dataURL, metaURL: metaURL, directory: directory)
+    if isRemembered { try writeNote(to: noteURL) }
+    repair(dataURL: dataURL, metaURL: metaURL)
     return .preserved
   }
 
-  private static func isDamaged(data: Data, metaURL: URL) -> Bool {
-    guard let meta = try? Data(contentsOf: metaURL), meta.count >= 32 else { return true }
-    let crc = readUInt32(meta, at: 0)
-    let version = readUInt32(meta, at: 4)
-    let actualSize: Int
-    if version >= 3 {
-      actualSize = Int(readUInt32(meta, at: 28))
-    } else if data.count >= 4 {
-      actualSize = Int(readUInt32(data, at: 0))
-    } else {
-      return true
+  private static func read(_ url: URL) throws -> Data? {
+    guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+    guard let data = try? Data(contentsOf: url) else { throw FileUnreadableException() }
+    return data
+  }
+
+  // Under the lock MMKV takes on the same file, and read again there: the extension may
+  // have finished a write since. When it can't finish, the file stays damaged and MMKV
+  // recovers what it can.
+  private static func repair(dataURL: URL, metaURL: URL) {
+    let descriptor = open(metaURL.path, O_RDWR)
+    guard descriptor >= 0 else { return }
+    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+    defer { close(descriptor) }
+    var attempts = 0
+    while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+      attempts += 1
+      if attempts == 20 { return }
+      Thread.sleep(forTimeInterval: 0.05)
     }
-    if actualSize + 4 > data.count { return true }
-    return crc32(data, from: 4, count: actualSize) != crc
+    defer { flock(descriptor, LOCK_UN) }
+    guard let data = try? Data(contentsOf: dataURL), let meta = try? Data(contentsOf: metaURL),
+      KeyValueFile.isDamaged(data: data, meta: meta),
+      let repair = KeyValueFile.repair(data: data, meta: meta)
+    else { return }
+    try? handle.write(contentsOf: KeyValueFile.repairedMeta(meta, repair))
+    try? handle.synchronize()
+  }
+
+  private static func damageNote(id: String, in directory: URL) -> URL {
+    preservedDirectory(in: directory).appendingPathComponent(id + ".damaged")
+  }
+
+  // On disk before the repair, which leaves nothing else to tell the damage by.
+  private static func writeNote(to url: URL) throws {
+    do {
+      try Data([1]).write(to: url)
+      let handle = try FileHandle(forWritingTo: url)
+      defer { try? handle.close() }
+      try handle.synchronize()
+    } catch {
+      throw CopyFailedException()
+    }
+  }
+
+  private static func forgetDamage(id: String) throws {
+    let note = damageNote(id: id, in: try directory())
+    guard FileManager.default.fileExists(atPath: note.path) else { return }
+    try FileManager.default.removeItem(at: note)
   }
 
   private static func copyAside(id: String, dataURL: URL, metaURL: URL, directory: URL) throws {
@@ -119,30 +160,6 @@ public class PeraKeyValueIntegrityModule: Module {
     for name in names where name.hasPrefix(id + ".") {
       try fileManager.removeItem(at: preserved.appendingPathComponent(name))
     }
-  }
-
-  private static func readUInt32(_ data: Data, at offset: Int) -> UInt32 {
-    UInt32(data[offset]) | UInt32(data[offset + 1]) << 8 | UInt32(data[offset + 2]) << 16
-      | UInt32(data[offset + 3]) << 24
-  }
-
-  // zlib's CRC-32, the one MMKV stores: "123456789" gives 0xCBF43926.
-  private static let crcTable: [UInt32] = (0..<256).map { index -> UInt32 in
-    var value = UInt32(index)
-    for _ in 0..<8 {
-      value = value & 1 != 0 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1
-    }
-    return value
-  }
-
-  private static func crc32(_ data: Data, from start: Int, count: Int) -> UInt32 {
-    var crc: UInt32 = 0xFFFF_FFFF
-    data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-      for index in start..<(start + count) {
-        crc = crcTable[Int((crc ^ UInt32(bytes[index])) & 0xFF)] ^ (crc >> 8)
-      }
-    }
-    return crc ^ 0xFFFF_FFFF
   }
 }
 

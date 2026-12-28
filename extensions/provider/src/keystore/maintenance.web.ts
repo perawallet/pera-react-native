@@ -94,9 +94,20 @@ export const runPasskeyCredentialSplit =
 
 export const hasKeyMaterial = (_id: string): boolean => false
 
+export const mayHaveLostKeyMaterial = (_id: string): boolean => false
+
+export const isKeyMaterialDamaged = async (_id: string): Promise<boolean> =>
+    false
+
+export const isKeystoreFileUnopened = (): boolean => false
+
+export const forgetKeystoreDamage = (): void => {}
+
 export const hasSealedMaterial = (): boolean => false
 
 export const isOnlyDeviceSecretSealed = (): boolean => false
+
+export const isMoreThanDeviceSecretSealed = (): boolean => false
 
 export const removeUnreadableDeviceSecrets = (
     _copyFaults: readonly MasterKeyFault[],

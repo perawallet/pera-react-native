@@ -168,7 +168,38 @@ describe('deleteAccountKeys', () => {
         )
     })
 
+    test.each(['seed-ed25519', 'legacy-id', 'lost-acc1-idx0-dt9'])(
+        'keeps a seed that may derive a missing key (%s)',
+        async missingId => {
+            const removal = deleteAccountKeys(
+                { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+                holders([accountOf('b', missingId)]),
+            )
+
+            await expect(removal).rejects.toBeInstanceOf(
+                AccountKeyCopiesRemainError,
+            )
+            expect(keyRemoval()).toHaveBeenCalledWith('key-a')
+            expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+        },
+    )
+
+    test.each(['ed25519', 'quantum-pqk1', 'acc0-idx1-dt9', 'eth-acc0-idx1'])(
+        "deletes a seed while the missing key is another seed's (%s)",
+        async suffix => {
+            setKeystore(['seed'], ['key-a', 'seed'], ['other'])
+
+            await deleteAccountKeys(
+                { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+                holders([accountOf('b', `other-${suffix}`)]),
+            )
+
+            expect(removeKeyTreeSpy).toHaveBeenCalled()
+        },
+    )
+
     test('forgets the copies before the delete and compacts after it', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['key-b', 'seed-b'])
         await deleteAccountKeys(
             {
                 accountId: 'a',

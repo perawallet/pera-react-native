@@ -167,6 +167,9 @@
                 "title": "Unlock Your Device",
                 "body": "Pera can't read the keys to your wallets while this device is locked. Unlock your device, then tap “Try again”.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost."
             },
+            "pin_lost": {
+                "prompt": "Confirm it's you to set a new PIN"
+            },
             "keystore_missing": {
                 "title": "Wallet Keys Not Found",
                 "body": "The key that unlocks your wallets is missing from this device. This can happen after moving to a new phone. Do not delete or reinstall the app and do not clear its data.\n\nIf Pera still opens on your old phone, keep that phone, don't erase it, and use it to view and write down your recovery passphrases.",

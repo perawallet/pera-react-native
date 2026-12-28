@@ -18,7 +18,8 @@ import {
     resetKeystoreMigrationModule,
 } from '../migrationsLedger'
 
-vi.mock('@algorandfoundation/react-native-keystore', () => ({
+vi.mock('@algorandfoundation/react-native-keystore', async () => ({
+    ...(await import('../migrations/__fixtures__/storageFiles')).storageFiles,
     nameInGeneration: (name: string) => name,
 }))
 

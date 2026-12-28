@@ -94,6 +94,7 @@ const mocks = vi.hoisted(() => {
         applyLaunchAccountPreference: vi.fn(),
         hydrateAccountChainStates: vi.fn(),
         backfillAccountRecords: vi.fn(),
+        requireNewPinIfLost: vi.fn(async () => undefined),
         reconcileAccountsAndKeys: vi.fn(),
         restartApp: vi.fn(),
     }
@@ -139,6 +140,10 @@ vi.mock('@tanstack/query-async-storage-persister', () => ({
 vi.mock('expo-splash-screen', () => ({
     hideAsync: vi.fn(),
     preventAutoHideAsync: vi.fn(),
+}))
+
+vi.mock('../bootstrap/requireNewPinIfLost', () => ({
+    requireNewPinIfLost: mocks.requireNewPinIfLost,
 }))
 
 vi.mock('../providers/QueryProvider', () => ({
@@ -297,6 +302,27 @@ describe('useAppBootstrap', () => {
         ).toBeLessThan(
             mocks.hydrateAccountChainStates.mock.invocationCallOrder[0],
         )
+    })
+
+    it('looks for a lost PIN only once the keystore migrations are done', async () => {
+        const maintenance = Promise.withResolvers<unknown>()
+        mocks.runKeystoreMaintenance.mockReturnValue(maintenance.promise)
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(mocks.requireNewPinIfLost).not.toHaveBeenCalled()
+
+        maintenance.resolve({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
+            failedDecodeIds: [],
+        })
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(mocks.requireNewPinIfLost).toHaveBeenCalledOnce()
     })
 
     it('tells the reconciliation how many keystore records could not be decoded', async () => {
@@ -525,6 +551,10 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.bootstrapped).toBe(false)
         expect(result.current.initError).toBe('keystore')
+
+        act(() => result.current.retryBootstrap())
+
+        expect(mocks.restartApp).toHaveBeenCalledOnce()
     })
 
     it('reports a keystore initError when sealed records have no readable master key', async () => {

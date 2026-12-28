@@ -31,6 +31,8 @@ vi.mock('@algorandfoundation/react-native-keystore', async () => {
     const state = await import(`${dist}/storage/state.js`)
 
     return {
+        ...(await import('../migrations/__fixtures__/storageFiles'))
+            .storageFiles,
         nameInGeneration: (name: string) => name,
         MATERIAL_PREFIX: driver.MATERIAL_PREFIX,
         METADATA_PREFIX: driver.METADATA_PREFIX,

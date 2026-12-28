@@ -167,6 +167,9 @@
                 "title": "Desbloquea tu dispositivo",
                 "body": "Pera no puede leer las claves de tus billeteras mientras este dispositivo esté bloqueado. Desbloquea tu dispositivo y luego toca «Reintentar».\n\nNo elimines ni reinstales la app y no borres sus datos: las claves de tus billeteras están guardadas en este dispositivo y podrían perderse."
             },
+            "pin_lost": {
+                "prompt": "Confirma que eres tú para configurar un nuevo PIN"
+            },
             "keystore_missing": {
                 "title": "No se encontraron las claves de la wallet",
                 "body": "La clave que desbloquea tus wallets no está en este dispositivo. Puede ocurrir al cambiar de teléfono. No elimines ni reinstales la app y no borres sus datos.\n\nSi Pera todavía se abre en tu teléfono anterior, consérvalo, no lo borres y úsalo para ver y anotar tus passphrases de recuperación.",

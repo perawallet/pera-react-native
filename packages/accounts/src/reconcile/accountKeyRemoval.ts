@@ -42,6 +42,10 @@ import {
 } from '../store'
 import { isNamedByPreservedRecord } from '../store/preservedRecords'
 
+// What a key's id adds to its seed's id.
+const SEED_CHILD_ID =
+    /-(ed25519|quantum(-pqk1)?|acc\d+-idx\d+-dt\d+|eth-acc\d+-idx\d+)$/
+
 const parentOfKeyId = (
     keyId: string,
     keys: KeystoreSnapshot,
@@ -108,13 +112,31 @@ export const deleteAccountKeys = async (
     for (const keyId of tombstone.keyIds.filter(isDeletable)) {
         await getProvider().key.store.remove(keyId)
     }
+    const missingKeyIds = accountKeyIds(holders.accounts).filter(
+        id => !keys.some(key => key.id === id),
+    )
+    // The seed may be the only way to derive a missing key again. A missing key
+    // whose own seed is gone too counts for every seed: the same phrase may have
+    // been imported again under another id.
+    const mayDeriveMissingKey = (seedId: string) =>
+        missingKeyIds.some(id => {
+            const ownSeedId = id.replace(SEED_CHILD_ID, '')
+            return (
+                ownSeedId === seedId || !keys.some(key => key.id === ownSeedId)
+            )
+        })
     // A signing key's removal drops its parent link, so seeds are read from
     // the tombstone, not from the keys deleted above.
-    for (const seedId of tombstone.seedIds.filter(isDeletable)) {
+    const seedIds = tombstone.seedIds.filter(isDeletable)
+    const keptSeedIds = seedIds.filter(mayDeriveMissingKey)
+    for (const seedId of seedIds) {
+        if (keptSeedIds.includes(seedId)) continue
         await removeKeyTree(seedId, requirePasskeyAnchorSeedIds)
     }
     compactKeystoreStorage()
-    if (!areCopiesForgotten) throw new AccountKeyCopiesRemainError()
+    if (!areCopiesForgotten || keptSeedIds.length > 0) {
+        throw new AccountKeyCopiesRemainError()
+    }
 }
 
 /**

@@ -1286,7 +1286,7 @@ index e1b86733f4537225cfb079a594c10b28308762bf..a4067fd5d3aa9c6ad1e5157f46e4cf7f
 +    val biometricKeyAlias: String? = null,
 +)
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
-index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c06cef636 100644
+index fab158d8d072a437ce1518e038cf2479664018a6..c678991445a7a11ce04c7684f9a09d56d0c2074e 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 @@ -4,6 +4,7 @@ import android.content.Context
@@ -1421,24 +1421,24 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
  
      fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher
 -    fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement): Cipher
--
--    /**
+ 
+     /**
 -     * Resolves the parent secret that domain-specific signing keys and the PRF
 -     * extension's per-credential `credRandom` are derived from.
 -     *
 -     * @param requestedScheme the scheme a credential is pinned to, or `null` to
 -     *   let the preferred (dp256 main key) parent be chosen.
--     */
++     * PERA LOCAL PATCH — [keyAlias] is the record's `privateKeyEnc.keyAlias`: `null` unwraps with the
++     * legacy time-bound key, [PER_USE_KEY_ALIAS_TAG] with the per-use one.
+      */
 -    fun resolveParentSecret(context: Context, requestedScheme: String? = null): ParentSecretResult
- 
-     /**
+-
+-    /**
 -     * The raw parent secret, or `null` when it cannot be resolved.
 -     *
 -     * Kept for callers that only need the bytes; prefer [resolveParentSecret],
 -     * whose failure says which of the three things went wrong.
-+     * PERA LOCAL PATCH — [keyAlias] is the record's `privateKeyEnc.keyAlias`: `null` unwraps with the
-+     * legacy time-bound key, [PER_USE_KEY_ALIAS_TAG] with the per-use one.
-      */
+-     */
 -    fun getHdRootSecret(context: Context): ByteArray?
 +    fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement, keyAlias: String? = null): Cipher
  
@@ -1465,7 +1465,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
  
          @Deprecated("Superseded by MAIN_KEY_ID_KEY; still read so installed wallets keep working")
          const val HD_ROOT_KEY_ID_KEY = "hd_root_key_id"
-@@ -268,12 +314,20 @@ interface CredentialRepository {
+@@ -268,15 +314,24 @@ interface CredentialRepository {
  
  fun CredentialRepository(): CredentialRepository = Repository()
  
@@ -1489,7 +1489,11 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      }
  
      private fun getPasskeysMMKV(context: Context): MMKV {
-@@ -287,35 +341,30 @@ class Repository() : CredentialRepository {
++        check(KeystoreFile.canOpen(context)) { "The keystore file is damaged; the app must repair it" }
+         MMKV.initialize(context)
+         // Entry-level encryption (AES-256-GCM) is used for individual keys.
+         return MMKV.mmkvWithID(CredentialRepository.PASSKEYS_MMKV_ID, MMKV.MULTI_PROCESS_MODE)
+@@ -287,35 +342,30 @@ class Repository() : CredentialRepository {
          return MMKV.mmkvWithID(CredentialRepository.PASSKEY_AUTOFILL_MMKV_ID, MMKV.MULTI_PROCESS_MODE)
      }
  
@@ -1545,7 +1549,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          val metadata = JSONObject()
          metadata.put("origin", credential.origin)
          metadata.put("userHandle", credential.userHandle)
-@@ -327,122 +376,74 @@ class Repository() : CredentialRepository {
+@@ -327,122 +377,74 @@ class Repository() : CredentialRepository {
          credential.parentKeyId?.let { metadata.put("parentKeyId", it) }
          credential.derivationScheme?.let { metadata.put("scheme", it) }
          metadata.put("derivationVersion", credential.derivationVersion)
@@ -1718,7 +1722,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
       */
      private fun credentialFromMetadataRecord(json: JSONObject): Credential? {
          val id = json.optString("id").takeUnless { it.isEmpty() } ?: return null
-@@ -457,20 +458,14 @@ class Repository() : CredentialRepository {
+@@ -457,20 +459,14 @@ class Repository() : CredentialRepository {
              publicKey = AndroidBase64.encodeToString(publicKey, AndroidBase64.DEFAULT),
              privateKey = "",
              count = metadata.optInt("count", 0),
@@ -1741,7 +1745,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      override fun generateCredentialId(keyPair: KeyPair): ByteArray {
          val publicKeyBytes = keyPair.public.encoded
          val messageDigest = MessageDigest.getInstance("SHA-256")
-@@ -483,46 +478,190 @@ class Repository() : CredentialRepository {
+@@ -483,46 +479,190 @@ class Repository() : CredentialRepository {
      override fun getCredentialMetadata(context: Context, credentialId: ByteArray): Credential? =
          readCredential(context, credentialId, biometricCipher = null, includeMaterial = false)
  
@@ -1755,21 +1759,43 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
 -        val id = AndroidBase64.encodeToString(credentialId, AndroidBase64.DEFAULT).trim()
          PasskeyLog.d(CredentialRepository.TAG, "readCredential started (includeMaterial=$includeMaterial)")
 -        val mmkv = getPasskeysMMKV(context)
-+        val (candidate, credential) = findCredentialRecord(context, credentialId) ?: return null
-+        if (!includeMaterial) return credential
-+        return try {
-+            credential.copy(privateKey = readCredentialMaterial(context, candidate, credential.biometricIv, biometricCipher))
-+        } catch (e: Exception) {
-+            // A key that will not open signs nothing: the assertion fails
-+            // rather than falling back to re-derivation.
-+            PasskeyLog.w(CredentialRepository.TAG, "Credential material could not be opened (${e.javaClass.simpleName})")
-+            null
-+        }
-+    }
- 
+-
 -        // Split layout first: its metadata half is plaintext, so it reads without
 -        // the master key. The id is base64 and has historically been written in
 -        // several encodings, hence the candidates.
+-        for (candidate in credentialIdCandidates(id)) {
+-            val plaintext = mmkv.decodeString(KeystoreRecords.metadataKey(candidate)) ?: continue
+-            try {
+-                credentialFromMetadataRecord(JSONObject(plaintext))?.let { return it }
+-            } catch (e: Exception) {
+-                PasskeyLog.w(CredentialRepository.TAG, "Unreadable metadata record for a credential id candidate", e)
+-            }
+-        }
+-
+-        val payload = mmkv.decodeString(id) ?: run {
+-            PasskeyLog.w(CredentialRepository.TAG, "No payload found for credential id")
+-            return null
+-        }
+-        val masterKey = getMasterKey(context) ?: run {
+-            PasskeyLog.e(CredentialRepository.TAG, "Master key not found")
+-            return null
+-        }
++        val (candidate, credential) = findCredentialRecord(context, credentialId) ?: return null
++        if (!includeMaterial) return credential
+         return try {
+-            val json = KeystoreRecords.decodeLegacyRecord(payload, masterKey)
+-            credentialFromLegacyRecord(json, biometricCipher, includeMaterial)
++            credential.copy(privateKey = readCredentialMaterial(context, candidate, credential.biometricIv, biometricCipher))
+         } catch (e: Exception) {
++            // A key that will not open signs nothing: the assertion fails
++            // rather than falling back to re-derivation.
++            PasskeyLog.w(CredentialRepository.TAG, "Credential material could not be opened (${e.javaClass.simpleName})")
+             null
+         }
+     }
+ 
+-    override fun getCredentialByOrigin(context: Context, origin: String): Credential? {
+-        return getAllCredentials(context).find { it.origin == origin }
 +    /**
 +     * The `k/` record stored under `credentialId`, with the id encoding it was
 +     * found under. The id is base64 and has historically been written in
@@ -1778,14 +1804,11 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
 +    private fun findCredentialRecord(context: Context, credentialId: ByteArray): Pair<String, Credential>? {
 +        val id = AndroidBase64.encodeToString(credentialId, AndroidBase64.DEFAULT).trim()
 +        val mmkv = getPasskeysMMKV(context)
-         for (candidate in credentialIdCandidates(id)) {
-             val plaintext = mmkv.decodeString(KeystoreRecords.metadataKey(candidate)) ?: continue
--            try {
--                credentialFromMetadataRecord(JSONObject(plaintext))?.let { return it }
++        for (candidate in credentialIdCandidates(id)) {
++            val plaintext = mmkv.decodeString(KeystoreRecords.metadataKey(candidate)) ?: continue
 +            val credential = try {
 +                credentialFromMetadataRecord(JSONObject(plaintext))
-             } catch (e: Exception) {
--                PasskeyLog.w(CredentialRepository.TAG, "Unreadable metadata record for a credential id candidate", e)
++            } catch (e: Exception) {
 +                // Class name only: an org.json exception quotes the record it failed on.
 +                PasskeyLog.w(CredentialRepository.TAG, "Unreadable metadata record for a credential id candidate (${e.javaClass.simpleName})")
 +                null
@@ -1853,12 +1876,9 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
 +                createDomainKeyPair(context, credential.origin, credential.userHandle, pinnedScheme).keyPair
 +            } else {
 +                deriveDomainKeyPair(context, credential.origin, credential.userHandle, pinnedScheme, parentKeyId).keyPair
-             }
-         }
- 
--        val payload = mmkv.decodeString(id) ?: run {
--            PasskeyLog.w(CredentialRepository.TAG, "No payload found for credential id")
--            return null
++            }
++        }
++
 +        val prfParentSecret = if (includePrfSecret) {
 +            val parentKeyId = credential.parentKeyId
 +            val resolved = if (parentKeyId == null) {
@@ -1879,10 +1899,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
 +            }
 +        } else {
 +            null
-         }
--        val masterKey = getMasterKey(context) ?: run {
--            PasskeyLog.e(CredentialRepository.TAG, "Master key not found")
--            return null
++        }
 +        return AssertionKeys(keyPair, prfParentSecret)
 +    }
 +
@@ -1896,21 +1913,15 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
 +        if (!requirement.isCryptoBound) return
 +        if (cipher == null) {
 +            throw UserAuthenticationRequiredException("Opening this passkey needs a biometric cipher the user unlocked")
-         }
--        return try {
--            val json = KeystoreRecords.decodeLegacyRecord(payload, masterKey)
--            credentialFromLegacyRecord(json, biometricCipher, includeMaterial)
++        }
 +        val output = try {
 +            cipher.doFinal(ByteArray(PROOF_PROBE_LENGTH))
-         } catch (e: Exception) {
--            null
++        } catch (e: Exception) {
 +            throw UserAuthenticationRequiredException("The biometric cipher did not prove user authentication", e)
-         }
++        }
 +        output.fill(0)
-     }
- 
--    override fun getCredentialByOrigin(context: Context, origin: String): Credential? {
--        return getAllCredentials(context).find { it.origin == origin }
++    }
++
 +    /**
 +     * PERA LOCAL PATCH — the only place a credential's sealed material is opened.
 +     *
@@ -1952,7 +1963,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      }
  
      fun getKeyPairFromCredential(credential: Credential): KeyPair? {
-@@ -592,27 +731,9 @@ class Repository() : CredentialRepository {
+@@ -592,27 +732,9 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1983,7 +1994,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
  
      override fun createDeterministicKeyPair(
          context: Context,
-@@ -626,9 +747,17 @@ class Repository() : CredentialRepository {
+@@ -626,9 +748,17 @@ class Repository() : CredentialRepository {
          origin: String,
          userHandle: String,
          requestedScheme: String?,
@@ -2002,7 +2013,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          if (resolved is ParentSecretResult.MasterKeyUnavailable) {
              // Typed so the create flow can report a definite failure to the
              // relying party: without the master key nothing can be derived OR
-@@ -640,16 +769,53 @@ class Repository() : CredentialRepository {
+@@ -640,16 +770,53 @@ class Repository() : CredentialRepository {
          }
          val parent = resolved.secret
          PasskeyLog.d(CredentialRepository.TAG, "deriving from parent ${parent.keyId} (${parent.scheme}, ${parent.bytes.size} bytes)")
@@ -2063,7 +2074,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
              ?: return ParentSecretResult.NoParentKey(requestedScheme)
          val bytes = readMaterial(context, selected.keyId, masterKey)
              ?: return ParentSecretResult.MaterialUnavailable(selected.keyId, selected.scheme)
-@@ -666,7 +832,10 @@ class Repository() : CredentialRepository {
+@@ -666,7 +833,10 @@ class Repository() : CredentialRepository {
       * the BIP32-Ed25519 root even once the wallet has moved new keys onto its
       * dp256 main key.
       */
@@ -2075,7 +2086,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          val mmkvAutofill = getAutofillMMKV(context)
          val pointed = listOfNotNull(
              mmkvAutofill.decodeString(CredentialRepository.MAIN_KEY_ID_KEY),
-@@ -737,51 +906,10 @@ class Repository() : CredentialRepository {
+@@ -737,51 +907,10 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -2128,7 +2139,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      override fun saveMasterKey(context: Context, secret: ByteArray) {
          // Reject a key that could never seal anything BEFORE touching storage, so
          // a bad key does not replace a working one.
-@@ -801,6 +929,8 @@ class Repository() : CredentialRepository {
+@@ -801,6 +930,8 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -2137,7 +2148,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      private fun getMasterKey(context: Context): ByteArray? {
          // Try our separate Keychain storage
          return try {
-@@ -817,6 +947,16 @@ class Repository() : CredentialRepository {
+@@ -817,6 +948,16 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -2154,7 +2165,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      private fun getSecretKey(): SecretKey {
          val ks = KeyStore.getInstance("AndroidKeyStore")
          ks.load(null)
-@@ -857,7 +997,7 @@ class Repository() : CredentialRepository {
+@@ -857,12 +998,13 @@ class Repository() : CredentialRepository {
          
          val cipher = Cipher.getInstance("AES/GCM/NoPadding")
          val gcmSpec = GCMParameterSpec(128, iv)
@@ -2163,7 +2174,13 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          
          return cipher.doFinal(content)
      }
-@@ -878,6 +1018,10 @@ class Repository() : CredentialRepository {
+ 
+     override fun isMasterKeyAvailable(context: Context): Boolean {
++        if (!KeystoreFile.canOpen(context)) return false
+         val masterKey = getMasterKey(context) ?: return false
+         return try {
+             KeystoreRecords.verifySealRoundTrip(masterKey)
+@@ -878,6 +1020,10 @@ class Repository() : CredentialRepository {
          mmkv.encode(CredentialRepository.MAIN_KEY_ID_KEY, id)
      }
  
@@ -2174,7 +2191,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      override fun getMainKeyId(context: Context): String? {
          val mmkv = getAutofillMMKV(context)
          @Suppress("DEPRECATION")
-@@ -913,21 +1057,36 @@ class Repository() : CredentialRepository {
+@@ -913,21 +1059,36 @@ class Repository() : CredentialRepository {
  
      override fun clearCredentials(context: Context) {
          try {
@@ -2223,7 +2240,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          }
      }
  
-@@ -952,26 +1111,28 @@ class Repository() : CredentialRepository {
+@@ -952,26 +1113,28 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -2267,7 +2284,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          }
      }
  
-@@ -1012,20 +1173,21 @@ class Repository() : CredentialRepository {
+@@ -1012,20 +1175,21 @@ class Repository() : CredentialRepository {
      private fun getBiometricSecretKey(context: Context, requirement: BiometricRequirement): SecretKey {
          // The key's auth binding is fixed at creation. If a new build changed the configured
          // level, regenerate the key so the prompt's allowed authenticators stay compatible.
@@ -2294,7 +2311,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
                  KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
              )
                  .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-@@ -1033,14 +1195,14 @@ class Repository() : CredentialRepository {
+@@ -1033,14 +1197,14 @@ class Repository() : CredentialRepository {
                  .setKeySize(256)
                  .setUserAuthenticationRequired(requirement.isCryptoBound)
  
@@ -2312,7 +2329,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
                  }
              }
  
-@@ -1048,7 +1210,7 @@ class Repository() : CredentialRepository {
+@@ -1048,7 +1212,7 @@ class Repository() : CredentialRepository {
              keyGenerator.generateKey()
              mmkv.encode(CredentialRepository.BIOMETRIC_KEY_LEVEL_KEY, requirement.name)
          }
@@ -2321,7 +2338,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
      }
  
      /**
-@@ -1079,13 +1241,26 @@ class Repository() : CredentialRepository {
+@@ -1079,13 +1243,26 @@ class Repository() : CredentialRepository {
  
      override fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher {
          val cipher = newAndroidKeyStoreAesGcmCipher()
@@ -2351,6 +2368,68 @@ index fab158d8d072a437ce1518e038cf2479664018a6..4329a1806ad0768c13a1b14d1d18aa2c
          return cipher
      }
  
+diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/KeystoreFile.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/KeystoreFile.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2b467985a179a36157a78d6730956c033174bee
+--- /dev/null
++++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/KeystoreFile.kt
+@@ -0,0 +1,56 @@
++package co.algorand.passkeyautofill.credentials
++
++import android.content.Context
++import java.io.File
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.zip.CRC32
++
++/**
++ * PERA LOCAL PATCH: opening a damaged file empties it, and only the app can copy
++ * it aside first (the PeraKeyValueIntegrity module, whose README has the layout).
++ * The credential service can start this process before the app has run, so it
++ * refuses such a file. Not `MMKV.isFileValid`: it reads a size header MMKV no
++ * longer keeps current.
++ */
++internal object KeystoreFile {
++    private const val WRITE_WINDOW_MS = 50L
++
++    @Volatile
++    private var isChecked = false
++
++    fun canOpen(context: Context): Boolean {
++        if (isChecked) return true
++        val data = File(File(context.filesDir, "mmkv"), CredentialRepository.PASSKEYS_MMKV_ID)
++        if (isDamaged(data)) {
++            // The app may be mid-write: the data and its CRC sit in two files.
++            Thread.sleep(WRITE_WINDOW_MS)
++            if (isDamaged(data)) return false
++        }
++        isChecked = true
++        return true
++    }
++
++    fun isDamaged(dataFile: File): Boolean {
++        if (!dataFile.exists()) return false
++        return try {
++            val data = dataFile.readBytes()
++            if (data.isEmpty()) return false
++            val meta = File(dataFile.path + ".crc").readBytes()
++            if (meta.size < 32 || data.size < 4) return true
++            val hasSizeInMeta = readUInt32(meta, 4) >= 3
++            val actualSize = if (hasSizeInMeta) readUInt32(meta, 28) else readUInt32(data, 0)
++            if (actualSize + 4 > data.size) return true
++            // A lost or zeroed meta file reads as a valid empty store.
++            if (!hasSizeInMeta && actualSize == 0L) return (4 until data.size).any { data[it] != 0.toByte() }
++            val digest = CRC32()
++            digest.update(data, 4, actualSize.toInt())
++            digest.value != readUInt32(meta, 0)
++        } catch (e: Exception) {
++            true
++        }
++    }
++
++    private fun readUInt32(bytes: ByteArray, offset: Int): Long =
++        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(offset).toLong() and 0xFFFFFFFFL
++}
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
 index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..ccf6ec9f9016740078db457fbe47f5a48078c0bb 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
@@ -3769,6 +3848,74 @@ index 0000000000000000000000000000000000000000..3d0f465dc7a81a648c0a66135ca11c0f
 +        assertThrows(IllegalStateException::class.java) { keystoreAliasFor("v9") }
 +    }
 +}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/KeystoreFileTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/KeystoreFileTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..73de83eeba02d6dcd71217d2de29b212419d48ea
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/KeystoreFileTest.kt
+@@ -0,0 +1,62 @@
++package co.algorand.passkeyautofill.credentials
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Rule
++import org.junit.Test
++import org.junit.rules.TemporaryFolder
++import java.io.File
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.zip.CRC32
++
++class KeystoreFileTest {
++    @get:Rule
++    val folder = TemporaryFolder()
++
++    private val payload = ByteArray(40) { it.toByte() }
++
++    // The header at offset 0 is stale on purpose, as MMKV leaves it after an append.
++    private fun write(payloadOnDisk: ByteArray = payload, hasMeta: Boolean = true): File {
++        val data = File(folder.root, "keystore")
++        data.writeBytes(ByteArray(4) + payloadOnDisk)
++        if (hasMeta) {
++            val meta = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN)
++            meta.putInt(0, CRC32().apply { update(payload) }.value.toInt())
++            meta.putInt(4, 4)
++            meta.putInt(28, payload.size)
++            File(folder.root, "keystore.crc").writeBytes(meta.array())
++        }
++        return data
++    }
++
++    @Test
++    fun acceptsAMissingAnEmptyAndAnIntactFile() {
++        val missing = File(folder.root, "none")
++        assertFalse(KeystoreFile.isDamaged(missing))
++        missing.createNewFile()
++        assertFalse(KeystoreFile.isDamaged(missing))
++        assertFalse(KeystoreFile.isDamaged(write()))
++    }
++
++    @Test
++    fun refusesAShortenedAChangedAndAnUncheckableFile() {
++        assertTrue(KeystoreFile.isDamaged(write(payloadOnDisk = payload.copyOf(24))))
++        assertTrue(KeystoreFile.isDamaged(write(payloadOnDisk = ByteArray(40))))
++    }
++
++    @Test
++    fun tellsAZeroedMetaFromAnEmptyStore() {
++        val data = write()
++        val meta = File(folder.root, "keystore.crc")
++        meta.writeBytes(ByteArray(64))
++        assertTrue(KeystoreFile.isDamaged(data))
++        data.writeBytes(ByteArray(44))
++        assertFalse(KeystoreFile.isDamaged(data))
++    }
++
++    @Test
++    fun refusesAFileWithNoMeta() {
++        assertTrue(KeystoreFile.isDamaged(write(hasMeta = false)))
++    }
++}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..a6364fc54bef276bbdad0318de5205839dd6a68a
@@ -4309,6 +4456,101 @@ index 4da1aa9d33dc1b356e21289d3d9340cee463bc9f..d41d8433a320a14605147ed055addfef
        defaults.string(forKey: Self.defaultMainKeyIdKey),
        defaults.string(forKey: Self.defaultHdRootKeyIdKey),
      ].compactMap { $0 }
+diff --git a/ios/AutofillCredentialProvider/PasskeyKeystoreMMKV.mm b/ios/AutofillCredentialProvider/PasskeyKeystoreMMKV.mm
+index e427a428121b4a694bd8387fb3182587c4ba03b0..b2785d239a5fbd1bc768a9cd6cd702667d0e5b52 100644
+--- a/ios/AutofillCredentialProvider/PasskeyKeystoreMMKV.mm
++++ b/ios/AutofillCredentialProvider/PasskeyKeystoreMMKV.mm
+@@ -1,6 +1,72 @@
+ #import "PasskeyKeystoreMMKV.h"
+ 
+ #import <MMKVCore/MMKV.h>
++#include <unistd.h>
++
++// PERA LOCAL PATCH: opening a damaged file empties it, and only the app can copy
++// it aside first (the PeraKeyValueIntegrity module, whose README has the layout).
++// Not `MMKV::isFileValid`: it reads a size header MMKV no longer keeps current.
++static uint32_t readUInt32(NSData *data, NSUInteger offset) {
++  uint32_t value = 0;
++  [data getBytes:&value range:NSMakeRange(offset, sizeof(value))];
++  return value;
++}
++
++static BOOL isDamaged(NSString *path) {
++  if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
++    return NO;
++  }
++  NSData *data = [NSData dataWithContentsOfFile:path];
++  if (data == nil) {
++    return YES;
++  }
++  if (data.length == 0) {
++    return NO;
++  }
++  NSData *meta = [NSData dataWithContentsOfFile:[path stringByAppendingString:@".crc"]];
++  if (meta.length < 32 || data.length < 4) {
++    return YES;
++  }
++  BOOL hasSizeInMeta = readUInt32(meta, 4) >= 3;
++  uint64_t actualSize = hasSizeInMeta ? readUInt32(meta, 28) : readUInt32(data, 0);
++  if (actualSize + 4 > data.length) {
++    return YES;
++  }
++  const uint8_t *bytes = (const uint8_t *)data.bytes + 4;
++  if (!hasSizeInMeta && actualSize == 0) {
++    // A lost or zeroed meta file reads as a valid empty store.
++    for (NSUInteger index = 0; index < data.length - 4; index++) {
++      if (bytes[index] != 0) {
++        return YES;
++      }
++    }
++    return NO;
++  }
++  uint32_t crc = 0xFFFFFFFF;
++  for (uint64_t index = 0; index < actualSize; index++) {
++    crc ^= bytes[index];
++    for (int bit = 0; bit < 8; bit++) {
++      crc = crc & 1 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
++    }
++  }
++  return (crc ^ 0xFFFFFFFF) != readUInt32(meta, 0);
++}
++
++static BOOL canOpenKeystore(NSString *path) {
++  static BOOL isChecked = NO;
++  if (isChecked) {
++    return YES;
++  }
++  if (isDamaged(path)) {
++    // The app may be mid-write: the data and its CRC sit in two files.
++    usleep(50 * 1000);
++    if (isDamaged(path)) {
++      return NO;
++    }
++  }
++  isChecked = YES;
++  return YES;
++}
+ 
+ @implementation PasskeyKeystoreMMKV
+ 
+@@ -20,6 +86,17 @@
+     return nil;
+   }
+ 
++  if (!canOpenKeystore([containerURL.path stringByAppendingPathComponent:@"keystore"])) {
++    if (error != nil) {
++      *error = [NSError errorWithDomain:@"ReactNativePasskeyAutofill"
++                                   code:3
++                               userInfo:@{
++                                 NSLocalizedDescriptionKey: @"The keystore file is damaged; the app must repair it"
++                               }];
++    }
++    return nil;
++  }
++
+   std::string rootPath([containerURL.path UTF8String]);
+   mmkv::MMKV::initializeMMKV(rootPath);
+   return mmkv::MMKV::mmkvWithID("keystore", mmkv::MMKV_MULTI_PROCESS, nullptr, &rootPath);
 diff --git a/ios/ReactNativePasskeyAutofillModule.swift b/ios/ReactNativePasskeyAutofillModule.swift
 index b66566006ebb26bb66cdd07168591b3d36d4621a..38a92c6c95cb6aaaf7f922d5f03f1f3a862bbfcb 100644
 --- a/ios/ReactNativePasskeyAutofillModule.swift
