@@ -103,7 +103,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     setPendingImportMnemonic: vi.fn(),
     localKeyKindOf: vi.fn((_chainId: string, seed: string) => ({
         seed,
-        signingScheme: seed === 'quantum' ? 'falcon-1024' : 'ed25519',
+        signingScheme:
+            seed === 'quantum'
+                ? { curve: null, algorithm: 'falcon-1024', derivation: null }
+                : {
+                      curve: 'ed25519',
+                      algorithm: 'eddsa',
+                      derivation: 'bip32-ed25519',
+                  },
         mnemonicWordCounts: [seed === 'bip39' ? 24 : 25],
     })),
 }))

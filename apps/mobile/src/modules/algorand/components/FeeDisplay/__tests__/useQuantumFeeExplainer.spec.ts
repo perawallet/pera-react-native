@@ -47,6 +47,17 @@ vi.mock('@hooks/useCapability', async () =>
     (await import('@test-utils/capability-mock')).capabilityHookMock(),
 )
 
+const ED25519_SCHEME = {
+    curve: 'ed25519',
+    algorithm: 'eddsa',
+    derivation: 'bip32-ed25519',
+} as const
+const FALCON_SCHEME = {
+    curve: null,
+    algorithm: 'falcon-1024',
+    derivation: null,
+} as const
+
 const QUANTUM_ADDRESS = 'QUANTUM_ADDR'
 const STANDARD_ADDRESS = 'STANDARD_ADDR'
 const FOREIGN_ADDRESS = 'FOREIGN_ADDR'
@@ -181,7 +192,7 @@ describe('useQuantumFeeExplainer', () => {
                 groupSigners: new Map([
                     [
                         QUANTUM_ADDRESS,
-                        { custody: 'local', scheme: 'falcon-1024' },
+                        { custody: 'local', scheme: FALCON_SCHEME },
                     ],
                 ]),
             },
@@ -196,7 +207,7 @@ describe('useQuantumFeeExplainer', () => {
         ;(useSigningPipeline as Mock).mockReturnValue({
             resolved: {
                 groupSigners: new Map([
-                    [STANDARD_ADDRESS, { custody: 'local', scheme: 'ed25519' }],
+                    [STANDARD_ADDRESS, { custody: 'local', scheme: ED25519_SCHEME }],
                 ]),
             },
         })
@@ -216,7 +227,7 @@ describe('useQuantumFeeExplainer', () => {
                 groupSigners: new Map([
                     [
                         `${STANDARD_ADDRESS}#signer`,
-                        { custody: 'local', scheme: 'ed25519' },
+                        { custody: 'local', scheme: ED25519_SCHEME },
                     ],
                 ]),
             },
