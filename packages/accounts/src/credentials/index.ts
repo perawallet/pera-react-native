@@ -48,6 +48,7 @@ export {
     hardwareJoinCandidates,
     hdDiscoveryChains,
     hdHolderAt,
+    hdPathsOf,
     isEnabledByDefault,
     preferDefaultChain,
     reachesOtherChainFamilies,

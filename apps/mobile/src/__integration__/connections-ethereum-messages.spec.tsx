@@ -662,6 +662,10 @@ describe('Flow: an eip155 dApp asks for a message signature', () => {
                 ).toContain('1,000,000'),
             { timeout: 15_000 },
         )
+        // The token has no record here, so the figure must say what it counts.
+        expect(screen.getByTestId(SPEND_APPROVAL_AMOUNT).textContent).toContain(
+            'ethereum.contract_action.base_units',
+        )
         expect(
             screen.getByTestId(SPEND_APPROVAL_AMOUNT).textContent,
         ).not.toContain('signing.spend_approval.unlimited')

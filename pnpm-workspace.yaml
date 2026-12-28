@@ -268,7 +268,10 @@ patchedDependencies:
   # child is derived from an HD wallet's BIP39 entropy and sealed at birth,
   # signing opens only that child, and imported raw keys are sealed too, and
   # released by `export` only when imported extractable; derived children never
-  # are. Drop once upstream takes these branches.
+  # are. `mode: 'slip10'`, which the engine types but answers with a
+  # BIP32-Ed25519 key, goes the same way to the SLIP-10 ed25519 shim and is
+  # refused from the XHD root; that child signs through the engine's own default
+  # branch. Drop once upstream takes these branches.
   "@algorandfoundation/keystore-core@1.0.0-canary.5": patches/@algorandfoundation__keystore-core@1.0.0-canary.5.patch
   # `shims` is typed as an array, though it is handed unchanged to keystore-core's
   # `createKeyStore`, which also takes a lazy function. The provider needs the
@@ -425,6 +428,13 @@ patchedDependencies:
   # for Debug. The script is copied into the Xcode project at pod install, so
   # the patch takes effect only after a fresh pod install.
   "@react-native-firebase/crashlytics@27.0.0": patches/@react-native-firebase__crashlytics@27.0.0.patch
+  # Android: a push received in the background starts the headless service,
+  # which builds the React host on the main thread, and we have no handler for
+  # it to run. The patch skips the service when `apps/mobile/firebase.json`
+  # sets `messaging_android_headless_task_enabled` to false. Adding a
+  # `setBackgroundMessageHandler` needs that key set to true, or Android never
+  # calls it. Drop once upstream has its own switch.
+  "@react-native-firebase/messaging@27.0.0": patches/@react-native-firebase__messaging@27.0.0.patch
   # `makeStyles` memoises on the props object, which nearly every caller builds
   # inline, so each render rebuilt the styles and gave dependent memos a new
   # identity. The patch keeps the previous props while they are shallow-equal.

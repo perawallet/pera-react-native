@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
 import { getChainConfig } from '@perawallet/wallet-core-config'
 import { chainModule } from '..'
@@ -68,12 +69,36 @@ describe('algorand descriptor', () => {
     })
 
     it('derives BIP32-Ed25519 keys on the Algorand BIP-44 path and has no other path', () => {
-        expect(
-            descriptor.signing.derivationPaths['bip32-ed25519']?.(3, 7),
-        ).toBe("m/44'/283'/3'/0/7")
-        expect(Object.keys(descriptor.signing.derivationPaths)).toEqual([
-            'bip32-ed25519',
+        expect(descriptor.signing.hdPaths).toEqual([
+            {
+                scheme: {
+                    curve: 'ed25519',
+                    algorithm: 'eddsa',
+                    derivation: 'bip32-ed25519',
+                },
+                purpose: 44,
+                coinType: 283,
+                segments: [
+                    {
+                        index: 'account',
+                        isHardened: true,
+                        walk: { gapLimit: 5, indexLimit: 50 },
+                    },
+                    { value: 0, isHardened: false },
+                    {
+                        index: 'keyIndex',
+                        isHardened: false,
+                        walk: { gapLimit: 5, indexLimit: 20 },
+                    },
+                ],
+            },
         ])
+        expect(
+            buildHdPath(descriptor.signing.hdPaths[0]!, {
+                account: 3,
+                keyIndex: 7,
+            }),
+        ).toBe("m/44'/283'/3'/0/7")
     })
 
     it('builds explorer links from the configured base', () => {

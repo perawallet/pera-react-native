@@ -36,7 +36,7 @@ const registerKeyChain = (id: string): void => {
             family: 'evm',
             signing: {
                 schemes: [SECP256K1_SCHEME],
-                derivationPaths: {},
+                hdPaths: [],
                 rawKeySchemes: [SECP256K1_SCHEME],
                 standaloneSecret: 'privateKey',
             },

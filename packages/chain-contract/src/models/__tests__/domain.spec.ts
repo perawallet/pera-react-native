@@ -105,6 +105,21 @@ describe('isSameSigningScheme', () => {
     })
 })
 
+describe('slip10 derivation', () => {
+    const slip10: SigningScheme = {
+        curve: 'ed25519',
+        algorithm: 'eddsa',
+        derivation: 'slip10',
+    }
+
+    it('is a different scheme from the BIP32-Ed25519 one', () => {
+        expect(isSameSigningScheme(TEST_SIGNING_SCHEMES.ed25519, slip10)).toBe(
+            false,
+        )
+        expect(signingSchemeKey(slip10)).toBe('ed25519/eddsa/slip10')
+    })
+})
+
 describe('signingSchemeKey', () => {
     it('is different for each scheme', () => {
         const keys = Object.values(TEST_SIGNING_SCHEMES).map(signingSchemeKey)

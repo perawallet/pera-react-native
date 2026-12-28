@@ -113,6 +113,7 @@ const ACCOUNT_NAME = 'Ether'
 const ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D'
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+const UNREAD_TOKEN = '0x1111111111111111111111111111111111111111'
 const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 // 0.001 ETH
 const ONE_MILLI_ETH = '0x38d7ea4c68000'
@@ -613,6 +614,23 @@ describe('Flow: a dApp asks to sign a call whose outcome the backend predicts', 
             expect(
                 screen.getAllByTestId('ethereum_review_permission'),
             ).toHaveLength(1)
+        })
+
+        it('Given a token with no readable record, when it is reviewed, then the permission says its figure is in base units', async () => {
+            await review(UNREAD_TOKEN, INCREASE_1000_USDC_DATA, 503)
+
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId('ethereum_review_permission_amount')
+                            .textContent,
+                    ).toMatch(/1,000,000,000/),
+                { timeout: 15_000 },
+            )
+            expect(
+                screen.getByTestId('ethereum_review_permission_amount')
+                    .textContent,
+            ).toContain('ethereum.contract_action.base_units')
         })
 
         it("Given the backend can't simulate it, when it is reviewed, then the permission reads as an increase by 1,000 with a note that the total may be higher", async () => {

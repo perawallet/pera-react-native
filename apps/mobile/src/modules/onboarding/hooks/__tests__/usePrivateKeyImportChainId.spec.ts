@@ -41,7 +41,7 @@ const registerSecondaryEvmChain = (): void => {
             displayName: 'Base',
             signing: {
                 schemes: [SECP256K1_SCHEME],
-                derivationPaths: {},
+                hdPaths: [],
                 rawKeySchemes: [SECP256K1_SCHEME],
                 standaloneSecret: 'privateKey',
             },

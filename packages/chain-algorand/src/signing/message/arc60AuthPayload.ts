@@ -13,7 +13,7 @@
 import { Address } from 'algosdk'
 import {
     canSignArbitraryData,
-    InvalidBip44PathError,
+    InvalidHdPathError,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type {
@@ -80,7 +80,7 @@ export const arc60AuthPayloadFor = (
             try {
                 assertAlgorandBip44PathMatches(hdPath, account.custody.hd)
             } catch (caught) {
-                if (caught instanceof InvalidBip44PathError) {
+                if (caught instanceof InvalidHdPathError) {
                     // Project the generic accounts-package error into the
                     // ARC-60 spec-aligned shape so the dApp gets
                     // `ERROR_FAILED_HD_PATH` semantics.

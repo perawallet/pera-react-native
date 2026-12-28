@@ -18,6 +18,7 @@ import { AssetIcon } from '@components/AssetIcon'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
 import type { BalanceImpactItem } from '../../BalanceImpactSummary'
+import { BalanceImpactSubtitle } from '../../BalanceImpactSummary/BalanceImpactSubtitle'
 import { CollectibleRowText } from '../../BalanceImpactSummary/CollectibleRowText'
 import { FullBalanceRowText } from '../../BalanceImpactSummary/FullBalanceRowText'
 import { NOTHING, emptySideCopyOf, type EmptySide } from '../emptySide'
@@ -93,12 +94,18 @@ export const WalletChangeRow = ({
                     <AssetAmount
                         chainId={item.chainId}
                         asset={item.asset}
-                        value={estimateOf(item.amount)}
+                        value={item.amount && estimateOf(item.amount)}
+                        isLoading={item.isAmountLoading}
                         variant='h3'
                         weight={600}
                         style={styles.amount}
                         numberOfLines={1}
                     />
+                )}
+                {isPlainAmount && !item.amount && (
+                    <BalanceImpactSubtitle>
+                        {item.asset.unitName ?? item.assetId}
+                    </BalanceImpactSubtitle>
                 )}
                 {item?.isCollectible && <CollectibleRowText item={item} />}
                 {item && !item.isCollectible && item.isFullBalance && (
@@ -114,7 +121,7 @@ export const WalletChangeRow = ({
                     {t('signing.balance_impact.new_asset')}
                 </PWText>
             )}
-            {isPlainAmount && !item.isNewAsset && (
+            {isPlainAmount && !item.isNewAsset && !!item.amount && (
                 <PreferredAmount
                     sourceAmount={item.amount}
                     sourceAssetId={item.assetId}

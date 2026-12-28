@@ -71,7 +71,7 @@ export type UseHDImportSessionResult = {
         onProgress?: (progress: WalletDiscoveryProgress) => void
         /** An earlier search of this session, which a retry adds to. */
         previous?: WalletCandidates
-        /** The limits `previous` stopped at; each goes one more default limit past what it found. */
+        /** The limits `previous` stopped at; each goes one more index limit past what it found. */
         extendLimits?: readonly HdIndexLimit[]
     }) => Promise<WalletCandidates>
     commitImport: (params: {

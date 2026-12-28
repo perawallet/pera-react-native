@@ -42,7 +42,7 @@ export type SearchAccountsParams =
           account: WalletAccount
           /** An HD rescan walks only these chains, e.g. the ones an earlier scan couldn't check. */
           chainIds?: ChainId[]
-          /** The limits an earlier HD rescan stopped at; each goes one more default limit past the held indexes. */
+          /** The limits an earlier HD rescan stopped at; each goes one more index limit past the held indexes. */
           extendLimits?: HdIndexLimit[]
       }
     | {
@@ -50,7 +50,7 @@ export type SearchAccountsParams =
           walletKeyId: string
           /** What an earlier search of this import found, which a retry adds to. */
           previous?: WalletCandidates
-          /** The limits `previous` stopped at; each goes one more default limit past what it found. */
+          /** The limits `previous` stopped at; each goes one more index limit past what it found. */
           extendLimits?: HdIndexLimit[]
       }
 

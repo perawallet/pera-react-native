@@ -295,7 +295,7 @@ describe('buildAccountRecord', () => {
                             derivation: 'bip32-ed25519',
                         },
                     ],
-                    derivationPaths: {},
+                    hdPaths: [],
                 },
             } as unknown as ChainDescriptor,
             Object.fromEntries([['cloudBackup', true]]) as never,

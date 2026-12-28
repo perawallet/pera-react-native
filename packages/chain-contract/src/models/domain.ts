@@ -16,6 +16,7 @@
 
 import type { Decimal } from 'decimal.js'
 import type { ChainDescriptor } from './descriptor'
+import type { HdPathTemplate } from './hd-path'
 import type { I18nKey } from './i18n'
 import type { ChainFamily, ChainId, ChainScope, NetworkId } from './identity'
 
@@ -44,8 +45,11 @@ export type SigningCurve = 'ed25519' | 'secp256k1'
 
 export type SignatureAlgorithm = 'eddsa' | 'ecdsa' | 'falcon-1024'
 
-/** Named after the standard, never after a chain: chains can share one. */
-export type DerivationScheme = 'bip32-ed25519' | 'bip32'
+/**
+ * Named after the standard, never after a chain: chains can share one.
+ * `slip10` paths have hardened segments only.
+ */
+export type DerivationScheme = 'bip32-ed25519' | 'bip32' | 'slip10'
 
 /**
  * None of the three values follows from another: chains on one curve can derive
@@ -532,6 +536,8 @@ export interface DeriveOpts {
     scheme: SigningScheme
     /** Address encoding can differ per network (e.g. a bech32 testnet prefix). */
     networkId: NetworkId
+    /** Set only for a declared path other than the chain's first. The chain must give such a key an id of its own. */
+    hdPath?: HdPathTemplate
 }
 
 export interface PaymentUriOpts {

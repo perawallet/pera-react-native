@@ -525,6 +525,43 @@ describe('Ethereum transaction bodies', () => {
             expect(textOf('transaction_detail_amount')).toMatch(/USDC.*5/)
         })
 
+        it('says a batch row figure is in base units when the token cannot be read', () => {
+            vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({
+                data: undefined,
+                isPending: false,
+            } as unknown as ReturnType<typeof useSingleAssetDetailsQuery>)
+
+            render(
+                <TransactionPreviewRow
+                    scope={ETHEREUM_SCOPE}
+                    transaction={natives['token-transfer']}
+                    onPress={vi.fn()}
+                />,
+            )
+
+            expect(textOf('transaction_preview_amount')).toContain(
+                'ethereum.contract_action.base_units',
+            )
+        })
+
+        it('says a transfer figure is in base units when the token cannot be read', () => {
+            vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({
+                data: undefined,
+                isPending: false,
+            } as unknown as ReturnType<typeof useSingleAssetDetailsQuery>)
+
+            render(
+                <TransactionDetailBody
+                    scope={ETHEREUM_SCOPE}
+                    transaction={natives['token-transfer']}
+                />,
+            )
+
+            expect(textOf('ethereum_detail_amount')).toContain(
+                'ethereum.contract_action.base_units',
+            )
+        })
+
         describe('an NFT transfer with the amount out of the hero', () => {
             const presentationWith = (primaryImage?: string) => {
                 vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({

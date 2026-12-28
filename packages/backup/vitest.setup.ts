@@ -44,7 +44,7 @@ beforeEach(() => {
                         derivation: 'bip32-ed25519',
                     },
                 ],
-                derivationPaths: {},
+                hdPaths: [],
                 rawKeySchemes: [],
                 standaloneSecret: 'mnemonic',
             },

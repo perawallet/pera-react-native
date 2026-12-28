@@ -35,7 +35,12 @@ const NO_NET: UseWalletChangesCardResult = {
 const usdValueOf = (items: readonly BalanceImpactItem[]): Nullable<Decimal> => {
     let total = new Decimal(0)
     for (const item of items) {
-        if (item.isCollectible || item.isFullBalance || !item.usdPrice) {
+        if (
+            item.isCollectible ||
+            item.isFullBalance ||
+            !item.usdPrice ||
+            !item.amount
+        ) {
             return null
         }
         total = total.plus(item.amount.times(item.usdPrice))
