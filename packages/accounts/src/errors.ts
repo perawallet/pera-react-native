@@ -247,29 +247,25 @@ export class AddressMismatchError extends AccountError {
 }
 
 /**
- * Why a BIP44 path failed validation.
+ * Why an HD path failed validation.
  *
- * - `'malformed'`: the path string isn't a well-formed BIP44 path for the chain.
- * - `'mismatch'`: the path parses cleanly but points to a different
- *   account/change/keyIndex than the HD index being compared against.
+ * - `'malformed'`: the path string doesn't have the shape of the chain's path.
+ * - `'mismatch'`: the path parses cleanly but points somewhere other than the
+ *   HD index being compared against.
  */
-export type Bip44PathFailureReason = 'malformed' | 'mismatch'
+export type HdPathFailureReason = 'malformed' | 'mismatch'
 
 /**
  * Thrown when a chain's `assertHdPathMatches` rejects a path. Carries a
  * machine-readable `reason` so callers can map to domain-specific errors
  * (e.g. ARC-60's `ERROR_FAILED_HD_PATH`) without re-parsing the message.
  */
-export class InvalidBip44PathError extends AccountError {
-    readonly reason: Bip44PathFailureReason
+export class InvalidHdPathError extends AccountError {
+    readonly reason: HdPathFailureReason
     readonly hdPath: string
 
-    constructor(
-        hdPath: string,
-        reason: Bip44PathFailureReason,
-        detail: string,
-    ) {
-        super(`Invalid BIP44 path "${hdPath}": ${detail}`, undefined, {
+    constructor(hdPath: string, reason: HdPathFailureReason, detail: string) {
+        super(`Invalid HD path "${hdPath}": ${detail}`, undefined, {
             params: { hdPath, reason, detail },
         })
         this.reason = reason

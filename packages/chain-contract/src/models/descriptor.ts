@@ -10,7 +10,8 @@
  limitations under the License
  */
 
-import type { AssetRef, DerivationScheme, SigningScheme } from './domain'
+import type { AssetRef, SigningScheme } from './domain'
+import type { HdPathTemplate } from './hd-path'
 import type { ChainFamily, ChainId, ChainNetwork, NetworkId } from './identity'
 
 export interface NativeAssetInfo {
@@ -21,18 +22,16 @@ export interface NativeAssetInfo {
     decimals: number
 }
 
-export type DerivationPathBuilder = (
-    account: number,
-    keyIndex: number,
-) => string
-
 /** How a standalone account's secret is shown and backed up on a chain. */
 export type StandaloneSecret = 'mnemonic' | 'privateKey'
 
 export interface ChainSigning {
     schemes: readonly SigningScheme[]
-    /** The chain's path for each derivation its schemes use. */
-    derivationPaths: Partial<Record<DerivationScheme, DerivationPathBuilder>>
+    /**
+     * The HD paths a wallet seed reaches the chain on. The first is the one a
+     * new account derives on; empty when a seed can't reach the chain.
+     */
+    hdPaths: readonly HdPathTemplate[]
     /** Schemes whose keys a user can import from raw private-key bytes; a subset of `schemes`. */
     rawKeySchemes: readonly SigningScheme[]
     /** Absent on a chain without standalone accounts. */

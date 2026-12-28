@@ -24,6 +24,7 @@ import {
     FIXTURE_CHAIN_ID,
     fixtureCodec,
     fixtureDerivation,
+    testHdPath,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import { kmsCore } from '@perawallet/wallet-core-kms'
@@ -117,10 +118,7 @@ describe('addChainAccount', () => {
                 ],
                 signing: {
                     schemes: [TEST_SIGNING_SCHEMES.ed25519],
-                    derivationPaths: {
-                        'bip32-ed25519': (account: number, keyIndex: number) =>
-                            `m/44'/9999'/${account}'/0/${keyIndex}`,
-                    },
+                    hdPaths: [testHdPath()],
                     rawKeySchemes: [],
                 },
             } as unknown as ChainDescriptor,

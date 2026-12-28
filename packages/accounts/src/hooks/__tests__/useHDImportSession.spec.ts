@@ -40,6 +40,7 @@ import {
 } from '../../__tests__/chainFamilies'
 import {
     fakeAccountsChain,
+    registerFakeHdPath,
     TESTNET_SCOPE,
 } from '../../__tests__/fakeAccountsChain'
 
@@ -105,6 +106,7 @@ describe('useHDImportSession', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks()
+        registerFakeHdPath()
         await useAccountsStore.persist.rehydrate()
         useHDImportSessionStore.getState().resetState()
         useAccountsStore.setState({ accounts: [] })

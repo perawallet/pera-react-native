@@ -9,11 +9,14 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-import type { SeedRef } from '@perawallet/wallet-core-chain-contract'
+import {
+    buildHdPath,
+    type SeedRef,
+} from '@perawallet/wallet-core-chain-contract'
+import { EVM_HD_PATH } from '../hd-path'
 
-/** BIP-44 coin type 60, the path MetaMask and Ledger Live derive. */
 export const ethereumHdPath = (account: number, keyIndex: number): string =>
-    `m/44'/60'/${account}'/0/${keyIndex}`
+    buildHdPath(EVM_HD_PATH, { account, keyIndex })
 
 /**
  * Stored accounts reference this id, so its format never changes, and the

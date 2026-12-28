@@ -28,6 +28,7 @@ import type {
 import {
     buildAccount,
     hdIndexOf,
+    hdPathsOf,
     isEnabledByDefault,
     preferDefaultChain,
     withEnablement,
@@ -47,13 +48,12 @@ import {
     type HdBatchProbe,
     type ProbedHdIndex,
 } from './hd-walk'
+import { HdAccountsUnsupportedError } from './errors'
 
 type DiscoverAccountsParams = {
     scope: ChainScope
     getPublicKey: GetPublicKey
     walletKeyId: string
-    accountGapLimit?: number
-    keyIndexGapLimit?: number
     /** Once aborted, no further batch is probed. */
     signal?: AbortSignal
 }
@@ -62,10 +62,10 @@ export async function discoverAccounts({
     scope,
     getPublicKey,
     walletKeyId,
-    accountGapLimit,
-    keyIndexGapLimit,
     signal,
 }: DiscoverAccountsParams): Promise<LocalAccount[]> {
+    const [hdPath] = hdPathsOf(scope.chainId)
+    if (!hdPath) throw new HdAccountsUnsupportedError(scope.chainId)
     const adapter = accountsChainAdapters.get(scope.chainId)
     const codec = addressCodecs.get(scope.chainId)
     const deriveOpts = hdDeriveOpts(scope)
@@ -105,12 +105,7 @@ export async function discoverAccounts({
         )
     }
 
-    const active = await walkHdTree({
-        probe,
-        accountGapLimit,
-        keyIndexGapLimit,
-        signal,
-    })
+    const active = await walkHdTree({ probe, paths: [hdPath], signal })
 
     // With no probe answered, "no activity" is unknown, not empty: return
     // nothing so the caller fails rather than offering 0/0 as the whole seed.

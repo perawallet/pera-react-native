@@ -36,7 +36,7 @@ const algorand: SchemeChain = {
             TEST_SIGNING_SCHEMES.ed25519,
             TEST_SIGNING_SCHEMES.postQuantum,
         ],
-        derivationPaths: {},
+        hdPaths: [],
         rawKeySchemes: [],
     },
     protocol: { supportsNativeMultisig: true },
@@ -47,7 +47,7 @@ const chainWith = (
     supportsNativeMultisig = true,
 ): SchemeChain => ({
     ...algorand,
-    signing: { schemes, derivationPaths: {}, rawKeySchemes: [] },
+    signing: { schemes, hdPaths: [], rawKeySchemes: [] },
     protocol: { supportsNativeMultisig },
 })
 
@@ -293,7 +293,7 @@ describe('usesNonPrimaryScheme', () => {
             id: 'ethereum',
             signing: {
                 schemes: [TEST_SIGNING_SCHEMES.secp256k1],
-                derivationPaths: {},
+                hdPaths: [],
                 rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
             },
             protocol: { supportsNativeMultisig: false },

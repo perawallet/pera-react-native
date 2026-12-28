@@ -27,7 +27,7 @@ import type {
     SingleKeyAccountOps,
 } from '../chain-adapter'
 import { buildAccount } from '../credentials'
-import { InvalidBip44PathError } from '../errors'
+import { InvalidHdPathError } from '../errors'
 import type { WalletAccount } from '../models'
 import { canSignDirectly } from '../utils'
 import type { AccountPresentationChainAdapter } from '../presentation-adapter'
@@ -122,7 +122,7 @@ const fixtureAdapter: AccountsChainAdapter = {
     assertHdPathMatches: (hdPath, details) => {
         const match = HD_PATH.exec(hdPath)
         if (!match) {
-            throw new InvalidBip44PathError(
+            throw new InvalidHdPathError(
                 hdPath,
                 'malformed',
                 'not a fixturehex path',
@@ -132,7 +132,7 @@ const fixtureAdapter: AccountsChainAdapter = {
             Number(match[1]) !== details.account ||
             Number(match[2]) !== details.keyIndex
         ) {
-            throw new InvalidBip44PathError(
+            throw new InvalidHdPathError(
                 hdPath,
                 'mismatch',
                 'other coordinates',

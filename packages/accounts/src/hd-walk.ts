@@ -12,12 +12,16 @@
 
 import {
     addressCodecs,
+    buildHdPath,
+    hdPathHolds,
     keyDerivations,
     signingSchemeKey,
     type ChainId,
     type ChainScope,
     type DerivedKey,
     type DeriveOpts,
+    type HdPathIndex,
+    type HdPathTemplate,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     selectChainNetworkId,
@@ -39,19 +43,9 @@ import type {
     HdIndex,
     HdIndexLimit,
 } from './models'
-import { seedMintableScheme } from './credentials'
+import { hdPathsOf } from './credentials'
 import { accountsChainAdapters, type GetPublicKey } from './chain-adapter'
 
-const ACCOUNT_GAP_LIMIT = 5
-const KEY_INDEX_GAP_LIMIT = 5
-// The wallet walk's hard stops, well past the gaps, so a node that reports
-// every address active can't walk forever: every index it probes saves a key
-// per chain family. Kept low on purpose, as an unattended walk shouldn't run
-// long on a node's say-so; a walk that stops here says so, and the user can ask
-// for one more step past it (`extendLimits`). A single-chain search
-// derives in memory and stays unbounded.
-const WALLET_ACCOUNT_INDEX_LIMIT = 50
-const WALLET_KEY_INDEX_LIMIT = 20
 // How long the walk may hear nothing from any chain, once one has answered,
 // before the chains still pending are dropped and named as unchecked. Every
 // batch waits for every chain, so a silent one would hold the walk back. Any
@@ -77,19 +71,19 @@ export type HdBatchProbe = (indices: readonly HdIndex[]) => Promise<boolean[]>
 
 type WalkHdTreeParams = {
     probe: HdBatchProbe
-    accountGapLimit?: number
-    keyIndexGapLimit?: number
     /**
-     * Account indexes past this many are never probed, or past the highest
-     * held one plus the gap when that is further. Unbounded by default.
+     * The paths being walked. Each index takes the largest gap and index limit
+     * among them; with no path nothing is probed.
      */
-    accountIndexLimit?: number
-    /** As `accountIndexLimit`, for key indexes, per account index and its own held keys. */
-    keyIndexLimit?: number
-    /** Probed past `accountIndexLimit` as reached past the held indexes. */
-    accountIndexExtension?: number
-    /** Probed past `keyIndexLimit` as reached past each account index's held keys. */
-    keyIndexExtension?: number
+    paths: readonly HdPathTemplate[]
+    /**
+     * Stops at the paths' index limits, or past the highest held number plus
+     * the gap when that is further. False by default: a single-chain search
+     * derives in memory.
+     */
+    isBounded?: boolean
+    /** Each raises its limit by one more index limit. */
+    extendLimits?: readonly HdIndexLimit[]
     /** Once aborted, no further batch starts; the walk resolves to what it found. */
     signal?: AbortSignal
     /** Called with each account index's active keys once the gaps confirm them. */
@@ -103,13 +97,19 @@ type WalkHdTreeParams = {
     heldIndexes?: readonly HdIndex[]
 }
 
+/** How far one index of a path is walked. */
+type IndexRange = {
+    gapLimit: number
+    /** The first number never probed, given the highest held one. */
+    limitPast: (heldIndex: number) => number
+    /** Called when the walk stops there with the gap still open. */
+    onLimit?: () => void
+}
+
 type ScanLimits = {
-    keyIndexGapLimit: number
-    keyIndexLimit: number
-    keyIndexExtension: number
+    keyIndexes: IndexRange
     /** The highest key index held on each account index. */
     heldKeyIndexes: ReadonlyMap<number, number>
-    onLimit: () => void
     signal?: AbortSignal
 }
 
@@ -124,6 +124,37 @@ const limitPastHeld = (
     (heldIndex < 0 ? limit : Math.max(limit, heldIndex + 1 + gapLimit)) +
     extension
 
+// Positions are shared between chains, so no chain stops short of its own
+// policy: the largest gap and index limit of any path win.
+const indexRange = (
+    paths: readonly HdPathTemplate[],
+    index: HdPathIndex,
+    isBounded: boolean,
+    isExtended: boolean,
+    onLimit: () => void,
+): IndexRange => {
+    const policies = paths.flatMap(path =>
+        path.segments.flatMap(segment =>
+            'index' in segment && segment.index === index ? [segment.walk] : [],
+        ),
+    )
+    // An index no path has a segment for only ever takes 0.
+    if (policies.length === 0) return { gapLimit: 1, limitPast: () => 1 }
+    const gapLimit = Math.max(...policies.map(policy => policy.gapLimit))
+    const indexLimit = Math.max(...policies.map(policy => policy.indexLimit))
+    return {
+        gapLimit,
+        limitPast: heldIndex =>
+            limitPastHeld(
+                isBounded ? indexLimit : Infinity,
+                heldIndex,
+                gapLimit,
+                isExtended ? indexLimit : 0,
+            ),
+        onLimit,
+    }
+}
+
 export const hdPathKey = ({ account, keyIndex }: HdIndex): string =>
     `${account}/${keyIndex}`
 
@@ -132,36 +163,24 @@ const byPath = (a: HdIndex, b: HdIndex): number =>
 
 async function scanAccountIndex(
     account: number,
-    {
-        keyIndexGapLimit,
-        keyIndexLimit: baseKeyIndexLimit,
-        keyIndexExtension,
-        heldKeyIndexes,
-        onLimit,
-        signal,
-    }: ScanLimits,
+    { keyIndexes, heldKeyIndexes, signal }: ScanLimits,
     probe: HdBatchProbe,
 ): Promise<HdIndex[]> {
     const heldKeyIndex = heldKeyIndexes.get(account) ?? -1
-    const keyIndexLimit = limitPastHeld(
-        baseKeyIndexLimit,
-        heldKeyIndex,
-        keyIndexGapLimit,
-        keyIndexExtension,
-    )
+    const keyIndexLimit = keyIndexes.limitPast(heldKeyIndex)
     const active: HdIndex[] = []
     let keyGap = 0
     let keyIndex = 0
 
-    while (keyGap < keyIndexGapLimit && !signal?.aborted) {
+    while (keyGap < keyIndexes.gapLimit && !signal?.aborted) {
         if (keyIndex >= keyIndexLimit) {
-            onLimit()
+            keyIndexes.onLimit?.()
             break
         }
         // Only the keys still needed to close the gap: one active key reopens
         // it, and the next batch is sized again, so nothing found is missed.
         const size = Math.min(
-            keyIndexGapLimit - keyGap,
+            keyIndexes.gapLimit - keyGap,
             keyIndexLimit - keyIndex,
         )
         const batch = Array.from({ length: size }, (_, i) => ({
@@ -181,7 +200,7 @@ async function scanAccountIndex(
             } else {
                 keyGap++
             }
-            if (keyGap >= keyIndexGapLimit) break
+            if (keyGap >= keyIndexes.gapLimit) break
         }
 
         keyIndex += size
@@ -191,26 +210,24 @@ async function scanAccountIndex(
 }
 
 /**
- * Walks an HD tree until `keyIndexGapLimit` consecutive inactive keys end an
- * account index and `accountGapLimit` consecutive account indexes with no
- * active key end the walk. A batch whose probe rejects reads as inactive.
- * Never probes past `accountIndexLimit` account indexes or
- * `keyIndexLimit` key indexes on one, warning when it stops there with the gap
- * still open. Resolves to the active indexes, by account then key index.
+ * Walks an HD tree until a gap's worth of consecutive inactive keys ends an
+ * account index and a gap's worth of consecutive account indexes with no active
+ * key ends the walk. A batch whose probe rejects reads as inactive. A bounded
+ * walk never probes past the paths' index limits, warning when it stops there
+ * with the gap still open. Resolves to the active indexes, by account then key
+ * index.
  */
 export async function walkHdTree({
     probe,
-    accountGapLimit = ACCOUNT_GAP_LIMIT,
-    keyIndexGapLimit = KEY_INDEX_GAP_LIMIT,
-    accountIndexLimit: baseAccountIndexLimit = Infinity,
-    keyIndexLimit = Infinity,
-    accountIndexExtension = 0,
-    keyIndexExtension = 0,
+    paths,
+    isBounded = false,
+    extendLimits = [],
     signal,
     onFound,
     onLimitReached,
     heldIndexes = [],
 }: WalkHdTreeParams): Promise<HdIndex[]> {
+    if (paths.length === 0) return []
     const found: HdIndex[] = []
     let accountGap = 0
     let accountIndex = 0
@@ -219,12 +236,18 @@ export async function walkHdTree({
         -1,
         ...heldIndexes.map(({ account }) => account),
     )
-    const accountIndexLimit = limitPastHeld(
-        baseAccountIndexLimit,
-        heldAccountIndex,
-        accountGapLimit,
-        accountIndexExtension,
-    )
+    const rangeOf = (index: HdPathIndex): IndexRange =>
+        indexRange(
+            paths,
+            index,
+            isBounded,
+            extendLimits.includes(index === 'account' ? 'account' : 'key'),
+            () => {
+                reached.add(index === 'account' ? 'account' : 'key')
+            },
+        )
+    const accountIndexes = rangeOf('account')
+    const accountIndexLimit = accountIndexes.limitPast(heldAccountIndex)
     const heldKeyIndexes = new Map<number, number>()
     for (const { account, keyIndex } of heldIndexes) {
         heldKeyIndexes.set(
@@ -233,25 +256,20 @@ export async function walkHdTree({
         )
     }
     const limits: ScanLimits = {
-        keyIndexGapLimit,
-        keyIndexLimit,
-        keyIndexExtension,
+        keyIndexes: rangeOf('keyIndex'),
         heldKeyIndexes,
-        onLimit: () => {
-            reached.add('key')
-        },
         signal,
     }
 
-    while (accountGap < accountGapLimit && !signal?.aborted) {
+    while (accountGap < accountIndexes.gapLimit && !signal?.aborted) {
         if (accountIndex >= accountIndexLimit) {
-            reached.add('account')
+            accountIndexes.onLimit?.()
             break
         }
         // As above, for account indexes: a batch past the one that closes the
         // gap costs a probe per key on every chain and is never read.
         const size = Math.min(
-            accountGapLimit - accountGap,
+            accountIndexes.gapLimit - accountGap,
             accountIndexLimit - accountIndex,
         )
         const results = await Promise.allSettled(
@@ -270,29 +288,52 @@ export async function walkHdTree({
             } else {
                 accountGap++
             }
-            if (accountGap >= accountGapLimit) break
+            if (accountGap >= accountIndexes.gapLimit) break
         }
 
         accountIndex += size
     }
 
     if (reached.size > 0) {
-        const limits = [...reached].sort()
+        const stoppedAt = [...reached].sort()
         logger.warn(
             'HD walk stopped at its index limits with activity still being found',
-            { limits, accountIndexLimit, keyIndexLimit },
+            {
+                limits: stoppedAt,
+                accountIndexLimit,
+                keyIndexLimit: limits.keyIndexes.limitPast(-1),
+            },
         )
-        onLimitReached?.(limits)
+        onLimitReached?.(stoppedAt)
     }
     return found.sort(byPath)
 }
 
+/** Activity on a path other than a chain's first. */
+export type HdPathActivity = {
+    chainId: ChainId
+    hdPath: HdPathTemplate
+    address: string
+}
+
 export type ProbedHdIndex = {
     index: HdIndex
-    /** Every chain's entry at `index`; one derived in memory has no `keyPairId`, as nothing was saved. */
+    /** Every chain's entry at `index` on its first path; one derived in memory has no `keyPairId`, as nothing was saved. */
     derived: AccountChains
-    /** The chains with activity at `index`; empty when none or past the walk's gap. */
+    /** The chains with activity at `index` on their first path; empty when none or past the walk's gap. */
     active: AccountChains
+    /** Present only when some other path had activity at `index`. No key is kept for these. */
+    activeOnOtherPaths?: readonly HdPathActivity[]
+}
+
+/** One address a chain is asked about in a batch. */
+type PathQuery = {
+    /** Which of the batch's indexes it is at. */
+    position: number
+    hdPath: HdPathTemplate
+    isFirstPath: boolean
+    /** Undefined when the key failed to derive. */
+    entry: Optional<ChainAccount>
 }
 
 /**
@@ -308,7 +349,10 @@ type DiscoverWalletActivityParams = {
     /** The seed's KMS id. */
     walletId: string
     chainIds: readonly ChainId[]
-    /** Takes the keys a batch derived that no chain found active, once its probes resolve. */
+    /**
+     * Takes the keys a batch derived that no chain found active on its first
+     * path, once its probes resolve.
+     */
     onUnusedKeys?: (keyPairIds: string[]) => Promise<void>
     /** Called each time a chain's activity probe resolves, so a caller can tell "nothing active" from "nothing answered". */
     onProbeAnswered?: () => void
@@ -319,10 +363,8 @@ type DiscoverWalletActivityParams = {
      * it is probed without saving a key per index; the caller keeps ownership.
      */
     rootKey?: Uint8Array
-    accountGapLimit?: number
-    keyIndexGapLimit?: number
     /**
-     * Called once per chain for each probed batch. A batch is asked at most
+     * Called once per chain for each probed batch it had something to ask in. A batch is asked at most
      * twice, with a pause between: when its probe rejects for a temporary
      * reason, or answers without some addresses, which are then asked alone.
      * A chain still pending when no chain has answered for
@@ -343,7 +385,7 @@ type DiscoverWalletActivityParams = {
     /** Called once with the index limits the walk stopped at, so more accounts may lie past them. */
     onLimitReached?: (limits: HdIndexLimit[]) => void
     /**
-     * The limits an earlier walk stopped at, each raised by one more default
+     * The limits an earlier walk stopped at, each raised by one more index
      * limit, for a user who asked to keep scanning. The limits already reach
      * past `heldIndexes`, so passing what that walk found continues it. A node
      * reporting every address active hits both, so each step past them costs
@@ -355,10 +397,10 @@ type DiscoverWalletActivityParams = {
 }
 
 /**
- * Walks a persisted seed's HD tree on every chain in `chainIds` at once: an
- * index is active when any chain reports activity there. A derivation or a
- * probe that fails reads as inactive on that chain, and `onProbeSettled`
- * says how much of it was answered. Resolves to every index
+ * Walks a persisted seed's HD tree on every path of every chain in `chainIds`
+ * at once: an index is active when any of them reports activity there. A
+ * derivation or a probe that fails reads as inactive on that chain, and
+ * `onProbeSettled` says how much of it was answered. Resolves to every index
  * it probed, so the caller can drop the keys it derived for nothing.
  */
 export async function discoverWalletActivity({
@@ -368,8 +410,6 @@ export async function discoverWalletActivity({
     onProbeAnswered,
     heldIndexes = [],
     rootKey,
-    accountGapLimit = ACCOUNT_GAP_LIMIT,
-    keyIndexGapLimit = KEY_INDEX_GAP_LIMIT,
     onProbeSettled,
     onBatchProbed,
     onFound,
@@ -473,11 +513,13 @@ export async function discoverWalletActivity({
 
     const keyAt = async (
         chainId: ChainId,
-        { account, keyIndex }: HdIndex,
+        template: HdPathTemplate,
+        index: HdIndex,
         opts: DeriveOpts,
     ): Promise<Optional<DerivedKey>> => {
         const { family } = registry.get(chainId).descriptor
-        const id = `${family}:${signingSchemeKey(opts.scheme)}:${account}/${keyIndex}`
+        const { account, keyIndex } = index
+        const id = `${family}:${signingSchemeKey(opts.scheme)}:${buildHdPath(template, index)}`
         let key = keys.get(id)
         if (!key) {
             key = keyDerivations
@@ -516,54 +558,68 @@ export async function discoverWalletActivity({
     const deriveOn = async (
         scope: ChainScope,
         indices: readonly HdIndex[],
-    ): Promise<Optional<ChainAccount>[]> => {
-        const scheme = seedMintableScheme(scope.chainId)
-        if (scheme === undefined) return indices.map(() => undefined)
-        const opts = { scheme, networkId: scope.networkId }
-        const codec = addressCodecs.get(scope.chainId)
-        const getPublicKey = inMemoryGetter(scope.chainId)
-        const entries: Optional<ChainAccount>[] = []
-        for (const index of indices) {
-            if (getPublicKey) {
-                const publicKey = await getPublicKey(index).catch(
-                    (error: unknown) => {
-                        warnUnderived(scope.chainId, error)
-                        return undefined
+    ): Promise<PathQuery[]> => {
+        const { chainId, networkId } = scope
+        const paths = hdPathsOf(chainId)
+        const queries: PathQuery[] = []
+        if (paths.length === 0) return queries
+        const codec = addressCodecs.get(chainId)
+        for (const [position, index] of indices.entries()) {
+            for (const [pathIndex, hdPath] of paths.entries()) {
+                if (!hdPathHolds(hdPath, index)) continue
+                const isFirstPath = pathIndex === 0
+                const { scheme } = hdPath
+                const opts: DeriveOpts = isFirstPath
+                    ? { scheme, networkId }
+                    : { scheme, networkId, hdPath }
+                const query = (entry: Optional<ChainAccount>): void => {
+                    queries.push({ position, hdPath, isFirstPath, entry })
+                    if (entry && isFirstPath) {
+                        probedAt(index).derived[chainId] = entry
+                    }
+                }
+                // An in-memory root only derives the chain's first path.
+                const getPublicKey = isFirstPath
+                    ? inMemoryGetter(chainId)
+                    : undefined
+                if (getPublicKey) {
+                    const publicKey = await getPublicKey(index).catch(
+                        (error: unknown) => {
+                            warnUnderived(chainId, error)
+                            return undefined
+                        },
+                    )
+                    query(
+                        publicKey && {
+                            address: codec.fromPublicKey(publicKey, opts),
+                        },
+                    )
+                    continue
+                }
+                const key = await keyAt(chainId, hdPath, index, opts)
+                query(
+                    key && {
+                        address: codec.fromPublicKey(key.publicKey, opts),
+                        keyPairId: key.keyPairId,
                     },
                 )
-                const entry = publicKey && {
-                    address: codec.fromPublicKey(publicKey, opts),
-                }
-                if (entry) probedAt(index).derived[scope.chainId] = entry
-                entries.push(entry)
-                continue
             }
-            const key = await keyAt(scope.chainId, index, opts)
-            if (!key) {
-                entries.push(undefined)
-                continue
-            }
-            const entry = {
-                address: codec.fromPublicKey(key.publicKey, opts),
-                keyPairId: key.keyPairId,
-            }
-            probedAt(index).derived[scope.chainId] = entry
-            entries.push(entry)
         }
-        return entries
+        return queries
     }
 
+    /** Resolves to the queries whose address has activity. */
     const probeChain = async (
         scope: ChainScope,
-        entries: Optional<ChainAccount>[],
-    ): Promise<Optional<ChainAccount>[]> => {
+        queries: readonly PathQuery[],
+    ): Promise<PathQuery[]> => {
         const { chainId } = scope
-        const addresses = entries.flatMap(entry =>
+        const addresses = queries.flatMap(({ entry }) =>
             entry ? [entry.address] : [],
         )
         if (addresses.length === 0) {
             onProbeSettled?.(chainId, 'failed')
-            return entries.map(() => undefined)
+            return []
         }
         const chainAbort = chainAbortOf(chainId)
         const check = async (asked: string[]) =>
@@ -625,7 +681,7 @@ export async function discoverWalletActivity({
         } catch (error) {
             // A cancel leaves batches in flight, and their idle timers still
             // fire: that is the user stopping the walk, not a chain failing.
-            if (signal?.aborted) return entries.map(() => undefined)
+            if (signal?.aborted) return []
             const cutOutcome =
                 cutOutcomes.get(chainId) ??
                 (isChainRefusedError(error) ? 'refused' : 'failed')
@@ -648,13 +704,13 @@ export async function discoverWalletActivity({
                 }
             }
             onProbeSettled?.(chainId, isRefused ? 'refused' : 'failed')
-            return entries.map(() => undefined)
+            return []
         }
         // Another batch got the refusal while this one was still in flight:
         // what it saw failed on the abort, so it is no answer from the chain.
         if (cutOutcomes.get(chainId) === 'refused') {
             onProbeSettled?.(chainId, 'refused')
-            return entries.map(() => undefined)
+            return []
         }
         onProbeAnswered?.()
         const unanswered = addresses.filter(
@@ -674,10 +730,10 @@ export async function discoverWalletActivity({
             }
         }
         const isComplete =
-            addresses.length === entries.length && unanswered === 0
+            addresses.length === queries.length && unanswered === 0
         onProbeSettled?.(chainId, isComplete ? 'answered' : 'partial')
-        return entries.map(entry =>
-            entry && activity.get(entry.address) === true ? entry : undefined,
+        return queries.filter(
+            ({ entry }) => entry && activity.get(entry.address) === true,
         )
     }
 
@@ -685,15 +741,10 @@ export async function discoverWalletActivity({
         // Batches already queued behind an abort would each still derive and
         // probe on every chain.
         if (signal?.aborted) return indices.map(() => false)
-        const derivedPerChain: Optional<{
-            scope: ChainScope
-            entries: Optional<ChainAccount>[]
-        }>[] = []
+        const queriedPerChain: { scope: ChainScope; queries: PathQuery[] }[] =
+            []
         for (const chainId of chainIds) {
-            if (failedChains.has(chainId)) {
-                derivedPerChain.push(undefined)
-                continue
-            }
+            if (failedChains.has(chainId)) continue
             const scope = {
                 chainId,
                 networkId: selectChainNetworkId(
@@ -701,35 +752,62 @@ export async function discoverWalletActivity({
                     chainId,
                 ),
             }
-            derivedPerChain.push({
-                scope,
-                entries: await deriveOn(scope, indices),
-            })
+            const queries = await deriveOn(scope, indices)
+            // Nothing to ask settles nothing: no path of the chain holds
+            // these positions.
+            if (queries.length > 0) queriedPerChain.push({ scope, queries })
         }
         const activePerChain = await Promise.all(
-            derivedPerChain.map(derived =>
-                derived
-                    ? probeChain(derived.scope, derived.entries)
-                    : indices.map(() => undefined),
-            ),
+            queriedPerChain.map(async ({ scope, queries }) => ({
+                chainId: scope.chainId,
+                activeQueries: await probeChain(scope, queries),
+            })),
+        )
+        for (const { chainId, activeQueries } of activePerChain) {
+            for (const {
+                position,
+                hdPath,
+                isFirstPath,
+                entry,
+            } of activeQueries) {
+                const found = probedAt(indices[position]!)
+                if (isFirstPath) {
+                    found.active[chainId] = entry
+                    continue
+                }
+                found.activeOnOtherPaths = [
+                    ...(found.activeOnOtherPaths ?? []),
+                    { chainId, hdPath, address: entry!.address },
+                ]
+            }
+        }
+        // Nothing saves an account on another path, so its key goes even when
+        // the path is active.
+        const otherPathQueries = queriedPerChain.flatMap(({ queries }) =>
+            queries.filter(query => !query.isFirstPath),
         )
         const unused = new Set<string>()
-        const results = indices.map((index, i) => {
-            const { active, derived } = probedAt(index)
-            for (const [c, chainId] of chainIds.entries()) {
-                const activeEntry = activePerChain[c][i]
-                if (activeEntry) active[chainId] = activeEntry
-            }
+        const results = indices.map((index, position) => {
+            const found = probedAt(index)
             const kept = new Set(
-                Object.values(active).map(entry => entry?.keyPairId),
+                Object.values(found.active).map(entry => entry?.keyPairId),
             )
-            for (const entry of Object.values(derived)) {
+            const derivedHere = [
+                ...Object.values(found.derived),
+                ...otherPathQueries
+                    .filter(query => query.position === position)
+                    .map(query => query.entry),
+            ]
+            for (const entry of derivedHere) {
                 const keyPairId = entry?.keyPairId
                 if (keyPairId !== undefined && !kept.has(keyPairId)) {
                     unused.add(keyPairId)
                 }
             }
-            return Object.keys(active).length > 0
+            return (
+                Object.keys(found.active).length > 0 ||
+                found.activeOnOtherPaths !== undefined
+            )
         })
         // Every derive saves a private key, and the walk runs unawaited: an app
         // killed before it ends would leave them in secure storage for good.
@@ -746,19 +824,19 @@ export async function discoverWalletActivity({
         (
             await walkHdTree({
                 probe,
-                accountGapLimit,
-                keyIndexGapLimit,
-                accountIndexLimit: WALLET_ACCOUNT_INDEX_LIMIT,
-                keyIndexLimit: WALLET_KEY_INDEX_LIMIT,
-                accountIndexExtension: extendLimits.includes('account')
-                    ? WALLET_ACCOUNT_INDEX_LIMIT
-                    : 0,
-                keyIndexExtension: extendLimits.includes('key')
-                    ? WALLET_KEY_INDEX_LIMIT
-                    : 0,
+                paths: chainIds.flatMap(hdPathsOf),
+                isBounded: true,
+                extendLimits,
                 heldIndexes,
                 signal,
-                onFound: indices => onFound?.(indices.map(probedAt)),
+                // Activity on another path keeps the gap open but offers no
+                // account.
+                onFound: indices => {
+                    const found = indices
+                        .map(probedAt)
+                        .filter(({ active }) => Object.keys(active).length > 0)
+                    if (found.length > 0) onFound?.(found)
+                },
                 onLimitReached,
             })
         ).map(hdPathKey),
@@ -774,10 +852,10 @@ export async function discoverWalletActivity({
     })
 
     return [...probed.values()]
-        .map(entry =>
-            walked.has(hdPathKey(entry.index))
-                ? entry
-                : { ...entry, active: {} },
-        )
+        .map(entry => {
+            if (walked.has(hdPathKey(entry.index))) return entry
+            const { activeOnOtherPaths: _, ...rest } = entry
+            return { ...rest, active: {} }
+        })
         .sort((a, b) => byPath(a.index, b.index))
 }

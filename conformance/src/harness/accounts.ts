@@ -71,10 +71,10 @@ export type ConformanceMultisigAccount = {
 /** Every conformance HD account lives under BIP44 account 0, as the app's do. */
 const HD_ACCOUNT = 0
 
-// BIP44 Algorand address path (coin type 283), byte-for-byte the app's
-// `buildAddressPath` in packages/chain-algorand/src/accounts/hd-derivation.ts. That one is
-// module-private, so the path is rebuilt here and then checked against the
-// app's own parser below rather than trusted.
+// BIP44 Algorand address path (coin type 283), byte-for-byte what the app
+// builds from `ALGORAND_HD_PATH` in packages/chain-algorand/src/hd-path.ts. It
+// is rebuilt here on purpose and then checked against the app's own parser
+// below rather than trusted.
 export const buildHdAddressPath = (account: number, keyIndex: number): string =>
     `m/44'/283'/${account}'/0/${keyIndex}`
 

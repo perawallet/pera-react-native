@@ -61,7 +61,18 @@ const descriptorOf = (id: string) => {
                     derivation: 'bip32-ed25519',
                 },
             ],
-            derivationPaths: { 'bip32-ed25519': () => 'm/0' },
+            hdPaths: [
+                {
+                    scheme: {
+                        curve: 'ed25519',
+                        algorithm: 'eddsa',
+                        derivation: 'bip32-ed25519',
+                    },
+                    purpose: 44,
+                    coinType: 9999,
+                    segments: [],
+                },
+            ],
             rawKeySchemes: [],
         },
     }
