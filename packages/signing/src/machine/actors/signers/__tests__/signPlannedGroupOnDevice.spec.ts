@@ -64,6 +64,7 @@ import type {
     SourceMetadata,
 } from '../../../../pipeline/types'
 import { signPlannedGroupOnDevice } from '../signPlannedGroupOnDevice'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SIGNER = '0xSIGNER'
 const OTHER = '0xOTHER'
@@ -181,7 +182,7 @@ describe('signPlannedGroupOnDevice', () => {
                 {
                     requestIndex: 0,
                     signer: SIGNER,
-                    scheme: 'ed25519',
+                    scheme: TEST_SIGNING_SCHEMES.ed25519,
                     bytes: DEVICE_SIGNATURE,
                 },
             ])
@@ -341,7 +342,7 @@ describe('signPlannedGroupOnDevice', () => {
                 [0, 1].map(requestIndex => ({
                     requestIndex,
                     signer: SIGNER,
-                    scheme: 'ed25519',
+                    scheme: TEST_SIGNING_SCHEMES.ed25519,
                     payload: new Uint8Array([requestIndex]),
                     devicePayload: new Uint8Array([9, requestIndex]),
                 }))

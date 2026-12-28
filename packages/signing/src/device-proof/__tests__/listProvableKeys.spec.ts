@@ -44,6 +44,7 @@ import {
 import { seedAuthority } from '../../__tests__/registerAlgorandAccounts'
 import { listProvableKeys } from '../listProvableKeys'
 import vectors from './proof-vectors.json'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const keystore = vi.hoisted(() => ({ keys: [] as object[] }))
 
@@ -118,6 +119,26 @@ describe('listProvableKeys', () => {
             algorandKey('B'),
         ])
     })
+
+    it.each([
+        ['a copy of the primary', TEST_SIGNING_SCHEMES.ed25519, ['A']],
+        ['another', TEST_SIGNING_SCHEMES.postQuantum, []],
+    ])(
+        'compares by value a key kind that declares %s scheme',
+        (_, scheme, listed) => {
+            accountsChainAdapters.reset()
+            accountsChainAdapters.register({
+                ...algorandAccountsAdapter,
+                localKeyKinds: algorandAccountsAdapter.localKeyKinds.map(
+                    kind => ({ ...kind, signingScheme: { ...scheme } }),
+                ),
+            })
+
+            expect(listProvableKeys([algo25Account('A')])).toEqual(
+                listed.map(algorandKey),
+            )
+        },
+    )
 
     it('lists the own key of an account that another one signs for', () => {
         seedAuthority('A', 'B')

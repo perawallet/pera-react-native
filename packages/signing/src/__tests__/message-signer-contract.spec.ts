@@ -23,6 +23,7 @@ import {
 import type { MessageSignerChainAdapter } from '../message-signer'
 import { fakeMessageSignerAdapter } from './fakeMessageSignerAdapter'
 import { messageSignerContractTests } from './message-signer-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 // A second chain that exists only to pressure-test the contract: one method,
 // whose payload is `{ text }` and whose bytes are `'FX' || utf8(text)`.
@@ -79,7 +80,7 @@ const fixtureAdapter: MessageSignerChainAdapter = {
             {
                 requestIndex: 0,
                 signer: address,
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 payload: new TextEncoder().encode(`FX${readText(request)}`),
             },
         ]

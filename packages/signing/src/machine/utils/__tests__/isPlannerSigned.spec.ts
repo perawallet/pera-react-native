@@ -20,6 +20,7 @@ import {
 } from '../../../__tests__/transactions'
 import type { SignableGroup, SourceMetadata } from '../../../pipeline/types'
 import { isPlannerSigned } from '../isPlannerSigned'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SENDER = makeTestAddress(1)
 const transaction = makeTestPaymentTx(SENDER, { receiver: makeTestAddress(2) })
@@ -36,7 +37,7 @@ const neutralGroup = (
     signerAddress: SENDER.toString(),
 })
 
-const ED25519_LOCAL = { custody: 'local', scheme: 'ed25519' } as const
+const ED25519_LOCAL = { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 } as const
 
 describe('isPlannerSigned', () => {
     beforeEach(() => {
@@ -49,11 +50,24 @@ describe('isPlannerSigned', () => {
         )
     })
 
+    it('matches a scheme by its values, not by reference', () => {
+        expect(
+            isPlannerSigned(
+                neutralGroup(),
+                {
+                    custody: 'local',
+                    scheme: { ...TEST_SIGNING_SCHEMES.ed25519 },
+                },
+                'algorand',
+            ),
+        ).toBe(true)
+    })
+
     it('leaves a local key in another scheme to the chain', () => {
         expect(
             isPlannerSigned(
                 neutralGroup(),
-                { custody: 'local', scheme: 'falcon-1024' },
+                { custody: 'local', scheme: TEST_SIGNING_SCHEMES.postQuantum },
                 'algorand',
             ),
         ).toBe(false)
@@ -73,7 +87,7 @@ describe('isPlannerSigned', () => {
         expect(
             isPlannerSigned(
                 neutralGroup(),
-                { custody: 'hardware', scheme: 'ed25519' },
+                { custody: 'hardware', scheme: TEST_SIGNING_SCHEMES.ed25519 },
                 'algorand',
             ),
         ).toBe(true)
@@ -83,7 +97,7 @@ describe('isPlannerSigned', () => {
         expect(
             isPlannerSigned(
                 neutralGroup(),
-                { custody: 'multisig', scheme: 'ed25519' },
+                { custody: 'multisig', scheme: TEST_SIGNING_SCHEMES.ed25519 },
                 'algorand',
             ),
         ).toBe(false)

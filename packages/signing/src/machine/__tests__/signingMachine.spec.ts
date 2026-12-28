@@ -56,6 +56,7 @@ import type {
     TransportResult,
 } from '../../pipeline/types'
 import type { TransactionSignRequest } from '../../models'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const MOCK_ADDRESS =
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -384,7 +385,7 @@ describe('signingMachine', () => {
         expect(state.context.signerAddress).toBe(MOCK_ADDRESS)
         expect(state.context.groupSigners?.get(MOCK_ADDRESS)).toEqual({
             custody: 'local',
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
         })
     })
 
@@ -427,7 +428,7 @@ describe('signingMachine', () => {
             state.context.groupSigners?.get(`${MOCK_ADDRESS}#signer`),
         ).toEqual({
             custody: 'local',
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
         })
         // The group should use the overridden address
         expect(state.context.signableGroups?.[0]?.signerAddress).toBe(

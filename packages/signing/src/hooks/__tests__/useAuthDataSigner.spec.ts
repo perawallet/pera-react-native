@@ -24,6 +24,7 @@ import { messageSignerChainAdapters } from '../../message-signer'
 import { CannotSignError } from '../../pipeline/errors'
 import type { AuthData, AuthDataMetadata } from '../../pipeline/types'
 import { useAuthDataSigner } from '../useAuthDataSigner'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const mockSignDataWithKey = vi.fn()
 // Stable reference across renders: only the `accounts` dependency may force a
@@ -56,7 +57,7 @@ const planFor = (request: MessageRequest): SigningRequest[] => [
     {
         requestIndex: 0,
         signer: request.signer,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         payload: new Uint8Array([4]),
     },
 ]

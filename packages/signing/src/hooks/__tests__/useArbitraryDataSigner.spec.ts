@@ -22,6 +22,7 @@ import { registerFakeMessageSignerAdapter } from '../../__tests__/fakeMessageSig
 import { messageSignerChainAdapters } from '../../message-signer'
 import { CannotSignError } from '../../pipeline/errors'
 import { useArbitraryDataSigner } from '../useArbitraryDataSigner'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const mockSignDataWithKey = vi.fn()
 
@@ -43,7 +44,7 @@ const planFor = vi.fn((request: MessageRequest): SigningRequest[] => [
     {
         requestIndex: 0,
         signer: request.signer,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         payload: new TextEncoder().encode(
             (request.payload as { data: string }).data,
         ),

@@ -36,6 +36,7 @@ import {
     fakeMessageSignerAdapter,
     registerFakeMessageSignerAdapter,
 } from './fakeMessageSignerAdapter'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const CHAIN = 'algorand'
 
@@ -201,7 +202,7 @@ describe('signMessages', () => {
         {
             requestIndex: 0,
             signer,
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             payload: new TextEncoder().encode(
                 (request.payload as { data: string }).data,
             ),
@@ -244,13 +245,13 @@ describe('signMessages', () => {
             {
                 requestIndex: 0,
                 signer: 'ADDR',
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 bytes: new TextEncoder().encode('a'),
             },
             {
                 requestIndex: 0,
                 signer: 'ADDR',
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 bytes: new TextEncoder().encode('cb'),
             },
         ])

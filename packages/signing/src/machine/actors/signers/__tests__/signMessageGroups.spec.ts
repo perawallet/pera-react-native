@@ -24,6 +24,7 @@ import {
 } from '../../../../pipeline/errors'
 import type { AnalyzedSignableGroup } from '../../../../pipeline/types'
 import { signMessageGroups } from '../signMessageGroups'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SIGNER = 'SIGNER_ADDRESS'
 const SCOPE = { chainId: TEST_CHAIN_ID, networkId: 'mainnet' }
@@ -51,7 +52,7 @@ const signed: SignedMessage = {
     signature: {
         requestIndex: 0,
         signer: SIGNER,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         bytes: new Uint8Array([9, 9]),
     },
 }
@@ -66,7 +67,7 @@ describe('signMessageGroups', () => {
                 {
                     requestIndex: 0,
                     signer: SIGNER,
-                    scheme: 'ed25519' as const,
+                    scheme: TEST_SIGNING_SCHEMES.ed25519,
                     payload,
                 },
             ]),

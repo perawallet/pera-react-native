@@ -31,6 +31,7 @@ import {
     ledgerAccount,
     multisigAccount,
 } from '../../__tests__/accounts'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const ACCOUNT_BUILDERS = {
     algo25: algo25Account,
@@ -70,7 +71,7 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [account],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: 'ed25519' }],
+                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
             ]),
             request: {
                 id: 'r1',
@@ -108,7 +109,7 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [account],
             groupSigners: new Map([
-                ['A123', { custody: 'multisig', scheme: 'ed25519' }],
+                ['A123', { custody: 'multisig', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
             ]),
             request: {
                 id: 'r1',
@@ -162,7 +163,7 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [account],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: 'ed25519' }],
+                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
             ]),
             request: authDataRequest,
             signableGroups: [
@@ -194,7 +195,7 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [makeAccount('A123', 'algo25')],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: 'ed25519' }],
+                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
             ]),
             request: authDataRequest,
             signableGroups: [
@@ -240,7 +241,7 @@ describe('buildResolvedSignRequest', () => {
             signerAddress: 'A123',
             allAccounts: [makeAccount('A123', 'algo25')],
             groupSigners: new Map([
-                ['A123', { custody: 'local', scheme: 'ed25519' }],
+                ['A123', { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 }],
             ]),
             request,
             signableGroups: [
