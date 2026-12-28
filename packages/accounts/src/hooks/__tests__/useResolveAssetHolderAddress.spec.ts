@@ -25,7 +25,10 @@ vi.mock('../../db', () => ({
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useAccountsStore } from '../../store'
 import { testAccount } from '../../__tests__/accountFactory'
-import { useResolveAssetHolderAddress } from '../useResolveAssetHolderAddress'
+import {
+    resolveAssetHolderAddress,
+    useResolveAssetHolderAddress,
+} from '../useResolveAssetHolderAddress'
 
 const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 const ETH_SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
@@ -93,6 +96,20 @@ describe('useResolveAssetHolderAddress', () => {
 
         await expect(result.current('123', SCOPE)).resolves.toBe('HOLDER_A')
         await expect(result.current('123', SCOPE)).resolves.toBe('HOLDER_B')
+    })
+
+    // A deep link resolves once per tap and holds no subscription.
+    it('reads the selection as it is when called', async () => {
+        mocks.getAssetHolderAddresses.mockResolvedValue([
+            'HOLDER_A',
+            'HOLDER_B',
+        ])
+
+        useAccountsStore.getState().setSelectedAccountId('HOLDER_B')
+
+        await expect(resolveAssetHolderAddress('123', SCOPE)).resolves.toBe(
+            'HOLDER_B',
+        )
     })
 
     it("matches a holder by its address on the scope's chain", async () => {

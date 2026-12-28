@@ -569,6 +569,12 @@ overrides:
   # The 4.x consumers already resolve to 5.x through this open range; the floor
   # names the patched 5.x so a stale lock entry cannot hold them below it.
   js-yaml@>=4.0.0 <4.3.1: '>=5.4.1'
+  # GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c (moderate) are patched only in
+  # glob 14, past the plugin's ^10.4.2 and its Expo 55 helpers' ^13.0.0. They call
+  # only globSync and sync, at prebuild, on our own folders. Drop each once its
+  # package moves on its own.
+  '@bacons/apple-targets>glob': 14.0.6
+  glob@13: 14.0.6
   # Keep the production-proven resolution: in the tree since #996 and shipped in
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0

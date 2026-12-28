@@ -18,12 +18,24 @@ import { EmptyView } from '@components/EmptyView'
 import { PinEntry } from '../PinEntry'
 import { useLanguage } from '@hooks/useLanguage'
 import { restartApp } from '@utils/restartApp'
-import { LockOverlayProvider } from '@hooks/useIsLockOverlayVisible'
+import {
+    LockOverlayProvider,
+    LockOverlayStateProvider,
+    type LockOverlayState,
+} from '@hooks/useIsLockOverlayVisible'
 import { AppLockedProvider } from '@hooks/useIsAppLocked'
 import { LockoutView } from './LockoutView'
 import { useLockScreen } from './useLockScreen'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
+
+const lockOverlayStateOf = (
+    isLocked: boolean,
+    isChecking: boolean,
+): LockOverlayState => {
+    if (isLocked) return 'locked'
+    return isChecking ? 'checking' : 'none'
+}
 
 type AutoLockGuardProps = PropsWithChildren<{ afterInitialization?: ReactNode }>
 
@@ -59,6 +71,13 @@ export const AutoLockGuard = ({
     const showLockOverlay = isLocked && !isChecking && !showRecoveryOverlay
     const isGuardActive =
         showLoadingOverlay || showLockOverlay || showRecoveryOverlay
+    // From the lock itself, not the overlay shown: a locked app mid-check must
+    // still read as locked, or an open QR scanner would ride out the check.
+    // Failed-wipe recovery covers the app for good too, so it counts as locked.
+    const lockOverlayState = lockOverlayStateOf(
+        isLocked || isWipeRecoveryRequired,
+        isChecking,
+    )
 
     return (
         <>
@@ -82,7 +101,9 @@ export const AutoLockGuard = ({
             >
                 <LockOverlayProvider value={isGuardActive}>
                     <AppLockedProvider value={isLocked}>
-                        {children}
+                        <LockOverlayStateProvider value={lockOverlayState}>
+                            {children}
+                        </LockOverlayStateProvider>
                     </AppLockedProvider>
                 </LockOverlayProvider>
             </PWView>

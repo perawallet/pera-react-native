@@ -24,6 +24,7 @@ export {
     ChromeMigrationService,
     ChromeSecureItemService,
     ChromeWalletProvisioningService,
+    ChromeWidgetsService,
 } from './stubs'
 export { ChromePushNotificationService } from './push-notifications'
 export { ChromeRemoteConfigService } from './remote-config'

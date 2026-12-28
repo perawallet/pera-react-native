@@ -15,6 +15,7 @@ import { act, renderHook } from '@testing-library/react'
 import { authorityOf } from '../../credentials/accessors'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import {
+    delegationAuthoritiesOf,
     useAccountsDelegatedTo,
     useAuthorityAccountIds,
 } from '../useAccountsDelegatedTo'
@@ -163,5 +164,40 @@ describe('useAuthorityAccountIds', () => {
         )
 
         expect(result.current).toEqual([])
+    })
+})
+
+describe('delegationAuthoritiesOf', () => {
+    beforeEach(() => {
+        useAccountsStore.getState().resetState()
+        useAccountChainStateStore.getState().resetState()
+        registerFakeAccountsChain()
+        vi.mocked(
+            fakeAccountsChain().adapter.authority!.accountsDelegatedTo,
+        ).mockImplementation((address, accounts) =>
+            accounts.filter(a => authorityOf(a, MAINNET_SCOPE) === address),
+        )
+    })
+
+    it('keeps only the addresses some account delegates to', () => {
+        const accounts = [held('A'), held('PQ'), held('XY')]
+        seedAuthority('A', 'PQ')
+
+        const authorities = delegationAuthoritiesOf(
+            ['A', 'PQ', 'XY'],
+            accounts,
+            'algorand',
+        )
+
+        expect([...authorities]).toEqual(['PQ'])
+    })
+
+    it('is empty on a chain with no accounts adapter', () => {
+        const accounts = [held('A'), held('PQ')]
+        seedAuthority('A', 'PQ')
+
+        expect(delegationAuthoritiesOf(['PQ'], accounts, 'ethereum').size).toBe(
+            0,
+        )
     })
 })

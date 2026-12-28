@@ -86,7 +86,10 @@ export const AccountScreen = () => {
                     hasHomeBanner ? animatedCornerStyle : undefined,
                 ]}
             >
-                <AccountHeaderToolbar testIDPrefix='account_screen' />
+                <AccountHeaderToolbar
+                    testIDPrefix='account_screen'
+                    shouldOpenScannerOnRequest
+                />
                 <PWView style={styles.tabNavigator}>
                     <AccountTabNavigator
                         account={account}

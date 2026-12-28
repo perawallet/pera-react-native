@@ -36,6 +36,7 @@ import {
 import { SwapOverlays } from '@modules/swap/shell'
 import { useLegacyDataWipe } from '@modules/migration/shell'
 import { useBackupSyncLifecycle } from '@modules/cloud-backup'
+import { WidgetSnapshotSync } from '@modules/widgets/shell'
 import { RootContentContainer } from './RootContentContainer'
 import { useRootComponent } from './useRootComponent'
 
@@ -77,6 +78,7 @@ export const RootComponent = ({ fcmToken }: RootComponentProps) => {
 
     return (
         <>
+            <WidgetSnapshotSync />
             <BottomSheetModalProvider>
                 <AutoLockGuard
                     afterInitialization={

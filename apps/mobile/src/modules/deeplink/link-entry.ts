@@ -69,6 +69,8 @@ const TARGET_BY_TYPE: Record<
     [DeeplinkType.ASSET_DETAIL]: 'asset',
     [DeeplinkType.ASSET_TRANSACTIONS]: 'asset',
     [DeeplinkType.ASSET_INBOX]: 'asset',
+    [DeeplinkType.NFT_DETAIL]: 'asset',
+    [DeeplinkType.INBOX]: 'account',
     [DeeplinkType.TRANSACTION_DETAIL]: 'account',
     [DeeplinkType.ACCOUNT_DETAIL]: 'account',
     [DeeplinkType.ADDRESS_ACTIONS]: 'account',
@@ -82,6 +84,11 @@ const TARGET_BY_TYPE: Record<
     [DeeplinkType.ADD_CONTACT]: 'none',
     [DeeplinkType.EDIT_CONTACT]: 'none',
     [DeeplinkType.CHAIN_ACTION]: 'none',
+    [DeeplinkType.SCAN]: 'none',
+    [DeeplinkType.CLOUD_BACKUP]: 'none',
+    [DeeplinkType.PASSPHRASE_BACKUP]: 'none',
+    [DeeplinkType.NOTIFICATIONS]: 'none',
+    [DeeplinkType.PORTFOLIO]: 'none',
     [DeeplinkType.HOME]: 'none',
 }
 

@@ -10,11 +10,9 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { getAssetHolderAddresses } from '../db'
-import { useAllAccounts } from './useAllAccounts'
 import { chainAccountOf } from '../credentials'
 import { useAccountsStore } from '../store'
 
@@ -35,41 +33,35 @@ export type ResolveAssetHolderAddress = (
  * it searches every account's holdings — has to point the selection at the real
  * holder first, or the detail screen attributes the asset to whichever account
  * happened to be selected.
+ *
+ * Reads the accounts as they are when called, so a caller that resolves once
+ * per tap (a deep link) holds no subscription.
  */
-export const useResolveAssetHolderAddress = (): ResolveAssetHolderAddress => {
-    const selectedAccount = useAccountsStore(state =>
-        state.getSelectedAccount(),
+export const resolveAssetHolderAddress = async (
+    assetId: string,
+    scope: ChainScope,
+): Promise<Nullable<string>> => {
+    const holders = await getAssetHolderAddresses({ assetId, scope })
+
+    const { accounts, getSelectedAccount } = useAccountsStore.getState()
+    const selected = getSelectedAccount()
+    const selectedAddress = selected
+        ? chainAccountOf(selected, scope.chainId)?.address
+        : undefined
+    // Account removal clears its holdings, but a stale row would otherwise
+    // select an address the store no longer knows.
+    const known = new Set(
+        accounts.flatMap(
+            account => chainAccountOf(account, scope.chainId)?.address ?? [],
+        ),
     )
-    const accounts = useAllAccounts()
-
-    return useCallback(
-        async (assetId: string, scope: ChainScope) => {
-            const holders = await getAssetHolderAddresses({ assetId, scope })
-
-            const knownAddresses = new Set(
-                accounts.flatMap(
-                    account =>
-                        chainAccountOf(account, scope.chainId)?.address ?? [],
-                ),
-            )
-            const selectedAccountAddress = selectedAccount
-                ? chainAccountOf(selectedAccount, scope.chainId)?.address
-                : undefined
-
-            // Account removal clears its holdings, but a stale row would
-            // otherwise select an address the store no longer knows.
-            const candidates = holders.filter(address =>
-                knownAddresses.has(address),
-            )
-            if (candidates.length === 0) return null
-            if (
-                selectedAccountAddress &&
-                candidates.includes(selectedAccountAddress)
-            ) {
-                return selectedAccountAddress
-            }
-            return candidates[0] ?? null
-        },
-        [accounts, selectedAccount],
-    )
+    const candidates = holders.filter(address => known.has(address))
+    if (candidates.length === 0) return null
+    if (selectedAddress && candidates.includes(selectedAddress)) {
+        return selectedAddress
+    }
+    return candidates[0] ?? null
 }
+
+export const useResolveAssetHolderAddress = (): ResolveAssetHolderAddress =>
+    resolveAssetHolderAddress

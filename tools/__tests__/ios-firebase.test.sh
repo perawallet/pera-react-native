@@ -24,8 +24,10 @@ export IOS_FIREBASE_PROVISIONING_PROFILE_BASE64=profile-canary
 export IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_BASE64=extension-canary
 export IOS_FIREBASE_PROVISIONING_PROFILE_NAME='QA App'
 export IOS_FIREBASE_AUTOFILL_PROVISIONING_PROFILE_NAME='QA AutoFill'
+export IOS_FIREBASE_WIDGET_PROVISIONING_PROFILE_BASE64=widget-canary
+export IOS_FIREBASE_WIDGET_PROVISIONING_PROFILE_NAME='QA Widget'
 (set -x; ios_firebase_validate) >"$WORK/trace" 2>&1
-if grep -qE 'profile-canary|extension-canary|test-only-canary' "$WORK/trace"; then echo 'validation leaked secret contents' >&2; exit 1; fi
+if grep -qE 'profile-canary|extension-canary|widget-canary|test-only-canary' "$WORK/trace"; then echo 'validation leaked secret contents' >&2; exit 1; fi
 check 'configured delivery is enabled' yes "$(ios_firebase_enabled && echo yes || echo no)"
 PERA_TMPDIR="$WORK/signing"
 mkdir -m 0700 "$PERA_TMPDIR"
