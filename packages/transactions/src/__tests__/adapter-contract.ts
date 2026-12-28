@@ -137,9 +137,9 @@ export const sendFlowContractTests = (
         it('prices its default fee preset at the minimum fee it was given', () => {
             const estimate = makeAdapter().minFeeEstimate(new Decimal(1234))
 
-            expect(
-                feePresetOf(estimate).amount.equals(new Decimal(1234)),
-            ).toBe(true)
+            expect(feePresetOf(estimate).amount.equals(new Decimal(1234))).toBe(
+                true,
+            )
         })
 
         for (const [name, scope, build] of builders) {

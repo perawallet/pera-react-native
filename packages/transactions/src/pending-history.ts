@@ -99,8 +99,7 @@ export const getPendingTransactionRecords = async ({
     const attempts = await getSubmissionAttemptsWithHistoryEntry({ scope })
     // A chain whose signed fee is a ceiling records that ceiling until the
     // reconciler reads what was charged from the receipt.
-    const isFeeMaximum =
-        getChainDescriptor(scope.chainId).protocol.signsMaxFee
+    const isFeeMaximum = getChainDescriptor(scope.chainId).protocol.signsMaxFee
     const byId = new Map(attempts.map(attempt => [attempt.id, attempt]))
     const records: TransactionRecord[] = []
     // A transport retry records the same hash twice; newest-first, so the newest status wins.

@@ -1589,7 +1589,9 @@ describe('useTransactionConfirmationScreen', () => {
             expect(result.current.amount).toEqual(mockAmount)
             expect(result.current.destination).toEqual(mockDestination)
             expect(result.current.note).toEqual(mockNote)
-            expect(result.current.selectedFeePreset?.amount).toEqual(new Decimal(1000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(1000),
+            )
             expect(result.current.isFeePending).toBe(false)
             expect(result.current.currentBalance).toEqual(mockCurrentBalance)
             expect(result.current.currentBalancePending).toBe(false)
@@ -1703,7 +1705,9 @@ describe('useTransactionConfirmationScreen', () => {
                 'TEST_ADDRESS',
                 'algorand',
             )
-            expect(result.current.selectedFeePreset?.amount).toEqual(new Decimal(3000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(3000),
+            )
             expect(result.current.isFeePending).toBe(false)
         })
 
@@ -1717,7 +1721,9 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            expect(result.current.selectedFeePreset?.amount).toEqual(new Decimal(1000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(1000),
+            )
             expect(result.current.isFeePending).toBe(false)
         })
 
@@ -1750,7 +1756,9 @@ describe('useTransactionConfirmationScreen', () => {
             )
 
             expect(result.current.isQuantumFee).toBe(true)
-            expect(result.current.selectedFeePreset?.amount).toEqual(new Decimal(3000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(3000),
+            )
         })
 
         it('does not flag a quantum fee for a standard signer', () => {
@@ -1768,7 +1776,9 @@ describe('useTransactionConfirmationScreen', () => {
             )
 
             expect(result.current.isQuantumFee).toBe(false)
-            expect(result.current.selectedFeePreset?.amount).toEqual(new Decimal(1000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(1000),
+            )
         })
 
         it('flags a quantum fee when a standard sender is rekeyed to a quantum signer', () => {

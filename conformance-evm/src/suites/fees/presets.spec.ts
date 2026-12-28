@@ -194,7 +194,11 @@ describe('evm fee presets', () => {
         await fundEvmAccount(env, sender.address, 10n ** 18n)
 
         for (const [nonce, preset] of (
-            ['slow', 'normal', 'fast'] as const satisfies readonly EvmFeePreset[]
+            [
+                'slow',
+                'normal',
+                'fast',
+            ] as const satisfies readonly EvmFeePreset[]
         ).entries()) {
             const head = BigInt(
                 await anvilRpc<Hex>(env.chain, 'eth_blockNumber'),

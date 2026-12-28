@@ -140,13 +140,15 @@ const isRadioSelected = (id: string): boolean =>
     screen.getByTestId(`fee_preset_${id}-radio`).childElementCount > 0
 
 const showSourceAmountAsFiat = () =>
-    vi.mocked(PreferredAmount).mockImplementation(({ testID, ...props }) => (
-        <PWText testID={testID}>
-            {'sourceAmount' in props
-                ? props.sourceAmount?.toString()
-                : undefined}
-        </PWText>
-    ))
+    vi
+        .mocked(PreferredAmount)
+        .mockImplementation(({ testID, ...props }) => (
+            <PWText testID={testID}>
+                {'sourceAmount' in props
+                    ? props.sourceAmount?.toString()
+                    : undefined}
+            </PWText>
+        ))
 
 // A second press on the toggle inside 500 ms is swallowed by PWTouchableOpacity.
 const openSpeeds = () =>
@@ -172,7 +174,9 @@ describe('FeeRow', () => {
 
             expect(screen.getByTestId(FEE_ROW_TEST_ID)).toBeTruthy()
             expect(screen.getByText(/0\.001/)).toBeTruthy()
-            expect(screen.queryByTestId(/^fee_(preset_|part_|rate|max)/)).toBeNull()
+            expect(
+                screen.queryByTestId(/^fee_(preset_|part_|rate|max)/),
+            ).toBeNull()
             expect(screen.queryByTestId('fee_preset_toggle')).toBeNull()
         })
 
@@ -497,12 +501,12 @@ describe('FeeRow', () => {
 
             openSpeeds()
 
-            expect(
-                screen.getByTestId('fee_preset_slow_rate').textContent,
-            ).toBe('1.5 sat/vB')
-            expect(
-                screen.getByTestId('fee_preset_fast_rate').textContent,
-            ).toBe('3.5 sat/vB')
+            expect(screen.getByTestId('fee_preset_slow_rate').textContent).toBe(
+                '1.5 sat/vB',
+            )
+            expect(screen.getByTestId('fee_preset_fast_rate').textContent).toBe(
+                '3.5 sat/vB',
+            )
             expect(screen.queryByTestId('fee_preset_max')).toBeNull()
         })
 

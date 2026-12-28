@@ -19,9 +19,7 @@ import {
     serializeTransaction,
 } from 'viem'
 import type { Address, TransactionSerializableEIP1559 } from 'viem'
-import {
-    isSameSigningScheme,
-} from '@perawallet/wallet-core-chain-contract'
+import { isSameSigningScheme } from '@perawallet/wallet-core-chain-contract'
 import type {
     Signature,
     SignedTransaction,

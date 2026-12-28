@@ -12,10 +12,7 @@
 
 import { create } from 'zustand'
 import type { Decimal } from 'decimal.js'
-import type {
-    AssetRef,
-    ChainId,
-} from '@perawallet/wallet-core-chain-contract'
+import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
 import { registerStore, type Optional } from '@perawallet/wallet-core-shared'
 import type { AssetInboxQuote } from '@perawallet/wallet-core-transactions'
 
