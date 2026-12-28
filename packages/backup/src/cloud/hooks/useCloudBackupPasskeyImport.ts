@@ -59,7 +59,7 @@ import {
 
 /** The owning seed as this device knows it. `seedKeyId` is local — the id the
  *  restoring device minted, not the one the collecting device had — and is what
- *  the written credential's `parentKeyId` has to point at. */
+ *  the written credential's `derivationKeyId` has to point at. */
 export type ResolvedSeed = {
     seedKeyId: string
     entropy: Uint8Array
@@ -86,7 +86,7 @@ type SeedIdCache = Map<string, Nullable<string>>
 
 /** `privateKey` is owned by whoever receives this and must be zeroed. */
 type ResolvedKey =
-    | { privateKey: Uint8Array; parentKeyId?: string }
+    | { privateKey: Uint8Array; derivationKeyId?: string }
     | { skip: PasskeySkipReason }
 
 /** This device's root of a PRF secret, or `undefined` when it can't have one.
@@ -209,7 +209,7 @@ export const useCloudBackupPasskeyImport = (
             return {
                 privateKey: derived.privateKey,
                 // Without this the credential is unprovable from its seed here.
-                parentKeyId: passkeyMainKeyIdFromSeedKeyId(seed.seedKeyId),
+                derivationKeyId: passkeyMainKeyIdFromSeedKeyId(seed.seedKeyId),
             }
         },
         [resolveSeedEntropy],
@@ -396,9 +396,8 @@ export const useCloudBackupPasskeyImport = (
                             // The derivation counter; the WebAuthn signature
                             // counter starts fresh on this device.
                             counter: payload.counter,
-                            parentKeyId: payload.prf
-                                ? await prfParentKeyId(payload, seedIds)
-                                : resolved.parentKeyId,
+                            parentKeyId: await prfParentKeyId(payload, seedIds),
+                            derivationKeyId: resolved.derivationKeyId,
                             // Only a main key re-derives, and an unstamped
                             // record would take its secret from the account root.
                             prf:

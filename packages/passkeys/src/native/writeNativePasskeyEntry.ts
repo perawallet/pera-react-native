@@ -84,12 +84,18 @@ export type WriteNativePasskeyEntryParams = {
      */
     identity?: string
     /**
-     * The owning seed's passkey-main key id (`passkeyMainKeyId(seedKeyId)`).
-     * Without it a written credential can never be proven reproducible again —
-     * `passkeyBackupInputs` reads the seed key id back out of it — so a
-     * restored passkey would report as unsupported on the restoring device.
+     * The root the native provider computes the PRF secret from: the owning
+     * seed's passkey-main key id, or the seed's own id for an account root.
+     * Dropped when this device can't reproduce the secret.
      */
     parentKeyId?: string
+    /**
+     * The passkey-main key id (`passkeyMainKeyId(seedKeyId)`) a credential was
+     * re-derived from. `passkeyBackupInputs` needs it to prove the credential
+     * again when its stored key can't be read, and `parentKeyId` can't carry
+     * it: the native providers read that one as the PRF root.
+     */
+    derivationKeyId?: string
     /**
      * The credential's recorded PRF inputs. `null` when its root is known to be
      * lost; `undefined` when nothing says what it was, which leaves the record
@@ -167,6 +173,9 @@ const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
             origin: params.origin,
             ...(params.identity != null ? { identity: params.identity } : {}),
             ...(parentKeyId != null ? { parentKeyId } : {}),
+            ...(params.derivationKeyId != null
+                ? { derivationKeyId: params.derivationKeyId }
+                : {}),
             ...(scheme != null ? { scheme } : {}),
             ...(params.prf ? { prf: params.prf } : {}),
             ...(params.counter != null ? { counter: params.counter } : {}),

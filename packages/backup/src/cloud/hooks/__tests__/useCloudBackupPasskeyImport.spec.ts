@@ -453,7 +453,7 @@ describe('useCloudBackupPasskeyImport', () => {
             expect(writeEntry).toHaveBeenCalledTimes(1)
         })
 
-        it('records the local parent key id and the derivation counter', async () => {
+        it('records the local seed link, apart from the PRF root, and the derivation counter', async () => {
             const { result } = renderHook(() =>
                 useCloudBackupPasskeyImport('algorand', resolveEntropy),
             )
@@ -464,7 +464,8 @@ describe('useCloudBackupPasskeyImport', () => {
 
             expect(writeEntry).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    parentKeyId: 'local-seed-id-passkey-main',
+                    derivationKeyId: 'local-seed-id-passkey-main',
+                    parentKeyId: undefined,
                     counter: 3,
                     identity: 'alice',
                     prf: null,

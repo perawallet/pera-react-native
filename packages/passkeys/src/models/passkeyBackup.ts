@@ -298,10 +298,12 @@ export const passkeyBackupInputs = async (
     if (isMigrationFlagged(metadata)) return null
 
     const origin = readString(metadata, 'origin')
-    const parentKeyId = readString(metadata, 'parentKeyId')
+    const parentKeyId =
+        readString(metadata, 'derivationKeyId') ??
+        readString(metadata, 'parentKeyId')
     const storedPublicKey = key.publicKey
     // A credential the legacy importer wrote (`writeNativePasskeyEntry`
-    // without a `parentKeyId`) is excluded here rather than by name: it's
+    // without either key id) is excluded here rather than by name: it's
     // derived from a mnemonic string, not seed entropy, and feeds `userName`
     // verbatim without lowercasing, so it could never be reproduced by this
     // function even if it did carry a parent key id.
