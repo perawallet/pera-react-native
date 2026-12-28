@@ -11,10 +11,11 @@
  */
 
 import { useMemo } from 'react'
-import type {
-    ChainId,
-    ChainScope,
-    I18nKey,
+import {
+    toScopeKey,
+    type ChainId,
+    type ChainScope,
+    type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable, Optional, Maybe } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -28,7 +29,7 @@ import {
     type AuthorityTransitionLabel,
 } from '../presentation-adapter'
 import type { DelegateTransition } from '../signer-resolution'
-import { useAccountsStore } from '../store'
+import { useAccountChainStateStore, useAccountsStore } from '../store'
 import { accountChainIdOf } from './useAccountChain'
 
 /** The account's kind as `chainId` names it, e.g. for analytics. */
@@ -47,6 +48,9 @@ export const useAccountPresentation = (
     scope: ChainScope,
 ): Nullable<AccountKindPresentation> => {
     const accounts = useAccountsStore(state => state.accounts)
+    const chainStates = useAccountChainStateStore(
+        state => state.states[toScopeKey(scope)],
+    )
     return useMemo(() => {
         if (!account || !accountPresentationChainAdapters.has(scope.chainId)) {
             return null
@@ -59,7 +63,8 @@ export const useAccountPresentation = (
                 .get(scope.chainId)
                 .describe(adapter.kindIdOf(account), { canSign }) ?? null
         )
-    }, [account, accounts, scope])
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- resolveSigner reads the scope's chain states from the store
+    }, [account, accounts, scope, chainStates])
 }
 
 /** The glyph `chainId` shows for a kind without an account; undefined for a kind it doesn't describe. */

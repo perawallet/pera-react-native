@@ -17,6 +17,10 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { fetchAndPersistAssets } from '@perawallet/wallet-core-assets'
 import {
+    DatabaseClearedError,
+    openDatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     assertOnline,
     formatCurrency,
     microAlgosToAlgos,
@@ -68,6 +72,7 @@ export const useAssetOptInMutation = (
                 { scope, assignFees, submit },
             ) => {
                 assertOnline()
+                const session = openDatabaseSession()
 
                 const accountState = await fetchOnChainAccountState(
                     sender,
@@ -124,12 +129,20 @@ export const useAssetOptInMutation = (
                 // Persist the holding and the asset's metadata before the
                 // invalidation, so the UI resolves the asset on its next
                 // render instead of waiting for the next sync poll.
-                await insertAssetHolding({
-                    accountAddress: sender,
-                    assetId: assetIdString,
-                    scope,
-                })
-                await fetchAndPersistAssets([assetIdString], scope)
+                try {
+                    await session.write(() =>
+                        insertAssetHolding({
+                            accountAddress: sender,
+                            assetId: assetIdString,
+                            scope,
+                        }),
+                    )
+                    session.assertOpen()
+                    await fetchAndPersistAssets([assetIdString], scope)
+                } catch (error) {
+                    // The opt-in is already sent, so a wipe can't fail it.
+                    if (!(error instanceof DatabaseClearedError)) throw error
+                }
 
                 return { txIds, sender }
             },

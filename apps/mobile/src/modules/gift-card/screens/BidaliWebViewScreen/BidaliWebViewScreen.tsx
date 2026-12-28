@@ -43,6 +43,7 @@ export const BidaliWebViewScreen = () => {
                             variant='primary'
                             title={t('common.close.label')}
                             onPress={onClose}
+                            testID='bidali_error_close'
                         />
                     }
                 />

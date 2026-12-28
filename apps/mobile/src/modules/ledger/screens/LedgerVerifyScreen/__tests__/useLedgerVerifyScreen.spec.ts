@@ -54,9 +54,11 @@ const {
     mockSheetRequest,
     mockErrorPreset,
     mockProve,
+    mockShowError,
     handoff,
 } = vi.hoisted(() => ({
     mockProve: vi.fn(),
+    mockShowError: vi.fn(),
     mockErrorPreset: vi.fn(),
     handoff: { isHandoffTab: false, closeHandoffTab: vi.fn() },
     mockVerify: vi.fn(),
@@ -74,6 +76,9 @@ vi.mock('@modules/ledger/hooks', async importOriginal => ({
         openLedgerExpandedTab: vi.fn(),
         ...handoff,
     }),
+}))
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: mockShowError }),
 }))
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ navigate: vi.fn() }),
@@ -183,6 +188,10 @@ vi.mock('@perawallet/wallet-core-ledger', async () => {
             return byChain
         },
         proveLedgerHolders: mockProve,
+        closeLedgerTransport: (transport: { disconnect(): Promise<void> }) =>
+            withTimeout(transport.disconnect(), 6000, 'close').catch(
+                () => undefined,
+            ),
         withLedgerConnectionTimeout: <T>(p: Promise<T>, op: string) =>
             withTimeout(p, 20_000, op),
         withLedgerConfirmationTimeout: <T>(p: Promise<T>, op: string) =>
@@ -396,6 +405,36 @@ describe('useLedgerVerifyScreen', () => {
         expect(mockSetConfetti).toHaveBeenCalledWith(true)
     })
 
+    it('tells the user when the accounts store refuses the write, and lets them try again', async () => {
+        const failure = new Error('storage unavailable')
+        routeParams.current = {
+            deviceId: 'dev',
+            deviceName: 'Nano',
+            transportType: 'ble',
+            selectedAccounts: [
+                { kind: 'derived', account: derived('LEDGER0', 0) },
+            ],
+        }
+        const { result } = renderHook(() => useLedgerVerifyScreen())
+        await act(async () => {})
+        const setAccounts = vi
+            .spyOn(useAccountsStore.getState(), 'addHardwareChainAccount')
+            .mockImplementation(() => {
+                throw failure
+            })
+
+        await act(async () => result.current.handleAdd())
+        await act(async () => result.current.handleAdd())
+
+        expect(setAccounts).toHaveBeenCalledTimes(2)
+        expect(mockShowError).toHaveBeenCalledTimes(2)
+        expect(mockShowError).toHaveBeenCalledWith(
+            failure,
+            'onboarding.create_account.error_title',
+        )
+        expect(mockExit).not.toHaveBeenCalled()
+    })
+
     describe('in a Ledger pairing tab', () => {
         beforeEach(() => {
             handoff.isHandoffTab = true
@@ -518,6 +557,34 @@ describe('useLedgerVerifyScreen', () => {
 
             expect(result.current.errorPreset).toBeTruthy()
             expect(result.current.areAllVerified).toBe(false)
+        })
+
+        it('offers the retry only once the stalled link has closed', async () => {
+            vi.useFakeTimers()
+            routeParams.current = {
+                deviceId: 'dev',
+                deviceName: 'Nano',
+                transportType: 'ble',
+                selectedAccounts: [
+                    { kind: 'derived', account: derived('LEDGER0', 0) },
+                ],
+            }
+            mockVerify.mockReturnValue(new Promise(() => {}))
+            mockDisconnect.mockImplementation(
+                () => new Promise<void>(r => setTimeout(r, 5000)),
+            )
+
+            const { result } = renderHook(() => useLedgerVerifyScreen())
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(304_999)
+            })
+            expect(mockDisconnect).toHaveBeenCalledOnce()
+            expect(result.current.errorPreset).toBeNull()
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1)
+            })
+            expect(result.current.errorPreset).toBeTruthy()
         })
 
         it('surfaces a timeout error when the connect never settles', async () => {

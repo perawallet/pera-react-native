@@ -14,8 +14,14 @@ import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import {
     InvalidScopeKeyError,
     parseScopeKey,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import { logger, runAccountCleanups } from '@perawallet/wallet-core-shared'
+import {
+    createConcurrencyLimit,
+    logger,
+    runAccountCleanups,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     deleteAssets,
     deleteAssetPrices,
@@ -30,6 +36,7 @@ import {
 } from '../db'
 import { useAccountChainStateStore } from '../store/accountChainState'
 import { useAccountsStore } from '../store/store'
+import { chainIdsOfAddress } from '../utils'
 
 export type CleanupRemovedAccountDataParams = {
     db?: Database
@@ -43,28 +50,43 @@ export type CleanupRemovedAccountDataResult = {
     prunedAssetIdsByNetwork: Record<string, string[]>
 }
 
+// One at a time, whoever asks: a read that ends after its account was removed
+// cleans up beside the removal's own pass, and both would disconnect the same
+// sessions. Created on first use: specs mock the shared package without it.
+let cleanupLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
+
 /**
  * Removes an account's holdings and chain-state rows, prunes any assets and prices
  * no remaining account holds, then runs any account-cleanup
  * handlers other packages registered (e.g. transaction-row pruning).
+ * What belongs to a chain an account still holds the address on stays.
  * Idempotent — safe for an address with no data.
  */
 export async function cleanupRemovedAccountData({
     db = getDatabase(),
     accountAddress,
 }: CleanupRemovedAccountDataParams): Promise<CleanupRemovedAccountDataResult> {
-    try {
-        return await deleteAccountRows(db, accountAddress)
-    } finally {
-        // In a `finally`: a handler may revoke the account's dApp sessions,
-        // which a failed row delete must not skip.
-        await runAccountCleanups({ db, accountAddress })
-    }
+    cleanupLimit ??= createConcurrencyLimit(1)
+    return cleanupLimit(async () => {
+        const heldChainIds = useAccountsStore
+            .getState()
+            .accounts.flatMap(account =>
+                chainIdsOfAddress(account, accountAddress),
+            )
+        try {
+            return await deleteAccountRows(db, accountAddress, heldChainIds)
+        } finally {
+            // In a `finally`: a handler may revoke the account's dApp sessions,
+            // which a failed row delete must not skip.
+            await runAccountCleanups({ db, accountAddress, heldChainIds })
+        }
+    })
 }
 
 async function deleteAccountRows(
     db: Database,
     accountAddress: string,
+    heldChainIds: readonly ChainId[],
 ): Promise<CleanupRemovedAccountDataResult> {
     // Read holdings before deleting so we know which assets might be orphaned.
     const held = await getHeldAssetIdsByAccount({ db, accountAddress })
@@ -76,13 +98,21 @@ async function deleteAccountRows(
         hadByNetwork.set(network, set)
     }
 
-    await deleteAllAssetHoldingsForAccount({ db, accountAddress })
-    await deleteAllAddedTokensForAccount({ db, accountAddress })
-    await deleteAccountChainState({ db, accountAddress })
+    await deleteAllAssetHoldingsForAccount({
+        db,
+        accountAddress,
+        heldChainIds,
+    })
+    await deleteAllAddedTokensForAccount({
+        db,
+        accountAddress,
+        heldChainIds,
+    })
+    await deleteAccountChainState({ db, accountAddress, heldChainIds })
     useAccountChainStateStore
         .getState()
-        .removeAccountChainStates(accountAddress)
-    useAccountsStore.getState().forgetAuthorities(accountAddress)
+        .removeAccountChainStates(accountAddress, heldChainIds)
+    useAccountsStore.getState().forgetAuthorities(accountAddress, heldChainIds)
 
     const prunedAssetIdsByNetwork: Record<string, string[]> = {}
 

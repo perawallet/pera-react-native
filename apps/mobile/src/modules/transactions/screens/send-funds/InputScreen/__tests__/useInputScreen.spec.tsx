@@ -40,6 +40,7 @@ import {
     type SpendableBalance,
 } from '@perawallet/wallet-core-transactions'
 import { useToast } from '@hooks/useToast'
+import { useNetworkStatusStore } from '@modules/network'
 import {
     registerEthereumChain,
     registerEvmChain,
@@ -322,6 +323,7 @@ describe('useInputScreen', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        useNetworkStatusStore.setState({ hasInternet: true })
         mockSendScope.current = { chainId: 'algorand', networkId: 'mainnet' }
         mockSendFundsState.selectedAssetId = '0'
         mockSendFundsState.note = undefined
@@ -517,6 +519,71 @@ describe('useInputScreen', () => {
             expect.anything(),
         )
         expect(mockFeeQuery.refresh).toHaveBeenCalled()
+    })
+
+    it('holds Next until the fee is known, so no amount is checked against a balance that leaves it out', async () => {
+        ;(useMinFeeForSender as Mock).mockReturnValue({
+            minFee: undefined,
+            isPending: true,
+        })
+        const { result } = renderHook(() => useInputScreen())
+        act(() => {
+            result.current.setCryptoValue('5')
+        })
+
+        await act(async () => {
+            await result.current.handleNext()
+        })
+
+        expect(result.current.isNextDisabled).toBe(true)
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('says why Next cannot go on when the native fee estimate fails, and re-prices', async () => {
+        mockFeeQuery.error = new Error('network down')
+        const { result } = renderHook(() => useInputScreen())
+        act(() => {
+            result.current.setCryptoValue('5')
+        })
+
+        await act(async () => {
+            await result.current.handleNext()
+        })
+
+        expect(result.current.isNextDisabled).toBe(false)
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'send_funds.confirmation.fee_unavailable.title',
+            'send_funds.confirmation.fee_unavailable.body',
+            expect.anything(),
+        )
+        expect(mockFeeQuery.refresh).toHaveBeenCalled()
+        expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('keeps Next answering while offline holds the fee read, and re-prices', async () => {
+        useNetworkStatusStore.setState({ hasInternet: false })
+        ;(useMinFeeForSender as Mock).mockReturnValue({
+            minFee: undefined,
+            isPending: true,
+        })
+        const { result } = renderHook(() => useInputScreen())
+        act(() => {
+            result.current.setCryptoValue('5')
+        })
+
+        await act(async () => {
+            await result.current.handleNext()
+        })
+
+        expect(result.current.isNextDisabled).toBe(false)
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'send_funds.confirmation.fee_unavailable.title',
+            'send_funds.confirmation.fee_unavailable.body',
+            expect.anything(),
+        )
+        expect(mockFeeQuery.refresh).toHaveBeenCalled()
+        expect(mockNavigate).not.toHaveBeenCalled()
     })
 
     it('is not ready until the spendable balance loads', () => {

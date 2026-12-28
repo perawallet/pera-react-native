@@ -97,7 +97,9 @@ describe('completeMultisigHandoff', () => {
     test('ready: durably records the submission before any other post-submit effect', async () => {
         await run({ kind: 'ready', assembledBytes: [ASSEMBLED] })
 
-        expect(deps.recordSubmitted).toHaveBeenCalledWith(['txid-1'])
+        expect(deps.recordSubmitted).toHaveBeenCalledWith(['txid-1'], {
+            isUnknown: false,
+        })
         // Marker first: a crash during the (network) status calls must find it.
         expect(deps.recordSubmitted.mock.invocationCallOrder[0]).toBeLessThan(
             deps.onSubmitted.mock.invocationCallOrder[0],
@@ -259,7 +261,9 @@ describe('completeMultisigHandoff', () => {
         expect(deps.decline).not.toHaveBeenCalled()
         expect(deps.onFailed).not.toHaveBeenCalled()
         // The deterministic tx ids make the retained handoff crash-safe.
-        expect(deps.recordSubmitted).toHaveBeenCalledWith(['TXID'])
+        expect(deps.recordSubmitted).toHaveBeenCalledWith(['TXID'], {
+            isUnknown: true,
+        })
         expect(deps.onSubmitted).not.toHaveBeenCalled()
         // A possibly-landed transaction must not alarm the user as a failure.
         expect(deps.reportError).not.toHaveBeenCalled()

@@ -63,6 +63,7 @@ export const SigningWarnings = ({ isGroup = false }: SigningWarningsProps) => {
                 variant='error'
                 paddingStyle='dense'
                 style={styles.panelButton}
+                testID='signing_warnings_button'
             />
         </PWView>
     )

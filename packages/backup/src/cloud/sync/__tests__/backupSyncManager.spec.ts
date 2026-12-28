@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const {
     mockSyncBackup,
     mockPullBackupDeltas,
+    mockDiscoverOwedChains,
     mockFetchManifestOrNull,
     mockDeleteFromBackup,
     mockMarkAccountForBackup,
@@ -28,6 +29,7 @@ const {
     mockDeleteBackupKeys,
     mockConnect,
     mockDisconnect,
+    socketParams,
     mockSetSyncState,
     mockSetIsSyncing,
     mockSetBusyItems,
@@ -43,6 +45,9 @@ const {
 } = vi.hoisted(() => ({
     mockSyncBackup: vi.fn(),
     mockPullBackupDeltas: vi.fn(),
+    mockDiscoverOwedChains: vi.fn(
+        async (_isStopped: () => boolean) => undefined,
+    ),
     mockFetchManifestOrNull: vi.fn(),
     mockDeleteFromBackup: vi.fn(({ state }: { state: unknown }) => ({
         state,
@@ -66,6 +71,9 @@ const {
     mockDeleteBackupKeys: vi.fn(async () => undefined),
     mockConnect: vi.fn(async () => undefined),
     mockDisconnect: vi.fn(),
+    socketParams: {
+        current: null as { onEvent: (event: unknown) => void } | null,
+    },
     mockSetSyncState: vi.fn(),
     mockSetIsSyncing: vi.fn(),
     mockSetBusyItems: vi.fn(),
@@ -89,6 +97,9 @@ const {
 vi.mock('../syncBackup', () => ({ syncBackup: mockSyncBackup }))
 vi.mock('../pullBackupDeltas', () => ({
     pullBackupDeltas: mockPullBackupDeltas,
+}))
+vi.mock('../discoverOwedChains', () => ({
+    discoverOwedChains: mockDiscoverOwedChains,
 }))
 vi.mock('../rebuildFromManifest', () => ({
     fetchManifestOrNull: mockFetchManifestOrNull,
@@ -119,6 +130,9 @@ vi.mock('../webSocketClient', () => ({
     BackupWebSocketClient: class MockBackupWebSocketClient {
         connect = mockConnect
         disconnect = mockDisconnect
+        constructor(params: { onEvent: (event: unknown) => void }) {
+            socketParams.current = params
+        }
     },
 }))
 
@@ -166,7 +180,10 @@ vi.mock('../../store', () => ({
 
 // Empty stubs keep the real store packages out of the module graph; the
 // manager reaches their state only through the injected sources.
-vi.mock('@perawallet/wallet-core-accounts', () => ({}))
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    hasCustody: (account: WalletAccount, kind: string) =>
+        account.custody.kind === kind,
+}))
 // The contact record builder lists a contact's addresses in family order.
 vi.mock('@perawallet/wallet-core-contacts', () => ({
     contactAddressEntries: (addresses: Record<string, string | undefined>) =>
@@ -221,6 +238,7 @@ import {
     type SyncItemState,
     type SyncState,
 } from '../../models'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { PeraNetworkError, type Nullable } from '@perawallet/wallet-core-shared'
 import { createItemKeyHasher } from '../../crypto/itemKeyHash'
 import { BackupPushIncompleteError, BackupSyncAbortedError } from '../types'
@@ -521,6 +539,37 @@ describe('BackupSyncManager', () => {
         )
     })
 
+    describe('a sync that ends after it stamped the local edits', () => {
+        const stamped = {
+            backupId: 'backup-123',
+            items: { 'accounts/A': { isDirty: true, localUpdatedAt: 10 } },
+        }
+        const failAfterStamping = (error: Error) =>
+            mockSyncBackup.mockImplementationOnce(async deps => {
+                deps.onEditsStamped(stamped)
+                throw error
+            })
+
+        it('keeps the stamps when it fails', async () => {
+            failAfterStamping(new Error('offline'))
+
+            await new BackupSyncManager(makeDeps()).syncNow()
+
+            expect(mockSetSyncState).toHaveBeenLastCalledWith({
+                ...stamped,
+                lastSyncResult: 'FAILED',
+            })
+        })
+
+        it('keeps the stamps, and no failure, when it was stopped', async () => {
+            failAfterStamping(new BackupSyncAbortedError())
+
+            await new BackupSyncManager(makeDeps()).syncNow()
+
+            expect(mockSetSyncState).toHaveBeenLastCalledWith(stamped)
+        })
+    })
+
     it('keeps what a part-way push landed when a later batch fails', async () => {
         const landed = {
             backupId: 'backup-123',
@@ -573,6 +622,40 @@ describe('BackupSyncManager', () => {
 
             expect(mockSyncBackup).toHaveBeenCalledTimes(1)
             mgr.stop()
+        })
+
+        it('syncs again on the next start when nothing resumed it', async () => {
+            const mgr = new BackupSyncManager(makeDeps())
+            await mgr.start()
+            await mgr.suspend()
+            mgr.stop()
+            mockSyncBackup.mockClear()
+
+            await mgr.start()
+
+            expect(mockSyncBackup).toHaveBeenCalledTimes(1)
+            expect(
+                (
+                    mockSyncBackup.mock.calls[0][0] as {
+                        isAborted: () => boolean
+                    }
+                ).isAborted(),
+            ).toBe(false)
+            mgr.stop()
+        })
+
+        it('looks for the chains an earlier stop left out on the next start, even when the sync fails', async () => {
+            const mgr = new BackupSyncManager(makeDeps())
+            mockSyncBackup.mockRejectedValueOnce(new Error('offline'))
+            mockDiscoverOwedChains.mockClear()
+
+            await mgr.start()
+
+            expect(mockDiscoverOwedChains).toHaveBeenCalledOnce()
+            const [isStopped] = mockDiscoverOwedChains.mock.calls[0]
+            expect(isStopped()).toBe(false)
+            mgr.stop()
+            expect(isStopped()).toBe(true)
         })
 
         it('resume leaves alone a manager the lifecycle stopped meanwhile', async () => {
@@ -886,6 +969,84 @@ describe('BackupSyncManager', () => {
             expect(onBackupDeleted).toHaveBeenCalledTimes(1)
         })
 
+        it.each([
+            ['succeeds', async (stamped: SyncState) => stamped],
+            [
+                'is stopped',
+                async () => {
+                    throw new BackupSyncAbortedError()
+                },
+            ],
+            [
+                'loses its connection',
+                async () => {
+                    throw new Error('offline')
+                },
+            ],
+            [
+                'has pushed only a part',
+                async (stamped: SyncState) => {
+                    throw new BackupPushIncompleteError(
+                        stamped,
+                        new Error('offline'),
+                    )
+                },
+            ],
+        ])(
+            'stores nothing of a run that %s after its backup was replaced',
+            async (_outcome, end) => {
+                const { port, replaceBackup } = resettablePort()
+                const stamped = { backupId: 'backup-123', items: {} }
+                mockSyncBackup.mockImplementationOnce(async deps => {
+                    deps.onEditsStamped(stamped)
+                    replaceBackup('newer-backup')
+                    return end(stamped as unknown as SyncState)
+                })
+
+                await new BackupSyncManager({
+                    ...makeDeps(),
+                    state: port,
+                }).syncNow()
+
+                expect(port.setSyncState).not.toHaveBeenCalled()
+            },
+        )
+
+        it('stores nothing of a pull that ends after its backup was replaced', async () => {
+            const { port, replaceBackup } = resettablePort()
+            mockPullBackupDeltas.mockImplementationOnce(async () => {
+                replaceBackup('newer-backup')
+                return { backupId: 'backup-123', items: {} }
+            })
+
+            await new BackupSyncManager({
+                ...makeDeps(),
+                state: port,
+            }).handleSocketEvent({ kind: 'itemsUpdated' } as never)
+
+            expect(mockPullBackupDeltas).toHaveBeenCalled()
+            expect(port.setSyncState).not.toHaveBeenCalled()
+        })
+
+        it('leaves a newer backup alone when the socket of the old one reports it', async () => {
+            const onBackupDeleted = vi.fn()
+            const { port, replaceBackup } = resettablePort()
+            const mgr = new BackupSyncManager({
+                ...makeDeps(),
+                onBackupDeleted,
+                state: port,
+            })
+            await mgr.start()
+
+            replaceBackup('newer-backup')
+            socketParams.current?.onEvent({ kind: 'backupDeleted' })
+            await vi.advanceTimersByTimeAsync(0)
+
+            expect(port.reset).not.toHaveBeenCalled()
+            expect(onBackupDeleted).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
         it('leaves a newer backup alone when the answer was about the old one', async () => {
             const onBackupDeleted = vi.fn()
             const { port, replaceBackup } = resettablePort()
@@ -955,6 +1116,109 @@ describe('BackupSyncManager', () => {
                 expect(port.setSyncState).not.toHaveBeenCalled()
             },
         )
+
+        describe('and a stop cut an import short', () => {
+            const stored = {
+                ...createEmptySyncState('backup-123'),
+                lastSyncedSeq: 7,
+                items: { 'account-records/kept': { knownVer: 1 } },
+            }
+            const importThenStop =
+                (meanwhile: () => void = () => {}) =>
+                async (deps: {
+                    onImported: (items: SyncState['items']) => void
+                }) => {
+                    deps.onImported({
+                        'account-records/new': {
+                            knownVer: 3,
+                        } as SyncItemState,
+                    })
+                    meanwhile()
+                    throw new BackupSyncAbortedError()
+                }
+            const run = async (
+                kind: string,
+                port: ReturnType<typeof portOf>,
+                meanwhile?: () => void,
+            ) => {
+                const mgr = new BackupSyncManager({
+                    ...makeDeps(),
+                    state: port,
+                })
+                const engine =
+                    kind === 'sync' ? mockSyncBackup : mockPullBackupDeltas
+                engine.mockImplementationOnce(importThenStop(meanwhile))
+                await (kind === 'sync' ? mgr.syncNow() : pullNow(mgr))
+                expect(engine).toHaveBeenCalledOnce()
+            }
+
+            it.each(['sync', 'pull'])(
+                'keeps what the %s imported and leaves the cursor',
+                async kind => {
+                    const port = portOf('backup-123', stored)
+
+                    await run(kind, port)
+
+                    expect(port.setSyncState).toHaveBeenCalledExactlyOnceWith({
+                        ...stored,
+                        items: {
+                            ...stored.items,
+                            'account-records/new': { knownVer: 3 },
+                        },
+                    })
+                },
+            )
+
+            it.each([
+                ['sync', 'turned off', null],
+                ['sync', 'replaced', 'newer-backup'],
+                ['pull', 'turned off', null],
+                ['pull', 'replaced', 'newer-backup'],
+            ])(
+                'drops what the %s imported once the backup is %s',
+                async (kind, _label, current) => {
+                    const port = portOf('backup-123', stored)
+
+                    await run(kind, port, () =>
+                        port.getBackupId.mockReturnValue(current),
+                    )
+
+                    expect(port.setSyncState).not.toHaveBeenCalled()
+                },
+            )
+
+            it.each(['sync', 'pull'])(
+                'drops what the %s imported when another page wiped the wallet, though this one still holds the backup id',
+                async kind => {
+                    const port = portOf('backup-123', stored)
+
+                    await run(kind, port, () => void endDatabaseSessions())
+
+                    expect(port.setSyncState).not.toHaveBeenCalled()
+                },
+            )
+
+            it.each(['sync', 'pull'])(
+                'drops the result of a %s that ended after another page wiped the wallet',
+                async kind => {
+                    const port = portOf('backup-123', stored)
+                    const mgr = new BackupSyncManager({
+                        ...makeDeps(),
+                        state: port,
+                    })
+                    const engine =
+                        kind === 'sync' ? mockSyncBackup : mockPullBackupDeltas
+                    engine.mockImplementationOnce(async () => {
+                        void endDatabaseSessions()
+                        return stored
+                    })
+
+                    await (kind === 'sync' ? mgr.syncNow() : pullNow(mgr))
+
+                    expect(port.setSyncState).not.toHaveBeenCalled()
+                },
+            )
+        })
 
         const leftOver = {
             backupId: 'old-backup',
@@ -1360,9 +1624,129 @@ describe('BackupSyncManager', () => {
         })
     })
 
+    it('deletes for the account it is given, not another at the same address', async () => {
+        const holder = (id: string, kind: string) => ({
+            id,
+            custody: { kind },
+            chains: { algorand: { address: 'SHARED' } },
+        })
+        accountsState.current = [
+            holder('signs', 'local'),
+            holder('sees', 'watch'),
+        ]
+        const mgr = new BackupSyncManager(makeDeps())
+        const lastKinds = () => mockDeleteFromBackup.mock.lastCall?.[0].ownKinds
+
+        await mgr.deleteAccountFromBackup('SHARED', { accountId: 'sees' })
+        expect(lastKinds()).toEqual(new Set(['watch']))
+
+        await mgr.deleteAccountFromBackup('SHARED', { accountId: 'signs' })
+        expect(lastKinds()).toBeNull()
+        mgr.stop()
+    })
+
+    describe('an account that changed while its delete waited behind a sync', () => {
+        const holder = (id: string, kind: string) => ({
+            id,
+            custody: { kind },
+            chains: { algorand: { address: 'SHARED' } },
+        })
+        let releaseSync: () => void = () => {}
+
+        const deleteBehindSync = (
+            mgr: BackupSyncManager,
+            options: Parameters<
+                BackupSyncManager['deleteAccountFromBackup']
+            >[1] = { accountId: 'sees' },
+        ) => {
+            mockSyncBackup.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        releaseSync = () => resolve(storedSyncState.current)
+                    }),
+            )
+            void mgr.syncNow()
+            return mgr.deleteAccountFromBackup('SHARED', options)
+        }
+
+        beforeEach(() => {
+            mockDeleteFromBackup.mockClear()
+        })
+
+        it('refuses rather than delete for another account at the address once the named one is gone', async () => {
+            accountsState.current = [
+                holder('signs', 'local'),
+                holder('sees', 'watch'),
+            ]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr)
+            accountsState.current = [holder('signs', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a delete asked of a watch account that holds its key by the time it runs', async () => {
+            accountsState.current = [holder('sees', 'watch')]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr)
+            accountsState.current = [holder('sees', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete once an account holds the address', async () => {
+            accountsState.current = []
+            const mgr = new BackupSyncManager(makeDeps())
+
+            const outcome = deleteBehindSync(mgr, { reviewedKind: 'watch' })
+            accountsState.current = [holder('signs', 'local')]
+            releaseSync()
+
+            expect(await outcome).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete of an address an account already held when it was asked', async () => {
+            accountsState.current = [holder('signs', 'local')]
+            const mgr = new BackupSyncManager(makeDeps())
+
+            expect(
+                await mgr.deleteAccountFromBackup('SHARED', {
+                    reviewedKind: 'watch',
+                }),
+            ).toBe('refused')
+            expect(mockDeleteFromBackup).not.toHaveBeenCalled()
+            mgr.stop()
+        })
+
+        it('refuses a review delete the backup no longer leaves to its row', async () => {
+            accountsState.current = []
+            mockDeleteFromBackup.mockResolvedValueOnce(null)
+            const mgr = new BackupSyncManager(makeDeps())
+
+            expect(
+                await mgr.deleteAccountFromBackup('SHARED', {
+                    reviewedKind: 'watch',
+                }),
+            ).toBe('refused')
+            mgr.stop()
+        })
+    })
+
     describe('an account held on two chains', () => {
         const heldOnTwoChains = {
+            id: 'two-chains',
             address: 'ALGO',
+            custody: { kind: 'local', seed: null },
             chains: {
                 algorand: { address: 'ALGO' },
                 ethereum: { address: '0xeth' },
@@ -1429,7 +1813,9 @@ describe('BackupSyncManager', () => {
             )
             const mgr = new BackupSyncManager(makeDeps())
 
-            await mgr.deleteAccountFromBackup('ALGO')
+            await mgr.deleteAccountFromBackup('ALGO', {
+                accountId: 'two-chains',
+            })
 
             expect(
                 mockDeleteFromBackup.mock.calls.map(([{ address }]) => address),

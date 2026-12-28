@@ -34,6 +34,7 @@ export const CardWithdrawConfirmationSheet = ({
         amountDisplay,
         destinationAccount,
         isWithdrawing,
+        isConfirmDisabled,
         onConfirm,
         onClose,
     } = useCardWithdrawConfirmationSheet({ amount })
@@ -46,6 +47,7 @@ export const CardWithdrawConfirmationSheet = ({
             })}
             confirmLabel={t('peraCard.withdraw.confirm_button')}
             isPending={isWithdrawing}
+            isConfirmDisabled={isConfirmDisabled}
             onConfirm={onConfirm}
             onClose={onClose}
             testID='card_withdraw_confirmation_sheet'

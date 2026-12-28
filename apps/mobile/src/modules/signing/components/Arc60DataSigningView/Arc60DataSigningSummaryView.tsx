@@ -110,6 +110,7 @@ export const Arc60DataSigningSummaryView = ({
                     variant='linkPositive'
                     paddingStyle='dense'
                     onPress={onDetailsPress}
+                    testID='arc60_show_details'
                 />
             </PWView>
         </PWView>

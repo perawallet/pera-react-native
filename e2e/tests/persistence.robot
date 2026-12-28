@@ -50,7 +50,7 @@ Pinned Launch Account Opens After A Restart
     [Teardown]    Unpin Launch Account
 
 Account Name Survives A Restart
-    [Tags]    id:persistence.account-name.restart    p1
+    [Tags]    id:persistence.account-name.restart    p1    smoke-core
     # A fixed name could already be there from an earlier run and pass without a save.
     ${name}=    Evaluate    f"E2E {random.randint(10000, 99999)}"    modules=random
     ${previous}=    Rename Selected Account    ${name}
@@ -104,7 +104,7 @@ Declined Analytics Consent Is Not Asked Again
     END
 
 Removing All Accounts Starts Onboarding After A Restart
-    [Tags]    id:persistence.remove-all.onboarding    p0
+    [Tags]    id:persistence.remove-all.onboarding    p0    smoke-secrets
     Remove All Accounts
     Restart Pera
     Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s

@@ -29,6 +29,7 @@ const {
     mockSetToAsset,
     mockSetSourceChainId,
     mockSetParams,
+    blurListener,
     mockRequestBottomSheet,
     mockPushWebView,
     mockMarkIntroductionSeen,
@@ -42,6 +43,7 @@ const {
     mockSetToAsset: vi.fn(),
     mockSetSourceChainId: vi.fn(),
     mockSetParams: vi.fn(),
+    blurListener: { current: undefined as (() => void) | undefined },
     mockRequestBottomSheet: vi.fn(),
     mockPushWebView: vi.fn(),
     mockMarkIntroductionSeen: vi.fn(),
@@ -56,9 +58,19 @@ const {
     },
 }))
 
+const navigation = vi.hoisted(() => ({
+    setParams: mockSetParams,
+    addListener: (_event: 'blur', listener: () => void) => {
+        blurListener.current = listener
+        return () => {
+            blurListener.current = undefined
+        }
+    },
+}))
+
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({ params: routeParams.current }),
-    useNavigation: () => ({ setParams: mockSetParams }),
+    useNavigation: () => navigation,
     useFocusEffect: (effect: () => () => void) => {
         focus.effect = effect
     },
@@ -241,6 +253,24 @@ describe('useSwapScreen', () => {
             expect(mockSetFromAsset).not.toHaveBeenCalled()
             expect(mockSetToAsset).not.toHaveBeenCalled()
         })
+    })
+
+    it('opens an output-only link again after the tab was left', () => {
+        const link = { assetOut: { chainId: 'algorand', assetId: '777' } }
+        mockSetParams.mockImplementation(params => {
+            routeParams.current = params
+        })
+        routeParams.current = link
+        const { rerender } = renderHook(() => useSwapScreen())
+        expect(mockSetToAsset).toHaveBeenCalledWith('777')
+
+        blurListener.current?.()
+        rerender()
+        mockSetToAsset.mockClear()
+        routeParams.current = link
+        rerender()
+
+        expect(mockSetToAsset).toHaveBeenCalledWith('777')
     })
 
     it('keeps the route while pinning its chain', () => {

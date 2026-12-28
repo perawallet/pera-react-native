@@ -20,6 +20,7 @@ import {
 import {
     isAccountItemKey,
     isAccountRecordKey,
+    accountRecordIdentity,
     isAccountRecordReadable,
     type AccountRecordPayload,
     type AddressBackupPayload,
@@ -73,6 +74,7 @@ export const collectAccountPayloads = ({
     const records: AccountRecordPayload[] = []
     const addressPayloads = new Map<string, AddressBackupPayload>()
     const secretsPayloads = new Map<string, SecretsBackupPayload>()
+    const heldChainsByGroup = new Map<string, string[]>()
 
     for (const item of fetched) {
         const plaintext = decryptItem(item, deps)
@@ -116,6 +118,12 @@ export const collectAccountPayloads = ({
                 continue
             }
             records.push(parsed.payload)
+            if (existing?.heldChains) {
+                heldChainsByGroup.set(
+                    accountRecordIdentity(parsed.payload),
+                    existing.heldChains,
+                )
+            }
             items[item.key] = {
                 ...adoptRemote(existing as SyncItemState, item, plaintext),
                 ...identifiers,
@@ -180,5 +188,14 @@ export const collectAccountPayloads = ({
     // secrets as standalone entries — shared with the full-restore path so the
     // incremental/realtime sync path restores HD seeds whose first account was
     // removed.
-    return buildPulledAccounts({ records, addressPayloads, secretsPayloads })
+    return buildPulledAccounts({
+        records,
+        addressPayloads,
+        secretsPayloads,
+    }).map(account =>
+        account.chain &&
+        heldChainsByGroup.get(account.group)?.includes(account.chain)
+            ? { ...account, wasHeld: true }
+            : account,
+    )
 }

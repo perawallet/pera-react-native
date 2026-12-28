@@ -20,27 +20,49 @@ import {
     planAccountKeyRemoval,
 } from '../reconcile/accountKeyRemoval'
 import { cleanupRemovedAccountData } from '../cleanup'
+import { settleAccountFetches } from '../sync/account-syncer'
+import { AccountIsAuthorityError } from '../errors'
+import {
+    accountsDelegatedToAccount,
+    findAccountByAnyChainAddress,
+    isWatchAccount,
+} from '../utils'
 import {
     invalidateAccountQueries,
     removeAccountQueriesForAddresses,
 } from './querykeys'
 
+export type RemoveAccountOptions = {
+    /** Removes an account others delegate their signing to: its key is
+     *  already gone, and the record has to go before a restore can bring it
+     *  back. */
+    allowDelegatedAccounts?: boolean
+}
+
 export const useRemoveAccount = () => {
-    const accounts = useAccountsStore(state => state.accounts)
     const setAccounts = useAccountsStore(state => state.setAccounts)
     const queryClient = useQueryClient()
 
-    return async (id: string) => {
+    /** @throws AccountIsAuthorityError */
+    return async (
+        id: string,
+        { allowDelegatedAccounts = false }: RemoveAccountOptions = {},
+    ) => {
+        // Read at the call: the caller may have waited on a sync that added
+        // accounts since it rendered.
+        const { accounts, preservedRecords } = useAccountsStore.getState()
         const account = accounts.find(a => a.id === id)
+        const dependents =
+            account && !allowDelegatedAccounts
+                ? accountsDelegatedToAccount(account, accounts)
+                : []
+        if (dependents.length > 0)
+            throw new AccountIsAuthorityError(dependents.length)
         const remaining = accounts.filter(a => a.id !== id)
         const plan = account
             ? planAccountKeyRemoval(
                   account,
-                  {
-                      accounts: remaining,
-                      preservedRecords:
-                          useAccountsStore.getState().preservedRecords,
-                  },
+                  { accounts: remaining, preservedRecords },
                   getKeystoreStore().state.keys,
               )
             : undefined
@@ -55,12 +77,21 @@ export const useRemoveAccount = () => {
                   entry => entry?.address ?? [],
               )
             : []
+        const goneAddresses = addresses.filter(
+            address => !findAccountByAnyChainAddress(remaining, address),
+        )
+        // A session stays only for an account that can still answer it: left to
+        // a watch account, it would sign again once the key is re-imported.
+        const signers = remaining.filter(held => !isWatchAccount(held))
+        const revokedAddresses = addresses.filter(
+            address => !findAccountByAnyChainAddress(signers, address),
+        )
         // The record goes before its keys: an interruption between the two
         // leaves a key the tombstone lets the next boot finish deleting, not
         // a record whose key is gone.
         if (tombstone) tombstones.addTombstone(tombstone)
         try {
-            setAccounts([...remaining], addresses)
+            setAccounts([...remaining], revokedAddresses)
         } catch (error) {
             if (tombstone) tombstones.clearTombstone(tombstone.accountId)
             throw error
@@ -92,23 +123,25 @@ export const useRemoveAccount = () => {
                     },
                 )
             }
-            if (failure !== null) throw failure
-        }
-        void cleanup()
-            .then(() => {
-                // Evict the gone account's own queries (e.g. its large holdings
-                // page) so they don't linger in cache until gcTime. Then refresh
-                // the rest: multi-account aggregates, and asset metadata/prices.
-                removeAccountQueriesForAddresses(queryClient, addresses)
-                invalidateAccountQueries(queryClient)
-                invalidateAssetQueries(queryClient)
-            })
-            .catch(error => {
+            if (failure !== null) {
                 logger.error(
-                    error instanceof Error
-                        ? error
+                    failure instanceof Error
+                        ? failure
                         : new Error('Account removal cleanup failed'),
                 )
-            })
+                return
+            }
+            // Evict the gone account's own queries (e.g. its large holdings
+            // page) so they don't linger in cache until gcTime. Then refresh
+            // the rest: multi-account aggregates, and asset metadata/prices.
+            removeAccountQueriesForAddresses(queryClient, goneAddresses)
+            invalidateAccountQueries(queryClient)
+            invalidateAssetQueries(queryClient)
+        }
+        // A read already in flight saves its rows after the first cleanup.
+        const inFlightReads = settleAccountFetches(addresses)
+        void cleanup().then(async () => {
+            if (await inFlightReads) await cleanup()
+        })
     }
 }

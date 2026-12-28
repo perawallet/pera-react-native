@@ -37,13 +37,13 @@ export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
         // v3: device-id origin flags so migrated-id replacement
         // is observable for users who migrated before the flags existed.
         deviceIdentifiers: 3,
-        contacts: 1,
+        // v2: a contact without a name is imported under its address; v1 dropped it on Android.
+        contacts: 2,
         notifications: 1,
         auth: 1,
         walletConnect: 1,
         // v2: a failed passkey import is a failure, not a skip.
         passkeys: 2,
-        stashed: 1,
     }
 
 export const ALL_MIGRATION_STEPS = Object.keys(

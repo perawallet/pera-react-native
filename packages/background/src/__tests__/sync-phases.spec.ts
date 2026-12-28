@@ -12,6 +12,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { AccountSyncResult } from '@perawallet/wallet-core-accounts'
+import {
+    endDatabaseSessions,
+    openDatabaseSession,
+} from '@perawallet/wallet-core-database'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import {
     isRateLimitError,
@@ -23,6 +27,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
     fetchAndPersistAccount: vi.fn(),
+    removed: [] as string[],
     getAllHeldAssetIdsForNetwork: vi.fn(),
     fetchAndPersistAssets: vi.fn(),
     fetchAndPersistPrices: vi.fn(),
@@ -39,6 +44,9 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         get: (chainId: string) => mocks.adapters[chainId],
     },
     fetchAndPersistAccount: mocks.fetchAndPersistAccount,
+    findAccountByAddressOn: (_: unknown, __: string, address: string) =>
+        mocks.removed.includes(address) ? undefined : { id: address },
+    useAccountsStore: { getState: () => ({ accounts: [] }) },
     getAllHeldAssetIdsForNetwork: mocks.getAllHeldAssetIdsForNetwork,
 }))
 
@@ -56,10 +64,8 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const actualShared =
         await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
     return {
+        ...actualShared,
         logger: { warn: mocks.warn, debug: mocks.debug },
-        getHttpStatus: actualShared.getHttpStatus,
-        isChainRefusedError: actualShared.isChainRefusedError,
-        PeraServiceUnavailableError: actualShared.PeraServiceUnavailableError,
         // Unbounded stand-in that records the limit it was given.
         mapWithConcurrency: async <T, R>(
             items: T[],
@@ -101,9 +107,13 @@ const rejected = (reason: unknown): PromiseRejectedResult => ({
 })
 
 describe('sync phases', () => {
+    let session = openDatabaseSession()
+
     beforeEach(() => {
+        session = openDatabaseSession()
         vi.clearAllMocks()
         mocks.concurrencyLimits = []
+        mocks.removed = []
         mocks.adapters = {
             algorand: { maxConcurrentStateReads: 6 },
             ethereum: {},
@@ -123,6 +133,7 @@ describe('sync phases', () => {
                 ['A', 'B'],
                 MAINNET,
                 'account',
+                session,
             )
 
             expect(mocks.fetchAndPersistAccount).toHaveBeenCalledWith(
@@ -141,6 +152,24 @@ describe('sync phases', () => {
             expect(result.hasFailure).toBe(false)
         })
 
+        it('skips an account removed since the pass began', async () => {
+            mocks.removed = ['B']
+            mocks.fetchAndPersistAccount.mockResolvedValue(
+                syncResult({ changed: true }),
+            )
+
+            const result = await syncAccountsPhase(
+                ['A', 'B'],
+                MAINNET,
+                'account',
+                session,
+            )
+
+            expect(mocks.fetchAndPersistAccount).toHaveBeenCalledTimes(1)
+            expect(result.changedAddresses).toEqual(['A'])
+            expect(result.hasFailure).toBe(false)
+        })
+
         it('isolates a failed account and logs it with the phase and address', async () => {
             mocks.fetchAndPersistAccount.mockImplementation(
                 async (address: string) => {
@@ -153,6 +182,7 @@ describe('sync phases', () => {
                 ['A', 'B'],
                 TESTNET,
                 'refresh-accounts',
+                session,
             )
 
             expect(result.changedAddresses).toEqual(['A'])
@@ -174,7 +204,12 @@ describe('sync phases', () => {
                 Object.assign(new Error('Too Many Requests'), { status: 429 }),
             )
 
-            const result = await syncAccountsPhase(['A'], MAINNET, 'account')
+            const result = await syncAccountsPhase(
+                ['A'],
+                MAINNET,
+                'account',
+                session,
+            )
 
             expect(result.isRateLimited).toBe(true)
             expect(result.hasSuccess).toBe(false)
@@ -188,7 +223,12 @@ describe('sync phases', () => {
                 }),
             )
 
-            const result = await syncAccountsPhase(['A'], MAINNET, 'account')
+            const result = await syncAccountsPhase(
+                ['A'],
+                MAINNET,
+                'account',
+                session,
+            )
 
             expect(result.hasFailure).toBe(true)
             expect(mocks.warn).not.toHaveBeenCalled()
@@ -203,7 +243,12 @@ describe('sync phases', () => {
                 new Error('HTTP 429 Too Many Requests'),
             )
 
-            const result = await syncAccountsPhase(['A'], MAINNET, 'account')
+            const result = await syncAccountsPhase(
+                ['A'],
+                MAINNET,
+                'account',
+                session,
+            )
 
             expect(result.isRateLimited).toBe(false)
             expect(mocks.warn).toHaveBeenCalledWith(
@@ -221,13 +266,36 @@ describe('sync phases', () => {
         })
 
         it('caps the reads in flight at the chain cap', async () => {
-            await syncAccountsPhase(addresses, MAINNET, 'account')
+            await syncAccountsPhase(addresses, MAINNET, 'account', session)
 
             expect(mocks.concurrencyLimits).toEqual([6])
         })
 
+        it('starts no read, and logs no address, once the database was cleared', async () => {
+            await endDatabaseSessions()
+
+            const accounts = await syncAccountsPhase(
+                ['A'],
+                MAINNET,
+                'account',
+                session,
+            )
+            const transactions = await syncTransactionsPhase(
+                ['A'],
+                MAINNET,
+                'transactions',
+                session,
+            )
+
+            expect(accounts.hasFailure).toBe(true)
+            expect(transactions.hasFailure).toBe(true)
+            expect(mocks.fetchAndPersistAccount).not.toHaveBeenCalled()
+            expect(mocks.fetchAndPersistTransactions).not.toHaveBeenCalled()
+            expect(mocks.warn).not.toHaveBeenCalled()
+        })
+
         it('starts every read at once on a chain without a cap', async () => {
-            await syncAccountsPhase(addresses, ETHEREUM, 'account')
+            await syncAccountsPhase(addresses, ETHEREUM, 'account', session)
 
             expect(mocks.concurrencyLimits).toEqual([10])
             expect(mocks.fetchAndPersistAccount).toHaveBeenCalledWith(
@@ -248,6 +316,7 @@ describe('sync phases', () => {
                 ['A', 'B'],
                 MAINNET,
                 'transactions',
+                session,
             )
 
             expect(mocks.fetchAndPersistTransactions).toHaveBeenCalledTimes(2)
@@ -261,11 +330,32 @@ describe('sync phases', () => {
                 }),
             )
         })
+
+        it('logs no address when a fetch fails after the database was cleared', async () => {
+            mocks.fetchAndPersistTransactions.mockImplementationOnce(
+                async () => {
+                    await endDatabaseSessions()
+                    throw new Error('offline')
+                },
+            )
+
+            const result = await syncTransactionsPhase(
+                ['A'],
+                MAINNET,
+                'transactions',
+                session,
+            )
+
+            expect(result.hasFailure).toBe(true)
+            expect(mocks.warn).not.toHaveBeenCalled()
+        })
+
         it('reports neither success nor failure on a chain that keeps no history rows', async () => {
             const result = await syncTransactionsPhase(
                 ['0xA', '0xB'],
                 ETHEREUM,
                 'transactions',
+                session,
             )
 
             expect(mocks.fetchAndPersistTransactions).not.toHaveBeenCalled()
@@ -279,6 +369,21 @@ describe('sync phases', () => {
     })
 
     describe('syncAssetsPhase', () => {
+        it('asks for no metadata of tokens it read just before the database was cleared', async () => {
+            mocks.getAllHeldAssetIdsForNetwork.mockImplementationOnce(
+                async () => {
+                    await endDatabaseSessions()
+                    return ['0', '31566704']
+                },
+            )
+
+            await expect(
+                syncAssetsPhase(MAINNET, ['assets', 'prices'], 'x', session),
+            ).rejects.toThrow()
+
+            expect(mocks.fetchAndPersistAssets).not.toHaveBeenCalled()
+        })
+
         beforeEach(() => {
             mocks.getAllHeldAssetIdsForNetwork.mockResolvedValue(['1', '2'])
         })
@@ -290,6 +395,7 @@ describe('sync phases', () => {
                 MAINNET,
                 ['prices'],
                 'asset-metadata-or-prices',
+                session,
             )
 
             expect(mocks.getAllHeldAssetIdsForNetwork).toHaveBeenCalledWith({
@@ -311,6 +417,7 @@ describe('sync phases', () => {
                 MAINNET,
                 ['assets', 'prices'],
                 'asset-metadata-or-prices',
+                session,
             )
 
             expect(result.succeededKinds).toEqual(['prices'])
@@ -318,6 +425,30 @@ describe('sync phases', () => {
             expect(mocks.warn).toHaveBeenCalledWith(
                 'Sync step failed',
                 expect.objectContaining({ subject: 'assets' }),
+            )
+        })
+
+        it('leaves prices due when only the native price failed, and still shows the others', async () => {
+            mocks.fetchAndPersistAssets.mockResolvedValue(undefined)
+            mocks.fetchAndPersistPrices.mockResolvedValue({
+                nativeFailure: new Error('timeout'),
+            })
+
+            const result = await syncAssetsPhase(
+                MAINNET,
+                ['assets', 'prices'],
+                'asset-metadata-or-prices',
+                session,
+            )
+
+            expect(result).toMatchObject({
+                succeededKinds: ['assets'],
+                hasSuccess: true,
+                hasFailure: true,
+            })
+            expect(mocks.warn).toHaveBeenCalledWith(
+                'Sync step failed',
+                expect.objectContaining({ subject: 'native-price' }),
             )
         })
 
@@ -329,6 +460,7 @@ describe('sync phases', () => {
                 ETHEREUM,
                 ['assets', 'prices'],
                 'asset-metadata-or-prices',
+                session,
             )
 
             expect(mocks.fetchAndPersistAssets).toHaveBeenCalledWith(
@@ -349,7 +481,7 @@ describe('sync phases', () => {
             )
 
             await expect(
-                syncAssetsPhase(MAINNET, ['assets'], 'asset'),
+                syncAssetsPhase(MAINNET, ['assets'], 'asset', session),
             ).rejects.toThrow('db locked')
             expect(mocks.fetchAndPersistAssets).not.toHaveBeenCalled()
         })

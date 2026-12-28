@@ -11,7 +11,9 @@
  */
 
 import { useCallback } from 'react'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 
+import { ChainNotice } from '@components/ChainNotice'
 import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
@@ -30,6 +32,7 @@ export const InboxScreen = () => {
         isError,
         isOffline,
         isIntegrityBlocked,
+        isPartlyFailed,
         isAwaitingRegistration,
         isUnavailableOnNetwork,
         refetch,
@@ -58,6 +61,19 @@ export const InboxScreen = () => {
                 renderItem={renderItem}
                 keyExtractor={keyExtractor}
                 ItemSeparatorComponent={ListItemDivider}
+                ListHeaderComponent={
+                    isPartlyFailed ? (
+                        <ChainNotice
+                            kind='error'
+                            titleKey={i18nKey('messages.inbox.partly_failed')}
+                            action={{
+                                labelKey: i18nKey('common.retry.label'),
+                                onPress: refetch,
+                            }}
+                            testID='inbox_partly_failed'
+                        />
+                    ) : null
+                }
                 ListEmptyComponent={
                     <OfflineTolerantView
                         isOffline={isOffline}

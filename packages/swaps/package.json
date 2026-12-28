@@ -29,6 +29,7 @@
     "@perawallet/wallet-core-shared": "workspace:*",
     "@perawallet/wallet-core-signing": "workspace:*",
     "decimal.js": "catalog:",
+    "@perawallet/wallet-extension-platform": "workspace:*",
     "@perawallet/wallet-extension-provider": "workspace:*",
     "react": "catalog:",
     "zustand": "catalog:",

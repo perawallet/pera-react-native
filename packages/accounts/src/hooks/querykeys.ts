@@ -137,12 +137,6 @@ export const getDelegatedAddressesQueryKey = (
     scope: ChainScope,
 ) => [MODULE_PREFIX, 'delegated-addresses', { address, scope }]
 
-export const getAssetHoldersQueryKey = (assetId: string, scope: ChainScope) => [
-    MODULE_PREFIX,
-    'asset-holders',
-    { assetId, scope },
-]
-
 export const getAccountAssetBalanceHistoryQueryKey = (
     scope: ChainScope,
     account_address: string,

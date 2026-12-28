@@ -20,7 +20,7 @@ ${WATCH_ACCOUNT_NAME}       E2E Watch
 
 *** Test Cases ***
 New Wallet Reaches Home With Its Name
-    [Tags]    id:onboarding.create.named    p0    rc    release-gate
+    [Tags]    id:onboarding.create.named    p0    rc    release-gate    smoke-core
     Start Without Wallet
     Create Wallet Named    ${WALLET_NAME}
     Wait Clear Of Startup Prompts
@@ -44,7 +44,7 @@ Existing Wallet Offers Add Account
     Page Should Contain Element    ${ACCOUNT_SWITCHER_ROW_ANY}
 
 Import Lists Every Recovery Method
-    [Tags]    id:onboarding.import.options    p0    rc
+    [Tags]    id:onboarding.import.options    p0    rc    smoke-core
     Start Without Wallet
     Open Import Options From Welcome
     Page Should Contain Element    ${IMPORT_OPTION_PAIR_LEDGER}
@@ -52,6 +52,25 @@ Import Lists Every Recovery Method
     Scroll Until Present    ${IMPORT_OPTION_PERA_WEB}
     Scroll Until Present    ${IMPORT_OPTION_ASB}
     Scroll Until Present    ${IMPORT_OPTION_RECOVER_QR}
+
+Phrase Screen Offers The Scanner And Its Help Article
+    [Tags]    id:onboarding.import.phrase-help    p2
+    [Teardown]    Return From Another App
+    Start Without Wallet
+    Open Import Options From Welcome
+    Tap    ${IMPORT_OPTION_RECOVER_WALLET}
+    Wait Until Settled    ${RECOVER_ALGO25}
+    Tap    ${RECOVER_ALGO25}
+    Tap Until    ${IMPORT_INFO_RECOVER_BUTTON}    ${WORD_INPUT_0}
+    Dismiss Keyboard
+    Tap Until    tid=import_account_support_options_button    tid=import_support_scan
+    Wait Until Settled    tid=import_support_scan
+    Tap Until    tid=import_support_scan    ${SCANNER_CLOSE}
+    Tap Until Gone    ${SCANNER_CLOSE}    ${SCANNER_CLOSE}
+    Tap Until    tid=import_account_support_options_button    tid=import_support_learn_more
+    Wait Until Settled    tid=import_support_learn_more
+    # The article opens in the phone's own browser.
+    Tap Until Gone    tid=import_support_learn_more    tid=import_account_support_options_button
 
 Algorand Secure Backup Option Opens Its Import Flow
     [Tags]    id:onboarding.import.asb-entry    p1
@@ -90,7 +109,7 @@ Pera Web Link Does Not Start An Import
 
 Private Key Imports As An Ethereum Account
     [Documentation]    Skips on a build that offers no private-key import (no multichain build).
-    [Tags]    id:onboarding.import.private-key    p1
+    [Tags]    id:onboarding.import.private-key    p1    smoke-secrets
     [Timeout]    10 minutes
     Open Private Key Import From Welcome
     Enter Private Key    ${HARDHAT_TEST_KEY}
@@ -120,10 +139,10 @@ Pair Ledger Option Opens Its Intro
     Page Should Contain Element    ${LEDGER_PAIR_INFO_BUTTON}
 
 Algo25 Wallet Is Recovered From Its 25 Word Phrase
-    [Tags]    id:onboarding.import.algo25    p0    needs-funded    excludefromci
+    [Tags]    id:onboarding.import.algo25    p0    needs-funded    excludefromci    smoke-secrets
     Skip If    not $MNEMONIC_25    MNEMONIC_25_WORD is not set.
     Import From Welcome    ${RECOVER_ALGO25}    MNEMONIC_25_WORD
-    Page Should Contain Element    ${ACCOUNT_SELECTION_BUTTON}
+    Wallet Should Hold The Account Of    MNEMONIC_25_WORD
 
 Confetti Plays After Wallet Import
     [Tags]    id:onboarding.import.confetti    p2    needs-funded    excludefromci
@@ -134,10 +153,10 @@ Confetti Plays After Wallet Import
     END
 
 Universal Wallet Is Recovered From Its 24 Word Phrase
-    [Tags]    id:onboarding.import.universal    p0    needs-funded    excludefromci
+    [Tags]    id:onboarding.import.universal    p0    needs-funded    excludefromci    smoke-secrets
     Skip If    not $MNEMONIC_24    MNEMONIC_24_WORD is not set.
     Import From Welcome    ${RECOVER_UNIVERSAL_WALLET}    MNEMONIC_24_WORD
-    Page Should Contain Element    ${ACCOUNT_SELECTION_BUTTON}
+    Wallet Should Hold The Account Of    MNEMONIC_24_WORD
 
 Universal And Algo25 Wallets Import Side By Side
     [Tags]    id:onboarding.import.universal-then-algo25    p1    needs-funded    excludefromci
@@ -230,7 +249,7 @@ Account Index Limit Shows The Same Notice
     Page Should Contain Element    ${SELECT_ADDRESSES_SCAN_FURTHER}
 
 New Account Is Added To The Existing Wallet
-    [Tags]    id:onboarding.add-account.hd    p1
+    [Tags]    id:onboarding.add-account.hd    p1    smoke-core
     Start With New Wallet
     Add Multichain Account
     Name Account And Finish    ${SECOND_ACCOUNT_NAME}
@@ -264,6 +283,22 @@ Clear Button Empties The Account Name And Blocks Finish
     Tap    ${ACCOUNT_NAME_CLEAR_BUTTON}
     Wait Until Page Does Not Contain Element    ${ACCOUNT_NAME_CLEAR_BUTTON}    timeout=10s
     Expect Element    ${ACCOUNT_FINISH_BUTTON}    disabled    timeout=10s    retry_interval=0.5s
+
+Turning A Network Off Leaves It Out Of The New Account
+    [Documentation]    Skips on a build where every network of the account is required.
+    [Tags]    id:onboarding.add-account.choose-networks    p1
+    Start With New Wallet
+    Add Multichain Account
+    Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=30s
+    ${choosable}=    Is Shown    tid=name_account_edit_networks_button
+    Skip If    not ${choosable}    This build offers no choice of networks.
+    Dismiss Keyboard
+    Wait Until Page Contains Element    tid=name_account_network_ethereum    timeout=10s
+    Tap Until    tid=name_account_edit_networks_button    tid=choose_networks_toggle_ethereum
+    Wait Until Settled    tid=choose_networks_toggle_ethereum
+    Tap    tid=choose_networks_toggle_ethereum
+    Close Sheet
+    Wait Until Page Does Not Contain Element    tid=name_account_network_ethereum    timeout=10s
 
 Algo25 Account Is Created From Other Options
     [Tags]    id:onboarding.add-account.algo25    p1

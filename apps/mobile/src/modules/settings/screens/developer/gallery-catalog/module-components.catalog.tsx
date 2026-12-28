@@ -40,7 +40,6 @@ import { TransactionStatusBadge } from '@components/TransactionStatusBadge'
 
 import { SwapProviderDisplay } from '@modules/swap/components/SwapProviderDisplay'
 import { SwapProviderRow } from '@modules/swap/components/SwapProviderRow'
-import { SwapQuoteDetails } from '@modules/swap/components/SwapQuoteDetails'
 
 import { SourceMetadataBadge } from '@modules/signing/components/SourceMetadataBadge'
 import { SourceMetadataView } from '@modules/signing/components/SourceMetadataView'
@@ -466,16 +465,6 @@ registerPreview({
             quote={mockSwapQuote}
             selectionMode='auto'
             onPress={() => undefined}
-        />
-    ),
-})
-
-registerPreview({
-    id: 'comp-swap-quote-details',
-    render: () => (
-        <SwapQuoteDetails
-            quote={mockSwapQuote}
-            isLoading={false}
         />
     ),
 })
@@ -1035,11 +1024,6 @@ export const getModuleComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-swap-provider-row',
                 label: 'SwapProviderRow',
-                launch: { kind: 'preview' },
-            },
-            {
-                id: 'comp-swap-quote-details',
-                label: 'SwapQuoteDetails',
                 launch: { kind: 'preview' },
             },
             {

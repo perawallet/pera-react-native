@@ -166,6 +166,49 @@ describe('migrationGateStore', () => {
         },
     )
 
+    test('keeps the count of runs put off for account names across launches', () => {
+        useMigrationGateStore.getState().recordAccountNamesDeferral()
+        useMigrationGateStore.getState().recordAccountNamesDeferral()
+
+        const persisted = useMigrationGateStore.persist
+            .getOptions()
+            .partialize?.(useMigrationGateStore.getState())
+        expect(persisted).toMatchObject({ accountNamesDeferrals: 2 })
+    })
+
+    test('keeps the count of runs each extras step was put off across launches', () => {
+        useMigrationGateStore.getState().recordExtrasReadDeferral('contacts')
+        useMigrationGateStore.getState().recordExtrasReadDeferral('contacts')
+        useMigrationGateStore
+            .getState()
+            .recordExtrasReadDeferral('walletConnect')
+
+        const persisted = useMigrationGateStore.persist
+            .getOptions()
+            .partialize?.(useMigrationGateStore.getState())
+        expect(persisted).toMatchObject({
+            extrasReadDeferrals: { contacts: 2, walletConnect: 1 },
+        })
+    })
+
+    test('keeps the steps that finished without their data across launches until each is cleared', () => {
+        useMigrationGateStore.getState().recordStepWithoutData('contacts', 0)
+        useMigrationGateStore.getState().recordStepWithoutData('passkeys', 1)
+
+        const persisted = () =>
+            useMigrationGateStore.persist
+                .getOptions()
+                .partialize?.(useMigrationGateStore.getState())
+        expect(persisted()).toMatchObject({
+            stepsWithoutData: { contacts: 0, passkeys: 1 },
+        })
+
+        useMigrationGateStore.getState().clearStepsWithoutData(['contacts'])
+        expect(persisted()).toMatchObject({
+            stepsWithoutData: { passkeys: 1 },
+        })
+    })
+
     test('keeps the import results across launches and clears them on reset', () => {
         useMigrationGateStore
             .getState()

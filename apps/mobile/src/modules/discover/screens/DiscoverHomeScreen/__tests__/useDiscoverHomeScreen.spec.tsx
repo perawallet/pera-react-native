@@ -54,6 +54,7 @@ const mockTopDapps = (over: Partial<UseTopDappsResult> = {}) =>
         verifiedUrls: new Set(['https://app.uniswap.org']),
         isLoading: false,
         isError: false,
+        isOffline: false,
         refetch: topDappsRefetch,
         ...over,
     })

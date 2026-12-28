@@ -54,6 +54,7 @@ export const TransactionRequestFAQContent = (
                 title={t('common.close.label')}
                 onPress={dismiss}
                 style={styles.button}
+                testID='transaction_request_faq_close'
             />
         </PWView>
     )

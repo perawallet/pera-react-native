@@ -17,6 +17,8 @@ import { ICON_LIBRARY, type IconName } from './constants'
 import { PWTouchableOpacity } from '../PWTouchableOpacity'
 import { getIconPixelSize, type PWIconSize, type PWIconVariant } from './types'
 
+const MIN_TOUCH_TARGET = 44
+
 export type PWIconBaseProps = {
     name: IconName
     size?: PWIconSize
@@ -29,11 +31,17 @@ export type PWIconBaseProps = {
 
 export type PWIconProps = PWIconBaseProps &
     (
-        | { onPress?: undefined; accessibilityLabel?: string }
+        | {
+              onPress?: undefined
+              accessibilityLabel?: string
+              allowRapidPress?: undefined
+          }
         // A pressable icon has no text to read out, so it must be named.
         | {
               onPress: NonNullable<SvgProps['onPress']>
               accessibilityLabel: string
+              /** Lets every press of a quick series through; see PWTouchableOpacity. */
+              allowRapidPress?: boolean
           }
     )
 
@@ -44,6 +52,7 @@ export const PWIcon = ({
     onPress,
     disabled,
     dismissKeyboardOnPress = true,
+    allowRapidPress,
     accessibilityLabel,
     testID,
     hitSlop,
@@ -149,8 +158,10 @@ export const PWIcon = ({
             onPress={onPress}
             disabled={disabled}
             dismissKeyboardOnPress={dismissKeyboardOnPress}
-            allowRapidPress
-            hitSlop={hitSlop}
+            allowRapidPress={allowRapidPress}
+            hitSlop={
+                hitSlop ?? Math.max(0, (MIN_TOUCH_TARGET - resolvedSize) / 2)
+            }
             style={style}
             testID={testID}
             accessibilityRole='button'

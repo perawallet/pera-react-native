@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import { backupWebSocketUrl } from './webSocketUrl'
 import {
     BackupWebSocketMessageReject,
@@ -96,14 +96,24 @@ export class BackupWebSocketClient {
     async connect(): Promise<void> {
         this.stopped = false
         const timestamp = this.params.timestamp()
-        const signature = await this.params.withAuthSecretKey(authSecretKey =>
-            this.params.buildToken({
-                backupId: this.params.backupId,
-                deviceId: this.params.deviceId,
-                timestamp,
-                authSecretKey,
-            }),
-        )
+        let signature: Nullable<string>
+        try {
+            signature = await this.params.withAuthSecretKey(authSecretKey =>
+                this.params.buildToken({
+                    backupId: this.params.backupId,
+                    deviceId: this.params.deviceId,
+                    timestamp,
+                    authSecretKey,
+                }),
+            )
+        } catch (error) {
+            if (this.stopped) return
+            this.params.onEvent({ kind: 'error', error: toError(error) })
+            this.scheduleReconnect()
+            return
+        }
+        // disconnect() had no socket to close while the key was read.
+        if (this.stopped) return
         if (!signature) {
             this.params.onEvent({
                 kind: 'error',
@@ -175,6 +185,10 @@ export class BackupWebSocketClient {
         this.socket = null
         this.params.onEvent({ kind: 'disconnected', code, reason: _reason })
         if (this.stopped || code === NORMAL_CLOSE) return
+        this.scheduleReconnect()
+    }
+
+    private scheduleReconnect(): void {
         if (this.attempt >= MAX_ATTEMPTS) {
             this.params.onEvent({
                 kind: 'error',

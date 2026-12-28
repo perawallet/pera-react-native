@@ -28,6 +28,16 @@ import { migratedAddressOf } from './accountStoreOps'
 export type WalletConnectMigrationResult = {
     imported: number
     skipped: number
+    /** Client ids of skipped sessions that need an account whose import failed; set only when there are any. */
+    waiting?: string[]
+}
+
+export type WalletConnectMigrationOptions = {
+    sessionKeys?: WalletConnectV1SessionKeyStore
+    /** Addresses whose accounts failed to import and are retried. */
+    failedAddresses?: readonly string[]
+    /** Takes only these sessions: the others were already decided, and the user may have ended them since. */
+    onlyClientIds?: Nullable<readonly string[]>
 }
 
 /**
@@ -154,7 +164,7 @@ const toConnection = (
 export const migrateWalletConnect = async (
     sessions: LegacyWalletConnectV1Session[],
     chainId: ChainId,
-    options: { sessionKeys?: WalletConnectV1SessionKeyStore } = {},
+    options: WalletConnectMigrationOptions = {},
 ): Promise<WalletConnectMigrationResult> => {
     const result: WalletConnectMigrationResult = { imported: 0, skipped: 0 }
     if (sessions.length === 0) {
@@ -177,6 +187,9 @@ export const migrateWalletConnect = async (
             .map(connection => connection.metadata.handshakeTopic),
     )
 
+    const failedAddresses = new Set(options.failedAddresses)
+    const waiting: string[] = []
+
     // An I/O failure must not be folded into `skipped`: the caller stamps the
     // step complete whenever nothing escapes, which would orphan an already
     // committed session key with no retry path. Attempt the rest, then rethrow.
@@ -185,6 +198,13 @@ export const migrateWalletConnect = async (
 
     for (const session of sessions) {
         const reconstructed = toConnection(session)
+        // Decided, and counted, by the run that left the others waiting.
+        if (
+            reconstructed &&
+            options.onlyClientIds?.includes(reconstructed.clientId) === false
+        ) {
+            continue
+        }
         if (
             !reconstructed ||
             seenIds.has(reconstructed.clientId) ||
@@ -193,12 +213,14 @@ export const migrateWalletConnect = async (
             result.skipped += 1
             continue
         }
-        if (
-            !reconstructed.accounts.every(address =>
-                migratedAddresses.has(address),
-            )
-        ) {
+        const missing = reconstructed.accounts.filter(
+            address => !migratedAddresses.has(address),
+        )
+        if (missing.length > 0) {
             result.skipped += 1
+            if (missing.every(address => failedAddresses.has(address))) {
+                waiting.push(reconstructed.clientId)
+            }
             continue
         }
 
@@ -239,5 +261,5 @@ export const migrateWalletConnect = async (
 
     if (firstFailure) throw firstFailure
 
-    return result
+    return waiting.length > 0 ? { ...result, waiting } : result
 }

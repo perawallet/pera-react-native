@@ -50,6 +50,7 @@ const {
         removedAccountAddresses: [] as string[],
         removedKeyAddresses: [] as string[],
         legacyImportResults: {} as Record<string, string>,
+        stepsWithoutData: {} as MigrationStepVersions,
     },
 }))
 
@@ -261,6 +262,7 @@ describe('wipeMigratedLegacyData', () => {
         gateMock.removedAccountAddresses = []
         gateMock.removedKeyAddresses = []
         gateMock.legacyImportResults = { ADDR: 'carried-over-with-key' }
+        gateMock.stepsWithoutData = {}
         replacements.clear()
         replacements.set('kp-ADDR', readValue(Uint8Array.from(KEY)))
         migrationChainAdapters.reset()
@@ -489,6 +491,21 @@ describe('wipeMigratedLegacyData', () => {
             ).toBe(0)
         })
 
+        it('wipes although the WalletConnect history, which nothing imports, could not be read', async () => {
+            const { service } = buildService({
+                data: legacyData({
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        walletConnectHistory: readFailed('corrupt'),
+                    },
+                }),
+            })
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'wiped',
+            )
+        })
+
         it('wipes an empty store only when the read found no store at all', async () => {
             const empty = buildService({
                 data: legacyData({
@@ -614,7 +631,27 @@ describe('wipeMigratedLegacyData', () => {
         })
 
         it.each([
-            ['no read report', { reads: null }],
+            ['no read report', { reads: null }, false],
+            [
+                'passkeys that could not be read',
+                {
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        passkeys: readFailed('corrupt'),
+                    },
+                },
+                true,
+            ],
+            [
+                'WalletConnect sessions that could not be read',
+                {
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        walletConnectV1: readFailed('corrupt'),
+                    },
+                },
+                true,
+            ],
             [
                 'a store that could not be read',
                 {
@@ -628,6 +665,7 @@ describe('wipeMigratedLegacyData', () => {
                         ],
                     },
                 },
+                false,
             ],
             [
                 'an Android database that could not be read',
@@ -642,6 +680,7 @@ describe('wipeMigratedLegacyData', () => {
                                 },
                             ],
                             preSixxAccounts: readAbsent(),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -650,6 +689,7 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
             ],
             [
                 'an Android pre-6 blob that could not be read',
@@ -659,6 +699,7 @@ describe('wipeMigratedLegacyData', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: readFailed('undecryptable'),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -667,6 +708,7 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
             ],
             [
                 'Android rows the reader skipped',
@@ -676,6 +718,7 @@ describe('wipeMigratedLegacyData', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: readAbsent(),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 1,
                                 hdSeeds: 0,
@@ -684,6 +727,7 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
             ],
             [
                 'a pre-6 key the import left out',
@@ -693,6 +737,7 @@ describe('wipeMigratedLegacyData', () => {
                         android: {
                             databases: [],
                             preSixxAccounts: readValue(1),
+                            notificationFilters: readValue(0),
                             skippedAccountRows: {
                                 addressDatabase: 0,
                                 hdSeeds: 0,
@@ -701,10 +746,56 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
+            ],
+            [
+                'a source that never reads next to one that may later',
+                {
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        contacts: readFailed('corrupt'),
+                        walletConnectV1: readFailed('locked'),
+                    },
+                },
+                false,
+            ],
+            [
+                'a pre-6 key left out while the current one reads locked',
+                {
+                    accounts: [
+                        legacyAccount({ secretKey: readFailed('locked') }),
+                    ],
+                    reads: {
+                        ...createLegacyReadReport('android', readValue(1)),
+                        android: {
+                            databases: [],
+                            preSixxAccounts: readValue(1),
+                            notificationFilters: readValue(0),
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 1,
+                            },
+                        },
+                    },
+                },
+                false,
+            ],
+            [
+                'an account list that came back empty',
+                {
+                    accounts: [],
+                    reads: createLegacyReadReport('ios', readValue(0)),
+                },
+                false,
             ],
         ])(
-            'wipes nothing for %s',
-            async (_label, overrides: Partial<LegacyMigrationData>) => {
+            'wipes nothing for %s, and remembers it only when no retry can read it',
+            async (
+                _label,
+                overrides: Partial<LegacyMigrationData>,
+                isRemembered,
+            ) => {
                 const { service } = buildService({
                     data: legacyData(overrides),
                 })
@@ -713,9 +804,41 @@ describe('wipeMigratedLegacyData', () => {
                     'store-unread',
                 )
                 expect(service.wipeLegacyData).not.toHaveBeenCalled()
-                expect(gateMock.setLegacyWipeBlock).not.toHaveBeenCalled()
+                expect(gateMock.setLegacyWipeBlock.mock.calls).toEqual(
+                    isRemembered
+                        ? [
+                              [
+                                  {
+                                      versions: MIGRATION_STEP_TARGET_VERSIONS,
+                                      addresses: [],
+                                      unprovenAddresses: [],
+                                  },
+                              ],
+                          ]
+                        : [],
+                )
             },
         )
+
+        it('does not read the secrets a second time for a source no retry can read', async () => {
+            gateMock.setLegacyWipeBlock.mockImplementationOnce(block => {
+                gateMock.legacyWipeBlock = block
+            })
+            const { service } = buildService({
+                data: legacyData({
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        contacts: readFailed('corrupt'),
+                    },
+                }),
+            })
+            await wipeMigratedLegacyData(service, 'algorand')
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'still-blocked',
+            )
+            expect(service.getLegacyData).toHaveBeenCalledOnce()
+        })
 
         it('keeps and remembers the refusal while an account could not be decoded', async () => {
             const { service, data } = buildService({
@@ -1318,6 +1441,42 @@ describe('wipeMigratedLegacyData', () => {
             } finally {
                 vi.useRealTimers()
             }
+        })
+
+        it('keeps a store that reads again while a step finished without its data', async () => {
+            gateMock.stepsWithoutData = { contacts: 0 }
+            const { service } = buildService()
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'steps-pending',
+            )
+            expect(service.getLegacyData).not.toHaveBeenCalled()
+            expect(service.wipeLegacyData).not.toHaveBeenCalled()
+            expect(reported()).toEqual([
+                wipeEvent({ outcome: 'skipped', reason: 'waiting-on-step' }),
+            ])
+        })
+
+        it('keeps the secrets with no store while a step finished without its data', async () => {
+            gateMock.stepsWithoutData = { walletConnect: 0 }
+            const { service } = buildService({
+                hasLegacyData: false,
+                orphans: readValue({
+                    accountKeys: [
+                        {
+                            address: 'ADDR',
+                            secretKey: readValue(Uint8Array.from(KEY)),
+                        },
+                    ],
+                    hdWallets: [],
+                }),
+            })
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'steps-pending',
+            )
+            expect(service.getOrphanedLegacySecrets).not.toHaveBeenCalled()
+            expect(service.wipeOrphanedLegacySecrets).not.toHaveBeenCalled()
         })
 
         it('keeps the store while a step is below its target version', async () => {

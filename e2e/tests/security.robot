@@ -2,7 +2,7 @@
 Documentation       PIN, duress PIN and lockout on Android and iOS from one suite. Every case starts on
 ...                 the Security screen and, once its flag gate passes, sets ${REGULAR_PIN} with no
 ...                 duress PIN, so any case runs alone. A duress wipe does not drop to onboarding: it provisions a decoy wallet and
-...                 lands on an ordinary empty Home, so a wipe is proved by the PIN being gone.
+...                 lands on an ordinary empty Home, so a wipe is proved by the PIN and the old accounts being gone.
 Resource            ../resources/security.resource
 
 Suite Setup         Run Keywords    Start Pera With Wallet    AND    Turn Pin Off
@@ -61,7 +61,7 @@ Shake To Lock Can Be Switched On And Off
     Switch Should Be    ${SHAKE_TOGGLE_ID}    ${before}
 
 Regular Pin Unlocks Without Wiping
-    [Tags]    id:security.duress.regular-pin-no-wipe    p0    rc
+    [Tags]    id:security.duress.regular-pin-no-wipe    p0    rc    smoke-secrets
     Require Duress Pin Feature
     Set Duress Pin    ${DURESS_PIN}
     Lock By Restart
@@ -71,7 +71,7 @@ Regular Pin Unlocks Without Wiping
     Switch Should Be    ${DURESS_TOGGLE_ID}    ${True}
 
 Wrong Pin Neither Unlocks Nor Wipes
-    [Tags]    id:security.duress.wrong-pin-no-wipe    p0
+    [Tags]    id:security.duress.wrong-pin-no-wipe    p0    smoke-secrets
     Require Duress Pin Feature
     Set Duress Pin    ${DURESS_PIN}
     Lock By Restart
@@ -92,7 +92,7 @@ Disabled Duress Pin Is Just A Wrong Pin
     Regular Pin Should Still Be Set
 
 Changed Regular Pin Is The Only One That Unlocks
-    [Tags]    id:security.pin.change    p1
+    [Tags]    id:security.pin.change    p1    smoke-secrets
     Require Regular Pin
     Change Regular Pin    ${REGULAR_PIN}    ${NEW_REGULAR_PIN}
     Lock By Restart
@@ -149,18 +149,20 @@ Duress Pin Wipes The Wallet Silently
     [Tags]    id:security.duress.wipe    p0    rc
     Require Duress Pin Feature
     Set Duress Pin    ${DURESS_PIN}
+    ${accounts}=    Accounts In The Wallet
     Lock By Restart
     Enter Duress Pin At Lock Screen    ${DURESS_PIN}
     Page Should Not Contain Element    ${CREATE_WALLET_BUTTON}
     # Anything naming the duress PIN would expose the user to whoever made them enter it.
     Page Should Not Contain Text    Duress
     Settle After Wipe
-    Wallet Should Have Been Wiped
+    Wallet Should Have Been Wiped    ${accounts}
 
 Wipe Survives An App Restart
-    [Tags]    id:security.duress.wipe-persists-restart    p0
+    [Tags]    id:security.duress.wipe-persists-restart    p0    smoke-secrets
     Require Duress Pin Feature
     Set Duress Pin    ${DURESS_PIN}
+    ${accounts}=    Accounts In The Wallet
     Lock By Restart
     Enter Duress Pin At Lock Screen    ${DURESS_PIN}
     # Restart only once the decoy wallet has landed: a kill while it is still provisioning
@@ -169,7 +171,7 @@ Wipe Survives An App Restart
     Restart Pera
     Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
     Settle After Wipe
-    Wallet Should Have Been Wiped
+    Wallet Should Have Been Wiped    ${accounts}
 
 Replaced Duress Pin Stops Wiping And The New One Wipes
     [Documentation]    There is no change-duress screen; replacing it is off then on with a new PIN.
@@ -178,8 +180,9 @@ Replaced Duress Pin Stops Wiping And The New One Wipes
     Set Duress Pin    ${DURESS_PIN}
     Disable Duress Pin
     Set Duress Pin    ${NEW_DURESS_PIN}
+    ${accounts}=    Accounts In The Wallet
     Lock By Restart
     Enter Rejected Pin    ${DURESS_PIN}
     Enter Duress Pin At Lock Screen    ${NEW_DURESS_PIN}
     Settle After Wipe
-    Wallet Should Have Been Wiped
+    Wallet Should Have Been Wiped    ${accounts}

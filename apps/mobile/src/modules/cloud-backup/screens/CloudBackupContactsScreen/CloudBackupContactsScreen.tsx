@@ -10,100 +10,15 @@
  limitations under the License
  */
 
-import { Fragment } from 'react'
-import { PWScreen, PWView } from '@components/core'
-import { EmptyState } from '@components/EmptyState'
-import { ListItemDivider } from '@components/ListItemDivider'
-import { useLanguage } from '@hooks/useLanguage'
-import { BackupReviewCard } from '../../components/BackupReviewCard'
-import { BackupSyncStatusRow } from '../../components/BackupSyncStatusRow'
-import { SectionHeading } from '../../components/SectionHeading'
-import { DeviceContactRow } from './DeviceContactRow'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { BackupItemList } from '../../components/BackupItemList'
 import { useCloudBackupContacts } from './useCloudBackupContacts'
-import { useStyles } from './styles'
 
-export const CloudBackupContactsScreen = () => {
-    const { t } = useLanguage()
-    const styles = useStyles()
-    const {
-        contacts,
-        isBackedUp,
-        notBackedUpCount,
-        availableFromBackupCount,
-        isBusy,
-        onBackUp,
-        onReview,
-    } = useCloudBackupContacts()
-
-    if (contacts.length === 0 && availableFromBackupCount === 0) {
-        return (
-            <PWScreen testID='cloud_backup_contacts_screen'>
-                <EmptyState
-                    visual='contacts'
-                    placement='screen'
-                    title={t('cloud_backup.contacts.empty_title')}
-                    body={t('cloud_backup.contacts.empty_body')}
-                />
-            </PWScreen>
-        )
-    }
-
-    return (
-        <PWScreen testID='cloud_backup_contacts_screen'>
-            <PWView style={styles.container}>
-                <BackupSyncStatusRow />
-                <BackupReviewCard
-                    title={t('cloud_backup.contacts.review_title')}
-                    lines={[
-                        ...(notBackedUpCount > 0
-                            ? [
-                                  {
-                                      icon: 'cloud-off' as const,
-                                      isNegative: true,
-                                      label: t(
-                                          'cloud_backup.contacts.not_backed_up_count',
-                                          { count: notBackedUpCount },
-                                      ),
-                                  },
-                              ]
-                            : []),
-                        ...(availableFromBackupCount > 0
-                            ? [
-                                  {
-                                      icon: 'cloud-download' as const,
-                                      isNegative: false,
-                                      label: t(
-                                          'cloud_backup.contacts.available_count',
-                                          { count: availableFromBackupCount },
-                                      ),
-                                  },
-                              ]
-                            : []),
-                    ]}
-                    actionLabel={t('cloud_backup.contacts.review_action')}
-                    onReview={onReview}
-                    testID='contacts_to_review_card'
-                />
-                <PWView style={styles.section}>
-                    <SectionHeading
-                        title={t('cloud_backup.contacts.device_title')}
-                        subtitle={t('cloud_backup.contacts.device_subtitle')}
-                    />
-                    <PWView>
-                        {contacts.map((contact, index) => (
-                            <Fragment key={contact.id}>
-                                {index > 0 && <ListItemDivider />}
-                                <DeviceContactRow
-                                    contact={contact}
-                                    isBackedUp={isBackedUp(contact.id)}
-                                    isBusy={isBusy(contact.id)}
-                                    onBackUp={onBackUp}
-                                />
-                            </Fragment>
-                        ))}
-                    </PWView>
-                </PWView>
-            </PWView>
-        </PWScreen>
-    )
-}
+export const CloudBackupContactsScreen = () => (
+    <BackupItemList
+        kind='contact'
+        {...useCloudBackupContacts()}
+        emptyTitleKey={i18nKey('cloud_backup.contacts.empty_title')}
+        emptyBodyKey={i18nKey('cloud_backup.contacts.empty_body')}
+    />
+)

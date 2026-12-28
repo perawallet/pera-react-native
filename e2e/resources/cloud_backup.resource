@@ -12,7 +12,6 @@ Resource            feature_flags.resource
 
 
 *** Variables ***
-${BACKEND_KEYED}                    %{PERA_E2E_BACKEND_KEYED=}
 # Mirrors VERIFICATION_WORD_COUNT in useCloudBackupVerifyScreen.ts.
 ${CB_QUIZ_ITEMS}                    3
 
@@ -83,13 +82,6 @@ ${CB_ACCOUNT_NOT_BACKED_UP}         tid=backup_account_row_not_backed_up
 
 
 *** Keywords ***
-Skip Unless Backend Keyed
-    [Documentation]    A correct quiz answer registers the backup, which needs a deviceId from the
-    ...                backend; a build without BACKEND_API_KEY gets a 401 there and never leaves
-    ...                the verify screen, which reads exactly like a missing element.
-    Skip If    not $BACKEND_KEYED
-    ...    Needs a build carrying BACKEND_API_KEY; set PERA_E2E_BACKEND_KEYED=1 when the build has one.
-
 Open Cloud Backup
     [Documentation]    Settings row, turning the flag on first when the row is not offered.
     Open Settings

@@ -165,7 +165,6 @@ describe('useAssetHoldings', () => {
             result.current.holdingAmount,
             'native',
             undefined,
-            undefined,
             SCOPE,
         )
     })

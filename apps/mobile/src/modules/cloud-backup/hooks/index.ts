@@ -23,7 +23,10 @@ export { useBackupAccountReview } from './useBackupAccountReview'
 export { useBackupContactReview } from './useBackupContactReview'
 export { useBackupPasskeyReview } from './useBackupPasskeyReview'
 export { useProvenPasskeysQuery } from './useProvenPasskeysQuery'
-export { useIsAccountInBackup } from './useIsAccountInBackup'
+export {
+    useIsAccountInBackup,
+    useIsBackupOfAnotherHolder,
+} from './useIsAccountInBackup'
 export { useIsContactBackedUp } from './useIsContactBackedUp'
 export { useSyncDevicesQr } from './useSyncDevicesQr'
 export { useStoreBackupCredentials } from './useStoreBackupCredentials'

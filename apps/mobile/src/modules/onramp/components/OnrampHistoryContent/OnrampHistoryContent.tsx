@@ -18,6 +18,7 @@ import {
 } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { FilterSelection } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
 import type {
@@ -58,6 +59,7 @@ export const OnrampHistoryContent = ({
         isLoading,
         isFetchingNextPage,
         isError,
+        isOffline,
         isAccountNotOnDevice,
         refetch,
         handleEndReached,
@@ -90,6 +92,16 @@ export const OnrampHistoryContent = ({
                     title={t('onramp.history.not_on_device_title')}
                     body={t('onramp.history.not_on_device_body')}
                 />
+            )
+        }
+        if (isOffline) {
+            return (
+                <OfflineTolerantView
+                    isOffline
+                    onRetry={refetch}
+                >
+                    {null}
+                </OfflineTolerantView>
             )
         }
         if (isError) {

@@ -17,7 +17,10 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { MigrationStepVersions } from '@perawallet/wallet-extension-platform'
+import type {
+    MigrationStepName,
+    MigrationStepVersions,
+} from '@perawallet/wallet-extension-platform'
 import type { LegacyAccountImportResults } from '../migrate/types'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { holdsLegacyAccountKey } from '../migrate/legacyAccountKey'
@@ -52,10 +55,31 @@ type MigrationGateState = {
     removedKeyAddresses: string[]
     /** How the accounts step left each Pera 6 address on its last run; the wipe's proof. Addresses and result names only. */
     legacyImportResults: LegacyAccountImportResults
+    /** Import runs put off because the Pera 6 account names could not be read. */
+    accountNamesDeferrals: number
+    /** Runs of each extras step put off because its Pera 6 source could not be read. */
+    extrasReadDeferrals: Partial<Record<MigrationStepName, number>>
+    /**
+     * Steps whose marker advanced though their Pera 6 source was never read,
+     * with the version each held before. The step is owed and the wipe refuses while any is set.
+     */
+    stepsWithoutData: MigrationStepVersions
+    /**
+     * Client ids of the WalletConnect sessions left for a retried account;
+     * `null` until the step has decided every session once.
+     */
+    waitingWalletConnectSessions: Nullable<string[]>
 }
 
 type MigrationGateActions = {
     setLegacyImportResults: (results: LegacyAccountImportResults) => void
+    recordAccountNamesDeferral: () => void
+    recordExtrasReadDeferral: (step: MigrationStepName) => void
+    /** Call before the step's marker advances. */
+    recordStepWithoutData: (step: MigrationStepName, version: number) => void
+    /** Call after the markers of the steps that got their data are written. */
+    clearStepsWithoutData: (steps: readonly MigrationStepName[]) => void
+    setWaitingWalletConnectSessions: (clientIds: string[]) => void
     setLegacyWipeBlock: (block: Nullable<LegacyWipeBlock>) => void
     /** Call before deletion so the wipe can distinguish a retained legacy key. */
     recordRemovedAccount: (account: WalletAccount) => void
@@ -85,6 +109,10 @@ const initialState: MigrationGateState = {
     removedAccountAddresses: [],
     removedKeyAddresses: [],
     legacyImportResults: {},
+    accountNamesDeferrals: 0,
+    extrasReadDeferrals: {},
+    stepsWithoutData: {},
+    waitingWalletConnectSessions: null,
 }
 
 export const useMigrationGateStore = create<MigrationGateStore>()(
@@ -119,6 +147,35 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
             clearSkipped: () => set({ skipped: false }),
             setLegacyImportResults: results =>
                 set({ legacyImportResults: results }),
+            recordAccountNamesDeferral: () =>
+                set(state => ({
+                    accountNamesDeferrals: state.accountNamesDeferrals + 1,
+                })),
+            recordExtrasReadDeferral: step =>
+                set(state => ({
+                    extrasReadDeferrals: {
+                        ...state.extrasReadDeferrals,
+                        [step]: (state.extrasReadDeferrals[step] ?? 0) + 1,
+                    },
+                })),
+            recordStepWithoutData: (step, version) =>
+                set(state => ({
+                    stepsWithoutData: {
+                        ...state.stepsWithoutData,
+                        [step]: version,
+                    },
+                })),
+            clearStepsWithoutData: steps =>
+                set(state => ({
+                    stepsWithoutData: Object.fromEntries(
+                        Object.entries(state.stepsWithoutData).filter(
+                            ([step]) =>
+                                !steps.includes(step as MigrationStepName),
+                        ),
+                    ),
+                })),
+            setWaitingWalletConnectSessions: clientIds =>
+                set({ waitingWalletConnectSessions: clientIds }),
             setLegacyWipeBlock: block => set({ legacyWipeBlock: block }),
             recordRemovedAccount: account => {
                 const { custody } = account
@@ -158,7 +215,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            // Only `skipped`, the wipe verdict, removals and import results survive cold launches.
+            // Only `skipped`, the wipe verdict, removals, import results, the deferral counts, the steps without data and the waiting sessions survive cold launches.
             // Session-local fields (isChecking, needsMigration, dismissed,
             // hasStarted, isCheckInFlight, isWaitingOnFlag) re-evaluate on every launch.
             partialize: state => ({
@@ -167,6 +224,11 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
                 removedAccountAddresses: state.removedAccountAddresses,
                 removedKeyAddresses: state.removedKeyAddresses,
                 legacyImportResults: state.legacyImportResults,
+                accountNamesDeferrals: state.accountNamesDeferrals,
+                extrasReadDeferrals: state.extrasReadDeferrals,
+                stepsWithoutData: state.stepsWithoutData,
+                waitingWalletConnectSessions:
+                    state.waitingWalletConnectSessions,
             }),
         },
     ),

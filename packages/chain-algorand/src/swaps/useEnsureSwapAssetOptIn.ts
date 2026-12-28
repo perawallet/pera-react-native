@@ -78,10 +78,11 @@ export const useEnsureAssetOptIn = (): ((
 
             // Matches the balance formula used by useAssetOptInMutation.
             const suggestedParams = await algokit.getSuggestedParams()
-            const balanceNeeded =
-                accountInfo.minBalance +
-                assetMbr +
-                BigInt(suggestedParams.minFee)
+            const senderFee = resolveAlgorandSenderFee(
+                address,
+                BigInt(suggestedParams.minFee),
+            )
+            const balanceNeeded = accountInfo.minBalance + assetMbr + senderFee
             const isSponsored = accountInfo.amount < balanceNeeded
 
             const approval = await confirm?.({ assetId, isSponsored })
@@ -112,12 +113,7 @@ export const useEnsureAssetOptIn = (): ((
                         sender: address,
                         assetId: asa,
                         maxFee:
-                            typeof approval === 'bigint'
-                                ? approval
-                                : resolveAlgorandSenderFee(
-                                      address,
-                                      BigInt(suggestedParams.minFee),
-                                  ),
+                            typeof approval === 'bigint' ? approval : senderFee,
                     }))
                 } catch (error) {
                     if (error instanceof SignRequestProposedError) return false

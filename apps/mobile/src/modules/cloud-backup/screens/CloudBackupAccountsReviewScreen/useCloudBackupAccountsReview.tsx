@@ -11,7 +11,11 @@
  */
 
 import { useCallback, useState } from 'react'
-import type { BackupAccountReview } from '@perawallet/wallet-core-backup'
+import type {
+    BackupAccountReview,
+    BackupItemKind,
+} from '@perawallet/wallet-core-backup'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { DeleteFromBackupSheet } from '../../components/DeleteFromBackupSheet'
 import { useBackupAccountReview } from '../../hooks/useBackupAccountReview'
@@ -24,7 +28,7 @@ type UseCloudBackupAccountsReviewResult = {
     isBusy: (address: string) => boolean
     onToggleExpanded: () => void
     onAdd: (address: string) => void
-    onDelete: (address: string) => Promise<void>
+    onDelete: (address: string, type: Nullable<BackupItemKind>) => Promise<void>
     onBackUp: (address: string) => void
 }
 
@@ -58,14 +62,14 @@ export const useCloudBackupAccountsReview =
         )
 
         const onDelete = useCallback(
-            async (address: string) => {
+            async (address: string, type: Nullable<BackupItemKind>) => {
                 const confirmed = await requestBottomSheet<boolean>({
                     contents: <DeleteFromBackupSheet />,
                     options: { size: 'auto', enablePanDownToClose: true },
                 })
                 // Cancel resolves false; a swipe-away resolves nothing.
                 if (confirmed === true) {
-                    deleteFromBackup(address)
+                    deleteFromBackup(address, type)
                 }
             },
             [requestBottomSheet, deleteFromBackup],

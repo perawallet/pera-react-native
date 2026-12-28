@@ -20,10 +20,14 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     aggregateTransactionWarnings,
+    readAlgorandNative,
     type AlgorandTransactionView,
 } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { TransactionWarning } from '@perawallet/wallet-core-signing'
+import {
+    useSigningPipeline,
+    type TransactionWarning,
+} from '@perawallet/wallet-core-signing'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 
 // The history view only surfaces the per-transaction, address-based warnings.
@@ -50,6 +54,7 @@ export const useTransactionWarnings = (
 ): UseTransactionWarningsResult => {
     const allAccounts = useAllAccounts()
     const signingAccounts = useSigningAccounts(ALGORAND_CHAIN_ID)
+    const { allTransactions, authorizerByIndex } = useSigningPipeline()
 
     const userAccountAddresses = useMemo(
         () =>
@@ -67,15 +72,29 @@ export const useTransactionWarnings = (
         [signingAccounts],
     )
 
-    const warnings = useMemo(
-        () =>
-            aggregateTransactionWarnings(
-                [transaction],
-                userAccountAddresses,
-                signableAddresses,
-            ),
-        [transaction, userAccountAddresses, signableAddresses],
-    )
+    const warnings = useMemo(() => {
+        const { rawTransaction } = transaction
+        const index = rawTransaction
+            ? allTransactions.findIndex(
+                  native =>
+                      readAlgorandNative(native)?.rawTransaction ===
+                      rawTransaction,
+              )
+            : -1
+        const authorizer = authorizerByIndex.get(index)
+        return aggregateTransactionWarnings(
+            [transaction],
+            userAccountAddresses,
+            signableAddresses,
+            authorizer ? new Map([[0, authorizer]]) : undefined,
+        )
+    }, [
+        transaction,
+        allTransactions,
+        authorizerByIndex,
+        userAccountAddresses,
+        signableAddresses,
+    ])
 
     const warningsByType: WarningsByType = useMemo(() => {
         const addressWarnings = warnings.filter(
@@ -95,6 +114,15 @@ export const useTransactionWarnings = (
             'app-clear': addressWarnings.filter(w => w.type === 'app-clear'),
             'app-update': addressWarnings.filter(w => w.type === 'app-update'),
             'app-delete': addressWarnings.filter(w => w.type === 'app-delete'),
+            'asset-roles': addressWarnings.filter(
+                w => w.type === 'asset-roles',
+            ),
+            'asset-destroy': addressWarnings.filter(
+                w => w.type === 'asset-destroy',
+            ),
+            'non-participation': addressWarnings.filter(
+                w => w.type === 'non-participation',
+            ),
         }
     }, [warnings])
 

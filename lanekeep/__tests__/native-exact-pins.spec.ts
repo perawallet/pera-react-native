@@ -134,6 +134,21 @@ describe('pera/native-exact-pins', () => {
         ] satisfies Finding[])
     })
 
+    it('holds the version behind an npm: alias to the same rule', async () => {
+        const aliased = manifest({
+            'react-native-mmkv': 'npm:@acme/mmkv@4.2.0-canary.1',
+            'react-native-svg': 'npm:@acme/svg@^15.16.0',
+            'react-native-screens': 'npm:@acme/screens',
+        })
+
+        const found = await check({ 'apps/mobile/package.json': aliased })
+
+        expect(found.map(([, line]) => line)).toEqual([
+            lineOf(aliased, '"react-native-svg"'),
+            lineOf(aliased, '"react-native-screens"'),
+        ])
+    })
+
     it('reports nothing when every native spec, catalog entry and override is exact', async () => {
         const found = await check({
             'apps/mobile/package.json': manifest({

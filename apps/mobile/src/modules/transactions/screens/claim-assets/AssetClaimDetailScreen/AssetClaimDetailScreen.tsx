@@ -135,6 +135,7 @@ export const AssetClaimDetailScreen = () => {
                             title={t('asset_inbox.claim.reject')}
                             onPress={handleRejectPress}
                             isDisabled={isRejectBlocked}
+                            testID='asset_inbox_claim_reject'
                         />
                     </PWView>
                 </>
@@ -214,6 +215,7 @@ export const AssetClaimDetailScreen = () => {
                         <PWTouchableOpacity
                             style={styles.copyIdPill}
                             onPress={handleCopyAssetId}
+                            testID='asset_inbox_claim_copy_id'
                         >
                             <PWText variant='caption'>
                                 {t('messages.claim.copy_id')}
