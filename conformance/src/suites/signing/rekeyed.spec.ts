@@ -29,6 +29,7 @@ import type {
 } from '@perawallet/wallet-core-signing/pipeline/types'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 
+import { ALGORAND_ED25519_SCHEME } from '@perawallet/wallet-core-chain-algorand/signing-schemes'
 import {
     createAlgo25Account,
     fundAccount,
@@ -47,7 +48,6 @@ import {
     createConformanceKeyStore,
     type ConformanceKeyStore,
 } from '../../harness/keystore'
-import { ALGORAND_ED25519_SCHEME } from '@perawallet/wallet-core-chain-algorand/signing-schemes'
 
 /**
  * Full construction-level rekey mechanics (rekey-in, rekey-out, auth-addr

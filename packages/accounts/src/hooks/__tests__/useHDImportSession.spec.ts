@@ -21,6 +21,7 @@ import {
 } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { logger } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useHDImportSession } from '../useHDImportSession'
 import { accountsChainAdapters } from '../../chain-adapter'
 import { useHDImportSessionStore } from '../../import-session'
@@ -41,7 +42,6 @@ import {
     fakeAccountsChain,
     TESTNET_SCOPE,
 } from '../../__tests__/fakeAccountsChain'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const kmsMock = vi.hoisted(() => ({
     persistHDMasterKey: vi.fn(),

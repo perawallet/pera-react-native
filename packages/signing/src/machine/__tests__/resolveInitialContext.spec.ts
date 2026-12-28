@@ -20,6 +20,7 @@ import {
     onTestFinished,
     vi,
 } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     registerAlgorandRulesAs,
     seedAuthority,
@@ -71,7 +72,6 @@ import {
     SignerKeyMissingError,
     SigningError,
 } from '../../pipeline/errors'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 // assignGroupID stamps the group id in place.
 const groupTransactions = (transactions: Transaction[]): Transaction[] => {

@@ -16,10 +16,10 @@ import {
     ErrorCategory,
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { deriveStage, derivePrimarySignerType, deriveEvent } from '../utils'
 import type { MachineSnapshot } from '../types'
 import type { PipelineStage } from '../../models'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const makeSnapshot = (
     matchesMap: Record<string, boolean>,

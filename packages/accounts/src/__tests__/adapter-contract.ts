@@ -27,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
 import { kmsCore } from '@perawallet/wallet-core-kms'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountKindId,
     accountsChainAdapters,
@@ -50,7 +51,6 @@ import {
     accountStateCases,
     type AccountStateContractFixtures,
 } from './account-state-contract'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 export interface AccountsContractFixtures extends AccountStateContractFixtures {
     /** Required when the adapter derives public keys from the XHD root. */

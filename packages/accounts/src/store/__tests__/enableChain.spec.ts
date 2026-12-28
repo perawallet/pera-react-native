@@ -17,6 +17,7 @@ import {
     getKeystoreStore,
     getProvider,
 } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     AccountNotFoundError,
     AddressMismatchError,
@@ -39,7 +40,6 @@ import {
     type ChainFamilies,
 } from '../../__tests__/chainFamilies'
 import { useAccountsStore } from '../store'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const ledgerApps = vi.hoisted(() => new Set<string>())
 

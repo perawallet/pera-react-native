@@ -33,6 +33,7 @@ import {
     ErrorCategory,
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { registerFakeMessageSignerAdapter } from '../../../../__tests__/fakeMessageSignerAdapter'
 import { TEST_CHAIN_ID, ledgerAccount } from '../../../../__tests__/accounts'
 import {
@@ -42,7 +43,6 @@ import {
 } from '../../../../pipeline/errors'
 import type { AnalyzedSignableGroup } from '../../../../pipeline/types'
 import { signMessageGroupOnDevice } from '../signMessageGroupOnDevice'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SIGNER = 'SIGNER_ADDRESS'
 const SCOPE = { chainId: TEST_CHAIN_ID, networkId: 'mainnet' }

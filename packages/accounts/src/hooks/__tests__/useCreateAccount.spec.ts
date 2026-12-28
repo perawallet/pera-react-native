@@ -13,6 +13,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useCreateAccount } from '../useCreateAccount'
 import { useAccountsStore } from '../../store'
 import { SeedScheme } from '@perawallet/wallet-core-kms'
@@ -37,7 +38,6 @@ import {
 } from '../../__tests__/fakeAccountsChain'
 import { testAccount } from '../../__tests__/accountFactory'
 import { addressOn, signingKeyOn } from '../../credentials'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const uuidSpies = vi.hoisted(() => ({ v7: vi.fn() }))
 

@@ -19,6 +19,7 @@ import {
     beforeAll,
     beforeEach,
 } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     registerAlgorandRulesAs,
     seedAuthority,
@@ -45,7 +46,6 @@ import {
 } from '../../../../pipeline/errors'
 import type { AnalyzedSignableGroup } from '../../../../pipeline/types'
 import { signPlannedGroups } from '../signPlannedGroups'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const OURS = '0xOURS'
 const AUTH = '0xAUTH'

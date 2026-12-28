@@ -11,6 +11,7 @@
  */
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { buildResolvedSignRequest } from '../buildResolvedSignRequest'
 import { registerFakeMessageSignerAdapter } from '../../__tests__/fakeMessageSignerAdapter'
 import { registerFakePlannerAdapter } from '../../__tests__/fakePlannerAdapter'
@@ -31,7 +32,6 @@ import {
     ledgerAccount,
     multisigAccount,
 } from '../../__tests__/accounts'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const ACCOUNT_BUILDERS = {
     algo25: algo25Account,

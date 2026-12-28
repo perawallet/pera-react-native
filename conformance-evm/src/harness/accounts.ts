@@ -28,9 +28,9 @@ import {
     entropyChildMetadata,
 } from '@perawallet/wallet-core-kms/utils'
 
+import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 import { castPrivateKeyFromMnemonic, fundFromDev } from './cast'
 import type { EvmConformanceEnv } from './context'
-import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 
 export type EvmConformanceAccount = {
     kind: 'hd' | 'raw'

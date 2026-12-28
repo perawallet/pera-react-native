@@ -11,6 +11,7 @@
  */
 
 import { beforeEach, describe, it, expect } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { seedAuthority } from '../../__tests__/registerAlgorandAccounts'
 import {
     chainAccountOf,
@@ -27,7 +28,6 @@ import {
     quantumAccount,
     watchAccount,
 } from '../../__tests__/accounts'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const PARTICIPANT = 'PARTICIPANT'
 const AUTH = 'AUTH'

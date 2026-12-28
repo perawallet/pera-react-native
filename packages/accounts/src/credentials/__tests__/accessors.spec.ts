@@ -21,6 +21,7 @@ import {
     type ChainScope,
     type StandaloneSecret,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useAccountChainStateStore } from '../../store/accountChainState'
 import type { WalletAccount } from '../../models'
 import {
@@ -50,7 +51,6 @@ import {
     signingKeyOn,
     standaloneSecretOf,
 } from '../accessors'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 type Keys = NonNullable<Parameters<typeof seedOf>[1]>
 

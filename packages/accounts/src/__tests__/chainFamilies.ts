@@ -24,12 +24,12 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountsChainAdapters,
     type AccountsChainAdapter,
 } from '../chain-adapter'
 import type { HdIndex } from '../models'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 export const ALGORAND = 'algorand' as ChainId
 export const EVM_CHAINS = [

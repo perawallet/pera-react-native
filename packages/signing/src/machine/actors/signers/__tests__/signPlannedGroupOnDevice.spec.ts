@@ -45,6 +45,7 @@ import {
     LEDGER_CONNECTION_TIMEOUT_MS,
 } from '@perawallet/wallet-core-ledger'
 import { encodeToBase64, type Optional } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     SECOND_CHAIN_SCOPE,
     fakeTransactionPlanner,
@@ -64,7 +65,6 @@ import type {
     SourceMetadata,
 } from '../../../../pipeline/types'
 import { signPlannedGroupOnDevice } from '../signPlannedGroupOnDevice'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SIGNER = '0xSIGNER'
 const OTHER = '0xOTHER'

@@ -12,6 +12,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger, PeraNetworkError } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     discoverWalletActivity,
     walkHdTree,
@@ -28,8 +30,6 @@ import {
     familyHdKeyId,
     registerChainFamilies,
 } from './chainFamilies'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
-import { getProvider } from '@perawallet/wallet-extension-provider'
 
 const PAUSE_MS = 1000
 

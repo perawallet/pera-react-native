@@ -11,12 +11,12 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import '../../../__tests__/registerAlgorandAccounts'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
 import { CannotSignError } from '../../../pipeline/errors'
 import { resolveSignerCredential } from '../resolveSignerCredential'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const ADDRESS = 'ADDR'
 

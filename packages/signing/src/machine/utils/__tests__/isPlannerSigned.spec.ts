@@ -11,6 +11,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     asUnsignedAlgorandTransaction,
     fakeAlgorandTransactionPlanner,
@@ -20,7 +21,6 @@ import {
 } from '../../../__tests__/transactions'
 import type { SignableGroup, SourceMetadata } from '../../../pipeline/types'
 import { isPlannerSigned } from '../isPlannerSigned'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SENDER = makeTestAddress(1)
 const transaction = makeTestPaymentTx(SENDER, { receiver: makeTestAddress(2) })

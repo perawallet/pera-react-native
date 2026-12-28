@@ -25,6 +25,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountKindId,
     accountsChainAdapters,
@@ -48,7 +49,6 @@ import {
 } from '../models'
 import { useAccountChainStateStore } from '../store/accountChainState'
 import { canSignDirectly } from '../utils'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 // Every legacy `Network` resolves to this id, so the fakes register under it.
 // Everything else about the fake (key kinds, copy, wire values) is its own.

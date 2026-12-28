@@ -17,6 +17,7 @@ import type {
     SigningScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { accountsChainAdapters } from '../../chain-adapter'
 import { fakeAccountsChain } from '../../__tests__/fakeAccountsChain'
 import type { AccountCustody, WalletAccount } from '../../models'
@@ -25,7 +26,6 @@ import {
     usesNonPrimaryScheme,
     type SchemeChain,
 } from '../credentialScheme'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 type Keys = NonNullable<Parameters<typeof credentialScheme>[2]>
 

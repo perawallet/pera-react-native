@@ -43,6 +43,7 @@ import type {
     SignableGroup,
 } from '@perawallet/wallet-core-signing/pipeline/types'
 
+import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 import {
     createRawKeyEvmAccount,
     fundEvmAccount,
@@ -55,7 +56,6 @@ import {
 } from '../../harness/context'
 import { EVMNET } from '../../harness/evmnet'
 import { broadcastAndConfirm, rejectionOf } from '../../harness/submit'
-import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 
 const CHAIN_ID = EVMNET.ethereum.eip155ChainId
 

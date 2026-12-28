@@ -18,6 +18,7 @@ import {
     type MessageRequest,
     type SigningRequest,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { CannotSignError } from '../pipeline/errors'
 import {
     arbitraryDataMessageRequest,
@@ -36,7 +37,6 @@ import {
     fakeMessageSignerAdapter,
     registerFakeMessageSignerAdapter,
 } from './fakeMessageSignerAdapter'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const CHAIN = 'algorand'
 

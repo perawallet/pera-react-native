@@ -15,6 +15,7 @@ import type {
     MessageRequest,
     SignedMessage,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { SIGNING_KEY_DOMAIN } from '../../../../constants'
 import { registerFakeMessageSignerAdapter } from '../../../../__tests__/fakeMessageSignerAdapter'
 import { TEST_CHAIN_ID, algo25Account } from '../../../../__tests__/accounts'
@@ -24,7 +25,6 @@ import {
 } from '../../../../pipeline/errors'
 import type { AnalyzedSignableGroup } from '../../../../pipeline/types'
 import { signMessageGroups } from '../signMessageGroups'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const SIGNER = 'SIGNER_ADDRESS'
 const SCOPE = { chainId: TEST_CHAIN_ID, networkId: 'mainnet' }

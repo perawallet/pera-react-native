@@ -13,7 +13,10 @@
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { hexToBytes } from 'viem'
-import { addressCodecContractTests } from '@perawallet/wallet-core-chain-contract/testing'
+import {
+    addressCodecContractTests,
+    TEST_SIGNING_SCHEMES,
+} from '@perawallet/wallet-core-chain-contract/testing'
 import { createEvmAddressCodec } from '../address-codec'
 import {
     BASE,
@@ -23,7 +26,6 @@ import {
     eip155IdOf,
     evmScopeOf,
 } from '../../__tests__/evm-chains'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const codec = createEvmAddressCodec(ETHEREUM)

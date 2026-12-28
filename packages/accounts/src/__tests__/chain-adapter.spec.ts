@@ -13,6 +13,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CHART_QUERY_TIMEOUT_MS } from '@perawallet/wallet-core-shared'
 import { kmsCore } from '@perawallet/wallet-core-kms'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     deriveHdAccount,
     describeHolding,
@@ -28,7 +29,6 @@ import {
     fakeAccountsChain,
     registerFakeAccountsChain,
 } from './fakeAccountsChain'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 describe('hdDeriveOpts', () => {
     it("takes the scheme from the chain's HD key kind and the network from the scope", () => {

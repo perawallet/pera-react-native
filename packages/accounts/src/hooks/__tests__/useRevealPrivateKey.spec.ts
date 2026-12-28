@@ -21,6 +21,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { BACKUP_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { PrivateKeyRevealUnsupportedError } from '../../errors'
 import {
     FAKE_CHAIN_ID,
@@ -29,7 +30,6 @@ import {
 import { testAccount } from '../../__tests__/accountFactory'
 import { useAccountsStore } from '../../store'
 import { useRevealPrivateKey } from '../useRevealPrivateKey'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const KEY_ID = 'raw-hardhat-0'
 

@@ -18,6 +18,7 @@ import {
     type ChainDescriptor,
 } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     AddressMismatchError,
     DuplicateAccountError,
@@ -37,7 +38,6 @@ import {
     type ChainFamilies,
 } from '../../__tests__/chainFamilies'
 import { useAccountsStore } from '../store'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const HARDHAT_0_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const KEY_ID = 'raw-hardhat-0'

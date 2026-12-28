@@ -19,6 +19,7 @@ import {
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import { SIGNING_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms/constants'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { UnknownEvmNetworkError } from '../../blockchain/utils/caip19'
 import { transactionDigest } from '../digests'
 import { createEvmPlannerAdapter, readEvmReviewTransaction } from '../adapter'
@@ -32,7 +33,6 @@ import {
     VIEM_TRANSFER_NONCE_2,
     createVectorKeyStore,
 } from './fixtures'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const KEY_PAIR_ID = 'kms-entry-1'

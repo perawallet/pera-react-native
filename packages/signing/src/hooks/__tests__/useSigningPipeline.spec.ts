@@ -18,6 +18,7 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import type {
     FeeAdjustment,
     TransactionSignRequest,
@@ -80,7 +81,6 @@ import {
     useSigningPipeline,
     __resetDisplayDataCacheForTests,
 } from '../useSigningPipeline'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 beforeEach(() => {
     registerFakeReviewerAdapter({

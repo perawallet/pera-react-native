@@ -33,6 +33,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { deviceChainAdapters } from '@perawallet/wallet-core-device'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     algo25Account,
     hdAccount,
@@ -44,7 +45,6 @@ import {
 import { seedAuthority } from '../../__tests__/registerAlgorandAccounts'
 import { listProvableKeys } from '../listProvableKeys'
 import vectors from './proof-vectors.json'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const keystore = vi.hoisted(() => ({ keys: [] as object[] }))
 

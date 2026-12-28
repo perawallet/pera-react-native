@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { registerAlgorandRulesAs } from '../../__tests__/registerAlgorandAccounts'
 import { createActor, fromPromise, waitFor, setup } from 'xstate'
 import { Address } from 'algosdk'
@@ -56,7 +57,6 @@ import type {
     TransportResult,
 } from '../../pipeline/types'
 import type { TransactionSignRequest } from '../../models'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const MOCK_ADDRESS =
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
