@@ -113,18 +113,13 @@ catalog:
   esbuild: ^0.28.1
   eslint: 9.39.5
   eslint-plugin-unused-imports: 4.4.1
-  expo: 58.0.17
+  expo: 58.1.4
   expo-application: 58.1.2
   expo-device: 58.0.5
   expo-local-authentication: 58.0.3
   expo-localization: 58.0.5
-  expo-notifications: 58.1.11
-  # Android builds this from source (apps/mobile autolinking `buildFromSource`):
-  # its prebuilt AAR calls the 4-arg SharedObjectRegistry.register from Expo
-  # Modules v2 0.2.7, but expo-modules-core bundles 0.2.5, so NativeDatabase never
-  # registers and the app aborts on launch. Drop the override once
-  # expo-modules-core bundles v2 0.2.7 or later.
-  expo-sqlite: 58.0.18
+  expo-notifications: 58.1.12
+  expo-sqlite: 58.0.19
   fake-indexeddb: 6.2.8
   # Same as @joe-p/react-native-falcon above: keystore-core imports the old name.
   falcon-1024: npm:@algorandfoundation/falcon-wasm@1.0.1
@@ -142,7 +137,9 @@ catalog:
   punycode: ^2.3.1
   react: 19.3.0
   react-dom: 19.3.0
-  react-native: 0.88.0
+  # Not below 0.88.2: before it Android could crash adding a view its old parent
+  # still held through `startViewTransition` (react/react-native#59776).
+  react-native: 0.88.2
   react-native-mmkv: 4.3.2
   react-native-quick-base64: 3.0.3
   react-native-quick-crypto: 1.1.10
@@ -399,7 +396,7 @@ patchedDependencies:
   # Gradle uses the prebuilt AAR unless apps/mobile's autolinking lists the
   # package in `buildFromSource`; drop both once 13 is below minSdk or upstream
   # skips the listener there.
-  "expo-splash-screen@58.0.13": patches/expo-splash-screen@58.0.13.patch
+  "expo-splash-screen@58.0.15": patches/expo-splash-screen@58.0.15.patch
   # Android: Fabric can mount a GestureHandlerRootView while MainActivity is
   # being destroyed (an rn-screens header detach makes Reanimated flush mount
   # operations), when its parent chain no longer reaches a RootView. Upstream
@@ -416,7 +413,7 @@ patchedDependencies:
   # on pop without addScreen re-running, so an unconditional clear would strand
   # reused screens (software-mansion/react-native-screens#3755). Drop once
   # upstream ships the fix.
-  "react-native-screens@4.30.0": patches/react-native-screens@4.30.0.patch
+  "react-native-screens@4.31.0": patches/react-native-screens@4.31.0.patch
   # Android: SvgView draws every SVG into a mutable bitmap and hands that to the
   # view's canvas. hwui pins mutable images each frame, and some Android 14
   # renderers segfault releasing them, so it draws an immutable copy instead.
@@ -449,7 +446,7 @@ patchedDependencies:
   # A finalized statement keeps its JNI global reference until garbage
   # collection, and Android aborts at 51,200 of them. The patch releases the
   # statements the one-shot async helpers create. Drop once upstream does.
-  "expo-sqlite@58.0.18": patches/expo-sqlite@58.0.18.patch
+  "expo-sqlite@58.0.19": patches/expo-sqlite@58.0.19.patch
   # Calls glob through its default export, which glob 14 dropped; the patch uses
   # the named ones. Goes with the `babel-plugin-module-resolver>glob` override.
   "babel-plugin-module-resolver@5.0.3": patches/babel-plugin-module-resolver@5.0.3.patch
@@ -501,7 +498,7 @@ overrides:
   # expo-constants specifically breaks the iOS "Generate app.config for
   # prebuilt Constants.manifest" archive phase. A direct spec can't hold these
   # down (the float is inside the dependents' ranges), so pin them here.
-  expo-constants: 58.0.13
+  expo-constants: 58.0.16
   # Ledger pins semver exactly, and even the newest @ledgerhq/hw-app-eth pins
   # 7.8.5, inside GHSA-rfgr-cjwv-66j6 (ReDoS, patched in 7.8.6). Drop these once
   # every Ledger package we resolve pins 7.8.6 or later.
@@ -521,7 +518,7 @@ overrides:
   # here gives every consumer the same spec, so it resolves once. Move this
   # with the catalog entry, not on its own.
   '@types/react': ~19.3.0
-  expo-build-properties: 58.0.11
+  expo-build-properties: 58.0.12
   # GHSA-m9gg-hp2v-232j floor. @firebase/firestore still declares ~1.9.0 and
   # 1.9.x has no patched release, so this forces it past its range; safe
   # because grpc-js is only loaded by firestore's Node entry, which no bundle
@@ -613,7 +610,7 @@ overrides:
   protobufjs@<7.6.6: 7.6.6
   react: 19.3.0
   react-dom: 19.3.0
-  react-native: 0.88.0
+  react-native: 0.88.2
   # @ledgerhq/react-native-hw-transport-ble brings its own exact 3.4.0, a second
   # copy whose JS would drive the 3.5.1 native code apps/mobile autolinks.
   react-native-ble-plx: 3.5.1
