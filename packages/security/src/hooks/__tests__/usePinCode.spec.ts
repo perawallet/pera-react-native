@@ -70,6 +70,7 @@ vi.mock('../../pinRecord', async importOriginal => {
 import { MemoryMonotonicClockService } from '@test-utils/monotonic-clock'
 import { usePinCode } from '../usePinCode'
 import { useSecurityStore } from '../../store'
+import { PinRecordUnreadableError } from '../../errors'
 import {
     PIN_RECORD_KEY_ID,
     LEGACY_DURESS_PIN_RECORD_KEY_ID,
@@ -505,6 +506,74 @@ describe('usePinCode', () => {
         })
         expect(outcome).toEqual({ kind: 'duress' })
     }, 30_000)
+
+    test.each([
+        ['is not valid JSON', new TextEncoder().encode('{"version":3')],
+        [
+            'fails validation',
+            new TextEncoder().encode(JSON.stringify({ version: 3, salt: 'x' })),
+        ],
+        ['holds no bytes', null],
+    ])(
+        'verifyPin tells a stored record that %s apart from a wrong PIN and charges nothing',
+        async (_name, bytes) => {
+            setupMock({ failedAttempts: 0, lockoutEndTime: null })
+            kmsMocks.pinBytes = bytes
+            kmsMocks.hasSecret.mockReturnValue(true)
+            const { result } = renderHook(() => usePinCode())
+
+            for (let i = 0; i <= MAX_PIN_ATTEMPTS_BEFORE_LOCKOUT; i += 1) {
+                await expect(
+                    result.current.verifyPin('123456'),
+                ).rejects.toBeInstanceOf(PinRecordUnreadableError)
+            }
+
+            expect(kmsMocks.commitSecret).not.toHaveBeenCalled()
+            expect(mockSetFailedAttempts).not.toHaveBeenCalled()
+        },
+    )
+
+    describe('with a v2 record whose upgrade failed at launch', () => {
+        const writeFailure = new Error('keystore write failed')
+
+        const renderAfterFailedUpgrade = async () => {
+            setupMock({ failedAttempts: 0, lockoutEndTime: null })
+            const { salt, hash } = await createPinRecord('123456')
+            kmsMocks.pinBytes = new TextEncoder().encode(
+                JSON.stringify({
+                    version: 2,
+                    salt,
+                    hash,
+                    failedAttempts: 0,
+                    lockoutEndTime: null,
+                }),
+            )
+            kmsMocks.commitSecret.mockRejectedValueOnce(writeFailure)
+            const { result } = renderHook(() => usePinCode())
+            await waitFor(() =>
+                expect(kmsMocks.commitSecret).toHaveBeenCalledTimes(1),
+            )
+            return result
+        }
+
+        test('verifyPin upgrades it and accepts the correct PIN', async () => {
+            const result = await renderAfterFailedUpgrade()
+
+            await expect(result.current.verifyPin('123456')).resolves.toEqual({
+                kind: 'ok',
+            })
+            expect(parsePinRecord(kmsMocks.pinBytes!)).not.toBeNull()
+        })
+
+        test('verifyPin reports a second failed write as itself, not as damage', async () => {
+            const result = await renderAfterFailedUpgrade()
+            kmsMocks.commitSecret.mockRejectedValueOnce(writeFailure)
+
+            await expect(result.current.verifyPin('123456')).rejects.toBe(
+                writeFailure,
+            )
+        })
+    })
 
     test('verifyPin returns `fail` when no PIN stored', async () => {
         setupMock({ failedAttempts: 0, lockoutEndTime: null })

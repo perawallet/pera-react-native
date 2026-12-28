@@ -3536,6 +3536,7 @@
             "unlock_title": "Digite seu código PIN",
             "change_old_title": "Digite seu antigo\ncódigo PIN de 6 dígitos",
             "matches_duress_pin": "Seu novo PIN precisa ser diferente do seu PIN de emergência.",
+            "record_unreadable": "O PIN salvo neste dispositivo está danificado, então o Pera não consegue verificar o que você digitou. Isso não conta como tentativa incorreta. Não exclua o app e entre em contato com o suporte.",
             "logging_in": "Entrando",
             "unlock_stalled": "Isso está demorando mais do que o normal. Toque em “Tentar novamente” para reiniciar a Pera. Se não resolver, feche o app completamente e abra-o de novo."
         },
