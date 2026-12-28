@@ -4,8 +4,8 @@ Pera's home-screen widgets are native code per platform: SwiftUI/WidgetKit on iO
 Android. React Native cannot render inside a widget, so no widget UI is shared between platforms.
 What is shared is everything that feeds them: the app computes a display-ready **snapshot** in
 TypeScript and hands it to the widgets through a small native bridge. This doc is that shared
-contract. What each iOS widget shows, its options, its taps and how it is built are in
-[WIDGETS_IOS.md](WIDGETS_IOS.md).
+contract. What each widget shows, its options, its taps and how each platform builds them are in
+[WIDGETS_IOS.md](WIDGETS_IOS.md) and [WIDGETS_ANDROID.md](WIDGETS_ANDROID.md).
 
 ```text
 RN app (JS)                          native bridge                widgets
@@ -38,12 +38,13 @@ Both platforms also offer the scanner from the app icon's long-press menu ("Scan
 
 ## Where the code lives
 
-| Piece                    | Location                                                                                                                                  | Knows about                                   |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Snapshot schema and sync | `widgets` module in the mobile app (`buildWidgetSnapshot`, `WidgetSnapshotSync`)                                                          | Accounts, currencies, settings, i18n, network |
-| Platform service         | `WidgetsService` in `extensions/platform`, RN implementation in `extensions/platform-react-native`, no-op in `extensions/platform-chrome` | The bridge methods                            |
-| Native bridge            | Expo module `PeraWidgets` in `apps/mobile/native-modules/widgets/`                                                                        | Where the snapshot and images live            |
-| iOS widgets              | `apps/mobile/targets/widget/`, with the snapshot `Codable` in `apps/mobile/targets/_shared/`                                              | [WIDGETS_IOS.md](WIDGETS_IOS.md)              |
+| Piece                    | Location                                                                                                                                  | Knows about                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Snapshot schema and sync | `widgets` module in the mobile app (`buildWidgetSnapshot`, `WidgetSnapshotSync`)                                                          | Accounts, currencies, settings, i18n, network                    |
+| Platform service         | `WidgetsService` in `extensions/platform`, RN implementation in `extensions/platform-react-native`, no-op in `extensions/platform-chrome` | The bridge methods                                               |
+| Native bridge            | Expo module `PeraWidgets` in `apps/mobile/native-modules/widgets/`                                                                        | Where the snapshot and images live; on Android, also the widgets |
+| iOS widgets              | `apps/mobile/targets/widget/`, with the snapshot `Codable` in `apps/mobile/targets/_shared/`                                              | [WIDGETS_IOS.md](WIDGETS_IOS.md)                                 |
+| Android widgets          | `apps/mobile/native-modules/widgets/android/`                                                                                             | [WIDGETS_ANDROID.md](WIDGETS_ANDROID.md)                         |
 
 The snapshot logic stays an app module: it projects existing domains for one mobile-only surface.
 Promote it to `packages/` if a second consumer appears.
