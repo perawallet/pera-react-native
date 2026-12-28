@@ -181,27 +181,24 @@ describe('createKmsCore SLIP-10', () => {
         "m//0'",
         "44'/501'",
         '',
-    ])(
-        'refuses the path "%s" before the seed is resolved',
-        async path => {
-            const resolveSeedKey = vi.fn(() => seedKey())
-            const core = createKmsCore({
-                keyStore,
-                keys: () => keys,
-                resolveSeedKey,
-            })
+    ])('refuses the path "%s" before the seed is resolved', async path => {
+        const resolveSeedKey = vi.fn(() => seedKey())
+        const core = createKmsCore({
+            keyStore,
+            keys: () => keys,
+            resolveSeedKey,
+        })
 
-            await expect(
-                core.deriveFromSeed(
-                    SEED_ID,
-                    request({ path }),
-                    SIGNING_ACCESS_DOMAIN,
-                ),
-            ).rejects.toBeInstanceOf(KeyManagementError)
-            expect(resolveSeedKey).not.toHaveBeenCalled()
-            expect(deriveFromSeed).not.toHaveBeenCalled()
-        },
-    )
+        await expect(
+            core.deriveFromSeed(
+                SEED_ID,
+                request({ path }),
+                SIGNING_ACCESS_DOMAIN,
+            ),
+        ).rejects.toBeInstanceOf(KeyManagementError)
+        expect(resolveSeedKey).not.toHaveBeenCalled()
+        expect(deriveFromSeed).not.toHaveBeenCalled()
+    })
 
     test('a wallet without entropy is reported as missing entropy', async () => {
         keys = [seedKey()]

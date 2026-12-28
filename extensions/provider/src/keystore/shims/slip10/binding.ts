@@ -59,7 +59,11 @@ export const deriveSlip10Ed25519PrivateKey = (
         for (const index of indices) {
             data.set(node.subarray(0, KEY_LENGTH), 1)
             new DataView(data.buffer).setUint32(1 + KEY_LENGTH, index)
-            const child = hmac(sha512, node.subarray(KEY_LENGTH), data)
+            const child: Uint8Array = hmac(
+                sha512,
+                node.subarray(KEY_LENGTH),
+                data,
+            )
             node.fill(0)
             node = child
         }
@@ -74,7 +78,10 @@ export const slip10Ed25519Binding: Slip10Ed25519Binding = {
     deriveChildPrivateKey: deriveSlip10Ed25519PrivateKey,
     publicKeyOf: privateKey => {
         const pair = nacl.sign.keyPair.fromSeed(privateKey)
-        pair.secretKey.fill(0)
-        return pair.publicKey
+        try {
+            return pair.publicKey
+        } finally {
+            pair.secretKey.fill(0)
+        }
     },
 }
