@@ -124,8 +124,7 @@ const hasEnrolledSince = async (
         getInstallKeyId(),
     ])
     return (
-        marker?.kid === kid &&
-        Date.parse(marker.enrolledAt) > Date.parse(since)
+        marker?.kid === kid && Date.parse(marker.enrolledAt) > Date.parse(since)
     )
 }
 
