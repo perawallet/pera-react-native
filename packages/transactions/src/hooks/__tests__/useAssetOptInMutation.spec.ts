@@ -72,12 +72,12 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({}))
 const accountState = (
     balance: bigint,
     minBalance: bigint,
-    heldAssetIds: bigint[] = [],
+    heldAssetIds: string[] = [],
 ) => ({
     nativeBalanceBaseUnits: new Decimal(balance.toString()),
     reserveBalance: new Decimal(minBalance.toString()),
     holdings: heldAssetIds.map(assetId => ({
-        assetId: String(assetId),
+        assetId,
         amount: new Decimal(0),
         isFrozen: false,
     })),
@@ -131,7 +131,7 @@ describe('useAssetOptInMutation', () => {
         await act(async () => {
             const res = await result.current.optIn({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
             })
             expect(res.txIds).toEqual(['tx1'])
         })
@@ -139,7 +139,7 @@ describe('useAssetOptInMutation', () => {
         expect(mockBuild).toHaveBeenCalledWith({
             scope: { chainId: 'algorand', networkId: 'testnet' },
             sender: 'SENDER',
-            assetId: 12345n,
+            assetId: '12345',
         })
         expect(mockSubmit).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -163,9 +163,31 @@ describe('useAssetOptInMutation', () => {
         ])
     })
 
+    it('hands a base58 id on in its own letter case, past its lower case twin', async () => {
+        const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        mockAccountState.mockResolvedValueOnce(
+            accountState(1000000n, 100000n, [mint.toLowerCase()]),
+        )
+        const { result } = renderHook(() => useAssetOptInMutation(SCOPE), {
+            wrapper,
+        })
+
+        await act(async () => {
+            await result.current.optIn({ sender: 'SENDER', assetId: mint })
+        })
+
+        expect(mockBuild).toHaveBeenCalledWith(
+            expect.objectContaining({ assetId: mint }),
+        )
+        expect(mockInsertAssetHolding).toHaveBeenCalledWith(
+            expect.objectContaining({ assetId: mint }),
+        )
+        expect(mockFetchAndPersistAssets).toHaveBeenCalledWith([mint], SCOPE)
+    })
+
     it('throws AlreadyOptedInError without calling the pipeline', async () => {
         mockAccountState.mockResolvedValueOnce(
-            accountState(1000000n, 100000n, [12345n]),
+            accountState(1000000n, 100000n, ['12345']),
         )
 
         const { result } = renderHook(() => useAssetOptInMutation(SCOPE), {
@@ -174,7 +196,7 @@ describe('useAssetOptInMutation', () => {
 
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).rejects.toBeInstanceOf(AlreadyOptedInError)
         })
 
@@ -193,7 +215,7 @@ describe('useAssetOptInMutation', () => {
 
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).rejects.toBeInstanceOf(InsufficientBalanceForOptInError)
         })
 
@@ -211,7 +233,7 @@ describe('useAssetOptInMutation', () => {
 
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).rejects.toMatchObject({
                 metadata: { params: { shortfall: '0.101' } },
             })
@@ -231,7 +253,7 @@ describe('useAssetOptInMutation', () => {
 
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).rejects.toBeInstanceOf(InsufficientBalanceForOptInError)
         })
 
@@ -263,7 +285,7 @@ describe('useAssetOptInMutation', () => {
         await act(async () => {
             await result.current.optIn({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
                 maxFee: 1000n,
             })
         })
@@ -299,7 +321,7 @@ describe('useAssetOptInMutation', () => {
 
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).rejects.toBeInstanceOf(InsufficientBalanceForOptInError)
         })
 
@@ -317,7 +339,7 @@ describe('useAssetOptInMutation', () => {
 
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).resolves.toEqual({ txIds: ['tx1'] })
         })
 
@@ -332,7 +354,7 @@ describe('useAssetOptInMutation', () => {
         })
         await act(async () => {
             await expect(
-                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+                result.current.optIn({ sender: 'SENDER', assetId: '12345' }),
             ).rejects.toThrow('user cancelled')
         })
         expect(mockInsertAssetHolding).not.toHaveBeenCalled()
@@ -353,7 +375,7 @@ describe('useAssetOptInMutation', () => {
                 await expect(
                     result.current.optIn({
                         sender: 'SENDER',
-                        assetId: 123n,
+                        assetId: '123',
                     }),
                 ).rejects.toBeInstanceOf(NoConnectionError)
             })

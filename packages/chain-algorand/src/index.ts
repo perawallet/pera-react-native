@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import './family'
+
 export { ALGORAND_CHAIN_ID } from './chain-id'
 export { chainModule } from './module'
 export { registerChain } from './register'

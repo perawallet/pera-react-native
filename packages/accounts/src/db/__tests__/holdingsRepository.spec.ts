@@ -1105,6 +1105,26 @@ describe('account holdings repository', () => {
             ).toHaveLength(1)
         })
 
+        it('holds two base58 ids that differ only in case and removes one', async () => {
+            const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+            const holding = {
+                db,
+                accountAddress: 'ADDR1',
+                scope: MAINNET_SCOPE,
+            }
+            await insertAssetHolding({ ...holding, assetId: mint })
+            await insertAssetHolding({
+                ...holding,
+                assetId: mint.toLowerCase(),
+            })
+            expect(await getAccountHoldings(holding)).toHaveLength(2)
+
+            await deleteAssetHoldings({ ...holding, assetIds: [mint] })
+
+            const result = await getAccountHoldings(holding)
+            expect(result.map(h => h.assetId)).toEqual([mint.toLowerCase()])
+        })
+
         it('handles empty assetIds array', async () => {
             await refreshAccountHoldings({
                 db,

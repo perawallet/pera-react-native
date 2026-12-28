@@ -24,6 +24,7 @@ export type RawIosAgeResult = {
     status: 'sharing' | 'declined' | 'unknown'
     lowerBound?: Nullable<number>
     upperBound?: Nullable<number>
+    isDeferred?: boolean
 }
 
 export type RawAndroidAgeResult = {
@@ -41,11 +42,16 @@ export const mapNativeAgeResult = (
     raw: RawNativeAgeResult,
     platform: 'ios' | 'android',
 ): AgeGateResult => {
-    const status =
-        platform === 'ios'
-            ? mapIos(raw as RawIosAgeResult)
-            : mapAndroid(raw as RawAndroidAgeResult)
-    return { status, source: 'platform' }
+    if (platform === 'android') {
+        const status = mapAndroid(raw as RawAndroidAgeResult)
+        return { status, source: 'platform' }
+    }
+    const ios = raw as RawIosAgeResult
+    return {
+        status: mapIos(ios),
+        source: 'platform',
+        ...(ios.isDeferred && { isDeferred: true }),
+    }
 }
 
 const mapIos = (raw: RawIosAgeResult): AgeGateResult['status'] => {

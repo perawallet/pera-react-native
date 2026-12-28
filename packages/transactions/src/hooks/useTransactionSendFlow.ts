@@ -140,7 +140,7 @@ export const useTransactionSendFlow = (
         async (params: {
             sender: string
             receiver: string
-            assetId: bigint
+            assetId: string
             amount: bigint
         }): Promise<UnsignedTransaction[]> => {
             const { sender, receiver, assetId, amount } = params
@@ -304,7 +304,7 @@ export const useTransactionSendFlow = (
                     const unsignedTxs = await buildExpressTxs({
                         sender: senderAddress,
                         receiver: params.receiver,
-                        assetId: BigInt(params.asset.assetId),
+                        assetId: params.asset.assetId,
                         amount: displayUnitsToBaseUnitsBigInt(
                             params.amount,
                             assetDecimals,
@@ -337,7 +337,7 @@ export const useTransactionSendFlow = (
                         scope: scope,
                         sender: senderAddress,
                         receiver: params.receiver,
-                        assetId: BigInt(params.asset.assetId),
+                        assetId: params.asset.assetId,
                         amount: displayUnitsToBaseUnitsBigInt(
                             params.amount,
                             assetDecimals,
@@ -417,7 +417,7 @@ export const useTransactionSendFlow = (
                 const unsignedTxs = await assetInbox.buildClaimTxs({
                     scope: scope,
                     sender: senderAddress,
-                    assetId: BigInt(params.asset.assetId),
+                    assetId: params.asset.assetId,
                     shouldClaimNative: params.shouldClaimNative,
                     inboxAddress: params.inboxAddress ?? null,
                     senderMinFee,
@@ -435,14 +435,14 @@ export const useTransactionSendFlow = (
                     try {
                         const credit = {
                             accountAddress: senderAddress,
-                            assetId: String(params.asset.assetId),
+                            assetId: params.asset.assetId,
                             scope: scope,
                             amount: params.amount,
                         }
                         await session.write(() => addToAssetHolding(credit))
                         session.assertOpen()
                         await fetchAndPersistAssets(
-                            [String(params.asset.assetId)],
+                            [params.asset.assetId],
                             scope,
                         )
                     } catch (error) {
@@ -460,7 +460,7 @@ export const useTransactionSendFlow = (
                 const unsignedTxs = await assetInbox.buildRejectTxs({
                     scope: scope,
                     sender: senderAddress,
-                    assetId: BigInt(params.asset.assetId),
+                    assetId: params.asset.assetId,
                     shouldClaimNative: params.shouldClaimNative,
                     inboxAddress: params.inboxAddress ?? null,
                     assetCreator: params.asset.creator.address,

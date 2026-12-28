@@ -14,7 +14,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ZodError } from 'zod'
 import { algorandAssetInbox } from '../adapter'
 import { payloadTransactionOf } from '../../signing/__tests__/transactions'
-import { toAssetInboxQuote } from '@perawallet/wallet-core-transactions'
+import {
+    InvalidSendParamsError,
+    toAssetInboxQuote,
+} from '@perawallet/wallet-core-transactions'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 const mocks = vi.hoisted(() => ({
@@ -179,7 +182,7 @@ describe('algorandAssetInbox', () => {
         const result = await inbox.buildSendTxs({
             scope,
             ...recipient,
-            assetId: 7n,
+            assetId: '7',
             amount: 10n,
             quote,
             senderMinFee: 2000n,
@@ -214,7 +217,7 @@ describe('algorandAssetInbox', () => {
                 } as const,
                 sender: 'SENDER',
                 receiver: 'RECEIVER',
-                assetId: 7n,
+                assetId: '7',
                 amount: 10n,
                 quote: toAssetInboxQuote({
                     summary: { ...summary, algo_fund_amount: 50_000_000 },
@@ -232,10 +235,11 @@ describe('algorandAssetInbox', () => {
     })
 
     it.each([
-        { receiver: 'OTHER_RECIPIENT', amount: 10n },
-        { receiver: 'RECEIVER', amount: 11n },
+        { receiver: 'OTHER_RECIPIENT', amount: 10n, assetId: '7' },
+        { receiver: 'RECEIVER', amount: 11n, assetId: '7' },
+        { receiver: 'RECEIVER', amount: 10n, assetId: '8' },
     ])(
-        'refuses an approved quote for another recipient or amount: %o',
+        'refuses an approved quote for another recipient, amount or asset: %o',
         async request => {
             const scope = {
                 chainId: ALGORAND_CHAIN_ID,
@@ -254,7 +258,6 @@ describe('algorandAssetInbox', () => {
                     scope,
                     sender: 'SENDER',
                     ...request,
-                    assetId: 7n,
                     quote,
                     senderMinFee: 1000n,
                 }),
@@ -266,7 +269,7 @@ describe('algorandAssetInbox', () => {
     it('builds claims and rejects on the requested scope', async () => {
         const claim = {
             sender: 'SENDER',
-            assetId: 7n,
+            assetId: '7',
             shouldClaimNative: true,
             inboxAddress: 'INBOX',
             senderMinFee: 1000n,
@@ -298,5 +301,39 @@ describe('algorandAssetInbox', () => {
             { algokit: CLIENT, network: 'mainnet' },
             { ...built, assetCreator: 'CREATOR' },
         )
+    })
+
+    it('rejects an asset id that is not canonical decimal', async () => {
+        const scope = {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'mainnet',
+        } as const
+        const claim = {
+            scope,
+            sender: 'SENDER',
+            assetId: '0x0',
+            shouldClaimNative: false,
+            inboxAddress: null,
+            senderMinFee: 1000n,
+        }
+
+        await expect(
+            inbox.fetchSendSummary({
+                scope,
+                sender: 'SENDER',
+                receiver: 'RECEIVER',
+                assetId: '0x0',
+                amount: 10n,
+            }),
+        ).rejects.toBeInstanceOf(InvalidSendParamsError)
+        await expect(inbox.buildClaimTxs(claim)).rejects.toBeInstanceOf(
+            InvalidSendParamsError,
+        )
+        await expect(
+            inbox.buildRejectTxs({ ...claim, assetCreator: 'CREATOR' }),
+        ).rejects.toBeInstanceOf(InvalidSendParamsError)
+        expect(mocks.fetchArc59SendSummary).not.toHaveBeenCalled()
+        expect(mocks.buildArc59ClaimTxs).not.toHaveBeenCalled()
+        expect(mocks.buildArc59RejectTxs).not.toHaveBeenCalled()
     })
 })

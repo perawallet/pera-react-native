@@ -109,7 +109,7 @@ const todaysOptIn = async (sender: string): Promise<PeraTransaction[]> =>
         transactions: await buildOptInTxs({
             scope,
             sender,
-            assetId: 31566704n,
+            assetId: '31566704',
         }),
         signableIndices: [0],
         accounts,

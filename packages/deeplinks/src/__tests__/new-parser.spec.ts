@@ -457,46 +457,53 @@ describe('Deeplink Parser - New Format', () => {
     })
 
     describe('Keyreg', () => {
-        it('parses keyreg', () => {
-            const result = parseDeeplink(
-                `perawallet://app/keyreg/?senderAddress=${TEST_ADDRESS}&type=keyreg`,
-            )
-            expect(result).toBeDefined()
-            expect(result?.type).toBe(DeeplinkType.CHAIN_ACTION)
-            if (result?.type === DeeplinkType.CHAIN_ACTION) {
-                expect(result.chainData.sender).toBe(TEST_ADDRESS)
-            }
+        const chainDataOf = (query: string) => {
+            const result = parseDeeplink(`perawallet://app/keyreg/?${query}`)
+            return result?.type === DeeplinkType.CHAIN_ACTION
+                ? result.chainData
+                : undefined
+        }
+
+        it('hands every field to the chain adapter by wire name', () => {
+            expect(
+                chainDataOf(
+                    `senderAddress=${TEST_ADDRESS}&type=online&votekey=UU8&selkey=lfw&sprfkey=3No&votefst=1300&votelst=11300&votekd=100&fee=2000&note=hello&xnote=locked`,
+                ),
+            ).toEqual({
+                family: 'algorand',
+                action: 'keyreg',
+                sender: TEST_ADDRESS,
+                type: 'online',
+                votekey: 'UU8',
+                selkey: 'lfw',
+                sprfkey: '3No',
+                votefst: '1300',
+                votelst: '11300',
+                votekd: '100',
+                fee: '2000',
+                note: 'hello',
+                xnote: 'locked',
+            })
         })
 
-        it('infers offline when no participation keys are present', () => {
-            const result = parseDeeplink(
-                `perawallet://app/keyreg/?senderAddress=${TEST_ADDRESS}&type=keyreg`,
-            )
-            expect(result?.type).toBe(DeeplinkType.CHAIN_ACTION)
-            if (result?.type === DeeplinkType.CHAIN_ACTION) {
-                expect(result.chainData.keyregType).toBe('offline')
-            }
+        it('reads the sender from address when senderAddress is absent', () => {
+            expect(
+                chainDataOf(`address=${TEST_ADDRESS}&type=keyreg`),
+            ).toMatchObject({ sender: TEST_ADDRESS })
         })
 
-        it('infers online from camelCase voteKey', () => {
-            const result = parseDeeplink(
-                `perawallet://app/keyreg/?senderAddress=${TEST_ADDRESS}&type=keyreg&voteKey=UU8&selkey=lfw&sprfkey=3No&votefst=1300&votelst=11300&votekd=100`,
-            )
-            expect(result?.type).toBe(DeeplinkType.CHAIN_ACTION)
-            if (result?.type === DeeplinkType.CHAIN_ACTION) {
-                expect(result.chainData.keyregType).toBe('online')
-            }
+        it('hands a camelCase voteKey over as votekey', () => {
+            expect(
+                chainDataOf(`senderAddress=${TEST_ADDRESS}&voteKey=UU8`),
+            ).toMatchObject({ votekey: 'UU8' })
         })
 
-        // Pera's own links state the intent outright; that wins over inference.
-        it('honours an explicit type=offline over inference', () => {
-            const result = parseDeeplink(
-                `perawallet://app/keyreg/?senderAddress=${TEST_ADDRESS}&type=offline`,
-            )
-            expect(result?.type).toBe(DeeplinkType.CHAIN_ACTION)
-            if (result?.type === DeeplinkType.CHAIN_ACTION) {
-                expect(result.chainData.keyregType).toBe('offline')
-            }
+        it('is not recognised when the fee is not digits', () => {
+            expect(
+                parsePerawalletAppUri(
+                    `perawallet://app/keyreg/?senderAddress=${TEST_ADDRESS}&fee=abc`,
+                ),
+            ).toBeNull()
         })
     })
 
