@@ -351,7 +351,8 @@ type DiscoverWalletActivityParams = {
     chainIds: readonly ChainId[]
     /**
      * Takes the keys a batch derived that no chain found active on its first
-     * path, once its probes resolve.
+     * path, once its probes resolve. The keys of other paths are handed over
+     * again when the walk ends.
      */
     onUnusedKeys?: (keyPairIds: string[]) => Promise<void>
     /** Called each time a chain's activity probe resolves, so a caller can tell "nothing active" from "nothing answered". */
@@ -364,9 +365,10 @@ type DiscoverWalletActivityParams = {
      */
     rootKey?: Uint8Array
     /**
-     * Called once per chain for each probed batch it had something to ask in. A batch is asked at most
-     * twice, with a pause between: when its probe rejects for a temporary
-     * reason, or answers without some addresses, which are then asked alone.
+     * Called once per chain for each probed batch it had something to ask in.
+     * A batch is asked at most twice, with a pause between: when its probe
+     * rejects for a temporary reason, or answers without some addresses, which
+     * are then asked alone.
      * A chain still pending when no chain has answered for
      * `CHAIN_PROBE_IDLE_TIMEOUT_MS` is cut `failed` and is not asked again; an
      * idle second ask for left-out addresses settles `partial` instead. A chain
@@ -505,6 +507,10 @@ export async function discoverWalletActivity({
         }
         return entry
     }
+    // Nothing else records these, and no account will ever take one over, so
+    // they go once more at the end: a batch that threw never dropped them, and
+    // a removal can fail.
+    const otherPathKeyIds = new Set<string>()
     // Deriving saves the private key, and chains of a family sharing a scheme
     // derive the same key at an index: derive it once and build each chain's
     // address from it.
@@ -597,6 +603,7 @@ export async function discoverWalletActivity({
                     continue
                 }
                 const key = await keyAt(chainId, hdPath, index, opts)
+                if (key && !isFirstPath) otherPathKeyIds.add(key.keyPairId)
                 query(
                     key && {
                         address: codec.fromPublicKey(key.publicKey, opts),
@@ -841,6 +848,9 @@ export async function discoverWalletActivity({
             })
         ).map(hdPathKey),
     )
+    if (onUnusedKeys && otherPathKeyIds.size > 0) {
+        await onUnusedKeys([...otherPathKeyIds]).catch(() => undefined)
+    }
 
     logger.info('Wallet discovery walk timings', {
         totalMs: Date.now() - startedAt,

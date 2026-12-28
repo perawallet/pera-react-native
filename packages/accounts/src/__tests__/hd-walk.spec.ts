@@ -12,6 +12,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger, PeraNetworkError } from '@perawallet/wallet-core-shared'
+import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import {
     FOUR_LEVEL_HD_PATH,
     TEST_SIGNING_SCHEMES,
@@ -403,6 +404,51 @@ describe('discoverWalletActivity on the paths a chain declares', () => {
                 familyHdKeyId('seed', 'evm', 0, 1, BIP86),
             ],
         ])
+    })
+
+    it('drops the keys of other paths once the walk ends, even when their batch threw', async () => {
+        registerChainFamilies([ETHEREUM, ALGORAND], [], {
+            walk: SHORT,
+            hdPaths: new Map([[ETHEREUM, [BIP49!, BIP84!]]]),
+        })
+        vi.spyOn(
+            addressCodecs.get(ALGORAND),
+            'fromPublicKey',
+        ).mockImplementation(() => {
+            throw new Error('codec')
+        })
+        const onUnusedKeys = vi.fn(async () => {})
+
+        await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM, ALGORAND],
+            onUnusedKeys,
+        })
+
+        expect(onUnusedKeys.mock.calls).toEqual([
+            [
+                [
+                    familyHdKeyId('seed', 'evm', 0, 0, BIP84),
+                    familyHdKeyId('seed', 'evm', 0, 1, BIP84),
+                ],
+            ],
+        ])
+    })
+
+    it('reports no activity on another path at an index the walk did not keep', async () => {
+        registerPurposes([familyHdAddress('evm', 0, 0, BIP84)])
+
+        const probed = await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM],
+            // Rejects each batch after its activity was recorded, so the walk
+            // reads an active index as empty.
+            onBatchProbed: () => {
+                throw new Error('listener')
+            },
+        })
+
+        expect(probed[0]).not.toHaveProperty('activeOnOtherPaths')
     })
 
     it('derives only the first path in memory', async () => {
