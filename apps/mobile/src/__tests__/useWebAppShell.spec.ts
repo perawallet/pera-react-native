@@ -579,8 +579,10 @@ describe('useWebAppShell', () => {
         const initArgs = mocks.initializeSyncService.mock.calls[0]?.[0] as {
             queryClient: unknown
             registerCompletionHandler: unknown
+            quietSignalIntervalMs: number
         }
         expect(initArgs.queryClient).toBeDefined()
+        expect(initArgs.quietSignalIntervalMs).toBe(10_000)
         const handler = vi.fn()
         ;(initArgs.registerCompletionHandler as (h: unknown) => void)(handler)
         expect(mocks.setOnConfirmedHandler.mock.calls).toEqual([

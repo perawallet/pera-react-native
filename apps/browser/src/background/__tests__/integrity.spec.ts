@@ -126,13 +126,11 @@ const forbidden = (code?: string) =>
 
 // vi.doMock isn't scoped to one test — it persists for every subsequent
 // dynamic import in the file until something re-registers the factory.
-// withMintFlagOff wraps the only two tests that need it off in a
-// try/finally, so the leak can never reach whatever test runs next. (A
-// file-level afterEach re-registering it after all 24 tests instead of just
-// these 2 was tried first — it measurably increased how often an unrelated
-// vitest mock-timing race fired elsewhere in this file, so restoring only at
-// the two actual call sites is the version that stayed here.)
-const mockMintFlag = (enabled: boolean): void => {
+// withMintFlagOff and withEnrolFlagOff wrap the tests that need a flag off in a
+// try/finally, so the leak can never reach whatever test runs next. A
+// file-level afterEach restoring it makes an unrelated vitest mock-timing race
+// in this file fire more often.
+const mockMintFlag = (enabled: boolean, isEnrolEnabled = true): void => {
     vi.doMock('@perawallet/wallet-core-config', async () => {
         const actual = await vi.importActual<
             typeof import('@perawallet/wallet-core-config')
@@ -142,7 +140,7 @@ const mockMintFlag = (enabled: boolean): void => {
             config: {
                 ...actual.config,
                 webIntegrityMintEnabled: enabled,
-                webIntegrityEnrolEnabled: true,
+                webIntegrityEnrolEnabled: isEnrolEnabled,
             },
         }
     })
@@ -150,6 +148,15 @@ const mockMintFlag = (enabled: boolean): void => {
 
 const withMintFlagOff = async (fn: () => Promise<void>): Promise<void> => {
     mockMintFlag(false)
+    try {
+        await fn()
+    } finally {
+        mockMintFlag(true)
+    }
+}
+
+const withEnrolFlagOff = async (fn: () => Promise<void>): Promise<void> => {
+    mockMintFlag(true, false)
     try {
         await fn()
     } finally {
@@ -174,6 +181,7 @@ describe('ensureIntegrityToken', () => {
         vi.setSystemTime(NOW)
         fake = createLocalChromeFake()
         globalThis.chrome = fake.chrome
+        mockGetEnrolmentMarker.mockResolvedValue(null)
         mockRequestChallenge.mockResolvedValue('challenge-value')
         mockSignChallenge.mockResolvedValue('sig-base64')
         mockExportPublicKey.mockResolvedValue('spki-base64')
@@ -367,7 +375,7 @@ describe('ensureIntegrityToken', () => {
     })
 
     it('backs enrolment off when ENROLMENT_REQUIRED contradicts a marker for this key', async () => {
-        mockGetEnrolmentMarker.mockResolvedValueOnce({
+        mockGetEnrolmentMarker.mockResolvedValue({
             kid: 'kid-current',
             enrolledAt: 'x',
         })
@@ -384,16 +392,42 @@ describe('ensureIntegrityToken', () => {
         expect(fake.session.has('integrity:enrol-needed')).toBe(true)
     })
 
+    it('keeps an enrolment that landed while a refused attest was in flight', async () => {
+        mockAttestDevice.mockImplementationOnce(async () => {
+            vi.setSystemTime(NOW + 1000)
+            mockGetEnrolmentMarker.mockResolvedValue({
+                kid: 'kid-current',
+                enrolledAt: new Date().toISOString(),
+            })
+            throw forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED')
+        })
+        const { ensureIntegrityToken } = await import('../integrity')
+
+        await ensureIntegrityToken()
+
+        expect(mockClearEnrolmentMarker).not.toHaveBeenCalled()
+        expect(fake.session.has('integrity:enrol-needed')).toBe(false)
+        expect(fake.session.has('integrity:enrol-backoff')).toBe(false)
+        // A mint backoff here would hold the mint the enrolment queued.
+        expect(fake.session.has('integrity:backoff')).toBe(false)
+    })
+
     it.each([
         ['no marker', null],
-        ['a marker for another key', { kid: 'kid-old', enrolledAt: 'x' }],
+        // Dated inside the mint, so only the key id tells it apart from an
+        // enrolment that just landed.
+        [
+            'a marker for another key',
+            { kid: 'kid-old', enrolledAt: new Date(NOW + 1000).toISOString() },
+        ],
     ])(
         'leaves enrolment unthrottled on ENROLMENT_REQUIRED with %s',
         async (_label, marker) => {
-            mockGetEnrolmentMarker.mockResolvedValueOnce(marker)
-            mockAttestDevice.mockRejectedValueOnce(
-                forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED'),
-            )
+            mockGetEnrolmentMarker.mockResolvedValue(marker)
+            mockAttestDevice.mockImplementationOnce(async () => {
+                vi.setSystemTime(NOW + 1000)
+                throw forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED')
+            })
             const { ensureIntegrityToken } = await import('../integrity')
 
             await ensureIntegrityToken()
@@ -518,6 +552,7 @@ describe('integrity failures, recovery and control', () => {
         vi.setSystemTime(NOW)
         fake = createLocalChromeFake()
         globalThis.chrome = fake.chrome
+        mockGetEnrolmentMarker.mockResolvedValue(null)
         mockRequestChallenge.mockResolvedValue('challenge-value')
         mockSignChallenge.mockResolvedValue('sig-base64')
         mockExportPublicKey.mockResolvedValue('spki-base64')
@@ -661,6 +696,155 @@ describe('integrity failures, recovery and control', () => {
                 }
             ).nextAttemptAt,
         ).toBe(NOW + 6 * 60 * 1000 + 24 * 60 * 60 * 1000)
+    })
+
+    describe('an unenrolled attest answer', () => {
+        const unenrolled = {
+            integrityToken: UNENROLLED_JWT,
+            expiresAt: new Date(NOW + 15 * 60 * 1000).toISOString(),
+        }
+
+        beforeEach(() => {
+            mockAttestDevice.mockResolvedValue(unenrolled)
+        })
+
+        it('asks for enrolment instead of storing the token', async () => {
+            const {
+                INTEGRITY_TOKEN_SESSION_KEY,
+                INTEGRITY_BACKOFF_SESSION_KEY,
+                INTEGRITY_LAST_FAILURE_SESSION_KEY,
+                INTEGRITY_ENROL_BACKOFF_SESSION_KEY,
+                INTEGRITY_ENROL_NEEDED_SESSION_KEY,
+            } = await keys()
+            fake.session.set(INTEGRITY_BACKOFF_SESSION_KEY, {
+                failures: 1,
+                nextAttemptAt: NOW - 1,
+            })
+            fake.session.set(INTEGRITY_LAST_FAILURE_SESSION_KEY, {
+                phase: 'mint',
+                status: 503,
+                at: NOW - 60 * 1000,
+                isTransport: false,
+            })
+            const { ensureIntegrityToken } = await import('../integrity')
+            const { readIntegrityToken } =
+                await import('@perawallet/wallet-core-shared')
+            const { installIntegrityRenewal } = await import('../integrity')
+            installIntegrityRenewal()
+
+            await ensureIntegrityToken()
+
+            expect(fake.session.has(INTEGRITY_TOKEN_SESSION_KEY)).toBe(false)
+            expect(readIntegrityToken()).toBeNull()
+            expect(fake.session.get(INTEGRITY_ENROL_NEEDED_SESSION_KEY)).toBe(
+                NOW,
+            )
+            expect(fake.session.has(INTEGRITY_BACKOFF_SESSION_KEY)).toBe(false)
+            expect(fake.session.has(INTEGRITY_LAST_FAILURE_SESSION_KEY)).toBe(
+                false,
+            )
+            expect(fake.session.has(INTEGRITY_ENROL_BACKOFF_SESSION_KEY)).toBe(
+                false,
+            )
+        })
+
+        it.each([
+            ['an earlier enrolment', new Date(NOW - 60 * 1000).toISOString()],
+            ['an unreadable enrolment date', 'x'],
+            [
+                'an enrolment dated by a clock since set back',
+                new Date(NOW + 24 * 60 * 60 * 1000).toISOString(),
+            ],
+        ])(
+            'backs enrolment off when it contradicts %s for this key',
+            async (_label, enrolledAt) => {
+                mockGetEnrolmentMarker.mockResolvedValue({
+                    kid: 'kid-current',
+                    enrolledAt,
+                })
+                const {
+                    INTEGRITY_ENROL_BACKOFF_SESSION_KEY,
+                    INTEGRITY_ENROL_NEEDED_SESSION_KEY,
+                } = await keys()
+                const { ensureIntegrityToken } = await import('../integrity')
+
+                await ensureIntegrityToken()
+                await ensureIntegrityToken()
+
+                expect(
+                    fake.session.has(INTEGRITY_ENROL_BACKOFF_SESSION_KEY),
+                ).toBe(true)
+                expect(mockClearEnrolmentMarker).toHaveBeenCalledWith('live')
+                expect(
+                    fake.session.has(INTEGRITY_ENROL_NEEDED_SESSION_KEY),
+                ).toBe(true)
+                expect(mockAttestDevice).toHaveBeenCalledTimes(1)
+            },
+        )
+
+        it('keeps an enrolment that landed while the attest was in flight', async () => {
+            mockAttestDevice.mockImplementation(async () => {
+                vi.setSystemTime(NOW + 1000)
+                mockGetEnrolmentMarker.mockResolvedValue({
+                    kid: 'kid-current',
+                    enrolledAt: new Date().toISOString(),
+                })
+                return unenrolled
+            })
+            const {
+                INTEGRITY_TOKEN_SESSION_KEY,
+                INTEGRITY_ENROL_BACKOFF_SESSION_KEY,
+                INTEGRITY_ENROL_NEEDED_SESSION_KEY,
+            } = await keys()
+            const { ensureIntegrityToken } = await import('../integrity')
+
+            await ensureIntegrityToken()
+
+            expect(fake.session.has(INTEGRITY_TOKEN_SESSION_KEY)).toBe(false)
+            expect(mockClearEnrolmentMarker).not.toHaveBeenCalled()
+            expect(fake.session.has(INTEGRITY_ENROL_NEEDED_SESSION_KEY)).toBe(
+                false,
+            )
+            expect(fake.session.has(INTEGRITY_ENROL_BACKOFF_SESSION_KEY)).toBe(
+                false,
+            )
+        })
+
+        it('keeps the live token when a renewal comes back unenrolled', async () => {
+            const { INTEGRITY_TOKEN_SESSION_KEY } = await keys()
+            const live = {
+                integrityToken: ENROLLED_JWT,
+                mintedAt: new Date(NOW - 10 * 60 * 1000).toISOString(),
+                expiresAt: new Date(NOW + 5 * 60 * 1000).toISOString(),
+                deviceInstallationId: 'install-1',
+            }
+            fake.session.set(INTEGRITY_TOKEN_SESSION_KEY, live)
+            const { ensureIntegrityToken } = await import('../integrity')
+
+            await ensureIntegrityToken()
+
+            expect(mockAttestDevice).toHaveBeenCalledTimes(1)
+            expect(fake.session.get(INTEGRITY_TOKEN_SESSION_KEY)).toEqual(live)
+            expect(mockClearSessionIntegrityToken).not.toHaveBeenCalled()
+        })
+
+        it('stores the token when enrolment is not enabled', async () =>
+            withEnrolFlagOff(async () => {
+                const {
+                    INTEGRITY_TOKEN_SESSION_KEY,
+                    INTEGRITY_ENROL_NEEDED_SESSION_KEY,
+                } = await keys()
+                const { ensureIntegrityToken } = await import('../integrity')
+
+                await ensureIntegrityToken()
+
+                expect(
+                    fake.session.get(INTEGRITY_TOKEN_SESSION_KEY),
+                ).toMatchObject({ integrityToken: UNENROLLED_JWT })
+                expect(
+                    fake.session.has(INTEGRITY_ENROL_NEEDED_SESSION_KEY),
+                ).toBe(false)
+            }))
     })
 
     describe('control from extension pages', () => {
@@ -904,56 +1088,6 @@ describe('integrity failures, recovery and control', () => {
                 successor,
             )
             expect(fake.session.has(INTEGRITY_LAST_FAILURE_SESSION_KEY)).toBe(
-                false,
-            )
-        })
-
-        it('takes the refusal of an unenrolled token as enrolment still to do, not an outage', async () => {
-            const expiresAt = await storeToken(UNENROLLED_JWT, 10 * 1000)
-            const { handleIntegrityControl } = await import('../integrity')
-            const {
-                INTEGRITY_LAST_FAILURE_SESSION_KEY,
-                INTEGRITY_BACKOFF_SESSION_KEY,
-                INTEGRITY_TOKEN_SESSION_KEY,
-                INTEGRITY_ENROL_NEEDED_SESSION_KEY,
-            } = await keys()
-
-            await handleIntegrityControl(
-                control({ kind: 'token-rejected', tokenExpiresAt: expiresAt }),
-            )
-
-            expect(mockAttestDevice).not.toHaveBeenCalled()
-            expect(fake.session.has(INTEGRITY_TOKEN_SESSION_KEY)).toBe(false)
-            expect(fake.session.has(INTEGRITY_LAST_FAILURE_SESSION_KEY)).toBe(
-                false,
-            )
-            expect(fake.session.has(INTEGRITY_BACKOFF_SESSION_KEY)).toBe(false)
-            expect(fake.session.get(INTEGRITY_ENROL_NEEDED_SESSION_KEY)).toBe(
-                NOW,
-            )
-        })
-
-        it("mints afresh when the refused token predates this install's enrolment", async () => {
-            mockGetEnrolmentMarker.mockResolvedValueOnce({
-                kid: 'kid-current',
-                enrolledAt: new Date(NOW).toISOString(),
-            })
-            const expiresAt = await storeToken(UNENROLLED_JWT, 10 * 1000)
-            const { handleIntegrityControl } = await import('../integrity')
-            const {
-                INTEGRITY_LAST_FAILURE_SESSION_KEY,
-                INTEGRITY_ENROL_NEEDED_SESSION_KEY,
-            } = await keys()
-
-            await handleIntegrityControl(
-                control({ kind: 'token-rejected', tokenExpiresAt: expiresAt }),
-            )
-
-            expect(mockAttestDevice).toHaveBeenCalledTimes(1)
-            expect(fake.session.has(INTEGRITY_LAST_FAILURE_SESSION_KEY)).toBe(
-                false,
-            )
-            expect(fake.session.has(INTEGRITY_ENROL_NEEDED_SESSION_KEY)).toBe(
                 false,
             )
         })

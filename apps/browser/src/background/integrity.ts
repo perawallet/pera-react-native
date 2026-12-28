@@ -107,7 +107,64 @@ export const isIntegrityTokenStale = (
     return now >= mintedAt + (expiresAt - mintedAt) * REFRESH_AT_FRACTION
 }
 
-const mint = async (deployment: WalletMode): Promise<void> => {
+const isMarkedEnrolled = async (deployment: WalletMode): Promise<boolean> => {
+    const [marker, kid] = await Promise.all([
+        getEnrolmentMarker(deployment),
+        getInstallKeyId(),
+    ])
+    return marker?.kid === kid
+}
+
+const hasEnrolledSince = async (
+    deployment: WalletMode,
+    since: string,
+): Promise<boolean> => {
+    const [marker, kid] = await Promise.all([
+        getEnrolmentMarker(deployment),
+        getInstallKeyId(),
+    ])
+    if (marker?.kid !== kid) return false
+    // A date still ahead of us comes from a clock since set back. Counting it
+    // would drop every refusal until the clock caught up.
+    const enrolledAt = Date.parse(marker.enrolledAt)
+    return enrolledAt > Date.parse(since) && enrolledAt <= Date.now()
+}
+
+// The key is sound; this backend just has no enrolment for it. A marker for this
+// key means the backend contradicts us (replica lag, a defect), so enrolment
+// backs off rather than re-enrolling on the next page. The flag goes up last: it
+// wakes the open pages, which ask to enrol straight away.
+const askForEnrolment = async (deployment: WalletMode): Promise<void> => {
+    if (await isMarkedEnrolled(deployment)) {
+        logger.warn(
+            'The backend denies a web integrity enrolment for this key',
+            {
+                deployment,
+            },
+        )
+        await enrolBackoff.recordFailure()
+    }
+    await clearEnrolmentMarker(deployment)
+    await markEnrolmentNeeded()
+}
+
+// The claim is read, never trusted. An unreadable token passes as enrolled, so
+// the backend's answer decides, and a refusal of it reads as an outage.
+const isEnrolledToken = (integrityToken: string): boolean => {
+    try {
+        const payload = integrityToken.split('.')[1]
+        if (!payload) return true
+        const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+        return (JSON.parse(json) as { enr?: unknown }).enr === true
+    } catch {
+        return true
+    }
+}
+
+const mint = async (
+    deployment: WalletMode,
+    startedAt: string,
+): Promise<void> => {
     const deviceInstallationId = await ensureDeviceInstallationID()
 
     const challenge = await requestChallenge({
@@ -131,23 +188,30 @@ const mint = async (deployment: WalletMode): Promise<void> => {
         deployment,
     })
 
-    await putSessionIntegrityToken({
-        integrityToken,
-        expiresAt,
-        mintedAt,
-        deviceInstallationId,
-    })
-    cachedToken = { integrityToken, expiresAt, mintedAt, deviceInstallationId }
+    // An unenrolled token can only be refused, so no page may get to see it.
+    const isRefusable =
+        config.webIntegrityEnrolEnabled && !isEnrolledToken(integrityToken)
+    if (!isRefusable) {
+        const token = {
+            integrityToken,
+            expiresAt,
+            mintedAt,
+            deviceInstallationId,
+        }
+        await putSessionIntegrityToken(token)
+        cachedToken = token
+    }
     await mintBackoff.clear()
     await clearLastFailure('mint')
-}
 
-const isMarkedEnrolled = async (deployment: WalletMode): Promise<boolean> => {
-    const [marker, kid] = await Promise.all([
-        getEnrolmentMarker(deployment),
-        getInstallKeyId(),
-    ])
-    return marker?.kid === kid
+    // An enrolment that landed during this mint is newer than the answer, and the
+    // mint it queued behind this one gets the enrolled token.
+    if (isRefusable && !(await hasEnrolledSince(deployment, startedAt))) {
+        logger.info('Web integrity attest answered without an enrolment', {
+            deployment,
+        })
+        await askForEnrolment(deployment)
+    }
 }
 
 const isForbidden = (error: unknown): boolean =>
@@ -191,19 +255,6 @@ const isMintHeld = async (): Promise<boolean> =>
     (await mintBackoff.isBlocked()) ||
     (config.webIntegrityEnrolEnabled && (await isEnrolmentNeeded()))
 
-// The claim is read, never trusted: it only decides how a refusal is taken.
-// An unreadable token keeps the stricter reading, an outage.
-const isEnrolledToken = (integrityToken: string): boolean => {
-    try {
-        const payload = integrityToken.split('.')[1]
-        if (!payload) return true
-        const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-        return (JSON.parse(json) as { enr?: unknown }).enr === true
-    } catch {
-        return true
-    }
-}
-
 /**
  * Ensures a warm integrity token exists, minting or renewing if not. Safe to
  * call from any service-worker wake path — concurrent callers collapse to one
@@ -230,8 +281,9 @@ export const ensureIntegrityToken = async (): Promise<void> => {
             if (await isMintHeld()) return
 
             const deployment = await readActiveDeployment()
+            const startedAt = new Date().toISOString()
             try {
-                await mint(deployment)
+                await mint(deployment, startedAt)
             } catch (error) {
                 const code = readIntegrityErrorCode(error)
                 const isTransport = isTransportFailure(error)
@@ -249,14 +301,12 @@ export const ensureIntegrityToken = async (): Promise<void> => {
                 }
                 if (isForbidden(error)) {
                     if (code === 'APP_INTEGRITY_ENROLMENT_REQUIRED') {
-                        // The key is sound; this backend just has no enrolment for it. A marker
-                        // for this key means the backend contradicts us (replica lag, a defect),
-                        // so enrolment backs off rather than re-enrolling on the next page.
-                        if (await isMarkedEnrolled(deployment)) {
-                            await enrolBackoff.recordFailure()
+                        // As in mint(), and with no mint backoff either: it
+                        // would hold the mint the enrolment queued.
+                        if (await hasEnrolledSince(deployment, startedAt)) {
+                            return
                         }
-                        await clearEnrolmentMarker(deployment)
-                        await markEnrolmentNeeded()
+                        await askForEnrolment(deployment)
                     } else {
                         await clearInstallKey()
                         await clearSessionIntegrityToken()
@@ -407,20 +457,6 @@ const replaceRejectedToken = async (
     }
     await clearSessionIntegrityToken()
     cachedToken = null
-    // An unenrolled token is refused by design, so the refusal says enrolment is
-    // still to do (the welcome screen defers it), never that Pera is down.
-    if (
-        config.webIntegrityEnrolEnabled &&
-        !isEnrolledToken(current.integrityToken)
-    ) {
-        if (await isMarkedEnrolled(await readActiveDeployment())) {
-            await ensureIntegrityToken()
-            return
-        }
-        await markEnrolmentNeeded()
-        logger.info('Web integrity token refused before enrolment')
-        return
-    }
     if (Date.now() - Date.parse(current.mintedAt) < FRESH_TOKEN_MS) {
         await recordLastFailure({
             phase: 'mint',

@@ -72,4 +72,10 @@ export type SyncServiceDeps = {
      * context's 3s loop for API budget.
      */
     pollIntervalMs?: number
+    /**
+     * Least time in ms between two change-signal requests for a scope whose
+     * last answer was "unchanged". Default 0: ask on every tick. Separate from
+     * `pollIntervalMs` because each tick also settles pending sends.
+     */
+    quietSignalIntervalMs?: number
 }
