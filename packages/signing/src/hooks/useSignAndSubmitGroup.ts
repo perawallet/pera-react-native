@@ -78,7 +78,7 @@ export type SignAndSubmitGroupParams = {
     source: SignAndSubmitGroupSource
     /** Ask for approval of the assembled group before signing. */
     reviewFee?: boolean
-    /** Lets the caller find this attempt on the submission ledger; chains that submit for themselves don't record it. */
+    /** Lets the caller find this attempt on the submission ledger. */
     intentKey?: IntentKey
 }
 
@@ -143,6 +143,7 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                         sourceType,
                         txs: unsignedTxs,
                         sourceMetadata: source,
+                        intentKey,
                         approve: async (_signed, submission) => {
                             resolve({ txIds: submission?.txIds ?? [] })
                         },

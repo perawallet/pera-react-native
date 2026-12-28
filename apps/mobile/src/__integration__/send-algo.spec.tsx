@@ -27,6 +27,7 @@ import {
 import { Decimal } from 'decimal.js'
 import {
     act,
+    cleanup,
     fireEvent,
     renderHook,
     screen,
@@ -612,6 +613,27 @@ describe('Flow: Send ALGO end-to-end (Confirmation → Processing → Success)',
 
         // The send may still land: no result is on screen, so no haptic.
         expect(Haptics.notificationAsync).not.toHaveBeenCalled()
+
+        // Confirming the same send again must warn before signing a second one.
+        cleanup()
+        failSpy.mockClear()
+        server.use(
+            http.get('*/v2/transactions/pending/:txId', () =>
+                HttpResponse.json({ 'in-pool': true, 'pool-error': '' }),
+            ),
+        )
+        renderSendConfirmationStack()
+        fireEvent.click(
+            await findEnabledByTestId('send_confirm_button', { timeout: 5000 }),
+        )
+        expect(
+            await screen.findByTestId(
+                'repeat_send_confirm',
+                {},
+                { timeout: 10_000 },
+            ),
+        ).toBeTruthy()
+        expect(failSpy).not.toHaveBeenCalled()
     })
 
     it('Given valid send params, when the submit response is lost but the transaction landed on-chain, then the success screen renders instead of a failure', async () => {

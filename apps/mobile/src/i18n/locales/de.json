@@ -3526,6 +3526,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Denselben Betrag noch einmal senden?",
+            "body": "Du hast diesen Betrag bereits an diese Adresse gesendet, und die Transaktion ist noch nicht bestätigt. Sie kann noch ausgeführt werden. Wenn du erneut sendest, können beide ausgeführt werden.",
+            "landed_body": "Du hast diesen Betrag bereits an diese Adresse gesendet, und die Transaktion ist angekommen. Wenn du erneut sendest, erhält der Empfänger ihn zweimal.",
+            "confirm": "Erneut senden"
+        },
         "discard": {
             "title": "Diese Transaktion verwerfen?",
             "body": "Der eingegebene Betrag und der Empfänger gehen verloren.",

@@ -64,6 +64,11 @@ export {
 } from './address-poisoning'
 export { getInFlightSpends } from './in-flight'
 export {
+    checkRepeatSend,
+    type RepeatSendState,
+    type SendIntent,
+} from './repeat-send'
+export {
     historyChainAdapters,
     fetchTransactionHistory,
     fetchMoreTransactions,
