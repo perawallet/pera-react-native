@@ -26,7 +26,7 @@ import { ethereumHdKeyId, ethereumHdPath } from './hd-derivation'
 const assertSecp256k1 = (opts: DeriveOpts): void => {
     if (!isSameSigningScheme(opts.scheme, EVM_SIGNING_SCHEME)) {
         throw new Error(
-            `Ethereum keys are secp256k1 only, got ${signingSchemeKey(opts.scheme)}`,
+            `Ethereum keys are ${signingSchemeKey(EVM_SIGNING_SCHEME)} only, got ${signingSchemeKey(opts.scheme)}`,
         )
     }
 }

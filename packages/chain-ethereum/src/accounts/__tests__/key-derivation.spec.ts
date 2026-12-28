@@ -21,11 +21,11 @@ import type {
 import {
     createFakeChainKeyStore,
     keyDerivationContractTests,
+    TEST_SIGNING_SCHEMES,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { createEvmAddressCodec } from '../address-codec'
 import { createEvmKeyDerivation } from '../key-derivation'
 import { ETHEREUM, EVM_TEST_CHAINS } from '../../__tests__/evm-chains'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const ethereumKeyDerivation = createEvmKeyDerivation(ETHEREUM)
@@ -194,7 +194,9 @@ describe('ethereumKeyDerivation', () => {
                     0,
                     ED25519,
                 ),
-            ).rejects.toThrow('Ethereum keys are secp256k1 only, got ed25519')
+            ).rejects.toThrow(
+                'Ethereum keys are secp256k1/ecdsa/bip32 only, got ed25519',
+            )
             expect(derivations).toEqual([])
         })
     })
@@ -244,7 +246,9 @@ describe('ethereumKeyDerivation', () => {
                     hexToBytes(SECOND_PRIVATE_KEY),
                     ED25519,
                 ),
-            ).rejects.toThrow('Ethereum keys are secp256k1 only, got ed25519')
+            ).rejects.toThrow(
+                'Ethereum keys are secp256k1/ecdsa/bip32 only, got ed25519',
+            )
             expect(imports).toEqual([])
         })
     })
