@@ -10,6 +10,6 @@
  limitations under the License
  */
 
-// Types only so far: `solana` isn't a `ChainFamily` yet, so no app depends on
-// this package.
+// Types only: `solana` isn't a `ChainFamily`, so this package registers nothing
+// and no app depends on it.
 import './family'

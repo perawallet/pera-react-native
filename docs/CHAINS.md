@@ -36,6 +36,60 @@ namespace.
 create, and as the family's fallback when an import or watch finds no activity. A new EVM chain
 starts at `false`.
 
+## Per-family types
+
+Data only one family reads is a union with one member per family, told apart by `family`. Each is
+declared as `ChainFamilyUnion<'slot'>` (`packages/chain-contract/src/models/family.ts`), and the
+contract writes none of the members:
+
+| Slot              | Union                  | Fields shared code can read |
+| ----------------- | ---------------------- | --------------------------- |
+| `networkRef`      | `NativeNetworkRef`     |                             |
+| `accountNative`   | `ChainAccountNative`   |                             |
+| `holdingNative`   | `ChainHoldingNative`   |                             |
+| `assetData`       | `ChainAssetData`       |                             |
+| `submissionData`  | `ChainSubmissionData`  |                             |
+| `accountState`    | `AccountChainState`    | `authAddress`               |
+| `transactionData` | `ChainTransactionData` |                             |
+| `paymentData`     | `ChainPaymentData`     |                             |
+| `actionData`      | `ChainActionData`      | `action`, `sender`          |
+
+A family fills every slot in its package's `src/family.ts`, which the package's `index.ts` imports:
+
+```ts
+type ExampleFamily = DefineChainFamily<{
+    networkRef: { genesisHash: string }
+    // ...the other eight slots
+}>
+
+declare module '@perawallet/wallet-core-chain-contract' {
+    interface ChainFamilyMembers {
+        example: ExampleFamily
+    }
+}
+```
+
+A slot the family has nothing to add to is `NoFamilyData`. One it doesn't have at all is `never`,
+which leaves the family out of that union.
+
+What a program sees depends on which chain packages it loads. A generic package can't import one, so
+it sees each family as `family` plus the fields in the table: it never builds a member, and asks the
+chain's adapter for anything else. The apps load the packages, so they see every field. A program that
+only imports a chain package's subpaths, like the conformance harnesses and the benchmarks, never
+loads its entry, so its tsconfig lists that package's `src/family.ts` in `include` or it fails to
+type-check.
+
+`accountNative`, `holdingNative`, `assetData`, `submissionData` and `accountState` are stored as
+JSON, so they hold plain JSON values, plus `Decimal` in every one but `accountNative`. Never a
+`bigint`: `JSON.stringify` throws on it.
+
+This is only for data one family reads. A union every chain reads the same way, such as
+`TransactionIntent` or `TransactionSummary`, stays chain-neutral and is told apart by `kind` or
+`type`, and data nothing outside its chain reads, such as a transaction's `payload`, stays `unknown`.
+
+`packages/chain-solana` declares Solana's members and nothing else: `solana` isn't a `ChainFamily`,
+and no app depends on it.
+
 ## Test networks in totals
 
 Value held on a test-tier network never counts toward a fiat total: the portfolio header, an
@@ -246,10 +300,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 **Contract**
 
 - [ ] `packages/chain-contract/src/models/identity.ts`: append to `CHAIN_IDS` and `CHAIN_FAMILIES`
-      (append only: a contact's backup record is keyed on its first family in this order), and add a
-      `NativeNetworkRef` member. Update the exact unions in `src/models/__tests__/identity.test-d.ts`.
-- [ ] `packages/chain-contract/src/models/domain.ts`: a member for the family in every family-keyed
-      union.
+      (append only: a contact's backup record is keyed on its first family in this order). Update the
+      exact unions in `src/models/__tests__/identity.test-d.ts`.
+- [ ] `packages/chain-<id>/src/family.ts`: the family's [per-family types](#per-family-types).
 - [ ] The chain's signing schemes: curve, signature algorithm and derivation, declared once in the
       package's `src/signing-schemes.ts`. Add to `SigningCurve`, `SignatureAlgorithm` or
       `DerivationScheme` in `domain.ts` only if the chain needs a new value. The KMS's
