@@ -359,6 +359,11 @@
             "title_timeout": "Demorou muito",
             "body_timeout": "A solicitação não foi concluída em tempo. Verifique sua conexão e tente novamente."
         },
+        "open_site": {
+            "title": "Abrir este site?",
+            "body": "Este link abre {{host}}, que não é um site da Pera. Continue somente se você conhecer o site e confiar nele.",
+            "confirm": "Abrir site"
+        },
         "select_chain": {
             "title": "Em qual blockchain está este endereço?"
         }

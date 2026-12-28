@@ -36,7 +36,8 @@ const withoutTrailingDots = (value: string): string => {
 export const toSiteHost = (url: Maybe<string>): Optional<SiteHost> => {
     if (!url) return undefined
     const withoutScheme = url.trim().replace(SCHEME, '')
-    const authority = withoutScheme.split(/[/?#]/)[0] ?? ''
+    // Browsers read `\` as `/`: `https://evil.example\@pera.example` is evil.example.
+    const authority = withoutScheme.split(/[/\\?#]/)[0] ?? ''
     const hostAndPort = authority.split('@').pop() ?? ''
     if (hostAndPort.startsWith('[')) return undefined
     const host = withoutTrailingDots(

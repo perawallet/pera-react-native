@@ -29,6 +29,8 @@ describe('isSiteOfDapp', () => {
         'https://notuniswap.org',
         'https://uniswap.org@evil.example',
         'https://evil.example/uniswap.org',
+        'https://evil.example\\@uniswap.org',
+        'https://uniswap.org\\@evil.example',
     ])('rejects a look-alike host (%s)', url => {
         expect(isSiteOfDapp(url, 'uniswap.org')).toBe(false)
     })

@@ -359,6 +359,11 @@
             "title_timeout": "Délai dépassé",
             "body_timeout": "La requête n’a pas abouti à temps. Vérifiez votre connexion réseau et réessayez."
         },
+        "open_site": {
+            "title": "Ouvrir ce site ?",
+            "body": "Ce lien ouvre {{host}}, qui n’est pas un site de Pera. Ne continuez que si vous le connaissez et lui faites confiance.",
+            "confirm": "Ouvrir le site"
+        },
         "select_chain": {
             "title": "Sur quelle blockchain se trouve cette adresse ?"
         }

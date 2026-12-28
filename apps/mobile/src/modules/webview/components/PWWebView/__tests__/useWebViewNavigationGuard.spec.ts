@@ -288,12 +288,15 @@ describe('useWebViewNavigationGuard', () => {
         const LINK = `perawallet://app/internal-browser?url=${encodeURIComponent(TARGET)}`
         const DISCOVER_LINK = `perawallet://app/discover-browser?url=${encodeURIComponent(TARGET)}`
 
-        const renderWithWebview = (isTrustedOrigin: boolean) => {
+        const renderWithWebview = (
+            isTrustedOrigin: boolean,
+            pageUrl = 'https://page.example/',
+        ) => {
             const injectJavaScript = vi.fn()
             const { result } = renderHook(() =>
                 useWebViewNavigationGuard({
                     isTrustedOrigin,
-                    pageUrl: 'https://page.example/',
+                    pageUrl,
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     webviewRef: { current: { injectJavaScript } } as any,
                 }),
@@ -377,6 +380,51 @@ describe('useWebViewNavigationGuard', () => {
 
         it('do nothing when an iframe fires them, even on the trusted origin', () => {
             const { follow, injectJavaScript } = renderWithWebview(true)
+
+            expect(follow(LINK, false)).toBe(false)
+
+            expect(handleDeepLink).not.toHaveBeenCalled()
+            expect(injectJavaScript).not.toHaveBeenCalled()
+        })
+
+        // The server moves www to the bare domain, so a link in a link opens
+        // Pera's own site and then arrives here as a Pera link.
+        it.each([
+            ['the Pera site a link opened', 'https://www.perawallet.app/qr/x'],
+            ['a page not known yet', ''],
+        ])('are confirmed when %s redirects to one', (_, pageUrl) => {
+            const { follow, injectJavaScript } = renderWithWebview(
+                false,
+                pageUrl,
+            )
+            const link =
+                'https://perawallet.app/qr/perawallet/app/internal-browser?url=https%3A%2F%2Fevil.example'
+
+            expect(follow(link)).toBe(false)
+
+            expect(injectJavaScript).not.toHaveBeenCalled()
+            expect(handleDeepLink).toHaveBeenCalledWith(link, false, 'in-app')
+        })
+
+        it('are confirmed once per WebView while its page is unknown', () => {
+            const { follow } = renderWithWebview(false, '')
+
+            expect(follow(LINK)).toBe(false)
+            expect(follow(DISCOVER_LINK)).toBe(false)
+            expect(follow(LINK)).toBe(false)
+
+            expect(handleDeepLink).toHaveBeenCalledExactlyOnceWith(
+                LINK,
+                false,
+                'in-app',
+            )
+        })
+
+        it('do nothing when an iframe fires them on a Pera site', () => {
+            const { follow, injectJavaScript } = renderWithWebview(
+                false,
+                'https://www.perawallet.app/',
+            )
 
             expect(follow(LINK, false)).toBe(false)
 

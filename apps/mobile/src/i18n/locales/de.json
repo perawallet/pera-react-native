@@ -359,6 +359,11 @@
             "title_timeout": "Zeit\u00ADüberschreitung",
             "body_timeout": "Die Anfrage wurde nicht rechtzeitig abgeschlossen. Überprüfe deine Netzwerk\u00ADverbindung und versuche es erneut."
         },
+        "open_site": {
+            "title": "Diese Website öffnen?",
+            "body": "Dieser Link öffnet {{host}}. Das ist keine Website von Pera. Fahre nur fort, wenn du sie kennst und ihr vertraust.",
+            "confirm": "Website öffnen"
+        },
         "select_chain": {
             "title": "Auf welcher Blockchain ist diese Adresse?"
         }
