@@ -411,9 +411,11 @@ The mint loop never enrols; it distinguishes attest 403s by `code` and raises
 With enrolment on, an attest answer whose token has no `enr` claim is treated like
 `APP_INTEGRITY_ENROLMENT_REQUIRED` and never stored: only an enrolled token stands in for the API
 key, so a page holding it could only be refused. It records no mint failure and no mint backoff,
-since the service did answer, and a token already held stays until it expires. The exception is a
-marker for the current key whose `enrolledAt` is later than the start of the mint: that enrolment
-landed during the attest, so the answer is dropped and the marker and flag are left alone.
+since the service did answer, and a token already held stays until it expires.
+
+Either answer is dropped when the marker for the current key has an `enrolledAt` later than the start
+of the mint: that enrolment landed while the answer was on its way, so the marker and flag are left
+alone and no backoff is recorded, which would hold the mint the enrolment queued.
 
 Every 403 also records a mint failure, and every re-enrolment goes through section 5.3's backoff,
 so a revoked install cannot spin. A second `APP_INTEGRITY_REVOKED` in one session sets the enrol

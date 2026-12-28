@@ -127,11 +127,9 @@ const forbidden = (code?: string) =>
 // vi.doMock isn't scoped to one test — it persists for every subsequent
 // dynamic import in the file until something re-registers the factory.
 // withMintFlagOff and withEnrolFlagOff wrap the tests that need a flag off in a
-// try/finally, so the leak can never reach whatever test runs next. (A
-// file-level afterEach re-registering it after all 24 tests instead of just
-// these 2 was tried first — it measurably increased how often an unrelated
-// vitest mock-timing race fired elsewhere in this file, so restoring only at
-// the two actual call sites is the version that stayed here.)
+// try/finally, so the leak can never reach whatever test runs next. A
+// file-level afterEach restoring it makes an unrelated vitest mock-timing race
+// in this file fire more often.
 const mockMintFlag = (enabled: boolean, isEnrolEnabled = true): void => {
     vi.doMock('@perawallet/wallet-core-config', async () => {
         const actual = await vi.importActual<
@@ -377,7 +375,7 @@ describe('ensureIntegrityToken', () => {
     })
 
     it('backs enrolment off when ENROLMENT_REQUIRED contradicts a marker for this key', async () => {
-        mockGetEnrolmentMarker.mockResolvedValueOnce({
+        mockGetEnrolmentMarker.mockResolvedValue({
             kid: 'kid-current',
             enrolledAt: 'x',
         })
@@ -392,6 +390,25 @@ describe('ensureIntegrityToken', () => {
         expect(fake.session.has('integrity:enrol-backoff')).toBe(true)
         expect(mockClearEnrolmentMarker).toHaveBeenCalledWith('live')
         expect(fake.session.has('integrity:enrol-needed')).toBe(true)
+    })
+
+    it('keeps an enrolment that landed while a refused attest was in flight', async () => {
+        mockAttestDevice.mockImplementationOnce(async () => {
+            mockGetEnrolmentMarker.mockResolvedValue({
+                kid: 'kid-current',
+                enrolledAt: new Date(NOW + 1000).toISOString(),
+            })
+            throw forbidden('APP_INTEGRITY_ENROLMENT_REQUIRED')
+        })
+        const { ensureIntegrityToken } = await import('../integrity')
+
+        await ensureIntegrityToken()
+
+        expect(mockClearEnrolmentMarker).not.toHaveBeenCalled()
+        expect(fake.session.has('integrity:enrol-needed')).toBe(false)
+        expect(fake.session.has('integrity:enrol-backoff')).toBe(false)
+        // A mint backoff here would hold the mint the enrolment queued.
+        expect(fake.session.has('integrity:backoff')).toBe(false)
     })
 
     it.each([

@@ -134,6 +134,12 @@ const hasEnrolledSince = async (
 // wakes the open pages, which ask to enrol straight away.
 const askForEnrolment = async (deployment: WalletMode): Promise<void> => {
     if (await isMarkedEnrolled(deployment)) {
+        logger.warn(
+            'The backend denies a web integrity enrolment for this key',
+            {
+                deployment,
+            },
+        )
         await enrolBackoff.recordFailure()
     }
     await clearEnrolmentMarker(deployment)
@@ -153,7 +159,10 @@ const isEnrolledToken = (integrityToken: string): boolean => {
     }
 }
 
-const mint = async (deployment: WalletMode): Promise<void> => {
+const mint = async (
+    deployment: WalletMode,
+    startedAt: string,
+): Promise<void> => {
     const deviceInstallationId = await ensureDeviceInstallationID()
 
     const challenge = await requestChallenge({
@@ -193,9 +202,12 @@ const mint = async (deployment: WalletMode): Promise<void> => {
     await mintBackoff.clear()
     await clearLastFailure('mint')
 
-    // An enrolment that landed during the attest is newer than this answer, and
-    // the mint it queued behind this one gets the enrolled token.
-    if (isRefusable && !(await hasEnrolledSince(deployment, mintedAt))) {
+    // An enrolment that landed during this mint is newer than the answer, and the
+    // mint it queued behind this one gets the enrolled token.
+    if (isRefusable && !(await hasEnrolledSince(deployment, startedAt))) {
+        logger.info('Web integrity attest answered without an enrolment', {
+            deployment,
+        })
         await askForEnrolment(deployment)
     }
 }
@@ -267,8 +279,9 @@ export const ensureIntegrityToken = async (): Promise<void> => {
             if (await isMintHeld()) return
 
             const deployment = await readActiveDeployment()
+            const startedAt = new Date().toISOString()
             try {
-                await mint(deployment)
+                await mint(deployment, startedAt)
             } catch (error) {
                 const code = readIntegrityErrorCode(error)
                 const isTransport = isTransportFailure(error)
@@ -286,6 +299,11 @@ export const ensureIntegrityToken = async (): Promise<void> => {
                 }
                 if (isForbidden(error)) {
                     if (code === 'APP_INTEGRITY_ENROLMENT_REQUIRED') {
+                        // As in mint(), and with no mint backoff either: it
+                        // would hold the mint the enrolment queued.
+                        if (await hasEnrolledSince(deployment, startedAt)) {
+                            return
+                        }
                         await askForEnrolment(deployment)
                     } else {
                         await clearInstallKey()
