@@ -25,6 +25,7 @@ import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { DeleteFromBackupSheet } from '@modules/cloud-backup'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
+import { InfoCallout } from '@components/InfoCallout'
 import { SheetOptionRow } from '@components/SheetOptionRow'
 import { useStyles } from './styles'
 import { useAccountOptions } from './useAccountOptions'
@@ -57,6 +58,8 @@ export const AccountOptionsContent = ({
         handleUndoRekey,
         backupWarningMessage,
         removeConfirmView,
+        removeNotice,
+        isCheckingDependents,
         handleConfirmBackupWarning,
         handleConfirmRemove,
         handleDeleteFromBackup,
@@ -107,9 +110,20 @@ export const AccountOptionsContent = ({
                     buttonPaddingStyle='dense'
                     confirmTestID='remove_account_confirm_button'
                     cancelTestID='remove_account_cancel_button'
+                    isConfirmDisabled={isCheckingDependents}
                     onConfirm={handleConfirmRemove}
                     onCancel={handleCancelRemove}
-                />
+                >
+                    {removeNotice && (
+                        <InfoCallout
+                            icon='warning'
+                            iconVariant='warning'
+                            title={removeNotice.title}
+                            body={removeNotice.body}
+                            testID='remove_account_dependents_notice'
+                        />
+                    )}
+                </ConfirmActionContent>
             </PWBottomSheetView>
         )
     }

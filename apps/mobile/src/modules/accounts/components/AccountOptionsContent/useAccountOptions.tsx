@@ -34,6 +34,7 @@ import {
     useCanSignWith,
     useFindAccountByAddress,
     useMultisigDetailsBackfill,
+    useNetworkDependentsQuery,
     useRegisteredChainIds,
     useRemoveAccount,
     useUpdateAccount,
@@ -104,6 +105,9 @@ export type RemoveConfirmView =
 
 type BackupChoice = 'delete' | 'keep'
 
+/** What the network says about the accounts this one signs for. */
+export type RemoveNotice = { title: string; body: string }
+
 export type UseAccountOptionsResult = {
     sheetTitle: string
     /** Rename, notifications where the account's chain can notify it, remove, then the account's secret if it has one. */
@@ -120,6 +124,9 @@ export type UseAccountOptionsResult = {
     authAddress: Optional<string>
     handleUndoRekey: () => void
     removeConfirmView: RemoveConfirmView
+    removeNotice: Optional<RemoveNotice>
+    /** True until every network answered or failed; the removal waits for it. */
+    isCheckingDependents: boolean
     handleConfirmBackupWarning: () => void
     handleConfirmRemove: () => void
     handleDeleteFromBackup: () => Promise<void>
@@ -383,6 +390,38 @@ export const useAccountOptions = ({
 
     const [removeConfirmView, setRemoveConfirmView] =
         useState<RemoveConfirmView>('none')
+
+    const {
+        dependentCount,
+        isChecking: isCheckingDependents,
+        isUnverified: areDependentsUnverified,
+    } = useNetworkDependentsQuery(account, {
+        enabled: removeConfirmView !== 'none',
+    })
+
+    const removeNotice = useMemo((): Optional<RemoveNotice> => {
+        if (isCheckingDependents) {
+            return {
+                title: t('account_options.remove_dependents_checking_title'),
+                body: t('account_options.remove_dependents_checking_body'),
+            }
+        }
+        if (dependentCount > 0) {
+            return {
+                title: t('account_options.remove_dependents_title', {
+                    count: dependentCount,
+                }),
+                body: t('account_options.remove_dependents_body'),
+            }
+        }
+        if (areDependentsUnverified) {
+            return {
+                title: t('account_options.remove_dependents_unverified_title'),
+                body: t('account_options.remove_dependents_unverified_body'),
+            }
+        }
+        return undefined
+    }, [t, isCheckingDependents, dependentCount, areDependentsUnverified])
 
     const handleOpenRemoveConfirm = useCallback(() => {
         haptics.warning()
@@ -650,6 +689,8 @@ export const useAccountOptions = ({
         authAddress: authority ?? undefined,
         handleUndoRekey,
         removeConfirmView,
+        removeNotice,
+        isCheckingDependents,
         handleConfirmBackupWarning,
         handleConfirmRemove,
         handleDeleteFromBackup,

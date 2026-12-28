@@ -61,6 +61,15 @@ vi.mock('@perawallet/wallet-core-migrate', () => ({
         selector: (state: { recordRemovedAccount: unknown }) => unknown,
     ) => selector({ recordRemovedAccount: mockRecordRemovedAccount }),
 }))
+const { mockNetworkDependents } = vi.hoisted(() => ({
+    mockNetworkDependents: vi.fn(
+        (_account: unknown, _options: { enabled: boolean }) => ({
+            dependentCount: 0,
+            isChecking: false,
+            isUnverified: false,
+        }),
+    ),
+}))
 const { mockAllAccounts } = vi.hoisted(() => ({
     mockAllAccounts: vi.fn((): WalletAccount[] => []),
 }))
@@ -232,6 +241,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         getAllAccounts: () => mockAllAccounts(),
         useCanSignWith: (account?: WalletAccount | null) =>
             mockUseCanSignWith(account),
+        useNetworkDependentsQuery: mockNetworkDependents,
         useMultisigDetailsBackfill: () => ({ isBackfilling: false }),
         useEnableChain: () => mockEnableChain,
     }
@@ -1430,6 +1440,69 @@ describe('useAccountOptions', () => {
 
             expect(result.current.removeConfirmView).toBe('remove-confirm')
             expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
+        })
+
+        it('asks the network who depends on the account only once its removal is started', () => {
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+            expect(mockNetworkDependents).toHaveBeenLastCalledWith(
+                algo25Account,
+                { enabled: false },
+            )
+
+            act(() => {
+                sheetOptionsOf(result.current)
+                    .find(o => o.id === 'remove-account')
+                    ?.onPress()
+            })
+
+            expect(mockNetworkDependents).toHaveBeenLastCalledWith(
+                algo25Account,
+                { enabled: true },
+            )
+        })
+
+        it.each([
+            [
+                'the check runs',
+                { dependentCount: 0, isChecking: true, isUnverified: false },
+                'account_options.remove_dependents_checking_title',
+            ],
+            [
+                'accounts depend on it, even if a network did not answer',
+                { dependentCount: 2, isChecking: false, isUnverified: true },
+                'account_options.remove_dependents_title',
+            ],
+            [
+                'the check could not run',
+                { dependentCount: 0, isChecking: false, isUnverified: true },
+                'account_options.remove_dependents_unverified_title',
+            ],
+            [
+                'nothing depends on it',
+                { dependentCount: 0, isChecking: false, isUnverified: false },
+                undefined,
+            ],
+        ])('tells the user when %s', (_name, dependents, title) => {
+            mockNetworkDependents.mockReturnValueOnce(dependents)
+
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            expect(result.current.removeNotice?.title).toBe(title)
+            expect(result.current.isCheckingDependents).toBe(
+                dependents.isChecking,
+            )
         })
 
         it('skips the backup warning and goes straight to remove confirm for a watch account', async () => {

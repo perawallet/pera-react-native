@@ -95,6 +95,8 @@ const AccountOptionsHost = ({ account }: { account: WalletAccount }) => {
 }
 
 import {
+    findEnabledByTestId,
+    isElementDisabled,
     longPress,
     queryPressableByText,
     waitPastDoublePressGuard,
@@ -382,6 +384,49 @@ describe('Flow: Account management', () => {
         const keysAfter = getKeystoreStore().state.keys.map(k => k.id)
         expect(keysAfter).not.toContain(seedKeyId)
         expect(keysAfter).not.toContain(childKeyId)
+    })
+
+    it('Given another account is rekeyed to this one, when the user removes it, then confirm waits for the on-chain check and the notice says so', async () => {
+        let answer = () => {}
+        const answered = new Promise<void>(resolve => {
+            answer = resolve
+        })
+        server.use(
+            http.get('*/v2/accounts', async () => {
+                await answered
+                return HttpResponse.json({
+                    'current-round': 1,
+                    accounts: [{ address: HD_TEST_ADDRESS }],
+                })
+            }),
+        )
+        useAccountsStore.getState().setAccounts([ACCOUNT_A])
+        useAccountsStore.getState().setSelectedAccountId(ACCOUNT_A.id)
+
+        renderWithNavigation(
+            () => <AccountOptionsHost account={ACCOUNT_A} />,
+            'AccountOptionsHost',
+        )
+        tapOption('remove-account')
+        await waitFor(() =>
+            tapButtonByLabel('account_options.backup_warning_continue'),
+        )
+
+        const confirmId = 'remove_account_confirm_button'
+        const noticeId = 'remove_account_dependents_notice'
+        expect(isElementDisabled(await screen.findByTestId(confirmId))).toBe(
+            true,
+        )
+        expect(screen.getByTestId(noticeId).textContent).toContain(
+            'account_options.remove_dependents_checking_title',
+        )
+
+        answer()
+
+        await findEnabledByTestId(confirmId)
+        expect(screen.getByTestId(noticeId).textContent).toContain(
+            'account_options.remove_dependents_title',
+        )
     })
 
     it('Given cloud backup is enabled, when the removal backup-warning gate appears, then the copy names Cloud Backup alongside the passphrase and Ledger', async () => {
