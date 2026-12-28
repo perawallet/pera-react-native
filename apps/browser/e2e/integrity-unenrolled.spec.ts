@@ -10,10 +10,10 @@
  limitations under the License
  */
 
-// A fresh install on the welcome screen holds a token minted before enrolment,
-// which the backend refuses by design. The refusal must read as enrolment still
-// to do: no "Pera services unavailable" pill, no recorded failure, and no new
-// mint until the install enrols.
+// A fresh install on the welcome screen gets a token without the enrolment
+// claim, which the backend refuses by design. It must read as enrolment still to
+// do: nothing stored, no "Pera services unavailable" pill, no recorded failure,
+// and no new mint until the install enrols.
 //
 // Opt in with E2E_INTEGRITY=1 against a bundle built with
 // WEB_INTEGRITY_MINT_ENABLED, WEB_INTEGRITY_BEARER_ENABLED and
@@ -112,28 +112,9 @@ test.afterAll(async () => {
     await context?.close()
 })
 
-test('the welcome screen mints an unenrolled token', async () => {
+test('an unenrolled attest answer asks for enrolment, never an outage', async () => {
     await expect
-        .poll(() => readSession('integrity:token'), { timeout: 20_000 })
-        .toMatchObject({ integrityToken: UNENROLLED_TOKEN })
-})
-
-test('its refusal reads as enrolment still to do, never as an outage', async () => {
-    const token = (await readSession('integrity:token')) as {
-        expiresAt: string
-    }
-    await page.evaluate(
-        tokenExpiresAt =>
-            chrome.runtime.sendMessage({
-                scope: 'pera-integrity-control',
-                kind: 'token-rejected',
-                tokenExpiresAt,
-            }),
-        Date.parse(token.expiresAt),
-    )
-
-    await expect
-        .poll(() => readSession('integrity:enrol-needed'), { timeout: 10_000 })
+        .poll(() => readSession('integrity:enrol-needed'), { timeout: 20_000 })
         .toEqual(expect.any(Number))
     expect(await readSession('integrity:token')).toBeUndefined()
     expect(await readSession('integrity:last-failure')).toBeUndefined()

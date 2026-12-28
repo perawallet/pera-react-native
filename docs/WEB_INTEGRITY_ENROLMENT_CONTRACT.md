@@ -225,8 +225,9 @@ cannot load. The `reason` names the moment:
 3. **`page-open`**: the page opens. This also reaches installs that onboarded before the extension
    could enrol.
 4. **`enrolment-needed`**: the worker raised `integrity:enrol-needed` in `chrome.storage.session`,
-   which open pages watch. An attest 403 only raises this flag (section 5.6), because the worker
-   cannot address a page; an open page asks, and section 5.3 covers there being none.
+   which open pages watch. An attest 403 or an unenrolled attest answer only raises this flag
+   (section 5.6), because the worker cannot address a page; an open page asks, and section 5.3 covers
+   there being none.
 5. **`user-retry`**: the user pressed Verify. It clears the enrol backoff, at most five times a
    session so a user cannot drive a solve loop; from the second, the worker opens the check in a
    focused tab itself, where the page's own retry works and no popup can close under the solve.
@@ -396,7 +397,7 @@ current key" as enrolled. A key regenerated for any reason invalidates every mar
 ### 5.6 Revocation handling in the mint loop
 
 The mint loop never enrols; it distinguishes attest 403s by `code` and raises
-`integrity:enrol-needed` for section 5.1's third trigger:
+`integrity:enrol-needed` for section 5.1's `enrolment-needed` trigger:
 
 - `APP_INTEGRITY_ENROLMENT_REQUIRED` keeps the key, clears only the active deployment's marker (the
   backend is the authority, whatever the marker says), and raises the flag. When that marker held
@@ -407,6 +408,13 @@ The mint loop never enrols; it distinguishes attest 403s by `code` and raises
   markers die by their `kid`.
 - Any other 403 clears the key and the token and lets the next mint start clean.
 
+With enrolment on, an attest answer whose token has no `enr` claim is treated like
+`APP_INTEGRITY_ENROLMENT_REQUIRED` and never stored: only an enrolled token stands in for the API
+key, so a page holding it could only be refused. It records no mint failure and no mint backoff,
+since the service did answer, and a token already held stays until it expires. The exception is a
+marker for the current key whose `enrolledAt` is later than the start of the mint: that enrolment
+landed during the attest, so the answer is dropped and the marker and flag are left alone.
+
 Every 403 also records a mint failure, and every re-enrolment goes through section 5.3's backoff,
 so a revoked install cannot spin. A second `APP_INTEGRITY_REVOKED` in one session sets the enrol
 backoff to its cap: the contract lets a revoked device re-enrol with a fresh key, so a backend that
@@ -416,14 +424,12 @@ A mint that got no answer at all (offline, timeout) records `integrity:last-fail
 advancing the backoff, and while the current token still lives the backoff floor is a minute, so the
 next renewal alarm is never held back by the failure before it.
 
-A page that sees a guarded request refused while it held a token reports `token-rejected`. Only an
-enrolled token (`enr` claim) stands in for the API key, so the refusal of an unenrolled one is
-expected until enrolment: if this install's key is already enrolled, the token predates that and is
-replaced; otherwise the worker drops it and raises `integrity:enrol-needed` without recording a
-failure, and the welcome screen keeps deferring the check. While the flag is up the mint loop holds,
-since attest can only issue another unenrolled token, and a successful enrolment replaces whatever
-token is held. An enrolled token refused within a minute of minting is the backend's answer (bearer
-acceptance off), so it is recorded as a mint failure rather than minted again.
+While the flag is up the mint loop holds, since attest could only issue another unenrolled token,
+and a successful enrolment replaces whatever token is held.
+
+A page that sees a guarded request refused while it held a token reports `token-rejected`. An
+enrolled token refused within a minute of minting is the backend's answer (bearer acceptance off),
+so it is recorded as a mint failure rather than minted again.
 
 ## 6. Backend contract
 
