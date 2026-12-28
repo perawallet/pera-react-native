@@ -42,6 +42,16 @@ const CHAIN_SDK_OWNERS: ReadonlyMap<string, string> = new Map([
     ['viem', '@perawallet/wallet-core-chain-ethereum'],
 ])
 
+// A chain package that only declares types has no SDK to own. It may list
+// these and nothing else, so its first library has to be given an owner above.
+const TYPES_ONLY_CHAIN_PACKAGES: ReadonlySet<string> = new Set([
+    '@perawallet/wallet-core-chain-solana',
+])
+const TYPES_ONLY_DEPENDENCIES: ReadonlySet<string> = new Set([
+    '@perawallet/wallet-core-chain-contract',
+    'decimal.js',
+])
+
 const CONFORMANCE_DIR_PREFIX = 'conformance'
 
 const COMPOSITION_ROOT_DIRS = ['apps/', CONFORMANCE_DIR_PREFIX]
@@ -125,6 +135,23 @@ const findChainSdkDependencies = (manifests: WorkspaceManifest[]): string[] =>
                 })
                 .map(name => `${manifest.dir}: ${name}`),
         )
+
+const findTypesOnlyDependencies = (manifests: WorkspaceManifest[]): string[] =>
+    manifests
+        .filter(manifest => TYPES_ONLY_CHAIN_PACKAGES.has(manifest.name))
+        .flatMap(manifest =>
+            runtimeDependencies(manifest)
+                .filter(name => !TYPES_ONLY_DEPENDENCIES.has(name))
+                .map(name => `${manifest.dir}: ${name}`),
+        )
+
+// No composition root is exempt: listing one there is what would ship it.
+const findTypesOnlyConsumers = (manifests: WorkspaceManifest[]): string[] =>
+    manifests.flatMap(manifest =>
+        runtimeDependencies(manifest)
+            .filter(name => TYPES_ONLY_CHAIN_PACKAGES.has(name))
+            .map(name => `${manifest.dir}: ${name}`),
+    )
 
 const manifestAt = (
     manifests: WorkspaceManifest[],
@@ -246,6 +273,7 @@ describe('workspace chain-package dependency guard', () => {
         const unowned = manifests
             .filter(manifest => isChainPackage(manifest.name))
             .map(manifest => manifest.name)
+            .filter(name => !TYPES_ONLY_CHAIN_PACKAGES.has(name))
             .filter(name => ![...CHAIN_SDK_OWNERS.values()].includes(name))
         const unlisted = [...CHAIN_SDK_OWNERS].filter(
             ([sdk, owner]) =>
@@ -258,6 +286,31 @@ describe('workspace chain-package dependency guard', () => {
 
         expect(unowned).toEqual([])
         expect(unlisted).toEqual([])
+    })
+
+    it('lists no library in a types-only chain package', () => {
+        const solana = manifestAt(manifests, 'packages/chain-solana')
+
+        expect(findTypesOnlyDependencies(manifests)).toEqual([])
+
+        solana.dependencies = { ...solana.dependencies, zod: 'catalog:' }
+        expect(findTypesOnlyDependencies([solana])).toEqual([
+            'packages/chain-solana: zod',
+        ])
+    })
+
+    it('lists no types-only chain package at runtime, composition roots included', () => {
+        const app = manifestAt(manifests, 'apps/mobile')
+
+        expect(findTypesOnlyConsumers(manifests)).toEqual([])
+
+        app.dependencies = {
+            ...app.dependencies,
+            '@perawallet/wallet-core-chain-solana': 'workspace:*',
+        }
+        expect(findTypesOnlyConsumers([app])).toEqual([
+            'apps/mobile: @perawallet/wallet-core-chain-solana',
+        ])
     })
 
     it('allows a chain package as a devDependency and in a composition root', () => {

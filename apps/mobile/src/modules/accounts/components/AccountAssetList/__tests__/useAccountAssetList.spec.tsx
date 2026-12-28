@@ -1084,6 +1084,9 @@ describe('useAccountAssetList', () => {
             result.current.handleSwipeAction(makeHolding('123'), 'optOut')
         })
 
+        expect(mockOptOut).toHaveBeenCalledWith(
+            expect.objectContaining({ assetId: '123' }),
+        )
         expect(mockShowError).not.toHaveBeenCalled()
     })
 

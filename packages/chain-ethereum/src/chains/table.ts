@@ -193,7 +193,7 @@ export const evmChainOfEip155Id = (
     for (const chain of EVM_CHAINS) {
         const network = chain.descriptor.networks.find(
             n =>
-                n.nativeRef.kind === 'evm' &&
+                n.nativeRef.family === 'evm' &&
                 n.nativeRef.eip155ChainId === eip155ChainId,
         )
         if (network) return { chain, networkId: network.id }

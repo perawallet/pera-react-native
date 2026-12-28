@@ -32,9 +32,10 @@ import { isAndroid } from '@utils/platform'
  * Android-only on purpose. iOS already gets both bars from the root navigator's
  * `statusBarStyle` option, and react-native-screens applies that through the
  * view controller — which requires `UIViewControllerBasedStatusBarAppearance:
- * true`, under which RN's imperative StatusBar API errors out. Android needs the
- * imperative path because react-native-screens stops managing either bar once
- * edge-to-edge is on.
+ * true`. RN's imperative StatusBar API wouldn't theme the app's screens there: it
+ * styles RN's own view controllers, and react-native-screens overrides the root
+ * one. Android needs the imperative path because react-native-screens stops
+ * managing either bar once edge-to-edge is on.
  */
 export const useSystemBarsAppearance = (isDarkMode: boolean): void => {
     useEffect(() => {

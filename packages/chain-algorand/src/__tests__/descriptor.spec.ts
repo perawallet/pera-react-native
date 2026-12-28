@@ -36,7 +36,7 @@ describe('algorand descriptor', () => {
                 .slice(0, 32)
 
             expect(network?.nativeRef).toEqual({
-                kind: 'algorand',
+                family: 'algorand',
                 genesisId,
                 genesisHash,
             })

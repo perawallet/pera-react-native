@@ -56,7 +56,7 @@ const scope = { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const
 const claim = {
     scope,
     sender: 'SENDER',
-    assetId: 31566704n,
+    assetId: '31566704',
     shouldClaimNative: true,
     inboxAddress: 'INBOX',
     senderMinFee: 1000n,
@@ -67,7 +67,7 @@ sendFlowContractTests(() => algorandSendFlowAdapter, {
         scope,
         sender: 'SENDER',
         receiver: 'RECEIVER',
-        assetId: 31566704n,
+        assetId: '31566704',
         amount: 1n,
         quote: toAssetInboxQuote({}),
         senderMinFee: 1000n,
@@ -102,14 +102,16 @@ sendFlowContractTests(() => algorandSendFlowAdapter, {
         scope,
         sender: 'SENDER',
         receiver: 'RECEIVER',
-        assetId: 31566704n,
+        assetId: '31566704',
         amount: 1n,
         funding: 0n,
     },
-    optIn: { scope, sender: 'SENDER', assetId: 31566704n },
+    optIn: { scope, sender: 'SENDER', assetId: '31566704' },
     optOut: {
         scope,
-        optOuts: [{ sender: 'SENDER', assetId: 31566704n, creator: 'CREATOR' }],
+        optOuts: [
+            { sender: 'SENDER', assetId: '31566704', creator: 'CREATOR' },
+        ],
     },
     delegation: {
         scope,

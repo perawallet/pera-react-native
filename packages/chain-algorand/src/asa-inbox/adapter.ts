@@ -17,6 +17,7 @@ import {
     toAssetInboxQuote,
     type AssetInboxSendFlow,
 } from '@perawallet/wallet-core-transactions'
+import { parseAlgorandAssetId } from '../asset-id'
 import { algorandNetworkOf } from '../network-id'
 import {
     fetchArc59AssetRequests,
@@ -49,6 +50,7 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
         fetchArc59AssetRequests(algorandNetworkOf(scope), address),
     fetchSendSummary: async ({ scope, sender, receiver, assetId, amount }) => {
         const network = algorandNetworkOf(scope)
+        const asa = parseAlgorandAssetId(assetId)
         const algokit = createWalletAlgorandClient(network)
         const [summary, suggestedParams] = await Promise.all([
             fetchArc59SendSummary(network, receiver, assetId),
@@ -59,7 +61,7 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
             {
                 sender,
                 receiver,
-                assetId: BigInt(assetId),
+                assetId: asa,
                 amount,
                 summary,
                 senderMinFee: resolveAlgorandSenderFee(
@@ -91,7 +93,7 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
             approved.network !== network ||
             approved.sender !== params.sender ||
             approved.receiver !== params.receiver ||
-            approved.assetId !== params.assetId.toString() ||
+            approved.assetId !== params.assetId ||
             approved.amount !== params.amount
         ) {
             throw new InvalidSendParamsError()
@@ -100,6 +102,7 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
             { algokit: createWalletAlgorandClient(network), network },
             {
                 ...params,
+                assetId: parseAlgorandAssetId(params.assetId),
                 summary: approved.summary,
                 maxFee: approved.networkFee,
             },
@@ -110,7 +113,11 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
         const network = algorandNetworkOf(scope)
         const transactions = await buildArc59ClaimTxs(
             { algokit: createWalletAlgorandClient(network), network },
-            { ...params, shouldClaimAlgo: shouldClaimNative },
+            {
+                ...params,
+                assetId: parseAlgorandAssetId(params.assetId),
+                shouldClaimAlgo: shouldClaimNative,
+            },
         )
         return toUnsignedAlgorandTransactions(transactions, scope)
     },
@@ -118,7 +125,11 @@ export const algorandAssetInbox: AssetInboxSendFlow = {
         const network = algorandNetworkOf(scope)
         const transactions = await buildArc59RejectTxs(
             { algokit: createWalletAlgorandClient(network), network },
-            { ...params, shouldClaimAlgo: shouldClaimNative },
+            {
+                ...params,
+                assetId: parseAlgorandAssetId(params.assetId),
+                shouldClaimAlgo: shouldClaimNative,
+            },
         )
         return toUnsignedAlgorandTransactions(transactions, scope)
     },

@@ -24,5 +24,8 @@ manual registration.
   `.sharing` / `.declinedSharing` response cases, and whether
   `AgeRange.lowerBound` / `.upperBound` are optionals.
 - Payload contract: `requestAgeRange` resolves
-  `{ status: 'sharing' | 'declined' | 'unknown', lowerBound?, upperBound? }`;
+  `{ status: 'sharing' | 'declined' | 'unknown', lowerBound?, upperBound?, isDeferred? }`;
   `getDeviceCapability` resolves `'platform'` (iOS 26+) or `'manual'`.
+- `isDeferred: true` comes with `unknown` when no screen can present the prompt,
+  so Apple's API wasn't called. It is separate from a plain `unknown` because
+  that one ends in a stored age decision.

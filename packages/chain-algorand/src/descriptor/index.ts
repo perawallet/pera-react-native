@@ -38,7 +38,7 @@ const networks: readonly ChainNetwork[] = [
         isDefaultForTier: true,
         caip2: 'algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k',
         nativeRef: {
-            kind: 'algorand',
+            family: 'algorand',
             genesisId: 'mainnet-v1.0',
             genesisHash: 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
         },
@@ -51,7 +51,7 @@ const networks: readonly ChainNetwork[] = [
         isDefaultForTier: true,
         caip2: 'algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe',
         nativeRef: {
-            kind: 'algorand',
+            family: 'algorand',
             genesisId: 'testnet-v1.0',
             genesisHash: 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=',
         },
@@ -64,7 +64,7 @@ const networks: readonly ChainNetwork[] = [
         isDefaultForTier: false,
         caip2: 'algorand:mFgazF-2uRS1tMiL9dsj01hJGySEmPN2',
         nativeRef: {
-            kind: 'algorand',
+            family: 'algorand',
             genesisId: 'betanet-v1.0',
             genesisHash: 'mFgazF+2uRS1tMiL9dsj01hJGySEmPN28B/TjjvpVW0=',
         },
