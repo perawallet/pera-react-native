@@ -3504,6 +3504,7 @@
             "unlock_title": "Introduce tu PIN",
             "change_old_title": "Introduce tu PIN\nanterior de 6 dígitos",
             "matches_duress_pin": "Tu nuevo PIN debe ser distinto de tu PIN de emergencia.",
+            "record_unreadable": "El PIN guardado en este dispositivo está dañado, así que Pera no puede comprobar el que has introducido. Esto no cuenta como intento fallido. No elimines la app y contacta con el soporte.",
             "logging_in": "Iniciando sesión",
             "unlock_stalled": "Está tardando más de lo habitual. Toca «Reintentar» para reiniciar Pera. Si no funciona, cierra la app por completo y vuelve a abrirla."
         },

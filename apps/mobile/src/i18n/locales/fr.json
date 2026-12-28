@@ -3504,6 +3504,7 @@
             "unlock_title": "Saisissez votre code PIN",
             "change_old_title": "Saisissez votre ancien\ncode PIN à 6 chiffres",
             "matches_duress_pin": "Votre nouveau code PIN doit être différent de votre code PIN de contrainte.",
+            "record_unreadable": "Le code PIN enregistré sur cet appareil est endommagé : Pera ne peut donc pas vérifier celui que vous avez saisi. Cela ne compte pas comme une tentative échouée. Ne supprimez pas l’app et contactez l’assistance.",
             "logging_in": "Connexion en cours",
             "unlock_stalled": "Cela prend plus de temps que d’habitude. Appuyez sur « Réessayer » pour redémarrer Pera. Si cela ne suffit pas, fermez complètement l’app, puis rouvrez-la."
         },

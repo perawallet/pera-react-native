@@ -95,7 +95,8 @@ const parseLegacyV2 = (data: Uint8Array): Nullable<LegacyV2Record> => {
 
 let inflight: Nullable<Promise<PinRecordMigrationResult>> = null
 
-const runMigration = async (
+/** {@link migratePinRecordToV3} for a caller that already holds the PIN record lock, which would deadlock there. */
+export const migrateLockedPinRecordToV3 = async (
     kms: KmsAccess,
 ): Promise<PinRecordMigrationResult> => {
     const current = await kms.withSecret(PIN_RECORD_KEY_ID, bytes => {
@@ -170,7 +171,9 @@ export const migratePinRecordToV3 = (
 ): Promise<PinRecordMigrationResult> => {
     if (!inflight) {
         // Locked: a v2 rewrite racing another record write would overwrite it.
-        inflight = withPinRecordLock(() => runMigration(kms)).finally(() => {
+        inflight = withPinRecordLock(() =>
+            migrateLockedPinRecordToV3(kms),
+        ).finally(() => {
             inflight = null
         })
     }

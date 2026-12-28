@@ -3504,6 +3504,7 @@
             "unlock_title": "PIN kodunu gir",
             "change_old_title": "Eski 6 haneli PIN\nkodunu gir",
             "matches_duress_pin": "Yeni PIN’in zorlama PIN’inden farklı olmalı.",
+            "record_unreadable": "Bu cihazda kayıtlı PIN bozulmuş, bu yüzden Pera girdiğin PIN’i kontrol edemiyor. Bu, hatalı deneme sayılmaz. Uygulamayı silme ve destek ekibiyle iletişime geç.",
             "logging_in": "Giriş yapılıyor",
             "unlock_stalled": "Bu işlem normalden uzun sürüyor. Pera’yı yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç."
         },

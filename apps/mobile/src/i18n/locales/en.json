@@ -3504,6 +3504,7 @@
             "unlock_title": "Enter your PIN",
             "change_old_title": "Enter your old\n6-digit PIN",
             "matches_duress_pin": "Your new PIN must be different from your duress PIN.",
+            "record_unreadable": "The PIN saved on this device is damaged, so Pera can't check the one you entered. This doesn't count as a wrong attempt. Don't delete the app, and contact support.",
             "logging_in": "Logging in",
             "unlock_stalled": "This is taking longer than usual. Tap “Try again” to restart Pera. If that doesn't help, close the app completely and open it again."
         },

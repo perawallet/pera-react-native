@@ -3496,6 +3496,7 @@
             "unlock_title": "Gib deine PIN ein",
             "change_old_title": "Gib deine alte\n6-stellige PIN ein",
             "matches_duress_pin": "Deine neue PIN muss sich von deiner Notfall-PIN unterscheiden.",
+            "record_unreadable": "Die auf diesem Gerät gespeicherte PIN ist beschädigt, daher kann Pera deine Eingabe nicht prüfen. Das zählt nicht als Fehlversuch. Lösche die App nicht und wende dich an den Support.",
             "logging_in": "Anmeldung läuft",
             "unlock_stalled": "Das dauert länger als gewöhnlich. Tippe auf „Erneut versuchen“, um Pera neu zu starten. Wenn das nicht hilft, schließe die App vollständig und öffne sie wieder."
         },
