@@ -240,9 +240,10 @@ minimumReleaseAgeExclude:
   # frame buffering. Pinned so it stops applying once 0.8.3 clears the gate on its own.
   - websocket-driver@0.8.3
   # The node-forge audit floor (see the override). Same three Digital Bazaar
-  # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
-  # version so it stops applying once 1.4.1 clears the gate on its own.
-  - node-forge@1.4.1
+  # maintainers as 1.4.4, no install scripts, no dependencies, and its lib/ is
+  # identical to the 1.5.0 tag. Pinned to the version so it stops applying once
+  # 1.5.0 clears the gate on its own.
+  - node-forge@1.5.0
 
 onlyBuiltDependencies:
   - '@firebase/util'
@@ -584,9 +585,9 @@ overrides:
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0
   # @expo/cli's range still admits releases with open TLS, PKCS#12, X.509,
-  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.4.4 is the
+  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.5.0 is the
   # first clean one.
-  node-forge@<1.4.4: 1.4.4
+  node-forge@<1.5.0: 1.5.0
   # One copy of each crypto library per major, enforced by
   # pera/single-copy-packages. The 1.x lines are closed (1.9.7 and 1.8.0 are
   # their last releases), and every 1.x consumer imports only subpaths and
