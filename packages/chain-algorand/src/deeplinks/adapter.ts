@@ -38,6 +38,11 @@ import {
     type Arc90Uri,
 } from './arc90'
 import { buildAlgorandChainAction } from './chain-action'
+import {
+    inferKeyregType,
+    toAlgorandPeraLinkAction,
+    toAlgorandPeraLinkPaymentData,
+} from './pera-link'
 
 const SCHEMES = ['algorand', 'algo', 'algorand-wc'] as const
 
@@ -72,15 +77,15 @@ const parseKeyreg = (
     const voteKey = query.get('votekey')
     const selectionKey = query.get('selkey')
     const stateProofKey = query.get('sprfkey')
-    // ARC-78 has no online/offline field: a bare `type=keyreg` is the de-registration.
-    const isOnline = [
+    // ARC-78 has no online/offline field, so it is read off the keys.
+    const keyregType = inferKeyregType([
         voteKey,
         selectionKey,
         stateProofKey,
         voteFirst,
         voteLast,
         voteKeyDilution,
-    ].some(Boolean)
+    ])
 
     return ok({
         kind: 'chain-action',
@@ -89,7 +94,7 @@ const parseKeyreg = (
             family: 'algorand',
             action: 'keyreg',
             sender: address,
-            keyregType: isOnline ? 'online' : 'offline',
+            keyregType,
             voteKey,
             selectionKey,
             stateProofKey,
@@ -232,4 +237,6 @@ export const algorandDeeplinkAdapter: DeeplinkChainAdapter = {
     },
     toAssetRef: toAlgorandAssetRef,
     buildChainAction: buildAlgorandChainAction,
+    toPeraLinkAction: toAlgorandPeraLinkAction,
+    toPeraLinkPaymentData: toAlgorandPeraLinkPaymentData,
 }

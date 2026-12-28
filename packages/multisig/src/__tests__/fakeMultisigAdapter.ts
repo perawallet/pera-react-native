@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
+import {
+    isSameSigningScheme,
+    type UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import type { MultisigChainAdapter, MultisigParameters } from '../chain-adapter'
 
 // A raw "transaction" here is just its base64-encoded sender.
@@ -67,7 +70,12 @@ export const fakeMultisigAdapter = (
             scope,
             payload: { sender: new TextDecoder().decode(bytes) },
         }) as unknown as UnsignedTransaction,
-    acceptsParticipantScheme: scheme => scheme === 'ed25519',
+    acceptsParticipantScheme: scheme =>
+        isSameSigningScheme(scheme, {
+            curve: 'ed25519',
+            algorithm: 'eddsa',
+            derivation: 'bip32-ed25519',
+        }),
     acceptsParticipantAddress: () => true,
     ...overrides,
 })

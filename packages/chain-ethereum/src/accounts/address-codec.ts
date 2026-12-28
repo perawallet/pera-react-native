@@ -13,11 +13,13 @@
 import { checksumAddress, getAddress, isAddress, keccak256 } from 'viem'
 import {
     isNativeAsset,
+    isSameSigningScheme,
     type AddressCodec,
     type AddressShape,
     type ParsedPaymentUri,
 } from '@perawallet/wallet-core-chain-contract'
 import type { EvmChain } from '../chains/types'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import { parseEvmPaymentUri, toEip681Uri } from '../deeplinks/adapter'
 
 const UNCOMPRESSED_KEY_LENGTH = 65
@@ -53,7 +55,7 @@ export const evmAddressFromPublicKey: AddressCodec['fromPublicKey'] = (
     opts,
 ) => {
     if (
-        opts.scheme !== 'secp256k1' ||
+        !isSameSigningScheme(opts.scheme, EVM_SIGNING_SCHEME) ||
         publicKey.length !== UNCOMPRESSED_KEY_LENGTH ||
         publicKey[0] !== UNCOMPRESSED_KEY_PREFIX
     ) {

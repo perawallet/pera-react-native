@@ -26,6 +26,7 @@ import {
     AppError,
     ErrorCategory,
     logger,
+    type Maybe,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -92,12 +93,8 @@ export type AssetDisplayFacts = {
     decimals: number
 }
 
-/**
- * Persisted rows can hold an id as a number (written before ids became
- * strings) and indexer rows as a bigint, so a resolver takes every shape.
- */
 export type AssetFactsResolver = (
-    assetId: string | number | bigint | null | undefined,
+    assetId: Maybe<string>,
     facts: AssetDisplayFacts,
 ) => AssetDisplayFacts
 

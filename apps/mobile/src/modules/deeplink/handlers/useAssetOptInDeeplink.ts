@@ -121,7 +121,7 @@ export const useAssetOptInDeeplink = (): AssetOptInDeeplinkHandler => {
             //    InsufficientBalanceForOptInError, which showError renders as a
             //    readable message.
             try {
-                await optIn({ sender, assetId: BigInt(assetId), maxFee })
+                await optIn({ sender, assetId, maxFee })
                 playSuccess()
                 showToast({
                     title: t('add_asset.opt_in.success_title'),

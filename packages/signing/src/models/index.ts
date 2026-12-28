@@ -216,7 +216,7 @@ export type TransactionWarning =
               | 'non-participation'
           senderAddress: string
           targetAddress: string
-          assetId?: bigint
+          assetId?: string
       }
     // App calls that drop the sender's local state, or change or remove the app,
     // and asset configurations that destroy the asset.

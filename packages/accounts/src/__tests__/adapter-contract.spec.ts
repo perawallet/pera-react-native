@@ -14,6 +14,7 @@ import { Decimal } from 'decimal.js'
 import { http, HttpResponse } from 'msw'
 import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
+    TEST_SIGNING_SCHEMES,
     FIXTURE_CHAIN_ID,
     fixtureCodec,
 } from '@perawallet/wallet-core-chain-contract/testing'
@@ -26,7 +27,7 @@ import type {
     SingleKeyAccountOps,
 } from '../chain-adapter'
 import { buildAccount } from '../credentials'
-import { InvalidBip44PathError } from '../errors'
+import { InvalidHdPathError } from '../errors'
 import type { WalletAccount } from '../models'
 import { canSignDirectly } from '../utils'
 import type { AccountPresentationChainAdapter } from '../presentation-adapter'
@@ -105,7 +106,7 @@ const fixtureAdapter: AccountsChainAdapter = {
     localKeyKinds: [
         {
             seed: 'bip39',
-            signingScheme: 'secp256k1',
+            signingScheme: TEST_SIGNING_SCHEMES.secp256k1,
             isHd: true,
             mnemonicWordCounts: [12, 24],
             isAutoDetected: true,
@@ -121,7 +122,7 @@ const fixtureAdapter: AccountsChainAdapter = {
     assertHdPathMatches: (hdPath, details) => {
         const match = HD_PATH.exec(hdPath)
         if (!match) {
-            throw new InvalidBip44PathError(
+            throw new InvalidHdPathError(
                 hdPath,
                 'malformed',
                 'not a fixturehex path',
@@ -131,7 +132,7 @@ const fixtureAdapter: AccountsChainAdapter = {
             Number(match[1]) !== details.account ||
             Number(match[2]) !== details.keyIndex
         ) {
-            throw new InvalidBip44PathError(
+            throw new InvalidHdPathError(
                 hdPath,
                 'mismatch',
                 'other coordinates',
@@ -247,7 +248,7 @@ const mintSingleKey = async (
         mnemonicIndices: request.mnemonicIndices,
     })
     const address = fixtureCodec.fromPublicKey(minted.publicKey, {
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         networkId,
     })
     return {
@@ -289,7 +290,7 @@ const singleKeyFixtureAdapter: AccountsChainAdapter = {
         ...fixtureAdapter.localKeyKinds,
         {
             seed: null,
-            signingScheme: 'ed25519',
+            signingScheme: TEST_SIGNING_SCHEMES.ed25519,
             isHd: false,
             mnemonicWordCounts: [25],
             isAutoDetected: true,

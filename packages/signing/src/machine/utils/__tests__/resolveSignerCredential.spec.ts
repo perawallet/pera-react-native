@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import '../../../__tests__/registerAlgorandAccounts'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
@@ -49,7 +50,7 @@ describe('resolveSignerCredential', () => {
         [
             'algo25',
             withKey({ kind: 'local', seed: null }),
-            { custody: 'local', scheme: 'ed25519' },
+            { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
         ],
         [
             'HD wallet',
@@ -58,22 +59,22 @@ describe('resolveSignerCredential', () => {
                 seed: 'bip39',
                 hd: { account: 0, keyIndex: 0 },
             }),
-            { custody: 'local', scheme: 'ed25519' },
+            { custody: 'local', scheme: TEST_SIGNING_SCHEMES.ed25519 },
         ],
         [
             'quantum',
             withKey({ kind: 'local', seed: 'quantum' }),
-            { custody: 'local', scheme: 'falcon-1024' },
+            { custody: 'local', scheme: TEST_SIGNING_SCHEMES.postQuantum },
         ],
         [
             'Ledger',
             withoutKey(LEDGER),
-            { custody: 'hardware', scheme: 'ed25519' },
+            { custody: 'hardware', scheme: TEST_SIGNING_SCHEMES.ed25519 },
         ],
         [
             'multisig',
             withoutKey({ kind: 'multisig' }),
-            { custody: 'multisig', scheme: 'ed25519' },
+            { custody: 'multisig', scheme: TEST_SIGNING_SCHEMES.ed25519 },
         ],
     ])('resolves a %s account on Algorand', (_kind, account, expected) => {
         expect(resolveSignerCredential(account, 'algorand')).toEqual(expected)

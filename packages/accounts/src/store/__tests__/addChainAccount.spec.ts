@@ -19,10 +19,12 @@ import {
     type ChainDescriptor,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    TEST_SIGNING_SCHEMES,
     createFakeChainKeyStore,
     FIXTURE_CHAIN_ID,
     fixtureCodec,
     fixtureDerivation,
+    testHdPath,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import { kmsCore } from '@perawallet/wallet-core-kms'
@@ -68,7 +70,7 @@ describe('addChainAccount', () => {
                 'hd-seed',
                 index.account,
                 index.keyIndex,
-                { scheme: 'ed25519', networkId: 'mainnet' },
+                { scheme: TEST_SIGNING_SCHEMES.ed25519, networkId: 'mainnet' },
             )
         ).address
 
@@ -115,11 +117,8 @@ describe('addChainAccount', () => {
                     },
                 ],
                 signing: {
-                    schemes: ['ed25519'],
-                    derivationPaths: {
-                        ed25519: (account: number, keyIndex: number) =>
-                            `m/44'/9999'/${account}'/0/${keyIndex}`,
-                    },
+                    schemes: [TEST_SIGNING_SCHEMES.ed25519],
+                    hdPaths: [testHdPath()],
                     rawKeySchemes: [],
                 },
             } as unknown as ChainDescriptor,
@@ -264,7 +263,7 @@ describe('addChainAccount', () => {
         })
         expect(kms.derivations).toEqual([
             {
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 path: "m/44'/9999'/0'/0/0",
                 id: 'hd-seed-fx-0-0',
             },

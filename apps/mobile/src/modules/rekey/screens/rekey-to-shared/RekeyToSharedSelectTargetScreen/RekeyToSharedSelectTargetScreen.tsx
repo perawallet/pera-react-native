@@ -10,43 +10,9 @@
  limitations under the License
  */
 
-import { PWScreen } from '@components/core'
-import { ScreenHeader } from '@components/ScreenHeader'
-import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@components/AccountPicker'
-import { useRekeyToSharedSelectTargetScreen } from './useRekeyToSharedSelectTargetScreen'
+import { RekeySelectTargetScreen } from '@modules/rekey/components/RekeySelectTargetScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
-export const RekeyToSharedSelectTargetScreen = () => {
-    const { t } = useLanguage()
-    const { targets, chainId, handleSelect, handleCreateSharedAccount } =
-        useRekeyToSharedSelectTargetScreen()
-
-    return (
-        <PWScreen
-            scroll='never'
-            testID='rekey-to-shared-select-target-screen'
-        >
-            <ScreenHeader
-                title={t('rekey.to_shared.select.title')}
-                description={t('rekey.to_shared.select.subtitle')}
-            />
-
-            <AccountPicker
-                accounts={targets}
-                onSelect={handleSelect}
-                emptyState={{
-                    visual: 'sharedAccounts',
-                    title: t('rekey.to_shared.select.empty_title'),
-                    body: t('rekey.to_shared.select.empty'),
-                    action: {
-                        label: t('rekey.to_shared.select.empty_action'),
-                        onPress: handleCreateSharedAccount,
-                        testID: 'rekey_shared_create_button',
-                    },
-                }}
-                rowTestIDPrefix='rekey-target-row'
-                chainId={chainId}
-            />
-        </PWScreen>
-    )
-}
+export const RekeyToSharedSelectTargetScreen = () => (
+    <RekeySelectTargetScreen target={REKEY_TARGETS.shared} />
+)

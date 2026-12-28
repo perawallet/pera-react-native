@@ -15,6 +15,7 @@ import { PWText } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { useLanguage } from '@hooks/useLanguage'
+import { baseUnitsAssetOf } from '@utils/baseUnitsAsset'
 import { TransactionDetailCard } from '@modules/signing'
 import type { EthereumTransactionPresentation } from '../../hooks/useEthereumTransactionPresentation'
 import { EthereumApprovalDetails } from '../EthereumApprovalDetails'
@@ -105,7 +106,7 @@ export const EthereumTransactionDetailSection = ({
                     >
                         <AssetAmount
                             chainId={scope.chainId}
-                            asset={amount?.asset}
+                            asset={amount?.asset ?? baseUnitsAssetOf(t)}
                             value={amount?.value}
                             density='exact'
                             isLoading={isAmountLoading}

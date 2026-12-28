@@ -90,6 +90,12 @@ describe('useWalletChangesCard', () => {
         expect(netOf([], [itemOf('1', '1')]).netChange).toBeNull()
     })
 
+    it("has no net change when a row's amount is unknown", () => {
+        const unread = itemOf('1', '1', { amount: null })
+
+        expect(netOf([unread], [itemOf('1', '1')]).netChange).toBeNull()
+    })
+
     it('has no net change when a row has no price, is an NFT or empties a balance', () => {
         const received = [itemOf('1', '1')]
 

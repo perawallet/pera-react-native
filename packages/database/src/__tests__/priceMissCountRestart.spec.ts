@@ -17,7 +17,7 @@ import { migrations } from '../migrations'
 import { createTestDatabase } from '../test-utils'
 import type { Database } from '../database'
 
-const TAG = '0031_restart_price_miss_count'
+const TAG = '0032_restart_price_miss_count'
 
 const migrationsBefore = (tag: string): MigrationConfig =>
     Object.fromEntries(Object.entries(migrations).filter(([t]) => t < tag))

@@ -450,7 +450,7 @@ export interface AccountsChainAdapter {
      * and it must equal the `keyPairId` the chain's `KeyDerivation` returns.
      */
     hdKeyPairId(seedKeyId: string, index: HdIndex): string
-    /** Throws `InvalidBip44PathError` when `hdPath` is malformed or names other coordinates. */
+    /** Throws `InvalidHdPathError` when `hdPath` is malformed or names other coordinates. */
     assertHdPathMatches(hdPath: string, index: HdIndex): void
     /** Every software key kind the chain mints, in auto-detection order. */
     readonly localKeyKinds: readonly LocalKeyKind[]

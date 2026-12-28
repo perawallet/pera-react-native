@@ -10,34 +10,13 @@
  limitations under the License
  */
 
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { config } from '@perawallet/wallet-core-config'
-import {
-    RekeyIntroScreen,
-    type RekeyIntroCopy,
-} from '@modules/rekey/components/RekeyIntroScreen'
-
-const INTRO_COPY: RekeyIntroCopy = {
-    titleKey: i18nKey('rekey.to_shared.intro.title'),
-    bodyKey: i18nKey('rekey.to_shared.intro.body'),
-    learnMoreKey: i18nKey('rekey.to_shared.intro.learn_more'),
-    expectLabelKey: i18nKey('rekey.to_shared.intro.expect_label'),
-    ctaKey: i18nKey('rekey.to_shared.intro.cta'),
-    expectationKeys: [
-        i18nKey('rekey.to_shared.intro.expect_1'),
-        i18nKey('rekey.to_shared.intro.expect_2'),
-        i18nKey('rekey.to_shared.intro.expect_3'),
-    ],
-}
+import { RekeyIntroScreen } from '@modules/rekey/components/RekeyIntroScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
 export const RekeyToSharedIntroScreen = () => (
     <RekeyIntroScreen
-        copy={INTRO_COPY}
-        testIdPrefix='rekey-to-shared'
-        navConfig={{
-            parentRoute: 'RekeyToShared',
-            selectTargetScreen: 'RekeyToSharedSelectTarget',
-            supportUrl: config.rekeyToSharedSupportUrl,
-        }}
+        copy={REKEY_TARGETS.shared.introCopy}
+        testIdPrefix={REKEY_TARGETS.shared.testIdPrefix}
+        navConfig={REKEY_TARGETS.shared}
     />
 )

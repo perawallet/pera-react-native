@@ -10,21 +10,12 @@
  limitations under the License
  */
 
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import {
-    RekeySuccessScreen,
-    type RekeySuccessCopy,
-} from '@modules/rekey/components/RekeySuccessScreen'
-
-const SUCCESS_COPY: RekeySuccessCopy = {
-    titleKey: i18nKey('rekey.to_standard.success.title'),
-    bodyKey: i18nKey('rekey.to_standard.success.body'),
-    ctaKey: i18nKey('rekey.to_standard.success.cta'),
-}
+import { RekeySuccessScreen } from '@modules/rekey/components/RekeySuccessScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
 export const RekeyToStandardSuccessScreen = () => (
     <RekeySuccessScreen
-        copy={SUCCESS_COPY}
-        testIdPrefix='rekey-to-standard'
+        copy={REKEY_TARGETS.standard.successCopy}
+        testIdPrefix={REKEY_TARGETS.standard.testIdPrefix}
     />
 )

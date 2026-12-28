@@ -37,8 +37,14 @@ beforeEach(() => {
         {
             id: 'algorand',
             signing: {
-                schemes: ['ed25519'],
-                derivationPaths: {},
+                schemes: [
+                    {
+                        curve: 'ed25519',
+                        algorithm: 'eddsa',
+                        derivation: 'bip32-ed25519',
+                    },
+                ],
+                hdPaths: [],
                 rawKeySchemes: [],
                 standaloneSecret: 'mnemonic',
             },

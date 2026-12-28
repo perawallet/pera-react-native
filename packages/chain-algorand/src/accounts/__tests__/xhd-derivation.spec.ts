@@ -15,6 +15,7 @@ import { mnemonicToSeed } from '@scure/bip39'
 import { fromSeed } from '@algorandfoundation/xhd-wallet-api'
 import { algorandAddressCodec } from '../address-codec'
 import { createXHDGetPublicKey } from '../discovery'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 const USER_MNEMONIC =
     'achieve plunge scare have music possible will garden expect kangaroo impulse deny obvious inhale expand process betray voice crash insane electric mean test rude'
@@ -48,7 +49,7 @@ describe('XHD public-key getter ground truth', () => {
         })
         expect(
             algorandAddressCodec.fromPublicKey(pubKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: 'mainnet',
             }),
         ).toBe(EXPECTED_FUNDED_ADDRESS)
@@ -65,7 +66,7 @@ describe('XHD public-key getter ground truth', () => {
         })
         expect(
             algorandAddressCodec.fromPublicKey(pubKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: 'mainnet',
             }),
         ).toBe(EXPECTED_MASTER_ADDRESS)
@@ -81,7 +82,7 @@ describe('XHD public-key getter ground truth', () => {
         })
         expect(
             algorandAddressCodec.fromPublicKey(pubKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: 'mainnet',
             }),
         ).toBe(PARITY_ADDRESS)
@@ -97,7 +98,7 @@ describe('XHD public-key getter ground truth', () => {
         })
         expect(
             algorandAddressCodec.fromPublicKey(pubKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: 'mainnet',
             }),
         ).toBe(TWELVE_WORD_MASTER_ADDRESS)

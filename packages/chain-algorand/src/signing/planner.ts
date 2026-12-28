@@ -11,12 +11,13 @@
  */
 
 import { Transaction } from 'algosdk'
-import type {
-    Signature,
-    SignedTransaction,
-    SigningRequest,
-    TransactionPlanner,
-    UnsignedTransaction,
+import {
+    isSameSigningScheme,
+    type Signature,
+    type SignedTransaction,
+    type SigningRequest,
+    type TransactionPlanner,
+    type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import type { MultisigParameters } from '@perawallet/wallet-core-multisig'
 import { encodeToBase64, type Optional } from '@perawallet/wallet-core-shared'
@@ -29,6 +30,7 @@ import {
 import { algorandAddressCodec } from '../accounts/address-codec'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 import { generateMultisigAddress } from '../multisig/address'
 import { assembleSignedMultisigTransactions } from '../multisig/assemble'
 import { assertTransactionsMatchNetwork } from './assertTransactionsMatchNetwork'
@@ -133,7 +135,7 @@ const assembleSingle = (
     if (
         signatures.length !== 1 ||
         signature.requestIndex !== 0 ||
-        signature.scheme !== 'ed25519' ||
+        !isSameSigningScheme(signature.scheme, ALGORAND_ED25519_SCHEME) ||
         signature.signer !== signer
     ) {
         throw new Error(ONE_SIGNATURE)
@@ -164,7 +166,7 @@ const assembleMultisig = async (
         indices.size !== signatures.length ||
         signatures.some(
             s =>
-                s.scheme !== 'ed25519' ||
+                !isSameSigningScheme(s.scheme, ALGORAND_ED25519_SCHEME) ||
                 multisig.addresses[s.requestIndex] !== s.signer,
         )
     ) {
@@ -212,7 +214,7 @@ export const algorandTransactionPlanner: TransactionPlanner = {
             (address, requestIndex) => ({
                 requestIndex,
                 signer: address,
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 payload: payload.slice(),
                 devicePayload: devicePayload.slice(),
             }),

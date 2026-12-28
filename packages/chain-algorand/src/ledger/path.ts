@@ -10,12 +10,13 @@
  limitations under the License
  */
 
-/** Full path: 44'/283'/{accountIndex}'/0/0 — the device derives internally. */
-export const ALGORAND_BIP44_PREFIX = "44'/283'"
+import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_HD_PATH } from '../hd-path'
 
 /**
- * The `m/` prefix is mandatory: `ledger-algorand-js`'s `serializePath` rejects
- * bare `44'/283'/…` paths with 'Path should start with "m/"'.
+ * The full path at key index 0; the device derives internally. The `m/` prefix
+ * is mandatory: `ledger-algorand-js`'s `serializePath` rejects a bare path with
+ * 'Path should start with "m/"'.
  */
 export const buildLedgerAccountPath = (accountIndex: number): string =>
-    `m/${ALGORAND_BIP44_PREFIX}/${accountIndex}'/0/0`
+    buildHdPath(ALGORAND_HD_PATH, { account: accountIndex, keyIndex: 0 })

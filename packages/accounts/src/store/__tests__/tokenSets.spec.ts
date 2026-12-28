@@ -11,7 +11,11 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { unionTokenSets } from '../tokenSets'
+import { unionTokenSets, withAssetIds } from '../tokenSets'
+
+const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const TWIN = MINT.toLowerCase()
+const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
 describe('unionTokenSets', () => {
     it('returns the first map itself when the second adds nothing', () => {
@@ -52,5 +56,35 @@ describe('unionTokenSets', () => {
         expect(
             unionTokenSets(held, { 'ethereum/mainnet': { '0xa': [] } }),
         ).toBe(held)
+    })
+})
+
+describe('base58 ids that differ only in case', () => {
+    const both = { 'algorand/mainnet': { A: [MINT, TWIN] } }
+
+    it('stay two entries when two sets are united', () => {
+        expect(
+            unionTokenSets(
+                { 'algorand/mainnet': { A: [MINT] } },
+                { 'algorand/mainnet': { A: [TWIN] } },
+            ),
+        ).toEqual(both)
+    })
+
+    it('are added and removed one at a time', () => {
+        const held = withAssetIds(
+            { 'algorand/mainnet': { A: [MINT] } },
+            { address: 'A', scope: SCOPE, assetIds: [TWIN], isIncluded: true },
+        )
+
+        expect(held).toEqual(both)
+        expect(
+            withAssetIds(held, {
+                address: 'A',
+                scope: SCOPE,
+                assetIds: [MINT],
+                isIncluded: false,
+            }),
+        ).toEqual({ 'algorand/mainnet': { A: [TWIN] } })
     })
 })

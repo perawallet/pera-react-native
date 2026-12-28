@@ -12,12 +12,14 @@
 
 import { describe, expect, it } from 'vitest'
 import type { TransactionPlanner } from '../contracts/transaction-planner'
-import type {
-    Signature,
-    SigningRequest,
-    UnsignedTransaction,
+import {
+    isSameSigningScheme,
+    type Signature,
+    type SigningRequest,
+    type UnsignedTransaction,
 } from '../models/domain'
 import type { ChainId } from '../models/identity'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 export interface TransactionPlannerContractFixtures {
     /** A transaction the chain plans and assembles. */
@@ -130,8 +132,12 @@ export const transactionPlannerContractTests = (
         it('refuses a signature in another scheme than planned', async () => {
             const planner = makePlanner()
             const [first, ...rest] = await signAll(planner.plan(transaction))
-            const otherScheme =
-                first.scheme === 'secp256k1' ? 'ed25519' : 'secp256k1'
+            const otherScheme = isSameSigningScheme(
+                first.scheme,
+                TEST_SIGNING_SCHEMES.secp256k1,
+            )
+                ? TEST_SIGNING_SCHEMES.ed25519
+                : TEST_SIGNING_SCHEMES.secp256k1
 
             await expect(
                 assemble(planner, [{ ...first, scheme: otherScheme }, ...rest]),

@@ -10,43 +10,9 @@
  limitations under the License
  */
 
-import { PWScreen } from '@components/core'
-import { ScreenHeader } from '@components/ScreenHeader'
-import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@components/AccountPicker'
-import { useRekeyToStandardSelectTargetScreen } from './useRekeyToStandardSelectTargetScreen'
+import { RekeySelectTargetScreen } from '@modules/rekey/components/RekeySelectTargetScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
-export const RekeyToStandardSelectTargetScreen = () => {
-    const { t } = useLanguage()
-    const { targets, chainId, handleSelect, handleAddAccount } =
-        useRekeyToStandardSelectTargetScreen()
-
-    return (
-        <PWScreen
-            scroll='never'
-            testID='rekey-to-standard-select-target-screen'
-        >
-            <ScreenHeader
-                title={t('rekey.to_standard.select.title')}
-                description={t('rekey.to_standard.select.subtitle')}
-            />
-
-            <AccountPicker
-                accounts={targets}
-                onSelect={handleSelect}
-                emptyState={{
-                    visual: 'accounts',
-                    title: t('rekey.to_standard.select.empty_title'),
-                    body: t('rekey.to_standard.select.empty'),
-                    action: {
-                        label: t('common.add_account.label'),
-                        onPress: handleAddAccount,
-                        testID: 'rekey_standard_add_account_button',
-                    },
-                }}
-                rowTestIDPrefix='rekey-target-row'
-                chainId={chainId}
-            />
-        </PWScreen>
-    )
-}
+export const RekeyToStandardSelectTargetScreen = () => (
+    <RekeySelectTargetScreen target={REKEY_TARGETS.standard} />
+)

@@ -18,10 +18,13 @@ import {
     type ChainDescriptor,
     type ChainId,
     type ChainScope,
+    type SigningScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    TEST_SIGNING_SCHEMES,
     FIXTURE_CHAIN_ID,
     fixtureCodec,
+    testHdPath,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { HdIndex, WalletAccount } from '../../models'
@@ -54,6 +57,7 @@ import {
     findPathHolder,
     hardwareJoinCandidates,
     hdDiscoveryChains,
+    hdPathsOf,
     isEnabledByDefault,
     preferDefaultChain,
     reachesOtherChainFamilies,
@@ -110,8 +114,8 @@ describe('wallet eligibility and holder lookups', () => {
             {
                 id,
                 signing: {
-                    schemes: ['ed25519'],
-                    derivationPaths: {},
+                    schemes: [TEST_SIGNING_SCHEMES.ed25519],
+                    hdPaths: [],
                     rawKeySchemes: [],
                     ...signing,
                 },
@@ -119,8 +123,7 @@ describe('wallet eligibility and holder lookups', () => {
             capabilities(privateKeys),
         )
 
-    const path = (account: number, keyIndex: number) =>
-        `m/44'/9999'/${account}'/0/${keyIndex}`
+    const path = testHdPath()
 
     let hd: WalletAccount
     let single: WalletAccount
@@ -136,11 +139,14 @@ describe('wallet eligibility and holder lookups', () => {
             testAccount('hardware'),
         ]
         register(ALGORAND, {
-            schemes: ['ed25519', 'falcon-1024'],
-            derivationPaths: { ed25519: path },
-            rawKeySchemes: ['ed25519'],
+            schemes: [
+                TEST_SIGNING_SCHEMES.ed25519,
+                TEST_SIGNING_SCHEMES.postQuantum,
+            ],
+            hdPaths: [path],
+            rawKeySchemes: [TEST_SIGNING_SCHEMES.ed25519],
         })
-        register(FIXTURE_CHAIN_ID, { derivationPaths: { ed25519: path } })
+        register(FIXTURE_CHAIN_ID, { hdPaths: [path] })
     })
 
     describe('canDerive', () => {
@@ -158,9 +164,9 @@ describe('wallet eligibility and holder lookups', () => {
             )
         })
 
-        test('is false for a chain whose descriptor has no path builder', () => {
+        test('is false for a chain whose descriptor has no HD path', () => {
             getProvider().chains.reset()
-            register(FIXTURE_CHAIN_ID, { derivationPaths: {} })
+            register(FIXTURE_CHAIN_ID, { hdPaths: [] })
 
             expect(canDerive(accounts, 'hd-seed', FIXTURE_CHAIN_ID, keys)).toBe(
                 false,
@@ -187,30 +193,64 @@ describe('wallet eligibility and holder lookups', () => {
         })
     })
 
+    describe('hdPathsOf', () => {
+        test('is what the chain declares', () => {
+            expect(hdPathsOf(ALGORAND)).toEqual([path])
+        })
+
+        test('is empty for an unregistered chain', () => {
+            expect(hdPathsOf('ethereum' as ChainId)).toEqual([])
+        })
+    })
+
     describe('seedMintableScheme', () => {
-        test('is the first scheme with a derivation path', () => {
-            expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toBe('ed25519')
-            expect(seedMintableScheme(ALGORAND)).toBe('ed25519')
+        test('is the scheme of the first HD path', () => {
+            expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toEqual(
+                TEST_SIGNING_SCHEMES.ed25519,
+            )
+            expect(seedMintableScheme(ALGORAND)).toEqual(
+                TEST_SIGNING_SCHEMES.ed25519,
+            )
         })
 
         test('is undefined for an unregistered chain', () => {
             expect(seedMintableScheme('ethereum' as ChainId)).toBeUndefined()
         })
 
-        test('is undefined for a chain with no derivation paths', () => {
+        test('is undefined for a chain with no HD path', () => {
             getProvider().chains.reset()
-            register(FIXTURE_CHAIN_ID, { derivationPaths: {} })
+            register(FIXTURE_CHAIN_ID, { hdPaths: [] })
 
             expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toBeUndefined()
         })
     })
 
+    test("seedMintableScheme follows the first path's scheme, not the order of schemes", () => {
+        getProvider().chains.reset()
+        register(FIXTURE_CHAIN_ID, {
+            schemes: [
+                TEST_SIGNING_SCHEMES.postQuantum,
+                TEST_SIGNING_SCHEMES.ed25519,
+            ],
+            hdPaths: [path],
+        })
+
+        expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toEqual(
+            TEST_SIGNING_SCHEMES.ed25519,
+        )
+    })
+
     describe('canImportRawKey', () => {
         test.each([
-            ['a raw-key scheme with privateKeys on', ['ed25519'], true, true],
+            [
+                'a raw-key scheme with privateKeys on',
+                [TEST_SIGNING_SCHEMES.ed25519],
+                true,
+                true,
+            ],
             [
                 'a raw-key scheme with privateKeys off',
-                ['ed25519'],
+                [TEST_SIGNING_SCHEMES.ed25519],
                 false,
                 false,
             ],
@@ -559,6 +599,31 @@ describe('eligibleChains', () => {
         expect(eligibleChains(key)).toEqual(EVM_CHAINS)
     })
 
+    test('a standalone key matches a raw-key scheme by its values', () => {
+        registerChainFamilies([ETHEREUM])
+        const { chains } = getProvider()
+        const { descriptor } = chains.get(ETHEREUM)
+        const registerEvm = (id: ChainId, scheme: SigningScheme) =>
+            chains.register(
+                {
+                    ...descriptor,
+                    id,
+                    signing: {
+                        ...descriptor.signing,
+                        rawKeySchemes: [scheme],
+                    },
+                },
+                chains.capabilities(ETHEREUM),
+            )
+        registerEvm(BASE, { ...TEST_SIGNING_SCHEMES.secp256k1 })
+        registerEvm(POLYGON, TEST_SIGNING_SCHEMES.ed25519)
+        const key = buildTestAccount(TEST_CUSTODY.local, {
+            [ETHEREUM]: { address: EVM_KEY_ADDRESS, keyPairId: 'k' },
+        })
+
+        expect(eligibleChains(key)).toEqual([ETHEREUM, BASE])
+    })
+
     test('an Algorand-only key type reaches Algorand alone', () => {
         const algo25 = buildTestAccount(TEST_CUSTODY.local, {
             [ALGORAND]: { address: ALGORAND_ADDRESS, keyPairId: 'k' },
@@ -738,8 +803,12 @@ describe('hdDiscoveryChains', () => {
                 id: POLYGON,
                 family: 'evm',
                 signing: {
-                    schemes: ['secp256k1'],
-                    derivationPaths: { secp256k1: () => "m/44'/60'/0'/0/0" },
+                    schemes: [TEST_SIGNING_SCHEMES.secp256k1],
+                    hdPaths: [
+                        testHdPath({
+                            scheme: TEST_SIGNING_SCHEMES.secp256k1,
+                        }),
+                    ],
                 },
             } as unknown as ChainDescriptor,
             capabilitiesOn,
@@ -754,7 +823,10 @@ describe('hdDiscoveryChains', () => {
             {
                 id: POLYGON,
                 family: 'evm',
-                signing: { schemes: ['secp256k1'], derivationPaths: {} },
+                signing: {
+                    schemes: [TEST_SIGNING_SCHEMES.secp256k1],
+                    hdPaths: [],
+                },
             } as unknown as ChainDescriptor,
             capabilitiesOn,
         )

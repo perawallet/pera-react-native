@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { maskAddresses, redactSensitiveUrl } from './redaction'
+import { redactSensitiveUrl } from './redaction'
 import type { Maybe, Optional } from './types'
 
 /**
@@ -56,7 +56,7 @@ export const describeError = (error: unknown): string => {
     return [
         shaped?.name ?? 'Error',
         shaped?.response?.status,
-        url == null ? undefined : maskAddresses(redactSensitiveUrl(url)),
+        url == null ? undefined : redactSensitiveUrl(url),
     ]
         .filter(part => part !== undefined)
         .join(' ')

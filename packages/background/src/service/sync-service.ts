@@ -162,6 +162,8 @@ export class SyncService {
     // When each scope last asked for assets or prices, whether or not it got
     // them, so a quiet scope doesn't ask a failing source on every tick.
     private assetsAskedAt = new Map<ChainScopeKey, number>()
+    // When each scope's change signal last answered "unchanged" (epoch ms).
+    private signalUnchangedAt = new Map<ChainScopeKey, number>()
     // A scope whose change signal got a 401/403: the key is wrong/missing, a
     // config-level problem retrying every tick can't fix. Reset on
     // start()/restart() so a rebuilt or reconfigured session recovers.
@@ -392,6 +394,7 @@ export class SyncService {
     restart(): void {
         this.stop()
         this.scopeReadAt.clear()
+        this.signalUnchangedAt.clear()
         this.historyOwedUntil.clear()
         this.clearBackoffs()
         this.currentInterval = this.baseInterval
@@ -757,8 +760,30 @@ export class SyncService {
             return { changed: cursor === null, cursor: null }
         }
 
+        const unchangedAt = this.signalUnchangedAt.get(key)
+        if (unchangedAt !== undefined) {
+            const quietMs = Date.now() - unchangedAt
+            // Negative when the device clock moved back; ask rather than stall.
+            if (
+                quietMs >= 0 &&
+                quietMs < (this.deps.quietSignalIntervalMs ?? 0)
+            ) {
+                return { changed: false, cursor: null }
+            }
+        }
+
         try {
-            return await adapter.fetchChangeSignal(addresses, scope, cursor)
+            const signal = await adapter.fetchChangeSignal(
+                addresses,
+                scope,
+                cursor,
+            )
+            if (signal.changed) {
+                this.signalUnchangedAt.delete(key)
+            } else {
+                this.signalUnchangedAt.set(key, Date.now())
+            }
+            return signal
         } catch (error) {
             if (isIntegrityRequiredError(error)) {
                 this.integrityHolds.hold(key, error)

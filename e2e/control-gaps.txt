@@ -655,15 +655,10 @@ prompts: biometrics_disabled_prompt_pin_close
 prompts: earlier_keystore_prompt_later_button  # shown only after a failure no scenario can cause
 prompts: earlier_keystore_prompt_return_button  # shown only after a failure no scenario can cause
 prompts: pin_security_prompt_set_pin_button
+rekey: *-confirm-cta
 rekey: *-success-done
-rekey: rekey-to-ledger-confirm-cta  # needs a Ledger device
 rekey: rekey-to-quantum-confirm-cta
-rekey: rekey-to-shared-confirm-cta
-rekey: rekey-to-standard-confirm-cta
-rekey: rekey_ledger_import_button  # needs a Ledger device
 rekey: rekey_quantum_create_button
-rekey: rekey_shared_create_button
-rekey: rekey_standard_add_account_button
 rekey: rescan-rekeyed-empty-skip
 rekey: rescan-rekeyed-retry
 rekey: rescan-rekeyed-row-*

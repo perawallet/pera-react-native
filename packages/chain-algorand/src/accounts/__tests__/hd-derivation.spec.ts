@@ -16,6 +16,7 @@ import {
     KeyContext,
 } from '@algorandfoundation/xhd-wallet-api'
 import { algorandHdDerivationRequest, hdDerivedKeyId } from '../hd-derivation'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 describe('hdDerivedKeyId', () => {
     it('keeps the stored key id format', () => {
@@ -38,7 +39,7 @@ describe('algorandHdDerivationRequest', () => {
                 BIP32DerivationType.Peikert,
             ),
         ).toEqual({
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
             path: "m/44'/283'/2'/0/5",
             id: 'seed-1-acc2-idx5-dt9',
             params: {
@@ -63,7 +64,7 @@ describe('algorandHdDerivationRequest', () => {
                 BIP32DerivationType.Khovratovich,
             ),
         ).toEqual({
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
             path: "m/44'/283'/0'/0/1",
             id: 'seed-1-acc0-idx1-dt32',
             params: {

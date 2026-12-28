@@ -51,6 +51,7 @@ import {
     useKMS,
     type HDWalletKeyResult,
 } from '@perawallet/wallet-core-kms'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     resetTestDatabase,
@@ -385,7 +386,8 @@ describe('Flow: an account enables chains as it is used on them', () => {
         const { address: ethereumAddress } = await keyDerivations
             .get('ethereum')
             .deriveAccount(kmsCore, walletId, 0, 0, {
-                scheme: 'secp256k1',
+                scheme: getProvider().chains.get('ethereum').descriptor.signing
+                    .schemes[0],
                 networkId: 'mainnet',
             })
         activeChainsForAddress = ['ethereum']

@@ -15,6 +15,10 @@ import type {
     WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../signing-schemes'
 import { accountType, AccountTypes, type AccountType } from './vocabulary'
 
 // Detection scans in this order, so the standalone kind must stay above
@@ -23,21 +27,21 @@ import { accountType, AccountTypes, type AccountType } from './vocabulary'
 export const algorandLocalKeyKinds: readonly LocalKeyKind[] = [
     {
         seed: SeedScheme.Bip39,
-        signingScheme: 'ed25519',
+        signingScheme: ALGORAND_ED25519_SCHEME,
         isHd: true,
         mnemonicWordCounts: [24, 12],
         isAutoDetected: true,
     },
     {
         seed: null,
-        signingScheme: 'ed25519',
+        signingScheme: ALGORAND_ED25519_SCHEME,
         isHd: false,
         mnemonicWordCounts: [25],
         isAutoDetected: true,
     },
     {
         seed: SeedScheme.Quantum,
-        signingScheme: 'falcon-1024',
+        signingScheme: ALGORAND_POST_QUANTUM_SCHEME,
         isHd: false,
         mnemonicWordCounts: [25],
         isAutoDetected: false,

@@ -23,7 +23,8 @@ import {
     type NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { ethereumHdPath } from '../accounts/hd-derivation'
+import { EVM_HD_PATH } from '../hd-path'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import type { EvmChain, EvmChainRow } from './types'
 
 export const NATIVE_ASSET_ID = 'native'
@@ -37,7 +38,7 @@ const networksOf = (row: EvmChainRow): readonly ChainNetwork[] =>
         displayName: network.displayName,
         isDefaultForTier: true,
         caip2: `eip155:${network.eip155ChainId}`,
-        nativeRef: { kind: 'evm', eip155ChainId: network.eip155ChainId },
+        nativeRef: { family: 'evm', eip155ChainId: network.eip155ChainId },
         status: 'active',
     }))
 
@@ -62,11 +63,9 @@ export const createEvmDescriptor = (row: EvmChainRow): ChainDescriptor => {
             decimals: row.nativeAsset.decimals,
         },
         signing: {
-            schemes: ['secp256k1'],
-            derivationPaths: {
-                secp256k1: ethereumHdPath,
-            },
-            rawKeySchemes: ['secp256k1'],
+            schemes: [EVM_SIGNING_SCHEME],
+            hdPaths: [EVM_HD_PATH],
+            rawKeySchemes: [EVM_SIGNING_SCHEME],
             standaloneSecret: 'privateKey',
         },
         protocol: {

@@ -85,6 +85,7 @@ import {
     vectorSignature,
 } from '../../signing/__tests__/fixtures'
 import { createEvmLedgerAppDriver } from '../driver'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const ethereumLedgerAppDriver = createEvmLedgerAppDriver(ETHEREUM)
 
@@ -205,7 +206,7 @@ describe('ethereumLedgerAppDriver', () => {
                     {
                         requestIndex: 0,
                         signer: SENDER,
-                        scheme: 'secp256k1',
+                        scheme: EVM_SIGNING_SCHEME,
                         bytes,
                     },
                 ])

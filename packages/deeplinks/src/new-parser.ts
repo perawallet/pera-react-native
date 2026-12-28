@@ -45,8 +45,8 @@ import {
     peraLinkTarget,
     resolvePeraLinkTarget,
     toLinkAssetRef,
-    toPeraKeyregAction,
-    toPeraPaymentData,
+    toPeraLinkAction,
+    toPeraLinkPaymentData,
 } from './pera-link-chain'
 import {
     decodeBase64Param,
@@ -169,7 +169,7 @@ export function parsePerawalletAppUri(
             amount,
             note: params.note,
             label: params.label,
-            chainData: toPeraPaymentData(params.xnote),
+            chainData: toPeraLinkPaymentData({ xnote: params.xnote }),
             senderAddress: params.senderAddress || undefined,
         } as TransferDeeplink
     }
@@ -177,22 +177,21 @@ export function parsePerawalletAppUri(
     if (cleanPath === 'keyreg') {
         if (!params.senderAddress && !params.address) return null
 
-        const chainData = toPeraKeyregAction({
-            sender: params.senderAddress || params.address,
-            keyregType:
-                params.type === 'online' || params.type === 'offline'
-                    ? params.type
-                    : undefined,
-            voteKey: params.voteKey || params.votekey,
-            selectionKey: params.selkey,
-            stateProofKey: params.sprfkey,
-            voteFirst: params.votefst,
-            voteLast: params.votelst,
-            voteKeyDilution: params.votekd,
-            feeParam: params.fee,
-            note: params.note,
-            xnote: params.xnote,
-        })
+        const chainData = toPeraLinkAction(
+            params.senderAddress || params.address,
+            {
+                type: params.type,
+                votekey: params.voteKey || params.votekey,
+                selkey: params.selkey,
+                sprfkey: params.sprfkey,
+                votefst: params.votefst,
+                votelst: params.votelst,
+                votekd: params.votekd,
+                fee: params.fee,
+                note: params.note,
+                xnote: params.xnote,
+            },
+        )
         if (!chainData) return null
 
         return {

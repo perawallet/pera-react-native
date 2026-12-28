@@ -27,6 +27,11 @@ import { usePrivateKeyImportChainId } from '../usePrivateKeyImportChainId'
 vi.unmock('@perawallet/wallet-core-accounts')
 
 const SECONDARY_CHAIN_ID = 'base'
+const SECP256K1_SCHEME = {
+    curve: 'secp256k1',
+    algorithm: 'ecdsa',
+    derivation: 'bip32',
+} as const
 
 const registerSecondaryEvmChain = (): void => {
     getProvider().chains.register(
@@ -35,9 +40,9 @@ const registerSecondaryEvmChain = (): void => {
             id: SECONDARY_CHAIN_ID,
             displayName: 'Base',
             signing: {
-                schemes: ['secp256k1'],
-                derivationPaths: {},
-                rawKeySchemes: ['secp256k1'],
+                schemes: [SECP256K1_SCHEME],
+                hdPaths: [],
+                rawKeySchemes: [SECP256K1_SCHEME],
                 standaloneSecret: 'privateKey',
             },
             enabledByDefault: false,

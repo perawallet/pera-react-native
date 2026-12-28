@@ -19,6 +19,7 @@ import {
     type UnsignedTransaction,
     i18nKey,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 // Shared fixture for specs that must exercise genuine algosdk Transactions:
 // hand-built literals with SDK-shaped fields are exactly what let
@@ -132,7 +133,7 @@ export const planFromPayload = (
         {
             requestIndex: 0,
             signer: from,
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             // Copied into this realm: jsdom's TextEncoder returns a foreign Uint8Array.
             payload: new Uint8Array(new TextEncoder().encode(from)),
             devicePayload: new Uint8Array(
@@ -173,7 +174,7 @@ export const fakeAlgorandTransactionPlanner = (): TransactionPlanner => ({
             {
                 requestIndex: 0,
                 signer: authorizer ?? transaction.sender.toString(),
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 payload: transaction.bytesToSign(),
                 // `bytesToSign` without its `TX` signing-domain prefix.
                 devicePayload: transaction.bytesToSign().slice(2),

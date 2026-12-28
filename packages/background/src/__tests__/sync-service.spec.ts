@@ -910,6 +910,143 @@ describe('SyncService', () => {
         })
     })
 
+    describe('quietSignalIntervalMs', () => {
+        const QUIET_MS = 10_000
+        let askedAt: number[] = []
+
+        const answer = (refresh: boolean) => async () => {
+            askedAt.push(Date.now())
+            return { refresh, round: null }
+        }
+        const gaps = () =>
+            askedAt.slice(1).map((time, index) => time - askedAt[index])
+
+        const startAfterFirstPass = async () => {
+            service = new SyncService({
+                queryClient,
+                stores: {
+                    ...createSyncStorePorts(),
+                    getChangeCursor: () => 42,
+                },
+                chains: chainsDep(),
+                quietSignalIntervalMs: QUIET_MS,
+            })
+            service.start()
+            await vi.advanceTimersByTimeAsync(50)
+        }
+
+        beforeEach(() => {
+            askedAt = []
+            mockSendShouldRefreshRequest.mockImplementation(answer(false))
+        })
+
+        it('asks a quiet scope less often and still prices it', async () => {
+            await startAfterFirstPass()
+            const { fetchAndPersistPrices } =
+                await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistPrices).mockClear()
+
+            await vi.advanceTimersByTimeAsync(60_000)
+
+            expect(askedAt.length).toBeGreaterThanOrEqual(4)
+            expect(askedAt.length).toBeLessThanOrEqual(6)
+            expect(fetchAndPersistPrices).toHaveBeenCalled()
+        })
+
+        it('asks again at the next tick after a changed answer', async () => {
+            mockSendShouldRefreshRequest
+                .mockImplementation(answer(true))
+                .mockImplementationOnce(answer(false))
+            await startAfterFirstPass()
+
+            await vi.advanceTimersByTimeAsync(7 * POLL_INTERVAL)
+
+            expect(gaps()).toEqual([
+                4 * POLL_INTERVAL,
+                POLL_INTERVAL,
+                POLL_INTERVAL,
+            ])
+        })
+
+        it('leaves a failing signal to the scope backoff', async () => {
+            mockSendShouldRefreshRequest
+                .mockImplementation(async () => {
+                    askedAt.push(Date.now())
+                    throw new Error('signal down')
+                })
+                .mockImplementationOnce(answer(false))
+            await startAfterFirstPass()
+
+            await vi.advanceTimersByTimeAsync(7 * POLL_INTERVAL)
+
+            expect(gaps()).toEqual([4 * POLL_INTERVAL, 2 * POLL_INTERVAL])
+        })
+
+        it('makes each scope wait on its own answers', async () => {
+            const ethereumSignal = vi.fn(async () => ({
+                changed: true,
+                cursor: 7,
+            }))
+            mockAdapters.ethereum = {
+                chainId: 'ethereum',
+                fetchChangeSignal: ethereumSignal,
+            }
+            mockChainList = [{ id: 'algorand' }, { id: 'ethereum' }]
+            mockAccounts.push({
+                id: 'eth',
+                name: 'eth',
+                custody: { kind: 'watch' },
+                chains: { ethereum: { address: '0xabc' } },
+            })
+            await startAfterFirstPass()
+
+            await vi.advanceTimersByTimeAsync(4 * POLL_INTERVAL)
+
+            expect(askedAt).toHaveLength(1)
+            expect(ethereumSignal).toHaveBeenCalledTimes(4)
+        })
+
+        it('asks when the device clock has moved back', async () => {
+            await startAfterFirstPass()
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+            askedAt = []
+
+            vi.setSystemTime(Date.now() - 60_000)
+            // The first tick reads the scope outright, its read time being ahead.
+            await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL)
+
+            expect(askedAt).toHaveLength(1)
+        })
+
+        it('forgets the wait on restart', async () => {
+            await startAfterFirstPass()
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+            askedAt = []
+
+            service.restart()
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL + 50)
+
+            expect(askedAt).toHaveLength(1)
+        })
+
+        it('asks on every tick without the option', async () => {
+            service = new SyncService({
+                queryClient,
+                stores: {
+                    ...createSyncStorePorts(),
+                    getChangeCursor: () => 42,
+                },
+                chains: chainsDep(),
+            })
+            service.start()
+            await vi.advanceTimersByTimeAsync(50)
+
+            await vi.advanceTimersByTimeAsync(4 * POLL_INTERVAL)
+
+            expect(askedAt).toHaveLength(4)
+        })
+    })
+
     it('updates last refreshed round when refresh is needed', async () => {
         mockSendShouldRefreshRequest.mockResolvedValue({
             refresh: true,

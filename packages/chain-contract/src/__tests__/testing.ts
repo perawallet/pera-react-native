@@ -12,6 +12,13 @@
 
 // The suites chain packages run against their own implementations; aliased
 // as `@perawallet/wallet-core-chain-contract/testing` by consumers, never built.
+export { TEST_SIGNING_SCHEMES } from './signing-schemes'
+export {
+    testHdPath,
+    FOUR_LEVEL_HD_PATH,
+    PURPOSE_HD_PATHS,
+    type TestHdWalk,
+} from './hd-paths'
 export { descriptorContractTests } from './descriptor-contract'
 export {
     capabilityAdapterContractTests,

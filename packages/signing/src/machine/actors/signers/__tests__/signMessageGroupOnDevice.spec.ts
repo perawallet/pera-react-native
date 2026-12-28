@@ -33,6 +33,7 @@ import {
     ErrorCategory,
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { registerFakeMessageSignerAdapter } from '../../../../__tests__/fakeMessageSignerAdapter'
 import { TEST_CHAIN_ID, ledgerAccount } from '../../../../__tests__/accounts'
 import {
@@ -60,7 +61,7 @@ const planned = (overrides: Partial<SigningRequest> = {}): SigningRequest[] => [
     {
         requestIndex: 0,
         signer: SIGNER,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         payload: new Uint8Array([5, 5]),
         devicePayload: DEVICE_PAYLOAD,
         ...overrides,
@@ -72,7 +73,7 @@ const signed: SignedMessage = {
     signature: {
         requestIndex: 0,
         signer: SIGNER,
-        scheme: 'ed25519',
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
         bytes: new Uint8Array([9, 9]),
     },
 }
@@ -158,7 +159,7 @@ describe('signMessageGroupOnDevice', () => {
             {
                 requestIndex: 0,
                 signer: SIGNER,
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 bytes: DEVICE_SIGNATURE,
             },
         ])

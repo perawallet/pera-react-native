@@ -23,15 +23,21 @@ export const HARDHAT_0_KEY_HEX =
     'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
 export const HARDHAT_0_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 
+const SECP256K1_SCHEME = {
+    curve: 'secp256k1',
+    algorithm: 'ecdsa',
+    derivation: 'bip32',
+}
+
 const registerKeyChain = (id: string): void => {
     getProvider().chains.register(
         {
             id,
             family: 'evm',
             signing: {
-                schemes: ['secp256k1'],
-                derivationPaths: {},
-                rawKeySchemes: ['secp256k1'],
+                schemes: [SECP256K1_SCHEME],
+                hdPaths: [],
+                rawKeySchemes: [SECP256K1_SCHEME],
                 standaloneSecret: 'privateKey',
             },
         } as unknown as ChainDescriptor,

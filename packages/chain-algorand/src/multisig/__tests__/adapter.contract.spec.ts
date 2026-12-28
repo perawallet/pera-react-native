@@ -18,6 +18,10 @@ import {
 import { multisigContractTests } from '@perawallet/wallet-core-multisig/testing'
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { algorandMultisigAdapter } from '../adapter'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../signing-schemes'
 
 const parameters = {
     version: 1,
@@ -49,6 +53,6 @@ multisigContractTests(() => algorandMultisigAdapter, {
         ),
     ),
     malformedAddress: 'NOT_AN_ALGORAND_ADDRESS',
-    participantScheme: 'ed25519',
-    nonParticipantScheme: 'falcon-1024',
+    participantScheme: ALGORAND_ED25519_SCHEME,
+    nonParticipantScheme: ALGORAND_POST_QUANTUM_SCHEME,
 })

@@ -11,14 +11,12 @@
  */
 
 import {
-    assertBip44PathMatches,
+    assertHdPathMatches,
     type HdIndex,
 } from '@perawallet/wallet-core-accounts'
-
-/** Algorand's SLIP-0044 coin type. */
-export const ALGORAND_COIN_TYPE = 283
+import { ALGORAND_HD_PATH } from '../hd-path'
 
 export const assertAlgorandBip44PathMatches = (
     path: string,
     index: HdIndex,
-): void => assertBip44PathMatches(path, index, ALGORAND_COIN_TYPE)
+): void => assertHdPathMatches(path, index, ALGORAND_HD_PATH)

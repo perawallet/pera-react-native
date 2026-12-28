@@ -10,10 +10,11 @@
  limitations under the License
  */
 
-import type {
-    AddressCodec,
-    AddressShape,
-    ParsedPaymentUri,
+import {
+    isSameSigningScheme,
+    type AddressCodec,
+    type AddressShape,
+    type ParsedPaymentUri,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     deriveQuantumAddress,
@@ -26,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { isAlgorandNativeAssetId } from '../descriptor'
+import { ALGORAND_POST_QUANTUM_SCHEME } from '../signing-schemes'
 import { readArc90Uri, writeArc90PaymentUri } from '../deeplinks/arc90'
 
 // One character short of each end the short form shows: a poisoner missing
@@ -50,7 +52,7 @@ const algorandAddressShape = (input: string): AddressShape => {
 export const algorandAddressCodec: AddressCodec = {
     chainId: ALGORAND_CHAIN_ID,
     fromPublicKey: (publicKey, opts) =>
-        opts.scheme === 'falcon-1024'
+        isSameSigningScheme(opts.scheme, ALGORAND_POST_QUANTUM_SCHEME)
             ? deriveQuantumAddress(publicKey)
             : encodeAlgorandAddress(publicKey),
     isValid: address => isValidAlgorandAddress(address),
