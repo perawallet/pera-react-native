@@ -1729,6 +1729,30 @@ describe('useSwapForm', () => {
             )
         })
 
+        it.each([
+            ['clears the amounts when part of the swap was sent', true, null],
+            [
+                'keeps the amount for any other failure',
+                undefined,
+                new Decimal(5),
+            ],
+        ])('%s', async (_, isPartlySent, expected) => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'error',
+                message: 'body text',
+                title: 'resolved.title',
+                isPartlySent,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockErrorToast).toHaveBeenCalledOnce()
+            expect(result.current.payAmount).toEqual(expected)
+        })
+
         it('re-quotes without opening the sheet when the selected quote was already ordered', async () => {
             const result = await selectAQuote()
             mockIsQuoteOrdered = true

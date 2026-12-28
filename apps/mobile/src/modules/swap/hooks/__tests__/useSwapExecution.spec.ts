@@ -31,6 +31,7 @@ import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-alg
 import {
     SwapDestinationChainError,
     SwapDestinationNotReadyError,
+    SwapPartlySentError,
 } from '@packages/swaps/src/errors'
 import {
     useSwapExecution,
@@ -1226,6 +1227,25 @@ describe('useSwapExecution', () => {
         expect(result.current.error?.message).toBe(
             'swap.execution.quantum_fee_unsupported',
         )
+    })
+
+    it('says part of the swap went through and marks it as not to be retried', async () => {
+        failWith({
+            phase: 'submission',
+            reason: 'partly-sent',
+            error: new SwapPartlySentError(['group-1-id']),
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'submission',
+            title: 'swap.execution.partly_sent_title',
+            message: 'swap.execution.partly_sent_body',
+            isPartlySent: true,
+        })
     })
 
     it('carries the resolved title for a submission failure', async () => {

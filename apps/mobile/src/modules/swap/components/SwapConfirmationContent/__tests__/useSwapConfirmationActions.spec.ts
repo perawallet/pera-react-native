@@ -336,6 +336,7 @@ describe('useSwapConfirmationActions', () => {
             kind: 'error',
             phase: 'submission',
             message: 'Pool drained',
+            isPartlySent: true,
         })
 
         const { result } = renderHook(() =>
@@ -352,6 +353,7 @@ describe('useSwapConfirmationActions', () => {
         expect(mockResolve).toHaveBeenCalledWith({
             kind: 'error',
             message: 'Pool drained',
+            isPartlySent: true,
         })
         expect(mockSchedule).not.toHaveBeenCalled()
         expect(mockPlaySuccess).not.toHaveBeenCalled()
