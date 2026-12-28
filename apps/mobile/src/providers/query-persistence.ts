@@ -52,6 +52,9 @@ export const QUERY_PREFIX_POLICY: Record<string, 'persist' | 'never'> = {
     'evm-contracts': 'never',
     // Calldata and the signer's address, valid for one block.
     'evm-simulations': 'never',
+    // Domain and username are sealed on purpose, so the set of services a
+    // person holds logins for must never reach the plaintext cache.
+    logins: 'never',
     onramp: 'never',
     passkeys: 'never',
     // Read fresh every launch: an old list would refuse a chain the backend

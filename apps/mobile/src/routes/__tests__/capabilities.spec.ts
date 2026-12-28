@@ -23,6 +23,11 @@ describe('route capabilities', () => {
         // regression. deepLinkPaste is web-only (native keeps the qrScanner
         // camera instead — the two flags are mutually exclusive per platform).
         // ledgerUsb follows the native OS (Android only); the specs run as iOS.
+        // passwordManager is on here only in the platform sense (native can
+        // host it; the credential provider is compiled in for non-production
+        // variants); the surface itself ships dark behind the
+        // enable_password_manager remote flag and never opens in production,
+        // see useIsPasswordManagerEnabled.
         const {
             vaultSecuritySettings,
             connectionsSettings,
@@ -94,6 +99,9 @@ describe('route capabilities', () => {
             connectionsSettings: true,
             ledgerUsb: true,
             hapticFeedback: false,
+            // No OS credential provider to fill into on web, so the remote
+            // flag alone must never be able to surface the password manager.
+            passwordManager: false,
         })
     })
 

@@ -298,7 +298,7 @@ patchedDependencies:
   # and drops it unwiped; the patch zeroes each copy once the call returns. Keep
   # until upstream does the same.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Ten unrelated reasons, none configurable through plugin options:
+  # Eleven unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -334,6 +334,10 @@ patchedDependencies:
   #   place, where upstream deletes it before adding the new one.
   # - iOS asks which account to use when a site has several passkeys, and
   #   answers PRF only from the root the credential was derived from.
+  # - The password manager proof of concept: password credentials and an
+  #   Android autofill service read logins from the same keystore records, and
+  #   iOS publishes password identities alongside passkey ones. Upstream is
+  #   passkey-only.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value

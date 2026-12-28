@@ -20,6 +20,7 @@ import { useCapability } from '@hooks/useCapability'
 import { rekeyRequirementFor } from '@hooks/capabilityRequirements'
 import { useIsLanguageSelectionEnabled } from '@hooks/useIsLanguageSelectionEnabled'
 import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
+import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
 import { routeCapabilities } from '@routes/capabilities'
 import { withLanguageParam } from '@modules/webview'
 import type { IconName } from '@components/core'
@@ -43,6 +44,7 @@ export type SettingsOptionSection = {
 export const useSettingsOptions = () => {
     const { t, currentLanguage } = useLanguage()
     const isLanguageSelectionEnabled = useIsLanguageSelectionEnabled()
+    const isPasswordManagerEnabled = useIsPasswordManagerEnabled()
     const isCloudBackupAvailable = useIsCloudBackupAvailable()
     const isCloudBackupConfigured = useCloudBackupStore(state =>
         state.isConfigured(),
@@ -128,6 +130,15 @@ export const useSettingsOptions = () => {
                                   route: 'PasskeysSettings',
                                   icon: 'person-key',
                                   title: t('settings.main.passkeys_title'),
+                              } satisfies SettingsOptionItem,
+                          ]
+                        : []),
+                    ...(isPasswordManagerEnabled
+                        ? [
+                              {
+                                  route: 'PasswordList',
+                                  icon: 'key',
+                                  title: t('settings.passwords.title'),
                               } satisfies SettingsOptionItem,
                           ]
                         : []),
@@ -231,6 +242,7 @@ export const useSettingsOptions = () => {
         t,
         currentLanguage,
         isLanguageSelectionEnabled,
+        isPasswordManagerEnabled,
         isCloudBackupAvailable,
         isCloudBackupConfigured,
         needsCloudBackupConfirmation,

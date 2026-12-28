@@ -16,6 +16,7 @@ import type { NativeStackHeaderProps } from '@react-navigation/native-stack'
 import { createAppStackNavigator } from '@routes/createAppStackNavigator'
 import { screenListeners } from '@routes/listeners'
 import { routeCapabilities } from '@routes/capabilities'
+import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
 import { VaultSecuritySettingsScreen } from './vault-security'
 import { SettingsScreen } from '@modules/settings/screens/SettingsScreen'
 import { SettingsSecurityScreen } from '@modules/security/routes'
@@ -36,6 +37,12 @@ import {
     type CloudBackupStackParamList,
 } from '@modules/cloud-backup'
 import { ConnectionsSettingsScreen } from '@modules/settings/screens/ConnectionsSettingsScreen'
+import {
+    AddPasswordScreen,
+    EditPasswordScreen,
+    PasswordListScreen,
+    ViewPasswordScreen,
+} from '@modules/passwords'
 
 import {
     DeveloperSettingsStackNavigator,
@@ -61,6 +68,10 @@ export type SettingsStackParamsList = {
         NavigatorScreenParams<WalletConnectSettingsStackParamsList>
     >
     PasskeysSettings: undefined
+    PasswordList: undefined
+    AddPassword: undefined
+    EditPassword: { id: string }
+    ViewPassword: { id: string }
     ConnectionsSettings: undefined
     CurrencySettings: undefined
     MainCurrencySettings: undefined
@@ -75,6 +86,8 @@ export type SettingsStackParamsList = {
 const SettingsStack = createAppStackNavigator()
 
 export const SettingsStackNavigator = () => {
+    const isPasswordManagerEnabled = useIsPasswordManagerEnabled()
+
     return (
         <SettingsStack.Navigator
             initialRouteName='SettingsHome'
@@ -147,6 +160,34 @@ export const SettingsStackNavigator = () => {
                         title: 'screens.passkeys',
                     }}
                     component={SettingsPasskeyScreen}
+                />
+            )}
+            {isPasswordManagerEnabled && (
+                <SettingsStack.Screen
+                    name='PasswordList'
+                    options={{ title: 'settings.passwords.title' }}
+                    component={PasswordListScreen}
+                />
+            )}
+            {isPasswordManagerEnabled && (
+                <SettingsStack.Screen
+                    name='AddPassword'
+                    options={{ title: 'settings.passwords.add_action' }}
+                    component={AddPasswordScreen}
+                />
+            )}
+            {isPasswordManagerEnabled && (
+                <SettingsStack.Screen
+                    name='EditPassword'
+                    options={{ title: 'settings.passwords.edit_action' }}
+                    component={EditPasswordScreen}
+                />
+            )}
+            {isPasswordManagerEnabled && (
+                <SettingsStack.Screen
+                    name='ViewPassword'
+                    options={{ title: 'settings.passwords.title' }}
+                    component={ViewPasswordScreen}
                 />
             )}
             {routeCapabilities.connectionsSettings && (
