@@ -1839,6 +1839,25 @@ describe('useSwapForm', () => {
             )
         })
 
+        it('says a swap not seen to land is submitted rather than complete', async () => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'confirm',
+                isPaidOutLater: false,
+                isUnconfirmed: true,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'send_funds.success.pending_title',
+                expect.stringContaining('send_funds.success.pending_subtitle'),
+            )
+            expect(mockSuccessToast).not.toHaveBeenCalled()
+        })
+
         it('registers the swap to resume in a tab only while the confirm sheet is open', async () => {
             const result = await selectAQuote()
             mockRequestBottomSheet.mockImplementationOnce(async () => {

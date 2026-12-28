@@ -24,7 +24,7 @@ import { SwapDetailsSection } from './SwapDetailsSection'
 import { useStyles } from './styles'
 
 export type SwapConfirmationResult =
-    | { kind: 'confirm'; isPaidOutLater: boolean }
+    | { kind: 'confirm'; isPaidOutLater: boolean; isUnconfirmed?: boolean }
     | { kind: 'cancelled' }
     // Shared-account swap proposed to the backend; the co-signer must approve
     // from their inbox before it submits. The form shows an informational

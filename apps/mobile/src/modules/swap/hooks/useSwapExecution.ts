@@ -80,7 +80,8 @@ export type SwapExecutionError = {
 // synchronously after `await`. React state (`status`, `error`) has not
 // re-rendered yet at that point, so reading those fields would be stale.
 export type SwapExecutionOutcome =
-    | { kind: 'success'; isPaidOutLater: boolean }
+    // `isUnconfirmed`: broadcast, but not seen to land yet.
+    | { kind: 'success'; isPaidOutLater: boolean; isUnconfirmed?: boolean }
     | { kind: 'cancelled' }
     // Shared-account swap proposed; co-signer must approve before it submits.
     | { kind: 'pending-cosign' }
@@ -584,6 +585,7 @@ export const useSwapExecution = ({
                 return {
                     kind: 'success',
                     isPaidOutLater: result.isPaidOutLater ?? false,
+                    ...(result.isUnconfirmed ? { isUnconfirmed: true } : {}),
                 }
             }
             if (result.kind === 'user-rejected') {

@@ -908,6 +908,16 @@ export const useSwapForm = (
         // follows it.
         const isCrossChainQuote = selectedQuote.routeKind === 'cross-chain'
         const isTracked = isCrossChainQuote || result.isPaidOutLater
+        if (result.isUnconfirmed && !isTracked) {
+            const title = t('send_funds.success.pending_title')
+            const body = t('send_funds.success.pending_subtitle', {
+                network: chainDisplayNameOf(scope.chainId) ?? scope.chainId,
+            })
+            infoToast(title, body)
+            completeTabResume({ title, body })
+            resetAmounts()
+            return
+        }
         let successTitle = t('swap.execution.success_title')
         if (isCrossChainQuote) {
             successTitle = t('swap.tracking.started')
