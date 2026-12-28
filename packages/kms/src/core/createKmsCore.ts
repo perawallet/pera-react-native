@@ -43,19 +43,12 @@ import type {
     KmsDerivationRequest,
     KmsDerivedKey,
     KmsImportRequest,
-    KmsKeyScheme,
+    KmsSigningScheme,
     Secp256k1ChildRef,
     Secp256k1DerivationRequest,
     Secp256k1ImportRequest,
 } from './types'
 
-// The schemes the ed25519 `deriveChild`/`importRawKey` paths accept. secp256k1
-// has its own primitives below.
-const ED25519_PATH_SCHEMES: ReadonlySet<string> = new Set<KmsKeyScheme>([
-    'ed25519',
-])
-
-const SECP256K1_SCHEME: KmsKeyScheme = 'secp256k1'
 const ED25519_SEED_LENGTH = 32
 const SECP256K1_DIGEST_LENGTH = 32
 
@@ -70,11 +63,20 @@ export type KmsCoreDeps = {
 
 export type KmsCore = ReturnType<typeof createKmsCore>
 
-const assertSupportedScheme = (scheme: string): void => {
-    if (!ED25519_PATH_SCHEMES.has(scheme)) {
-        throw new KeyManagementError(`Unsupported key scheme: ${scheme}`)
-    }
-}
+const unsupportedScheme = ({
+    curve,
+    algorithm,
+    derivation,
+}: KmsSigningScheme): KeyManagementError =>
+    new KeyManagementError(
+        `Unsupported key scheme: ${curve}/${algorithm}/${derivation}`,
+    )
+
+const isKeyOf = (
+    scheme: KmsSigningScheme,
+    curve: string,
+    algorithm: string,
+): boolean => scheme.curve === curve && scheme.algorithm === algorithm
 
 const assertId = (id: Optional<string>): void => {
     if (typeof id !== 'string' || id.length === 0) {
@@ -130,13 +132,22 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
         }
     }
 
-    /** Derives and persists the child, returning only its keystore id. */
+    /**
+     * Derives and persists a BIP32-Ed25519 child, returning only its keystore
+     * id.
+     */
     const deriveChild = async (
         seedKeyId: KeyId,
         request: KmsDerivationRequest,
         domain: string,
     ): Promise<KeyId> => {
-        assertSupportedScheme(request.scheme)
+        const { scheme } = request
+        if (
+            scheme.derivation !== 'bip32-ed25519' ||
+            !isKeyOf(scheme, 'ed25519', 'eddsa')
+        ) {
+            throw unsupportedScheme(scheme)
+        }
         assertId(request.id)
         const keyStore = deps.keyStore()
         if (!keyStore.deriveFromSeed) {
@@ -157,9 +168,14 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
         request: KmsDerivationRequest,
         domain: string,
     ): Promise<KmsDerivedKey> => {
-        if (request.scheme === SECP256K1_SCHEME) {
+        const { scheme } = request
+        if (scheme.derivation === 'bip32') {
+            if (!isKeyOf(scheme, 'secp256k1', 'ecdsa')) {
+                throw unsupportedScheme(scheme)
+            }
             return deriveSecp256k1Child(seedKeyId, request, domain)
         }
+        // Refuses every derivation but BIP32-Ed25519.
         const keyPairId = await deriveChild(seedKeyId, request, domain)
         // Derived children are `extractable: false`, so `export` would throw;
         // the store snapshot keeps the public half.
@@ -173,20 +189,25 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
     }
 
     /**
-     * Imports a raw Ed25519 private key (the 32-byte seed). `bytes` is zeroed
-     * before this returns or throws, whatever the outcome.
+     * Imports a raw private key: the 32-byte seed for Ed25519, the scalar for
+     * secp256k1. `bytes` is zeroed before this returns or throws, whatever the
+     * outcome.
      */
     const importRawKey = async (
         bytes: Uint8Array,
         request: KmsImportRequest,
         domain: string,
     ): Promise<KmsDerivedKey> => {
-        if (request.scheme === SECP256K1_SCHEME) {
+        // The bytes are already the key, so the derivation plays no part.
+        const { scheme } = request
+        if (isKeyOf(scheme, 'secp256k1', 'ecdsa')) {
             return importSecp256k1Key(bytes, request, domain)
         }
         let pair: Optional<nacl.SignKeyPair>
         try {
-            assertSupportedScheme(request.scheme)
+            if (!isKeyOf(scheme, 'ed25519', 'eddsa')) {
+                throw unsupportedScheme(scheme)
+            }
             assertId(request.id)
             if (bytes.length !== ED25519_SEED_LENGTH) {
                 throw new InvalidKeyError(request.id)

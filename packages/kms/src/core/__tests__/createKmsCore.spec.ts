@@ -22,9 +22,15 @@ import {
 import { SeedScheme, SIGNING_ACCESS_DOMAIN } from '../../constants'
 import { AccessControlPermission } from '../../models'
 import { createKmsCore } from '../createKmsCore'
-import type { KmsDerivationRequest } from '../types'
+import type { KmsDerivationRequest, KmsSigningScheme } from '../types'
 
 const FOREIGN_DOMAIN = 'evil.example'
+
+const ED25519: KmsSigningScheme = {
+    curve: 'ed25519',
+    algorithm: 'eddsa',
+    derivation: 'bip32-ed25519',
+}
 
 const seed = (id: string, pera?: Record<string, unknown>): Key => ({
     id,
@@ -47,7 +53,7 @@ const child = (id: string, parentKeyId: string, publicKey?: Uint8Array) =>
 const request = (
     overrides: Partial<KmsDerivationRequest> = {},
 ): KmsDerivationRequest => ({
-    scheme: 'ed25519',
+    scheme: ED25519,
     path: "m/44'/283'/0'/0/0",
     id: 'seed-1-acc0-idx0-dt9',
     params: { mode: 'peikert', metadata: { account: 0 } },
@@ -104,7 +110,7 @@ describe('createKmsCore', () => {
             await expect(
                 makeCore().importRawKey(
                     rawKey(),
-                    { scheme: 'ed25519', id: 'imp', parentKeyId: 'seed-1' },
+                    { scheme: ED25519, id: 'imp', parentKeyId: 'seed-1' },
                     FOREIGN_DOMAIN,
                 ),
             ).rejects.toBeInstanceOf(KeyAccessError)
@@ -115,7 +121,7 @@ describe('createKmsCore', () => {
             await expect(
                 makeCore().importRawKey(
                     rawKey(),
-                    { scheme: 'ed25519', id: 'imp' },
+                    { scheme: ED25519, id: 'imp' },
                     FOREIGN_DOMAIN,
                 ),
             ).rejects.toBeInstanceOf(KeyAccessError)
@@ -157,11 +163,41 @@ describe('createKmsCore', () => {
     })
 
     describe('unsupported scheme', () => {
-        test.each(['secp256r1', 'falcon-1024'])(
-            'deriveFromSeed rejects %s before the keystore is reached',
-            async scheme => {
+        test.each<[string, KmsSigningScheme]>([
+            ['SLIP-10 ed25519', { ...ED25519, derivation: 'slip10' }],
+            ['underived ed25519', { ...ED25519, derivation: null }],
+            ['BIP32-Ed25519 on another curve', { ...ED25519, curve: 'secp256k1' }],
+            ['BIP32-Ed25519 signing ECDSA', { ...ED25519, algorithm: 'ecdsa' }],
+            [
+                'BIP-32 on another curve',
+                { curve: 'ed25519', algorithm: 'ecdsa', derivation: 'bip32' },
+            ],
+            [
+                'BIP-32 signing Schnorr',
+                {
+                    curve: 'secp256k1',
+                    algorithm: 'schnorr',
+                    derivation: 'bip32',
+                },
+            ],
+            [
+                'post-quantum',
+                { curve: null, algorithm: 'falcon-1024', derivation: null },
+            ],
+        ])(
+            'deriving rejects %s before the keystore is reached',
+            async (_, scheme) => {
+                const core = makeCore()
+
                 await expect(
-                    makeCore().deriveFromSeed(
+                    core.deriveFromSeed(
+                        'seed-1',
+                        request({ scheme }),
+                        SIGNING_ACCESS_DOMAIN,
+                    ),
+                ).rejects.toBeInstanceOf(KeyManagementError)
+                await expect(
+                    core.deriveChild(
                         'seed-1',
                         request({ scheme }),
                         SIGNING_ACCESS_DOMAIN,
@@ -171,9 +207,20 @@ describe('createKmsCore', () => {
             },
         )
 
-        test.each(['secp256r1', 'falcon-1024'])(
+        test.each<[string, KmsSigningScheme]>([
+            ['a lattice key', { ...ED25519, curve: null }],
+            ['ed25519 signing ECDSA', { ...ED25519, algorithm: 'ecdsa' }],
+            [
+                'secp256k1 signing Schnorr',
+                {
+                    curve: 'secp256k1',
+                    algorithm: 'schnorr',
+                    derivation: 'bip32',
+                },
+            ],
+        ])(
             'importRawKey rejects %s and still zeroes the input',
-            async scheme => {
+            async (_, scheme) => {
                 const bytes = rawKey()
                 await expect(
                     makeCore().importRawKey(
@@ -186,6 +233,20 @@ describe('createKmsCore', () => {
                 expect(bytes.every(b => b === 0)).toBe(true)
             },
         )
+
+        test('importRawKey takes a key of a scheme that is never derived', async () => {
+            await makeCore().importRawKey(
+                rawKey(),
+                {
+                    scheme: { ...ED25519, derivation: null },
+                    id: 'imp',
+                    parentKeyId: 'seed-1',
+                },
+                SIGNING_ACCESS_DOMAIN,
+            )
+
+            expect(importKey).toHaveBeenCalledTimes(1)
+        })
     })
 
     describe('key ids', () => {
@@ -240,7 +301,7 @@ describe('createKmsCore', () => {
             await expect(
                 makeCore().importRawKey(
                     bytes,
-                    { scheme: 'ed25519', id: '' },
+                    { scheme: ED25519, id: '' },
                     SIGNING_ACCESS_DOMAIN,
                 ),
             ).rejects.toBeInstanceOf(KeyManagementError)
@@ -251,7 +312,7 @@ describe('createKmsCore', () => {
             await makeCore().importRawKey(
                 rawKey(),
                 {
-                    scheme: 'ed25519',
+                    scheme: ED25519,
                     id: 'seed-1-ed25519',
                     parentKeyId: 'seed-1',
                 },
@@ -268,6 +329,25 @@ describe('createKmsCore', () => {
     })
 
     describe('derivation result', () => {
+        test('deriveFromSeed with BIP32-Ed25519 hands the engine the path, id and params', async () => {
+            await makeCore().deriveFromSeed(
+                'seed-1',
+                request(),
+                SIGNING_ACCESS_DOMAIN,
+            )
+
+            expect(deriveFromSeed).toHaveBeenCalledWith(
+                'seed-1',
+                "m/44'/283'/0'/0/0",
+                {
+                    mode: 'peikert',
+                    metadata: { account: 0 },
+                    algorithm: 'EdDSA',
+                    id: 'seed-1-acc0-idx0-dt9',
+                },
+            )
+        })
+
         test('deriveFromSeed returns the keystore id and the stored public key', async () => {
             const result = await makeCore().deriveFromSeed(
                 'seed-1',
@@ -319,7 +399,7 @@ describe('createKmsCore', () => {
             const expected = nacl.sign.keyPair.fromSeed(rawKey()).publicKey
             const result = await makeCore().importRawKey(
                 bytes,
-                { scheme: 'ed25519', id: 'imp', parentKeyId: 'seed-1' },
+                { scheme: ED25519, id: 'imp', parentKeyId: 'seed-1' },
                 SIGNING_ACCESS_DOMAIN,
             )
             expect(result).toEqual({ keyPairId: 'imp', publicKey: expected })
@@ -332,7 +412,7 @@ describe('createKmsCore', () => {
             await expect(
                 makeCore().importRawKey(
                     bytes,
-                    { scheme: 'ed25519', id: 'imp' },
+                    { scheme: ED25519, id: 'imp' },
                     SIGNING_ACCESS_DOMAIN,
                 ),
             ).rejects.toThrow('import boom')
@@ -344,7 +424,7 @@ describe('createKmsCore', () => {
             await expect(
                 makeCore().importRawKey(
                     bytes,
-                    { scheme: 'ed25519', id: 'imp' },
+                    { scheme: ED25519, id: 'imp' },
                     FOREIGN_DOMAIN,
                 ),
             ).rejects.toBeInstanceOf(KeyAccessError)
@@ -356,7 +436,7 @@ describe('createKmsCore', () => {
             await expect(
                 makeCore().importRawKey(
                     bytes,
-                    { scheme: 'ed25519', id: 'imp' },
+                    { scheme: ED25519, id: 'imp' },
                     SIGNING_ACCESS_DOMAIN,
                 ),
             ).rejects.toBeInstanceOf(InvalidKeyError)
