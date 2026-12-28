@@ -52,4 +52,9 @@ final class NotificationCategoriesTests: XCTestCase {
 
         XCTAssertEqual(NotificationCategories.merged(existing: once), once)
     }
+
+    func testIdsMatchTheNotificationServiceExtension() {
+        XCTAssertEqual(NotificationCategories.signRequestId, NotificationCategory.signRequest)
+        XCTAssertEqual(NotificationCategories.generalId, NotificationCategory.general)
+    }
 }
