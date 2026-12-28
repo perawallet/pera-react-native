@@ -12,10 +12,11 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import { useWebViewNavigationGuard } from '../useWebViewNavigationGuard'
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { deeplinkAdapters } from '@perawallet/wallet-core-deeplinks'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     registerEthereumChain,
     registerLegacyAddressCodec,
@@ -280,6 +281,126 @@ describe('useWebViewNavigationGuard', () => {
             ),
         ).toBe(false)
         expect(handleDeepLink).not.toHaveBeenCalled()
+    })
+
+    describe('browser deeplinks', () => {
+        const TARGET = 'https://next.example/?a=1&b=2'
+        const LINK = `perawallet://app/internal-browser?url=${encodeURIComponent(TARGET)}`
+        const DISCOVER_LINK = `perawallet://app/discover-browser?url=${encodeURIComponent(TARGET)}`
+
+        const renderWithWebview = (isTrustedOrigin: boolean) => {
+            const injectJavaScript = vi.fn()
+            const { result } = renderHook(() =>
+                useWebViewNavigationGuard({
+                    isTrustedOrigin,
+                    pageUrl: 'https://page.example/',
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    webviewRef: { current: { injectJavaScript } } as any,
+                }),
+            )
+            return {
+                injectJavaScript,
+                follow: (url: string, isTopFrame = true) =>
+                    result.current.onShouldStartLoadWithRequest(
+                        request(url, isTopFrame),
+                    ),
+            }
+        }
+
+        it.each([LINK, DISCOVER_LINK])(
+            'load in the same WebView for an untrusted page, never a new sheet (%s)',
+            link => {
+                const { follow, injectJavaScript } = renderWithWebview(false)
+
+                expect(follow(link)).toBe(false)
+
+                expect(handleDeepLink).not.toHaveBeenCalled()
+                const [script] = injectJavaScript.mock.calls[0]
+                const assign = vi.fn()
+                new Function('window', script)({ location: { assign } })
+                expect(assign).toHaveBeenCalledExactlyOnceWith(TARGET)
+            },
+        )
+
+        describe('on Android, which cannot tell a frame from the page', () => {
+            const originalOS = Platform.OS
+
+            beforeEach(() => {
+                Platform.OS = 'android'
+            })
+
+            afterEach(() => {
+                Platform.OS = originalOS
+            })
+
+            it.each([LINK, DISCOVER_LINK])(
+                'are dropped for an untrusted page (%s)',
+                link => {
+                    const warn = vi
+                        .spyOn(logger, 'warn')
+                        .mockImplementation(() => {})
+                    const { follow, injectJavaScript } =
+                        renderWithWebview(false)
+
+                    expect(follow(link)).toBe(false)
+
+                    expect(injectJavaScript).not.toHaveBeenCalled()
+                    expect(handleDeepLink).not.toHaveBeenCalled()
+                    expect(warn).toHaveBeenCalledExactlyOnceWith(
+                        expect.any(String),
+                        { type: expect.any(String), host: 'page.example' },
+                    )
+                },
+            )
+
+            it('still open a sheet for the trusted Discover origin', () => {
+                const { follow } = renderWithWebview(true)
+
+                expect(follow(LINK)).toBe(false)
+
+                expect(handleDeepLink).toHaveBeenCalledWith(
+                    LINK,
+                    false,
+                    'in-app',
+                )
+            })
+        })
+
+        it('do nothing when an iframe fires them on an untrusted page', () => {
+            const { follow, injectJavaScript } = renderWithWebview(false)
+
+            expect(follow(LINK, false)).toBe(false)
+
+            expect(handleDeepLink).not.toHaveBeenCalled()
+            expect(injectJavaScript).not.toHaveBeenCalled()
+        })
+
+        it('do nothing when an iframe fires them, even on the trusted origin', () => {
+            const { follow, injectJavaScript } = renderWithWebview(true)
+
+            expect(follow(LINK, false)).toBe(false)
+
+            expect(handleDeepLink).not.toHaveBeenCalled()
+            expect(injectJavaScript).not.toHaveBeenCalled()
+        })
+
+        it('still open a sheet for the trusted Discover origin', () => {
+            const { follow } = renderWithWebview(true)
+
+            expect(follow(LINK)).toBe(false)
+
+            expect(handleDeepLink).toHaveBeenCalledWith(LINK, false, 'in-app')
+        })
+
+        it('leave a url the browser refuses to the dispatcher, which says so', () => {
+            const { follow, injectJavaScript } = renderWithWebview(false)
+            const link = `perawallet://app/internal-browser?url=${encodeURIComponent('http://plain.example')}`
+
+            expect(follow(link)).toBe(false)
+
+            expect(injectJavaScript).not.toHaveBeenCalled()
+            expect(handleDeepLink).toHaveBeenCalledWith(link, false, 'in-app')
+        })
     })
 
     describe('ethereum: links', () => {

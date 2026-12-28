@@ -21,6 +21,7 @@ import {
 } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
 import { useLanguage } from '@hooks/useLanguage'
@@ -128,6 +129,7 @@ export const DiscoverDappsScreen = () => {
                     align='right'
                     items={screen.sortOptions.map(option => ({
                         label: option.label,
+                        testID: `discover_dapps_sort_${option.id}`,
                         onPress: () => screen.selectSort(option.id),
                         isSelected: option.id === screen.sort,
                     }))}
@@ -193,7 +195,16 @@ export const DiscoverDappsScreen = () => {
                 renderItem={renderRow}
                 keyExtractor={item => item.dapp.url}
                 ListHeaderComponent={header}
-                ListEmptyComponent={renderEmpty()}
+                ListEmptyComponent={
+                    <OfflineTolerantView
+                        isOffline={screen.isOffline}
+                        onRetry={screen.retry}
+                        offlineTestID='discover_dapps_offline'
+                        style={styles.empty}
+                    >
+                        {renderEmpty()}
+                    </OfflineTolerantView>
+                }
                 ListFooterComponent={footer}
             />
         </PWScreen>

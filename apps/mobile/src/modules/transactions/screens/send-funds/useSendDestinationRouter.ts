@@ -44,8 +44,8 @@ import { useRecipientPoisoningGate } from './useRecipientPoisoningGate'
  * rules live in exactly one place.
  *
  * Every receiver is first screened for address poisoning, which may ask the
- * user to confirm it. An unknown external receiver then needs an on-chain
- * opt-in lookup, so `resolveDestination` defers that case and the effect below
+ * user to confirm it. A receiver not known to hold the asset then needs an
+ * on-chain opt-in lookup, so `resolveDestination` defers that case and the effect below
  * completes it once the query settles — `isResolvingDestination` is `true`
  * while screening and during the lookup so the caller can show a spinner
  * instead of the picker.
@@ -58,8 +58,7 @@ export const useSendDestinationRouter = () => {
     const { selectedAssetId, setDestination, setSendMode } = useSendFunds()
     const isNativeAssetId = useIsNativeAssetId(scope)
     const accounts = useAllAccounts()
-    const [pendingExternalAddress, setPendingExternalAddress] =
-        useState<Nullable<string>>(null)
+    const [pendingAddress, setPendingAddress] = useState<Nullable<string>>(null)
 
     const assetIDs = useMemo(
         () => (selectedAssetId ? [selectedAssetId] : []),
@@ -81,11 +80,12 @@ export const useSendDestinationRouter = () => {
         useNavigation<StackNavigationProp<SendFundsStackParamList>>()
 
     const {
-        data: externalAccountInfo,
-        isFetching: isCheckingExternalOptIn,
-        isSuccess: isExternalQuerySuccess,
-        isError: isExternalQueryError,
-    } = useOnChainAccountStateQuery(pendingExternalAddress ?? '', scope)
+        data: receiverAccountInfo,
+        isFetching: isCheckingOptIn,
+        isSuccess: isReceiverQuerySuccess,
+        isError: isReceiverQueryError,
+        isPaused: isReceiverQueryPaused,
+    } = useOnChainAccountStateQuery(pendingAddress ?? '', scope)
 
     const canUseAssetInbox = useCapability({
         chain: { chainId: scope.chainId, capability: 'assetInbox' },
@@ -114,28 +114,66 @@ export const useSendDestinationRouter = () => {
     }, [canUseAssetInbox, scope, errorToast, t, setSendMode, navigation])
 
     useEffect(() => {
-        if (!pendingExternalAddress || !selectedAsset) return
+        if (!pendingAddress || !selectedAsset) return
 
-        if (!isExternalQuerySuccess && !isExternalQueryError) return
+        if (isReceiverQueryPaused) {
+            setPendingAddress(null)
+            errorToast(
+                t('common.offline_mode'),
+                t('common.offline_mode_description'),
+            )
+            return
+        }
 
-        const isReceiverOptedIn = externalAccountInfo?.holdings.some(
+        // A receiver looked up before still has that answer while the new read
+        // runs, and may have opted in or out since.
+        if (isCheckingOptIn) return
+
+        if (!receiverAccountInfo || !isReceiverQuerySuccess) {
+            if (isReceiverQueryError) {
+                setPendingAddress(null)
+                errorToast(
+                    t('send_funds.destination.error_title'),
+                    t('send_funds.destination.error_body'),
+                )
+            }
+            return
+        }
+
+        const isReceiverOptedIn = receiverAccountInfo.holdings.some(
             holding => holding.assetId === selectedAsset.assetId,
+        )
+
+        const receiver = findAccountByAddressOn(
+            accounts,
+            scope.chainId,
+            pendingAddress,
         )
 
         if (isReceiverOptedIn) {
             setSendMode('normal')
             navigation.navigate('ConfirmTransaction')
+        } else if (receiver && canSignWith(receiver, accounts, scope.chainId)) {
+            // Express send: local account, we handle opt-in + transfer
+            setSendMode('express')
+            navigation.navigate('ExpressSend')
         } else {
             routeToInbox()
         }
 
-        setPendingExternalAddress(null)
+        setPendingAddress(null)
     }, [
-        pendingExternalAddress,
-        externalAccountInfo,
-        isExternalQuerySuccess,
-        isExternalQueryError,
+        pendingAddress,
+        receiverAccountInfo,
+        isReceiverQuerySuccess,
+        isReceiverQueryError,
+        isReceiverQueryPaused,
+        isCheckingOptIn,
+        errorToast,
+        t,
         selectedAsset,
+        accounts,
+        scope.chainId,
         setSendMode,
         navigation,
         routeToInbox,
@@ -197,39 +235,18 @@ export const useSendDestinationRouter = () => {
                 return
             }
 
-            // Check if receiver is a local account we can sign for
-            const receiver = findAccountByAddressOn(
-                accounts,
-                scope.chainId,
-                address,
-            )
-            const isLocalSignable =
-                !!receiver && canSignWith(receiver, accounts, scope.chainId)
-
-            if (isLocalSignable) {
-                // Express send: local account, we handle opt-in + transfer
-                setSendMode('express')
-                navigation.navigate('ExpressSend')
-                return
-            }
-
-            if (receiver) {
-                routeToInbox()
-                return
-            }
-
-            setPendingExternalAddress(address)
+            // Not in the stored holdings, which also read empty for an account
+            // that has not synced: only the chain can say it is not opted in.
+            setPendingAddress(address)
         },
         [
             requiresAssetOptIn,
             isNativeAssetId,
             selectedAsset,
-            accounts,
             accountBalances,
             setSendMode,
             setDestination,
             navigation,
-            routeToInbox,
             scope.chainId,
             errorToast,
             t,
@@ -259,10 +276,10 @@ export const useSendDestinationRouter = () => {
     return {
         selectedAsset,
         resolveDestination,
-        // True while the receiver is screened, and while an unknown external
-        // receiver's opt-in status is resolved on-chain; navigation for the
-        // latter happens in the effect once it settles.
-        isResolvingDestination: isCheckingExternalOptIn || isScreeningRecipient,
+        // True while the receiver is screened, and while its opt-in status is
+        // resolved on-chain; navigation for the latter happens in the effect
+        // once it settles.
+        isResolvingDestination: isCheckingOptIn || isScreeningRecipient,
         isReady,
         isAssetUnavailable,
     }

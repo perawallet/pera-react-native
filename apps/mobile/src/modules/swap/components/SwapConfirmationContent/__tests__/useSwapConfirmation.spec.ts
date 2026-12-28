@@ -26,7 +26,7 @@ import { useSwapConfirmation } from '../useSwapConfirmation'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
-const { STYLES, mockUseAssetsQuery } = vi.hoisted(() => ({
+const { STYLES, mockUseAssetsQuery, thresholds } = vi.hoisted(() => ({
     STYLES: {
         detailValue: { name: 'detailValue' },
         priceImpactLow: { name: 'priceImpactLow' },
@@ -34,7 +34,24 @@ const { STYLES, mockUseAssetsQuery } = vi.hoisted(() => ({
         priceImpactHigh: { name: 'priceImpactHigh' },
     },
     mockUseAssetsQuery: vi.fn(),
+    thresholds: { low: 1, high: 5 },
 }))
+
+vi.mock('@perawallet/wallet-core-remote-config', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@perawallet/wallet-core-remote-config')
+        >()
+    return {
+        ...actual,
+        useRemoteConfig: () => ({
+            getNumberValue: (key: string) =>
+                key === actual.RemoteConfigKeys.swap_price_impact_low_threshold
+                    ? thresholds.low
+                    : thresholds.high,
+        }),
+    }
+})
 
 vi.mock('../styles', () => ({ useStyles: () => STYLES }))
 
@@ -112,6 +129,7 @@ const mockCurrency = (usdToPreferred: (usd: Decimal) => Decimal | null) =>
 describe('useSwapConfirmation', () => {
     beforeEach(() => {
         mockHaptics.warning.mockClear()
+        Object.assign(thresholds, { low: 1, high: 5 })
         mockUseSwapNetworkFeeWarning.mockReturnValue(null)
         mockUseAssetsQuery.mockReset()
         mockUseAssetsQuery.mockImplementation((_scope, ids: string[]) => ({
@@ -235,6 +253,7 @@ describe('useSwapConfirmation', () => {
         expect(mockUseAssetsQuery).toHaveBeenCalledWith(
             { chainId: 'ethereum', networkId: 'mainnet' },
             ['0'],
+            { fetchMissing: true },
         )
     })
 
@@ -254,8 +273,12 @@ describe('useSwapConfirmation', () => {
 
         expect(result.current.inAsset).toBe(ASSETS['0'])
         expect(result.current.outAsset).toBe(ASSETS['31566704'])
-        expect(mockUseAssetsQuery).toHaveBeenCalledWith(SCOPE, ['0'])
-        expect(mockUseAssetsQuery).toHaveBeenCalledWith(SCOPE, ['31566704'])
+        expect(mockUseAssetsQuery).toHaveBeenCalledWith(SCOPE, ['0'], {
+            fetchMissing: true,
+        })
+        expect(mockUseAssetsQuery).toHaveBeenCalledWith(SCOPE, ['31566704'], {
+            fetchMissing: true,
+        })
     })
 
     it('leaves the assets unresolved while the asset query has no data', () => {
@@ -529,6 +552,23 @@ describe('useSwapConfirmation', () => {
 
             expect(result.current.hasHighPriceImpact).toBe(hasHighPriceImpact)
             expect(result.current.priceImpactDisplay).toBe(priceImpactDisplay)
+            expect(result.current.priceImpactStyle).toBe(STYLES[style])
+        },
+    )
+    it.each([
+        ['1', false, 'priceImpactLow'],
+        ['3', false, 'priceImpactMedium'],
+        ['4', true, 'priceImpactHigh'],
+    ] as const)(
+        'grades a %s%% price impact by the remote thresholds',
+        (impact, hasHighPriceImpact, style) => {
+            Object.assign(thresholds, { low: 2, high: 4 })
+
+            const { result } = renderConfirmation(
+                makeQuote({ priceImpact: new Decimal(impact) }),
+            )
+
+            expect(result.current.hasHighPriceImpact).toBe(hasHighPriceImpact)
             expect(result.current.priceImpactStyle).toBe(STYLES[style])
         },
     )

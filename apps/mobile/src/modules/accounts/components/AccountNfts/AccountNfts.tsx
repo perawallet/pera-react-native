@@ -143,6 +143,7 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                     <PWTouchableOpacity
                                         style={styles.manageButton}
                                         onPress={() => void openManageSheet()}
+                                        testID='nfts_manage_button'
                                     >
                                         <PWIcon
                                             name='sliders'
@@ -162,6 +163,7 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                             accessibilityLabel={t(
                                                 'account_details.nfts.add',
                                             )}
+                                            testID='nfts_add_button'
                                         />
                                     )}
                                 </PWView>
@@ -174,6 +176,7 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                             'account_details.nfts.search_placeholder',
                                         )}
                                         onChangeText={setSearchFilter}
+                                        testID='nfts_search_input'
                                     />
                                 </PWView>
                                 <PWView style={styles.layoutToggle}>
@@ -189,6 +192,7 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                         accessibilityLabel={t(
                                             'account_details.nfts.grid_view',
                                         )}
+                                        testID='nfts_layout_grid'
                                     >
                                         <PWIcon
                                             name='grid-view'
@@ -207,6 +211,7 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                         accessibilityLabel={t(
                                             'account_details.nfts.list_view',
                                         )}
+                                        testID='nfts_layout_list'
                                     >
                                         <PWIcon
                                             name='list-view'

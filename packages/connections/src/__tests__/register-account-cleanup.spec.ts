@@ -146,6 +146,42 @@ describe('disconnectConnectionsForAccount', () => {
         ])
     })
 
+    it('keeps the sessions of an address another account still holds', async () => {
+        const disconnect = activateRegistry()
+        persistedConnections.list.mockResolvedValue([
+            connection('walletconnect', ['AAAA']),
+            { ...connection('injected', ['AAAA']), kind: 'injected' },
+        ])
+
+        await disconnectConnectionsForAccount({
+            accountAddress: 'AAAA',
+            heldChainIds: ['base'],
+        })
+
+        expect(disconnect).not.toHaveBeenCalled()
+    })
+
+    it('drops a session an earlier removal revoked though the address is held again', async () => {
+        const disconnect = activateRegistry()
+        const address = `0x${'AA'.repeat(20)}`
+        revokeThrough({ [address.toLowerCase()]: 10 })
+        persistedConnections.list.mockResolvedValue([
+            { ...connection('before', [address]), kind: 'injected' },
+            { ...connection('after', [address]), createdAt: 20 },
+        ])
+
+        try {
+            await disconnectConnectionsForAccount({
+                accountAddress: address,
+                heldChainIds: ['algorand'],
+            })
+        } finally {
+            revokeThrough({})
+        }
+
+        expect(disconnect.mock.calls).toEqual([['before']])
+    })
+
     it('matches an EVM address whatever its checksum casing', async () => {
         const disconnect = activateRegistry()
         persistedConnections.list.mockResolvedValue([

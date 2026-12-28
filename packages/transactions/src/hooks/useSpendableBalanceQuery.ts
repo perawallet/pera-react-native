@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useCallback } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type {
@@ -23,6 +24,10 @@ export type UseSpendableBalanceQueryResult = {
     data: Optional<SpendableBalance>
     /** True while `data` is missing or still answers an earlier input. */
     isPending: boolean
+    /** The read failed and no answer is held for this input. */
+    isError: boolean
+    /** Reads again now. */
+    refresh: () => void
 }
 
 export const useSpendableBalanceQuery = (
@@ -37,6 +42,11 @@ export const useSpendableBalanceQuery = (
         placeholderData: keepPreviousData,
     })
 
+    const { refetch } = query
+    const refresh = useCallback(() => {
+        void refetch()
+    }, [refetch])
+
     return {
         // A skipped query still carries the last input's answer as placeholder
         // (TanStack applies it to disabled queries); with no input there is none.
@@ -44,5 +54,7 @@ export const useSpendableBalanceQuery = (
         // TanStack reports a skipped query as pending. Placeholder data is the
         // answer for an earlier input, so it still counts as pending.
         isPending: isEnabled && (query.isPending || query.isPlaceholderData),
+        isError: isEnabled && query.isLoadingError,
+        refresh,
     }
 }

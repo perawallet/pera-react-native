@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
     cardBalance: '150' as string | null,
     owner: null as unknown,
     pending: null as unknown,
+    pendingRead: { isLoading: false, isUnavailable: false },
+    refetchPending: vi.fn(),
+    refetchBalance: vi.fn(),
     isFocused: true,
 }))
 
@@ -31,7 +34,7 @@ vi.mock('../../../hooks', () => ({
             mocks.cardBalance === null ? null : new Decimal(mocks.cardBalance),
         isLoading: false,
         isOffline: false,
-        refetch: vi.fn(),
+        refetch: mocks.refetchBalance,
     }),
     useCardOwnerAccount: () => mocks.owner,
 }))
@@ -41,7 +44,8 @@ vi.mock('@perawallet/wallet-core-card', async () => ({
     useCardPendingWithdrawalQuery: () => ({
         pending: mocks.pending,
         waitTimeSeconds: 20,
-        isLoading: false,
+        ...mocks.pendingRead,
+        refetch: mocks.refetchPending,
         invalidate: vi.fn(),
     }),
 }))
@@ -80,6 +84,7 @@ describe('useCardWithdrawScreen', () => {
         mocks.cardBalance = '150'
         mocks.owner = owner
         mocks.pending = null
+        mocks.pendingRead = { isLoading: false, isUnavailable: false }
         mocks.isFocused = true
     })
 
@@ -88,6 +93,35 @@ describe('useCardWithdrawScreen', () => {
 
         expect(result.current.balanceDisplay).toBe('150.00')
         expect(result.current.destinationAccount).toBe(owner)
+    })
+
+    it.each([
+        ['loading', { isLoading: true, isUnavailable: false }, null],
+        [
+            'unavailable',
+            { isLoading: false, isUnavailable: true },
+            'peraCard.withdraw.status_error',
+        ],
+    ])(
+        'holds the form back while the open request is %s',
+        (_, pendingRead, bodyKey) => {
+            mocks.pendingRead = pendingRead
+            const { result } = renderHook(() => useCardWithdrawScreen())
+            type(result, ['5'])
+
+            expect(result.current.isWithdrawDisabled).toBe(true)
+            expect(result.current.unavailableBodyKey).toBe(bodyKey)
+        },
+    )
+
+    it('retries only what could not be read', () => {
+        mocks.pendingRead = { isLoading: false, isUnavailable: true }
+        const { result } = renderHook(() => useCardWithdrawScreen())
+
+        result.current.onRetry()
+
+        expect(mocks.refetchPending).toHaveBeenCalledTimes(1)
+        expect(mocks.refetchBalance).not.toHaveBeenCalled()
     })
 
     it('never shows more than can be withdrawn', () => {
@@ -114,7 +148,9 @@ describe('useCardWithdrawScreen', () => {
         type(result, ['5'])
 
         expect(result.current.balanceDisplay).toBe('---')
-        expect(result.current.isBalanceUnavailable).toBe(true)
+        expect(result.current.unavailableBodyKey).toBe(
+            'peraCard.credits.error_body',
+        )
         expect(result.current.isWithdrawDisabled).toBe(true)
     })
 

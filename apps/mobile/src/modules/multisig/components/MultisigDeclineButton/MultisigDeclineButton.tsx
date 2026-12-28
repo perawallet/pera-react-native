@@ -68,6 +68,7 @@ export const MultisigDeclineButton = ({
             isDisabled={isDisabled || isDeclining}
             isLoading={isDeclining}
             style={style}
+            testID='multisig_decline_button'
         />
     )
 }

@@ -17,6 +17,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { Decimal } from 'decimal.js'
 import {
+    endDatabaseSessions,
     runMigrations,
     migrations,
     type Database,
@@ -55,7 +56,7 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
     getOpenSubmissionAttempts: vi.fn().mockResolvedValue([]),
 }))
 
-import { upsertTransactions } from '../../db'
+import { getTransactionHistory, upsertTransactions } from '../../db'
 import { useTransactionHistoryQuery } from '../useTransactionHistoryQuery'
 
 const ADDRESS = 'ACCT1'
@@ -152,5 +153,57 @@ describe('useTransactionHistoryQuery over a migrated database', () => {
 
         expect(result.current.transactions).toEqual([swap, close])
         expect(mocks.fetchTransactionHistory).not.toHaveBeenCalled()
+    })
+
+    it('does not save a page read from the network once the database was cleared', async () => {
+        const fetched = makeTx({ id: 'FETCHED' })
+        let finishRead: (page: unknown) => void = () => undefined
+        mocks.fetchTransactionHistory.mockReturnValue(
+            new Promise(resolve => {
+                finishRead = resolve
+            }),
+        )
+
+        const { result } = renderHook(
+            () =>
+                useTransactionHistoryQuery({ accountAddress: ADDRESS, scope }),
+            {
+                wrapper: ({ children }: { children: React.ReactNode }) =>
+                    React.createElement(
+                        QueryClientProvider,
+                        { client: queryClient },
+                        children,
+                    ),
+            },
+        )
+
+        await waitFor(() =>
+            expect(mocks.fetchTransactionHistory).toHaveBeenCalled(),
+        )
+        await endDatabaseSessions()
+        finishRead({
+            transactions: [fetched],
+            pagination: {
+                hasNextPage: false,
+                hasPreviousPage: false,
+                nextUrl: null,
+                previousUrl: null,
+                totalFetched: 1,
+            },
+            currentRound: 0,
+        })
+
+        await waitFor(() =>
+            expect(result.current.transactions).toEqual([fetched]),
+        )
+        await new Promise(resolve => setTimeout(resolve, 50))
+
+        expect(
+            await getTransactionHistory({
+                accountAddress: ADDRESS,
+                scope,
+                limit: 10,
+            }),
+        ).toEqual([])
     })
 })

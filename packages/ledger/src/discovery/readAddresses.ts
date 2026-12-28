@@ -20,7 +20,10 @@ import type {
     LedgerTransportProvider,
 } from '@perawallet/wallet-extension-ledger-shared'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { withLedgerConnectionTimeout } from './ledgerTimeouts'
+import {
+    closeLedgerTransport,
+    withLedgerConnectionTimeout,
+} from './ledgerTimeouts'
 
 /**
  * The first of `chainIds` whose device app can read an address back for
@@ -76,6 +79,6 @@ export const readLedgerAddresses = async ({
         }
         return addresses
     } finally {
-        await transport.disconnect().catch(() => undefined)
+        await closeLedgerTransport(transport)
     }
 }

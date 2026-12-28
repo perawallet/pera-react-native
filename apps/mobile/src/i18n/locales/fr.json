@@ -1149,7 +1149,7 @@
             "add_success": "Compte ajouté",
             "add_error": "Impossible d’ajouter ce compte. Veuillez réessayer.",
             "delete_sheet_title": "Supprimer du Cloud Backup ?",
-            "delete_sheet_body": "Cette action supprimera définitivement la sauvegarde de ce compte dans le cloud. Vous pourrez la refaire depuis votre appareil à tout moment.",
+            "delete_sheet_body": "Cette action supprimera définitivement la sauvegarde de ce compte dans le cloud. Toute phrase de récupération ou clé privée enregistrée avec lui sera également supprimée. Assurez-vous d’en avoir votre propre copie.",
             "delete_sheet_confirm": "Supprimer",
             "delete_sheet_cancel": "Annuler",
             "keep_action": "Conserver",
@@ -2107,6 +2107,7 @@
             "status_waiting": "Prêt à finaliser dans {{seconds}} s",
             "status_ready": "Prêt à finaliser. Confirmez la transaction pour transférer les fonds sur votre compte.",
             "status_none": "Aucun retrait en cours.",
+            "status_error": "Impossible de vérifier si un retrait est en cours.",
             "complete_button": "Finaliser le retrait",
             "cancel_button": "Annuler le retrait",
             "in_progress_button": "Retrait en cours",
@@ -2531,6 +2532,7 @@
         "inbox": {
             "empty_title": "Aucun message en attente",
             "empty_body": "La boîte de réception contient les actifs en attente de votre acceptation : les actifs Algorand qui vous ont été envoyés avant que vous n’ayez effectué l’opt-in, et les tokens sur des réseaux comme Ethereum que Pera n’a pas vérifiés. Les invitations à des comptes partagés et les demandes de signature arrivent aussi ici.",
+            "partly_failed": "Certaines demandes n'ont pas pu être chargées",
             "asa_requests_one": "1 actif entrant",
             "asa_requests_other": "{{count}} actifs entrants",
             "multisig_sign": {
@@ -3659,7 +3661,8 @@
             "fee_shortfall": {
                 "title": "Pas assez de {{symbol}} pour les frais",
                 "body": "Cet envoi peut coûter jusqu’à {{fee}} de frais. Réduisez le montant ou choisissez des frais plus lents.",
-                "body_non_native": "Cet envoi peut coûter jusqu’à {{fee}} de frais sur {{network}}. Ajoutez des {{symbol}} ou choisissez des frais plus lents."
+                "body_non_native": "Cet envoi peut coûter jusqu’à {{fee}} de frais sur {{network}}. Ajoutez des {{symbol}} ou choisissez des frais plus lents.",
+                "body_fixed_fee": "Cet envoi coûte {{fee}} de frais de réseau. Ajoutez des {{symbol}} à ce compte et réessayez."
             },
             "fee_unavailable": {
                 "title": "Impossible d’estimer les frais",
@@ -4214,6 +4217,11 @@
             "title_app_clear": "Effacer les données de l’app",
             "title_app_update": "Mettre à jour l’app",
             "title_app_delete": "Supprimer l’app",
+            "title_asset_create": "Créer un actif",
+            "title_asset_update": "Modifier les rôles de l’actif",
+            "title_asset_destroy": "Détruire l’actif",
+            "title_asset_freeze": "Geler l’actif",
+            "title_asset_unfreeze": "Dégeler l’actif",
             "title_clawback": "Récupération",
             "title_contract_interaction": "Interaction avec un contrat",
             "token_contract": "Contrat du jeton {{symbol}}",
@@ -4420,7 +4428,14 @@
             "app_update_warning": "Cette transaction remplace le code de l’application {{id}}. Veuillez l’examiner attentivement avant de signer.",
             "app_update_group_warning": "Ce groupe de transactions remplace le code d’une application. Veuillez l’examiner attentivement avant de signer.",
             "app_delete_warning": "Cette transaction supprime définitivement l’application {{id}}. Veuillez l’examiner attentivement avant de signer.",
-            "app_delete_group_warning": "Ce groupe de transactions supprime définitivement une application. Veuillez l’examiner attentivement avant de signer."
+            "app_delete_group_warning": "Ce groupe de transactions supprime définitivement une application. Veuillez l’examiner attentivement avant de signer.",
+            "asset_roles_warning": "Cette transaction définit qui contrôle l’actif {{id}}. Un rôle laissé vide ne pourra plus jamais être attribué. Veuillez l’examiner attentivement avant de signer.",
+            "asset_roles_group_warning": "Ce groupe de transactions définit qui contrôle un actif. Un rôle laissé vide ne pourra plus jamais être attribué. Veuillez l’examiner attentivement avant de signer.",
+            "asset_destroy_warning": "Cette transaction détruit définitivement l’actif {{id}}. Veuillez l’examiner attentivement avant de signer.",
+            "asset_destroy_group_warning": "Ce groupe de transactions détruit définitivement un actif. Veuillez l’examiner attentivement avant de signer.",
+            "non_participation_warning": "Cette transaction marque le compte suivant comme non participant : {{address}}.",
+            "non_participation_group_warning": "Ce groupe de transactions marque l’un de vos comptes comme non participant.",
+            "non_participation_warning_bold": "C’est définitif. Le compte ne pourra plus jamais être en ligne ni gagner de récompenses de staking. Veuillez l’examiner attentivement avant de signer."
         },
         "fee_warning": {
             "title": "Frais non standard",
@@ -4454,7 +4469,8 @@
             "reserve": "Réserve",
             "freeze_addr": "Adresse de gel",
             "clawback": "Adresse de clawback",
-            "metadata_hash": "Métadonnées"
+            "metadata_hash": "Métadonnées",
+            "no_role": "Aucun"
         },
         "asset_freeze": {
             "target": "Compte ciblé",
@@ -4470,7 +4486,8 @@
             "state_proof_key": "Clé de preuve d’état",
             "status": "Statut d’enregistrement",
             "online": "En ligne",
-            "offline": "Hors ligne"
+            "offline": "Hors ligne",
+            "non_participating": "Définitivement non participant"
         },
         "heartbeat": {
             "description": "Un heartbeat prouve qu’un compte est toujours en ligne et participe au consensus Algorand. Aucun fonds n’est déplacé.",
@@ -4958,7 +4975,7 @@
         "order_review": {
             "xo_title": "Récapitulatif du swap",
             "pay_in_address": "Adresse de paiement",
-            "send_to_address": "Envoyez {{amount}} à cette adresse.",
+            "send_to_address": "Envoyez {{amount}} à cette adresse. Le montant doit arriver en totalité : si votre wallet ou votre plateforme d’échange déduit des frais du montant envoyé, ajoutez-les à ce montant.",
             "address": "Adresse",
             "address_tag_label": "Tag d’adresse / mémo",
             "cancel_order": "Annuler la commande",
@@ -5103,6 +5120,7 @@
             "default_title": "Ledger n° {{index}}",
             "can_be_signed_by": "Peut être signé par",
             "can_sign_for": "Peut signer pour ces comptes",
+            "can_sign_for_unknown": "Nous n’avons pas pu vérifier si d’autres comptes sont rekeyés vers celui-ci.",
             "error": "Impossible de charger les informations du compte.",
             "retry": "Réessayer"
         },

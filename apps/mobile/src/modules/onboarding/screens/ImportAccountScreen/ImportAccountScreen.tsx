@@ -78,6 +78,7 @@ export const ImportAccountScreen = () => {
                 accessibilityLabel={t(
                     'onboarding.import_account.support_options.title',
                 )}
+                testID='import_account_support_options_button'
             />
         ),
     })

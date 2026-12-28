@@ -20,14 +20,15 @@ import { encodeToBase64, type Optional } from '@perawallet/wallet-core-shared'
  * Online iff a participation key is actually being registered.
  *
  * `nonParticipation` is NOT the offline flag — it means "never participate
- * again", and a plain de-registration leaves it false. Branching on it alone
- * labelled every offline keyreg "Online".
+ * again", and a plain de-registration leaves it false. It gets its own status
+ * because "Offline" reads as something the account can undo.
  */
 export const getKeyRegType = (tx: AlgorandTransactionView): KeyRegType => {
     const keyreg = tx.keyregTransaction
-    return keyreg?.voteParticipationKey && !keyreg.nonParticipation
-        ? 'online'
-        : 'offline'
+    if (keyreg?.nonParticipation) {
+        return 'non_participating'
+    }
+    return keyreg?.voteParticipationKey ? 'online' : 'offline'
 }
 
 /**

@@ -10,17 +10,15 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import {
-    useBackupContactReview,
-    type BackupContact,
-} from '../../hooks/useBackupContactReview'
+import { useBackupContactReview } from '../../hooks/useBackupContactReview'
 import type { CloudBackupStackParamList } from '../../routes/types'
+import { contactRow, type BackupItemRowData } from '../../utils/backupItemRows'
 
 type UseCloudBackupContactsResult = {
-    contacts: BackupContact[]
+    items: BackupItemRowData[]
     isBackedUp: (id: string) => boolean
     notBackedUpCount: number
     availableFromBackupCount: number
@@ -42,7 +40,7 @@ export const useCloudBackupContacts = (): UseCloudBackupContactsResult => {
     } = useBackupContactReview()
 
     return {
-        contacts,
+        items: useMemo(() => contacts.map(contactRow), [contacts]),
         isBackedUp,
         notBackedUpCount: notBackedUpContacts.length,
         availableFromBackupCount: availableFromBackup.length,

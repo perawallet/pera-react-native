@@ -274,6 +274,13 @@ export const mergeWalletCandidates = (
             ? []
             : next.accounts),
     ]
+    // A failed check leaves a chain's entry without the proof of activity.
+    const foundActive = ({ chains }: LocalAccount): AccountChains =>
+        Object.fromEntries(
+            Object.entries(chains).filter(
+                ([, entry]) => entry?.enabledBy === 'discovery',
+            ),
+        )
     const byIndex = new Map<string, LocalAccount>()
     const unindexed: LocalAccount[] = []
     for (const account of kept) {
@@ -289,7 +296,11 @@ export const mergeWalletCandidates = (
             earlier
                 ? {
                       ...account,
-                      chains: { ...earlier.chains, ...account.chains },
+                      chains: {
+                          ...earlier.chains,
+                          ...account.chains,
+                          ...foundActive(earlier),
+                      },
                   }
                 : account,
         )

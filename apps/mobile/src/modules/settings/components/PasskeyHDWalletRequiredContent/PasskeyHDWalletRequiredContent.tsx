@@ -48,6 +48,7 @@ export const PasskeyHDWalletRequiredContent = () => {
                     variant='primary'
                     onPress={dismiss}
                     title={t('settings.passkeys.hd_wallet_required_dismiss')}
+                    testID='passkey_hd_wallet_required_close'
                 />
             </PWView>
         </PWView>

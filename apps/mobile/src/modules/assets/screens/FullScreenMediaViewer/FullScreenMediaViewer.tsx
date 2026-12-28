@@ -53,6 +53,7 @@ export const FullScreenMediaViewer = ({
                         variant='primary'
                         onPress={dismiss}
                         accessibilityLabel={t('common.close.label')}
+                        testID='full_screen_media_close'
                     />
                 }
             />

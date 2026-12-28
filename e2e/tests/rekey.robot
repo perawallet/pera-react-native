@@ -25,7 +25,7 @@ Rekey To Standard Reaches Target Selection
     Wait Until Page Contains Element    ${STANDARD_SELECT_TARGET}    timeout=15s
 
 Rekey To Standard Is Blocked On An Unfunded Source
-    [Tags]    id:rekey.standard.underfunded    p1
+    [Tags]    id:rekey.standard.underfunded    p1    smoke-money
     Add Account To Wallet
     Open Standard Rekey Intro
     Tap    ${STANDARD_INTRO_START}
@@ -33,7 +33,7 @@ Rekey To Standard Is Blocked On An Unfunded Source
     Rekey Should Be Blocked As Underfunded    ${STANDARD_UNDERFUNDED}    ${STANDARD_CONFIRM_CTA}
 
 Rekey To Standard Can Be Confirmed From A Funded Source
-    [Tags]    id:rekey.standard.funded-confirm    p1    needs-funded    excludefromci
+    [Tags]    id:rekey.standard.funded-confirm    p1    needs-funded    excludefromci    smoke-money
     [Teardown]    Leave Testnet
     Skip Unless Env Set    E2E_FUNDED_MNEMONIC    E2E_FUNDED_ADDRESS
     Use Account From Environment    E2E_FUNDED_MNEMONIC    ${FUNDED_ADDRESS}

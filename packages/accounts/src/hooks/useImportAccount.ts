@@ -14,7 +14,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { useCreateAccount } from './useCreateAccount'
 import { useHDImportSession } from './useHDImportSession'
-import { useAccountsStore } from '../store'
+import { blockingHolder, useAccountsStore } from '../store'
 import type { WalletAccount } from '../models'
 import { DuplicateAccountError } from '../errors'
 import {
@@ -22,7 +22,7 @@ import {
     requireSingleKeyAccounts,
     type LocalKeySeed,
 } from '../chain-adapter'
-import { findAddressHolder, seedOf } from '../credentials'
+import { seedOf } from '../credentials'
 import { localKeyKindOf } from '../import-formats'
 import { requirePasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 
@@ -41,7 +41,7 @@ export const useImportAccount = (scope: ChainScope) => {
     const { removeKeyAndChildren } = useKMS({
         getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds,
     })
-    const { saveAccount } = useCreateAccount(scope)
+    const { saveAccount, saveAccountOverWatch } = useCreateAccount(scope)
     const { prepareImport } = useHDImportSession(scope)
 
     // Shared by every single-key import: if the wallet already holds
@@ -57,9 +57,13 @@ export const useImportAccount = (scope: ChainScope) => {
     // both on one seed record), so this must never delete a seed a SIBLING
     // account still depends on: a duplicate second account would otherwise
     // delete the first one's just-persisted signing key.
-    const throwIfDuplicate = async (address: string, seedKeyId: string) => {
+    const throwIfDuplicate = async (
+        address: string,
+        seedKeyId: string,
+        replacesWatch: boolean,
+    ) => {
         const accounts = useAccountsStore.getState().accounts
-        const holder = findAddressHolder(accounts, scope, address)
+        const holder = blockingHolder(accounts, scope, address, replacesWatch)
         if (!holder) return
 
         const seedStillNeeded = accounts.some(
@@ -79,11 +83,21 @@ export const useImportAccount = (scope: ChainScope) => {
     return async ({
         mnemonicIndices,
         seed,
+        replacesWatch = false,
+        expectedAddress,
+        assertCanSave,
     }: {
         /** Wordlist indices (`mnemonicWordsToIndices`) — never the phrase
          * itself. Caller owns zeroing after the import resolves. */
         mnemonicIndices: Uint16Array
         seed: LocalKeySeed
+        /** Put a single-key account in place of a watch account at its
+         * address instead of throwing `DuplicateAccountError`. */
+        replacesWatch?: boolean
+        /** Single-key imports only: the one address the words must restore. */
+        expectedAddress?: string
+        /** Throws once a single-key import must no longer store its account; the key it made is removed. */
+        assertCanSave?: () => void
     }): Promise<ImportAccountResult> => {
         if (localKeyKindOf(scope.chainId, seed)?.isHd) {
             const { walletKeyId } = await prepareImport({
@@ -99,19 +113,33 @@ export const useImportAccount = (scope: ChainScope) => {
                 seed,
                 mnemonicIndices,
                 isHeld: address =>
-                    !!findAddressHolder(
+                    !!blockingHolder(
                         useAccountsStore.getState().accounts,
                         scope,
                         address,
+                        replacesWatch,
                     ),
+                expectedAddress,
             },
             scope,
-            async ({ account, seedKeyId }) => {
+            async ({ account, seedKeyId, isNewSeed }) => {
+                try {
+                    assertCanSave?.()
+                } catch (error) {
+                    const isSeedUsed = useAccountsStore
+                        .getState()
+                        .accounts.some(held => seedOf(held) === seedKeyId)
+                    if (isNewSeed && !isSeedUsed) {
+                        await removeKeyAndChildren(seedKeyId).catch(() => {})
+                    }
+                    throw error
+                }
                 const address = account.chains[scope.chainId]?.address
                 if (address !== undefined) {
-                    await throwIfDuplicate(address, seedKeyId)
+                    await throwIfDuplicate(address, seedKeyId, replacesWatch)
                 }
-                await saveAccount(account)
+                if (replacesWatch) await saveAccountOverWatch(account)
+                else await saveAccount(account)
             },
         )
     }

@@ -13,7 +13,11 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { SECONDS_PER_DAY } from '@perawallet/wallet-core-config'
-import type { Database } from '@perawallet/wallet-core-database'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+    type Database,
+} from '@perawallet/wallet-core-database'
 import {
     fetchTransactionHistory,
     getChainDataValue,
@@ -99,13 +103,15 @@ const groupIntoWindows = (
  * cosmetics. Termination does not depend on the row coming back: a page that
  * does not contain it settles it with the facts the read path already resolves,
  * so it leaves the work list either way. Only a failed request keeps the retry.
+ * Resolves to whether there was nothing to repair.
  */
 export async function backfillSwapAssetFacts({
     db,
     scope,
     accountAddress,
     fetchHistory = defaultFetchHistory,
-}: BackfillParams): Promise<void> {
+}: BackfillParams): Promise<boolean> {
+    const session = openDatabaseSession()
     let windows: Window[]
     try {
         const rows = await getRowsByChainData({
@@ -118,27 +124,33 @@ export async function backfillSwapAssetFacts({
         windows = groupIntoWindows(rows)
     } catch (error) {
         logger.warn('swap-facts backfill: work list failed', { error })
-        return
+        return false
     }
 
     for (const { afterTime, beforeTime, ids } of windows) {
         try {
+            session.assertOpen()
             const { transactions } = await fetchHistory({
                 accountAddress,
                 scope,
                 afterTime,
                 beforeTime,
                 limit: PAGE_LIMIT,
+            }).catch((error: unknown) => {
+                session.assertOpen()
+                throw error
             })
 
             const wanted = new Set(ids)
             const healed = transactions.filter(item => wanted.has(item.id))
-            await upsertTransactions({
-                db,
-                items: healed,
-                accountAddress,
-                scope,
-            })
+            await session.write(() =>
+                upsertTransactions({
+                    db,
+                    items: healed,
+                    accountAddress,
+                    scope,
+                }),
+            )
 
             const returned = new Set(healed.map(item => item.id))
             await persistResolvedSwapAssetFacts(
@@ -147,6 +159,8 @@ export async function backfillSwapAssetFacts({
                 ids.filter(id => !returned.has(id)),
             )
         } catch (error) {
+            // Would log an address the user has just wiped.
+            if (error instanceof DatabaseClearedError) return false
             logger.warn('swap-facts backfill: refetch failed; will retry', {
                 error,
                 accountAddress,
@@ -154,6 +168,7 @@ export async function backfillSwapAssetFacts({
             })
         }
     }
+    return windows.length === 0
 }
 
 /**

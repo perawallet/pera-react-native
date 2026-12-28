@@ -208,16 +208,34 @@ export type TransactionWarning =
           // is emptied and deleted. 'close-asset' is an asset-transfer close-to:
           // the sender opts out of that one ASA. Both warrant a warning, but
           // they are not the same severity and must not share copy.
-          type: 'close-account' | 'close-asset' | 'delegation' | 'asset-freeze'
+          type:
+              | 'close-account'
+              | 'close-asset'
+              | 'delegation'
+              | 'asset-freeze'
+              | 'non-participation'
           senderAddress: string
           targetAddress: string
           assetId?: bigint
       }
-    // App calls that drop the sender's local state, or change or remove the app.
+    // App calls that drop the sender's local state, or change or remove the app,
+    // and asset configurations that destroy the asset.
     | {
-          type: 'app-clear' | 'app-update' | 'app-delete'
+          type: 'app-clear' | 'app-update' | 'app-delete' | 'asset-destroy'
           senderAddress: string
           targetId: string
+      }
+    // An asset configuration replaces all four roles: one left out is cleared for good.
+    | {
+          type: 'asset-roles'
+          senderAddress: string
+          targetId: string
+          roles: {
+              manager?: string
+              reserve?: string
+              freeze?: string
+              clawback?: string
+          }
       }
     // Group-level, so no sender/target: the total across signable
     // transactions exceeded the per-group fee allowance (see detectHighGroupFee).

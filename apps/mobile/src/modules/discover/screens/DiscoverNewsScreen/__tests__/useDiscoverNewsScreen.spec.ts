@@ -84,4 +84,10 @@ describe('useDiscoverNewsScreen', () => {
         expect(result.current.isError).toBe(false)
         expect(result.current.items).toHaveLength(1)
     })
+
+    it('reads as offline while the first load waits for a connection', () => {
+        mockNews({ data: undefined, isPaused: true })
+        const { result } = renderHook(() => useDiscoverNewsScreen())
+        expect(result.current.isOffline).toBe(true)
+    })
 })

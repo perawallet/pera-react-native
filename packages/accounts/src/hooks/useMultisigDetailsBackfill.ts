@@ -20,6 +20,7 @@ import {
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { addressOn, hasCustody } from '../credentials'
 import { multisigParametersOf, withMultisigParameters } from '../multisig'
+import { getAllAccounts } from '../store'
 import { useUpdateAccount } from './useUpdateAccount'
 
 import type { WalletAccount } from '../models'
@@ -86,8 +87,11 @@ export const useMultisigDetailsBackfill = (
             return
         }
 
+        // `account` may be a copy from before the details were requested.
+        const current =
+            getAllAccounts().find(({ id }) => id === account.id) ?? account
         updateAccount(
-            withMultisigParameters(account, scope.chainId, parameters),
+            withMultisigParameters(current, scope.chainId, parameters),
         )
     }, [account, address, data, needsBackfill, scope.chainId, updateAccount])
 

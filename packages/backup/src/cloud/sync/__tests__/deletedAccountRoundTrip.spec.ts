@@ -109,6 +109,8 @@ const pullDeps = () => ({
     importContacts: vi.fn(async () => ({ imported: 1, failed: [] })),
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
+    isAborted: vi.fn(() => false),
+    listAccounts: () => [],
     importPasskeys: vi.fn(async () => ({
         imported: 0,
         skipped: [],

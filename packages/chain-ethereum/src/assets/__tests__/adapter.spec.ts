@@ -34,6 +34,7 @@ import {
     upsertNodeAssets,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { isAssetSearchUnavailableError } from '@perawallet/wallet-core-assets'
 import {
     isChainRefusedError,
@@ -416,6 +417,25 @@ describe('getAssetMetadata', () => {
 })
 
 describe('syncAssets', () => {
+    it('saves no token when the database was cleared during the read', async () => {
+        server.use(
+            ...rpc({ [USDC]: usdcOnChain }),
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, async () => {
+                await endDatabaseSessions()
+                return HttpResponse.json({ results: [usdcFromPera] })
+            }),
+        )
+        const { node, full } = memoryPersistence()
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        await expect(ops.syncAssets([ref(USDC)], SCOPE)).rejects.toThrow()
+
+        expect([...node, ...full]).toEqual([])
+    })
+
     it('fetches only stale tokens from the backend and persists both halves', async () => {
         const requested: unknown[] = []
         server.use(
@@ -1311,7 +1331,7 @@ describe('prices', () => {
     const ref = (assetId: string) => ({ chainId: 'ethereum', assetId }) as const
     const ETH = ref(ETHEREUM_NATIVE_ASSET.assetId)
 
-    it('reads USD prices from the v4 asset items, leaving an unpriced id out', async () => {
+    it('reads USD prices from the v4 asset items, answering null for an unpriced id', async () => {
         server.use(
             ...peraEvmAssetHandlers({
                 baseUrl: TEST_PERA_URL,
@@ -1329,8 +1349,12 @@ describe('prices', () => {
         const prices = await adapter.getPrices([ref(USDC), ref(DAI)], SCOPE)
 
         expect(
-            prices.map(p => [p.assetRef.assetId, p.usdPrice.toFixed()]),
-        ).toEqual([[USDC, '1.0001']])
+            prices.map(p => [p.assetRef.assetId, p.usdPrice?.toFixed()]),
+        ).toEqual([
+            [USDC, '1.0001'],
+            [DAI, undefined],
+        ])
+        expect(prices[1].usdPrice).toBeNull()
     })
 
     it("returns each price's 24h move, and none where the item has none", async () => {
@@ -1389,7 +1413,7 @@ describe('prices', () => {
         const prices = await adapter.getPrices([ref(USDC), ref(DAI)], SCOPE)
 
         expect(
-            prices.map(p => [p.assetRef.assetId, p.usdPrice.toFixed()]),
+            prices.map(p => [p.assetRef.assetId, p.usdPrice?.toFixed()]),
         ).toEqual([[USDC, '1.0001']])
     })
 
@@ -1473,17 +1497,19 @@ describe('prices', () => {
         const [price] = await adapter.getPrices([ETH], SCOPE)
 
         expect(price?.assetRef).toEqual(ETH)
-        expect(price?.usdPrice.toFixed()).toBe('2500.12')
+        expect(price?.usdPrice?.toFixed()).toBe('2500.12')
     })
 
-    it('leaves an unpriced ETH out rather than pricing it 0', async () => {
+    it('answers null for an unpriced ETH, never 0', async () => {
         server.use(...peraEvmAssetHandlers({ baseUrl: TEST_PERA_URL }))
         const adapter = createEthereumAssetsAdapter(
             testChainContext({ services: pricedServices }),
             ETHEREUM,
         )
 
-        await expect(adapter.getPrices([ETH], SCOPE)).resolves.toEqual([])
+        await expect(adapter.getPrices([ETH], SCOPE)).resolves.toEqual([
+            { assetRef: ETH, usdPrice: null },
+        ])
     })
 
     it('takes at most one backend request worth of ids per price call', () => {
@@ -1531,7 +1557,7 @@ describe('price history', () => {
         expect(
             points.map(p => [
                 new Date(p.timestamp).toISOString(),
-                p.usdPrice.toFixed(),
+                p.usdPrice?.toFixed(),
             ]),
         ).toEqual([
             ['2026-10-20T15:00:00.000Z', '0.999800000000000000000001'],

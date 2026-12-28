@@ -214,14 +214,19 @@ describe('v1', () => {
             }
         })
 
-        it('rejects a payload failing the ARC-60 schema', () => {
+        it('rejects a payload failing the ARC-60 schema, naming the fields but not their values', () => {
             expect(
                 screen({
                     data: 'ZGF0YQ==',
-                    signer: 'A'.repeat(58),
-                    // domain/authenticatorData/metadata omitted
+                    signer: 'A'.repeat(2400),
+                    domain: 'perawallet.app',
+                    authenticatorData: 'A'.repeat(44),
+                    metadata: { scope: 1 },
                 }),
-            ).toEqual({ ok: false, reason: 'ARC-60 payload failed schema' })
+            ).toEqual({
+                ok: false,
+                reason: 'ARC-60 payload failed schema: signer, metadata.encoding',
+            })
         })
     })
 })

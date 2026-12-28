@@ -67,6 +67,7 @@ export const AccountNotificationItem = ({
                     onValueChange={onToggle}
                     disabled={isPending}
                     accessibilityLabel={getAccountDisplayName(account, chainId)}
+                    testID={`notification_settings_account_${account.id}`}
                 />
             </PWView>
         </PWView>

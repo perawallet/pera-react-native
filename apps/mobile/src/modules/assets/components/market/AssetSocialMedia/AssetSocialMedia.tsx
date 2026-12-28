@@ -39,6 +39,7 @@ export const AssetSocialMedia = ({ assetDetails }: AssetSocialMediaProps) => {
                     key={link.label}
                     style={styles.row}
                     onPress={() => openLink(link.url)}
+                    testID={`asset_social_${link.icon}`}
                 >
                     <PWView style={styles.labelContainer}>
                         <PWIcon

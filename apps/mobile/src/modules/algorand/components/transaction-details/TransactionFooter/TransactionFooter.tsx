@@ -42,6 +42,7 @@ export const TransactionFooter = ({ transaction }: TransactionFooterProps) => {
                     onPress={showAssetUrl}
                     paddingStyle='dense'
                     style={styles.actionButton}
+                    testID='transaction_asset_url_button'
                 />
             )}
         </PWView>

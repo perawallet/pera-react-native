@@ -60,6 +60,7 @@ export const AssetVerificationCard = ({
                 icon='info'
                 title={t('asset_details.verification_card.learn_more')}
                 onPress={handleLearnMore}
+                testID='asset_verification_learn_more'
             />
         </PWView>
     )

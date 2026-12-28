@@ -39,7 +39,6 @@ export type MigrationStepName =
     | 'auth'
     | 'walletConnect'
     | 'passkeys'
-    | 'stashed'
 
 export type MigrationStepVersions = Partial<Record<MigrationStepName, number>>
 
@@ -234,6 +233,8 @@ export interface LegacyAndroidReadReport {
     databases: LegacyDatabaseRead[]
     /** Valued with the entries of the pre-6 account blob that parsed. */
     preSixxAccounts: ReadResult<number>
+    /** Valued with the accounts whose notifications are muted. */
+    notificationFilters: ReadResult<number>
     skippedAccountRows: LegacySkippedAccountRows
 }
 

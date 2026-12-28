@@ -14,12 +14,17 @@ import { renderHook } from '@testing-library/react'
 import type { RestoreCloudBackupResult } from '@perawallet/wallet-core-backup'
 import { useRestoreOutcome } from '../useRestoreOutcome'
 
-const { showToastMock, restoreErrorCategoryOfMock, countKeylessAccountsMock } =
-    vi.hoisted(() => ({
-        countKeylessAccountsMock: vi.fn(() => 0),
-        showToastMock: vi.fn(),
-        restoreErrorCategoryOfMock: vi.fn(() => 'UNKNOWN'),
-    }))
+const {
+    showToastMock,
+    restoreErrorCategoryOfMock,
+    isRestoreStoppedMock,
+    countKeylessAccountsMock,
+} = vi.hoisted(() => ({
+    isRestoreStoppedMock: vi.fn(() => false),
+    countKeylessAccountsMock: vi.fn(() => 0),
+    showToastMock: vi.fn(),
+    restoreErrorCategoryOfMock: vi.fn(() => 'UNKNOWN'),
+}))
 
 const mockHaptics = vi.hoisted(() => ({ success: vi.fn() }))
 
@@ -33,6 +38,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 
 vi.mock('@perawallet/wallet-core-backup', () => ({
     restoreErrorCategoryOf: restoreErrorCategoryOfMock,
+    isRestoreStopped: isRestoreStoppedMock,
 }))
 
 vi.mock('@hooks/useLanguage', () => ({
@@ -106,6 +112,17 @@ describe('useRestoreOutcome', () => {
             body: '',
             type: 'error',
         })
+    })
+
+    test('says nothing about a restore the app stopped', () => {
+        isRestoreStoppedMock.mockReturnValueOnce(true)
+        const { result: hook } = renderHook(() =>
+            useRestoreOutcome({ clearDraft: vi.fn(), onDone: vi.fn() }),
+        )
+
+        hook.current.onError(new Error('stopped'))
+
+        expect(showToastMock).not.toHaveBeenCalled()
     })
 
     test('says which accounts a restore left without a key', () => {

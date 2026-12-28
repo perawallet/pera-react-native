@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import {
     useNavigation,
     useRoute,
@@ -61,11 +61,20 @@ export const useCloudBackupRestorePassphraseScreen =
             state => state.setMnemonic,
         )
 
+        const clearDraft = useCloudBackupRestoreDraftStore(
+            state => state.clearDraft,
+        )
+
         // The entered recovery phrase is scrubbed from the draft store when the
         // RestoreEncryptionKey screen unmounts (it is the terminal consumer of
         // the mnemonic). Scrubbing here on this screen's unmount would wipe the
         // mnemonic the moment the user navigates forward, since native-stack may
-        // unmount this screen behind the next one.
+        // unmount this screen behind the next one. Leaving the stack is the
+        // flow ending, though, and takes a key read from a file with it.
+        useEffect(
+            () => navigation.addListener('beforeRemove', clearDraft),
+            [navigation, clearDraft],
+        )
 
         const onTooManyWords = useCallback(() => {
             errorToast(

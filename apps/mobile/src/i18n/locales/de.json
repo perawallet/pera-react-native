@@ -1141,7 +1141,7 @@
             "add_success": "Konto hinzugefügt",
             "add_error": "Dieses Konto konnte nicht hinzugefügt werden. Bitte versuche es erneut.",
             "delete_sheet_title": "Aus dem Cloud-Backup löschen?",
-            "delete_sheet_body": "Damit wird das Backup dieses Kontos dauerhaft aus der Cloud entfernt. Du kannst es jederzeit von deinem Gerät aus erneut sichern.",
+            "delete_sheet_body": "Damit wird das Backup dieses Kontos dauerhaft aus der Cloud entfernt. Eine damit gespeicherte Passphrase oder ein privater Schlüssel wird ebenfalls gelöscht. Stelle sicher, dass du eine eigene Kopie hast.",
             "delete_sheet_confirm": "Löschen",
             "delete_sheet_cancel": "Abbrechen",
             "keep_action": "Behalten",
@@ -2099,6 +2099,7 @@
             "status_waiting": "Bereit zum Abschließen in {{seconds}} s",
             "status_ready": "Bereit zum Abschließen. Bestätige die Transaktion, um das Guthaben auf dein Konto zu übertragen.",
             "status_none": "Keine Auszahlung in Bearbeitung.",
+            "status_error": "Wir konnten nicht prüfen, ob eine Auszahlung offen ist.",
             "complete_button": "Auszahlung abschließen",
             "cancel_button": "Auszahlung abbrechen",
             "in_progress_button": "Auszahlung in Bearbeitung",
@@ -2523,6 +2524,7 @@
         "inbox": {
             "empty_title": "Keine ausstehenden Nachrichten",
             "empty_body": "Im Posteingang warten Assets darauf, dass du sie annimmst: Algorand-Assets, die dir gesendet wurden, bevor du dich für sie angemeldet hast, und Tokens in Netzwerken wie Ethereum, die Pera nicht verifiziert hat. Auch Einladungen zu Gemeinschafts\u00ADkonten und Signaturanfragen landen hier.",
+            "partly_failed": "Einige Anfragen konnten nicht geladen werden",
             "asa_requests_one": "1 eingehendes Asset",
             "asa_requests_other": "{{count}} eingehende Assets",
             "multisig_sign": {
@@ -3651,7 +3653,8 @@
             "fee_shortfall": {
                 "title": "Nicht genug {{symbol}} für die Gebühr",
                 "body": "Diese Überweisung kann bis zu {{fee}} an Gebühren kosten. Verringere den Betrag oder wähle eine langsamere Gebühr.",
-                "body_non_native": "Diese Überweisung kann auf {{network}} bis zu {{fee}} an Gebühren kosten. Füge {{symbol}} hinzu oder wähle eine langsamere Gebühr."
+                "body_non_native": "Diese Überweisung kann auf {{network}} bis zu {{fee}} an Gebühren kosten. Füge {{symbol}} hinzu oder wähle eine langsamere Gebühr.",
+                "body_fixed_fee": "Für diese Überweisung fallen {{fee}} an Netzwerkgebühren an. Füge diesem Konto {{symbol}} hinzu und versuche es erneut."
             },
             "fee_unavailable": {
                 "title": "Gebühr konnte nicht geschätzt werden",
@@ -4206,6 +4209,11 @@
             "title_app_clear": "App-Daten löschen",
             "title_app_update": "App aktualisieren",
             "title_app_delete": "App löschen",
+            "title_asset_create": "Asset erstellen",
+            "title_asset_update": "Asset-Rollen ändern",
+            "title_asset_destroy": "Asset zerstören",
+            "title_asset_freeze": "Asset einfrieren",
+            "title_asset_unfreeze": "Asset freigeben",
             "title_clawback": "Clawback",
             "title_contract_interaction": "Smart-Contract-Interaktion",
             "token_contract": "{{symbol}}-Token-Contract",
@@ -4412,7 +4420,14 @@
             "app_update_warning": "Diese Transaktion ersetzt den Code der Anwendung {{id}}. Bitte prüfe sorgfältig, bevor du signierst.",
             "app_update_group_warning": "Diese Transaktions\u00ADgruppe ersetzt den Code einer Anwendung. Bitte prüfe sorgfältig, bevor du signierst.",
             "app_delete_warning": "Diese Transaktion löscht die Anwendung {{id}} endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
-            "app_delete_group_warning": "Diese Transaktions\u00ADgruppe löscht eine Anwendung endgültig. Bitte prüfe sorgfältig, bevor du signierst."
+            "app_delete_group_warning": "Diese Transaktions\u00ADgruppe löscht eine Anwendung endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_roles_warning": "Diese Transaktion legt fest, wer das Asset {{id}} kontrolliert. Eine leer gelassene Rolle kann nie wieder vergeben werden. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_roles_group_warning": "Diese Transaktions\u00ADgruppe legt fest, wer ein Asset kontrolliert. Eine leer gelassene Rolle kann nie wieder vergeben werden. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_destroy_warning": "Diese Transaktion zerstört das Asset {{id}} endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_destroy_group_warning": "Diese Transaktions\u00ADgruppe zerstört ein Asset endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "non_participation_warning": "Diese Transaktion markiert das folgende Konto als nicht teilnehmend: {{address}}.",
+            "non_participation_group_warning": "Diese Transaktions\u00ADgruppe markiert eines deiner Konten als nicht teilnehmend.",
+            "non_participation_warning_bold": "Das ist endgültig. Das Konto kann nie wieder online gehen oder Staking-Belohnungen erhalten. Bitte prüfe sorgfältig, bevor du signierst."
         },
         "fee_warning": {
             "title": "Nicht standardmäßige Gebühren",
@@ -4446,7 +4461,8 @@
             "reserve": "Reserve",
             "freeze_addr": "Freeze-Adresse",
             "clawback": "Clawback-Adresse",
-            "metadata_hash": "Metadaten"
+            "metadata_hash": "Metadaten",
+            "no_role": "Keine"
         },
         "asset_freeze": {
             "target": "Zielkonto",
@@ -4462,7 +4478,8 @@
             "state_proof_key": "State-Proof-Schlüssel",
             "status": "Registrierungs\u00ADstatus",
             "online": "Online",
-            "offline": "Offline"
+            "offline": "Offline",
+            "non_participating": "Dauerhaft nicht teilnehmend"
         },
         "heartbeat": {
             "description": "Ein Heartbeat beweist, dass ein Konto weiterhin online ist und am Algorand-Konsens teilnimmt. Dabei werden keine Guthaben bewegt.",
@@ -4950,7 +4967,7 @@
         "order_review": {
             "xo_title": "Tauschübersicht",
             "pay_in_address": "Einzahlungs\u00ADadresse",
-            "send_to_address": "Sende {{amount}} an diese Adresse.",
+            "send_to_address": "Sende {{amount}} an diese Adresse. Der volle Betrag muss ankommen: Falls dein Wallet oder deine Börse eine Gebühr davon abzieht, rechne sie zum gesendeten Betrag hinzu.",
             "address": "Adresse",
             "address_tag_label": "Adress-Tag / Memo",
             "cancel_order": "Bestellung stornieren",
@@ -5095,6 +5112,7 @@
             "default_title": "Ledger Nr. {{index}}",
             "can_be_signed_by": "Kann signiert werden von",
             "can_sign_for": "Kann signieren für",
+            "can_sign_for_unknown": "Wir konnten nicht prüfen, ob andere Konten auf dieses Konto rekeyed sind.",
             "error": "Konto\u00ADinformationen konnten nicht geladen werden.",
             "retry": "Erneut versuchen"
         },

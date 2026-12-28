@@ -70,6 +70,7 @@ export const AddAssetContent = ({
                         onPress={handleOpenInfo}
                         accessibilityRole='button'
                         accessibilityLabel={t('common.more_info.label')}
+                        testID='add_asset_info_button'
                     >
                         <PWIcon
                             name='info'

@@ -1,9 +1,13 @@
 *** Settings ***
+Library             Process
 Resource            app.resource
 Resource            accounts.resource
 
 
 *** Variables ***
+# run.sh passes the real path, since the snapshot holds only tests/ and resources/; this default
+# covers robot started by hand from e2e/.
+${TESTNET_FIXTURES_TOOL}                ${EXECDIR}/tools/testnet_fixtures.mjs
 # Recovery phrases come from the environment only; cases that need one skip when it is unset.
 ${MNEMONIC_24}                          %{MNEMONIC_24_WORD=}
 ${MNEMONIC_25}                          %{MNEMONIC_25_WORD=}
@@ -110,6 +114,15 @@ ${NODE_TESTNET_RADIO}                   tid=node_settings_algorand_testnet_radio
 
 
 *** Keywords ***
+Wallet Should Hold The Account Of
+    [Documentation]    Home alone proves nothing: a phrase that opens the wrong account lands there too.
+    [Arguments]    ${phrase_variable}
+    ${derived}=    Run Process    node    ${TESTNET_FIXTURES_TOOL}    address-of-env    ${phrase_variable}
+    Should Be Equal As Integers    ${derived.rc}    0    The phrase's address could not be derived.
+    @{accounts}=    Accounts In The Wallet
+    Should Contain    ${accounts}    ${derived.stdout.strip()}
+    ...    msg=The phrase opened ${accounts}, not its own account ${derived.stdout.strip()}.
+
 Start Without Wallet
     [Documentation]    Welcome screen with no wallet on the device. An existing wallet is removed
     ...                through Settings > Remove all accounts, the app's own wipe of keys, database

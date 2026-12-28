@@ -185,13 +185,13 @@ describe('useBackupAccountReview', () => {
 
         act(() => result.current.backUpAccount('B'))
         act(() => result.current.addFromBackup('GONE'))
-        act(() => result.current.deleteFromBackup('GONE'))
+        act(() => result.current.deleteFromBackup('GONE', 'watch'))
 
         await waitFor(() => expect(variables()).toHaveLength(3))
         expect(variables()).toEqual([
             { action: 'backUp', id: 'B' },
             { action: 'add', id: 'GONE' },
-            { action: 'delete', id: 'GONE' },
+            { action: 'delete', id: 'GONE', accountKind: 'watch' },
         ])
         expect(kindMock.current).toBe('account')
     })

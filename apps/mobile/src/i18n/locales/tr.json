@@ -1149,7 +1149,7 @@
             "add_success": "Hesap eklendi",
             "add_error": "Bu hesap eklenemedi. Lütfen tekrar dene.",
             "delete_sheet_title": "Cloud Backup'tan silinsin mi?",
-            "delete_sheet_body": "Bu işlem, hesabın buluttaki yedeğini kalıcı olarak kaldırır. Dilediğin zaman cihazından yeniden yedekleyebilirsin.",
+            "delete_sheet_body": "Bu işlem, hesabın buluttaki yedeğini kalıcı olarak kaldırır. Onunla birlikte kayıtlı kurtarma passphrase’i veya özel anahtar da silinir. Kendi kopyanın olduğundan emin ol.",
             "delete_sheet_confirm": "Sil",
             "delete_sheet_cancel": "İptal",
             "keep_action": "Kalsın",
@@ -2107,6 +2107,7 @@
             "status_waiting": "{{seconds}} saniye içinde tamamlanmaya hazır",
             "status_ready": "Tamamlanmaya hazır. Fonları hesabına aktarmak için işlemi onayla.",
             "status_none": "Devam eden bir çekim yok.",
+            "status_error": "Devam eden bir çekim olup olmadığını kontrol edemedik.",
             "complete_button": "Çekimi tamamla",
             "cancel_button": "Çekimi iptal et",
             "in_progress_button": "Çekim devam ediyor",
@@ -2531,6 +2532,7 @@
         "inbox": {
             "empty_title": "Bekleyen mesaj yok",
             "empty_body": "Gelen kutusu, kabul etmeni bekleyen varlıkları tutar: opt-in olmadan önce sana gönderilen Algorand varlıkları ve Ethereum gibi ağlarda Pera’nın doğrulamadığı token’lar. Paylaşılan hesap davetleri ve imza istekleri de buraya gelir.",
+            "partly_failed": "Bazı istekler yüklenemedi",
             "asa_requests_one": "1 gelen varlık",
             "asa_requests_other": "{{count}} gelen varlık",
             "multisig_sign": {
@@ -3659,7 +3661,8 @@
             "fee_shortfall": {
                 "title": "Ücret için yeterli {{symbol}} yok",
                 "body": "Bu gönderim en fazla {{fee}} ücret tutabilir. Miktarı azalt veya daha yavaş bir ücret seç.",
-                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç."
+                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç.",
+                "body_fixed_fee": "Bu gönderimin ağ ücreti {{fee}}. Bu hesaba {{symbol}} ekle ve tekrar dene."
             },
             "fee_unavailable": {
                 "title": "Ücret tahmin edilemedi",
@@ -4214,6 +4217,11 @@
             "title_app_clear": "Uygulama verilerini sil",
             "title_app_update": "Uygulamayı güncelle",
             "title_app_delete": "Uygulamayı sil",
+            "title_asset_create": "Varlık oluştur",
+            "title_asset_update": "Varlık rollerini değiştir",
+            "title_asset_destroy": "Varlığı yok et",
+            "title_asset_freeze": "Varlığı dondur",
+            "title_asset_unfreeze": "Varlığın dondurmasını kaldır",
             "title_clawback": "Geri alma",
             "title_contract_interaction": "Sözleşme etkileşimi",
             "token_contract": "Token sözleşmesi: {{symbol}}",
@@ -4420,7 +4428,14 @@
             "app_update_warning": "Bu işlem {{id}} ID’li uygulamanın kodunu değiştirir. İmzalamadan önce dikkatlice incele.",
             "app_update_group_warning": "Bu işlem grubu bir uygulamanın kodunu değiştirir. İmzalamadan önce dikkatlice incele.",
             "app_delete_warning": "Bu işlem {{id}} ID’li uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele.",
-            "app_delete_group_warning": "Bu işlem grubu bir uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele."
+            "app_delete_group_warning": "Bu işlem grubu bir uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele.",
+            "asset_roles_warning": "Bu işlem {{id}} ID’li varlığı kimin kontrol edeceğini belirler. Boş bırakılan bir rol bir daha asla atanamaz. İmzalamadan önce dikkatlice incele.",
+            "asset_roles_group_warning": "Bu işlem grubu bir varlığı kimin kontrol edeceğini belirler. Boş bırakılan bir rol bir daha asla atanamaz. İmzalamadan önce dikkatlice incele.",
+            "asset_destroy_warning": "Bu işlem {{id}} ID’li varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele.",
+            "asset_destroy_group_warning": "Bu işlem grubu bir varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele.",
+            "non_participation_warning": "Bu işlem şu hesabı katılımsız olarak işaretler: {{address}}.",
+            "non_participation_group_warning": "Bu işlem grubu hesaplarından birini katılımsız olarak işaretler.",
+            "non_participation_warning_bold": "Bu kalıcıdır. Hesap bir daha asla çevrimiçi olamaz veya staking ödülü kazanamaz. İmzalamadan önce dikkatlice incele."
         },
         "fee_warning": {
             "title": "Standart dışı ücretler",
@@ -4454,7 +4469,8 @@
             "reserve": "Rezerv",
             "freeze_addr": "Dondurma adresi",
             "clawback": "Clawback adresi",
-            "metadata_hash": "Metadata"
+            "metadata_hash": "Metadata",
+            "no_role": "Yok"
         },
         "asset_freeze": {
             "target": "Hedef hesap",
@@ -4470,7 +4486,8 @@
             "state_proof_key": "State proof anahtarı",
             "status": "Kayıt durumu",
             "online": "Çevrimiçi",
-            "offline": "Çevrimdışı"
+            "offline": "Çevrimdışı",
+            "non_participating": "Kalıcı olarak katılımsız"
         },
         "heartbeat": {
             "description": "Heartbeat, bir hesabın hâlâ çevrimiçi olduğunu ve Algorand konsensüsüne katıldığını kanıtlar. Hiçbir fon transfer edilmez.",
@@ -4958,7 +4975,7 @@
         "order_review": {
             "xo_title": "Swap özeti",
             "pay_in_address": "Ödeme adresi",
-            "send_to_address": "Bu adrese {{amount}} gönder.",
+            "send_to_address": "Bu adrese {{amount}} gönder. Tutarın tamamı ulaşmalı; cüzdanın veya borsan ücreti gönderdiğin tutardan kesiyorsa bu ücreti tutara ekle.",
             "address": "Adres",
             "address_tag_label": "Adres etiketi / not",
             "cancel_order": "Siparişi iptal et",
@@ -5103,6 +5120,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "İmzalayabilenler",
             "can_sign_for": "Şunlar için imzalayabilir",
+            "can_sign_for_unknown": "Başka hesapların bu hesaba rekey yapılıp yapılmadığını kontrol edemedik.",
             "error": "Hesap bilgileri yüklenemedi.",
             "retry": "Tekrar dene"
         },

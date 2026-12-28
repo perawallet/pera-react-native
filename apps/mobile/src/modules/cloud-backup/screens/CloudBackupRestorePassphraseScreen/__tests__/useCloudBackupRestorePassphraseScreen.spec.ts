@@ -15,16 +15,23 @@ import { renderHook, act } from '@testing-library/react'
 
 const navigate = vi.fn()
 const setMnemonic = vi.fn()
+const clearDraft = vi.fn()
+const removeListeners = new Set<() => void>()
+const addListener = vi.fn((_event: string, listener: () => void) => {
+    removeListeners.add(listener)
+    return () => removeListeners.delete(listener)
+})
+const navigation = { navigate, addListener }
 let routeParams: unknown
 vi.mock('@react-navigation/native', async importOriginal => ({
     ...(await importOriginal<typeof import('@react-navigation/native')>()),
-    useNavigation: () => ({ navigate }),
+    useNavigation: () => navigation,
     useRoute: () => ({ params: routeParams }),
 }))
 vi.mock('@perawallet/wallet-core-backup', async importOriginal => ({
     ...(await importOriginal<object>()),
     useCloudBackupRestoreDraftStore: (sel: (s: unknown) => unknown) =>
-        sel({ setMnemonic }),
+        sel({ setMnemonic, clearDraft }),
 }))
 
 vi.mock('@hooks/useLanguage')
@@ -44,8 +51,31 @@ describe('useCloudBackupRestorePassphraseScreen', () => {
     beforeEach(() => {
         navigate.mockReset()
         setMnemonic.mockReset()
+        clearDraft.mockReset()
+        removeListeners.clear()
         errorToast.mockReset()
         routeParams = undefined
+    })
+
+    it('clears the whole draft when it leaves the stack, and not while another screen covers it', async () => {
+        const { result } = renderHook(() =>
+            useCloudBackupRestorePassphraseScreen(),
+        )
+        await act(async () => {
+            for (let i = 0; i < result.current.words.length; i += 1) {
+                await result.current.handleWordChange(`w${i}`, i)
+            }
+        })
+
+        act(() => result.current.handleContinue())
+        expect(clearDraft).not.toHaveBeenCalled()
+
+        expect(addListener).toHaveBeenCalledWith(
+            'beforeRemove',
+            expect.any(Function),
+        )
+        removeListeners.forEach(listener => listener())
+        expect(clearDraft).toHaveBeenCalledTimes(1)
     })
 
     it('is not submittable until all words are filled', () => {

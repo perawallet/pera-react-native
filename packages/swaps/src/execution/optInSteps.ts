@@ -10,15 +10,14 @@
  limitations under the License
  */
 
-import {
-    toScopeKey,
-    type ChainScope,
-} from '@perawallet/wallet-core-chain-contract'
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
+import { scopeOfSwapAsset } from '../api/router-ids'
 import type { EnsureSwapReceivable } from '../chain-adapter'
 import { SwapDestinationNotReadyError } from '../errors'
 import type {
     SwapOrder,
     SwapOrderStep,
+    SwapQuoteRequest,
     SwapReportedTransaction,
     SwapSignTransactionsStep,
 } from '../models'
@@ -31,8 +30,8 @@ const isOptInStep = (step: SwapOrderStep): step is SwapSignTransactionsStep =>
 
 export type ReadySwapOrderOptInsParams = {
     order: SwapOrder
-    /** Where the payout lands: `ensureReceivable` readies accounts there and nowhere else. */
-    destinationScope: ChainScope
+    /** The payout the user quoted: only this account is readied, for this asset. */
+    quoted: Pick<SwapQuoteRequest, 'destinationAddress' | 'destinationAsset'>
     ensureReceivable?: EnsureSwapReceivable
     isCancelled: () => boolean
 }
@@ -49,13 +48,14 @@ export type ReadiedSwapOrder = {
  * pays for when the account can't, never by signing the router's unsigned
  * transaction, which nothing sponsors. Each resolves once the chain confirms
  * it, so no later step pays out to an account that can't hold the asset. A step
- * it can't run, or one met after a cancel, becomes one the source chain refuses
- * along with the order, never one it signs. Throws `SwapDestinationNotReadyError`
- * when an opt-in fails or is declined.
+ * it can't run, one that names another account or asset than the quote, or one
+ * met after a cancel, becomes one the source chain refuses along with the
+ * order, never one it signs. Throws `SwapDestinationNotReadyError` when an
+ * opt-in fails or is declined.
  */
 export const readySwapOrderOptIns = async ({
     order,
-    destinationScope,
+    quoted: { destinationAddress, destinationAsset },
     ensureReceivable,
     isCancelled,
 }: ReadySwapOrderOptInsParams): Promise<ReadiedSwapOrder> => {
@@ -71,7 +71,10 @@ export const readySwapOrderOptIns = async ({
             !ensureReceivable ||
             !step.feeDelegation ||
             assetIds.length === 0 ||
-            toScopeKey(step.scope) !== toScopeKey(destinationScope) ||
+            toScopeKey(step.scope) !==
+                toScopeKey(scopeOfSwapAsset(destinationAsset)) ||
+            step.feeDelegation.account !== destinationAddress ||
+            assetIds.some(id => id !== destinationAsset.assetId) ||
             isCancelled()
         ) {
             steps.push({ kind: 'unsupported', routerKind: 'sign_transactions' })

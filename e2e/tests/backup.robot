@@ -21,7 +21,7 @@ Unfunded Wallet Gets No Backup Reminder
     Page Should Not Contain Element    ${BACKUP_BANNER_CTA}
 
 Passphrase Screen Shows The Wallet's Whole Phrase
-    [Tags]    id:backup.passphrase.matches    p1    needs-funded    excludefromci
+    [Tags]    id:backup.passphrase.matches    p1    needs-funded    excludefromci    smoke-secrets
     Start With Wallet Needing Backup
     Open Passphrase
     Remember Passphrase

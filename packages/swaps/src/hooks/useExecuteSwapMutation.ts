@@ -150,9 +150,7 @@ export const useExecuteSwapMutation = (): UseExecuteSwapMutationResult => {
                         try {
                             const readied = await readySwapOrderOptIns({
                                 order,
-                                destinationScope: scopeOfSwapAsset(
-                                    variables.quote.request.destinationAsset,
-                                ),
+                                quoted: variables.quote.request,
                                 ensureReceivable,
                                 isCancelled: variables.isCancelled,
                             })

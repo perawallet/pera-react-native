@@ -11,16 +11,12 @@
  */
 
 import { useCallback } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { getAssetHolderAddresses } from '../db'
 import { useAllAccounts } from './useAllAccounts'
 import { chainAccountOf } from '../credentials'
 import { useAccountsStore } from '../store'
-import { getAssetHoldersQueryKey } from './querykeys'
-
-const ASSET_HOLDERS_STALE_TIME_MS = 60_000
 
 export type ResolveAssetHolderAddress = (
     assetId: string,
@@ -45,15 +41,10 @@ export const useResolveAssetHolderAddress = (): ResolveAssetHolderAddress => {
         state.getSelectedAccount(),
     )
     const accounts = useAllAccounts()
-    const queryClient = useQueryClient()
 
     return useCallback(
         async (assetId: string, scope: ChainScope) => {
-            const holders = await queryClient.ensureQueryData({
-                queryKey: getAssetHoldersQueryKey(assetId, scope),
-                queryFn: () => getAssetHolderAddresses({ assetId, scope }),
-                staleTime: ASSET_HOLDERS_STALE_TIME_MS,
-            })
+            const holders = await getAssetHolderAddresses({ assetId, scope })
 
             const knownAddresses = new Set(
                 accounts.flatMap(
@@ -79,6 +70,6 @@ export const useResolveAssetHolderAddress = (): ResolveAssetHolderAddress => {
             }
             return candidates[0] ?? null
         },
-        [queryClient, accounts, selectedAccount],
+        [accounts, selectedAccount],
     )
 }

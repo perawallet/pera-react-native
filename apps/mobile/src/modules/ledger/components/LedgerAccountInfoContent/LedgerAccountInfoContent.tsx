@@ -114,6 +114,7 @@ export const LedgerAccountInfoContent = ({
                                 <PreferredAmount
                                     sourceAssetId={nativeAsset.assetId}
                                     sourceAmount={item.nativeBalance}
+                                    scope={scope}
                                     usdPrice={item.nativeUsdPrice}
                                     density='compact'
                                     variant='bodyCompact'
@@ -152,6 +153,17 @@ export const LedgerAccountInfoContent = ({
                             scope={scope}
                             usdPrice={item.usdPrice}
                         />
+                    )
+                }
+
+                case 'notice': {
+                    return (
+                        <PWText
+                            variant='body'
+                            style={styles.secondary}
+                        >
+                            {item.text}
+                        </PWText>
                     )
                 }
 

@@ -26,6 +26,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { SearchInput } from '@components/SearchInput'
 import { EmptyState } from '@components/EmptyState'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { FilterSelection } from '@components/FilterSelection'
 import { OnrampSourceRow } from './OnrampSourceRow'
 import {
@@ -51,6 +52,7 @@ export const OnrampSourceSelectionContent = () => {
     const { resolve } = useBottomSheetResult<RampToken>()
     const {
         isLoading,
+        failure,
         filter,
         setFilter,
         search,
@@ -130,12 +132,16 @@ export const OnrampSourceSelectionContent = () => {
                         )}
 
                         {isEmpty ? (
-                            <EmptyState
-                                visual='assets'
-                                placement='sheet'
-                                title={t('onramp.source_selection.empty')}
-                                body={t('onramp.source_selection.empty_body')}
-                            />
+                            <OfflineTolerantView {...failure}>
+                                <EmptyState
+                                    visual='assets'
+                                    placement='sheet'
+                                    title={t('onramp.source_selection.empty')}
+                                    body={t(
+                                        'onramp.source_selection.empty_body',
+                                    )}
+                                />
+                            </OfflineTolerantView>
                         ) : (
                             <>
                                 {showFiat && fiatTokens.length > 0 && (

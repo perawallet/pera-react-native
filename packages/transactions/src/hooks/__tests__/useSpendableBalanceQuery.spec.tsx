@@ -13,7 +13,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
@@ -101,7 +101,10 @@ describe('useSpendableBalanceQuery', () => {
             { wrapper: wrapper(queryClient) },
         )
 
-        expect(result.current).toEqual({ data: undefined, isPending: false })
+        expect(result.current).toMatchObject({
+            data: undefined,
+            isPending: false,
+        })
         expect(spendableBalance).not.toHaveBeenCalled()
     })
 
@@ -162,7 +165,10 @@ describe('useSpendableBalanceQuery', () => {
 
         rerender({ input: undefined })
 
-        expect(result.current).toEqual({ data: undefined, isPending: false })
+        expect(result.current).toMatchObject({
+            data: undefined,
+            isPending: false,
+        })
     })
 
     it('drops the earlier answer for an account with no address on the new scope', async () => {
@@ -178,7 +184,27 @@ describe('useSpendableBalanceQuery', () => {
 
         rerender({ account: { ...ACCOUNT, chains: {} } })
 
-        expect(result.current).toEqual({ data: undefined, isPending: false })
+        expect(result.current).toMatchObject({
+            data: undefined,
+            isPending: false,
+        })
+    })
+
+    it('reports a failed read and reads again on refresh', async () => {
+        spendableBalance.mockRejectedValueOnce(new Error('read failed'))
+        const { result } = renderHook(
+            () => useSpendableBalanceQuery(inputWith(0)),
+            { wrapper: wrapper(queryClient) },
+        )
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(result.current.data).toBeUndefined()
+
+        act(() => {
+            result.current.refresh()
+        })
+
+        await waitFor(() => expect(result.current.data).toEqual(SPENDABLE))
+        expect(result.current.isError).toBe(false)
     })
 
     it('re-reads for a second account', async () => {

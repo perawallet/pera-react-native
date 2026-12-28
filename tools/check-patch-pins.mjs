@@ -48,7 +48,9 @@ const sectionBody = name => {
 // comment doesn't get folded into it either.
 const catalogVersions = new Map(
     [...sectionBody('catalog').matchAll(/^\s+["']?([^"':\s]+)["']?:\s*["']?([^\s"'#]+)["']?/gm)].map(
-        m => [m[1], m[2]],
+        // `npm:<name>@<version>` installs another package, and a patch is keyed
+        // by that one's name.
+        m => m[2].match(/^npm:(.+)@(.+)$/)?.slice(1) ?? [m[1], m[2]],
     ),
 )
 

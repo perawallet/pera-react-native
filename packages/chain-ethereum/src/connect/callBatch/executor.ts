@@ -10,12 +10,19 @@
  limitations under the License
  */
 
-import { bytesToHex, getAddress, hexToBytes, keccak256 } from 'viem'
+import {
+    bytesToHex,
+    getAddress,
+    hexToBytes,
+    keccak256,
+    parseTransaction,
+} from 'viem'
 import type { Address, Hex } from 'viem'
-import type {
-    ChainContext,
-    SignedTransaction,
-    UnsignedTransaction,
+import {
+    toScopeKey,
+    type ChainContext,
+    type SignedTransaction,
+    type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     DappRequestCodedError,
@@ -50,9 +57,11 @@ import {
 import { toEvmError } from '../../blockchain/errors'
 import { createEvmClient } from '../../blockchain/utils/createEvmClient'
 import type { EvmChain } from '../../chains/types'
+import { allocateEthereumNonce } from '../../transfer/nonce-pool'
 import {
     ETHEREUM_CONFIRMATION_TIMEOUT_MS,
     isTransactionKnownToNode,
+    NonceCollisionError,
     SubmissionLedgerUnreadableError,
     submitAndRecordEthereumTransactions,
     submitEthereumTransactions,
@@ -171,13 +180,7 @@ const callsOf = (batch: TransactionBatch): EthereumSendTransactionRequest[] => {
     }))
 }
 
-type Verdict =
-    | 'confirmed'
-    | 'reverted'
-    | 'failed'
-    | 'pending'
-    | 'never-sent'
-    | 'resend'
+type Verdict = 'confirmed' | 'reverted' | 'failed' | 'pending' | 'resend'
 
 /**
  * A signed call not yet handed to the node, with what its history row shows.
@@ -188,6 +191,8 @@ type Unsent = {
     entry: SubmissionHistoryEntry
     isRecorded: boolean
 }
+
+type SendResult = 'sent' | 'refused' | 'deferred'
 
 const historyEntryOf = (
     unsigned: UnsignedTransaction,
@@ -206,6 +211,39 @@ const savedSignedOf = (
     return keccak256(raw) === txId
         ? { scope: batch.scope, id: txId, bytes: hexToBytes(raw) }
         : undefined
+}
+
+/**
+ * True while another running batch of the sender keeps signed bytes at `nonce`:
+ * they may not be on the ledger yet, and are resent as they are. A failed read
+ * counts as held.
+ */
+const isNonceHeldByAnotherBatch = async (
+    batch: TransactionBatch,
+    nonce: number,
+): Promise<boolean> => {
+    try {
+        const running = await getRunningTransactionBatches({
+            chainId: batch.scope.chainId,
+        })
+        return running.some(other => {
+            if (
+                other.id === batch.id ||
+                toScopeKey(other.scope) !== toScopeKey(batch.scope) ||
+                getAddress(other.sender) !== getAddress(batch.sender)
+            ) {
+                return false
+            }
+            const saved = savedSignedOf(other, other.txIds[other.position])
+            return (
+                saved !== undefined &&
+                parseTransaction(bytesToHex(saved.bytes)).nonce === nonce
+            )
+        })
+    } catch (error) {
+        logger.warn('[ethereum] running batches could not be read', { error })
+        return true
+    }
 }
 
 /**
@@ -294,6 +332,7 @@ const run = async (
     const calls = callsOf(batch)
     let current = batch
     let unsent: Optional<Unsent>
+    let sent: Optional<SendResult>
     // Sends this run made: one the node never saw failed before it left the
     // device, and resending or rebuilding it would only fail the same way.
     const attempted = new Set<string>()
@@ -334,7 +373,7 @@ const run = async (
     const isApprovalExpired = () =>
         Date.now() - batch.createdAt > REVIEW_APPROVAL_TTL_MS
 
-    // Runs under the batch's sign lock. Saving the row as it stands first lands only
+    // Runs under the sender's sign lock. Saving the row as it stands first lands only
     // while no other context has moved it, so a context that waited out an
     // unlock or the lock cannot sign a call another one already signed.
     const signNext = async (
@@ -377,11 +416,12 @@ const run = async (
             return undefined
         }
         let signed: SignedTransaction
+        let nonce: number
         try {
-            const { maxFeePerGas, gas } = readEvmTransaction(
-                unsigned,
-                chain,
-            ).transaction
+            const { transaction } = readEvmTransaction(unsigned, chain)
+            const { maxFeePerGas, gas } = transaction
+            nonce = transaction.nonce
+            if (await isNonceHeldByAnotherBatch(batch, nonce)) return undefined
             if (maxFeePerGas > ceilingOf(batch)) {
                 throw new Error(
                     'The network fee rose past what the batch review allows',
@@ -408,6 +448,22 @@ const run = async (
             await save(reached, position, 'failed')
             return undefined
         }
+        // The last point where the bytes are certain never to have left the
+        // device: once saved, any context may send them. So a nonce that is no
+        // longer the next free one after the wait for signing (or that can't be
+        // checked) drops them here, and the next tick builds the call again. The
+        // node is asked too: a send that has confirmed is no longer an open row.
+        const isNonceStillNext = await allocateEthereumNonce({
+            client,
+            scope,
+            sender: getAddress(batch.sender),
+        }).then(
+            async next =>
+                next === nonce &&
+                !(await isNonceHeldByAnotherBatch(batch, nonce)),
+            () => false,
+        )
+        if (!isNonceStillNext) return undefined
         // Signing waits behind any request ahead of it in the queue, for as long
         // as that one stays open, and the pipeline auto-approves a native send
         // without reading the approval's age.
@@ -432,7 +488,7 @@ const run = async (
         signed,
         entry,
         isRecorded,
-    }: Unsent): Promise<'sent' | 'refused' | 'deferred'> => {
+    }: Unsent): Promise<SendResult> => {
         try {
             await (isRecorded
                 ? submitEthereumTransactions(client, [signed.bytes], chain)
@@ -449,8 +505,11 @@ const run = async (
             if (error instanceof SubmissionLedgerUnreadableError) {
                 return 'deferred'
             }
-            // Anything but a node's refusal may still have landed; the settle reads it.
+            // Anything but a node's refusal may still have landed; the settle reads
+            // it. A collision proves only that this attempt sent nothing: another
+            // context may have sent the saved bytes.
             return error instanceof SubmissionError &&
+                !(error instanceof NonceCollisionError) &&
                 error.classification === 'rejected-by-node'
                 ? 'refused'
                 : 'sent'
@@ -476,7 +535,9 @@ const run = async (
             // Recorded but never seen, as after a crash between the ledger
             // write and the send: the same bytes go out again.
             if (canResend) return 'resend'
-            if (attempts.length === 0) return 'never-sent'
+            // Never signed again, even with no trace of a send: a ledger write is
+            // best effort, so nothing proves the first copy stayed here.
+            if (attempts.length === 0) return 'failed'
         }
         try {
             const receipt = await client.waitForTransactionReceipt({
@@ -517,26 +578,34 @@ const run = async (
                 break
             }
             // Not held across the unlock above: the offscreen document never
-            // unlocks, and would pin the lock for every context.
-            const next = await withLockIfFree(
-                `${SIGN_LOCK_PREFIX}${batch.id}`,
-                () => signNext(position, reached),
+            // unlocks, and would pin the lock for every context. Per sender, and
+            // held until the send is on the ledger: two of its batches building
+            // at once would pick the same nonce.
+            sent = await withLockIfFree(
+                `${SIGN_LOCK_PREFIX}${toScopeKey(scope)}:${getAddress(batch.sender)}`,
+                async () => {
+                    const next = await signNext(position, reached)
+                    return next && send(next)
+                },
             )
-            if (next === undefined) break
-            unsent = next
+            if (sent === undefined) break
             continue
         }
 
-        if (unsent?.signed.id === txId) {
+        // Not under the sign lock: the batches waiting for these bytes to go out
+        // take it on every tick, and could keep them back for good.
+        if (unsent?.signed.id === txId) sent = await send(unsent)
+        unsent = undefined
+        if (sent !== undefined) {
             attempted.add(txId)
-            const sent = await send(unsent)
-            unsent = undefined
+            const result = sent
+            sent = undefined
             // Nothing reached the node, so failing it is safe; without the cap a
             // ledger that never recovers keeps the dApp's request pending forever.
-            if (sent === 'deferred' && !isApprovalExpired()) {
+            if (result === 'deferred' && !isApprovalExpired()) {
                 break
             }
-            if (sent !== 'sent') {
+            if (result !== 'sent') {
                 await save(current.txIds, position, 'failed')
                 break
             }
@@ -567,14 +636,6 @@ const run = async (
                 ),
                 isRecorded: attempts.length > 0,
             }
-            continue
-        }
-        if (verdict === 'never-sent') {
-            if (attempted.has(txId)) {
-                await save(current.txIds, position, 'failed')
-                break
-            }
-            if (!(await save(reached, position, 'running'))) break
             continue
         }
         if (verdict === 'reverted' || verdict === 'failed') {
