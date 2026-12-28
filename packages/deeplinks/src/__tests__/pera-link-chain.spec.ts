@@ -15,9 +15,9 @@ import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { deeplinkAdapters } from '../chain-adapter'
 import {
     PERA_LINK_CHAIN_ID,
-    toPeraKeyregAction,
+    toPeraLinkAction,
     toPeraLinkAssetRef,
-    toPeraPaymentData,
+    toPeraLinkPaymentData,
 } from '../pera-link-chain'
 import { registerPeraLinkChain } from './peraLinkChain'
 
@@ -27,39 +27,26 @@ describe('pera-link-chain', () => {
         deeplinkAdapters.reset()
     })
 
-    describe('toPeraKeyregAction', () => {
-        it('lets an explicit keyregType win over the keys', () => {
-            expect(
-                toPeraKeyregAction({
-                    sender: 'S',
-                    keyregType: 'offline',
-                    voteKey: 'k',
-                })?.keyregType,
-            ).toBe('offline')
+    describe('toPeraLinkAction', () => {
+        it('hands the sender and fields to the Pera-link chain adapter', () => {
+            registerPeraLinkChain()
+
+            expect(toPeraLinkAction('S', { votekey: 'k' })).toEqual({
+                family: 'algorand',
+                action: 'keyreg',
+                sender: 'S',
+                votekey: 'k',
+            })
         })
 
-        it('infers online from any participation key, and offline from none', () => {
-            expect(
-                toPeraKeyregAction({ sender: 'S', voteFirst: '1' })?.keyregType,
-            ).toBe('online')
-            expect(toPeraKeyregAction({ sender: 'S' })?.keyregType).toBe(
-                'offline',
-            )
+        it('is undefined when the adapter refuses a field', () => {
+            registerPeraLinkChain()
+
+            expect(toPeraLinkAction('S', { fee: 'abc' })).toBeUndefined()
         })
 
-        it('reads the fee as base units', () => {
-            expect(
-                toPeraKeyregAction({
-                    sender: 'S',
-                    feeParam: '2000',
-                })?.fee?.toFixed(),
-            ).toBe('2000')
-        })
-
-        it('is undefined for a fee that is not digits', () => {
-            expect(
-                toPeraKeyregAction({ sender: 'S', feeParam: 'abc' }),
-            ).toBeUndefined()
+        it('is undefined when no adapter is registered', () => {
+            expect(toPeraLinkAction('S', {})).toBeUndefined()
         })
     })
 
@@ -79,13 +66,19 @@ describe('pera-link-chain', () => {
         })
     })
 
-    describe('toPeraPaymentData', () => {
-        it('carries the locked note, and nothing when there is none', () => {
-            expect(toPeraPaymentData('locked')).toMatchObject({
+    describe('toPeraLinkPaymentData', () => {
+        it('hands the fields to the Pera-link chain adapter', () => {
+            registerPeraLinkChain()
+
+            expect(toPeraLinkPaymentData({ xnote: 'locked' })).toEqual({
+                family: 'algorand',
                 xnote: 'locked',
             })
-            expect(toPeraPaymentData(undefined)).toBeUndefined()
-            expect(toPeraPaymentData('')).toBeUndefined()
+            expect(toPeraLinkPaymentData({})).toBeUndefined()
+        })
+
+        it('is undefined when no adapter is registered', () => {
+            expect(toPeraLinkPaymentData({ xnote: 'locked' })).toBeUndefined()
         })
     })
 })

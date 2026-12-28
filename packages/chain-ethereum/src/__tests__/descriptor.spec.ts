@@ -36,14 +36,14 @@ describe('ethereum descriptor', () => {
                 'mainnet',
                 true,
                 'eip155:1',
-                { kind: 'evm', eip155ChainId: 1 },
+                { family: 'evm', eip155ChainId: 1 },
             ],
             [
                 'sepolia',
                 'testnet',
                 true,
                 'eip155:11155111',
-                { kind: 'evm', eip155ChainId: 11155111 },
+                { family: 'evm', eip155ChainId: 11155111 },
             ],
         ])
     })

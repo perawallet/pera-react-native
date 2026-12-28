@@ -38,11 +38,7 @@ const network = (
     displayName: overrides.id,
     isDefaultForTier: false,
     caip2: `algorand:${overrides.id}`,
-    nativeRef: {
-        kind: 'algorand',
-        genesisId: overrides.id,
-        genesisHash: 'AA==',
-    },
+    nativeRef: { family: 'algorand' },
     status: 'active',
     ...overrides,
 })

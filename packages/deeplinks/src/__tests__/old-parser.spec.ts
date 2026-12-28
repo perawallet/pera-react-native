@@ -207,32 +207,45 @@ describe('Deeplink Parser - Old Format', () => {
     })
 
     describe('Keyreg', () => {
-        it('parses keyreg transaction', () => {
+        const chainDataOf = (query: string) => {
             const result = parseDeeplink(
-                `perawallet://${TEST_ADDRESS}?type=keyreg&selkey=-lfw-Y04lTnllJfncgMjXuAePe8i8YyVeoR9c1Xi78c&votekey=UU8zLMrFVfZPnzbnL6ThAArXFsznV3TvFVAun2ONcEI&votefst=1300&votelst=11300&votekd=100&fee=2000000`,
+                `perawallet://${TEST_ADDRESS}?type=keyreg&${query}`,
             )
-            expect(result).toBeDefined()
-            expect(result?.type).toBe(DeeplinkType.CHAIN_ACTION)
-            if (result?.type === DeeplinkType.CHAIN_ACTION) {
-                expect(result.chainData.sender).toBe(TEST_ADDRESS)
-                expect(result.chainData.keyregType).toBe('online')
-                expect(result.chainData.voteKey).toBe(
-                    'UU8zLMrFVfZPnzbnL6ThAArXFsznV3TvFVAun2ONcEI',
-                )
-                expect(result.chainData.voteFirst).toBe('1300')
-                expect(result.chainData.voteLast).toBe('11300')
-                expect(result.chainData.fee?.toFixed()).toBe('2000000')
-            }
+            return result?.type === DeeplinkType.CHAIN_ACTION
+                ? result.chainData
+                : undefined
+        }
+
+        it('hands every field to the chain adapter by wire name', () => {
+            expect(
+                chainDataOf(
+                    'votekey=UU8&selkey=lfw&sprfkey=3No&votefst=1300&votelst=11300&votekd=100&fee=2000&note=hello',
+                ),
+            ).toEqual({
+                family: 'algorand',
+                action: 'keyreg',
+                sender: TEST_ADDRESS,
+                votekey: 'UU8',
+                selkey: 'lfw',
+                sprfkey: '3No',
+                votefst: '1300',
+                votelst: '11300',
+                votekd: '100',
+                fee: '2000',
+                note: 'hello',
+            })
         })
 
-        it('parses a participation-key-less keyreg as offline', () => {
-            const result = parseDeeplink(
-                `perawallet://${TEST_ADDRESS}?type=keyreg`,
-            )
-            expect(result?.type).toBe(DeeplinkType.CHAIN_ACTION)
-            if (result?.type === DeeplinkType.CHAIN_ACTION) {
-                expect(result.chainData.keyregType).toBe('offline')
-            }
+        it('keeps ignoring type, xnote and a camelCase voteKey', () => {
+            expect(chainDataOf('xnote=locked&voteKey=UU8')).toEqual({
+                family: 'algorand',
+                action: 'keyreg',
+                sender: TEST_ADDRESS,
+            })
+        })
+
+        it('is not recognised when the fee is not digits', () => {
+            expect(chainDataOf('fee=abc')).toBeUndefined()
         })
     })
 

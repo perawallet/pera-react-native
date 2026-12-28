@@ -29,9 +29,9 @@ import {
 import {
     isPeraLinkAddress,
     peraLinkTarget,
-    toPeraKeyregAction,
+    toPeraLinkAction,
     toPeraLinkAssetRef,
-    toPeraPaymentData,
+    toPeraLinkPaymentData,
 } from './pera-link-chain'
 import {
     decodeBase64Param,
@@ -182,15 +182,14 @@ export const parsePerawalletUri = (
     }
 
     if (params.type === 'keyreg') {
-        const chainData = toPeraKeyregAction({
-            sender: address,
-            voteKey: params.votekey,
-            selectionKey: params.selkey,
-            stateProofKey: params.sprfkey,
-            voteFirst: params.votefst,
-            voteLast: params.votelst,
-            voteKeyDilution: params.votekd,
-            feeParam: params.fee,
+        const chainData = toPeraLinkAction(address, {
+            votekey: params.votekey,
+            selkey: params.selkey,
+            sprfkey: params.sprfkey,
+            votefst: params.votefst,
+            votelst: params.votelst,
+            votekd: params.votekd,
+            fee: params.fee,
             note: params.note,
         })
         if (!chainData) return null
@@ -227,7 +226,7 @@ export const parsePerawalletUri = (
             assetRef,
             amount,
             note: params.note,
-            chainData: toPeraPaymentData(params.xnote),
+            chainData: toPeraLinkPaymentData({ xnote: params.xnote }),
             senderAddress: params.senderAddress || undefined,
         } as TransferDeeplink
     }
