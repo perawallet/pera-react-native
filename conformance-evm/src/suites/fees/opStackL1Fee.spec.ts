@@ -19,6 +19,7 @@ import {
     type Hex,
 } from 'viem'
 import { describe, expect, it } from 'vitest'
+import { feePresetOf } from '@perawallet/wallet-core-chain-contract'
 import { createEvmClient } from '@perawallet/wallet-core-chain-ethereum/blockchain/utils/createEvmClient'
 import {
     readTransferFees,
@@ -206,9 +207,9 @@ describe.each(OP_STACK_EVMNET_CHAINS)('evm op-stack l1 fee (%s)', chain => {
         expect(charged).toBe(fees.surcharge)
 
         // The fee the user is shown carries the surcharge on every preset.
-        const estimate = toEvmFeeEstimate(fees, 'normal', env.evmChain)
+        const estimate = toEvmFeeEstimate(fees, env.evmChain)
         const { maxPriorityFeePerGas } = fees.presets.normal
-        expect(estimate.amount.toFixed()).toBe(
+        expect(feePresetOf(estimate, 'normal').amount.toFixed()).toBe(
             (
                 fees.gas * (fees.baseFeePerGas + maxPriorityFeePerGas) +
                 charged

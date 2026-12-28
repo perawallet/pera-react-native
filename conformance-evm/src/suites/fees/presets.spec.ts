@@ -12,11 +12,11 @@
 
 import type { Address, Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
-import {
-    FEE_PRESETS,
-    type FeePreset,
-} from '@perawallet/wallet-core-chain-contract'
 import { createEvmClient } from '@perawallet/wallet-core-chain-ethereum/blockchain/utils/createEvmClient'
+import {
+    EVM_FEE_PRESETS,
+    type EvmFeePreset,
+} from '@perawallet/wallet-core-chain-ethereum/transfer/fee-presets'
 import { readEvmFeePresets } from '@perawallet/wallet-core-chain-ethereum/transfer/fees'
 
 import {
@@ -149,8 +149,8 @@ describe('evm fee presets', () => {
 
         // Oracle parity: the node's history, reduced independently.
         expect(app.baseFeePerGas).toBe(expected.baseFeePerGas)
-        expect(FEE_PRESETS).toEqual(['slow', 'normal', 'fast'])
-        for (const [column, preset] of FEE_PRESETS.entries()) {
+        expect(EVM_FEE_PRESETS).toEqual(['slow', 'normal', 'fast'])
+        for (const [column, preset] of EVM_FEE_PRESETS.entries()) {
             const { maxPriorityFeePerGas, maxFeePerGas } = app.presets[preset]
             expect(maxPriorityFeePerGas).toBe(expected.tips[column])
             expect(maxFeePerGas).toBe(
@@ -180,7 +180,7 @@ describe('evm fee presets', () => {
         const expected = await expectedTipsFromNode(env, HISTORY_BLOCKS / 2)
 
         // Oracle parity: the median of the tipped rows only.
-        for (const [column, preset] of FEE_PRESETS.entries()) {
+        for (const [column, preset] of EVM_FEE_PRESETS.entries()) {
             expect(app.presets[preset].maxPriorityFeePerGas).toBe(
                 expected.tips[column],
             )
@@ -194,7 +194,7 @@ describe('evm fee presets', () => {
         await fundEvmAccount(env, sender.address, 10n ** 18n)
 
         for (const [nonce, preset] of (
-            ['slow', 'normal', 'fast'] as const satisfies readonly FeePreset[]
+            ['slow', 'normal', 'fast'] as const satisfies readonly EvmFeePreset[]
         ).entries()) {
             const head = BigInt(
                 await anvilRpc<Hex>(env.chain, 'eth_blockNumber'),

@@ -13,6 +13,7 @@
 import { Decimal } from 'decimal.js'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
+import { feePresetOf } from '@perawallet/wallet-core-chain-contract'
 import { fetchAndPersistAccount } from '@perawallet/wallet-core-accounts'
 import { EvmErrorCode } from '@perawallet/wallet-core-chain-ethereum/blockchain/errors'
 import { createEvmTransferAdapter } from '@perawallet/wallet-core-chain-ethereum/transfer/builder'
@@ -73,7 +74,7 @@ const quoteMaxSend = async (chain: EvmnetChain) => {
         },
         { scope: env.scope },
     )
-    const capFee = estimate.presets!.normal.maxAmount
+    const capFee = feePresetOf(estimate, 'normal').maxAmount!
     const spendable = await adapter.spendableBalance({
         account: sender.walletAccount,
         asset: nativeRef,
