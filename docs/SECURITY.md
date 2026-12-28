@@ -29,7 +29,9 @@ is out. Say whether you want credit and how you would like to be named.
 ## Non-negotiables
 
 Private keys, mnemonics and passwords never appear in a log, a crash report, an analytics event or
-an error message. Addresses and transaction hashes are safe to log.
+an error message. Addresses stay out of logs and crash reports too, since one ties an event to a
+person. The logger masks them (`packages/shared/src/utils/redaction.ts`), but a direct `console`
+call or a native log doesn't, so leave them out there by hand. Transaction hashes are safe to log.
 
 Key material lives in the keystore and nowhere else: `@algorandfoundation/react-native-keystore` on
 native; on the browser extension, `@algorandfoundation/keystore-web`'s IndexedDB store, with every
