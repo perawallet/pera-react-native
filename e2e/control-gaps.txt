@@ -395,6 +395,8 @@ components: wealth-chart-failed-retry
 connections: watch_asset_confirm
 contacts: contact_network_*
 contacts: contact_qr_family_*
+deeplink: open_site_cancel_button
+deeplink: open_site_confirm_button
 discover: discover_all_favorites_dapp_*_open
 discover: discover_all_favorites_dapp_*_star
 discover: discover_all_favorites_filters_category
