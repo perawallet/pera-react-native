@@ -869,6 +869,58 @@ describe('resolveArc0001SignTxnRequest', () => {
         })
     })
 
+    describe('a multisig account beside another account', () => {
+        const [a, b, c] = [addrA, addrB, addrC].map(String)
+        // B is the multisig, C is rekeyed to it, A is an ordinary account.
+        const context = {
+            signableAddresses: new Set([a, b, c]),
+            multisigAddresses: new Set([b]),
+            multisigSignedAddresses: new Set([b, c]),
+        }
+        const resolve = (...transactions: Arc0001WalletTransaction[]) =>
+            resolveArc0001SignTxnRequest({ transactions }, context)
+
+        it.each([
+            ['the multisig second', [addrA, addrB]],
+            ['the multisig first', [addrB, addrA]],
+            ['an account the multisig signs for', [addrA, addrC]],
+            ['the multisig and an account it signs for', [addrB, addrC]],
+        ])('refuses the request with 4200 with %s', (_, senders) => {
+            expect(() =>
+                resolve(...senders.map(sender => wrap(makePayment(sender)))),
+            ).toThrow(
+                expect.objectContaining({ code: Arc0001ErrorCode.Unsupported }),
+            )
+        })
+
+        it('signs several transactions of the one multisig', () => {
+            const { toSign } = resolve(
+                wrap(makePayment(addrB)),
+                wrap(makePayment(addrB, 2n)),
+            )
+
+            expect(toSign).toHaveLength(2)
+        })
+
+        it('signs the multisig part when the dApp signs the rest itself', () => {
+            const { toSign } = resolve(
+                wrap(makePayment(addrA), { signers: [] }),
+                wrap(makePayment(addrB)),
+            )
+
+            expect(toSign.map(({ index }) => index)).toEqual([1])
+        })
+
+        it('signs a rekeyed account with its own key beside another account', () => {
+            const { toSign } = resolve(
+                wrap(makePayment(addrA)),
+                wrap(makePayment(addrC), { authAddr: c }),
+            )
+
+            expect(toSign).toHaveLength(2)
+        })
+    })
+
     describe('mixed group', () => {
         it('handles a Folks-Finance-style group of user + contract txns', () => {
             const result = resolveArc0001SignTxnRequest(

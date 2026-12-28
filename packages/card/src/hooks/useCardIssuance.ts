@@ -203,7 +203,6 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
         // never trigger dashboard /v1/user traffic.
         enabled: hasNoCard,
         refetchInterval: query => {
-            if (query.state.status === 'error') return false
             const state = query.state.data?.verificationState
             const isDecided =
                 state === VerificationState.Verified ||

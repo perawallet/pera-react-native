@@ -28,6 +28,7 @@ import {
     type SyncState,
 } from '../models'
 import { itemContentHash } from './itemContentHash'
+import { accountAddressesOf } from './serializeAccountItems'
 import type {
     LocalItem,
     LocalSnapshot,
@@ -87,17 +88,17 @@ export const buildLocalItems = async (
     serializeAccount: (
         a: WalletAccount,
     ) => Promise<Nullable<SerializedAccount>>,
-): Promise<LocalSnapshot> => {
+): Promise<LocalSnapshot & { skippedAccounts: WalletAccount[] }> => {
     // Keyed map dedupes shared items (the hdSeed secret repeats across every
     // child of a seed with identical content). Last write wins; safe because
     // duplicate keys only ever carry byte-identical payloads, except records:
     // two accounts can hold one address on different chains.
     const byKey = new Map<string, LocalItem>()
-    let skipped = 0
+    const skippedAccounts: WalletAccount[] = []
     for (const account of accounts) {
         const serialized = await serializeAccount(account)
         if (serialized === null) {
-            skipped += 1
+            skippedAccounts.push(account)
             continue
         }
         const items: Nullable<SerializedItem>[] = [
@@ -119,7 +120,11 @@ export const buildLocalItems = async (
             byKey.set(local.key, local)
         }
     }
-    return { items: [...byKey.values()], skipped }
+    return {
+        items: [...byKey.values()],
+        skipped: skippedAccounts.length,
+        skippedAccounts,
+    }
 }
 
 const isRecordKey = (key: string): boolean =>
@@ -156,6 +161,35 @@ export const withTrackedRecords = (
                   ),
         })
     })
+
+/** Notes the chains each account is on here, from its own record rather than
+ *  one laid over the backup's, and forgets them once the account is gone: if it
+ *  comes back, a chain its import missed was not turned off here. */
+export const withHeldChains = (
+    state: SyncState,
+    {
+        items: localItems,
+        skippedAccounts,
+    }: Awaited<ReturnType<typeof buildLocalItems>>,
+): SyncState => {
+    const items = { ...state.items }
+    const localKeys = new Set(localItems.map(item => item.key))
+    // An account that could not be read is still here.
+    const unread = new Set(skippedAccounts.flatMap(accountAddressesOf))
+    for (const [key, tracked] of Object.entries(items)) {
+        if (!tracked.heldChains || localKeys.has(key)) continue
+        if (tracked.addresses?.some(address => unread.has(address))) continue
+        items[key] = { ...tracked, heldChains: undefined }
+    }
+    for (const { key, payload } of localItems) {
+        const tracked = items[key]
+        if (!tracked || !isAccountRecordPayload(payload)) continue
+        const held = new Set(tracked.heldChains)
+        for (const { chain } of payload.chains) held.add(chain)
+        items[key] = { ...tracked, heldChains: [...held] }
+    }
+    return { ...state, items }
+}
 
 /**
  * Records went into reconcile laid over what the backup held before this

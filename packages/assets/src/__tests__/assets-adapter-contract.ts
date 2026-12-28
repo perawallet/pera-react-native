@@ -31,7 +31,11 @@ import {
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 // Type-only, so a chain package can run this suite without loading the database.
-import type { AssetAuthorities, AssetsChainAdapter } from '../chain-adapter'
+import type {
+    AssetAuthorities,
+    AssetPriceAnswer,
+    AssetsChainAdapter,
+} from '../chain-adapter'
 
 export type AssetMetadataOps = Pick<
     AssetsChainAdapter,
@@ -215,8 +219,11 @@ export interface AssetPriceContractFixtures {
     handlers: readonly RequestHandler[]
 }
 
-const keysOf = (prices: AssetPrice[]): string[] =>
-    prices.map(p => assetRefKey(p.assetRef)).sort()
+const pricedKeysOf = (answers: AssetPriceAnswer[]): string[] =>
+    answers
+        .filter(p => p.usdPrice !== null)
+        .map(p => assetRefKey(p.assetRef))
+        .sort()
 
 export const assetPriceContractTests = (
     makeOps: () => AssetPriceOps,
@@ -253,23 +260,27 @@ export const assetPriceContractTests = (
                 p => assetRefKey(p.assetRef) === assetRefKey(priced.assetRef),
             )
             expect(found?.assetRef).toEqual(priced.assetRef)
-            expect(found?.usdPrice.equals(priced.usdPrice)).toBe(true)
+            expect(found?.usdPrice?.equals(priced.usdPrice)).toBe(true)
         })
 
-        it('leaves an unpriced token out rather than pricing it 0', async () => {
+        it('answers that an unpriced token has no price, never 0', async () => {
             const prices = await ops.getPrices(
                 [priced.assetRef, unpriced],
                 scope,
             )
 
-            expect(keysOf(prices)).toEqual([assetRefKey(priced.assetRef)])
+            expect(pricedKeysOf(prices)).toEqual([assetRefKey(priced.assetRef)])
+            expect(prices).toContainEqual({
+                assetRef: unpriced,
+                usdPrice: null,
+            })
         })
 
         it('prices the native asset on its own', async () => {
             const prices = await ops.getPrices([nativeRef], scope)
 
-            expect(keysOf(prices)).toEqual([assetRefKey(nativeRef)])
-            expect(prices[0].usdPrice.equals(nativeUsdPrice)).toBe(true)
+            expect(pricedKeysOf(prices)).toEqual([assetRefKey(nativeRef)])
+            expect(prices[0].usdPrice?.equals(nativeUsdPrice)).toBe(true)
         })
 
         it('prices the native asset alongside tokens in one call', async () => {
@@ -278,7 +289,7 @@ export const assetPriceContractTests = (
                 scope,
             )
 
-            expect(keysOf(prices)).toEqual(
+            expect(pricedKeysOf(prices)).toEqual(
                 [assetRefKey(nativeRef), assetRefKey(priced.assetRef)].sort(),
             )
         })

@@ -37,12 +37,13 @@ import {
     type PasskeysMigrationResult,
 } from './migratePasskeys'
 import { migratePreferences } from './migratePreferences'
-import { migrateStashed, type StashedMigrationResult } from './migrateStashed'
 import { migrateSwaps } from './migrateSwaps'
 import {
     migrateWalletConnect,
+    type WalletConnectMigrationOptions,
     type WalletConnectMigrationResult,
 } from './migrateWalletConnect'
+import { isRetryableRead } from './retryableRead'
 import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
@@ -55,8 +56,12 @@ export type ExtrasMigrationResult = {
     auth: AuthMigrationResult
     walletConnect: WalletConnectMigrationResult
     passkeys: PasskeysMigrationResult
-    stashed: StashedMigrationResult
     failed: ExtrasMigrationStepFailure[]
+    /** Steps finished without their data, because no retry can read it. */
+    unrecoverable?: {
+        step: ExtrasMigrationStepName
+        reason: ReadFailureReason
+    }[]
 }
 
 export type ExtrasMigrationStepFailure = {
@@ -80,8 +85,14 @@ export const EXTRAS_STEP_NAMES: ExtrasMigrationStepName[] = [
     'auth',
     'walletConnect',
     'passkeys',
-    'stashed',
 ]
+
+/**
+ * Runs a contacts, passkeys or WalletConnect step waits for a read that may
+ * work later, as for the account names: some of those faults never clear, and
+ * a step that never finishes keeps the whole import pending.
+ */
+export const MAX_EXTRAS_READ_DEFERRALS = 2
 
 export type ExtrasMigrationOptions = {
     chainId: ChainId
@@ -91,6 +102,12 @@ export type ExtrasMigrationOptions = {
     rerunSteps?: ExtrasMigrationStepName[]
     /** Defaults to the keystore, as the v1 handler and blob importer do. */
     walletConnectSessionKeys?: WalletConnectV1SessionKeyStore
+    walletConnectSessions?: Pick<
+        WalletConnectMigrationOptions,
+        'failedAddresses' | 'onlyClientIds'
+    >
+    /** Earlier runs each step was put off for an unread source. */
+    readDeferrals?: Partial<Record<ExtrasMigrationStepName, number>>
 }
 
 export const runExtrasMigration = async (
@@ -114,7 +131,6 @@ export const runExtrasMigration = async (
         },
         walletConnect: { imported: 0, skipped: 0 },
         passkeys: { imported: 0, skipped: 0, failed: 0 },
-        stashed: { walletConnectHistoryBlobStashed: false },
         failed: [],
     }
 
@@ -141,13 +157,34 @@ export const runExtrasMigration = async (
 
     if (
         enabled.has('contacts') &&
-        !failStepIfSourceUnread(result, 'contacts', data.reads?.contacts)
+        !failStepIfSourceUnread(
+            result,
+            'contacts',
+            data.reads?.contacts,
+            options.readDeferrals?.contacts,
+        )
     )
         runStep(result, 'contacts', () => {
-            result.contacts = migrateContacts(data.contacts)
+            result.contacts = migrateContacts(
+                data.contacts,
+                rerun.has('contacts'),
+            )
         })
 
-    if (enabled.has('notifications'))
+    const mutesRead = data.reads?.android?.notificationFilters
+    const areMutesLost =
+        mutesRead !== undefined &&
+        isFailed(mutesRead) &&
+        !isRetryableRead(mutesRead.reason)
+    if (enabled.has('notifications') && areMutesLost)
+        logger.error('Pera 6 muted accounts can never be read', {
+            reason: mutesRead.reason,
+        })
+    if (
+        enabled.has('notifications') &&
+        (areMutesLost ||
+            !failStepIfSourceUnread(result, 'notifications', mutesRead))
+    )
         runStep(result, 'notifications', () => {
             result.notifications = migrateNotificationMutes(
                 data.notificationFilters,
@@ -178,19 +215,28 @@ export const runExtrasMigration = async (
             result,
             'walletConnect',
             data.reads?.walletConnectV1,
+            options.readDeferrals?.walletConnect,
         )
     )
         await runAsyncStep(result, 'walletConnect', async () => {
             result.walletConnect = await migrateWalletConnect(
                 data.walletConnectV1,
                 options.chainId,
-                { sessionKeys: options.walletConnectSessionKeys },
+                {
+                    ...options.walletConnectSessions,
+                    sessionKeys: options.walletConnectSessionKeys,
+                },
             )
         })
 
     if (
         enabled.has('passkeys') &&
-        !failStepIfSourceUnread(result, 'passkeys', data.reads?.passkeys)
+        !failStepIfSourceUnread(
+            result,
+            'passkeys',
+            data.reads?.passkeys,
+            options.readDeferrals?.passkeys,
+        )
     )
         await runAsyncStep(result, 'passkeys', async () => {
             result.passkeys = await migratePasskeys(
@@ -204,33 +250,36 @@ export const runExtrasMigration = async (
             }
         })
 
-    if (
-        enabled.has('stashed') &&
-        !failStepIfSourceUnread(
-            result,
-            'stashed',
-            data.reads?.walletConnectHistory,
-        )
-    )
-        runStep(result, 'stashed', () => {
-            result.stashed = migrateStashed({
-                walletConnectHistoryBlob: data.walletConnectHistoryBlob,
-            })
-        })
-
     return result
 }
 
 /**
  * A collection whose read failed arrives empty, which a step would record as
- * done. Fails the step instead, so it runs again next launch.
+ * done. Fails the step instead, so it runs again next launch, unless no retry
+ * can read it or `deferrals` earlier runs already waited: that would keep the
+ * whole import pending for good.
  */
 const failStepIfSourceUnread = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
     read: Optional<ReadResult<number>>,
+    deferrals?: number,
 ): boolean => {
     if (read === undefined || !isFailed(read)) return false
+    if (
+        !isRetryableRead(read.reason) ||
+        (deferrals ?? 0) >= MAX_EXTRAS_READ_DEFERRALS
+    ) {
+        logger.error('Pera 6 source can never be read', {
+            step,
+            reason: read.reason,
+        })
+        result.unrecoverable = [
+            ...(result.unrecoverable ?? []),
+            { step, reason: read.reason },
+        ]
+        return true
+    }
     captureFailure(
         result,
         step,

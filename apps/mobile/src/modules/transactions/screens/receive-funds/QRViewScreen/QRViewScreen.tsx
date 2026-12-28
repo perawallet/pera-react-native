@@ -57,6 +57,7 @@ export const QRViewScreen = () => {
                 accessibilityLabel={t(
                     canGoBack ? 'common.go_back.label' : 'common.close.label',
                 )}
+                testID='receive_qr_back_button'
             />
         ),
         title: accountName ? (
@@ -81,6 +82,7 @@ export const QRViewScreen = () => {
                         title={t('common.go_back.label')}
                         variant='primary'
                         onPress={onFinished}
+                        testID='receive_qr_done_button'
                     />
                 }
             />

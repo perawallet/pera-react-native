@@ -11,7 +11,11 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { Database } from '@perawallet/wallet-core-database'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+    type Database,
+} from '@perawallet/wallet-core-database'
 import { logger } from '@perawallet/wallet-core-shared'
 import { fetchSwapOrder } from '@perawallet/wallet-core-swaps'
 import {
@@ -40,13 +44,15 @@ const defaultFetchOrderStatus = async (orderId: string, scope: ChainScope) =>
  * and nothing re-reads the row once a later day is cached, so without this its
  * row would read "In progress" for good. A failed lookup leaves the row open
  * for the next pass. Never throws.
+ * Resolves to whether there was nothing to repair.
  */
 export async function refreshOpenSwapLegs({
     db,
     scope,
     accountAddress,
     fetchOrderStatus = defaultFetchOrderStatus,
-}: RefreshParams): Promise<void> {
+}: RefreshParams): Promise<boolean> {
+    const session = openDatabaseSession()
     let rows: Array<{ id: string }>
     try {
         rows = await getRowsByChainData({
@@ -57,7 +63,7 @@ export async function refreshOpenSwapLegs({
         })
     } catch (error) {
         logger.warn('swap leg refresh: work-list query failed', { error })
-        return
+        return false
     }
 
     for (const { id } of rows) {
@@ -69,7 +75,13 @@ export async function refreshOpenSwapLegs({
                 path: SWAP_LEG_ORDER_ID_PATH,
             })
             if (orderId === null) continue
-            const status = await fetchOrderStatus(orderId, scope)
+            session.assertOpen()
+            const status = await fetchOrderStatus(orderId, scope).catch(
+                (error: unknown) => {
+                    session.assertOpen()
+                    throw error
+                },
+            )
             if (OPEN_STATUSES.includes(status)) continue
             await setChainDataValue({
                 db,
@@ -79,10 +91,13 @@ export async function refreshOpenSwapLegs({
                 value: status,
             })
         } catch (error) {
+            // Would log a transaction the user has just wiped.
+            if (error instanceof DatabaseClearedError) return false
             logger.warn('swap leg refresh: lookup failed; will retry', {
                 error,
                 id,
             })
         }
     }
+    return rows.length === 0
 }

@@ -16,13 +16,19 @@ import { Decimal } from 'decimal.js'
 import {
     runMigrations,
     migrations,
+    DatabaseClearedError,
+    endDatabaseSessions,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { TransactionHistoryItem } from '../../models/types'
 import {
     upsertTransactions,
     getTransactionHistory,
+    clearTransactionRoundTimes,
+    getAddressesWithHistory,
+    getHistoryWriteCount,
     getLatestTransactionRoundTime,
     getRowsByChainData,
     getChainDataValue,
@@ -135,6 +141,92 @@ describe('transaction repository', () => {
     // The syncer only fetches transactions newer than the newest cached one,
     // so a row that captured the backend's `asset(0)` placeholder is never
     // refetched — the read path is the only place it can be repaired.
+    it('stores no further transaction once the database is cleared', async () => {
+        const insert = db.insert.bind(db)
+        let cleared: Optional<Promise<void>>
+        vi.spyOn(db, 'insert').mockImplementationOnce(table => {
+            cleared = endDatabaseSessions()
+            return insert(table)
+        })
+        const write = expect(
+            upsertTransactions({
+                db,
+                items: [makeTx({ id: 'TX1' }), makeTx({ id: 'TX2' })],
+                accountAddress: 'ACCT1',
+                scope: { chainId: 'algorand', networkId: 'testnet' } as const,
+            }),
+        ).rejects.toThrow(DatabaseClearedError)
+        await write
+        await cleared
+
+        expect(
+            await db.all(sql.raw('SELECT * FROM transactions')),
+        ).toHaveLength(1)
+    })
+
+    it('writes only the rows that changed when a page is stored again', async () => {
+        const page = [
+            makeTx({ id: 'TX1' }),
+            makeTx({ id: 'TX2', amount: null, status: 'pending' }),
+        ]
+        const account = {
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        }
+        const store = (items: TransactionHistoryItem[]) =>
+            upsertTransactions({ db, items, ...account })
+        await store(page)
+        const insert = vi.spyOn(db, 'insert')
+        const writes = getHistoryWriteCount(account)
+
+        await store(page)
+        expect(insert).not.toHaveBeenCalled()
+        expect(getHistoryWriteCount(account)).toBe(writes)
+
+        await store([page[0], { ...page[1], status: 'confirmed' }])
+        expect(insert).toHaveBeenCalledTimes(2)
+        expect(getHistoryWriteCount(account)).toBe(writes + 1)
+        expect(await db.select().from(TransactionsSchema).all()).toEqual([
+            expect.objectContaining({ id: 'TX1', status: 'confirmed' }),
+            expect.objectContaining({ id: 'TX2', status: 'confirmed' }),
+        ])
+    })
+
+    it('links a stored transaction to a second account', async () => {
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        for (const accountAddress of ['ACCT1', 'ACCT2']) {
+            await upsertTransactions({
+                db,
+                items: [makeTx()],
+                accountAddress,
+                scope,
+            })
+        }
+
+        expect(
+            await getAddressesWithHistory({
+                db,
+                addresses: ['ACCT1', 'ACCT2', 'ACCT3'],
+                scope,
+            }),
+        ).toEqual(['ACCT1', 'ACCT2'])
+    })
+
+    it('counts an account whose rows were taken out of its history as having none', async () => {
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        await upsertTransactions({
+            db,
+            items: [makeTx()],
+            accountAddress: 'ACCT1',
+            scope,
+        })
+        await clearTransactionRoundTimes({ db, accountAddress: 'ACCT1', scope })
+
+        expect(
+            await getAddressesWithHistory({ db, addresses: ['ACCT1'], scope }),
+        ).toEqual([])
+    })
+
     it('overrides a cached ALGO balance-impact placeholder on read', async () => {
         registerPlaceholderRepair()
         await upsertTransactions({

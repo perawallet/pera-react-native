@@ -26,10 +26,15 @@ import {
 } from '../api'
 import { encryptItemPayload } from '../crypto/itemPayload'
 import {
+    cachedRecordSeedReference,
     isAccountKey,
     isContactKey,
+    isItemOfKinds,
     isPasskeyItemKey,
+    isSecretsItemKey,
     isSettingsItemKey,
+    BACKUP_SECRETS_KEY_PREFIX,
+    BackupAccountType,
     BackupItemStatus,
     type BackupId,
     type BackupItemKey,
@@ -122,6 +127,65 @@ const plaintextFor = (
     return local ? withUpdatedAt(local, tracked.localUpdatedAt) : null
 }
 
+/** Whether the seed filed under `item`'s address belongs to a separate HD
+ *  record at that address, so it says nothing about who `item` is. */
+const isSeedOfOtherRecord = (
+    items: Record<string, SyncItemState>,
+    key: BackupItemKey,
+    item: SyncItemState,
+    secret: SyncItemState,
+): boolean => {
+    if (secret.accountType !== BackupAccountType.hdSeed) return false
+    return Object.entries(items).some(([otherKey, other]) => {
+        if (otherKey === key || other.status !== BackupItemStatus.ACTIVE)
+            return false
+        const seedReference = cachedRecordSeedReference(other.record)
+        return (
+            seedReference !== null &&
+            seedReference === item.address &&
+            other.addresses?.includes(seedReference) === true
+        )
+    })
+}
+
+/** Whether `item` is of `kinds`, none of which holds a key, with no secret of
+ *  its own filed under it. Another device may have filed a record that does
+ *  hold one under the same key, and an older client's watch account may have
+ *  replaced the kind on such a record, so a secret outweighs the kind. */
+export const isKeylessItemOfKinds = (
+    items: Record<string, SyncItemState>,
+    key: BackupItemKey,
+    item: SyncItemState,
+    kinds: ReadonlySet<string>,
+): boolean => {
+    const secretKey = `${BACKUP_SECRETS_KEY_PREFIX}${key.slice(key.indexOf('/') + 1)}`
+    const secret = items[secretKey]
+    const hasOwnSecret =
+        secret?.status === BackupItemStatus.ACTIVE &&
+        !isSeedOfOtherRecord(items, key, item, secret)
+    return !hasOwnSecret && isItemOfKinds(item, kinds)
+}
+
+/** Whether a delete queued by an account that holds no key now names a record
+ *  another device has since filed under the same key for one that does. */
+const isNoLongerOwnDelete = (
+    items: Record<string, SyncItemState>,
+    key: BackupItemKey,
+    item: SyncItemState,
+    isHere: boolean,
+): boolean => {
+    // Queued before deletes carried kinds, when removing a watched address
+    // also queued the items of the account that signs for it.
+    if (!item.pendingDeleteKinds)
+        return isHere && (isAccountKey(key) || isSecretsItemKey(key))
+    return !isKeylessItemOfKinds(
+        items,
+        key,
+        item,
+        new Set(item.pendingDeleteKinds),
+    )
+}
+
 export const pushDirty = async ({
     state,
     localItems,
@@ -143,6 +207,18 @@ export const pushDirty = async ({
     // 1. Process pending-delete keys first.
     for (const [key, item] of Object.entries(items)) {
         if (!item.pendingDelete) continue
+        const isHere = localByKey.has(key)
+        if (isNoLongerOwnDelete(items, key, item, isHere)) {
+            // Added back here before the retry ran: its record is this
+            // device's to upload, with nothing left to review.
+            items[key] = {
+                ...item,
+                isDirty: isHere && item.isDirty,
+                pendingDelete: false,
+                pendingImport: !isHere,
+            }
+            continue
+        }
         if (deps.isAborted()) throw new BackupSyncAbortedError()
         try {
             const res = await deleteItemIfPresent(deps, key)

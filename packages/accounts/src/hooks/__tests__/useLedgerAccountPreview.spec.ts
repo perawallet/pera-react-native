@@ -126,7 +126,7 @@ describe('useLedgerAccountPreview', () => {
         expect(result.current.preview?.assets[0].isNative).toBe(true)
         expect(result.current.preview?.assets[0].unitName).toBe('ALGO')
         expect(result.current.preview?.assets[0].decimals).toBe(6)
-        expect(result.current.preview?.assets[0].usdPrice.toString()).toBe('2')
+        expect(result.current.preview?.assets[0].usdPrice?.toString()).toBe('2')
     })
 
     it('reports the restriction a holding carries and none for the native asset', () => {
@@ -200,7 +200,7 @@ describe('useLedgerAccountPreview', () => {
         expect(usdc?.verificationTier).toBe('verified')
         expect(usdc?.name).toBe('USDC')
         expect(usdc?.decimals).toBe(6)
-        expect(usdc?.usdPrice.toString()).toBe('1')
+        expect(usdc?.usdPrice?.toString()).toBe('1')
     })
 
     it('flags holdings with missing asset metadata instead of pretending decimals=0', () => {
@@ -398,22 +398,75 @@ describe('useLedgerAccountPreview', () => {
         expect(errResult.current.isError).toBe(true)
     })
 
-    it('degrades rekey to none when the delegated-addresses query errors', () => {
+    it.each([
+        ['failed', { delegatedAddresses: undefined, isError: true }],
+        ['failed to refresh', { delegatedAddresses: [], isError: true }],
+        [
+            'is paused offline',
+            { delegatedAddresses: undefined, isError: false },
+        ],
+    ])(
+        'reports the delegation as unknown when its lookup %s',
+        (_name, lookup) => {
+            mocks.useOnChainAccountStateQuery.mockReturnValue({
+                data: onChainState(0),
+                isLoading: false,
+                isError: false,
+                refetch: vi.fn(),
+            })
+            mocks.useDelegatedAddressesQuery.mockReturnValue({
+                ...lookup,
+                isLoading: false,
+            })
+
+            const { result } = renderHook(() =>
+                useLedgerAccountPreview('ADDR', MAINNET_SCOPE),
+            )
+
+            expect(result.current.preview?.delegation).toEqual({
+                kind: 'unknown',
+            })
+        },
+    )
+
+    it('leaves an unpriced holding and the total unknown instead of zero', () => {
         mocks.useOnChainAccountStateQuery.mockReturnValue({
-            data: onChainState(0),
+            data: onChainState(1_000_000, [{ assetId: '31', amount: 5 }]),
             isLoading: false,
             isError: false,
             refetch: vi.fn(),
         })
-        mocks.useDelegatedAddressesQuery.mockReturnValue({
-            delegatedAddresses: undefined,
-            isLoading: false,
-            isError: true,
+        mocks.useAssetsQuery.mockReturnValue({
+            data: new Map([['31', { assetId: '31', decimals: 0 }]]),
+            isPending: false,
         })
 
         const { result } = renderHook(() =>
             useLedgerAccountPreview('ADDR', MAINNET_SCOPE),
         )
-        expect(result.current.preview?.delegation).toEqual({ kind: 'none' })
+
+        const unpriced = result.current.preview?.assets[1]
+        expect(unpriced?.usdPrice).toBeUndefined()
+        expect(unpriced?.fiatValue).toBeNull()
+        expect(result.current.preview?.totalFiatValue).toBeNull()
+    })
+
+    it('keeps the total when the only unpriced asset has a zero balance', () => {
+        mocks.useOnChainAccountStateQuery.mockReturnValue({
+            data: onChainState(1_000_000, [{ assetId: '31', amount: 0 }]),
+            isLoading: false,
+            isError: false,
+            refetch: vi.fn(),
+        })
+        mocks.useAssetsQuery.mockReturnValue({
+            data: new Map([['31', { assetId: '31', decimals: 0 }]]),
+            isPending: false,
+        })
+
+        const { result } = renderHook(() =>
+            useLedgerAccountPreview('ADDR', MAINNET_SCOPE),
+        )
+
+        expect(result.current.preview?.totalFiatValue?.toString()).toBe('2')
     })
 })

@@ -84,6 +84,22 @@ const WARNING_DISPLAYS: WarningDisplay[] = [
         icon: 'transactions/application-call',
         copyKey: i18nKey('transactions.warning.app_delete_warning'),
     },
+    {
+        type: 'asset-roles',
+        icon: 'transactions/asset-config',
+        copyKey: i18nKey('transactions.warning.asset_roles_warning'),
+    },
+    {
+        type: 'asset-destroy',
+        icon: 'transactions/asset-config',
+        copyKey: i18nKey('transactions.warning.asset_destroy_warning'),
+    },
+    {
+        type: 'non-participation',
+        icon: 'transactions/key-registration',
+        copyKey: i18nKey('transactions.warning.non_participation_warning'),
+        boldKey: i18nKey('transactions.warning.non_participation_warning_bold'),
+    },
 ]
 
 export const TransactionWarningsContent = ({

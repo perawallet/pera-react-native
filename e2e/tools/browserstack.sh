@@ -24,6 +24,10 @@ USAGE="usage: tools/browserstack.sh <android|ios> <bs://app-id | artifact> [robo
 PLATFORM="${1:?$USAGE}"
 APP="${2:?$USAGE}"
 shift 2
+# Robot reads an empty --include as no filter, so a command that printed no tags would run everything.
+for arg in "$@"; do
+  [[ -n "$arg" && "$arg" != --include= ]] || { echo "Empty argument: no flow is affected, or the command that works out the tags failed" >&2; exit 2; }
+done
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "$E2E_DIR/.." && pwd)"
 VENV="${E2E_VENV:-$E2E_DIR/.venv}"
@@ -223,6 +227,8 @@ if [ "${#OUTPUTS[@]}" -gt 0 ]; then
   fi
   "$VENV/bin/rebot" --nostatusrc --name "Pera e2e $PLATFORM" --outputdir "$OUT" --output output.xml --xunit xunit.xml \
     "${OUTPUTS[@]}" >/dev/null || MISSING=1
+  "$VENV/bin/python" "$E2E_DIR/tools/selected_suites.py" --skipped "$OUT/output.xml" "$OUT/left-out.md" ||
+    echo "Warning: skipped scenarios were not listed" >&2
 fi
 if [ "$MISSING" -eq 0 ] && [ -f "$OUT/output.xml" ]; then
   rm "$OUT/.incomplete"

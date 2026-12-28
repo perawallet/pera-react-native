@@ -11,8 +11,9 @@
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import {
+    endDatabaseSessions,
     runMigrations,
     migrations,
     type Database,
@@ -158,6 +159,38 @@ describe('submitAndAutoRefreshCore', () => {
         expect(result).toEqual({ txIds: ['TX1'] })
         expect(onConfirmed).not.toHaveBeenCalled()
     })
+
+    test.each([
+        ['confirms', () => Promise.resolve()],
+        ['fails', () => Promise.reject(new Error('confirmation timeout'))],
+    ])(
+        'refreshes and logs nothing when the wait %s after the database was cleared',
+        async (_outcome, settleWait) => {
+            const waitForConfirmation = vi.fn(async () => {
+                await endDatabaseSessions()
+                return settleWait()
+            })
+            const onConfirmed = vi.fn()
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+            await submitAndAutoRefreshCore({
+                algokit: makeAlgokit('TX1'),
+                encodeSignedTransactions,
+                waitForConfirmation,
+                verifyTxnLanded: vi.fn(),
+                walletAddresses: [WALLET],
+                network: 'mainnet',
+                onConfirmed,
+                signedTxns: [makeSigned(WALLET, EXTERNAL)],
+            })
+            await settle()
+
+            expect(waitForConfirmation).toHaveBeenCalledOnce()
+            expect(onConfirmed).not.toHaveBeenCalled()
+            expect(warn).not.toHaveBeenCalled()
+            warn.mockRestore()
+        },
+    )
 
     test('does not wait for confirmation or call onConfirmed when no txIds are returned', async () => {
         const algokit = {
@@ -323,6 +356,51 @@ describe('submitAndAutoRefreshCore', () => {
         await expect(promise).rejects.toThrow('unknown-outcome')
         expect(verifyTxnLanded).toHaveBeenCalledTimes(2)
         expect(onConfirmed).not.toHaveBeenCalled()
+    })
+
+    test('stops looking for a landed transaction, and logs no id, once the database was cleared', async () => {
+        const timeout = new Error('The operation timed out')
+        timeout.name = 'TimeoutError'
+        const verifyTxnLanded = vi.fn(async () => {
+            await endDatabaseSessions()
+            throw new Error('not found')
+        })
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+        await expect(
+            submitAndAutoRefreshCore({
+                algokit: {
+                    client: {
+                        algod: {
+                            sendRawTransaction: vi.fn().mockReturnValue({
+                                do: vi.fn().mockRejectedValue(timeout),
+                            }),
+                        },
+                    },
+                },
+                encodeSignedTransactions,
+                waitForConfirmation: vi.fn(),
+                verifyTxnLanded,
+                sleep: vi.fn().mockResolvedValue(undefined),
+                walletAddresses: [WALLET],
+                network: 'mainnet',
+                onConfirmed: vi.fn(),
+                signedTxns: [
+                    {
+                        txn: { sender: addr(WALLET), txID: () => 'LOCAL_TX' },
+                        sig: new Uint8Array(),
+                    } as unknown as PeraSignedTransaction,
+                ],
+            }),
+        ).rejects.toThrow('unknown-outcome')
+
+        expect(verifyTxnLanded).toHaveBeenCalledOnce()
+        expect(
+            warn.mock.calls.filter(([, context]) =>
+                JSON.stringify(context)?.includes('LOCAL_TX'),
+            ),
+        ).toEqual([])
+        warn.mockRestore()
     })
 
     test('does not verify chain state for a definitive node rejection', async () => {
@@ -607,13 +685,14 @@ describe('submitAndAutoRefreshCore ledger', () => {
         const reply = (value: unknown) => () => ({
             do: vi.fn(async () => {
                 if (value instanceof Error) throw value
-                return value
+                return typeof value === 'function' ? value() : value
             }),
         })
         const submitExpired = (chain: {
             pending?: unknown
             indexed?: unknown
             indexerRound?: number
+            health?: () => Promise<never>
             currentRound?: number
         }) =>
             submitAndAutoRefreshCore(
@@ -637,9 +716,11 @@ describe('submitAndAutoRefreshCore ledger', () => {
                                 lookupTransactionByID: reply(
                                     chain.indexed ?? notFound,
                                 ),
-                                makeHealthCheck: reply({
-                                    round: chain.indexerRound ?? 3000,
-                                }),
+                                makeHealthCheck: reply(
+                                    chain.health ?? {
+                                        round: chain.indexerRound ?? 3000,
+                                    },
+                                ),
                             },
                         },
                     },
@@ -666,6 +747,26 @@ describe('submitAndAutoRefreshCore ledger', () => {
                 metadata: { retryable: true },
             })
             expect(await readRow()).toMatchObject({ status: 'unknown' })
+        })
+
+        test('logs no id when the database is cleared while the chain is asked', async () => {
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            const health = vi.fn(async () => {
+                await endDatabaseSessions()
+                throw new Error('offline')
+            })
+
+            await expect(submitExpired({ health })).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+            })
+
+            expect(health).toHaveBeenCalledOnce()
+            expect(
+                warn.mock.calls.filter(([, context]) =>
+                    JSON.stringify(context)?.includes('LOCAL_TX'),
+                ),
+            ).toEqual([])
+            warn.mockRestore()
         })
 
         test.each([

@@ -255,6 +255,10 @@ describe('useSelectDestinationScreen', () => {
             },
         ])
         mockCanSignWith.mockReturnValue(true)
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+            data: { holdings: [] },
+            isSuccess: true,
+        })
 
         const { result } = renderHook(() => useSelectDestinationScreen())
 
@@ -274,6 +278,10 @@ describe('useSelectDestinationScreen', () => {
             },
         ])
         mockCanSignWith.mockReturnValue(false)
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+            data: { holdings: [] },
+            isSuccess: true,
+        })
 
         const { result } = renderHook(() => useSelectDestinationScreen())
 
@@ -328,7 +336,7 @@ describe('useSelectDestinationScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
     })
 
-    it('falls back to AssetInboxSendSummary when on-chain query fails for external account', async () => {
+    it('says the check failed and stays put when the on-chain query fails for an external account', async () => {
         ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
             data: undefined,
             isFetching: false,
@@ -342,8 +350,34 @@ describe('useSelectDestinationScreen', () => {
             result.current.handleSelected(EXTERNAL_ADDR)
         })
 
-        expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
-        expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'send_funds.destination.error_title',
+            'send_funds.destination.error_body',
+        )
+        expect(mockSetSendMode).not.toHaveBeenCalled()
+        expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('says the device is offline when the on-chain query waits for a connection', async () => {
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+            data: undefined,
+            isFetching: false,
+            isSuccess: false,
+            isError: false,
+            isPaused: true,
+        })
+
+        const { result } = renderHook(() => useSelectDestinationScreen())
+
+        await act(async () => {
+            result.current.handleSelected(EXTERNAL_ADDR)
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'common.offline_mode',
+            'common.offline_mode_description',
+        )
+        expect(mockNavigate).not.toHaveBeenCalled()
     })
 
     // ARC-59 needs the router contract + Pera backend; on networks without
@@ -359,6 +393,10 @@ describe('useSelectDestinationScreen', () => {
                 },
             ])
             mockCanSignWith.mockReturnValue(false)
+            ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+                data: { holdings: [] },
+                isSuccess: true,
+            })
 
             const { result } = renderHook(() => useSelectDestinationScreen())
 

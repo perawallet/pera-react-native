@@ -12,12 +12,16 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     accountRecordItemKey,
     createItemKeyHasher,
     secretsItemKey,
 } from '@perawallet/wallet-core-backup/test-handlers'
-import { useIsAccountInBackup } from '../useIsAccountInBackup'
+import {
+    useIsAccountInBackup,
+    useIsBackupOfAnotherHolder,
+} from '../useIsAccountInBackup'
 
 const { syncStateMock } = vi.hoisted(() => ({
     syncStateMock: {
@@ -31,6 +35,14 @@ vi.mock('@perawallet/wallet-core-backup', async () => ({
     ...(await vi.importActual<
         typeof import('../../../../../../../packages/backup/src/cloud/models/reviewBuckets')
     >('../../../../../../../packages/backup/src/cloud/models/reviewBuckets')),
+    ...(await vi.importActual<
+        typeof import('../../../../../../../packages/backup/src/cloud/sync/reviewActions')
+    >('../../../../../../../packages/backup/src/cloud/sync/reviewActions')),
+    ...(await vi.importActual<
+        typeof import('../../../../../../../packages/backup/src/cloud/sync/serializeAccountItems')
+    >(
+        '../../../../../../../packages/backup/src/cloud/sync/serializeAccountItems',
+    )),
 }))
 
 const hashAddress = createItemKeyHasher(new Uint8Array(32).fill(1))
@@ -44,6 +56,17 @@ const live = {
     lastRemoteHash: 'h',
 }
 
+const watchRecord = (address: string, type = 'watch') => ({
+    ...live,
+    address,
+    addresses: [address],
+    record: {
+        formatVersion: 2,
+        customName: null,
+        chains: [{ chain: 'algorand', type, address }],
+    },
+})
+
 syncStateMock.current = {
     items: {
         [accountRecordItemKey(hashAddress('NO-SECRET'))]: {
@@ -54,6 +77,17 @@ syncStateMock.current = {
         [secretsItemKey(hashAddress('SECRET-ONLY'))]: {
             ...live,
             address: 'SECRET-ONLY',
+        },
+        [accountRecordItemKey(hashAddress('WATCHED'))]: watchRecord('WATCHED'),
+        [accountRecordItemKey(hashAddress('SIGNS'))]: watchRecord(
+            'SIGNS',
+            'algo25',
+        ),
+        [accountRecordItemKey(hashAddress('OVERWRITTEN'))]:
+            watchRecord('OVERWRITTEN'),
+        [secretsItemKey(hashAddress('OVERWRITTEN'))]: {
+            ...live,
+            address: 'OVERWRITTEN',
         },
         [accountRecordItemKey(hashAddress('PENDING'))]: {
             ...live,
@@ -88,4 +122,20 @@ describe('useIsAccountInBackup', () => {
             ).toBe(false)
         },
     )
+})
+
+describe('useIsBackupOfAnotherHolder', () => {
+    it.each([
+        ['a record that is only watched', 'watch', 'WATCHED', false],
+        ['a record that signs', 'watch', 'SIGNS', true],
+        ['a watched record beside a secret', 'watch', 'OVERWRITTEN', true],
+        ['an account that signs here', 'local', 'SIGNS', false],
+    ])('for %s', (_name, kind, address, expected) => {
+        const account = { custody: { kind }, chains: {} } as WalletAccount
+
+        expect(
+            renderHook(() => useIsBackupOfAnotherHolder(account, address))
+                .result.current,
+        ).toBe(expected)
+    })
 })

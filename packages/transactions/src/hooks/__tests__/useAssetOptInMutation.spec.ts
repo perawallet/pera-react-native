@@ -20,6 +20,7 @@ import {
     QueryClientProvider,
 } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { NoConnectionError } from '@perawallet/wallet-core-shared'
 import {
     useAssetOptInMutation,
@@ -303,6 +304,25 @@ describe('useAssetOptInMutation', () => {
         })
 
         expect(mockSubmit).not.toHaveBeenCalled()
+    })
+
+    it('reports the sent opt-in but saves nothing when the database was cleared during submit', async () => {
+        mockSubmit.mockImplementationOnce(async () => {
+            await endDatabaseSessions()
+            return { txIds: ['tx1'] }
+        })
+        const { result } = renderHook(() => useAssetOptInMutation(SCOPE), {
+            wrapper,
+        })
+
+        await act(async () => {
+            await expect(
+                result.current.optIn({ sender: 'SENDER', assetId: 12345n }),
+            ).resolves.toEqual({ txIds: ['tx1'] })
+        })
+
+        expect(mockInsertAssetHolding).not.toHaveBeenCalled()
+        expect(mockFetchAndPersistAssets).not.toHaveBeenCalled()
     })
 
     it('does not run post-submit work when submit fails', async () => {

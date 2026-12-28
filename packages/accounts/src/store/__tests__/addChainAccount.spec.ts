@@ -147,6 +147,89 @@ describe('addChainAccount', () => {
         vi.restoreAllMocks()
     })
 
+    describe('at an address a watch account holds', () => {
+        const OTHER = { address: 'WATCHED' }
+        const watchFree = async (others: WalletAccount['chains'] = {}) => {
+            const address = await fixtureAddressAt(FREE)
+            state().setAccounts([
+                buildTestAccount(
+                    TEST_CUSTODY.watch,
+                    { [FIXTURE_CHAIN_ID]: { address }, ...others },
+                    { id: 'w', name: 'Watched' },
+                ),
+                holder,
+            ])
+            state().setSelectedAccountId('w')
+            return address
+        }
+        const addOverWatch = (name?: string) =>
+            state().addChainAccount(
+                'hd-seed',
+                FIXTURE_CHAIN_ID,
+                FREE,
+                name,
+                undefined,
+                undefined,
+                undefined,
+                true,
+            )
+
+        test('refuses the account and keeps the watch one by default', async () => {
+            await watchFree()
+
+            await expect(add(FREE)).rejects.toBeInstanceOf(
+                DuplicateAccountError,
+            )
+
+            expect(state().accounts[0]?.custody.kind).toBe('watch')
+        })
+
+        test("puts the account in the watch one's place, id and selection", async () => {
+            const address = await watchFree()
+
+            const added = await addOverWatch('Mine')
+
+            expect(state().accounts.map(({ id }) => id)).toEqual([
+                'w',
+                holder.id,
+            ])
+            expect(state().selectedAccountId).toBe('w')
+            expect(added).toBe(state().accounts[0])
+            expect(added).toMatchObject({
+                name: 'Mine',
+                custody: { kind: 'local', seed: 'bip39' },
+                chains: {
+                    [FIXTURE_CHAIN_ID]: {
+                        address,
+                        keyPairId: expect.any(String),
+                    },
+                },
+            })
+        })
+
+        test('keeps the watch account on the chains the new one is not on, and its name for an unnamed one', async () => {
+            await watchFree({ [FAKE_CHAIN_ID]: OTHER })
+
+            const added = await addOverWatch()
+
+            expect(added).toMatchObject({ id: 'w', name: 'Watched' })
+            expect(state().accounts).toHaveLength(3)
+            expect(state().accounts[1]).toMatchObject({
+                custody: { kind: 'watch' },
+                chains: { [FAKE_CHAIN_ID]: OTHER },
+            })
+            expect(state().accounts[1]?.id).not.toBe('w')
+        })
+
+        test('still refuses an address a signing account holds', async () => {
+            await state().addChainAccount('hd-seed', FIXTURE_CHAIN_ID, FREE)
+
+            await expect(addOverWatch()).rejects.toBeInstanceOf(
+                DuplicateAccountError,
+            )
+        })
+    })
+
     test('records the given enabler on the entry it adds', async () => {
         await state().addChainAccount(
             'hd-seed',

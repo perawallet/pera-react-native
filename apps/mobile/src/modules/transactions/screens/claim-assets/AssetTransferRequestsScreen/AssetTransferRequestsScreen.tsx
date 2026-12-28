@@ -10,6 +10,7 @@
  limitations under the License
  */
 import { useCallback } from 'react'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     PWButton,
     PWFlatList,
@@ -17,6 +18,7 @@ import {
     PWText,
     PWView,
 } from '@components/core'
+import { ChainNotice } from '@components/ChainNotice'
 import { EmptyState } from '@components/EmptyState'
 import { InfoButton } from '@components/InfoButton'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
@@ -41,7 +43,11 @@ export const AssetTransferRequestsScreen = () => {
     const {
         rows,
         isPending,
+        isOffline,
+        isError,
         isIntegrityBlocked,
+        isPartlyFailed,
+        handleRetry,
         sortOrder,
         handleSortOrderChange,
         isValuedOnly,
@@ -102,6 +108,18 @@ export const AssetTransferRequestsScreen = () => {
     ) : null
     const listControls = hasRequests ? (
         <>
+            {isPartlyFailed ? (
+                <ChainNotice
+                    kind='error'
+                    titleKey={i18nKey('messages.inbox.partly_failed')}
+                    action={{
+                        labelKey: i18nKey('common.retry.label'),
+                        onPress: handleRetry,
+                    }}
+                    style={styles.failedNotice}
+                    testID='asset_inbox_partly_failed'
+                />
+            ) : null}
             <InboxSortFilterBar
                 sortOrder={sortOrder}
                 onSortOrderChange={handleSortOrderChange}
@@ -211,8 +229,10 @@ export const AssetTransferRequestsScreen = () => {
                 ListHeaderComponent={listHeader}
                 ListEmptyComponent={
                     <OfflineTolerantView
-                        isOffline={false}
+                        isOffline={isOffline}
                         isIntegrityBlocked={isIntegrityBlocked}
+                        isError={isError}
+                        onRetry={handleRetry}
                     >
                         <EmptyState
                             visual='inbox'

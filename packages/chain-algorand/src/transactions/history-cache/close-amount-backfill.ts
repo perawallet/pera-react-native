@@ -12,7 +12,11 @@
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
-import type { Database } from '@perawallet/wallet-core-database'
+import {
+    DatabaseClearedError,
+    openDatabaseSession,
+    type Database,
+} from '@perawallet/wallet-core-database'
 import {
     getRowsByChainData,
     setChainDataValue,
@@ -50,13 +54,15 @@ const defaultFetchCloseAmount = (txId: string, scope: ChainScope) =>
  * perspective-free truth. Bounded and best-effort: a failed lookup leaves the
  * row matching the predicate, so the next sync pass retries it naturally.
  * Never throws; the sync that triggered it must not fail on cosmetics.
+ * Resolves to whether there was nothing to repair.
  */
 export async function backfillMissingCloseAmounts({
     db,
     scope,
     accountAddress,
     fetchCloseAmount = defaultFetchCloseAmount,
-}: BackfillParams): Promise<void> {
+}: BackfillParams): Promise<boolean> {
+    const session = openDatabaseSession()
     let rows: Array<{ id: string }>
     try {
         rows = await getRowsByChainData({
@@ -68,12 +74,18 @@ export async function backfillMissingCloseAmounts({
         })
     } catch (error) {
         logger.warn('close-amount backfill: work-list query failed', { error })
-        return
+        return false
     }
 
     for (const { id } of rows) {
         try {
-            const closeAmount = await fetchCloseAmount(id, scope)
+            session.assertOpen()
+            const closeAmount = await fetchCloseAmount(id, scope).catch(
+                (error: unknown) => {
+                    session.assertOpen()
+                    throw error
+                },
+            )
             // The indexer answered and has no amount to give, so asking again
             // can't help; settle the row instead of leaving it on the list.
             await setChainDataValue({
@@ -85,10 +97,13 @@ export async function backfillMissingCloseAmounts({
                     : { path: CLOSE_AMOUNT_PATH, value: closeAmount }),
             })
         } catch (error) {
+            // Would log a transaction the user has just wiped.
+            if (error instanceof DatabaseClearedError) return false
             logger.warn('close-amount backfill: lookup failed; will retry', {
                 error,
                 id,
             })
         }
     }
+    return rows.length === 0
 }

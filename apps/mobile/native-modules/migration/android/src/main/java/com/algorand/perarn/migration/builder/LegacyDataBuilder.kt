@@ -126,6 +126,7 @@ internal class LegacyDataBuilder(private val context: Context) {
                     wcV1 = wcV1Read,
                     databases = databases,
                     preSixx = preSixxRead,
+                    notificationFilters = notificationFiltersRead,
                     skipped = SkippedAccountRows(
                         addressDatabase = hdKeysRead.skippedOrZero() + algo25Read.skippedOrZero() +
                             noAuthRead.skippedOrZero() + ledgerRead.skippedOrZero() + jointsRead.skippedOrZero(),
@@ -148,6 +149,7 @@ internal class LegacyDataBuilder(private val context: Context) {
         wcV1: LegacyRead<ReadRows<*>>,
         databases: List<DatabaseRead>,
         preSixx: LegacyRead<ReadRows<*>>,
+        notificationFilters: LegacyRead<ReadRows<*>>,
         skipped: SkippedAccountRows,
     ): WritableMap {
         val reads = Arguments.createMap()
@@ -169,6 +171,7 @@ internal class LegacyDataBuilder(private val context: Context) {
         val android = Arguments.createMap()
         android.putArray("databases", composeDatabaseReads(databases))
         android.putCountRead("preSixxAccounts", preSixx.rowCount())
+        android.putCountRead("notificationFilters", notificationFilters.rowCount())
         android.putMap(
             "skippedAccountRows",
             Arguments.createMap().apply {

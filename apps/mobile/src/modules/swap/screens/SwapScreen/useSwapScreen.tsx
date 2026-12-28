@@ -42,6 +42,13 @@ import {
     routeAssetInIdOn,
 } from './resolveSwapRouteAssets'
 
+const SPENT_ROUTE = {
+    assetIn: undefined,
+    assetOut: undefined,
+    receive: undefined,
+    payAmount: undefined,
+}
+
 export type UseSwapScreenResult = {
     /** Null when the selected account is on no chain that has swap. */
     scope: Nullable<ChainScope>
@@ -99,12 +106,7 @@ export const useSwapScreen = (): UseSwapScreenResult => {
             previous === routeSourceChainId &&
             sourceChainId !== routeSourceChainId
         ) {
-            navigation.setParams({
-                assetIn: undefined,
-                assetOut: undefined,
-                receive: undefined,
-                payAmount: undefined,
-            })
+            navigation.setParams(SPENT_ROUTE)
         }
     }, [navigation, routeSourceChainId, sourceChainId])
 
@@ -124,6 +126,16 @@ export const useSwapScreen = (): UseSwapScreenResult => {
                 takeEntryPoint('swap')
             }
         }, []),
+    )
+
+    // The form drops the pair when the tab is left. A route left in place would
+    // make the next link to the same pair no change, so nothing would seed it.
+    useEffect(
+        () =>
+            navigation.addListener('blur', () =>
+                navigation.setParams(SPENT_ROUTE),
+            ),
+        [navigation],
     )
 
     // Until the store holds the route's chain, scope is still the previous one,

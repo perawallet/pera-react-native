@@ -568,4 +568,50 @@ describe('migrateWalletConnect', () => {
         const written = await listConnections()
         expect(written.map(c => c.id)).toEqual(['client-2'])
     })
+
+    describe('when an account failed to import', () => {
+        const sessionFor = (clientId: string, ...approvedAccounts: string[]) =>
+            buildSession({
+                clientId,
+                approvedAccounts,
+                sessionMetaJson: JSON.stringify({
+                    bridge: 'https://bridge.walletconnect.org',
+                    key: 'handshake-key',
+                    topic: `topic-${clientId}`,
+                }),
+            })
+        const sessions = [
+            sessionFor('ready', 'APPROVED_ADDR'),
+            sessionFor('shared', 'APPROVED_ADDR', 'FAILED_ADDR'),
+            sessionFor('never', 'FAILED_ADDR', 'UNKNOWN_ADDR'),
+        ]
+
+        it('names the sessions that only wait for that account', async () => {
+            const result = await migrateWalletConnect(sessions, 'algorand', {
+                failedAddresses: ['FAILED_ADDR'],
+            })
+
+            expect(result).toEqual({
+                imported: 1,
+                skipped: 2,
+                waiting: ['shared'],
+            })
+        })
+
+        it('imports only those on the retry, not one the user has ended since', async () => {
+            accountsState.accounts = [
+                watchAccount('APPROVED_ADDR'),
+                watchAccount('FAILED_ADDR'),
+            ]
+
+            const result = await migrateWalletConnect(sessions, 'algorand', {
+                onlyClientIds: ['shared'],
+            })
+
+            expect(result).toEqual({ imported: 1, skipped: 0 })
+            expect((await listConnections()).map(({ id }) => id)).toEqual([
+                'shared',
+            ])
+        })
+    })
 })

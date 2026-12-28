@@ -314,6 +314,11 @@ export type SingleKeyAccountOps = {
             /** Wordlist indices; the caller zeroes them. */
             mnemonicIndices: Uint16Array
             isHeld: (address: string) => boolean
+            /**
+             * The only address to import. Words that don't control it throw
+             * `AddressMismatchError` before anything is minted.
+             */
+            expectedAddress?: string
         },
         scope: ChainScope,
         save: (minted: MintedAccount) => Promise<void>,

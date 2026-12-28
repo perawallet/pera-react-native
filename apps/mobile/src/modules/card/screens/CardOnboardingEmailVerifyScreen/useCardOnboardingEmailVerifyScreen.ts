@@ -86,6 +86,7 @@ export const useCardOnboardingEmailVerifyScreen =
             // Guard against duplicate sends from a double-tap while the request
             // is in flight (the link stays visible until the cooldown restarts).
             if (sendEmailVerification.isPending) return
+            setCodeVerificationError(null)
             const resend = async () => {
                 try {
                     await sendEmailVerification.mutateAsync({
@@ -100,7 +101,14 @@ export const useCardOnboardingEmailVerifyScreen =
                 }
             }
             void resend()
-        }, [sendEmailVerification, email, restart, errorToast, t])
+        }, [
+            sendEmailVerification,
+            setCodeVerificationError,
+            email,
+            restart,
+            errorToast,
+            t,
+        ])
 
         // This screen can't validate the code itself: the real email/verify
         // (which also sets the password) only fires on the password screen — the

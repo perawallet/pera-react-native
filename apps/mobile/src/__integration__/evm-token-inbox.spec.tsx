@@ -21,6 +21,7 @@ import {
     it,
     vi,
 } from 'vitest'
+import { http, HttpResponse } from 'msw'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { useNavigation, useRoute } from '@react-navigation/native'
 import { Decimal } from 'decimal.js'
@@ -44,6 +45,7 @@ import {
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { getSwitchControl } from '@test-utils/rnw'
 import {
@@ -58,6 +60,7 @@ import {
     AssetTransferRequestsScreen,
     TokenRequestDetailScreen,
 } from '@modules/transactions/routes'
+import { HD_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { ETH_ADDRESS, ETH_SCOPE } from './__fixtures__/multichainHoldings'
 
 vi.mock('@perawallet/wallet-core-config', async importOriginal => {
@@ -247,6 +250,29 @@ describe('Flow: tokens an Ethereum account never asked for wait in its inbox', (
             (await screen.findByTestId('token_inbox_row')).textContent,
         ).toContain('token_visibility.inbox_row_title')
         expect(await nonNativeUsd()).toBeCloseTo(10, 6)
+    })
+
+    it('Given Algorand requests that fail to load, when the inbox shows the tokens on the device, then it says requests are missing', async () => {
+        server.use(
+            http.get('*/v1/asa-inboxes/requests/*', () =>
+                HttpResponse.json({}, { status: 500 }),
+            ),
+        )
+        useAccountsStore.getState().setAccounts([
+            {
+                ...ACCOUNT,
+                chains: {
+                    ...ACCOUNT.chains,
+                    algorand: { address: HD_TEST_ADDRESS, keyPairId: 'a-key' },
+                },
+            },
+        ])
+        openInbox()
+
+        expect(
+            await screen.findByTestId('asset_inbox_partly_failed'),
+        ).toBeTruthy()
+        expect(await screen.findByTestId(`asset_row_${AIRDROP}`)).toBeTruthy()
     })
 
     it('Given the inbox, when the user accepts the unvetted token, then it leaves the inbox, the asset list shows it and the total counts it', async () => {

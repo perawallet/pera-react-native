@@ -112,7 +112,6 @@ export const useAssetHoldings = ({
         holdingAmount,
         asset.assetId,
         undefined,
-        undefined,
         scope,
     )
     const isPriced = isPending || convertedValue !== null

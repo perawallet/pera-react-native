@@ -26,6 +26,7 @@ import {
     type AccountRecordPayload,
     type BackupItemKind,
 } from './payloads'
+import type { SyncItemState } from './syncState'
 
 /** False for a record a newer client wrote, which this build leaves for that
  *  client to restore. */
@@ -214,6 +215,29 @@ export const cachedRecordSeedReference = (
 ): Nullable<string> => {
     const parsed = accountRecordPayloadSchema.safeParse(record)
     return parsed.success ? accountRecordSeedReference(parsed.data) : null
+}
+
+/** Every entry's kind; empty for a record this build can't read in full. */
+export const cachedRecordKinds = (
+    record: Maybe<Record<string, unknown>>,
+): string[] => {
+    const parsed = accountRecordPayloadSchema.safeParse(record)
+    if (!parsed.success) return []
+    const entries = accountRecordEntries(parsed.data, () => true)
+    return entries.length === parsed.data.chains.length
+        ? entries.map(({ payload }) => payload.type)
+        : []
+}
+
+/** Whether everything a tracked account item holds is one of `kinds`. False
+ *  for one this build can't read in full. */
+export const isItemOfKinds = (
+    item: Maybe<SyncItemState>,
+    kinds: ReadonlySet<string>,
+): boolean => {
+    if (!item?.record) return kinds.has(item?.accountType ?? '')
+    const entryKinds = cachedRecordKinds(item.record)
+    return entryKinds.length > 0 && entryKinds.every(kind => kinds.has(kind))
 }
 
 /** One chain of a record as a review row lists it. `chain` is as the record

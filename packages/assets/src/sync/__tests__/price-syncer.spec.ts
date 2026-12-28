@@ -17,12 +17,18 @@ const upsertAssetPricesMock = vi.hoisted(() => vi.fn())
 const getStaleOrMissingPriceAssetIdsMock = vi.hoisted(() => vi.fn())
 const recordPriceMissesMock = vi.hoisted(() => vi.fn())
 const clearPriceMissesMock = vi.hoisted(() => vi.fn())
+const getPriceMissAssetIdsMock = vi.hoisted(() => vi.fn())
+const deleteAssetPricesMock = vi.hoisted(() => vi.fn())
+const getAssetPricesByIdsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../../db', () => ({
     upsertAssetPrices: upsertAssetPricesMock,
     getStaleOrMissingPriceAssetIds: getStaleOrMissingPriceAssetIdsMock,
     recordPriceMisses: recordPriceMissesMock,
     clearPriceMisses: clearPriceMissesMock,
+    getPriceMissAssetIds: getPriceMissAssetIdsMock,
+    deleteAssetPrices: deleteAssetPricesMock,
+    getAssetPricesByIds: getAssetPricesByIdsMock,
 }))
 
 import { Decimal } from 'decimal.js'
@@ -32,6 +38,7 @@ import {
     type AssetRef,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import { assetsChainAdapters } from '../../chain-adapter'
 import {
@@ -68,6 +75,9 @@ describe('fetchAndPersistPrices', () => {
         getStaleOrMissingPriceAssetIdsMock.mockReset()
         recordPriceMissesMock.mockReset()
         clearPriceMissesMock.mockReset()
+        getPriceMissAssetIdsMock.mockReset().mockResolvedValue([])
+        deleteAssetPricesMock.mockReset()
+        getAssetPricesByIdsMock.mockReset().mockResolvedValue([])
         getStaleOrMissingPriceAssetIdsMock.mockImplementation(
             async ({ assetIds }: { assetIds: string[] }) => assetIds,
         )
@@ -76,6 +86,20 @@ describe('fetchAndPersistPrices', () => {
     test('no-ops on empty input', async () => {
         await fetchAndPersistPrices([], mainnetScope)
         expect(getPricesMock).not.toHaveBeenCalled()
+    })
+
+    test('saves no price, and asks for no more, when the database was cleared during the read', async () => {
+        getPricesMock.mockImplementation(async (refs: AssetRef[]) => {
+            await endDatabaseSessions()
+            return [priced(refs[0].assetId, '2.0')]
+        })
+
+        await expect(
+            fetchAndPersistPrices(['123', '0'], mainnetScope),
+        ).rejects.toThrow()
+
+        expect(getPricesMock).toHaveBeenCalledOnce()
+        expect(upsertAssetPricesMock).not.toHaveBeenCalled()
     })
 
     test('fetches and persists prices for non-ALGO ids and the ALGO price separately', async () => {
@@ -164,6 +188,20 @@ describe('fetchAndPersistPrices', () => {
         })
     })
 
+    test('reports a failed native price beside a saved batch', async () => {
+        const failure = new Error('timeout')
+        answer(failure, [priced('123', '1.0')])
+
+        await expect(
+            fetchAndPersistPrices(['123', '0'], mainnetScope),
+        ).resolves.toEqual({ nativeFailure: failure })
+
+        expect(upsertAssetPricesMock).toHaveBeenCalledWith({
+            prices: [expect.objectContaining({ assetId: '123' })],
+            scope: mainnetScope,
+        })
+    })
+
     test('skips the ALGO fetch when the ALGO price is fresh', async () => {
         // Fresh only for the ALGO lookup — batch ids stay stale.
         getStaleOrMissingPriceAssetIdsMock.mockImplementation(
@@ -216,6 +254,68 @@ describe('fetchAndPersistPrices', () => {
         expect(
             upserted.some((p: { assetId: string }) => p.assetId === '777'),
         ).toBe(false)
+    })
+
+    describe('a stored price the source stops giving', () => {
+        const unpriced = (assetId: string) => ({
+            assetRef: ref(assetId),
+            usdPrice: null,
+        })
+
+        test('is dropped once the source answers a second time that there is none', async () => {
+            answer([], [priced('123', '2'), unpriced('456')] as AssetPrice[])
+            getPriceMissAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) => assetIds,
+            )
+
+            await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).toHaveBeenCalledTimes(1)
+            expect(deleteAssetPricesMock).toHaveBeenCalledWith({
+                assetIds: ['456'],
+                scope: mainnetScope,
+            })
+        })
+
+        test('is kept on the first such answer, which is recorded as a miss', async () => {
+            answer([], [unpriced('456')] as unknown as AssetPrice[])
+
+            await fetchAndPersistPrices(['456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
+            expect(recordPriceMissesMock).toHaveBeenCalledWith({
+                assetIds: ['456'],
+                scope: mainnetScope,
+            })
+            expect(upsertAssetPricesMock).toHaveBeenCalledWith({
+                prices: [],
+                scope: mainnetScope,
+            })
+        })
+
+        test.each([
+            ['leaves it out', [priced('123', '2')]],
+            ['was not asked', []],
+            ['failed', new Error('network')],
+        ])('is kept when the source %s', async (_label, batch) => {
+            answer([], batch)
+            getPriceMissAssetIdsMock.mockImplementation(
+                async ({ assetIds }: { assetIds: string[] }) => assetIds,
+            )
+
+            await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
+        })
+
+        test('is kept for the native asset', async () => {
+            answer([unpriced('0')] as unknown as AssetPrice[], [])
+            getPriceMissAssetIdsMock.mockResolvedValue(['0'])
+
+            await fetchAndPersistPrices(['0'], mainnetScope)
+
+            expect(deleteAssetPricesMock).not.toHaveBeenCalled()
+        })
     })
 
     test('clears persisted misses for ids that returned a price', async () => {

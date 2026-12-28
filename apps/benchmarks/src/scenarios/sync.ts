@@ -330,9 +330,9 @@ const pricePass: Scenario<PriceState> = {
         await db.delete(AssetPriceMissesSchema).run()
     },
     run: ({ ctx, heldAssetIds, scope }) =>
-        proveWork(ctx, 'The price pass', 1, () =>
-            fetchAndPersistPrices(heldAssetIds, scope),
-        ),
+        proveWork(ctx, 'The price pass', 1, async () => {
+            await fetchAndPersistPrices(heldAssetIds, scope)
+        }),
     afterEach: async () => {
         const priced = await getDatabase()
             .select({ assetId: AssetPricesSchema.assetId })

@@ -13,6 +13,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { KeyNotFoundError } from '@perawallet/wallet-core-kms'
 import { useImportAccount } from '../useImportAccount'
 import { useAccountsStore } from '../../store'
 import {
@@ -257,6 +258,97 @@ describe('useImportAccount', () => {
         expect(useAccountsStore.getState().accounts).toHaveLength(1)
         expect(kmsMock.removeKeyAndChildren).toHaveBeenCalledWith('WALLET1')
     })
+
+    test('puts the account in place of a watch account at its address when asked to', async () => {
+        const watching = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { algorand: { address: 'ADDR1' } },
+            { id: 'WATCHING' },
+        )
+        useAccountsStore.setState({ accounts: [watching] })
+        importOp().mockImplementation(async ({ isHeld }, _scope, save) => {
+            expect(isHeld('ADDR1')).toBe(false)
+            const minted = mintedOf('ADDR1')
+            await save(minted)
+            return minted.account
+        })
+
+        const { result } = renderHook(() => useImportAccount(MAINNET_SCOPE))
+
+        await act(async () => {
+            await result.current({
+                mnemonicIndices: DUMMY_INDICES,
+                seed: FAKE_SINGLE_SEED,
+                replacesWatch: true,
+            })
+        })
+
+        expect(useAccountsStore.getState().accounts).toMatchObject([
+            {
+                id: 'WATCHING',
+                custody: { kind: 'local' },
+                chains: {
+                    algorand: { address: 'ADDR1', keyPairId: 'SEED1-sign' },
+                },
+            },
+        ])
+        expect(kmsMock.removeKeyAndChildren).not.toHaveBeenCalled()
+    })
+
+    test('keeps the watch account when the key minted to replace it is gone', async () => {
+        const watching = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { algorand: { address: 'ADDR1' } },
+            { id: 'WATCHING' },
+        )
+        useAccountsStore.setState({ accounts: [watching] })
+        importOp().mockImplementation(async (_request, _scope, save) => {
+            const minted = mintedOf('ADDR1', 'GONE')
+            await save(minted)
+            return minted.account
+        })
+
+        const { result } = renderHook(() => useImportAccount(MAINNET_SCOPE))
+
+        await act(async () => {
+            await expect(
+                result.current({
+                    mnemonicIndices: DUMMY_INDICES,
+                    seed: FAKE_SINGLE_SEED,
+                    replacesWatch: true,
+                }),
+            ).rejects.toBeInstanceOf(KeyNotFoundError)
+        })
+
+        expect(useAccountsStore.getState().accounts).toEqual([watching])
+    })
+
+    test.each([
+        { isNewSeed: true, removed: [['SEED2']] },
+        { isNewSeed: false, removed: [] },
+    ])(
+        'saves no account once stopped, and removes only a seed it made (isNewSeed: $isNewSeed)',
+        async ({ isNewSeed, removed }) => {
+            importOp().mockImplementation(async (_request, _scope, save) => {
+                await save({ ...mintedOf('ADDR2', 'SEED2'), isNewSeed })
+                return []
+            })
+            const { result } = renderHook(() => useImportAccount(MAINNET_SCOPE))
+
+            await expect(
+                result.current({
+                    mnemonicIndices: DUMMY_INDICES,
+                    seed: FAKE_SINGLE_SEED,
+                    assertCanSave: () => {
+                        throw new Error('stopped')
+                    },
+                }),
+            ).rejects.toThrow('stopped')
+
+            expect(useAccountsStore.getState().accounts).toEqual([])
+            expect(kmsMock.removeKeyAndChildren.mock.calls).toEqual(removed)
+        },
+    )
 
     test('keeps a seed that a sibling account still depends on when a duplicate is found', async () => {
         const sibling: WalletAccount = buildTestAccount(

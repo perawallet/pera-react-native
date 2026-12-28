@@ -78,16 +78,16 @@ describe('useCloudBackupAccountsReview', () => {
         requestBottomSheetMock.mockResolvedValue(true)
         const { result } = renderHook(() => useCloudBackupAccountsReview())
 
-        await act(() => result.current.onDelete('GONE'))
+        await act(() => result.current.onDelete('GONE', 'watch'))
 
-        expect(deleteFromBackupMock).toHaveBeenCalledWith('GONE')
+        expect(deleteFromBackupMock).toHaveBeenCalledWith('GONE', 'watch')
     })
 
     test('leaves the backup alone when the delete is cancelled', async () => {
         requestBottomSheetMock.mockResolvedValue(false)
         const { result } = renderHook(() => useCloudBackupAccountsReview())
 
-        await act(() => result.current.onDelete('GONE'))
+        await act(() => result.current.onDelete('GONE', 'watch'))
 
         expect(deleteFromBackupMock).not.toHaveBeenCalled()
     })
@@ -96,7 +96,7 @@ describe('useCloudBackupAccountsReview', () => {
         requestBottomSheetMock.mockResolvedValue(undefined)
         const { result } = renderHook(() => useCloudBackupAccountsReview())
 
-        await act(() => result.current.onDelete('GONE'))
+        await act(() => result.current.onDelete('GONE', 'watch'))
 
         expect(deleteFromBackupMock).not.toHaveBeenCalled()
     })

@@ -12,9 +12,7 @@
 
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
 
-const HIGH_PRICE_IMPACT_PERCENT = 5
-
-export const hasHighPriceImpact = ({
-    priceImpact,
-}: Pick<SwapQuote, 'priceImpact'>): boolean =>
-    priceImpact?.greaterThanOrEqualTo(HIGH_PRICE_IMPACT_PERCENT) ?? false
+export const hasHighPriceImpact = (
+    { priceImpact }: Pick<SwapQuote, 'priceImpact'>,
+    thresholdPercent: number,
+): boolean => priceImpact?.greaterThanOrEqualTo(thresholdPercent) ?? false

@@ -58,6 +58,7 @@ vi.mock('@modules/webview', () => ({
 
 vi.mock('@perawallet/wallet-core-config', () => ({
     config: {
+        homeChainId: 'algorand',
         accountTypeSupportUrl:
             'https://support.perawallet.app/en/category/accounts/',
         ledgerAccountSupportUrl:

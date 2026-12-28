@@ -118,6 +118,17 @@ describe('useRestoreBackupOptions', () => {
         expect(readBackupCredentials).not.toHaveBeenCalled()
     })
 
+    test('drops the key of an earlier restore when the user enters one by hand', async () => {
+        useCloudBackupRestoreDraftStore.getState().setImportedKey(KEY)
+        mockRequest.mockResolvedValueOnce('manual')
+
+        await choose()
+
+        expect(
+            useCloudBackupRestoreDraftStore.getState().importedKey,
+        ).toBeNull()
+    })
+
     test('hands the scan off to the expanded tab from the extension popup', async () => {
         mockHandoff.mockReturnValue({
             shouldHandOff: true,

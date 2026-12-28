@@ -17,6 +17,8 @@ import {
     PeraAssetVerificationTier,
 } from '@perawallet/wallet-core-assets'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
+import { logger } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 const mocks = vi.hoisted(() => ({
@@ -91,6 +93,25 @@ describe('fetchAssetFromApis', () => {
         mocks.fetchPublicAssetDetails.mockRejectedValue(
             new Error('public API not relevant to this test'),
         )
+    })
+
+    it('saves and logs no asset when the database was cleared during the read', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const answer = mocks.fetchIndexerAssetDetails.getMockImplementation()!
+        mocks.fetchIndexerAssetDetails.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return answer()
+        })
+
+        const asset = await fetchAssetFromApis('10458941', {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'testnet',
+        } as const)
+
+        expect(asset.name).toBe('USDC')
+        expect(mocks.upsertNodeAssets).not.toHaveBeenCalled()
+        expect(warn).not.toHaveBeenCalled()
+        warn.mockRestore()
     })
 
     it('pera metadata wins on testnet, preserving current behaviour', async () => {

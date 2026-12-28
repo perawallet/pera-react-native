@@ -52,6 +52,7 @@ export const PayInAddressBlock = ({ label, value }: PayInAddressBlockProps) => {
                     variant='secondary'
                     onPress={() => void copyToClipboard(value)}
                     accessibilityLabel={t('contacts.view_contact.copy')}
+                    testID='onramp-pay-in-copy'
                 />
             </PWView>
         </PWView>

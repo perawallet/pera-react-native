@@ -111,6 +111,7 @@ export const SendFundsInfoContent = () => {
                     onPress={handleClose}
                     title={t('send_funds.info.i_understand')}
                     style={styles.button}
+                    testID='send_info_understand'
                 />
             </PWView>
         </PWSheetLayout>

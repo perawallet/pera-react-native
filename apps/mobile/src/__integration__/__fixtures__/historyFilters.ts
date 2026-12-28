@@ -21,7 +21,9 @@ export const showSuspiciousTransactions = async (): Promise<void> => {
     fireEvent.click(
         await screen.findByText('asset_details.transaction_list.filter'),
     )
-    fireEvent.click(await screen.findByTestId('history_filter_show_suspicious'))
+    const row = await screen.findByTestId('history_filter_show_suspicious')
+    expect(row.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(row)
     await waitFor(() =>
         expect(
             screen.queryByTestId('history_filter_show_suspicious'),

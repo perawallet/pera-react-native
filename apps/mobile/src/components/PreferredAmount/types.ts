@@ -39,7 +39,6 @@ export type SharedPreferredProps = {
 export type ConvertedPreferredAmountProps = SharedPreferredProps & {
     sourceAmount: Maybe<Decimal>
     sourceAssetId: string
-    forceFallback?: boolean
     usdPrice?: Decimal
     /** The asset's chain, when it isn't the selected one. */
     scope?: ChainScope
@@ -51,7 +50,6 @@ export type PrecomputedPreferredAmountProps = SharedPreferredProps & {
     value: Maybe<Decimal>
     sourceAmount?: never
     sourceAssetId?: never
-    forceFallback?: never
     usdPrice?: never
     scope?: never
 }

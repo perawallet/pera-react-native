@@ -13,6 +13,7 @@
 import { useCallback } from 'react'
 import { countKeylessAccounts } from '@perawallet/wallet-core-accounts'
 import {
+    isRestoreStopped,
     restoreErrorCategoryOf,
     type RestoreCloudBackupResult,
     type RestoreErrorCategory,
@@ -94,8 +95,10 @@ export const useRestoreFailureToast = (): ((error: unknown) => void) => {
     const { showToast } = useToast()
 
     return useCallback(
-        (error: unknown) =>
-            showToast(failureToast(t, restoreErrorCategoryOf(error))),
+        (error: unknown) => {
+            if (isRestoreStopped(error)) return
+            showToast(failureToast(t, restoreErrorCategoryOf(error)))
+        },
         [showToast, t],
     )
 }

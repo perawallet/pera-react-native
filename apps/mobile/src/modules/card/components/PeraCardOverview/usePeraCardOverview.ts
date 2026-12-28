@@ -196,8 +196,11 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
 
     const { setSelectedAccountId } = useSelectedAccountId()
     const setSwapAccountId = useSwapsStore(state => state.setAccountId)
-    const { pending: pendingWithdrawal, isReady: isWithdrawReady } =
-        useCardWithdraw()
+    const {
+        pending: pendingWithdrawal,
+        isReady: isWithdrawReady,
+        isPendingUnavailable: isWithdrawUnknown,
+    } = useCardWithdraw()
     const withdrawStateOf = (): CardWithdrawState => {
         if (pendingWithdrawal === null) return 'idle'
         return isWithdrawReady ? 'ready' : 'waiting'
@@ -209,11 +212,14 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
     }, [navigation])
 
     const onWithdraw = useCallback(() => {
-        // One request at a time: while one is open the button leads to it.
+        // One request at a time: while one is, or may be, open the button leads
+        // to it.
         navigation.navigate(
-            pendingWithdrawal === null ? 'CardWithdraw' : 'CardWithdrawStatus',
+            pendingWithdrawal === null && !isWithdrawUnknown
+                ? 'CardWithdraw'
+                : 'CardWithdrawStatus',
         )
-    }, [navigation, pendingWithdrawal])
+    }, [navigation, pendingWithdrawal, isWithdrawUnknown])
 
     const onFundLinkedAccount = useCallback(() => {
         if (fundingAccount === null || !canFundLinkedAccount) return

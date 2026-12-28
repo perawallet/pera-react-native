@@ -39,6 +39,7 @@ export const EditParticipantScreen = () => {
                 onPress={() => void handleDone()}
                 isDisabled={isDoneDisabled}
                 paddingStyle='none'
+                testID='edit_participant_done'
             />
         ),
     })
@@ -58,6 +59,7 @@ export const EditParticipantScreen = () => {
                     title={t('multisig.edit_participant.remove')}
                     onPress={handleRemove}
                     style={styles.removeButton}
+                    testID='edit_participant_remove'
                 />
             </ContactForm>
         </PWScreen>

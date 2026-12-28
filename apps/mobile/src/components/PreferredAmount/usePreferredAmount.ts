@@ -12,20 +12,10 @@
 
 import { useMemo } from 'react'
 import type { Decimal } from 'decimal.js'
-import {
-    useCurrency,
-    usePreferredCurrencyPriceQuery,
-} from '@perawallet/wallet-core-currencies'
-import {
-    useIsNativeAssetId,
-    useAssetPricesQuery,
-} from '@perawallet/wallet-core-assets'
+import { useCurrency } from '@perawallet/wallet-core-currencies'
+import { useAssetPricesQuery } from '@perawallet/wallet-core-assets'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
-import {
-    isAlgoAssetName,
-    type Maybe,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 type UsePreferredAmountResult = {
@@ -37,27 +27,12 @@ type UsePreferredAmountResult = {
 export const usePreferredAmount = (
     sourceAmount: Maybe<Decimal>,
     sourceAssetId: string,
-    forceFallback?: boolean,
     preFetchedUsdPrice?: Decimal,
     scope?: ChainScope,
 ): UsePreferredAmountResult => {
     const currencyScope = useHomeChainScope()
     const assetScope = scope ?? currencyScope
-    const { preferredCurrency, fallbackCurrency, usdToPreferred } =
-        useCurrency(currencyScope)
-    const isAlgoAssetId = useIsNativeAssetId(currencyScope)
-    const isPreferredAlgo = isAlgoAssetName(preferredCurrency)
-    // Every chain's native asset shares an id shape, so ETH's 'native' would pass the id check alone.
-    const isSourceAlgo =
-        assetScope.chainId === currencyScope.chainId &&
-        isAlgoAssetId(sourceAssetId)
-
-    const needsFallback = forceFallback || (isPreferredAlgo && isSourceAlgo)
-
-    const displayCurrency = useMemo(() => {
-        if (needsFallback) return fallbackCurrency
-        return preferredCurrency
-    }, [needsFallback, fallbackCurrency, preferredCurrency])
+    const { preferredCurrency, usdToPreferred } = useCurrency(currencyScope)
 
     // Skip per-item price fetch when a pre-fetched price is provided (bulk query optimization)
     const hasPreFetchedUsdPrice = preFetchedUsdPrice !== undefined
@@ -68,24 +43,7 @@ export const usePreferredAmount = (
     const { data: usdPrices, isPending: usdPricesPending } =
         useAssetPricesQuery(assetScope, priceIDs, !hasPreFetchedUsdPrice)
 
-    // Fallback exchange rate (needed when displaying in fallback currency)
-    const { data: fallbackRate, isPending: fallbackRatePending } =
-        usePreferredCurrencyPriceQuery(fallbackCurrency, needsFallback)
-
-    const isPending = useMemo(() => {
-        if (preFetchedUsdPrice !== undefined) {
-            return needsFallback ? fallbackRatePending : false
-        }
-        if (needsFallback) {
-            return usdPricesPending || fallbackRatePending
-        }
-        return usdPricesPending
-    }, [
-        preFetchedUsdPrice,
-        needsFallback,
-        fallbackRatePending,
-        usdPricesPending,
-    ])
+    const isPending = !hasPreFetchedUsdPrice && usdPricesPending
 
     const convertedValue = useMemo(() => {
         if (!sourceAmount) return null
@@ -95,24 +53,23 @@ export const usePreferredAmount = (
         // whose fetch failed must not read as worthless.
         const resolvedUsdPrice =
             preFetchedUsdPrice ?? usdPrices?.get(sourceAssetId)?.usdPrice
-        if (resolvedUsdPrice == null) return null
-        const usdValue = sourceAmount.mul(resolvedUsdPrice)
-
-        if (!needsFallback) {
-            return usdToPreferred(usdValue)
+        if (resolvedUsdPrice == null) {
+            // Holding none is worth nothing, whether or not the asset is priced.
+            return sourceAmount.isZero() ? usdToPreferred(sourceAmount) : null
         }
-
-        return fallbackRate?.usdPrice?.mul(usdValue) ?? null
+        return usdToPreferred(sourceAmount.mul(resolvedUsdPrice))
     }, [
         sourceAmount,
         isPending,
-        needsFallback,
         preFetchedUsdPrice,
         usdPrices,
         sourceAssetId,
         usdToPreferred,
-        fallbackRate,
     ])
 
-    return { displayCurrency, convertedValue, isPending }
+    return {
+        displayCurrency: preferredCurrency,
+        convertedValue,
+        isPending,
+    }
 }

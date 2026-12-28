@@ -177,6 +177,7 @@ export const AccountInfoCard = ({
                         <PWTouchableOpacity
                             onPress={handleToggleExpanded}
                             style={styles.toggleButton}
+                            testID='account_info_card_toggle'
                         >
                             <PWText
                                 variant='body'

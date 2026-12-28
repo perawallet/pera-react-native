@@ -65,6 +65,7 @@ export const useSwapCrossNetworkEmptyState = ({
     const { data: payAssets } = useAssetsQuery(
         scope,
         fromAssetId ? [fromAssetId] : [],
+        { fetchMissing: true },
     )
     const payAsset = payAssets?.get(fromAssetId)
 

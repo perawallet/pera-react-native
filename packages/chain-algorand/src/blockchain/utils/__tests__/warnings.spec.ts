@@ -357,6 +357,60 @@ describe('aggregateTransactionWarnings', () => {
         ).toEqual([])
     })
 
+    test.each([
+        [
+            { manager: 'NEW_MANAGER' },
+            { type: 'asset-roles', roles: { manager: 'NEW_MANAGER' } },
+        ],
+        [{ defaultFrozen: true }, { type: 'asset-roles', roles: {} }],
+        [{}, { type: 'asset-destroy' }],
+    ])('warns about an asset configured with %o', (params, warning) => {
+        const tx = makeTx({
+            assetConfigTransaction: { assetId: 7n, params },
+        } as Partial<PeraDisplayableTransaction>)
+
+        expect(
+            aggregateTransactionWarnings(
+                [tx],
+                userAccountAddresses,
+                signableAddresses,
+            ),
+        ).toEqual([{ ...warning, senderAddress: 'ADDR1', targetId: '7' }])
+        expect(
+            aggregateTransactionWarnings([tx], new Set(), new Set()),
+        ).toEqual([])
+    })
+
+    test('has no warning for a created asset', () => {
+        const tx = makeTx({
+            assetConfigTransaction: { assetId: 0n, params: { manager: 'A' } },
+        } as Partial<PeraDisplayableTransaction>)
+
+        expect(
+            aggregateTransactionWarnings(
+                [tx],
+                userAccountAddresses,
+                signableAddresses,
+            ),
+        ).toEqual([])
+    })
+
+    test.each([
+        [true, ['non-participation']],
+        [false, []],
+    ])(
+        'warns about a key registration only when nonParticipation is set (%s)',
+        (nonParticipation, types) => {
+            const warnings = aggregateTransactionWarnings(
+                [makeTx({ keyregTransaction: { nonParticipation } })],
+                userAccountAddresses,
+                signableAddresses,
+            )
+
+            expect(warnings.map(({ type }) => type)).toEqual(types)
+        },
+    )
+
     test('detects asset-freeze alongside other warnings', () => {
         const txs = [
             makeTx({

@@ -40,6 +40,7 @@ export const NftSortContent = (_: NftSortContentProps = {}) => {
                             title={t('common.apply')}
                             onPress={handleDone}
                             paddingStyle='none'
+                            testID='nft_sort_done_button'
                         />
                     }
                 />
@@ -49,26 +50,31 @@ export const NftSortContent = (_: NftSortContentProps = {}) => {
                 title={t('account_details.nfts.sort_newest_first')}
                 isSelected={sortMode === 'newestFirst'}
                 onPress={() => handleSortModeChange('newestFirst')}
+                testID='nft_sort_newest_first'
             />
             <PWRadioButton
                 title={t('account_details.nfts.sort_oldest_first')}
                 isSelected={sortMode === 'oldestFirst'}
                 onPress={() => handleSortModeChange('oldestFirst')}
+                testID='nft_sort_oldest_first'
             />
             <PWRadioButton
                 title={t('account_details.nfts.sort_recently_added')}
                 isSelected={sortMode === 'recentlyAdded'}
                 onPress={() => handleSortModeChange('recentlyAdded')}
+                testID='nft_sort_recently_added'
             />
             <PWRadioButton
                 title={t('account_details.nfts.sort_title_asc')}
                 isSelected={sortMode === 'titleAsc'}
                 onPress={() => handleSortModeChange('titleAsc')}
+                testID='nft_sort_title_asc'
             />
             <PWRadioButton
                 title={t('account_details.nfts.sort_title_desc')}
                 isSelected={sortMode === 'titleDesc'}
                 onPress={() => handleSortModeChange('titleDesc')}
+                testID='nft_sort_title_desc'
             />
         </PWSheetLayout>
     )

@@ -28,10 +28,11 @@ const mockSetQueryData = vi.hoisted(() => vi.fn())
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
     isNativeAssetId: (_chainId: string, id: string) => id === '0',
-    getAssetsQueryKey: (assetIDs: string[], scope: { networkId: string }) => [
-        'assets',
-        { assetIDs, network: scope.networkId },
-    ],
+    getAssetsQueryKey: (
+        assetIDs: string[],
+        scope: { networkId: string },
+        options?: { fetchMissing?: boolean },
+    ) => ['assets', { assetIDs, network: scope.networkId, ...options }],
     useSingleAssetDetailsQuery: mockUseSingleAssetDetailsQuery,
 }))
 
@@ -60,7 +61,7 @@ describe('useSeedSwapRouteAssets', () => {
         const [key] = mockSetQueryData.mock.calls[0]
         expect(key).toEqual([
             'assets',
-            { assetIDs: [OUT_ID], network: 'mainnet' },
+            { assetIDs: [OUT_ID], network: 'mainnet', fetchMissing: true },
         ])
     })
 
@@ -139,7 +140,7 @@ describe('useSeedSwapRouteAssets', () => {
         const [key] = mockSetQueryData.mock.calls[0]
         expect(key).toEqual([
             'assets',
-            { assetIDs: [OUT_ID], network: 'testnet' },
+            { assetIDs: [OUT_ID], network: 'testnet', fetchMissing: true },
         ])
     })
 
@@ -156,11 +157,11 @@ describe('useSeedSwapRouteAssets', () => {
         const seededKeys = mockSetQueryData.mock.calls.map(([key]) => key)
         expect(seededKeys).toContainEqual([
             'assets',
-            { assetIDs: [IN_ID], network: 'mainnet' },
+            { assetIDs: [IN_ID], network: 'mainnet', fetchMissing: true },
         ])
         expect(seededKeys).toContainEqual([
             'assets',
-            { assetIDs: [OUT_ID], network: 'mainnet' },
+            { assetIDs: [OUT_ID], network: 'mainnet', fetchMissing: true },
         ])
     })
 })

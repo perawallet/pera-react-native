@@ -13,14 +13,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
+    clearDatabase,
+    DatabaseClearedError,
     runMigrations,
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
-import { fetchAndPersistAccount } from '../account-syncer'
+import { logger } from '@perawallet/wallet-core-shared'
+import { ensureAccountFetched, fetchAndPersistAccount } from '../account-syncer'
 import type { AccountStateSnapshot } from '../../chain-adapter'
-import { getAccountChainStateRow } from '../../db'
+import { getAccountChainStateRow, getAccountHoldings } from '../../db'
 import {
     getAccountChainState,
     useAccountChainStateStore,
@@ -109,6 +112,53 @@ describe('fetchAndPersistAccount chain-state row', () => {
         expect(fakeAccountsChain().adapter.toChainState).not.toHaveBeenCalled()
     })
 
+    it('writes nothing more once the database is cleared between two of its writes', async () => {
+        const db = testDb.current!
+        const insert = db.insert.bind(db)
+        let cleared: Promise<void> | undefined
+        vi.spyOn(db, 'insert').mockImplementationOnce((...args) => {
+            cleared = clearDatabase(db)
+            return insert(...args)
+        })
+
+        await expect(
+            fetchAndPersistAccount('ADDR1', MAINNET_SCOPE),
+        ).rejects.toThrow()
+        await cleared
+
+        expect(getAccountChainState(MAINNET_SCOPE, 'ADDR1')).toBeUndefined()
+        expect(
+            await getAccountHoldings({
+                accountAddress: 'ADDR1',
+                scope: MAINNET_SCOPE,
+            }),
+        ).toEqual([])
+    })
+
+    it.each([true, false])(
+        'logs no address when a read fails after the database was cleared (first read: %s)',
+        async isFirstRead => {
+            if (!isFirstRead) {
+                await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+            }
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            vi.mocked(
+                fakeAccountsChain().adapter.fetchAccountState,
+            ).mockImplementation(async () => {
+                await clearDatabase(testDb.current!)
+                throw new Error('offline')
+            })
+
+            await expect(
+                fetchAndPersistAccount('ADDR1', MAINNET_SCOPE),
+            ).rejects.toBeInstanceOf(DatabaseClearedError)
+            await ensureAccountFetched('ADDR1', MAINNET_SCOPE)
+
+            expect(warn).not.toHaveBeenCalled()
+            warn.mockRestore()
+        },
+    )
+
     it('replaces the row when a later sync changes the account', async () => {
         await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
         vi.mocked(
@@ -142,4 +192,40 @@ describe('fetchAndPersistAccount chain-state row', () => {
 
         expect(second.changed).toBe(false)
     })
+
+    it.each([
+        ['answers', () => Promise.resolve(snapshot())],
+        ['fails', () => Promise.reject(new Error('offline'))],
+    ])(
+        'saves nothing when a read, and the pull queued behind it, %s after the database was cleared',
+        async (_outcome, settle) => {
+            let answer = () => {}
+            const gate = new Promise<void>(resolve => {
+                answer = resolve
+            })
+            const { fetchAccountState } = fakeAccountsChain().adapter
+            vi.mocked(fetchAccountState).mockImplementation(() =>
+                gate.then(settle),
+            )
+            const reads = [
+                fetchAndPersistAccount('ADDR1', MAINNET_SCOPE),
+                fetchAndPersistAccount('ADDR1', MAINNET_SCOPE, {
+                    isUserRefresh: true,
+                }),
+            ]
+            await vi.waitFor(() => expect(fetchAccountState).toHaveBeenCalled())
+
+            await clearDatabase(testDb.current!)
+            answer()
+            await Promise.allSettled(reads)
+
+            const query = {
+                accountAddress: 'ADDR1',
+                scope: MAINNET_SCOPE,
+            }
+            expect(await getAccountChainStateRow(query)).toBeUndefined()
+            expect(await getAccountHoldings(query)).toEqual([])
+            expect(getAccountChainState(MAINNET_SCOPE, 'ADDR1')).toBeUndefined()
+        },
+    )
 })
