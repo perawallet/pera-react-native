@@ -10,21 +10,11 @@
  limitations under the License
  */
 
-import {
-    createKeyHandle,
-    InvalidKeyDataError,
-} from '@algorandfoundation/keystore-core'
-import type { Optional } from '@perawallet/wallet-core-shared'
 import { parseSlip10Path, type Slip10Ed25519Binding } from './binding'
-import { bip39SeedFromEntropy } from '../secp256k1/bip39Seed'
-import { algorithmNameOf, extendHost, paramBytes } from '../hostSubtle'
+import { generateEntropyChild } from '../secp256k1/entropyChild'
+import { algorithmNameOf, extendHost } from '../hostSubtle'
 
 export const SLIP10_ED25519_ALGORITHM = 'SLIP10-Ed25519'
-
-type Slip10Ed25519Params = {
-    name: string
-    path?: string
-}
 
 /**
  * Adds SLIP-10 ed25519 derivation to a host Subtle.
@@ -48,48 +38,12 @@ export const withSubtleSlip10Ed25519 = (
                 keyUsages,
             )
         }
-        const entropy = paramBytes(algorithm, 'entropy')
-        let seed: Optional<Uint8Array>
-        try {
-            const path = (algorithm as Slip10Ed25519Params).path
-            if (typeof path !== 'string') {
-                throw new InvalidKeyDataError(
-                    'SLIP-10 ed25519 generateKey requires a path',
-                )
-            }
-            parseSlip10Path(path)
-            seed = await bip39SeedFromEntropy(host, entropy)
-            const privateKey = binding.deriveChildPrivateKey(seed, path)
-            let publicKey: Uint8Array
-            try {
-                publicKey = binding.publicKeyOf(privateKey)
-            } catch (error) {
-                // Past this point the engine owns and zeroes the key; before it,
-                // nothing else would.
-                privateKey.fill(0)
-                throw error
-            }
-            const keyAlgorithm = { name: SLIP10_ED25519_ALGORITHM }
-            return {
-                publicKey: createKeyHandle(
-                    'public',
-                    keyAlgorithm,
-                    true,
-                    keyUsages.filter(usage => usage === 'verify'),
-                    publicKey,
-                ),
-                privateKey: createKeyHandle(
-                    'private',
-                    keyAlgorithm,
-                    extractable,
-                    keyUsages.filter(usage => usage === 'sign'),
-                    privateKey,
-                ),
-            }
-        } finally {
-            entropy.fill(0)
-            seed?.fill(0)
-        }
+        return generateEntropyChild(host, algorithm, extractable, keyUsages, {
+            algorithm: SLIP10_ED25519_ALGORITHM,
+            label: 'SLIP-10 ed25519',
+            parsePath: parseSlip10Path,
+            binding,
+        })
     }) as SubtleCrypto['generateKey']
 
     return extendHost(host, { generateKey })
