@@ -166,6 +166,18 @@ describe('buildAlgorandChainAction', () => {
         },
     )
 
+    it("refuses another family's action without building", async () => {
+        const build = buildAlgorandChainAction(offline({ family: 'evm' }), {
+            scope,
+        })
+
+        await expect(build).rejects.toBeInstanceOf(ChainActionBuildError)
+        await expect(build).rejects.toMatchObject({
+            reason: 'missing-fields',
+        })
+        expect(mocks.buildKeyRegistrationTx).not.toHaveBeenCalled()
+    })
+
     it('uses the editable note over xnote', async () => {
         await buildAlgorandChainAction(
             offline({ note: 'editable', xnote: 'locked' }),

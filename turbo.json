@@ -153,7 +153,8 @@
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/extensions/*/package.json",
-        "$TURBO_ROOT$/conformance/package.json"
+        "$TURBO_ROOT$/conformance/package.json",
+        "$TURBO_ROOT$/conformance-evm/package.json"
       ]
     },
     "@perawallet/wallet-core-chain-contract#test:unit": {
@@ -175,7 +176,8 @@
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/extensions/*/package.json",
-        "$TURBO_ROOT$/conformance/package.json"
+        "$TURBO_ROOT$/conformance/package.json",
+        "$TURBO_ROOT$/conformance-evm/package.json"
       ]
     },
     "@perawallet/wallet-core-kms#test": {

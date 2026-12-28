@@ -12,6 +12,7 @@
 
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import { ETHEREUM_CHAIN_ID, evmChainOf } from './chains/table'
+import './family'
 
 export {
     createEthereumAccountStateOps,
