@@ -50,12 +50,13 @@ export const SIGNING_ACCESS_DOMAIN = 'pera.accounts'
 export const BACKUP_ACCESS_DOMAIN = 'backup-flow'
 
 /**
- * Keystore entry `type`s of a secp256k1 key, spelled exactly as the engine
- * writes them. Here rather than with the other key types so a chain package
- * that imports only this entry can tell its own keys apart.
+ * Keystore entry `type`s of secp256k1 and SLIP-10 ed25519 keys, spelled exactly
+ * as the engine writes them. Here rather than with the other key types so a
+ * chain package that imports only this entry can tell its own keys apart.
  */
 export const SECP256K1_DERIVED_KEY_TYPE = 'hd-derived-secp256k1'
 export const SECP256K1_IMPORTED_KEY_TYPE = 'secp256k1'
+export const SLIP10_ED25519_DERIVED_KEY_TYPE = 'hd-derived-slip10-ed25519'
 
 /**
  * A bip39 wallet's root is stored as `hd-root-key` — canary.14's

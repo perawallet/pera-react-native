@@ -31,6 +31,7 @@ export const SECRET_PRODUCERS: readonly string[] = [
     'derivePasskeyMainKey',
     'derivePQKeygenSeed',
     'deriveSecp256k1PrivateKey',
+    'deriveSlip10Ed25519PrivateKey',
     'deriveSlotKey',
     'entropyToIndices',
     'fromSeed',

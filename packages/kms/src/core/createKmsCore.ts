@@ -24,7 +24,7 @@ import {
     KeyNotFoundError,
     MissingEntropyError,
 } from '../errors'
-import { SeedScheme } from '../constants'
+import { SeedScheme, SLIP10_ED25519_DERIVED_KEY_TYPE } from '../constants'
 import { zeroBytes } from '../crypto/secure-memory'
 import {
     SECP256K1_DERIVED_KEY_TYPE,
@@ -51,6 +51,23 @@ import type {
 
 const ED25519_SEED_LENGTH = 32
 const SECP256K1_DIGEST_LENGTH = 32
+const HARDENED_PATH = /^m(\/\d+')+$/
+
+/** A kind of key derived from an HD wallet's BIP39 entropy. */
+type EntropyChild = {
+    type: string
+    options: Pick<DeriveOptions, 'algorithm' | 'curve' | 'mode'>
+}
+
+const SECP256K1_CHILD: EntropyChild = {
+    type: SECP256K1_DERIVED_KEY_TYPE,
+    options: { algorithm: SECP256K1_KEY_ALGORITHM, curve: 'secp256k1' },
+}
+
+const SLIP10_ED25519_CHILD: EntropyChild = {
+    type: SLIP10_ED25519_DERIVED_KEY_TYPE,
+    options: { algorithm: 'EdDSA', curve: 'ed25519', mode: 'slip10' },
+}
 
 export type KmsCoreDeps = {
     /** Read per call: the provider is registered at boot, after module evaluation. */
@@ -77,6 +94,14 @@ const isKeyOf = (
     curve: string,
     algorithm: string,
 ): boolean => scheme.curve === curve && scheme.algorithm === algorithm
+
+const assertHardenedPath = (path: string): void => {
+    if (!HARDENED_PATH.test(path)) {
+        throw new KeyManagementError(
+            `A SLIP-10 ed25519 path has hardened segments only: ${path}`,
+        )
+    }
+}
 
 const assertId = (id: Optional<string>): void => {
     if (typeof id !== 'string' || id.length === 0) {
@@ -174,6 +199,18 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
                 throw unsupportedScheme(scheme)
             }
             return deriveSecp256k1Child(seedKeyId, request, domain)
+        }
+        if (scheme.derivation === 'slip10') {
+            if (!isKeyOf(scheme, 'ed25519', 'eddsa')) {
+                throw unsupportedScheme(scheme)
+            }
+            assertHardenedPath(request.path)
+            return deriveEntropyChild(
+                seedKeyId,
+                request,
+                domain,
+                SLIP10_ED25519_CHILD,
+            )
         }
         // Refuses every derivation but BIP32-Ed25519.
         const keyPairId = await deriveChild(seedKeyId, request, domain)
@@ -298,27 +335,28 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
         parentIdOf(key) ? resolveSeedKey(key.id) : key
 
     /**
-     * Derives the BIP-32 child at `request.path` from an HD wallet's BIP39
-     * entropy. The keystore opens the entropy, seals the child and returns only
-     * its public key; re-deriving the same id and path never reopens it.
+     * Derives the child at `request.path` from an HD wallet's BIP39 entropy.
+     * The keystore opens the entropy, seals the child and returns only its
+     * public key; re-deriving the same id and path never reopens it.
      */
-    const deriveSecp256k1Child = async (
+    const deriveEntropyChild = async (
         seedKeyId: KeyId,
-        request: Secp256k1DerivationRequest,
+        request: Pick<KmsDerivationRequest, 'path' | 'id'>,
         domain: string,
-    ): Promise<Secp256k1ChildRef> => {
+        child: EntropyChild,
+    ): Promise<KmsDerivedKey> => {
         assertId(request.id)
         const seed = resolveSeedKey(seedKeyId)
         checkAccess(seed, domain)
         if (seedSchemeOf(seed) !== SeedScheme.Bip39) {
             throw new KeyManagementError(
-                'secp256k1 keys derive from an HD wallet only',
+                `${child.type} keys derive from an HD wallet only`,
             )
         }
         const existing = deps.keys().find(k => k.id === request.id)
         if (existing) {
             const sameChild =
-                existing.type === SECP256K1_DERIVED_KEY_TYPE &&
+                existing.type === child.type &&
                 parentIdOf(existing) === seed.id &&
                 existing.metadata?.path === request.path
             if (!sameChild) {
@@ -352,8 +390,7 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
             entropyId,
             request.path,
             {
-                algorithm: SECP256K1_KEY_ALGORITHM,
-                curve: 'secp256k1',
+                ...child.options,
                 id: request.id,
                 // The engine would record the entropy secret as the parent; the
                 // seed is what access, expiry and removal resolve through.
@@ -362,6 +399,14 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
         )
         return { keyPairId, publicKey: publicKeyOf(keyPairId) }
     }
+
+    /** The BIP-32 secp256k1 child of an HD wallet. */
+    const deriveSecp256k1Child = async (
+        seedKeyId: KeyId,
+        request: Secp256k1DerivationRequest,
+        domain: string,
+    ): Promise<Secp256k1ChildRef> =>
+        deriveEntropyChild(seedKeyId, request, domain, SECP256K1_CHILD)
 
     /**
      * Seals a raw 32-byte secp256k1 private key in the keystore. `privateKey`

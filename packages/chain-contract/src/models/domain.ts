@@ -44,8 +44,11 @@ export type SigningCurve = 'ed25519' | 'secp256k1'
 
 export type SignatureAlgorithm = 'eddsa' | 'ecdsa' | 'falcon-1024'
 
-/** Named after the standard, never after a chain: chains can share one. */
-export type DerivationScheme = 'bip32-ed25519' | 'bip32'
+/**
+ * Named after the standard, never after a chain: chains can share one.
+ * `slip10` paths have hardened segments only.
+ */
+export type DerivationScheme = 'bip32-ed25519' | 'bip32' | 'slip10'
 
 /**
  * None of the three values follows from another: chains on one curve can derive

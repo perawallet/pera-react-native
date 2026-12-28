@@ -27,6 +27,7 @@ regexes = [
 description = "Keystore entry type names (e.g. kms's SECP256K1_DERIVED_KEY_TYPE = 'hd-derived-secp256k1') are public identifiers the keystore engine writes on every record; the KEY-named constant trips generic-api-key"
 regexes = [
     '''hd-derived-secp256k1''',
+    '''hd-derived-slip10-ed25519''',
 ]
 
 [[allowlists]]

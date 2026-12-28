@@ -164,7 +164,10 @@ describe('createKmsCore', () => {
 
     describe('unsupported scheme', () => {
         test.each<[string, KmsSigningScheme]>([
-            ['SLIP-10 ed25519', { ...ED25519, derivation: 'slip10' }],
+            [
+                'SLIP-10 signing ECDSA',
+                { ...ED25519, algorithm: 'ecdsa', derivation: 'slip10' },
+            ],
             ['underived ed25519', { ...ED25519, derivation: null }],
             [
                 'BIP32-Ed25519 on another curve',
@@ -221,6 +224,20 @@ describe('createKmsCore', () => {
                 expectNoKeystoreCall()
             },
         )
+
+        test('deriveChild rejects SLIP-10 ed25519, which it never derives', async () => {
+            await expect(
+                makeCore().deriveChild(
+                    'seed-1',
+                    request({
+                        scheme: { ...ED25519, derivation: 'slip10' },
+                        path: "m/44'/501'/0'/0'",
+                    }),
+                    SIGNING_ACCESS_DOMAIN,
+                ),
+            ).rejects.toThrow('Unsupported key scheme')
+            expectNoKeystoreCall()
+        })
 
         test.each<[string, KmsSigningScheme]>([
             [

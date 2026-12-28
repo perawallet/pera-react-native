@@ -268,8 +268,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       its dependencies.
 - [ ] The module's `supportedCapabilities`, and an adapter for every registry `CAPABILITY_ADAPTERS`
       lists against each of them.
-- [ ] A new curve: a keystore shim under `extensions/provider/src/keystore/shims/` and a library-seam
-      rule like `lanekeep/rules/secp256k1-library-seam.ts`. See [Security](SECURITY.md#evm).
+- [ ] A new curve or derivation: a keystore shim under `extensions/provider/src/keystore/shims/`
+      (see [where derived keys live](SECURITY.md#where-derived-keys-live)). A new curve also needs a
+      library-seam rule like [the secp256k1 one](SECURITY.md#evm).
 
 **Config and build**
 

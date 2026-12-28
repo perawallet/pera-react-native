@@ -268,7 +268,10 @@ patchedDependencies:
   # child is derived from an HD wallet's BIP39 entropy and sealed at birth,
   # signing opens only that child, and imported raw keys are sealed too, and
   # released by `export` only when imported extractable; derived children never
-  # are. Drop once upstream takes these branches.
+  # are. `mode: 'slip10'`, which the engine types but answers with a
+  # BIP32-Ed25519 key, goes the same way to the SLIP-10 ed25519 shim and is
+  # refused from the XHD root; that child signs through the engine's own default
+  # branch. Drop once upstream takes these branches.
   "@algorandfoundation/keystore-core@1.0.0-canary.5": patches/@algorandfoundation__keystore-core@1.0.0-canary.5.patch
   # `shims` is typed as an array, though it is handed unchanged to keystore-core's
   # `createKeyStore`, which also takes a lazy function. The provider needs the
