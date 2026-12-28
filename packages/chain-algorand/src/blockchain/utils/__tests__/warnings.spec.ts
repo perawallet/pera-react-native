@@ -100,7 +100,7 @@ describe('aggregateTransactionWarnings', () => {
                 type: 'close-asset',
                 senderAddress: 'ADDR1',
                 targetAddress: 'ASSET_CLOSE_ADDR',
-                assetId: 7n,
+                assetId: '7',
             },
         ])
     })
@@ -115,6 +115,7 @@ describe('aggregateTransactionWarnings', () => {
             }),
             makeTx({
                 assetTransferTransaction: {
+                    assetId: 7n,
                     closeTo: 'ASSET_CLOSE_ADDR',
                 } as any,
             }),
@@ -309,7 +310,7 @@ describe('aggregateTransactionWarnings', () => {
                 type: 'asset-freeze',
                 senderAddress: 'ADDR1',
                 targetAddress: 'FREEZE_TARGET_ADDR',
-                assetId: 123,
+                assetId: '123',
             },
         ])
     })

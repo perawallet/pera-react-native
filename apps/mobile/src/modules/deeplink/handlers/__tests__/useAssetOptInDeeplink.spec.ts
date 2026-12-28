@@ -101,7 +101,7 @@ describe('useAssetOptInDeeplink', () => {
         )
         expect(mockOptIn).toHaveBeenCalledWith({
             sender: LINK_ADDRESS,
-            assetId: BigInt(ASSET_ID),
+            assetId: ASSET_ID,
             maxFee: 1000n,
         })
         expect(mockShowToast).toHaveBeenCalledWith(
@@ -128,7 +128,7 @@ describe('useAssetOptInDeeplink', () => {
         )
         expect(mockOptIn).toHaveBeenCalledWith({
             sender: PICKED_ADDRESS,
-            assetId: BigInt(ASSET_ID),
+            assetId: ASSET_ID,
             maxFee: 1000n,
         })
     })

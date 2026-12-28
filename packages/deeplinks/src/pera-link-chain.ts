@@ -19,9 +19,13 @@ import {
     type ChainPaymentData,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { deeplinkAdapters, type DeeplinkChainAdapter } from './chain-adapter'
+import {
+    deeplinkAdapters,
+    type DeeplinkChainAdapter,
+    type PeraLinkFields,
+} from './chain-adapter'
 import type { ChainLinkTarget, DeeplinkParseFailure } from './models'
-import { readBaseUnits, readPeraAppLink } from './utils'
+import { readPeraAppLink } from './utils'
 
 /**
  * A Pera link without `chain=` targets this chain: every link issued before the
@@ -121,65 +125,16 @@ export const toLinkAssetRef = (
 export const toPeraLinkAssetRef = (raw: string): Optional<AssetRef> =>
     toLinkAssetRef(peraLinkTarget(), raw)
 
-export type PeraKeyregParams = {
-    sender: string
-    keyregType?: 'online' | 'offline'
-    voteKey?: string
-    selectionKey?: string
-    stateProofKey?: string
-    voteFirst?: string
-    voteLast?: string
-    voteKeyDilution?: string
-    /** Raw query text; parsed as base units by {@link toPeraKeyregAction}. */
-    feeParam?: string
-    note?: string
-    xnote?: string
-}
+export const toPeraLinkAction = (
+    sender: string,
+    fields: PeraLinkFields,
+): Optional<ChainActionData> =>
+    deeplinkAdapterServing(PERA_LINK_CHAIN_ID)?.toPeraLinkAction?.(
+        sender,
+        fields,
+    )
 
-/**
- * Pera's own links may state the intent outright; anything else is read off the
- * participation keys, because a bare `type=keyreg` is the de-registration. A
- * *partial* key set resolves to `online`, never `offline`: the user scanned a
- * go-online QR, and quietly building a de-registration would drop their node
- * out of consensus. The handler rejects the incomplete set instead.
- */
-const inferKeyregType = (params: PeraKeyregParams): 'online' | 'offline' =>
-    [
-        params.voteKey,
-        params.selectionKey,
-        params.stateProofKey,
-        params.voteFirst,
-        params.voteLast,
-        params.voteKeyDilution,
-    ].some(Boolean)
-        ? 'online'
-        : 'offline'
-
-/** `undefined` when `feeParam` is present and not digits. */
-export const toPeraKeyregAction = (
-    params: PeraKeyregParams,
-): Optional<ChainActionData> => {
-    const fee = params.feeParam ? readBaseUnits(params.feeParam) : undefined
-    if (params.feeParam && !fee) return undefined
-
-    return {
-        family: 'algorand',
-        action: 'keyreg',
-        sender: params.sender,
-        keyregType: params.keyregType ?? inferKeyregType(params),
-        voteKey: params.voteKey,
-        selectionKey: params.selectionKey,
-        stateProofKey: params.stateProofKey,
-        voteFirst: params.voteFirst,
-        voteLast: params.voteLast,
-        voteKeyDilution: params.voteKeyDilution,
-        fee,
-        note: params.note,
-        xnote: params.xnote,
-    }
-}
-
-export const toPeraPaymentData = (
-    xnote: Optional<string>,
+export const toPeraLinkPaymentData = (
+    fields: PeraLinkFields,
 ): Optional<ChainPaymentData> =>
-    xnote ? { family: 'algorand', xnote } : undefined
+    deeplinkAdapterServing(PERA_LINK_CHAIN_ID)?.toPeraLinkPaymentData?.(fields)

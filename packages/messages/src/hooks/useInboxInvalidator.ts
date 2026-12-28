@@ -12,7 +12,10 @@
 
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNotificationsStore } from '../store'
 import { invalidateAllPredicate } from './querykeys'
+
+const LOST_REQUEST_POLL_WINDOW_MS = 30_000
 
 export const useInboxInvalidator = () => {
     const queryClient = useQueryClient()
@@ -25,7 +28,17 @@ export const useInboxInvalidator = () => {
         })
     }, [queryClient])
 
+    /** For a request that may exist but whose reply was lost: the backend can
+     *  still be storing it, so a single refresh would miss it. */
+    const pollForRequest = useCallback(() => {
+        useNotificationsStore
+            .getState()
+            .setInboxPollUntil(Date.now() + LOST_REQUEST_POLL_WINDOW_MS)
+        invalidate()
+    }, [invalidate])
+
     return {
         invalidate,
+        pollForRequest,
     }
 }

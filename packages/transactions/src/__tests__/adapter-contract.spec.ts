@@ -35,7 +35,7 @@ describe('an adapter with an asset inbox', () => {
             scope: { chainId: 'algorand', networkId: 'testnet' } as const,
             sender: 'SENDER',
             receiver: 'RECEIVER',
-            assetId: 1n,
+            assetId: '1',
             amount: 1n,
             quote: toAssetInboxQuote({ fee: 1 }),
             senderMinFee: 1000n,

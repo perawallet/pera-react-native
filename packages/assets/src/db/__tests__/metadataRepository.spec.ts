@@ -146,6 +146,30 @@ describe('asset metadata repository', () => {
             expect(result[0].creator.address).toBe('ABC123')
         })
 
+        it('reads each base58 id by its exact letter case', async () => {
+            const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+            await upsertAssets({
+                db,
+                items: [
+                    makeAsset({ assetId: mint, name: 'Mint' }),
+                    makeAsset({ assetId: mint.toLowerCase(), name: 'Twin' }),
+                ],
+                scope: MAINNET_SCOPE,
+            })
+
+            const read = async (assetId: string) =>
+                (
+                    await getAssetsByIds({
+                        db,
+                        assetIds: [assetId],
+                        scope: MAINNET_SCOPE,
+                    })
+                ).map(asset => asset.name)
+
+            expect(await read(mint)).toEqual(['Mint'])
+            expect(await read(mint.toLowerCase())).toEqual(['Twin'])
+        })
+
         it('reads only unverified and untiered rows when asked for unvetted ones', async () => {
             const tiered = (
                 assetId: string,
