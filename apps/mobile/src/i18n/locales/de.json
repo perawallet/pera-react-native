@@ -1546,6 +1546,7 @@
             "body": "Es scheint ein Fehler aufgetreten zu sein. Bitte versuche es erneut und wende dich an den Support, falls das Problem weiterhin besteht.",
             "generic": "Bei der Verarbeitung dieses Kontos ist ein Fehler aufgetreten.",
             "no_hd_wallet": "Das Universal Wallet für dieses Konto konnte nicht gefunden werden.",
+            "authority_cannot_sign": "Das gewählte Konto kann auf diesem Gerät nicht signieren, daher wurde nichts geändert. Wähle ein anderes Konto.",
             "token_unreadable": "Pera konnte die Details dieses Tokens nicht lesen. Prüfe die Adresse und versuche es erneut.",
             "storage_unavailable": "Pera konnte deine gespeicherten Konten nicht lesen und kann deshalb gerade kein neues speichern. Schließe Pera, öffne es erneut und versuche es noch einmal."
         },

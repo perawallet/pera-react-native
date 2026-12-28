@@ -12,6 +12,7 @@
 
 import { addressFromPQKey, FALCON_1024_SCHEME, generateAccount } from 'algosdk'
 import { describe, expect, it } from 'vitest'
+import { loseHeldKeys } from '../../__tests__/heldKeys'
 import {
     hardwareAccount,
     hdAccount,
@@ -53,6 +54,30 @@ describe('acceptsAlgorandParticipantAddress', () => {
 })
 
 describe('signableParticipantAt', () => {
+    it('skips a participant whose key is gone from this device', () => {
+        const lost = hdAccount('A')
+        loseHeldKeys()
+
+        expect(signableParticipantAt('A', [lost])).toBeUndefined()
+        expect(canSignViaParticipants(['A', 'B'], [lost])).toBe(false)
+        expect(
+            canSignViaParticipants(['A', 'B'], [lost, hardwareAccount('B')]),
+        ).toBe(true)
+    })
+
+    it('keeps a participant that only lost its key on another chain', () => {
+        const held = hdAccount('A')
+        const participant = {
+            ...held,
+            chains: {
+                ...held.chains,
+                ethereum: { address: '0x1', keyPairId: 'kp-lost' },
+            },
+        }
+
+        expect(signableParticipantAt('A', [participant])).toBe(participant)
+    })
+
     it('returns a held local-key or hardware participant', () => {
         const local = hdAccount('A')
         const ledger = hardwareAccount('B')
