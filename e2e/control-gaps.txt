@@ -781,6 +781,7 @@ transactions: quantum-fee-explainer
 transactions: receive_chain_add_*
 transactions: receive_qr_done_button
 transactions: recipient_look_alike_acknowledge
+transactions: repeat_send_cancel
 transactions: replace_transaction_unblock
 transactions: send_chain_add_*
 transactions: send_empty_receive_button

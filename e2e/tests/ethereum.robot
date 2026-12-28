@@ -43,7 +43,7 @@ Ethereum Send Reaches History On Sepolia
     Open Destination
     Choose Own Address As Recipient    ${address}
     Confirmation Should Show Amount    ${ETHER_SEND_AMOUNT}
-    Slide To Confirm    ${SEND_CONFIRM_SLIDE}
+    Slide To Send
     Wait Until Page Contains Element    ${SEND_SUCCESS}    timeout=60s
     # Ethereum does not confirm on submit, so this holds whatever the block time.
     Wait Until Page Contains    ${SEND_AWAITING_TITLE}    timeout=5s
