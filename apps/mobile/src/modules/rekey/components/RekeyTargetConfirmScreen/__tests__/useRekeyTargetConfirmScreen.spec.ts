@@ -13,12 +13,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { config } from '@perawallet/wallet-core-config'
-import { useRekeyToStandardConfirmScreen } from '../useRekeyToStandardConfirmScreen'
+import {
+    REKEY_TARGETS,
+    type RekeyTargetName,
+} from '../../../constants/rekeyTargets'
+import { useRekeyTargetConfirmScreen } from '../useRekeyTargetConfirmScreen'
 
 import type {
     RekeyConfirmConfig,
     UseRekeyConfirmScreenResult,
-} from '../../../../hooks/useRekeyConfirmScreen'
+} from '../../../hooks/useRekeyConfirmScreen'
 
 const mockNavigate = vi.fn()
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -40,44 +44,46 @@ vi.mock('@react-navigation/native', async importOriginal => {
 
 const mockUseRekeyConfirmScreen =
     vi.fn<(rekeyConfig: RekeyConfirmConfig) => UseRekeyConfirmScreenResult>()
-vi.mock('../../../../hooks/useRekeyConfirmScreen', () => ({
+vi.mock('../../../hooks/useRekeyConfirmScreen', () => ({
     useRekeyConfirmScreen: (rekeyConfig: RekeyConfirmConfig) =>
         mockUseRekeyConfirmScreen(rekeyConfig),
 }))
 
-describe('useRekeyToStandardConfirmScreen', () => {
+describe.each<[RekeyTargetName, string, string]>([
+    ['standard', 'RekeyToStandard', config.rekeyToStandardSupportUrl],
+    ['ledger', 'RekeyToLedger', config.rekeyToLedgerSupportUrl],
+    ['shared', 'RekeyToShared', config.rekeyToSharedSupportUrl],
+])('useRekeyTargetConfirmScreen for %s', (name, parentRoute, supportUrl) => {
     beforeEach(() => {
         vi.clearAllMocks()
     })
 
-    it('passes the routed addresses and the standard support URL and warning copy to the shared confirm hook', () => {
-        renderHook(() => useRekeyToStandardConfirmScreen())
+    it('passes the routed addresses and its support URL and warning copy to the shared confirm hook', () => {
+        renderHook(() => useRekeyTargetConfirmScreen(REKEY_TARGETS[name]))
 
         expect(mockUseRekeyConfirmScreen).toHaveBeenCalledWith(
             expect.objectContaining({
                 sourceAddress: 'SRC',
                 targetAddress: 'TGT',
-                supportUrl: config.rekeyToStandardSupportUrl,
+                supportUrl,
                 warningCopy: {
-                    titleKey: 'rekey.to_standard.confirm.replace_warning.title',
-                    bodyKey: 'rekey.to_standard.confirm.replace_warning.body',
-                    confirmKey:
-                        'rekey.to_standard.confirm.replace_warning.confirm',
-                    cancelKey:
-                        'rekey.to_standard.confirm.replace_warning.cancel',
+                    titleKey: `rekey.to_${name}.confirm.replace_warning.title`,
+                    bodyKey: `rekey.to_${name}.confirm.replace_warning.body`,
+                    confirmKey: `rekey.to_${name}.confirm.replace_warning.confirm`,
+                    cancelKey: `rekey.to_${name}.confirm.replace_warning.cancel`,
                 },
-                warningTestID: 'rekey-to-standard-previous-rekey-warning-sheet',
+                warningTestID: `rekey-to-${name}-previous-rekey-warning-sheet`,
             }),
         )
     })
 
-    it('navigates to the standard success screen from onSubmitSuccess', () => {
-        renderHook(() => useRekeyToStandardConfirmScreen())
+    it('navigates to its success screen from onSubmitSuccess', () => {
+        renderHook(() => useRekeyTargetConfirmScreen(REKEY_TARGETS[name]))
 
         mockUseRekeyConfirmScreen.mock.calls[0][0].onSubmitSuccess('SRC')
 
-        expect(mockNavigate).toHaveBeenCalledWith('RekeyToStandard', {
-            screen: 'RekeyToStandardSuccess',
+        expect(mockNavigate).toHaveBeenCalledWith(parentRoute, {
+            screen: `${parentRoute}Success`,
             params: { sourceAddress: 'SRC' },
         })
     })

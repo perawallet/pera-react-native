@@ -10,35 +10,13 @@
  limitations under the License
  */
 
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { config } from '@perawallet/wallet-core-config'
-import {
-    RekeyIntroScreen,
-    type RekeyIntroCopy,
-} from '@modules/rekey/components/RekeyIntroScreen'
-
-const INTRO_COPY: RekeyIntroCopy = {
-    titleKey: i18nKey('rekey.to_ledger.intro.title'),
-    bodyKey: i18nKey('rekey.to_ledger.intro.body'),
-    learnMoreKey: i18nKey('rekey.to_ledger.intro.learn_more'),
-    expectLabelKey: i18nKey('rekey.to_ledger.intro.expect_label'),
-    ctaKey: i18nKey('rekey.to_ledger.intro.cta'),
-    expectationKeys: [
-        i18nKey('rekey.to_ledger.intro.expect_1'),
-        i18nKey('rekey.to_ledger.intro.expect_2'),
-        i18nKey('rekey.to_ledger.intro.expect_3'),
-        i18nKey('rekey.to_ledger.intro.expect_4'),
-    ],
-}
+import { RekeyIntroScreen } from '@modules/rekey/components/RekeyIntroScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
 export const RekeyToLedgerIntroScreen = () => (
     <RekeyIntroScreen
-        copy={INTRO_COPY}
-        testIdPrefix='rekey-to-ledger'
-        navConfig={{
-            parentRoute: 'RekeyToLedger',
-            selectTargetScreen: 'RekeyToLedgerSelectTarget',
-            supportUrl: config.rekeyToLedgerSupportUrl,
-        }}
+        copy={REKEY_TARGETS.ledger.introCopy}
+        testIdPrefix={REKEY_TARGETS.ledger.testIdPrefix}
+        navConfig={REKEY_TARGETS.ledger}
     />
 )
