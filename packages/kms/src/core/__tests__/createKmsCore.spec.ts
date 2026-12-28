@@ -184,6 +184,18 @@ describe('createKmsCore', () => {
                 },
             ],
             [
+                'SLIP-10 secp256k1',
+                {
+                    curve: 'secp256k1',
+                    algorithm: 'ecdsa',
+                    derivation: 'slip10',
+                },
+            ],
+            [
+                'underived secp256k1',
+                { curve: 'secp256k1', algorithm: 'ecdsa', derivation: null },
+            ],
+            [
                 'post-quantum',
                 { curve: null, algorithm: 'falcon-1024', derivation: null },
             ],
@@ -198,20 +210,23 @@ describe('createKmsCore', () => {
                         request({ scheme }),
                         SIGNING_ACCESS_DOMAIN,
                     ),
-                ).rejects.toBeInstanceOf(KeyManagementError)
+                ).rejects.toThrow('Unsupported key scheme')
                 await expect(
                     core.deriveChild(
                         'seed-1',
                         request({ scheme }),
                         SIGNING_ACCESS_DOMAIN,
                     ),
-                ).rejects.toBeInstanceOf(KeyManagementError)
+                ).rejects.toThrow('Unsupported key scheme')
                 expectNoKeystoreCall()
             },
         )
 
         test.each<[string, KmsSigningScheme]>([
-            ['a lattice key', { ...ED25519, curve: null }],
+            [
+                'post-quantum',
+                { curve: null, algorithm: 'falcon-1024', derivation: null },
+            ],
             ['ed25519 signing ECDSA', { ...ED25519, algorithm: 'ecdsa' }],
             [
                 'secp256k1 signing Schnorr',

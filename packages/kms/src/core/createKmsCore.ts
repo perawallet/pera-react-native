@@ -69,7 +69,7 @@ const unsupportedScheme = ({
     derivation,
 }: KmsSigningScheme): KeyManagementError =>
     new KeyManagementError(
-        `Unsupported key scheme: ${curve}/${algorithm}/${derivation}`,
+        `Unsupported key scheme: ${curve ?? 'none'}/${algorithm}/${derivation ?? 'none'}`,
     )
 
 const isKeyOf = (
