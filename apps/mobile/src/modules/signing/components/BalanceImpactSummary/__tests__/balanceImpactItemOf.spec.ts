@@ -87,19 +87,19 @@ describe('balanceImpactItemOf', () => {
         ).toMatchObject({ direction: 'spend', isFullBalance: true })
     })
 
-    it('shows the id as the unit while the asset record is unread', () => {
+    it('has no amount, rather than raw base units, while the asset record is unread', () => {
         const item = balanceImpactItemOf({
             assetId: USDC.assetId,
             chainId: 'ethereum',
             asset: undefined,
-            baseUnits: new Decimal(5),
+            baseUnits: new Decimal(5_000_000),
         })
 
         expect(item.asset).toEqual({
             assetId: USDC.assetId,
             unitName: USDC.assetId,
         })
-        expect(item.amount).toEqual(new Decimal(5))
+        expect(item.amount).toBeNull()
     })
 
     it('names an NFT with no record from the fallback, as a collectible', () => {
@@ -120,6 +120,7 @@ describe('balanceImpactItemOf', () => {
             collectibleTitle: 'Uniswap V3 Positions',
             collectibleSubtitle: '#7',
             direction: 'receive',
+            amount: new Decimal(1),
         })
     })
 
