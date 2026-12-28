@@ -47,7 +47,7 @@ export interface TransferContractFixtures {
     }
     /** The chain descriptor's `protocol.supportsReplacement`. */
     supportsReplacement: boolean
-    /** The chain descriptor's `protocol.canChooseFeePreset`. */
+    /** The chain descriptor's `protocol.canChooseFeePreset`. When set, `arrange()` prices the presets apart. */
     canChooseFeePreset: boolean
     /** Installs the node handlers and synced state each test needs. */
     arrange(): void
@@ -222,6 +222,24 @@ export const transferContractTests = (
                 expect(presets.length).toBeGreaterThan(1)
             })
         }
+
+        it.each([undefined, 'not-a-preset'])(
+            'builds the default preset for the preset id %s',
+            async feePresetId => {
+                const { defaultPresetId } = await estimateFee()
+                const asDefault = await makeAdapter().build(nativeTransfer, {
+                    ...context,
+                    feePresetId: defaultPresetId,
+                })
+
+                const built = await makeAdapter().build(nativeTransfer, {
+                    ...context,
+                    feePresetId,
+                })
+
+                expect(built).toEqual(asDefault)
+            },
+        )
 
         it("refuses another chain's scope", async () => {
             await expect(
