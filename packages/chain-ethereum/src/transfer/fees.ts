@@ -22,15 +22,20 @@ import {
     type TransactionSerializableEIP1559,
 } from 'viem'
 import { Decimal } from 'decimal.js'
-import {
-    FEE_PRESETS,
-    type FeeEstimate,
-    type FeePreset,
-    type NetworkId,
+import type {
+    FeeEstimate,
+    FeePreset,
+    NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type { EvmChain } from '../chains/types'
 import type { EvmTransferCall } from './builder'
+import {
+    EVM_DEFAULT_FEE_PRESET,
+    EVM_FEE_PRESET_LABELS,
+    EVM_FEE_PRESETS,
+    type EvmFeePreset,
+} from './fee-presets'
 
 /**
  * Gas is in gas units; every fee is in wei per gas, and `baseFeePerGas` is the
@@ -43,13 +48,13 @@ export type EvmTransferFees = {
     gas: bigint
     gasLimit: bigint
     baseFeePerGas: bigint
-    presets: Record<FeePreset, FeeValuesEIP1559>
+    presets: Record<EvmFeePreset, FeeValuesEIP1559>
     surcharge: bigint
 }
 
 const FEE_HISTORY_BLOCK_COUNT = 10
 
-const FEE_PRESET_PERCENTILE: Record<FeePreset, number> = {
+const FEE_PRESET_PERCENTILE: Record<EvmFeePreset, number> = {
     slow: 10,
     normal: 50,
     fast: 90,
@@ -57,7 +62,7 @@ const FEE_PRESET_PERCENTILE: Record<FeePreset, number> = {
 
 // A heuristic, not a mempool reading: with the base-fee headroom below, a
 // percentile tip from recent blocks usually lands within this many blocks.
-const FEE_PRESET_EXPECTED_BLOCKS: Record<FeePreset, number> = {
+const FEE_PRESET_EXPECTED_BLOCKS: Record<EvmFeePreset, number> = {
     slow: 5,
     normal: 3,
     fast: 1,
@@ -125,7 +130,7 @@ export const readEvmFeePresets = async (
     const minPriorityFeePerGas = minPriorityFeeOf(chain, networkId)
     const history = await client.getFeeHistory({
         blockCount: FEE_HISTORY_BLOCK_COUNT,
-        rewardPercentiles: FEE_PRESETS.map(
+        rewardPercentiles: EVM_FEE_PRESETS.map(
             preset => FEE_PRESET_PERCENTILE[preset],
         ),
     })
@@ -138,9 +143,9 @@ export const readEvmFeePresets = async (
     // rows without every preset's column keeps slow <= normal <= fast.
     const rewards = (history.reward ?? []).filter(
         (row, i) =>
-            history.gasUsedRatio[i] > 0 && row.length >= FEE_PRESETS.length,
+            history.gasUsedRatio[i] > 0 && row.length >= EVM_FEE_PRESETS.length,
     )
-    const percentileTips = FEE_PRESETS.map((_, column) =>
+    const percentileTips = EVM_FEE_PRESETS.map((_, column) =>
         upperMedian(rewards.map(row => row[column])),
     )
     // A quiet network's history says nothing about the tip, and a node refuses
@@ -155,7 +160,7 @@ export const readEvmFeePresets = async (
               )
             : minPriorityFeePerGas
     const presets = Object.fromEntries(
-        FEE_PRESETS.map((preset, column) => {
+        EVM_FEE_PRESETS.map((preset, column) => {
             const percentileTip = percentileTips[column]
             const maxPriorityFeePerGas =
                 percentileTip < priorityFeeFloor
@@ -171,7 +176,7 @@ export const readEvmFeePresets = async (
                 },
             ]
         }),
-    ) as Record<FeePreset, FeeValuesEIP1559>
+    ) as Record<EvmFeePreset, FeeValuesEIP1559>
     return { baseFeePerGas, presets }
 }
 
@@ -333,8 +338,8 @@ export const withRequestedEvmFees = (
  */
 export const evmFeePresetOf = (
     maxPriorityFeePerGas: bigint,
-    presets: Record<FeePreset, FeeValuesEIP1559>,
-): FeePreset => {
+    presets: Record<EvmFeePreset, FeeValuesEIP1559>,
+): EvmFeePreset => {
     if (maxPriorityFeePerGas >= presets.fast.maxPriorityFeePerGas) return 'fast'
     if (maxPriorityFeePerGas >= presets.normal.maxPriorityFeePerGas) {
         return 'normal'
@@ -416,43 +421,38 @@ export const maxFeePerGasWithin = (
  */
 export const toEvmFeeEstimate = (
     fees: EvmTransferFees,
-    preset: FeePreset,
     chain: EvmChain,
 ): FeeEstimate => {
-    const presets = Object.fromEntries(
-        FEE_PRESETS.map(name => {
-            const { maxFeePerGas, maxPriorityFeePerGas } = fees.presets[name]
-            return [
-                name,
-                {
-                    amount: new Decimal(
-                        (
-                            fees.gas *
-                                (fees.baseFeePerGas + maxPriorityFeePerGas) +
-                            fees.surcharge
-                        ).toString(),
-                    ),
-                    maxAmount: new Decimal(
-                        (
-                            fees.gasLimit * maxFeePerGas +
-                            SURCHARGE_HEADROOM * fees.surcharge
-                        ).toString(),
-                    ),
-                    estimatedWaitSeconds: Math.max(
-                        1,
-                        Math.ceil(
-                            (FEE_PRESET_EXPECTED_BLOCKS[name] *
-                                chain.row.blockTimeMs) /
-                                MS_PER_SECOND,
-                        ),
-                    ),
-                },
-            ]
-        }),
-    ) as NonNullable<FeeEstimate['presets']>
+    const presetOf = (id: EvmFeePreset): FeePreset => {
+        const { maxFeePerGas, maxPriorityFeePerGas } = fees.presets[id]
+        return {
+            id,
+            label: EVM_FEE_PRESET_LABELS[id],
+            amount: new Decimal(
+                (
+                    fees.gas * (fees.baseFeePerGas + maxPriorityFeePerGas) +
+                    fees.surcharge
+                ).toString(),
+            ),
+            maxAmount: new Decimal(
+                (
+                    fees.gasLimit * maxFeePerGas +
+                    SURCHARGE_HEADROOM * fees.surcharge
+                ).toString(),
+            ),
+            estimatedWaitSeconds: Math.max(
+                1,
+                Math.ceil(
+                    (FEE_PRESET_EXPECTED_BLOCKS[id] * chain.row.blockTimeMs) /
+                        MS_PER_SECOND,
+                ),
+            ),
+        }
+    }
+    const [slowest, ...faster] = EVM_FEE_PRESETS
     return {
         assetRef: chain.descriptor.nativeAsset.ref,
-        amount: presets[preset].amount,
-        presets,
+        presets: [presetOf(slowest), ...faster.map(presetOf)],
+        defaultPresetId: EVM_DEFAULT_FEE_PRESET,
     }
 }

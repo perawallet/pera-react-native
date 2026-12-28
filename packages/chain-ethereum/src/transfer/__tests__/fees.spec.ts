@@ -30,7 +30,7 @@ import {
     type Hex,
     type RpcFeeHistory,
 } from 'viem'
-import { FEE_PRESETS } from '@perawallet/wallet-core-chain-contract'
+import { feePresetOf } from '@perawallet/wallet-core-chain-contract'
 import { evmRpcHandlers } from '../../blockchain/msw-handlers'
 import { createEvmClient } from '../../blockchain/utils/createEvmClient'
 import { TEST_RPC_URL, testChainContext } from '../../__tests__/context'
@@ -261,54 +261,64 @@ describe('toEvmFeeEstimate', () => {
     }
 
     it('prices each preset as gas x (base fee + tip), capped at gasLimit x maxFeePerGas, in wei', () => {
-        const estimate = toEvmFeeEstimate(fees, 'normal', ETHEREUM)
+        const estimate = toEvmFeeEstimate(fees, ETHEREUM)
 
         expect(estimate.assetRef).toEqual({
             chainId: 'ethereum',
             assetId: 'native',
         })
-        expect(estimate.presets?.normal.amount.toFixed()).toBe(
+        expect(feePresetOf(estimate, 'normal').amount.toFixed()).toBe(
             (21_000n * parseGwei('15')).toString(),
         )
-        expect(estimate.presets?.fast.maxAmount.toFixed()).toBe(
+        expect(feePresetOf(estimate, 'fast').maxAmount?.toFixed()).toBe(
             (25_200n * parseGwei('28')).toString(),
         )
     })
 
-    it.each(['slow', 'normal', 'fast'] as const)(
-        'reports the %s preset as the headline amount',
-        preset => {
-            const estimate = toEvmFeeEstimate(fees, preset, ETHEREUM)
+    it('lists slow, normal and fast in that order, normal by default', () => {
+        const { presets, defaultPresetId } = toEvmFeeEstimate(fees, ETHEREUM)
 
-            expect(estimate.amount).toBe(estimate.presets?.[preset].amount)
-        },
-    )
+        expect(presets.map(preset => preset.id)).toEqual([
+            'slow',
+            'normal',
+            'fast',
+        ])
+        expect(presets.map(preset => preset.label.key)).toEqual([
+            'send_funds.fee.slow',
+            'send_funds.fee.normal',
+            'send_funds.fee.fast',
+        ])
+        expect(defaultPresetId).toBe('normal')
+    })
+
+    it('describes no rate and no parts, which a gas fee does not have', () => {
+        for (const preset of toEvmFeeEstimate(fees, ETHEREUM).presets) {
+            expect(preset.rate).toBeUndefined()
+            expect(preset.parts).toBeUndefined()
+        }
+    })
 
     it("expects Ethereum's presets to land within a minute, 36 seconds and 12 seconds", () => {
-        const { presets } = toEvmFeeEstimate(fees, 'normal', ETHEREUM)
+        const { presets } = toEvmFeeEstimate(fees, ETHEREUM)
 
-        expect(presets?.slow.estimatedWaitSeconds).toBe(60)
-        expect(presets?.normal.estimatedWaitSeconds).toBe(36)
-        expect(presets?.fast.estimatedWaitSeconds).toBe(12)
+        expect(presets.map(preset => preset.estimatedWaitSeconds)).toEqual([
+            60, 36, 12,
+        ])
     })
 
     it('never expects a sub-second chain to land in under a second', () => {
-        const { presets } = toEvmFeeEstimate(
-            fees,
-            'normal',
-            evmChainOf('arbitrum'),
-        )
+        const estimate = toEvmFeeEstimate(fees, evmChainOf('arbitrum'))
 
-        expect(presets?.fast.estimatedWaitSeconds).toBe(1)
-        expect(presets?.slow.estimatedWaitSeconds).toBe(2)
+        expect(feePresetOf(estimate, 'fast').estimatedWaitSeconds).toBe(1)
+        expect(feePresetOf(estimate, 'slow').estimatedWaitSeconds).toBe(2)
     })
 
     it.each(EVM_TEST_CHAINS)(
         'expects a whole-second wait on $row.id that shortens as the preset speeds up',
         chain => {
-            const { presets } = toEvmFeeEstimate(fees, 'normal', chain)
-            const waits = FEE_PRESETS.map(
-                preset => presets?.[preset].estimatedWaitSeconds ?? 0,
+            const { presets } = toEvmFeeEstimate(fees, chain)
+            const waits = presets.map(
+                preset => preset.estimatedWaitSeconds ?? 0,
             )
 
             for (const wait of waits) {
@@ -415,21 +425,21 @@ describe('per-chain fee strategies', () => {
 
     it("adds Base's L1 data fee and operator fee to every preset", async () => {
         const fees = await readBase()
-        const estimate = toEvmFeeEstimate(fees, 'normal', BASE)
+        const estimate = toEvmFeeEstimate(fees, BASE)
         const surcharge = L1_DATA_FEE + OPERATOR_FEE
 
         expect(fees.surcharge).toBe(surcharge)
         for (const [preset, values] of Object.entries(fees.presets)) {
-            const priced =
-                estimate.presets?.[preset as keyof typeof fees.presets]
-            expect(priced?.amount.toFixed()).toBe(
+            const priced = feePresetOf(estimate, preset)
+            expect(priced.id).toBe(preset)
+            expect(priced.amount.toFixed()).toBe(
                 (
                     fees.gas *
                         (fees.baseFeePerGas + values.maxPriorityFeePerGas) +
                     surcharge
                 ).toString(),
             )
-            expect(priced?.maxAmount.toFixed()).toBe(
+            expect(priced.maxAmount?.toFixed()).toBe(
                 (fees.gas * values.maxFeePerGas + 2n * surcharge).toString(),
             )
         }
@@ -551,7 +561,7 @@ describe('per-chain fee strategies', () => {
             expect(oracleCalls).toEqual([])
             expect(nonceReads).toBe(0)
             expect(onChain.surcharge).toBe(0n)
-            expect(toEvmFeeEstimate(onChain, 'slow', chain).assetRef).toEqual(
+            expect(toEvmFeeEstimate(onChain, chain).assetRef).toEqual(
                 chain.descriptor.nativeAsset.ref,
             )
         },

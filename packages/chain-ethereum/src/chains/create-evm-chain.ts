@@ -69,7 +69,8 @@ export const createEvmDescriptor = (row: EvmChainRow): ChainDescriptor => {
             standaloneSecret: 'privateKey',
         },
         protocol: {
-            feeModel: 'gas',
+            canChooseFeePreset: true,
+            signsMaxFee: true,
             ...(row.fee.kind === 'eip1559-op-stack' && { hasL1DataFee: true }),
             hasAccountNonce: true,
             supportsReplacement: true,

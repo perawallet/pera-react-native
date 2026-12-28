@@ -80,6 +80,7 @@ for (const chain of EVM_TEST_CHAINS) {
             hasReserve: false,
         },
         supportsReplacement: chain.descriptor.protocol.supportsReplacement,
+        canChooseFeePreset: chain.descriptor.protocol.canChooseFeePreset,
         arrange: () => {
             server.use(
                 ...evmRpcHandlers({

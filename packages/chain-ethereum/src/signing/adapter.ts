@@ -20,11 +20,9 @@ import {
 } from 'viem'
 import type { Address, TransactionSerializableEIP1559 } from 'viem'
 import {
-    FEE_PRESETS,
     isSameSigningScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import type {
-    FeePreset,
     Signature,
     SignedTransaction,
     SigningRequest,
@@ -35,6 +33,7 @@ import { areEvmAddressesEqual } from '../accounts/address-codec'
 import { eip155ChainIdOf } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
 import { EVM_SIGNING_SCHEME } from '../signing-schemes'
+import { EVM_FEE_PRESETS, type EvmFeePreset } from '../transfer/fee-presets'
 import { transactionDigest } from './digests'
 import { toViemSignature } from './sign'
 
@@ -43,7 +42,10 @@ import { toViemSignature } from './sign'
  * the node's unpadded gas estimate at the next block's base fee, capped by the
  * signed max fee.
  */
-export type EthereumPayloadFeeEstimate = { preset: FeePreset; amount: bigint }
+export type EthereumPayloadFeeEstimate = {
+    preset: EvmFeePreset
+    amount: bigint
+}
 
 /**
  * The node's gas estimate for the call reverted, and the call was queued
@@ -107,7 +109,7 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isFeeEstimate = (value: unknown): value is EthereumPayloadFeeEstimate =>
     isRecord(value) &&
-    FEE_PRESETS.some(preset => preset === value.preset) &&
+    EVM_FEE_PRESETS.some(preset => preset === value.preset) &&
     typeof value.amount === 'bigint'
 
 const isRevertedEstimate = (

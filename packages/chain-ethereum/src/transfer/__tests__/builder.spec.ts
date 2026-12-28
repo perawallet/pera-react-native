@@ -34,11 +34,12 @@ import {
     type Hex,
     type RpcFeeHistory,
 } from 'viem'
-import type {
-    BuildContext,
-    ReviewContext,
-    TransactionIntent,
-    TransferIntent,
+import {
+    feePresetOf,
+    type BuildContext,
+    type ReviewContext,
+    type TransactionIntent,
+    type TransferIntent,
 } from '@perawallet/wallet-core-chain-contract'
 import { getAssetById, type PeraAsset } from '@perawallet/wallet-core-assets'
 import {
@@ -290,8 +291,8 @@ describe('Ethereum transfer adapter', () => {
                 context,
             )
 
-            expect(estimate.amount.gt(0)).toBe(true)
-            expect(estimate.presets).toBeDefined()
+            expect(feePresetOf(estimate).amount.gt(0)).toBe(true)
+            expect(estimate.presets).toHaveLength(3)
         })
 
         it('refuses a revoke for an account that is not an address', async () => {
@@ -326,23 +327,23 @@ describe('Ethereum transfer adapter', () => {
             assetId: 'native',
         })
         expect(
-            estimate.amount.equals(new Decimal(21_000n * parseGwei('3'))),
+            feePresetOf(estimate).amount.equals(
+                new Decimal(21_000n * parseGwei('3')),
+            ),
         ).toBe(true)
-        expect(estimate.amount.equals(estimate.presets!.normal.amount)).toBe(
-            true,
-        )
+        expect(estimate.defaultPresetId).toBe('normal')
         expect(
-            estimate.presets!.slow.amount.equals(
+            feePresetOf(estimate, 'slow').amount.equals(
                 new Decimal(21_000n * parseGwei('2.5')),
             ),
         ).toBe(true)
         expect(
-            estimate.presets!.fast.amount.equals(
+            feePresetOf(estimate, 'fast').amount.equals(
                 new Decimal(21_000n * parseGwei('4')),
             ),
         ).toBe(true)
         expect(
-            estimate.presets!.fast.maxAmount.equals(
+            feePresetOf(estimate, 'fast').maxAmount?.equals(
                 new Decimal(21_000n * parseGwei('6')),
             ),
         ).toBe(true)
@@ -357,12 +358,12 @@ describe('Ethereum transfer adapter', () => {
         const { transaction } = built.payload as EthereumTransactionPayload
         expect(transaction.gas).toBe(78_000n)
         expect(
-            estimate.presets!.normal.amount.equals(
+            feePresetOf(estimate, 'normal').amount.equals(
                 new Decimal(65_000n * parseGwei('3')),
             ),
         ).toBe(true)
         expect(
-            estimate.presets!.normal.maxAmount.equals(
+            feePresetOf(estimate, 'normal').maxAmount?.equals(
                 new Decimal(transaction.gas! * parseGwei('5')),
             ),
         ).toBe(true)
@@ -383,7 +384,7 @@ describe('Ethereum transfer adapter', () => {
         const { transaction } = built.payload as EthereumTransactionPayload
         expect(transaction.gas).toBe(21_000n)
         expect(
-            estimate.presets!.normal.maxAmount.equals(
+            feePresetOf(estimate, 'normal').maxAmount?.equals(
                 new Decimal(21_000n * parseGwei('5')),
             ),
         ).toBe(true)
@@ -399,12 +400,12 @@ describe('Ethereum transfer adapter', () => {
         const { transaction } = built.payload as EthereumTransactionPayload
         expect(transaction.gas).toBe(60_000n)
         expect(
-            estimate.presets!.normal.amount.equals(
+            feePresetOf(estimate, 'normal').amount.equals(
                 new Decimal(50_000n * parseGwei('3')),
             ),
         ).toBe(true)
         expect(
-            estimate.presets!.normal.maxAmount.equals(
+            feePresetOf(estimate, 'normal').maxAmount?.equals(
                 new Decimal(60_000n * parseGwei('5')),
             ),
         ).toBe(true)
@@ -424,10 +425,9 @@ describe('Ethereum transfer adapter', () => {
 
     it('builds at the preset the context picks', async () => {
         useRpc()
-        const fastContext = { ...context, feePreset: 'fast' } as const
+        const fastContext = { ...context, feePresetId: 'fast' }
 
         const [built] = await adapter.build(nativeIntent, fastContext)
-        const estimate = await adapter.getFeeEstimate(nativeIntent, fastContext)
 
         expect(built.payload).toMatchObject({
             transaction: {
@@ -435,7 +435,22 @@ describe('Ethereum transfer adapter', () => {
                 maxFeePerGas: parseGwei('6'),
             },
         })
-        expect(estimate.amount.equals(estimate.presets!.fast.amount)).toBe(true)
+    })
+
+    it('builds at the normal preset for an id EVM does not have', async () => {
+        useRpc()
+
+        const [built] = await adapter.build(nativeIntent, {
+            ...context,
+            feePresetId: 'sat-per-byte',
+        })
+
+        expect(built.payload).toMatchObject({
+            transaction: {
+                maxPriorityFeePerGas: parseGwei('1'),
+                maxFeePerGas: parseGwei('5'),
+            },
+        })
     })
 
     describe('with a confirmed max fee', () => {
@@ -688,7 +703,7 @@ describe('an NFT transfer', () => {
 
         const estimate = await adapter.getFeeEstimate(nftIntent(0), context)
 
-        expect(estimate.amount.isPositive()).toBe(true)
+        expect(feePresetOf(estimate).amount.isPositive()).toBe(true)
     })
 
     it('refuses to build an ERC-1155 of 0, which review would not honour', async () => {
