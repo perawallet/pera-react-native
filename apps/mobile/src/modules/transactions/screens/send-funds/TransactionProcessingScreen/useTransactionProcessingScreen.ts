@@ -23,6 +23,7 @@ import {
     useSelectedAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
+import { useInboxInvalidator } from '@perawallet/wallet-core-messages'
 import {
     watchConsent,
     track,
@@ -108,6 +109,7 @@ export const useTransactionProcessingScreen =
         const { handleSubmitError } = useTransactionOutcomeHaptics()
         const { invalidate: invalidateAccountBalances } =
             useAccountBalancesInvalidator()
+        const { invalidate: invalidateInbox } = useInboxInvalidator()
 
         const { execute } = useTransactionSendFlow(scope)
 
@@ -236,6 +238,8 @@ export const useTransactionProcessingScreen =
                     if (error instanceof ProposalOutcomeUnknownError) {
                         showError(error)
                         onFinishedRef.current?.()
+                        // The inbox polls only once it lists a request, so it would open without this one.
+                        invalidateInbox()
                         navigateToInbox()
                         return
                     }
