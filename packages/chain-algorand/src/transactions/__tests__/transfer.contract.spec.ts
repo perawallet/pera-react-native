@@ -96,6 +96,7 @@ transferContractTests(() => algorandTransferAdapter, {
         hasReserve: true,
     },
     supportsReplacement: algorandDescriptor.protocol.supportsReplacement,
+    canChooseFeePreset: algorandDescriptor.protocol.canChooseFeePreset,
     arrange: () => {
         useAccountsStore.setState({ accounts: [] })
         mocks.getAccountChainStateRow.mockResolvedValue({

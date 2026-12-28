@@ -44,7 +44,10 @@ import {
 } from './builders'
 import { summarizeAlgorandHistoryItem } from './summarize'
 import { buildAlgorandTransfer } from './transfer-builder'
-import { estimateAlgorandTransferFee } from './transfer-fees'
+import {
+    estimateAlgorandTransferFee,
+    toAlgorandFeeEstimate,
+} from './transfer-fees'
 import {
     algorandHoldingReserve,
     readAlgorandRecipientWarning,
@@ -88,6 +91,7 @@ export const algorandSendFlowAdapter: SendFlowChainAdapter = {
         new Decimal(
             readAlgorandTransaction(transaction).transaction.fee.toString(),
         ),
+    minFeeEstimate: toAlgorandFeeEstimate,
 }
 
 export const algorandTransferAdapter: TransferChainAdapter = {

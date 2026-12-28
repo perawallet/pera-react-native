@@ -29,7 +29,9 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import {
+    feePresetOf,
     type ChainId,
+    type FeeEstimate,
     type TransferIntent,
 } from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
@@ -74,6 +76,8 @@ const sendFrom = (from: string): TransferIntent => ({
     amount: new Decimal(1),
 })
 
+const priceOf = (estimate: FeeEstimate) => feePresetOf(estimate).amount
+
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => server.resetHandlers())
@@ -93,7 +97,14 @@ describe('estimateAlgorandTransferFee', () => {
         )
 
         expect(estimate.assetRef).toEqual(ALGO)
-        expect(estimate.amount.equals(1000)).toBe(true)
+        expect(estimate.presets).toEqual([
+            {
+                id: 'normal',
+                label: { key: 'send_funds.fee.normal' },
+                amount: new Decimal(1000),
+            },
+        ])
+        expect(estimate.defaultPresetId).toBe('normal')
     })
 
     it('adds the post-quantum surcharge for a quantum sender', async () => {
@@ -102,7 +113,7 @@ describe('estimateAlgorandTransferFee', () => {
             context,
         )
 
-        expect(estimate.amount.equals(3000)).toBe(true)
+        expect(priceOf(estimate).equals(3000)).toBe(true)
     })
 
     it('prices a rekeyed sender at its quantum authority’s rate', async () => {
@@ -113,7 +124,7 @@ describe('estimateAlgorandTransferFee', () => {
             context,
         )
 
-        expect(estimate.amount.equals(3000)).toBe(true)
+        expect(priceOf(estimate).equals(3000)).toBe(true)
     })
 
     it('multiplies the congested suggested fee once, not the configured base', async () => {
@@ -126,7 +137,7 @@ describe('estimateAlgorandTransferFee', () => {
             context,
         )
 
-        expect(estimate.amount.equals(6000)).toBe(true)
+        expect(priceOf(estimate).equals(6000)).toBe(true)
     })
 
     it('prices an opt-in by the opting-in account', async () => {
@@ -139,7 +150,7 @@ describe('estimateAlgorandTransferFee', () => {
             context,
         )
 
-        expect(estimate.amount.equals(3000)).toBe(true)
+        expect(priceOf(estimate).equals(3000)).toBe(true)
     })
 
     it('fails when the node cannot be asked for its minimum fee', async () => {

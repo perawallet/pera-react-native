@@ -12,11 +12,12 @@
 
 import { Decimal } from 'decimal.js'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
-import type {
-    BuildContext,
-    ChainScope,
-    FeeEstimate,
-    TransactionIntent,
+import {
+    i18nKey,
+    type BuildContext,
+    type ChainScope,
+    type FeeEstimate,
+    type TransactionIntent,
 } from '@perawallet/wallet-core-chain-contract'
 import { createWalletAlgorandClient, getMinimumFeeConfig } from '../blockchain'
 import { algorandDescriptor } from '../descriptor'
@@ -54,6 +55,18 @@ export const resolveAlgorandSenderFee = (
     })
 }
 
+const FEE_PRESET_ID = 'normal'
+const FEE_PRESET_LABEL = i18nKey('send_funds.fee.normal')
+
+/** Algorand charges one flat fee, so there is a single preset. `fee` is in µAlgo. */
+export const toAlgorandFeeEstimate = (fee: Decimal): FeeEstimate => ({
+    assetRef: algorandDescriptor.nativeAsset.ref,
+    presets: [
+        { id: FEE_PRESET_ID, label: { key: FEE_PRESET_LABEL }, amount: fee },
+    ],
+    defaultPresetId: FEE_PRESET_ID,
+})
+
 export const estimateAlgorandTransferFee = async (
     intent: TransactionIntent,
     context: BuildContext,
@@ -63,8 +76,5 @@ export const estimateAlgorandTransferFee = async (
         signerOf(intent),
         await fetchSuggestedMinFee(context.scope),
     )
-    return {
-        assetRef: algorandDescriptor.nativeAsset.ref,
-        amount: new Decimal(fee.toString()),
-    }
+    return toAlgorandFeeEstimate(new Decimal(fee.toString()))
 }

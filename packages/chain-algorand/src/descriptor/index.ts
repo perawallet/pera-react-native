@@ -105,7 +105,8 @@ export const algorandDescriptor: ChainDescriptor = {
         standaloneSecret: 'mnemonic',
     },
     protocol: {
-        feeModel: 'flat',
+        canChooseFeePreset: false,
+        signsMaxFee: false,
         hasAccountNonce: false,
         supportsReplacement: false,
         supportsNativeMultisig: true,
