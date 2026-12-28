@@ -115,6 +115,14 @@ vi.mock('@modules/deeplink/core', () => ({
     navigateToInbox: vi.fn(),
 }))
 
+const { mockPollForRequest } = vi.hoisted(() => ({
+    mockPollForRequest: vi.fn(),
+}))
+
+vi.mock('@perawallet/wallet-core-messages', () => ({
+    useInboxInvalidator: () => ({ pollForRequest: mockPollForRequest }),
+}))
+
 vi.mock('@utils/tabResumeIntent', () => ({
     registerTabResumeIntent: mockRegisterTabResume,
     clearTabResumeIntent: mockClearTabResume,
@@ -392,6 +400,7 @@ describe('useTransactionProcessingScreen', () => {
         await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockOnFinished).toHaveBeenCalled()
+        expect(mockPollForRequest).toHaveBeenCalledTimes(1)
         expect(navigateToInbox).toHaveBeenCalled()
     })
 
