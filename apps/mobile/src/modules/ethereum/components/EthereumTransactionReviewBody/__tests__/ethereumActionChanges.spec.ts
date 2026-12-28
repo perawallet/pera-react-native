@@ -11,6 +11,7 @@
  */
 
 import { Decimal } from 'decimal.js'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { describe, expect, it } from 'vitest'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { EthereumContractActionPresentation } from '../../../hooks/useEthereumContractAction'
@@ -42,8 +43,9 @@ const changesOf = (
         assetId => PRICES[assetId],
     )
 
-const summary = (items: { asset: { unitName?: string }; amount: Decimal }[]) =>
-    items.map(item => `${item.amount.toString()} ${item.asset.unitName}`)
+const summary = (
+    items: { asset: { unitName?: string }; amount: Nullable<Decimal> }[],
+) => items.map(item => `${item.amount?.toString()} ${item.asset.unitName}`)
 
 describe('ethereumActionChangesOf', () => {
     it('shows a gateway supply as the native coin sent, priced, with the aTokens received unknown', () => {

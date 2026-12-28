@@ -18,6 +18,7 @@ import { PWIcon, PWText, PWView } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { AssetIcon } from '@components/AssetIcon'
 import { useLanguage } from '@hooks/useLanguage'
+import { baseUnitsAssetOf } from '@utils/baseUnitsAsset'
 import {
     grantLabelOf,
     permissionSymbolOf,
@@ -109,7 +110,7 @@ export const EthereumPermissionCard = ({
                                         chainId={scope.chainId}
                                         asset={
                                             grant.isBaseUnits
-                                                ? null
+                                                ? baseUnitsAssetOf(t)
                                                 : permission.asset
                                         }
                                         value={grant.amount}
