@@ -12,7 +12,13 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger, PeraNetworkError } from '@perawallet/wallet-core-shared'
-import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
+import {
+    addressCodecs,
+    HdPathUnsupportedError,
+    type ChainId,
+    type DeriveOpts,
+    type HdPathTemplate,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     FOUR_LEVEL_HD_PATH,
     TEST_SIGNING_SCHEMES,
@@ -33,7 +39,9 @@ import {
     ETHEREUM,
     familyHdAddress,
     familyHdKeyId,
+    familyHdPublicKey,
     registerChainFamilies,
+    type ChainFamilies,
 } from './chainFamilies'
 
 const PAUSE_MS = 1000
@@ -338,16 +346,23 @@ describe('discoverWalletActivity on the paths a chain declares', () => {
         ),
     )
 
-    const registerPurposes = (active: readonly string[]) => {
-        const families = registerChainFamilies([ETHEREUM], [], {
-            hdPaths: new Map([[ETHEREUM, [BIP49!, BIP84!, BIP86!]]]),
-        })
+    const reportActive = (
+        families: ChainFamilies,
+        chainId: ChainId,
+        active: readonly string[],
+    ) =>
         families.checkActivity
-            .get(ETHEREUM)!
+            .get(chainId)!
             .mockImplementation(
                 async (probed: string[]) =>
                     new Map(probed.map(a => [a, active.includes(a)])),
             )
+
+    const registerPurposes = (active: readonly string[]) => {
+        const families = registerChainFamilies([ETHEREUM], [], {
+            hdPaths: new Map([[ETHEREUM, [BIP49!, BIP84!, BIP86!]]]),
+        })
+        reportActive(families, ETHEREUM, active)
         return families
     }
 
@@ -434,6 +449,316 @@ describe('discoverWalletActivity on the paths a chain declares', () => {
             ],
         ])
     })
+
+    /** Replaces an EVM chain's derivation: `pathOf` names the path its key and id come from. */
+    const deriveFrom = (
+        families: ChainFamilies,
+        chainId: ChainId,
+        pathOf: (opts: DeriveOpts) => HdPathTemplate | undefined,
+        coordinatesOf: (opts: DeriveOpts, index: HdIndex) => HdIndex = (
+            _opts,
+            index,
+        ) => index,
+    ) =>
+        vi
+            .mocked(families.derivations.get(chainId)!.deriveAccount)
+            .mockImplementation(
+                async (_kms, seedRef, account, keyIndex, opts) => {
+                    const from = coordinatesOf(opts, { account, keyIndex })
+                    const key = [
+                        'evm',
+                        from.account,
+                        from.keyIndex,
+                        pathOf(opts),
+                    ] as const
+                    return {
+                        keyPairId: familyHdKeyId(seedRef, ...key),
+                        publicKey: familyHdPublicKey(...key),
+                        address: familyHdAddress(...key),
+                    }
+                },
+            )
+
+    const droppedBy = (onUnusedKeys: {
+        mock: { calls: unknown[][] }
+    }): unknown[] => onUnusedKeys.mock.calls.flat(2)
+
+    const registerPathIgnored = () => {
+        const families = registerChainFamilies([ETHEREUM], [], {
+            hdPaths: new Map([[ETHEREUM, [BIP49!, BIP84!]]]),
+        })
+        deriveFrom(families, ETHEREUM, () => undefined)
+        reportActive(families, ETHEREUM, [familyHdAddress('evm', 0, 0)])
+        return families
+    }
+
+    it('keeps the key of a found account that an extra path gets back', async () => {
+        registerPathIgnored()
+        const onUnusedKeys = vi.fn(async (_keyPairIds: string[]) => {})
+
+        await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM],
+            onUnusedKeys,
+        })
+
+        expect(droppedBy(onUnusedKeys)).not.toContain(
+            familyHdKeyId('seed', 'evm', 0, 0),
+        )
+        expect(droppedBy(onUnusedKeys)).toContain(
+            familyHdKeyId('seed', 'evm', 0, 1),
+        )
+    })
+
+    it('keeps the key of a found account that was derived in memory', async () => {
+        registerPathIgnored()
+        deriveInMemoryOn(ETHEREUM)
+        const onUnusedKeys = vi.fn(async (_keyPairIds: string[]) => {})
+
+        await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM],
+            rootKey: new Uint8Array([1, 2, 3]),
+            onUnusedKeys,
+        })
+
+        expect(droppedBy(onUnusedKeys)).not.toContain(
+            familyHdKeyId('seed', 'evm', 0, 0),
+        )
+    })
+
+    it.each([
+        ['Ethereum first', [ETHEREUM, BASE]],
+        ['Base first', [BASE, ETHEREUM]],
+    ])(
+        'keeps the key of a path one chain has first and another has extra, %s',
+        async (_label, chainIds) => {
+            const families = registerChainFamilies(chainIds, [], {
+                hdPaths: new Map([
+                    [ETHEREUM, [BIP49!]],
+                    [BASE, [BIP84!, BIP49!]],
+                ]),
+            })
+            deriveFrom(families, ETHEREUM, () => BIP49)
+            deriveFrom(families, BASE, opts => opts.hdPath ?? BIP84)
+            reportActive(families, ETHEREUM, [
+                familyHdAddress('evm', 0, 0, BIP49),
+            ])
+            const onUnusedKeys = vi.fn(async (_keyPairIds: string[]) => {})
+
+            const probed = await discoverWalletActivity({
+                walletId: 'seed',
+                chainIds,
+                onUnusedKeys,
+            })
+
+            const found = probed[0]!.active[ETHEREUM]!.keyPairId
+            expect(found).toBeDefined()
+            expect(droppedBy(onUnusedKeys)).not.toContain(found)
+            expect(droppedBy(onUnusedKeys)).toContain(
+                familyHdKeyId('seed', 'evm', 0, 0, BIP84),
+            )
+        },
+    )
+
+    // Base's extra path `m/44'/60'/0'/0/{account}` at account 1 is Ethereum's
+    // first path at key index 1.
+    const registerShifted = () => {
+        const walk = { account: { gapLimit: 2 }, keyIndex: { gapLimit: 1 } }
+        const evm = { scheme: TEST_SIGNING_SCHEMES.secp256k1, coinType: 60 }
+        const first = testHdPath(evm, walk)
+        const basePath = testHdPath({ ...evm, purpose: 49 }, walk)
+        const shifted: HdPathTemplate = {
+            ...first,
+            segments: [
+                { value: 0, isHardened: true },
+                { value: 0, isHardened: false },
+                {
+                    index: 'account',
+                    isHardened: false,
+                    walk: { gapLimit: 2, indexLimit: 50 },
+                },
+            ],
+        }
+        const families = registerChainFamilies([ETHEREUM, BASE], [], {
+            hdPaths: new Map([
+                [ETHEREUM, [first]],
+                [BASE, [basePath, shifted]],
+            ]),
+        })
+        // A keystore gives one key per path, so the extra path gets Ethereum's.
+        deriveFrom(
+            families,
+            BASE,
+            opts => (opts.hdPath ? undefined : basePath),
+            (opts, index) =>
+                opts.hdPath ? { account: 0, keyIndex: index.account } : index,
+        )
+        return { families, sharedKeyId: familyHdKeyId('seed', 'evm', 0, 1) }
+    }
+
+    it('keeps a key another account index drops before its own index reads it as active', async () => {
+        const { families, sharedKeyId } = registerShifted()
+        reportActive(families, ETHEREUM, [
+            familyHdAddress('evm', 0, 0),
+            familyHdAddress('evm', 0, 1),
+        ])
+        const onUnusedKeys = vi.fn(async (_keyPairIds: string[]) => {})
+
+        const probed = await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM, BASE],
+            onUnusedKeys,
+        })
+
+        const found = probed.find(
+            ({ index }) => index.account === 0 && index.keyIndex === 1,
+        )!.active[ETHEREUM]!.keyPairId
+        expect(found).toBe(sharedKeyId)
+        expect(droppedBy(onUnusedKeys)).not.toContain(found)
+    })
+
+    it('drops a key held back for another index once the walk ends, when none finds it', async () => {
+        const { sharedKeyId } = registerShifted()
+        const onUnusedKeys = vi.fn(async (_keyPairIds: string[]) => {})
+
+        await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM, BASE],
+            onUnusedKeys,
+        })
+
+        const batches = onUnusedKeys.mock.calls.map(([ids]) => ids)
+        expect(batches.slice(0, -1).flat()).not.toContain(sharedKeyId)
+        expect(batches.at(-1)).toContain(sharedKeyId)
+    })
+
+    it('finds the other accounts when a chain rejects one of its paths', async () => {
+        const families = registerChainFamilies([ETHEREUM, ALGORAND], [], {
+            walk: SHORT,
+            hdPaths: new Map([[ETHEREUM, [BIP49!, BIP84!]]]),
+        })
+        deriveFrom(families, ETHEREUM, opts => {
+            if (opts.hdPath) {
+                throw new HdPathUnsupportedError(ETHEREUM, opts.hdPath)
+            }
+            return undefined
+        })
+        reportActive(families, ETHEREUM, [familyHdAddress('evm', 0, 0)])
+        reportActive(families, ALGORAND, [familyHdAddress('algorand', 1, 0)])
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+        const probed = await discoverWalletActivity({
+            walletId: 'seed',
+            chainIds: [ETHEREUM, ALGORAND],
+        })
+
+        expect(
+            probed.flatMap(({ index, active }) =>
+                Object.keys(active).map(chainId => [index, chainId]),
+            ),
+        ).toEqual([
+            [{ account: 0, keyIndex: 0 }, ETHEREUM],
+            [{ account: 1, keyIndex: 0 }, ALGORAND],
+        ])
+        expect(warn.mock.calls).toEqual([
+            [
+                'Wallet discovery derivation failed',
+                {
+                    chainId: ETHEREUM,
+                    error: expect.any(HdPathUnsupportedError),
+                },
+            ],
+        ])
+        warn.mockRestore()
+    })
+
+    it.each([
+        ['Ethereum first', [ETHEREUM, BASE]],
+        ['Base first', [BASE, ETHEREUM]],
+    ])(
+        'finds an account on a path another chain of the family rejects, %s',
+        async (_label, chainIds) => {
+            const families = registerChainFamilies(chainIds, [], {
+                hdPaths: new Map([
+                    [ETHEREUM, [BIP49!]],
+                    [BASE, [BIP84!, BIP49!]],
+                ]),
+            })
+            deriveFrom(families, ETHEREUM, () => BIP49)
+            deriveFrom(families, BASE, opts => {
+                if (opts.hdPath) {
+                    throw new HdPathUnsupportedError(BASE, opts.hdPath)
+                }
+                return BIP84
+            })
+            reportActive(families, ETHEREUM, [
+                familyHdAddress('evm', 0, 0, BIP49),
+            ])
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+            const probed = await discoverWalletActivity({
+                walletId: 'seed',
+                chainIds,
+            })
+
+            expect(probed[0]!.active[ETHEREUM]).toBeDefined()
+            expect(warn.mock.calls).toEqual([
+                [
+                    'Wallet discovery derivation failed',
+                    {
+                        chainId: BASE,
+                        error: expect.any(HdPathUnsupportedError),
+                    },
+                ],
+            ])
+            warn.mockRestore()
+        },
+    )
+
+    it.each([
+        ['Ethereum first', [ETHEREUM, BASE]],
+        ['Base first', [BASE, ETHEREUM]],
+    ])(
+        'probes an extra path another chain of the family rejects, %s',
+        async (_label, chainIds) => {
+            const families = registerChainFamilies(chainIds, [], {
+                hdPaths: new Map([
+                    [ETHEREUM, [BIP49!, BIP86!]],
+                    [BASE, [BIP84!, BIP86!]],
+                ]),
+            })
+            deriveFrom(families, ETHEREUM, opts => {
+                if (opts.hdPath) {
+                    throw new HdPathUnsupportedError(ETHEREUM, opts.hdPath)
+                }
+                return BIP49
+            })
+            deriveFrom(families, BASE, opts => opts.hdPath ?? BIP84)
+            const address = familyHdAddress('evm', 0, 0, BIP86)
+            reportActive(families, BASE, [address])
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+            const probed = await discoverWalletActivity({
+                walletId: 'seed',
+                chainIds,
+            })
+
+            expect(probed[0]!.activeOnOtherPaths).toEqual([
+                { chainId: BASE, hdPath: BIP86, address },
+            ])
+            expect(warn.mock.calls).toEqual([
+                [
+                    'Wallet discovery derivation failed',
+                    {
+                        chainId: ETHEREUM,
+                        error: expect.any(HdPathUnsupportedError),
+                    },
+                ],
+            ])
+            warn.mockRestore()
+        },
+    )
 
     it('reports no activity on another path at an index the walk did not keep', async () => {
         registerPurposes([familyHdAddress('evm', 0, 0, BIP84)])

@@ -12,6 +12,7 @@
 
 import { keccak256 } from 'viem'
 import {
+    assertFirstHdPath,
     isSameSigningScheme,
     signingSchemeKey,
     type DeriveOpts,
@@ -43,6 +44,7 @@ export const ethereumRawKeyId = (privateKey: Uint8Array): string =>
 export const createEvmKeyDerivation = (chain: EvmChain): KeyDerivation => ({
     chainId: chain.row.id,
     deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
+        assertFirstHdPath(chain.row.id, opts)
         assertSecp256k1(opts)
         const key = await kms.deriveFromSeed(
             seedRef,
