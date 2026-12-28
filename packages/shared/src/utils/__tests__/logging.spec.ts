@@ -1511,11 +1511,25 @@ describe('logging', () => {
         test.each([
             [`solana%253A${SOLANA_ADDRESS}`, 'solana%253A<address>'],
             [`bip122%25253A${BITCOIN_ADDRESS}`, 'bip122%25253A<address>'],
+            [`first%250A${SOLANA_ADDRESS}`, 'first%250A<address>'],
             [
                 `first\\n${SOLANA_ADDRESS}\\t${BITCOIN_ADDRESS}`,
                 'first\\n<address>\\t<address>',
             ],
         ])('masks an address glued to an escape in %s', (input, expected) => {
+            expect(redactSensitiveUrl(input)).toBe(expected)
+        })
+
+        // `%25` or a backslash right before an address also reads as the start
+        // of an escape, which would take the address's first characters.
+        test.each([
+            [`x%25AB${ALGORAND_ADDRESS.slice(2)}`, 'x%25<address>'],
+            [`x%252C${ALGORAND_ADDRESS.slice(2)}`, 'x%25<address>'],
+            [`x%25AB${SOLANA_ADDRESS.slice(2)}`, 'x%25<address>'],
+            [`x%25${BITCOIN_ADDRESS}`, 'x%25<address>'],
+            [`x\\N${ALGORAND_ADDRESS.slice(1)}`, 'x\\<address>'],
+            [`x\\tb${BITCOIN_ADDRESS.slice(2)}`, 'x\\<address>'],
+        ])('masks an address right after a stray %s', (input, expected) => {
             expect(redactSensitiveUrl(input)).toBe(expected)
         })
 

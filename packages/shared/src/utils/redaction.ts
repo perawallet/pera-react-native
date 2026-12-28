@@ -126,10 +126,15 @@ const ADDRESS_FORMATS: Readonly<
         /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
 }
 
-// A percent escape (`%3A`, or `%253A` encoded twice) or a JSON `\n` is its own
-// token, or it would join the address after it and hide it from the anchored
-// formats.
-const URL_TOKEN = /%(?:25)*[0-9a-f]{2}|\\[nrt]|[a-z0-9]+/gi
+// A percent escape or a JSON `\n` is its own token, or it would hide the address
+// after it. `%253A` counts only when it ends in a delimiter or line break, so
+// `%25` before an address doesn't take the address's first characters.
+const ESCAPED_TOKEN =
+    /%(?:25)*(?:0[9ad]|2[0-9a-f]|3[a-f]|40|5[b-f]|7[b-e])|%[0-9a-f]{2}|\\[nrt]|[a-z0-9]+/gi
+
+// The second reading, for a stray `%25` or backslash that only looks like the
+// start of an escape.
+const PLAIN_TOKEN = /%[0-9a-f]{2}|[a-z0-9]+/gi
 
 // The Solana and Bitcoin formats are only letters and digits, which long
 // camelCase names in our stacks fit too.
@@ -143,18 +148,19 @@ const HEX_DIGEST = /^(?=\d*[a-f])[0-9a-f]{26,44}$/i
 // on, so a run longer than a 32-byte hash keeps only its function selector.
 const EVM_CALL_DATA = /(0x[0-9a-f]{8})[0-9a-f]{57,}/i
 
+const maskToken = (token: string): string =>
+    Object.values(ADDRESS_FORMATS).some(format => format.test(token)) &&
+    !CODE_NAME.test(token) &&
+    !HEX_DIGEST.test(token)
+        ? '<address>'
+        : token.replace(EVM_CALL_DATA, '$1<data>')
+
 /**
  * Replaces anything written like an address of a known format with `<address>`,
  * and cuts long `0x` data to its first 4 bytes.
  */
 const maskAddresses = (text: string): string =>
-    text.replace(URL_TOKEN, token =>
-        Object.values(ADDRESS_FORMATS).some(format => format.test(token)) &&
-        !CODE_NAME.test(token) &&
-        !HEX_DIGEST.test(token)
-            ? '<address>'
-            : token.replace(EVM_CALL_DATA, '$1<data>'),
-    )
+    text.replace(ESCAPED_TOKEN, maskToken).replace(PLAIN_TOKEN, maskToken)
 
 // Two addresses mask to the same key, which would drop one of the entries.
 const maskedKey = (key: string, target: Record<string, unknown>): string => {
