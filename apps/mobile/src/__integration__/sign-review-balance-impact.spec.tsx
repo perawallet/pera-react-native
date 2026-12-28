@@ -21,6 +21,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { within } from '@testing-library/react'
 import { assignGroupID } from 'algosdk'
+import { http, HttpResponse } from 'msw'
 
 import { server } from '@test-utils/msw-server'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
@@ -32,6 +33,7 @@ import {
 } from '@test-utils/database-setup'
 import {
     buildApplicationCallTransaction,
+    buildAssetTransferTransaction,
     buildPaymentTransaction,
     buildTransactionSignRequest,
     renderSignReview,
@@ -133,6 +135,34 @@ describe('Flow: balance-impact summary in the review sheet', () => {
             },
             { timeout: 10_000 },
         )
+    })
+
+    it('shows no figure for a token whose decimals cannot be read', async () => {
+        await seedAlgo25Signer()
+        const down = () => HttpResponse.json({}, { status: 400 })
+        server.use(http.get(/assets/, down), http.post(/assets/, down))
+        const { request } = buildTransactionSignRequest({
+            txs: [
+                buildAssetTransferTransaction({
+                    assetId: 4321n,
+                    amount: 5_000_000n,
+                }),
+                buildPaymentTransaction(),
+            ],
+        })
+
+        renderSignReview(request)
+
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByTestId('review_wallet_send_4321').textContent,
+                ).toContain('---'),
+            { timeout: 10_000 },
+        )
+        const row = screen.getByTestId('review_wallet_send_4321')
+        expect(row.textContent).not.toContain('5,000,000')
+        expect(row.textContent).toContain('4321')
     })
 
     it('hides the summary when no assets change hands in the group', async () => {

@@ -21,6 +21,7 @@ import { AssetAmount } from '@components/AssetAmount'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { useBaseUnitsAmount } from '@hooks/useBaseUnitsAmount'
 import { useLanguage } from '@hooks/useLanguage'
+import { baseUnitsAssetOf } from '@utils/baseUnitsAsset'
 import { CautionCard } from '../CautionCard'
 import { useStyles } from './styles'
 
@@ -91,7 +92,7 @@ export const SpendAllowanceRow = ({
                     ) : (
                         <AssetAmount
                             chainId={scope.chainId}
-                            asset={asset}
+                            asset={asset ?? baseUnitsAssetOf(t)}
                             value={value}
                             isLoading={isLoading}
                             showSymbol

@@ -14,7 +14,9 @@ import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
 import { AssetAmount } from '@components/AssetAmount'
 import { TransactionIcon } from '@components/TransactionIcon'
+import { useLanguage } from '@hooks/useLanguage'
 import type { EthereumTransactionPresentation } from '@modules/ethereum/hooks/useEthereumTransactionPresentation'
+import { baseUnitsAssetOf } from '@utils/baseUnitsAsset'
 import { useEthereumTransactionPreview } from './useEthereumTransactionPreview'
 import { useStyles } from './styles'
 
@@ -28,6 +30,7 @@ export const EthereumTransactionPreview = ({
     onPress,
 }: EthereumTransactionPreviewProps) => {
     const styles = useStyles()
+    const { t } = useLanguage()
     const { title, detail } = useEthereumTransactionPreview(presentation)
     const { iconName, counterparty, scope } = presentation
 
@@ -63,7 +66,7 @@ export const EthereumTransactionPreview = ({
                 {detail?.kind === 'amount' && (
                     <AssetAmount
                         chainId={scope.chainId}
-                        asset={detail.asset}
+                        asset={detail.asset ?? baseUnitsAssetOf(t)}
                         value={detail.value}
                         density='compact'
                         showSymbol

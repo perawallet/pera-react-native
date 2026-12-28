@@ -48,6 +48,7 @@ import {
     BACKUP_SECRETS_KEY_PREFIX,
     BackupAccountType,
     BackupItemStatus,
+    BackupItemType,
     hdPositionOf,
     type AccountRecordPayload,
     type AddressBackupPayload,
@@ -65,6 +66,7 @@ import {
 import {
     buildPulledAccounts,
     buildPulledContacts,
+    recordIdentifiers,
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
 import { deleteItemIfPresent, isKeylessItemOfKinds } from './pushDirty'
@@ -554,17 +556,92 @@ const seedKeyToDelete = async (
     return stillDerives ? null : seedKey
 }
 
+/** What names an account item the server holds; of no kind when this build
+ *  can't read it, so no keyless delete claims it. */
+const identifiersOf = (
+    item: FetchedItem,
+    deps: ReviewActionDeps,
+): Partial<SyncItemState> => {
+    try {
+        const plaintext = decryptWithDeps(item, deps)
+        return isAccountRecordKey(item.key)
+            ? recordIdentifiers(parseAccountRecordPayload(plaintext))
+            : { accountType: parseAddressPayload(plaintext).type }
+    } catch {
+        logger.warn('reviewActions: unreadable account item', { key: item.key })
+        return { accountType: null, record: {} }
+    }
+}
+
+/**
+ * `state` with what the server holds now for `address`, null when it can't be
+ * read. The API deletes by key alone, so a signing account another device
+ * filed under the same key since the last pull would go with a stale delete.
+ */
+const withServerCopy = async (
+    state: SyncState,
+    address: string,
+    deps: ReviewActionDeps,
+): Promise<Nullable<SyncState>> => {
+    const accountKeys = liveKeysFor(state, address).filter(isAccountKey)
+    if (accountKeys.length === 0) return state
+    const secretAddresses = new Map(
+        accountKeys
+            .flatMap(key => state.items[key]?.addresses ?? [address])
+            .map(each => [secretsItemKey(deps.hashAddress(each)), each]),
+    )
+    let fetched: FetchedItem[]
+    try {
+        fetched = await deps.readItems(deps.backupId, deps.deviceId, [
+            ...accountKeys,
+            ...secretAddresses.keys(),
+        ])
+    } catch (error) {
+        logger.warn('reviewActions: could not check the server copy', {
+            error: toError(error).message,
+        })
+        return null
+    }
+    const items = { ...state.items }
+    for (const item of fetched) {
+        const secretAddress = secretAddresses.get(item.key)
+        if (secretAddress === undefined) {
+            items[item.key] = {
+                ...(items[item.key] as SyncItemState),
+                ...identifiersOf(item, deps),
+            }
+        } else if (!isLiveIn(state)(item.key)) {
+            // That it exists settles the delete, so it is never decrypted.
+            items[item.key] = {
+                type: BackupItemType.ACCOUNT,
+                knownVer: item.ver,
+                baseVer: item.ver,
+                isDirty: false,
+                status: BackupItemStatus.ACTIVE,
+                lastRemoteHash: item.hash,
+                localContentHash: null,
+                localUpdatedAt: null,
+                address: secretAddress,
+            }
+        }
+    }
+    return { ...state, items }
+}
+
 /** The local tombstone stays, so a later re-upload from elsewhere comes back to
  *  review rather than importing itself. */
 const deleteKeysFromBackup = async ({
     state,
     keys,
     onlyKinds,
+    isQueuedOnly = false,
     deps,
 }: {
     state: SyncState
     keys: BackupItemKey[]
     onlyKinds?: ReadonlySet<string>
+    /** Leaves the delete to pushDirty, which checks its kinds after a pull. */
+    isQueuedOnly?: boolean
     deps: ReviewActionDeps
 }): Promise<SyncState> => {
     const items = { ...state.items }
@@ -576,6 +653,7 @@ const deleteKeysFromBackup = async ({
             pendingDelete: true,
             pendingDeleteKinds: onlyKinds && [...onlyKinds],
         }
+        if (isQueuedOnly) continue
         try {
             await deleteItemIfPresent(deps, key)
         } catch (error) {
@@ -637,11 +715,13 @@ export const isBackupOfAnotherHolder = (
     ).length > 0
 
 const deleteOwnKindsFromBackup = async (
-    state: SyncState,
+    cached: SyncState,
     address: string,
     ownKinds: ReadonlySet<string>,
     deps: ReviewActionDeps,
 ): Promise<BackupDeleteResult> => {
+    const checked = await withServerCopy(cached, address, deps)
+    const state = checked ?? cached
     const kept = new Set(
         // Hashed, not matched: a secret this device never decrypted has no
         // cached address.
@@ -658,6 +738,7 @@ const deleteOwnKindsFromBackup = async (
                     : state,
             keys,
             onlyKinds: ownKinds,
+            isQueuedOnly: checked === null,
             deps,
         }),
         keys,
@@ -708,12 +789,15 @@ export const deleteFromBackup = async ({
         const onlyKinds = new Set<string>([reviewedKind])
         // Never the unrestricted delete below: a keyless row removes keyless
         // records only, now or on a retry, and never a secret.
-        const keys = keylessRowKeys(state, address, onlyKinds)
+        const checked = await withServerCopy(state, address, deps)
+        const current = checked ?? state
+        const keys = keylessRowKeys(current, address, onlyKinds)
         if (keys === null) return null
         const next = await deleteKeysFromBackup({
-            state,
+            state: current,
             keys,
             onlyKinds,
+            isQueuedOnly: checked === null,
             deps,
         })
         return { state: next, keys }

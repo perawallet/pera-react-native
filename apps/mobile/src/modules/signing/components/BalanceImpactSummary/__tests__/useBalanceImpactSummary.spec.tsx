@@ -240,7 +240,7 @@ describe('useBalanceImpactSummary', () => {
         expect(algo.assetId).toBe('0')
         expect(algo.direction).toBe('spend')
         expect(algo.isCollectible).toBe(false)
-        expect(algo.amount.toString()).toBe('1')
+        expect(algo.amount?.toString()).toBe('1')
         expect(algo.asset.unitName).toBe('ALGO')
     })
 
@@ -264,8 +264,29 @@ describe('useBalanceImpactSummary', () => {
         const edition = result.current.receive[0]
         expect(edition.isCollectible).toBe(true)
         expect(edition.isPureCollectible).toBe(false)
-        expect(edition.amount.toString()).toBe('5')
+        expect(edition.amount?.toString()).toBe('5')
     })
+
+    it.each([true, false])(
+        'has no amount for an unread asset, loading while its record is pending: %s',
+        isPending => {
+            vi.mocked(useAssetsQuery).mockReturnValue({
+                data: new Map(),
+                isPending,
+                isFetched: !isPending,
+                isRefetching: false,
+                isError: !isPending,
+            })
+            mockTransactions([receiveNft])
+
+            const { result } = renderHook(() => useBalanceImpactSummary())
+
+            expect(result.current.receive[0]).toMatchObject({
+                amount: null,
+                isAmountLoading: isPending,
+            })
+        },
+    )
 
     it('passes through the simulation-in-progress flag', () => {
         mockTransactions([spendAlgo], true)
@@ -359,7 +380,7 @@ describe('useBalanceImpactSummary', () => {
         expect(
             result.current.receive.map(item => [
                 item.asset.unitName,
-                item.amount.toString(),
+                item.amount?.toString(),
                 item.isNewAsset,
             ]),
         ).toEqual([
