@@ -15,7 +15,6 @@ import {
     InvalidKeyDataError,
 } from '@algorandfoundation/keystore-core'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type { Secp256k1Binding } from './binding'
 import { bip39SeedFromEntropy } from './bip39Seed'
 import { paramBytes } from '../hostSubtle'
 
@@ -26,7 +25,11 @@ export type EntropyChildScheme = {
     label: string
     /** Throws on a path the scheme can't derive. */
     parsePath: (path: string) => number[]
-    binding: Pick<Secp256k1Binding, 'deriveChildPrivateKey' | 'publicKeyOf'>
+    binding: {
+        /** Child private key at `path` under a BIP39 seed. Caller zeroes it. */
+        deriveChildPrivateKey(seed: Uint8Array, path: string): Uint8Array
+        publicKeyOf(privateKey: Uint8Array): Uint8Array
+    }
 }
 
 /**
