@@ -24,6 +24,7 @@ import { WEBVIEW_LOADING_TIMEOUT_MS } from '@modules/webview/components/PWWebVie
 type CapturedWebViewProps = {
     source: { uri: string }
     onLoadStart: (event: { nativeEvent: { url: string } }) => void
+    onNavigationStateChange: (state: { url: string }) => void
     onLoad: (event: { nativeEvent: { url: string; title: string } }) => void
     onHttpError: (event: {
         nativeEvent: { url: string; statusCode: number; description: string }
@@ -139,7 +140,12 @@ describe('Flow: Discover — content that fails to load', () => {
         vi.spyOn(dappRequestChainAdapters, 'get').mockImplementation(() => {
             throw new Error('adapter missing')
         })
-        await renderDiscover()
+        const url = await renderDiscover()
+        // The library reports both when a page starts to load.
+        act(() => {
+            webViewProps().onLoadStart({ nativeEvent: { url } })
+            webViewProps().onNavigationStateChange({ url })
+        })
 
         expect(() =>
             act(() =>

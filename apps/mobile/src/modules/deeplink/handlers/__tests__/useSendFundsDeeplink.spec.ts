@@ -33,7 +33,7 @@ const { mockRequestByType, mockIsSheetOpen, sendFundsStore } = vi.hoisted(
 )
 
 vi.mock('@modules/bottom-sheet', () => ({
-    useBottomSheetStore: () => ({ requestByType: mockRequestByType }),
+    useBottomSheet: () => ({ requestByType: mockRequestByType }),
     isRegisteredBottomSheetOpen: mockIsSheetOpen,
 }))
 

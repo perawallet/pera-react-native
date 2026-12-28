@@ -22,7 +22,7 @@ import {
 } from '@perawallet/wallet-core-signing'
 import { useAssetOptInMutation } from '@perawallet/wallet-core-transactions'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { useBottomSheetStore } from '@modules/bottom-sheet'
+import { useBottomSheet } from '@modules/bottom-sheet'
 import { useToast } from '@hooks/useToast'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -80,7 +80,7 @@ const SHEET_OPTIONS = {
  *      account gets a readable error instead of a no-op.
  */
 export const useAssetOptInDeeplink = (): AssetOptInDeeplinkHandler => {
-    const { requestByType } = useBottomSheetStore()
+    const { requestByType } = useBottomSheet()
     const optInByChain = useOptInByChain()
     const { showToast } = useToast()
     const { showError } = useErrorToast()

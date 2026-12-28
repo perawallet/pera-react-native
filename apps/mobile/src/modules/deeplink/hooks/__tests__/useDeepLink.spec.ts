@@ -403,9 +403,6 @@ const { mockIsSheetOpen } = vi.hoisted(() => ({
 
 vi.mock('@modules/bottom-sheet', () => ({
     isRegisteredBottomSheetOpen: mockIsSheetOpen,
-    useBottomSheetStore: () => ({
-        requestByType: mockRequestByType,
-    }),
     useBottomSheet: () => ({
         request: mockRequestBottomSheet,
         requestByType: mockRequestByType,

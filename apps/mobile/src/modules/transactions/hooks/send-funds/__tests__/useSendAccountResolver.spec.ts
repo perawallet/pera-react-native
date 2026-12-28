@@ -38,7 +38,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
-    useBottomSheetStore: () => ({ requestByType: mockRequestByType }),
+    useBottomSheet: () => ({ requestByType: mockRequestByType }),
 }))
 
 const accountOn = (id: string, chainId: string): WalletAccount =>

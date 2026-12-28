@@ -425,6 +425,10 @@ patchedDependencies:
   # for Debug. The script is copied into the Xcode project at pod install, so
   # the patch takes effect only after a fresh pod install.
   "@react-native-firebase/crashlytics@27.0.0": patches/@react-native-firebase__crashlytics@27.0.0.patch
+  # `makeStyles` memoises on the props object, which nearly every caller builds
+  # inline, so each render rebuilt the styles and gave dependent memos a new
+  # identity. The patch keeps the previous props while they are shallow-equal.
+  "@rneui/themed@5.0.0": patches/@rneui__themed@5.0.0.patch
   # A relay close with code 3000 emits `error`, and an EventEmitter with no
   # `error` listener throws, fatally on RN. Core's relayer drops a provider's
   # listeners when a connect attempt times out but leaves its socket alive, so

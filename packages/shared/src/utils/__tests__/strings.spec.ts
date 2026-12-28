@@ -231,6 +231,44 @@ describe('utils/strings - formatDatetime', () => {
     test('returns an empty string when datetime is undefined', () => {
         expect(formatDatetime(undefined)).toBe('')
     })
+
+    test('builds one formatter per format and time zone', () => {
+        const constructor = vi.spyOn(Intl, 'DateTimeFormat')
+        const offset = vi
+            .spyOn(Date.prototype, 'getTimezoneOffset')
+            .mockReturnValue(-60)
+
+        const format = () =>
+            formatDatetime('2023-10-05T14:30:00', 'nl-NL', 'long')
+        format()
+        format()
+        expect(constructor).toHaveBeenCalledTimes(1)
+
+        offset.mockReturnValue(300)
+        format()
+        expect(constructor).toHaveBeenCalledTimes(2)
+
+        vi.restoreAllMocks()
+    })
+
+    test('builds a new formatter in a zone that shares the offset on that date only', () => {
+        const constructor = vi.spyOn(Intl, 'DateTimeFormat')
+        let summerOffset = -120
+        vi.spyOn(Date.prototype, 'getTimezoneOffset').mockImplementation(
+            function (this: Date) {
+                return this.getMonth() === 6 ? summerOffset : -60
+            },
+        )
+        const format = () =>
+            formatDatetime('2023-01-05T14:30:00', 'da-DK', 'long')
+
+        format()
+        summerOffset = -60
+        format()
+
+        expect(constructor).toHaveBeenCalledTimes(2)
+        vi.restoreAllMocks()
+    })
 })
 
 describe('utils/strings - formatRelativeTime', () => {

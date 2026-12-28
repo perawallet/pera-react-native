@@ -10,20 +10,12 @@
  limitations under the License
  */
 
-import { useEffect } from 'react'
-import Animated, {
-    Easing,
-    useAnimatedStyle,
-    useSharedValue,
-    withDelay,
-    withRepeat,
-    withSequence,
-    withTiming,
-} from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 import type { Banner } from '@perawallet/wallet-core-banners'
 import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
 import { BannerIcon } from '../BannerIcon'
 import { useStyles } from './styles'
+import { useCompactBanner } from './useCompactBanner'
 import { getCompactText } from './utils'
 
 export type CompactBannerProps = {
@@ -32,12 +24,6 @@ export type CompactBannerProps = {
     onPress: () => void
     testID?: string
 }
-
-// Subtle attention pulse on the text. Dims the text opacity briefly every
-// ~10s so the eye is drawn back to the strip without the bar feeling busy.
-const PULSE_MIN_OPACITY = 0.6
-const PULSE_RAMP_MS = 1000 // each direction; full pulse ≈ 1s
-const PULSE_IDLE_MS = 9000 // 9s idle + 0.5s dim + 0.5s back ≈ 10s
 
 export const CompactBanner = ({
     primary,
@@ -48,23 +34,7 @@ export const CompactBanner = ({
     const styles = useStyles()
     const text = getCompactText(primary)
 
-    const opacity = useSharedValue(1)
-    useEffect(() => {
-        opacity.value = withRepeat(
-            withSequence(
-                withDelay(
-                    PULSE_IDLE_MS,
-                    withTiming(PULSE_MIN_OPACITY, {
-                        duration: PULSE_RAMP_MS,
-                        easing: Easing.inOut(Easing.quad),
-                    }),
-                ),
-                withTiming(1, { duration: PULSE_RAMP_MS }),
-            ),
-            -1,
-        )
-    }, [opacity])
-    const pulseStyle = useAnimatedStyle(() => ({ opacity: opacity.value }))
+    const { pulseStyle } = useCompactBanner()
 
     return (
         <PWTouchableOpacity
