@@ -121,7 +121,7 @@ const GalleryOptInHost = ({
             if (maxFee === undefined) return
             optIn({
                 sender: addressOf(sender),
-                assetId: BigInt(assetId),
+                assetId,
                 maxFee,
             }).catch(() => {})
         })

@@ -97,7 +97,7 @@ export const aggregateTransactionWarnings = (
                     type: 'close-asset',
                     senderAddress: tx.sender,
                     targetAddress: tx.assetTransferTransaction.closeTo,
-                    assetId: tx.assetTransferTransaction.assetId,
+                    assetId: tx.assetTransferTransaction.assetId.toString(),
                 })
             }
 
@@ -106,7 +106,7 @@ export const aggregateTransactionWarnings = (
                     type: 'asset-freeze',
                     senderAddress: tx.sender,
                     targetAddress: tx.assetFreezeTransaction.address,
-                    assetId: tx.assetFreezeTransaction.assetId,
+                    assetId: tx.assetFreezeTransaction.assetId.toString(),
                 })
             }
 

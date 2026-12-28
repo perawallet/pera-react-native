@@ -64,14 +64,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 }))
 
 /** `amount` in base units. */
-const holding = (assetId: bigint, amount: bigint) => ({
-    assetId: String(assetId),
+const holding = (assetId: string, amount: bigint) => ({
+    assetId,
     amount: new Decimal(amount.toString()),
     isFrozen: false,
 })
 
 const baseAccount = {
-    holdings: [holding(12345n, 0n)],
+    holdings: [holding('12345', 0n)],
 }
 
 describe('useAssetOptOutMutation', () => {
@@ -114,7 +114,7 @@ describe('useAssetOptOutMutation', () => {
         await act(async () => {
             const res = await result.current.optOut({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
                 creator: 'CREATOR',
             })
             expect(res.txIds).toEqual(['tx1'])
@@ -123,7 +123,7 @@ describe('useAssetOptOutMutation', () => {
         expect(mockBuild).toHaveBeenCalledWith({
             scope: { chainId: 'algorand', networkId: 'testnet' },
             optOuts: [
-                { sender: 'SENDER', assetId: 12345n, creator: 'CREATOR' },
+                { sender: 'SENDER', assetId: '12345', creator: 'CREATOR' },
             ],
         })
         expect(mockSubmit).toHaveBeenCalledWith({
@@ -156,7 +156,7 @@ describe('useAssetOptOutMutation', () => {
         await act(async () => {
             await result.current.optOut({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
                 creator: 'CREATOR',
                 maxFee: 1000n,
             })
@@ -169,6 +169,34 @@ describe('useAssetOptOutMutation', () => {
         )
     })
 
+    it('hands a base58 id on in its own letter case and leaves its lower case twin', async () => {
+        const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        mockAccountState.mockResolvedValueOnce({
+            holdings: [holding(mint, 0n), holding(mint.toLowerCase(), 0n)],
+        })
+        const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+            wrapper,
+        })
+
+        await act(async () => {
+            await result.current.optOut({ sender: 'SENDER', assetId: mint })
+        })
+
+        expect(mockFetchOnChainAsset).toHaveBeenCalledWith(mint, SCOPE)
+        expect(mockBuild).toHaveBeenCalledWith(
+            expect.objectContaining({
+                optOuts: [
+                    { sender: 'SENDER', assetId: mint, creator: 'CREATOR' },
+                ],
+            }),
+        )
+        expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({
+            accountAddress: 'SENDER',
+            assetIds: [mint],
+            scope: SCOPE,
+        })
+    })
+
     it('looks the creator up on chain when the caller does not pass one', async () => {
         const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
             wrapper,
@@ -177,7 +205,7 @@ describe('useAssetOptOutMutation', () => {
         await act(async () => {
             await result.current.optOut({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
             })
         })
 
@@ -188,7 +216,7 @@ describe('useAssetOptOutMutation', () => {
         expect(mockBuild).toHaveBeenCalledWith({
             scope: { chainId: 'algorand', networkId: 'testnet' },
             optOuts: [
-                { sender: 'SENDER', assetId: 12345n, creator: 'CREATOR' },
+                { sender: 'SENDER', assetId: '12345', creator: 'CREATOR' },
             ],
         })
     })
@@ -199,7 +227,7 @@ describe('useAssetOptOutMutation', () => {
         ])
         mockSubmit.mockResolvedValueOnce({ txIds: ['tx1', 'tx2'] })
         mockAccountState.mockResolvedValueOnce({
-            holdings: [holding(12345n, 0n), holding(67890n, 0n)],
+            holdings: [holding('12345', 0n), holding('67890', 0n)],
         })
 
         const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
@@ -208,8 +236,8 @@ describe('useAssetOptOutMutation', () => {
 
         await act(async () => {
             const res = await result.current.optOut([
-                { sender: 'SENDER', assetId: 12345n, creator: 'C1' },
-                { sender: 'SENDER', assetId: 67890n, creator: 'C2' },
+                { sender: 'SENDER', assetId: '12345', creator: 'C1' },
+                { sender: 'SENDER', assetId: '67890', creator: 'C2' },
             ])
             expect(res.txIds).toEqual(['tx1', 'tx2'])
         })
@@ -257,7 +285,7 @@ describe('useAssetOptOutMutation', () => {
         await act(async () => {
             await result.current.optOut({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
                 creator: 'CREATOR',
             })
         })
@@ -271,7 +299,7 @@ describe('useAssetOptOutMutation', () => {
     })
 
     describe('when the opt-outs span several groups', () => {
-        const heldBy = (...ids: bigint[]) => ({
+        const heldBy = (...ids: string[]) => ({
             holdings: ids.map(id => holding(id, 0n)),
         })
 
@@ -280,7 +308,7 @@ describe('useAssetOptOutMutation', () => {
             const b = { sender: 'SENDER', id: 'b' }
             const c = { sender: 'SENDER', id: 'c' }
             mockBuild.mockResolvedValueOnce([[a, b], [c]])
-            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n, 3n))
+            mockAccountState.mockResolvedValueOnce(heldBy('1', '2', '3'))
             mockSubmit
                 .mockResolvedValueOnce({ txIds: ['tx1', 'tx2'] })
                 .mockResolvedValueOnce({ txIds: ['tx3'] })
@@ -292,9 +320,9 @@ describe('useAssetOptOutMutation', () => {
             await act(async () => {
                 txIds = (
                     await result.current.optOut([
-                        { sender: 'SENDER', assetId: 1n, creator: 'C' },
-                        { sender: 'SENDER', assetId: 2n, creator: 'C' },
-                        { sender: 'SENDER', assetId: 3n, creator: 'C' },
+                        { sender: 'SENDER', assetId: '1', creator: 'C' },
+                        { sender: 'SENDER', assetId: '2', creator: 'C' },
+                        { sender: 'SENDER', assetId: '3', creator: 'C' },
                     ])
                 ).txIds
             })
@@ -323,7 +351,7 @@ describe('useAssetOptOutMutation', () => {
             const a = { sender: 'SENDER', fee: 1000n }
             const b = { sender: 'SENDER', fee: 1500n }
             mockBuild.mockResolvedValueOnce([[a], [b]])
-            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n))
+            mockAccountState.mockResolvedValueOnce(heldBy('1', '2'))
             const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
                 wrapper,
             })
@@ -332,13 +360,13 @@ describe('useAssetOptOutMutation', () => {
                 await result.current.optOut([
                     {
                         sender: 'SENDER',
-                        assetId: 1n,
+                        assetId: '1',
                         creator: 'C',
                         maxFee: 1000n,
                     },
                     {
                         sender: 'SENDER',
-                        assetId: 2n,
+                        assetId: '2',
                         creator: 'C',
                         maxFee: 1000n,
                     },
@@ -354,7 +382,7 @@ describe('useAssetOptOutMutation', () => {
                 [{ sender: 'SENDER' }],
                 [{ sender: 'SENDER' }],
             ])
-            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n))
+            mockAccountState.mockResolvedValueOnce(heldBy('1', '2'))
             mockSubmit.mockRejectedValue(new SignRequestProposedError())
             const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
                 wrapper,
@@ -363,8 +391,8 @@ describe('useAssetOptOutMutation', () => {
             await act(async () => {
                 await expect(
                     result.current.optOut([
-                        { sender: 'SENDER', assetId: 1n, creator: 'C' },
-                        { sender: 'SENDER', assetId: 2n, creator: 'C' },
+                        { sender: 'SENDER', assetId: '1', creator: 'C' },
+                        { sender: 'SENDER', assetId: '2', creator: 'C' },
                     ]),
                 ).rejects.toBeInstanceOf(SignRequestProposedError)
             })
@@ -379,7 +407,7 @@ describe('useAssetOptOutMutation', () => {
                 [{ sender: 'SENDER' }],
                 [{ sender: 'SENDER' }],
             ])
-            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n, 3n))
+            mockAccountState.mockResolvedValueOnce(heldBy('1', '2', '3'))
             const declined = new Error('declined')
             mockSubmit
                 .mockResolvedValueOnce({ txIds: ['tx1'] })
@@ -391,10 +419,10 @@ describe('useAssetOptOutMutation', () => {
             await act(async () => {
                 await expect(
                     result.current.optOut([
-                        { sender: 'SENDER', assetId: 1n, creator: 'C' },
-                        { sender: 'SENDER', assetId: 2n, creator: 'C' },
-                        { sender: 'SENDER', assetId: 3n, creator: 'C' },
-                        { sender: 'SENDER', assetId: 4n, creator: 'C' },
+                        { sender: 'SENDER', assetId: '1', creator: 'C' },
+                        { sender: 'SENDER', assetId: '2', creator: 'C' },
+                        { sender: 'SENDER', assetId: '3', creator: 'C' },
+                        { sender: 'SENDER', assetId: '4', creator: 'C' },
                     ]),
                 ).rejects.toMatchObject({
                     name: 'PartialAssetOptOutError',
@@ -417,7 +445,7 @@ describe('useAssetOptOutMutation', () => {
 
     it('throws NonZeroBalanceError without calling the pipeline', async () => {
         mockAccountState.mockResolvedValueOnce({
-            holdings: [holding(12345n, 5n)],
+            holdings: [holding('12345', 5n)],
         })
 
         const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
@@ -428,7 +456,7 @@ describe('useAssetOptOutMutation', () => {
             await expect(
                 result.current.optOut({
                     sender: 'SENDER',
-                    assetId: 12345n,
+                    assetId: '12345',
                     creator: 'CREATOR',
                 }),
             ).rejects.toBeInstanceOf(NonZeroBalanceError)
@@ -446,7 +474,7 @@ describe('useAssetOptOutMutation', () => {
             await expect(
                 result.current.optOut({
                     sender: 'CREATOR',
-                    assetId: 12345n,
+                    assetId: '12345',
                     creator: 'CREATOR',
                 }),
             ).rejects.toBeInstanceOf(CreatorCannotOptOutError)
@@ -467,7 +495,7 @@ describe('useAssetOptOutMutation', () => {
         await act(async () => {
             const res = await result.current.optOut({
                 sender: 'SENDER',
-                assetId: 12345n,
+                assetId: '12345',
                 creator: 'CREATOR',
             })
             expect(res.txIds).toEqual([])
@@ -485,7 +513,7 @@ describe('useAssetOptOutMutation', () => {
 
     it('only submits assets still held when some are already gone on-chain', async () => {
         mockAccountState.mockResolvedValueOnce({
-            holdings: [holding(12345n, 0n)],
+            holdings: [holding('12345', 0n)],
         })
         mockBuild.mockResolvedValueOnce([[{ sender: 'SENDER' }]])
         mockSubmit.mockResolvedValueOnce({ txIds: ['tx1'] })
@@ -496,15 +524,17 @@ describe('useAssetOptOutMutation', () => {
 
         await act(async () => {
             const res = await result.current.optOut([
-                { sender: 'SENDER', assetId: 12345n, creator: 'C1' },
-                { sender: 'SENDER', assetId: 67890n, creator: 'C2' },
+                { sender: 'SENDER', assetId: '12345', creator: 'C1' },
+                { sender: 'SENDER', assetId: '67890', creator: 'C2' },
             ])
             expect(res.txIds).toEqual(['tx1'])
         })
 
         expect(mockBuild).toHaveBeenCalledWith(
             expect.objectContaining({
-                optOuts: [{ sender: 'SENDER', assetId: 12345n, creator: 'C1' }],
+                optOuts: [
+                    { sender: 'SENDER', assetId: '12345', creator: 'C1' },
+                ],
             }),
         )
         expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({
@@ -524,7 +554,7 @@ describe('useAssetOptOutMutation', () => {
             await expect(
                 result.current.optOut({
                     sender: 'SENDER',
-                    assetId: 12345n,
+                    assetId: '12345',
                     creator: 'CREATOR',
                 }),
             ).rejects.toThrow('user cancelled')

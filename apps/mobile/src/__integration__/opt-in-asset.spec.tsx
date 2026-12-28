@@ -112,7 +112,7 @@ const OptInHost = ({
             if (maxFee === undefined) return
             optIn({
                 sender: addressOf(sender),
-                assetId: BigInt(assetId),
+                assetId,
                 maxFee,
             }).catch(error => onRejected?.(error))
         })
@@ -158,7 +158,7 @@ const OptOutHost = ({
             if (maxFee === undefined) return
             optOut({
                 sender: addressOf(sender),
-                assetId: BigInt(accountBalance.assetId),
+                assetId: accountBalance.assetId,
                 creator,
                 maxFee,
             })

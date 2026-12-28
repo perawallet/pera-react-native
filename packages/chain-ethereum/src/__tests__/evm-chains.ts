@@ -41,7 +41,7 @@ export const eip155IdOf = (
     tier: NetworkTier = 'mainnet',
 ): number => {
     const network = chain.descriptor.networks.find(n => n.tier === tier)
-    if (network?.nativeRef.kind !== 'evm') {
+    if (network?.nativeRef.family !== 'evm') {
         throw new Error(`${chain.row.id} has no ${tier} network`)
     }
     return network.nativeRef.eip155ChainId

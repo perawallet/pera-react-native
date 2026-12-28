@@ -30,6 +30,9 @@ export type {
 
 export type NotificationsState = BaseStoreState & {
     notificationDisabledAccounts: string[]
+    /** Epoch ms; the inbox is polled until then for a request whose reply was lost. Not persisted. */
+    inboxPollUntil: number
+    setInboxPollUntil: (until: number) => void
     setAccountNotificationEnabled: (address: string, enabled: boolean) => void
     isAccountNotificationEnabled: (address: string) => boolean
 }

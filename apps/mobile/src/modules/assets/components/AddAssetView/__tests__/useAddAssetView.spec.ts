@@ -346,6 +346,9 @@ describe('useAddAssetView', () => {
             await result.current.handleRequestAdd(TEST_ASSET)
         })
 
+        expect(mockOptIn).toHaveBeenCalledWith(
+            expect.objectContaining({ assetId: '999' }),
+        )
         expect(mockPlaySuccess).toHaveBeenCalledTimes(1)
         expect(mockHandleSubmitError).not.toHaveBeenCalled()
     })
