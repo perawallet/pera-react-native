@@ -3551,6 +3551,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Aynı tutar tekrar gönderilsin mi?",
+            "body": "Bu tutarı bu adrese zaten gönderdin ve o işlem henüz onaylanmadı. Hâlâ gerçekleşebilir. Tekrar gönderirsen ikisi de gerçekleşebilir.",
+            "landed_body": "Bu tutarı bu adrese zaten gönderdin ve işlem gerçekleşti. Tekrar gönderirsen alıcı bu tutarı iki kez alır.",
+            "confirm": "Tekrar gönder"
+        },
         "discard": {
             "title": "Bu işlem silinsin mi?",
             "body": "Girdiğin tutar ve alıcı kaybolacak.",

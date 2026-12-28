@@ -3551,6 +3551,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Send the same amount again?",
+            "body": "You already sent this amount to this address, and that transaction isn't confirmed yet. It can still go through. If you send again, both can be completed.",
+            "landed_body": "You already sent this amount to this address and it went through. If you send again, the recipient gets it twice.",
+            "confirm": "Send Again"
+        },
         "discard": {
             "title": "Discard this transaction?",
             "body": "The amount and recipient you entered will be lost.",

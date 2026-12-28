@@ -22,7 +22,7 @@ import type {
     UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import type { PeraArbitraryDataMessage, SignRequestTransport } from '../models'
-import type { SubmissionHistoryEntry } from '../db/types'
+import type { IntentKey, SubmissionHistoryEntry } from '../db/types'
 
 /** A chain-neutral group as the chain's own signers read it; never signable data itself. */
 export interface ChainSignerTransactions {
@@ -239,6 +239,9 @@ export interface SourceMetadata {
 
     /** Id of the pending transaction a `'replacement'` request re-prices at its sequence number. */
     replacesTxId?: string
+
+    /** See {@link UnsignedTransactionSignRequest.intentKey}. */
+    intentKey?: IntentKey
 
     /**
      * Serializable WalletConnect sync-flow delivery context, set only for

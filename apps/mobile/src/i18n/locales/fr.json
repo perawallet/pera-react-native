@@ -3551,6 +3551,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Envoyer à nouveau le même montant ?",
+            "body": "Vous avez déjà envoyé ce montant à cette adresse, et cette transaction n’est pas encore confirmée. Elle peut encore aboutir. Si vous envoyez à nouveau, les deux peuvent aboutir.",
+            "landed_body": "Vous avez déjà envoyé ce montant à cette adresse et la transaction a abouti. Si vous envoyez à nouveau, le destinataire le recevra deux fois.",
+            "confirm": "Envoyer à nouveau"
+        },
         "discard": {
             "title": "Abandonner cette transaction ?",
             "body": "Le montant et le destinataire que vous avez saisis seront perdus.",

@@ -3567,6 +3567,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Enviar o mesmo valor de novo?",
+            "body": "Você já enviou este valor para este endereço, e essa transação ainda não foi confirmada. Ela ainda pode ser concluída. Se você enviar de novo, as duas podem ser concluídas.",
+            "landed_body": "Você já enviou este valor para este endereço e a transação foi concluída. Se você enviar de novo, o destinatário vai recebê-lo duas vezes.",
+            "confirm": "Enviar de novo"
+        },
         "discard": {
             "title": "Descartar esta transação?",
             "body": "O valor e o destinatário que você informou serão perdidos.",
