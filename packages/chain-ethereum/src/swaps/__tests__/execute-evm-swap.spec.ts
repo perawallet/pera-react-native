@@ -961,6 +961,50 @@ describe('executeEvmSwap', () => {
             expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
         })
 
+        it.each([
+            ['no approval', [SWAP_TX], AMOUNT, {}, 0],
+            ['its approval', [APPROVE_TX, SWAP_TX], 0n, { step: 'swap' }, 1],
+        ] as const)(
+            'refuses a swap that pays less than the quoted minimum after %s',
+            async (_, transactions, held, step, sentCount) => {
+                const node = fakeNode({
+                    balance: RICH,
+                    allowance: allowance(held),
+                })
+                simulate.mockImplementation(async (_scope, _chain, { to }) =>
+                    to === TOKEN
+                        ? simulatedAs([])
+                        : simulatedAs([
+                              [TOKEN, -AMOUNT],
+                              [NATIVE, 99n],
+                          ]),
+                )
+                const context = contextOf(orderOf([...transactions]))
+
+                const result = await run(
+                    context,
+                    inputOf({
+                        quote: {
+                            ...quoteOf(),
+                            minimumAmountOut: new Decimal(100),
+                        },
+                    }),
+                )
+
+                expect(result).toEqual({
+                    kind: 'failed',
+                    failure: {
+                        phase: 'prepare',
+                        reason: 'below-minimum',
+                        ...step,
+                    },
+                })
+                expect(node.sentCount()).toBe(sentCount)
+                await flushCancelReport()
+                expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+            },
+        )
+
         it('refuses a swap that takes twice the amount after its approval landed, leaving only the approval', async () => {
             const node = fakeNode({ balance: RICH })
             simulate.mockImplementation(async (_scope, _chain, { to }) =>

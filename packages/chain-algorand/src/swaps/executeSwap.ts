@@ -37,6 +37,7 @@ import { toUnsignedAlgorandTransactions } from '../signing/unsignedTransaction'
 import {
     encodeToBase64,
     logger,
+    withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -52,6 +53,7 @@ import {
 } from '@perawallet/wallet-core-swaps'
 import { computeSwapAlgoShortfall } from './computeSwapAlgoShortfall'
 import { validateSwapGroupAgainstQuote } from './validateSwapGroupAgainstQuote'
+import { simulateSwapReceived } from './simulateSwapReceived'
 import {
     buildGroupPlans,
     scatterSigned,
@@ -70,6 +72,8 @@ import type {
     PeraSignedTransaction,
     PeraTransaction,
 } from '../blockchain/models/algosdk-shapes'
+
+const SWAP_SIMULATION_DEADLINE_MS = 8000
 
 export type AlgorandSwapExecutionContext = SwapExecutionContext & {
     network: AlgorandNetworkId
@@ -326,6 +330,38 @@ export const executeAlgorandSwap = async (
         logger.warn('[swap] validation failed', { error: `${e}` })
         cancelOrder()
         return failed({ phase: 'prepare', reason: 'quote-mismatch' })
+    }
+
+    const minimumReceived = quote.minimumAmountOut
+    if (isAssetOutOnScope && minimumReceived) {
+        let offset = 0
+        const groups = plans.map(({ slots }) =>
+            groupContext.slice(offset, (offset += slots.length)),
+        )
+        let received: Nullable<Decimal> = null
+        try {
+            received = await withTimeout(
+                simulateSwapReceived(groups, quote.request, scope),
+                SWAP_SIMULATION_DEADLINE_MS,
+                'The swap simulation',
+            )
+        } catch (e) {
+            logger.warn('[swap] no simulation, minimum received unchecked', {
+                error: `${e}`,
+            })
+        }
+        if (isCancelled()) {
+            cancelOrder()
+            return { kind: 'cancelled' }
+        }
+        if (received?.lessThan(minimumReceived)) {
+            logger.warn('[swap] simulation pays less than the quoted minimum', {
+                received: received.toFixed(),
+                minimum: minimumReceived.toFixed(),
+            })
+            cancelOrder()
+            return failed({ phase: 'prepare', reason: 'below-minimum' })
+        }
     }
 
     // Shared-account (multisig) branch. Only the proposer's local key(s) are

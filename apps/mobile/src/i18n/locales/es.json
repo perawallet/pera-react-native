@@ -4807,6 +4807,8 @@
             "simulation_refused_single_body": "Pera revisó el pedido de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que no se firmó nada. Inténtalo más tarde.",
             "simulation_refused_after_approval_body": "Pera revisó el swap de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que solo se firmó la aprobación del token. Prueba con otro proveedor.",
             "simulation_refused_after_approval_single_body": "Pera revisó el swap de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que solo se firmó la aprobación del token. Inténtalo más tarde.",
+            "below_minimum_body": "Pera revisó el swap de este proveedor y recibirías menos del mínimo de tu cotización, así que no se envió. Inténtalo de nuevo o elige otro proveedor.",
+            "below_minimum_single_body": "Pera revisó el swap de este proveedor y recibirías menos del mínimo de tu cotización, así que no se envió. Inténtalo más tarde.",
             "unsupported_order_body": "Pera no puede completar la orden de este proveedor, así que no se firmó nada. Elige otro proveedor.",
             "unsupported_order_single_body": "Pera no puede completar la orden de este proveedor, así que no se firmó nada. Inténtalo más tarde.",
             "signing_failed_body": "No se pudo firmar la transacción, así que no se envió. Inténtalo de nuevo.",

@@ -26,6 +26,7 @@ import React, { useEffect, useRef } from 'react'
 import { renderHook } from '@testing-library/react'
 import { onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
+import { Decimal } from 'decimal.js'
 
 import { server } from '@test-utils/msw-server'
 import { createQueryClientWrapper } from '@test-utils/render'
@@ -46,7 +47,10 @@ import {
     useAccountChainStateStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
-import { mockAlgodAccountInformation } from '@perawallet/wallet-core-chain-algorand/test-handlers'
+import {
+    mockAlgodAccountInformation,
+    mockAlgodTransactionParams,
+} from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { NoConnectionError } from '@perawallet/wallet-core-shared'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import {
@@ -172,7 +176,7 @@ describe('Flow: Swap execute (order → sign → submit → report)', () => {
                             destination_asset: routerAsset('31566704', 'USDC'),
                             source_amount: '1000000',
                             destination_amount_expected: '300000',
-                            destination_amount_minimum: '297000',
+                            destination_amount_minimum: null,
                             source_amount_usd_value: null,
                             destination_amount_usd_value: null,
                             fees: [],
@@ -239,6 +243,27 @@ describe('Flow: Swap execute (order → sign → submit → report)', () => {
         const outcome = await executeSwap!(buildRouterSwapQuote(sender))
 
         expect(outcome).toMatchObject({ kind: 'error', phase: 'prepare' })
+        expect(algodBodies).toHaveLength(0)
+        await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
+    })
+
+    it('Given an order that simulates paying out less than the quoted minimum, when the swap runs, then it refuses before signing and reports the order cancelled', async () => {
+        const sender = await startSwapHost()
+        fund(sender)
+        server.use(mockAlgodTransactionParams())
+        mockSwapOrderWithPayment({ sender, receiver: REVIEW_RECEIVER_ADDRESS })
+        const { algodBodies, reports } = spyOnSwapSubmissionAndReports()
+
+        const outcome = await executeSwap!({
+            ...buildRouterSwapQuote(sender),
+            minimumAmountOut: new Decimal(297_000),
+        })
+
+        expect(outcome).toMatchObject({
+            kind: 'error',
+            phase: 'prepare',
+            message: 'swap.execution.below_minimum_single_body',
+        })
         expect(algodBodies).toHaveLength(0)
         await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
     })

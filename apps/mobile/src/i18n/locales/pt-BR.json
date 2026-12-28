@@ -4829,6 +4829,8 @@
             "simulation_refused_single_body": "A Pera verificou o pedido deste provedor e ele tiraria da sua conta mais do que você está convertendo, então nada foi assinado. Tente novamente mais tarde.",
             "simulation_refused_after_approval_body": "A Pera verificou a conversão deste provedor e ela tiraria da sua conta mais do que você está convertendo, então apenas a aprovação do token foi assinada. Tente outro provedor.",
             "simulation_refused_after_approval_single_body": "A Pera verificou a conversão deste provedor e ela tiraria da sua conta mais do que você está convertendo, então apenas a aprovação do token foi assinada. Tente novamente mais tarde.",
+            "below_minimum_body": "A Pera verificou a conversão deste provedor e você receberia menos que o mínimo da sua cotação, então ela não foi enviada. Tente novamente ou escolha outro provedor.",
+            "below_minimum_single_body": "A Pera verificou a conversão deste provedor e você receberia menos que o mínimo da sua cotação, então ela não foi enviada. Tente novamente mais tarde.",
             "unsupported_order_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Escolha outro provedor.",
             "unsupported_order_single_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Tente novamente mais tarde.",
             "signing_failed_body": "Não foi possível assinar a transação, então ela não foi enviada. Tente novamente.",

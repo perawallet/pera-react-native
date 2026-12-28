@@ -12,15 +12,22 @@
 
 import { Decimal } from 'decimal.js'
 import type { Address } from 'viem'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import { withTimeout, type Nullable } from '@perawallet/wallet-core-shared'
-import type { SwapTransactionStep } from '@perawallet/wallet-core-swaps'
+import type {
+    SwapQuote,
+    SwapTransactionStep,
+} from '@perawallet/wallet-core-swaps'
 import { areEvmAddressesEqual } from '../accounts/address-codec'
 import type { EvmChain } from '../chains/types'
 import { toAllowanceAmount } from '../signing/allowance'
 import { fetchEvmTransactionSimulation } from '../simulation/api/endpoints'
 import type {
     EvmApprovalChange,
+    EvmAssetChange,
     EvmSimulationRequest,
     EvmTransactionSimulation,
 } from '../simulation/types'
@@ -44,19 +51,42 @@ export type EvmSwapCallLimits = {
     spender: Nullable<Address>
     /** Base units: the larger of the swap amount and the allowance held before the order. */
     maxAllowance: bigint
+    /**
+     * What the account must receive, in base units. Null when the quote sets no
+     * minimum or this transaction doesn't pay the account itself.
+     */
+    minimumReceived: Nullable<{ assetId: string; amount: Decimal }>
 }
 
 export type EvmSwapSimulationVerdict =
     | { kind: 'within-limits' }
     | { kind: 'overreach'; reason: string }
+    | { kind: 'below-minimum'; reason: string }
     | { kind: 'unchecked'; reason: string }
 
+const minimumReceivedOf = ({
+    minimumAmountOut,
+    request: {
+        sourceAsset,
+        sourceAddress,
+        destinationAsset,
+        destinationAddress,
+    },
+}: SwapQuote): EvmSwapCallLimits['minimumReceived'] =>
+    minimumAmountOut &&
+    toScopeKey(destinationAsset) === toScopeKey(sourceAsset) &&
+    areEvmAddressesEqual(destinationAddress, sourceAddress)
+        ? { assetId: destinationAsset.assetId, amount: minimumAmountOut }
+        : null
+
 export const evmSwapCallLimitsOf = ({
+    quote,
     plan,
     step,
     amount,
     allowanceBefore,
 }: {
+    quote: SwapQuote
     plan: EvmSwapPlan
     step: SwapTransactionStep
     amount: bigint
@@ -67,6 +97,10 @@ export const evmSwapCallLimitsOf = ({
     nativeAmount: step === 'approval' ? 0n : plan.swap.value,
     spender: plan.isPaidOutLater ? null : plan.swap.to,
     maxAllowance: amount > allowanceBefore ? amount : allowanceBefore,
+    minimumReceived:
+        step === 'approval' || plan.isPaidOutLater
+            ? null
+            : minimumReceivedOf(quote),
 })
 
 const approvalOverreachOf = (
@@ -131,12 +165,29 @@ export const swapSimulationOverreachOf = (
     return null
 }
 
+/** Why the account would receive less than the quoted minimum, or null. */
+const receivedShortfallOf = (
+    assetChanges: EvmAssetChange[],
+    { minimumReceived }: EvmSwapCallLimits,
+): Nullable<string> => {
+    if (!minimumReceived) return null
+    const { assetId, amount } = minimumReceived
+    const received = assetChanges
+        .filter(
+            change => change.assetId.toLowerCase() === assetId.toLowerCase(),
+        )
+        .reduce((sum, change) => sum.plus(change.amount), new Decimal(0))
+    return received.lt(amount)
+        ? `receives ${received.toFixed()} of ${assetId}, at least ${amount.toFixed()} quoted`
+        : null
+}
+
 const wait = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms))
 
 /**
  * Judges what `transaction` would do to `sender`'s account. Only an overreach
- * stops a swap: anything that leaves the transaction unjudged (no service,
+ * or a payout below the quoted minimum stops a swap: anything that leaves the transaction unjudged (no service,
  * a revert, a timeout, an unreadable answer) is `unchecked`. Never rejects.
  */
 export const simulateEvmSwapCall = async ({
@@ -187,8 +238,10 @@ export const simulateEvmSwapCall = async ({
             limits,
             chain.nativeAsset.assetId,
         )
-        return reason
-            ? { kind: 'overreach', reason }
+        if (reason) return { kind: 'overreach', reason }
+        const shortfall = receivedShortfallOf(simulation.assetChanges, limits)
+        return shortfall
+            ? { kind: 'below-minimum', reason: shortfall }
             : { kind: 'within-limits' }
     } catch (error) {
         return { kind: 'unchecked', reason: `${error}` }

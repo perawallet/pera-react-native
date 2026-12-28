@@ -97,7 +97,8 @@ export const buildRouterSwapQuote = (
     },
     amountIn: new Decimal(sourceAmount),
     amountOut: new Decimal(300_000),
-    minimumAmountOut: new Decimal(297_000),
+    // The orders below only pay out of the account, so a minimum would refuse them.
+    minimumAmountOut: null,
     amountInUsdValue: null,
     amountOutUsdValue: null,
     fees: [],

@@ -12,7 +12,11 @@
 
 import { AtomicTransactionComposer, modelsv2, SignedTransaction } from 'algosdk'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import {
+    AppError,
+    ErrorCategory,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     asAlgosdkTransaction,
     createWalletAlgorandClient,
@@ -101,9 +105,17 @@ export const ungroupForSimulation = (tx: PeraTransaction): PeraTransaction => {
     return clone
 }
 
+/** The node ran the group and it failed, unlike a node that gave no answer. */
+export class GroupSimulationFailedError extends AppError {
+    constructor(failureMessage: string) {
+        super(failureMessage, { category: ErrorCategory.TRANSACTIONS })
+        this.name = 'GroupSimulationFailedError'
+    }
+}
+
 // algod takes one txn group per simulate request, so each group is simulated on
 // its own ledger state; a group that depends on an earlier one fails here.
-const simulateEachGroup = async (
+export const simulateEachGroup = async (
     groupTxs: PeraTransaction[],
     scope: ChainScope,
 ): Promise<PeraDisplayableTransaction[]> => {
@@ -130,7 +142,7 @@ const simulateEachGroup = async (
         const response = await algod.simulateTransactions(request).do()
         const failureMessage = response.txnGroups[0]?.failureMessage
         if (failureMessage) {
-            throw new Error(failureMessage)
+            throw new GroupSimulationFailedError(failureMessage)
         }
         inner.push(...flattenSimulatedInnerTransactions(response))
     }

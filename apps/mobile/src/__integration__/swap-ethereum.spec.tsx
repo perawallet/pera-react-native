@@ -354,6 +354,13 @@ const simulatedLoss = (assetAddress: string, amount: bigint) => ({
     amount: (-amount).toString(),
 })
 
+const simulatedEtherGain = (amount: bigint) => ({
+    asset_id: 'eip155:1/slip44:60',
+    standard: 'native' as const,
+    token_id: null,
+    amount: amount.toString(),
+})
+
 const simulatedAllowance = (amount: bigint) => ({
     contract: TOKEN.toLowerCase(),
     spender: ROUTER.toLowerCase(),
@@ -1315,7 +1322,10 @@ describe('Flow: Swap from an Ethereum account', () => {
                               [simulatedAllowance(TOKEN_UNITS)],
                           )
                         : simulationSuccessResponse(
-                              [simulatedLoss(TOKEN, TOKEN_UNITS)],
+                              [
+                                  simulatedLoss(TOKEN, TOKEN_UNITS),
+                                  simulatedEtherGain(1n),
+                              ],
                               [simulatedAllowance(0n)],
                           )
                 },

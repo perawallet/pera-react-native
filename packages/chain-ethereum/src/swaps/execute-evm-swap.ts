@@ -319,6 +319,16 @@ const buildAndSign = async (
             ...(check.isApprovalSent && { step: 'swap' as const }),
         })
     }
+    if (verdict.kind === 'below-minimum') {
+        logger.warn('[swap] simulation pays less than the quoted minimum', {
+            reason: verdict.reason,
+        })
+        return failed({
+            phase: 'prepare',
+            reason: 'below-minimum',
+            ...(check.isApprovalSent && { step: 'swap' as const }),
+        })
+    }
     if (verdict.kind === 'unchecked') {
         logger.warn('[swap] no simulation, signing on the denylist alone', {
             step,
@@ -414,7 +424,8 @@ const isRefusedUnsent = (error: unknown): boolean =>
  * The approval and the swap go separately because the swap can't be priced
  * until the allowance is mined, which also lets the swap be simulated against
  * the account as the approval left it. Each transaction is simulated before its
- * signature, and an order that takes more than the swap is refused. Waits for
+ * signature, and an order that takes more than the swap or pays less than the
+ * quoted minimum is refused. Waits for
  * the swap's receipt, unlike the Algorand path that needs no wait: the caller
  * refreshes balances and announces the outcome as soon as this resolves.
  */
@@ -534,6 +545,7 @@ export const executeEvmSwap = async ({
             input,
             context,
             evmSwapCallLimitsOf({
+                quote,
                 plan,
                 step: 'approval',
                 amount,
@@ -591,6 +603,7 @@ export const executeEvmSwap = async ({
         context,
         {
             limits: evmSwapCallLimitsOf({
+                quote,
                 plan,
                 step: 'swap',
                 amount,
