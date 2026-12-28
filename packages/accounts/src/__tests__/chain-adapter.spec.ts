@@ -28,11 +28,12 @@ import {
     fakeAccountsChain,
     registerFakeAccountsChain,
 } from './fakeAccountsChain'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 describe('hdDeriveOpts', () => {
     it("takes the scheme from the chain's HD key kind and the network from the scope", () => {
         expect(hdDeriveOpts(MAINNET_SCOPE)).toEqual({
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             networkId: 'mainnet',
         })
     })
@@ -58,7 +59,7 @@ describe('deriveHdAccount', () => {
         })
 
         expect(deriveAccount).toHaveBeenCalledWith(kmsCore, 'seed-1', 2, 5, {
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             networkId: 'mainnet',
         })
         expect(derived.keyPairId).toBe('seed-1-acc2-idx5-dt9')

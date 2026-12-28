@@ -29,6 +29,7 @@ import {
     type AccountsChainAdapter,
 } from '../chain-adapter'
 import type { HdIndex } from '../models'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 export const ALGORAND = 'algorand' as ChainId
 export const EVM_CHAINS = [
@@ -77,20 +78,20 @@ const descriptorFor = (id: ChainId, family: string): ChainDescriptor =>
         signing:
             family === 'evm'
                 ? {
-                      schemes: ['secp256k1'],
+                      schemes: [TEST_SIGNING_SCHEMES.secp256k1],
                       derivationPaths: {
-                          secp256k1: (a: number, k: number) =>
+                          bip32: (a: number, k: number) =>
                               `m/44'/60'/${a}'/0/${k}`,
                       },
-                      rawKeySchemes: ['secp256k1'],
+                      rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
                   }
                 : {
-                      schemes: ['ed25519', 'falcon-1024'],
+                      schemes: [TEST_SIGNING_SCHEMES.ed25519, TEST_SIGNING_SCHEMES.postQuantum],
                       derivationPaths: {
-                          ed25519: (a: number, k: number) =>
+                          'bip32-ed25519': (a: number, k: number) =>
                               `m/44'/283'/${a}'/0/${k}`,
                       },
-                      rawKeySchemes: ['ed25519'],
+                      rawKeySchemes: [TEST_SIGNING_SCHEMES.ed25519],
                   },
     }) as unknown as ChainDescriptor
 
@@ -205,7 +206,10 @@ export const registerChainFamilies = (
             localKeyKinds: [
                 {
                     seed: SeedScheme.Bip39,
-                    signingScheme: family === 'evm' ? 'secp256k1' : 'ed25519',
+                    signingScheme:
+                        family === 'evm'
+                            ? TEST_SIGNING_SCHEMES.secp256k1
+                            : TEST_SIGNING_SCHEMES.ed25519,
                     isHd: true,
                     mnemonicWordCounts: [24, 12],
                     ...(family === 'evm' ? { typicalWordCounts: [12] } : {}),

@@ -13,6 +13,7 @@
 import {
     addressCodecs,
     keyDerivations,
+    signingSchemeKey,
     type ChainId,
     type ChainScope,
     type DerivedKey,
@@ -464,8 +465,9 @@ export async function discoverWalletActivity({
         }
         return entry
     }
-    // Deriving saves the private key, and every chain of a family derives the
-    // same key at an index: derive it once and build each chain's address from it.
+    // Deriving saves the private key, and chains of a family sharing a scheme
+    // derive the same key at an index: derive it once and build each chain's
+    // address from it.
     const keys = new Map<string, Promise<Optional<DerivedKey>>>()
     const keyFailures = new Map<string, unknown>()
 
@@ -475,7 +477,7 @@ export async function discoverWalletActivity({
         opts: DeriveOpts,
     ): Promise<Optional<DerivedKey>> => {
         const { family } = registry.get(chainId).descriptor
-        const id = `${family}:${opts.scheme}:${account}/${keyIndex}`
+        const id = `${family}:${signingSchemeKey(opts.scheme)}:${account}/${keyIndex}`
         let key = keys.get(id)
         if (!key) {
             key = keyDerivations

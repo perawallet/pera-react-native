@@ -39,6 +39,7 @@ import {
     type ChainFamilies,
 } from '../../__tests__/chainFamilies'
 import { useAccountsStore } from '../store'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const ledgerApps = vi.hoisted(() => new Set<string>())
 
@@ -136,7 +137,7 @@ describe('enableChain', () => {
             'hd-seed',
             HD_INDEX.account,
             HD_INDEX.keyIndex,
-            { scheme: 'secp256k1', networkId: 'mainnet' },
+            { scheme: TEST_SIGNING_SCHEMES.secp256k1, networkId: 'mainnet' },
         )
         expect(result.chains[BASE]).toEqual({
             address: familyHdAddress('evm', 2, 1),

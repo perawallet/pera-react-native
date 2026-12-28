@@ -31,6 +31,7 @@ import {
     withDefaultChains,
     withSelectedChains,
 } from '../store'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const HD_SEED = 'hd-seed'
 const ETHEREUM_KEY = familyHdKeyId(HD_SEED, 'evm', 0, 0)
@@ -74,7 +75,7 @@ describe('withDefaultChains', () => {
         expect(
             families.derivations.get(ETHEREUM)?.deriveAccount,
         ).toHaveBeenCalledWith(expect.anything(), HD_SEED, 0, 0, {
-            scheme: 'secp256k1',
+            scheme: TEST_SIGNING_SCHEMES.secp256k1,
             networkId: expect.any(String),
         })
         expect(

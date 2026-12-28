@@ -48,6 +48,7 @@ import {
 } from '../models'
 import { useAccountChainStateStore } from '../store/accountChainState'
 import { canSignDirectly } from '../utils'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 // Every legacy `Network` resolves to this id, so the fakes register under it.
 // Everything else about the fake (key kinds, copy, wire values) is its own.
@@ -74,21 +75,21 @@ export const FAKE_EXPLICIT_SEED = SeedScheme.Quantum
 export const FAKE_LOCAL_KEY_KINDS: readonly LocalKeyKind[] = [
     {
         seed: FAKE_HD_SEED,
-        signingScheme: 'ed25519',
+        signingScheme: TEST_SIGNING_SCHEMES.ed25519,
         isHd: true,
         mnemonicWordCounts: [12, 24],
         isAutoDetected: true,
     },
     {
         seed: FAKE_SINGLE_SEED,
-        signingScheme: 'ed25519',
+        signingScheme: TEST_SIGNING_SCHEMES.ed25519,
         isHd: false,
         mnemonicWordCounts: [25],
         isAutoDetected: true,
     },
     {
         seed: FAKE_EXPLICIT_SEED,
-        signingScheme: 'falcon-1024',
+        signingScheme: TEST_SIGNING_SCHEMES.postQuantum,
         isHd: false,
         mnemonicWordCounts: [25],
         isAutoDetected: false,

@@ -41,6 +41,7 @@ import {
     fakeAccountsChain,
     TESTNET_SCOPE,
 } from '../../__tests__/fakeAccountsChain'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const kmsMock = vi.hoisted(() => ({
     persistHDMasterKey: vi.fn(),
@@ -187,7 +188,7 @@ describe('useHDImportSession', () => {
         expect(
             fakeAccountsChain().derivation.deriveAccount,
         ).toHaveBeenCalledWith(expect.anything(), 'w-1', 1, 0, {
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             networkId: 'testnet',
         })
         expect(saved).toHaveLength(1)

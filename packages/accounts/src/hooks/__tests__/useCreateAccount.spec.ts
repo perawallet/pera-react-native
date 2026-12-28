@@ -37,6 +37,7 @@ import {
 } from '../../__tests__/fakeAccountsChain'
 import { testAccount } from '../../__tests__/accountFactory'
 import { addressOn, signingKeyOn } from '../../credentials'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 const uuidSpies = vi.hoisted(() => ({ v7: vi.fn() }))
 
@@ -57,7 +58,10 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({}))
 const deriveAccount = () =>
     vi.mocked(fakeAccountsChain().derivation.deriveAccount)
 
-const MAINNET_ED25519 = { scheme: 'ed25519', networkId: 'mainnet' }
+const MAINNET_ED25519 = {
+    scheme: TEST_SIGNING_SCHEMES.ed25519,
+    networkId: 'mainnet',
+}
 
 vi.mock('@perawallet/wallet-core-shared', async () => {
     const actual = await vi.importActual<

@@ -50,6 +50,7 @@ import {
     accountStateCases,
     type AccountStateContractFixtures,
 } from './account-state-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 export interface AccountsContractFixtures extends AccountStateContractFixtures {
     /** Required when the adapter derives public keys from the XHD root. */
@@ -220,7 +221,7 @@ export const accountsContractTests = (
             expect(Array.from(again)).toEqual(Array.from(first))
             expect(Array.from(other)).not.toEqual(Array.from(first))
             const address = codec.fromPublicKey(first, {
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 networkId: scope.networkId,
             })
             expect(codec.isValid(address, scope.networkId)).toBe(true)

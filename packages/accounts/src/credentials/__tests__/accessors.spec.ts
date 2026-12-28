@@ -50,6 +50,7 @@ import {
     signingKeyOn,
     standaloneSecretOf,
 } from '../accessors'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 
 type Keys = NonNullable<Parameters<typeof seedOf>[1]>
 
@@ -60,7 +61,7 @@ const registerChain = (id: string, standaloneSecret?: StandaloneSecret) =>
         {
             id,
             signing: {
-                schemes: ['ed25519'],
+                schemes: [TEST_SIGNING_SCHEMES.ed25519],
                 derivationPaths: {},
                 rawKeySchemes: [],
                 ...(standaloneSecret ? { standaloneSecret } : {}),
