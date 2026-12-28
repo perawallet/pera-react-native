@@ -373,7 +373,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       the test shards and `e2e/tools/affected_flows.py` pick up `packages/chain-*` on their own.
 - [ ] The family's SDK in `CHAIN_SDK_OWNERS`
       (`packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`), which fails until
-      every chain package owns one.
+      every chain package owns one. A package that only declares types goes in
+      `TYPES_ONLY_CHAIN_PACKAGES` instead, which keeps it out of every `package.json`'s runtime
+      dependencies, and leaves that set when it gets its SDK.
 - [ ] `apps/mobile/src/test-utils/` fixtures and the package's MSW handlers, and integration specs in
       `apps/mobile/src/__integration__/` that enable the chain. `capability-parity.spec.ts` must pass
       with it enabled.

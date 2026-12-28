@@ -56,7 +56,8 @@ export interface DeeplinkChainAdapter {
     ): Promise<UnsignedTransaction>
     /**
      * The chain action a Pera link asks for, `undefined` when a field is
-     * malformed. Never throws.
+     * malformed. Never throws. Only the adapter serving `PERA_LINK_CHAIN_ID`
+     * is asked.
      */
     toPeraLinkAction?(
         sender: string,
@@ -64,7 +65,7 @@ export interface DeeplinkChainAdapter {
     ): Optional<ChainActionData>
     /**
      * The chain's extra payment fields, `undefined` when the link has none.
-     * Never throws.
+     * Never throws. Only the adapter serving `PERA_LINK_CHAIN_ID` is asked.
      */
     toPeraLinkPaymentData?(fields: PeraLinkFields): Optional<ChainPaymentData>
 }

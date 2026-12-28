@@ -145,6 +145,14 @@ const findTypesOnlyDependencies = (manifests: WorkspaceManifest[]): string[] =>
                 .map(name => `${manifest.dir}: ${name}`),
         )
 
+// No composition root is exempt: listing one there is what would ship it.
+const findTypesOnlyConsumers = (manifests: WorkspaceManifest[]): string[] =>
+    manifests.flatMap(manifest =>
+        runtimeDependencies(manifest)
+            .filter(name => TYPES_ONLY_CHAIN_PACKAGES.has(name))
+            .map(name => `${manifest.dir}: ${name}`),
+    )
+
 const manifestAt = (
     manifests: WorkspaceManifest[],
     dir: string,
@@ -288,6 +296,20 @@ describe('workspace chain-package dependency guard', () => {
         solana.dependencies = { ...solana.dependencies, zod: 'catalog:' }
         expect(findTypesOnlyDependencies([solana])).toEqual([
             'packages/chain-solana: zod',
+        ])
+    })
+
+    it('lists no types-only chain package at runtime, composition roots included', () => {
+        const app = manifestAt(manifests, 'apps/mobile')
+
+        expect(findTypesOnlyConsumers(manifests)).toEqual([])
+
+        app.dependencies = {
+            ...app.dependencies,
+            '@perawallet/wallet-core-chain-solana': 'workspace:*',
+        }
+        expect(findTypesOnlyConsumers([app])).toEqual([
+            'apps/mobile: @perawallet/wallet-core-chain-solana',
         ])
     })
 
