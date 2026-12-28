@@ -23,16 +23,6 @@ describe('resolveAlgorandAssetFacts', () => {
         })
     })
 
-    it.each([0, 0n])(
-        'recognizes the %o id that cached and indexer rows can hold',
-        id => {
-            expect(resolveAlgorandAssetFacts(id, PLACEHOLDER)).toEqual({
-                unitName: 'ALGO',
-                decimals: 6,
-            })
-        },
-    )
-
     it('leaves a non-ALGO asset untouched', () => {
         const facts = { unitName: 'asset(31566704)', decimals: 0 }
 

@@ -78,9 +78,7 @@ describe('transaction repository', () => {
         historyChainAdapters.register(
             fixtureHistoryAdapter({
                 resolveAssetFacts: (assetId, facts) =>
-                    String(assetId) === '0'
-                        ? { unitName: 'ALGO', decimals: 6 }
-                        : facts,
+                    assetId === '0' ? { unitName: 'ALGO', decimals: 6 } : facts,
             }),
         )
     }
@@ -626,7 +624,7 @@ describe('transaction repository', () => {
 
     it('filters by assetId', async () => {
         const asset = {
-            assetId: 31566704,
+            assetId: '31566704',
             name: 'USDC',
             unitName: 'USDC',
             decimals: 6,
@@ -659,6 +657,61 @@ describe('transaction repository', () => {
         expect(withAsset[0].id).toBe('TX_ASSET')
         expect(all).toHaveLength(2)
     })
+
+    it.each([
+        [
+            'its top-level asset',
+            (assetId: string) => ({
+                asset: {
+                    assetId,
+                    name: 'USDC',
+                    unitName: 'USDC',
+                    decimals: 6,
+                },
+            }),
+        ],
+        [
+            'a balance impact',
+            (assetId: string) => ({
+                balanceImpacts: [
+                    {
+                        assetId,
+                        unitName: 'USDC',
+                        fractionDecimals: 6,
+                        amount: new Decimal(1),
+                    },
+                ],
+            }),
+        ],
+    ])(
+        'tells a base58 id from its lower case twin in %s',
+        async (_kind, holdingAsset) => {
+            const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+            const account = {
+                accountAddress: 'ACCT1',
+                scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+            }
+            await upsertTransactions({
+                db,
+                items: [
+                    makeTx({ id: 'TX_MINT', ...holdingAsset(mint) }),
+                    makeTx({
+                        id: 'TX_TWIN',
+                        ...holdingAsset(mint.toLowerCase()),
+                    }),
+                ],
+                ...account,
+            })
+
+            const found = await getTransactionHistory({
+                db,
+                ...account,
+                assetId: mint,
+            })
+
+            expect(found.map(tx => tx.id)).toEqual(['TX_MINT'])
+        },
+    )
 
     it('matches swap and app-call rows by their balance impacts and swap detail', async () => {
         const usdcImpact = {

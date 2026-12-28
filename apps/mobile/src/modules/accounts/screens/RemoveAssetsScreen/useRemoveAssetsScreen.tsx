@@ -184,7 +184,7 @@ export const useRemoveAssetsScreen = (): UseRemoveAssetsScreenResult => {
             const asset = assets.get(assetId)
             return {
                 sender: selectedAddress,
-                assetId: BigInt(assetId),
+                assetId,
                 // Creator is optional — the mutation will fetch it from the
                 // indexer when the asset metadata is not in the local DB.
                 creator: asset?.creator.address,

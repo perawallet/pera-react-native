@@ -182,7 +182,7 @@ describe('onramp/useEnsureDestinationOptIn', () => {
 
         expect(optInMock).toHaveBeenCalledWith({
             sender: ADDRESS,
-            assetId: ASSET_ID,
+            assetId: USDC_ASSET_ID,
             maxFee: 1000n,
         })
         expect(submitWithFeeDelegationMock).not.toHaveBeenCalled()

@@ -25,7 +25,11 @@ export type LocalizedText = { key: I18nKey; params?: Record<string, string> }
 
 export interface AssetRef {
     chainId: ChainId
-    /** Chain-native id; the native asset has one too (e.g. `'0'` on Algorand). */
+    /**
+     * Chain-native id; the native asset has one too (e.g. `'0'` on Algorand).
+     * Opaque outside the chain's package: compare it exactly, and never parse
+     * it or change its case.
+     */
     assetId: string
 }
 
