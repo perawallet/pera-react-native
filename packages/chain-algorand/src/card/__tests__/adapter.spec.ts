@@ -17,31 +17,23 @@ import {
     type Transaction,
 } from 'algosdk'
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    accountsChainAdapters,
+    useAccountChainStateStore,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
-const {
-    getAlgorandClient,
-    waitForTransactionConfirmation,
-    isDelegatedAccount,
-    canSignArc60,
-    canSignProgram,
-} = vi.hoisted(() => ({
-    getAlgorandClient: vi.fn(),
-    waitForTransactionConfirmation: vi.fn(),
-    isDelegatedAccount: vi.fn(),
-    canSignArc60: vi.fn(),
-    canSignProgram: vi.fn(),
-}))
+const { getAlgorandClient, waitForTransactionConfirmation, canSignArc60 } =
+    vi.hoisted(() => ({
+        getAlgorandClient: vi.fn(),
+        waitForTransactionConfirmation: vi.fn(),
+        canSignArc60: vi.fn(),
+    }))
 vi.mock('../../blockchain', async () => ({
     ...(await vi.importActual<object>('../../blockchain')),
     getAlgorandClient,
     waitForTransactionConfirmation,
-}))
-vi.mock('@perawallet/wallet-core-accounts', async () => ({
-    ...(await vi.importActual<object>('@perawallet/wallet-core-accounts')),
-    isDelegatedAccount,
-    canSignProgram,
 }))
 vi.mock('../../accounts/vocabulary', async () => ({
     ...(await vi.importActual<object>('../../accounts/vocabulary')),
@@ -54,6 +46,8 @@ import { FeeDelegationUnavailableError } from '../../fee-delegation/errors'
 import { algorandCardAdapter as adapter } from '../adapter'
 import { autoDrawDelegationRequest } from '../delegation'
 import { payloadTransactionOf } from '../../signing/__tests__/transactions'
+import { algorandAccountsAdapter } from '../../accounts/adapter'
+import { seedAuthority } from '../../accounts/__tests__/seedAuthority'
 
 const TESTNET: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
 const MAINNET: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
@@ -250,10 +244,16 @@ describe('algorandCardAdapter.buildManualDeposit', () => {
 })
 
 describe('algorandCardAdapter.fundingSourceEligibility', () => {
+    beforeEach(() => {
+        accountsChainAdapters.reset()
+        accountsChainAdapters.register(algorandAccountsAdapter)
+        useAccountChainStateStore.getState().resetState()
+    })
+
     const account = {
         id: 'a1',
         custody: { kind: 'local', seed: null },
-        chains: { algorand: { address: SENDER } },
+        chains: { algorand: { address: SENDER, keyPairId: 'kp' } },
     } as unknown as WalletAccount
     const withCustody = (
         custody: WalletAccount['custody'],
@@ -273,16 +273,12 @@ describe('algorandCardAdapter.fundingSourceEligibility', () => {
             },
         ],
     ] as const)('lets a %s account fund the card', (_, custody) => {
-        isDelegatedAccount.mockReturnValue(false)
-
         expect(canFund(withCustody(custody as WalletAccount['custody']))).toBe(
             true,
         )
     })
 
     it('refuses a quantum account, whose Falcon key cannot sign the Ed25519 proofs', () => {
-        isDelegatedAccount.mockReturnValue(false)
-
         expect(canFund(withCustody({ kind: 'local', seed: 'quantum' }))).toBe(
             false,
         )
@@ -292,8 +288,6 @@ describe('algorandCardAdapter.fundingSourceEligibility', () => {
         ['watch', { kind: 'watch' }],
         ['multisig', { kind: 'multisig', threshold: 1, participants: [] }],
     ] as const)('refuses a %s account', (_, custody) => {
-        isDelegatedAccount.mockReturnValue(false)
-
         expect(
             canFund(
                 withCustody(custody as unknown as WalletAccount['custody']),
@@ -302,8 +296,6 @@ describe('algorandCardAdapter.fundingSourceEligibility', () => {
     })
 
     it('refuses an account with no Algorand address', () => {
-        isDelegatedAccount.mockReturnValue(false)
-
         expect(
             canFund(
                 withCustody(
@@ -314,30 +306,44 @@ describe('algorandCardAdapter.fundingSourceEligibility', () => {
         ).toBe(false)
     })
 
-    it('refuses a rekeyed account as a funding source', () => {
-        isDelegatedAccount.mockReturnValue(true)
-        canSignArc60.mockReturnValue(true)
-        canSignProgram.mockReturnValue(true)
+    it.each([
+        [TESTNET, MAINNET],
+        [MAINNET, TESTNET],
+    ])(
+        'refuses an account rekeyed on $networkId there, and only there',
+        (rekeyedOn, elsewhere) => {
+            canSignArc60.mockReturnValue(true)
+            seedAuthority(SENDER, CARD, rekeyedOn)
 
-        expect(adapter.fundingSourceEligibility(account, TESTNET)).toEqual({
-            canFund: false,
-            canProveOwnership: true,
-            canAutoDraw: true,
-        })
-        expect(isDelegatedAccount).toHaveBeenCalledWith(account, 'algorand')
-    })
+            expect(
+                adapter.fundingSourceEligibility(account, rekeyedOn),
+            ).toEqual({
+                canFund: false,
+                canProveOwnership: true,
+                canAutoDraw: false,
+            })
+            expect(
+                adapter.fundingSourceEligibility(account, elsewhere),
+            ).toEqual({
+                canFund: true,
+                canProveOwnership: true,
+                canAutoDraw: true,
+            })
+        },
+    )
 
     it('lets a Ledger prove ownership but not sign the auto-draw program', () => {
-        isDelegatedAccount.mockReturnValue(false)
         canSignArc60.mockReturnValue(true)
-        canSignProgram.mockReturnValue(false)
+        const ledger = withCustody({
+            kind: 'hardware',
+            device: { manufacturer: 'ledger', id: 'd1', index: 0 },
+        } as unknown as WalletAccount['custody'])
 
-        expect(adapter.fundingSourceEligibility(account, TESTNET)).toEqual({
+        expect(adapter.fundingSourceEligibility(ledger, TESTNET)).toEqual({
             canFund: true,
             canProveOwnership: true,
             canAutoDraw: false,
         })
-        expect(canSignProgram).toHaveBeenCalledWith(account, 'algorand')
     })
 })
 

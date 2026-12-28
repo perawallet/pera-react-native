@@ -1963,6 +1963,16 @@
             "issuance_tax_id_body": "Podremos emitir tu tarjeta en cuanto agregues tu número de identificación fiscal.",
             "issuance_tax_id_button": "Agregar NIF"
         },
+        "remove_funding_account": {
+            "title": "La financiación automática sigue activada",
+            "body": "Tu tarjeta puede seguir cobrando de esta cuenta después de que la elimines, y no podrás desactivarlo sin la cuenta. ¿Quieres desactivar primero la financiación automática?",
+            "unchecked_title": "No se pudo comprobar la financiación automática",
+            "unchecked_body": "No pudimos comprobar si una tarjeta todavía puede cobrar de esta cuenta. Si puede, seguirá haciéndolo después de que elimines la cuenta. ¿Quieres asegurarte primero de que la financiación automática esté desactivada?",
+            "other_network_body": "La financiación automática en {{network}} solo se puede desactivar con {{network}} seleccionada. Cambia primero a {{network}} y luego elimina esta cuenta. Si la eliminas ahora, una tarjeta puede seguir cobrando de ella.",
+            "confirm": "Desactivar y eliminar",
+            "remove_anyway": "Eliminar de todos modos",
+            "cancel": "Cancelar"
+        },
         "rewards": {
             "navigation_title": "Recompensas",
             "withdraw_navigation_title": "Reclamar recompensas",

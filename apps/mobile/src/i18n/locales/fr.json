@@ -1963,6 +1963,16 @@
             "issuance_tax_id_body": "Votre carte pourra être émise dès que votre numéro d’identification fiscale sera ajouté.",
             "issuance_tax_id_button": "Ajouter le NIF"
         },
+        "remove_funding_account": {
+            "title": "Le financement automatique est toujours activé",
+            "body": "Votre carte peut continuer à prélever depuis ce compte après sa suppression, et vous ne pourrez pas le désactiver sans le compte. Désactiver d’abord le financement automatique ?",
+            "unchecked_title": "Impossible de vérifier le financement automatique",
+            "unchecked_body": "Nous n’avons pas pu vérifier si une carte peut encore prélever depuis ce compte. Si c’est le cas, elle pourra continuer après la suppression du compte. Vous assurer d’abord que le financement automatique est désactivé ?",
+            "other_network_body": "Le financement automatique sur {{network}} ne peut être désactivé que lorsque {{network}} est sélectionné. Passez d’abord à {{network}}, puis supprimez ce compte. Si vous le supprimez maintenant, une carte peut continuer à y prélever.",
+            "confirm": "Désactiver et supprimer",
+            "remove_anyway": "Supprimer quand même",
+            "cancel": "Annuler"
+        },
         "rewards": {
             "navigation_title": "Récompenses",
             "withdraw_navigation_title": "Réclamer les récompenses",
