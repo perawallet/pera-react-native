@@ -31,6 +31,7 @@ export const NoFundsButtonPanel = () => {
                     variant='primary'
                     onPress={handleBuy}
                     style={themeStyle.button}
+                    testID='no_funds_buy_button'
                 />
             )}
             <RoundButton

@@ -12,7 +12,11 @@
 
 // @vitest-environment jsdom
 import React from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -145,5 +149,18 @@ describe('useAssetInboxRequestsQuery', () => {
         await waitFor(() => expect(result.current.isError).toBe(true))
 
         expect(result.current.error).toBe(error)
+    })
+
+    it('is paused, not pending, while the first read waits for a connection', () => {
+        onlineManager.setOnline(false)
+
+        const { result } = renderHook(
+            () => useAssetInboxRequestsQuery(scope, 'ADDR1'),
+            { wrapper },
+        )
+        onlineManager.setOnline(true)
+
+        expect(result.current.isPaused).toBe(true)
+        expect(result.current.isPending).toBe(false)
     })
 })

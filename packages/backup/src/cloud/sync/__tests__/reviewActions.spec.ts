@@ -51,6 +51,7 @@ import {
     markContactForBackup,
     markPasskeyForBackup,
 } from '../reviewActions'
+import { BackupSyncAbortedError } from '../types'
 import type { PasskeyImportFn, PulledAccount } from '../types'
 import { TEST_SETTINGS } from './testSettings'
 
@@ -94,6 +95,7 @@ const baseDeps = () => ({
     importContacts: vi.fn(async () => ({ imported: 1, failed: [] })),
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
+    isAborted: vi.fn(() => false),
     importPasskeys: vi.fn<PasskeyImportFn>(async () => ({
         imported: 1,
         skipped: [],
@@ -289,6 +291,45 @@ describe('importFromBackup', () => {
 
         expect(deps.readItems).not.toHaveBeenCalled()
         expect(summary.failed).toHaveLength(1)
+    })
+
+    it('keeps the account up for review when its import fails', async () => {
+        const deps = {
+            ...baseDeps(),
+            readItems: readsFor([accountKey('X'), secretsKey('X')]),
+            decrypt: servingPlaintext({
+                [accountKey('X')]: algo25Address('X'),
+                [secretsKey('X')]: algo25Secrets('X'),
+            }),
+            importAccounts: vi.fn(async () => ({
+                imported: 0,
+                skippedDuplicate: 0,
+                failed: [{ address: 'X', reason: 'keystore' }],
+            })),
+        }
+        const state = withReviewed('X')
+
+        const result = await importFromBackup({ state, address: 'X', deps })
+
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
+    })
+
+    it('fails and keeps the account up for review when none of its items can be read', async () => {
+        const deps = {
+            ...baseDeps(),
+            readItems: readsFor([accountKey('X'), secretsKey('X')]),
+            decrypt: vi.fn(() => {
+                throw new Error('decrypt')
+            }),
+        }
+        const state = withReviewed('X')
+
+        const result = await importFromBackup({ state, address: 'X', deps })
+
+        expect(deps.importAccounts).not.toHaveBeenCalled()
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
     })
 })
 
@@ -528,6 +569,367 @@ describe('deleteFromBackup', () => {
     })
 })
 
+describe('deleteFromBackup for an account that holds no key', () => {
+    const WATCH = new Set(['watch'])
+    const recordKeyOf = (address: string): BackupItemKey =>
+        accountRecordItemKey(hashAddress(address))
+    const recordOf = (address: string, type: string, extra = {}) => ({
+        formatVersion: 2,
+        customName: null,
+        chains: [{ chain: 'algorand', type, address, ...extra }],
+    })
+    const trackedRecord = (
+        address: string,
+        record: Record<string, unknown>,
+    ): SyncItemState => tracked(address, { addresses: [address], record })
+    const run = async (state: SyncState, address = 'X') => {
+        const deps = baseDeps()
+        const result = await deleteFromBackup({
+            state,
+            address,
+            ownKinds: WATCH,
+            deps,
+        })
+        return { deps, ...result }
+    }
+
+    it('keeps the record and secret of the account that signs, and offers it for review', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+
+        const { deps, keys, state: next } = await run(state)
+
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+        expect(keys).toEqual([])
+        for (const key of [recordKeyOf('X'), secretsKey('X')]) {
+            expect(next.items[key]).toMatchObject({
+                status: BackupItemStatus.ACTIVE,
+                pendingImport: true,
+            })
+        }
+    })
+
+    it('keeps a secret whose record an older client marked as watched, even with no cached address', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[secretsKey('X')] = tracked('X', { address: null })
+
+        const { deps } = await run(state)
+
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['a kind that signs', recordOf('X', 'algo25')],
+        ['a newer format', { ...recordOf('X', 'watch'), formatVersion: 99 }],
+        ['an entry this build cannot read', recordOf('X', 'futureKind')],
+    ])('keeps a record of %s', async (_name, record) => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord('X', record)
+
+        const { deps } = await run(state)
+
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it('deletes its own record and keeps the HD account at the same address', async () => {
+        const hdKey = accountRecordItemKey(hashAddress('FIRST/0/1'))
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[hdKey] = trackedRecord('X', {
+            formatVersion: 2,
+            customName: null,
+            chains: [{ chain: 'algorand', ...hdWalletAddress('X', 'FIRST') }],
+        })
+        state.items[secretsKey('FIRST')] = tracked('FIRST')
+
+        const { keys, state: next } = await run(state)
+
+        expect(keys).toEqual([recordKeyOf('X')])
+        expect(next.items[recordKeyOf('X')].status).toBe(
+            BackupItemStatus.IGNORED,
+        )
+        expect(next.items[hdKey]).toMatchObject({
+            status: BackupItemStatus.ACTIVE,
+            pendingImport: true,
+        })
+        expect(next.items[secretsKey('FIRST')].status).toBe(
+            BackupItemStatus.ACTIVE,
+        )
+    })
+
+    it('keeps the unpushed edit of the account that signs for the address', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        state.items[recordKeyOf('X')].isDirty = true
+        state.items[secretsKey('X')] = tracked('X', { isDirty: true })
+
+        const { state: next } = await run(state)
+
+        expect(next.items[recordKeyOf('X')].isDirty).toBe(true)
+        expect(next.items[secretsKey('X')].isDirty).toBe(true)
+    })
+
+    it('leaves the HD account and its seed when the watched review row is deleted', async () => {
+        const hdKey = accountRecordItemKey(hashAddress('FIRST/0/1'))
+        const state = createEmptySyncState('b')
+        state.items[hdKey] = trackedRecord('X', {
+            formatVersion: 2,
+            customName: null,
+            chains: [{ chain: 'algorand', ...hdWalletAddress('X', 'FIRST') }],
+        })
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[secretsKey('FIRST')] = tracked('FIRST')
+
+        const { keys } = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps: baseDeps(),
+        })
+
+        expect(keys).toEqual([recordKeyOf('X')])
+    })
+
+    const HARDWARE = {
+        deviceId: 'd',
+        deviceName: 'Nano',
+        accountIndex: 0,
+        manufacturer: 'ledger',
+        transportType: 'ble',
+    }
+    const MULTISIG = {
+        participantAddresses: ['P', 'Q'],
+        threshold: 2,
+        version: 1,
+    }
+
+    it.each([
+        ['hardware', HARDWARE],
+        ['multisig', MULTISIG],
+    ] as const)(
+        'leaves the HD account and its seed when the %s review row is deleted',
+        async (kind, fields) => {
+            const hdKey = accountRecordItemKey(hashAddress('X/0/1'))
+            const state = createEmptySyncState('b')
+            state.items[hdKey] = trackedRecord('X', {
+                formatVersion: 2,
+                customName: null,
+                chains: [{ chain: 'algorand', ...hdWalletAddress('X', 'X') }],
+            })
+            state.items[recordKeyOf('X')] = trackedRecord(
+                'X',
+                recordOf('X', kind, fields),
+            )
+            state.items[secretsKey('X')] = tracked('X', {
+                accountType: 'hdSeed',
+            })
+            const deps = baseDeps()
+
+            const { keys } = await deleteFromBackup({
+                state,
+                address: 'X',
+                reviewedKind: kind,
+                deps,
+            })
+
+            expect(keys).toEqual([recordKeyOf('X')])
+            expect(deps.deleteItem).toHaveBeenCalledTimes(1)
+        },
+    )
+
+    it('leaves a standalone key and its secret when a hardware review row naming its address is deleted', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+        state.items[recordKeyOf('L')] = tracked('L', {
+            addresses: ['L', 'X'],
+            record: {
+                formatVersion: 2,
+                customName: null,
+                chains: [
+                    {
+                        chain: 'algorand',
+                        type: 'hardware',
+                        address: 'L',
+                        ...HARDWARE,
+                    },
+                    {
+                        chain: 'ethereum',
+                        type: 'hardware',
+                        address: 'X',
+                        ...HARDWARE,
+                    },
+                ],
+            },
+        })
+        const deps = baseDeps()
+
+        const { keys } = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'hardware',
+            deps,
+        })
+
+        expect(keys).toEqual([recordKeyOf('L')])
+        expect(deps.deleteItem).toHaveBeenCalledTimes(1)
+    })
+
+    it('deletes the whole copy when a watched review row is all there is', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps: baseDeps(),
+        })
+
+        expect(result?.keys).toEqual([recordKeyOf('X')])
+    })
+
+    // An older client's watch account may have replaced the kind on the
+    // record of the account that signs for the address.
+    it('deletes nothing for a watched review row with a secret under it', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+        const deps = baseDeps()
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps,
+        })
+
+        expect(result).toBeNull()
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it('deletes nothing for a watched review row with its own secret, even beside another record at the address', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+        state.items[secretsKey('X')] = tracked('X')
+        state.items[recordKeyOf('L')] = tracked('L', {
+            addresses: ['L', 'X'],
+            record: recordOf('L', 'hardware', HARDWARE),
+        })
+        const deps = baseDeps()
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps,
+        })
+
+        expect(result).toBeNull()
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    // pushDirty holds a queued delete to its kinds, so a record another
+    // device files there for an account that signs outlives the retry.
+    it('limits the retry of a failed delete of a lone watched row to its kind', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps: {
+                ...baseDeps(),
+                deleteItem: vi.fn(async () => {
+                    throw new Error('offline')
+                }),
+            },
+        })
+
+        expect(result?.state.items[recordKeyOf('X')]).toMatchObject({
+            pendingDelete: true,
+            pendingDeleteKinds: ['watch'],
+        })
+    })
+
+    it('deletes nothing for a watched review row whose record holds a key by the time it runs', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'algo25'),
+        )
+        const deps = baseDeps()
+
+        const result = await deleteFromBackup({
+            state,
+            address: 'X',
+            reviewedKind: 'watch',
+            deps,
+        })
+
+        expect(result).toBeNull()
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it('limits a later retry to the kinds it may delete', async () => {
+        const state = createEmptySyncState('b')
+        state.items[recordKeyOf('X')] = trackedRecord(
+            'X',
+            recordOf('X', 'watch'),
+        )
+
+        const { state: next } = await deleteFromBackup({
+            state,
+            address: 'X',
+            ownKinds: WATCH,
+            deps: {
+                ...baseDeps(),
+                deleteItem: vi.fn(async () => {
+                    throw new Error('offline')
+                }),
+            },
+        })
+
+        expect(next.items[recordKeyOf('X')]).toMatchObject({
+            pendingDelete: true,
+            pendingDeleteKinds: ['watch'],
+        })
+    })
+})
+
 describe('keepAccountInBackup', () => {
     it('marks the live keys for review so the copy survives on the server', () => {
         const state = createEmptySyncState('b')
@@ -647,6 +1049,26 @@ describe('contact review actions', () => {
             label: 'Alice',
             knownVer: 4,
         })
+    })
+
+    it('importContactFromBackup keeps the contact up for review when its import fails', async () => {
+        const deps = {
+            ...servingContact({ address: 'A', name: 'Alice' }),
+            importContacts: vi.fn(async () => ({
+                imported: 0,
+                failed: [{ id: 'algorand:A', reason: 'taken' }],
+            })),
+        }
+        const state = contact({ pendingImport: true })
+
+        const result = await importContactFromBackup({
+            state,
+            id: 'algorand:A',
+            deps,
+        })
+
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
     })
 
     it('importContactFromBackup reports a contact the backup no longer holds', async () => {
@@ -993,6 +1415,56 @@ describe('passkey review actions', () => {
         expect(summary.failed[0].credentialId).toBe('one')
     })
 
+    it('importPasskeyFromBackup keeps the credential up for review when its import fails', async () => {
+        const deps = servingPasskey({
+            credentialId: 'one',
+            origin: 'https://example.com',
+            publicKeySpkiDer: 'pk',
+            createdAt: 5,
+            updatedAt: 5,
+        })
+        deps.importPasskeys.mockResolvedValueOnce({
+            imported: 0,
+            skipped: [],
+            failed: [{ credentialId: 'one', reason: 'native' }],
+        })
+        const state = passkey({ pendingImport: true })
+
+        const result = await importPasskeyFromBackup({
+            state,
+            credentialId: 'one',
+            deps,
+        })
+
+        expect(result.state).toBe(state)
+        expect(result.summary.failed).toHaveLength(1)
+    })
+
+    it('importPasskeyFromBackup imports nothing once the sync is stopped', async () => {
+        const deps = servingPasskey({
+            credentialId: 'one',
+            origin: 'https://example.com',
+            identity: 'user@example.com',
+            counter: 0,
+            publicKeySpkiDer: 'pk',
+            seedAddress: 'SEED',
+            displayName: 'Alice',
+            createdAt: 5,
+            updatedAt: 5,
+        })
+        deps.isAborted.mockReturnValue(true)
+
+        await expect(
+            importPasskeyFromBackup({
+                state: passkey({ pendingImport: true }),
+                credentialId: 'one',
+                deps,
+            }),
+        ).rejects.toThrow(BackupSyncAbortedError)
+
+        expect(deps.importPasskeys).not.toHaveBeenCalled()
+    })
+
     it('importPasskeyFromBackup re-reads the item and imports it', async () => {
         const deps = servingPasskey({
             credentialId: 'one',
@@ -1012,12 +1484,15 @@ describe('passkey review actions', () => {
             deps,
         })
 
-        expect(deps.importPasskeys).toHaveBeenCalledWith([
-            {
-                payload: expect.objectContaining({ credentialId: 'one' }),
-                secret: null,
-            },
-        ])
+        expect(deps.importPasskeys).toHaveBeenCalledWith(
+            [
+                {
+                    payload: expect.objectContaining({ credentialId: 'one' }),
+                    secret: null,
+                },
+            ],
+            deps.isAborted,
+        )
         expect(summary.imported).toBe(1)
         expect(next.items[PASSKEY_ONE_KEY]).toMatchObject({
             pendingImport: false,
@@ -1114,6 +1589,21 @@ describe('passkey review actions', () => {
             expect(next.items[PASSKEY_ONE_SECRET_KEY]).toBeUndefined()
         })
 
+        it('markPasskeyForBackup keeps the version of items the server still holds', () => {
+            const next = markPasskeyForBackup(
+                pair({ pendingDelete: true, knownVer: 2, baseVer: 2 }),
+                'one',
+            )
+
+            for (const key of [PASSKEY_ONE_KEY, PASSKEY_ONE_SECRET_KEY]) {
+                expect(next.items[key]).toMatchObject({
+                    pendingDelete: false,
+                    pendingImport: false,
+                    baseVer: 2,
+                })
+            }
+        })
+
         it('keepPasskeyInBackup holds both items, labelling the record', () => {
             const next = keepPasskeyInBackup(pair(), 'one', 'Alice')
 
@@ -1168,9 +1658,10 @@ describe('passkey review actions', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: record, secret },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: record, secret }],
+                deps.isAborted,
+            )
             expect(next.items[PASSKEY_ONE_SECRET_KEY]).toMatchObject({
                 pendingImport: false,
                 knownVer: 4,
@@ -1226,9 +1717,10 @@ describe('passkey review actions', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: record, secret },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: record, secret }],
+                deps.isAborted,
+            )
         })
 
         it('keepPasskeyInBackup holds a secret it never downloaded', () => {
@@ -1266,9 +1758,10 @@ describe('passkey review actions', () => {
                 deps,
             })
 
-            expect(deps.importPasskeys).toHaveBeenCalledWith([
-                { payload: record, secret: null },
-            ])
+            expect(deps.importPasskeys).toHaveBeenCalledWith(
+                [{ payload: record, secret: null }],
+                deps.isAborted,
+            )
         })
     })
 
@@ -1365,7 +1858,44 @@ describe('an account record on two chains', () => {
         }),
     })
 
+    const watchKey = accountRecordItemKey(hashAddress('CHILD'))
+    const watchRecord = {
+        formatVersion: 2,
+        customName: null,
+        updatedAt: 1,
+        chains: [{ chain: 'algorand', type: 'watch', address: 'CHILD' }],
+    }
+    /** The watched record first, as the backup lists it when it was there
+     *  before the account that signs. */
+    const withWatchRecordFirst = (
+        overrides: Partial<SyncItemState> = {},
+    ): SyncState => {
+        const state = createEmptySyncState('b')
+        state.items[watchKey] = tracked('CHILD', {
+            addresses: ['CHILD'],
+            accountType: 'watch',
+            record: watchRecord,
+            ...overrides,
+        })
+        return withSeed(withRecord(state, CHILD, overrides), overrides)
+    }
+
     describe('holdAccountsInBackup', () => {
+        it('holds a left-out account whose address stays watched', () => {
+            const state = withWatchRecordFirst()
+
+            const next = holdAccountsInBackup(
+                state,
+                ['CHILD', '0xeth'],
+                [],
+                ['CHILD'],
+            )
+
+            expect(next.items[recordKey(0)].pendingImport).toBe(true)
+            expect(next.items[secretsKey(SEED)].pendingImport).toBe(true)
+            expect(next.items[watchKey].pendingImport).toBeUndefined()
+        })
+
         it('holds a left-out account and the seed no restored account derives from', () => {
             const state = withSeed(withRecord(createEmptySyncState('b'), CHILD))
 
@@ -1460,6 +1990,16 @@ describe('an account record on two chains', () => {
             expect(keys).toEqual([recordKey(0)])
         })
 
+        it('deletes the seed when a watched record of the address is listed first', async () => {
+            const { keys } = await deleteFromBackup({
+                state: withWatchRecordFirst(),
+                address: 'CHILD',
+                deps: servingRecords(),
+            })
+
+            expect(keys).toEqual([watchKey, recordKey(0), secretsKey(SEED)])
+        })
+
         it('deletes a legacy item the record covers', async () => {
             const state = withRecord(createEmptySyncState('b'), CHILD)
             state.items[accountKey('CHILD')] = tracked('CHILD')
@@ -1538,6 +2078,15 @@ describe('an account record on two chains', () => {
                 knownVer: 2,
                 pendingDelete: false,
             })
+        })
+
+        it('forgets a tombstoned seed when a watched record of the address is listed first', () => {
+            const next = markAccountForBackup(
+                withWatchRecordFirst({ status: BackupItemStatus.IGNORED }),
+                'CHILD',
+            )
+
+            expect(next.items).toEqual({})
         })
 
         it('forgets a tombstoned record and its tombstoned seed', () => {

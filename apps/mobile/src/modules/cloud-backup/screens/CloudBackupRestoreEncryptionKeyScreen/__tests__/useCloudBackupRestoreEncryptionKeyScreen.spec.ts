@@ -23,7 +23,7 @@ const prepare = vi.fn()
 const navigate = vi.fn()
 const requirePinVerification = vi.fn()
 const showToast = vi.fn()
-const clearDraft = vi.fn()
+const clearMnemonic = vi.fn()
 const haptics = { error: vi.fn() }
 let hasMnemonic = true
 let isRestoring = false
@@ -49,7 +49,7 @@ const restoreDraftState = () => ({
     mnemonicIndices: hasMnemonic ? new Uint16Array(12) : null,
     mnemonicRawBytes: null,
     importedKey,
-    clearDraft,
+    clearMnemonic,
 })
 
 vi.mock('@perawallet/wallet-core-backup', async importOriginal => ({
@@ -269,14 +269,14 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
         expect(navigate).toHaveBeenCalledWith(
             'CloudBackupRestoreSelectAccounts',
         )
-        expect(clearDraft).not.toHaveBeenCalled()
+        expect(clearMnemonic).not.toHaveBeenCalled()
     })
 
-    it('scrubs the restore draft when the screen unmounts', () => {
+    it('scrubs the phrase when the screen unmounts', () => {
         const { unmount } = renderScreen()
-        expect(clearDraft).not.toHaveBeenCalled()
+        expect(clearMnemonic).not.toHaveBeenCalled()
         unmount()
-        expect(clearDraft).toHaveBeenCalledTimes(1)
+        expect(clearMnemonic).toHaveBeenCalledTimes(1)
     })
 
     it('shows the mapped error toast on failure', () => {

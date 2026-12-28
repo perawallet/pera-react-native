@@ -64,6 +64,7 @@ export const NftEmptyState = ({
                               : t('account_details.nfts.empty_optin'),
                           icon: 'plus',
                           onPress: onOptInPress,
+                          testID: 'nfts_empty_opt_in_button',
                       }
                     : undefined
             }

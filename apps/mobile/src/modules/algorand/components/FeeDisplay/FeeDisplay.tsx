@@ -107,6 +107,7 @@ export const FeeDisplay = ({ transaction, label }: FeeDisplayProps) => {
                     title={t('signing.view_details')}
                     iconRight='chevron-right'
                     onPress={handleViewDetails}
+                    testID='fee_view_details_button'
                 />
             )}
         </PWView>

@@ -36,13 +36,13 @@ ${EVM_WATCH_ADDRESS}    0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
 
 *** Test Cases ***
 Account Home Shows Selector And Actions
-    [Tags]    id:accounts.home.panel    p0    rc
+    [Tags]    id:accounts.home.panel    p0    rc    smoke-core
     Page Should Contain Element    ${ACCOUNT_SELECTION_BUTTON}
     Page Should Contain Element    ${RECEIVE_BUTTON}
     Page Should Contain Element    ${MORE_BUTTON}
 
 Menu Tab Lists Core Entries
-    [Tags]    id:accounts.menu.entries    p0    rc
+    [Tags]    id:accounts.menu.entries    p0    rc    smoke-core
     Open Menu
     Page Should Contain Element    ${MENU_STAKING_BUTTON}
     Page Should Contain Element    ${MENU_CONTACTS_BUTTON}
@@ -93,7 +93,7 @@ Add Account Opens Account Types
     Page Should Contain Element    ${ADD_ACCOUNT_CLOSE_BUTTON}
 
 Account Options Open From More
-    [Tags]    id:accounts.options.open    p0    rc
+    [Tags]    id:accounts.options.open    p0    rc    smoke-core
     Open Account Options
     Page Should Contain Element    ${ACCOUNT_TYPE_INFO_BUTTON}
     Page Should Contain Element    ${OPTION_RENAME}
@@ -142,6 +142,7 @@ Account Type Info Opens Its Explanation
     Open Account Options
     Tap    ${ACCOUNT_TYPE_INFO_BUTTON}
     Wait Until Page Contains Element    ${ACCOUNT_TYPE_INFO_LEARN_MORE}    timeout=15s
+    Tap Until    ${ACCOUNT_TYPE_INFO_LEARN_MORE}    ${WEBVIEW_CLOSE_BUTTON}
 
 Wallet Structure Shows The Ethereum Icon For An Account On Ethereum
     [Documentation]    Skips on a build without Ethereum.
@@ -156,7 +157,7 @@ Wallet Structure Shows The Ethereum Icon For An Account On Ethereum
     Page Should Contain Element    ${STRUCTURE_ETHEREUM_ICON}
 
 Cancelling Removal Keeps The Account
-    [Tags]    id:accounts.remove.cancel    p1
+    [Tags]    id:accounts.remove.cancel    p1    smoke-secrets
     ${before}=    Count Accounts
     Start Account Removal
     Tap    ${REMOVE_CANCEL_BUTTON}
@@ -178,7 +179,7 @@ Rename Saves The New Name
     Account Name Should Be    ${name}
 
 View Passphrase Reveals The Words
-    [Tags]    id:accounts.passphrase.reveal    p0
+    [Tags]    id:accounts.passphrase.reveal    p0    smoke-secrets
     Open Account Option    ${OPTION_VIEW_PASSPHRASE}
     Acknowledge And Reveal Passphrase
 
@@ -204,7 +205,7 @@ Global Search Opens From The Header Menu
     Wait Until Page Contains Element    ${SEARCH_INPUT}    timeout=20s
 
 Switcher Row Selects That Account
-    [Tags]    id:accounts.switcher.select    p1
+    [Tags]    id:accounts.switcher.select    p1    smoke-core
     Ensure Two Accounts
     Open Account Switcher
     @{addresses}=    Switcher Addresses

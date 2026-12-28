@@ -31,6 +31,7 @@ import {
     type RunMigrationsOptions,
 } from './migrator'
 import { migrations } from './migrations'
+import { endDatabaseSessions } from './session'
 import {
     readSalvage,
     restoreSalvage,
@@ -44,16 +45,17 @@ const DATABASE_NAME = 'pera.db'
 
 let instance: Nullable<Database> = null
 
-// The submission ledger, its batches and the reviews that approved them are
-// the only tables not rebuilt by a resync: losing them strands in-flight
-// broadcasts the reconciler would otherwise settle, and batches part-way
-// through their transactions. The phishing lists aren't user data and a resync
+// A resync can't rebuild the submission ledger, its batches, the reviews that
+// approved them or the tokens the user added by hand: losing the first three
+// strands in-flight broadcasts the reconciler would otherwise settle, and
+// batches part-way through their transactions. The phishing lists aren't user data and a resync
 // can't rebuild them; emptied, every site would read as unlisted until the
 // next refresh.
 export const RESET_PRESERVED_TABLES = [
     'submission_attempts',
     'transaction_batches',
     'review_approvals',
+    'account_added_tokens',
     'phishing_list_domains',
     'phishing_list_addresses',
 ] as const
@@ -65,6 +67,7 @@ const SALVAGED_TABLES = [
     'submission_attempts',
     'transaction_batches',
     'review_approvals',
+    'account_added_tokens',
 ] as const
 
 export type InitializeDatabaseOptions = {
@@ -356,6 +359,7 @@ export const clearDatabase = async (
     db: Database = getDatabase(),
     { keep = [] }: { keep?: readonly string[] } = {},
 ): Promise<void> => {
+    await endDatabaseSessions()
     const tables = await db.values<[string]>(sql`
         SELECT name FROM sqlite_master
         WHERE type = 'table'

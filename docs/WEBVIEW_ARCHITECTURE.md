@@ -43,6 +43,8 @@ sent `version=5` as a query param; RN does not) and not off the injected
   trusted, because neither platform reports an abandoned navigation. iOS does
   not report a commit either, so there the page stays unnamed and untrusted
   until one finishes loading, also after a download link to another origin.
+- Browser deeplinks: an untrusted page cannot open another browser sheet with
+  one (see [Deeplinks: entry points and policies](DEEPLINKS.md#entry-points-and-policies)).
 - Bridge token: a per-load secret is stamped onto every message by the
   main-frame-only injected script. Unstamped (subframe or forged) messages are
   dropped before dispatch.

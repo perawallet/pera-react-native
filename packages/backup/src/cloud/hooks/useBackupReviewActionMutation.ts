@@ -11,11 +11,12 @@
  */
 
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
-import { assertOnline } from '@perawallet/wallet-core-shared'
+import { assertOnline, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     getBackupSyncManager,
     type BackupSyncManager,
 } from '../sync/backupSyncManager'
+import type { BackupItemKind } from '../models'
 import type { BackupReviewItemKind } from '../sync/busyItems'
 import type {
     BackupActionOutcome,
@@ -39,6 +40,8 @@ export type BackupReviewActionVariables = {
     action: BackupReviewAction
     /** Address for an account or contact, credential id for a passkey. */
     id: string
+    /** The kind an account row shows, as two rows can share an address. */
+    accountKind?: Nullable<BackupItemKind>
 }
 
 const UNAVAILABLE_MESSAGE = 'Backup is unavailable'
@@ -95,10 +98,13 @@ const deleteItemFromBackup = (
     manager: BackupSyncManager,
     kind: BackupReviewItemKind,
     id: string,
+    accountKind: BackupReviewActionVariables['accountKind'],
 ): Promise<BackupActionOutcome> => {
     switch (kind) {
         case 'account': {
-            return manager.deleteAccountFromBackup(id)
+            return manager.deleteAccountFromBackup(id, {
+                reviewedKind: accountKind,
+            })
         }
         case 'contact': {
             return manager.deleteContactFromBackup(id)
@@ -115,7 +121,7 @@ const deleteItemFromBackup = (
 
 const runReviewAction = async (
     kind: BackupReviewItemKind,
-    { action, id }: BackupReviewActionVariables,
+    { action, id, accountKind }: BackupReviewActionVariables,
 ): Promise<BackupReviewActionResult> => {
     // Mutations run networkMode 'always', so offline every action still runs,
     // and both write paths then report a success they cannot have: a failed
@@ -146,7 +152,12 @@ const runReviewAction = async (
         case 'delete': {
             // Unlike the removal flows, the row reports a verdict on the
             // backup, so a queued retry is a failure here.
-            const outcome = await deleteItemFromBackup(manager, kind, id)
+            const outcome = await deleteItemFromBackup(
+                manager,
+                kind,
+                id,
+                accountKind,
+            )
             if (outcome !== 'settled') {
                 throw new Error(NOT_DELETED_MESSAGE)
             }

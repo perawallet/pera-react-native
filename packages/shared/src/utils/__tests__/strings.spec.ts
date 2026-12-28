@@ -19,6 +19,7 @@ import {
     decodeLongString,
     formatCurrency,
     formatDatetime,
+    formatNumber,
     formatPercentage,
     formatRelativeTime,
     formatRawNumberInput,
@@ -346,6 +347,30 @@ describe('utils/strings - formatRelativeTime', () => {
     test('handles string datetime with timezone', () => {
         const pastTime = new Date(now - 2 * 60 * 60 * 1000).toISOString() // 2 hours ago
         expect(formatRelativeTime(pastTime, now)).toBe('2 hours ago')
+    })
+})
+
+describe('utils/strings - whole parts a double cannot hold', () => {
+    test.each([
+        ['18446744073709551615', 'en-US', '18,446,744,073,709,551,615'],
+        ['9007199254740993', 'de-DE', '9.007.199.254.740.993'],
+        ['9007199254740993', 'es-ES', '9.007.199.254.740.993'],
+        ['9007199254740991', 'en-US', '9,007,199,254,740,991'],
+    ])('keeps every digit of %s in %s', (raw, locale, expected) => {
+        expect(formatRawNumberInput(raw, locale)).toBe(expected)
+        expect(formatNumber(new Decimal(`-${raw}`), 0, locale)).toEqual({
+            sign: '-',
+            integer: expected,
+            fraction: '',
+        })
+    })
+
+    test('keeps the sign of a negative amount below one', () => {
+        expect(formatNumber(new Decimal('-0.5'), 1, 'en-US')).toEqual({
+            sign: '-',
+            integer: '0',
+            fraction: '.5',
+        })
     })
 })
 

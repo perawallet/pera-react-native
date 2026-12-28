@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     upsertTransactions: vi.fn(),
     healCachedRows: vi.fn(),
     hasCachedHistoryRows: vi.fn(),
+    findAccountByAddressOn: vi.fn(),
 }))
 
 vi.mock('../../history-adapter', () => ({
@@ -31,6 +32,11 @@ vi.mock('../../history-adapter', () => ({
 vi.mock('../../db', () => ({
     getLatestTransactionRoundTime: mocks.getLatestTransactionRoundTime,
     upsertTransactions: mocks.upsertTransactions,
+}))
+
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    findAccountByAddressOn: mocks.findAccountByAddressOn,
+    useAccountsStore: { getState: () => ({ accounts: [] }) },
 }))
 
 import { fetchAndPersistTransactions } from '../transaction-syncer'
@@ -47,6 +53,7 @@ beforeEach(() => {
     mocks.upsertTransactions.mockResolvedValue(undefined)
     mocks.healCachedRows.mockResolvedValue(undefined)
     mocks.hasCachedHistoryRows.mockReturnValue(true)
+    mocks.findAccountByAddressOn.mockReturnValue({ id: 'held' })
 })
 
 describe('fetchAndPersistTransactions', () => {
@@ -149,6 +156,21 @@ describe('fetchAndPersistTransactions', () => {
             accountAddress: ADDRESS,
             scope,
         })
+    })
+
+    it('saves nothing for an account removed while its history was read', async () => {
+        mocks.fetchTransactionHistory.mockImplementation(async () => {
+            mocks.findAccountByAddressOn.mockReturnValue(undefined)
+            return { transactions: [{ id: 'tx1' }] }
+        })
+
+        await fetchAndPersistTransactions(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        })
+
+        expect(mocks.fetchTransactionHistory).toHaveBeenCalled()
+        expect(mocks.upsertTransactions).not.toHaveBeenCalled()
     })
 
     it('does not write to the database when the fetch returns no transactions', async () => {

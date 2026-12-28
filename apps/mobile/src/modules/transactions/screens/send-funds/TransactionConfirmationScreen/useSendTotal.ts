@@ -67,12 +67,11 @@ export const useSendTotal = ({
         usePreferredAmount(
             amount,
             asset?.assetId ?? nativeAsset.assetId,
-            false,
             undefined,
             scope,
         )
     const { convertedValue: feeValue, isPending: isFeePricePending } =
-        usePreferredAmount(fee, nativeAsset.assetId, false, undefined, scope)
+        usePreferredAmount(fee, nativeAsset.assetId, undefined, scope)
 
     const isPreferredPending = isAmountPricePending || isFeePricePending
 

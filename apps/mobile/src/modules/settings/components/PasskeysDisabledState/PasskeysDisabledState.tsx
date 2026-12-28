@@ -56,6 +56,7 @@ export const PasskeysDisabledState = ({
                     onPress={onOpenSettings}
                     title={t('settings.passkeys.disabled_cta')}
                     iconRight='arrow-up-right'
+                    testID='passkeys_disabled_open_settings'
                 />
             </PWView>
         </PWView>

@@ -180,25 +180,31 @@ describe('fetchAssetItems', () => {
     })
 
     it.each([
-        ['a price at another precision', { usd_value: '1.5' }],
+        ['a price at another precision', { usd_value: '1.5' }, undefined],
         [
             'a price change of another type',
             { last_24_hours_usd_price_change_percentage: '0.1' },
+            null,
         ],
-    ])('keeps the logo and name of a row with %s', async (_name, price) => {
-        server.use(
-            http.post(`${PERA_URL}/api/v4/assets/`, () =>
-                HttpResponse.json({ results: [{ ...usdc, ...price }] }),
-            ),
-        )
+    ])(
+        'keeps the logo and name of a row with %s',
+        async (_name, price, readAs) => {
+            server.use(
+                http.post(`${PERA_URL}/api/v4/assets/`, () =>
+                    HttpResponse.json({ results: [{ ...usdc, ...price }] }),
+                ),
+            )
 
-        const [item] = await fetchAssetItems(SCOPE, ETHEREUM, [USDC])
+            const [item] = await fetchAssetItems(SCOPE, ETHEREUM, [USDC])
 
-        expect(item).toEqual({
-            ...usdc,
-            ...Object.fromEntries(Object.keys(price).map(key => [key, null])),
-        })
-    })
+            expect(item).toEqual({
+                ...usdc,
+                ...Object.fromEntries(
+                    Object.keys(price).map(key => [key, readAs]),
+                ),
+            })
+        },
+    )
 
     it('rejects a row with no asset_id, since its position cannot be checked', async () => {
         server.use(

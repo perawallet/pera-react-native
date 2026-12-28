@@ -303,6 +303,84 @@ describe('estimateEvmSwapSourceCost surcharge', () => {
     )
 })
 
+describe('on a chain whose gas includes the L1 data fee', () => {
+    const ARBITRUM = evmChainOf('arbitrum')
+    const arbitrumScope = evmScopeOf(ARBITRUM)
+    const ESTIMATED_GAS = 50_000n
+    const SIGNED_GAS = 60_000n
+
+    const clientAndPrices = async (gas: bigint) => {
+        fakeNode({ balance: RICH, gas: toHex(gas) })
+        const client = createEvmClient(
+            arbitrumScope,
+            testChainContext({ chain: ARBITRUM }),
+            ARBITRUM,
+        )
+        return {
+            client,
+            ...(await readEvmFeePresets(client, ARBITRUM, 'mainnet')),
+        }
+    }
+
+    const costOf = (client: ReturnType<typeof createEvmClient>) =>
+        estimateEvmSwapSourceCost({
+            client,
+            chain: ARBITRUM,
+            quote: {
+                request: {
+                    ...quoteOf(ARBITRUM.nativeAsset.assetId).request,
+                    sourceAsset: ARBITRUM.descriptor.nativeAsset.ref,
+                },
+            } as SwapQuote,
+            scope: arbitrumScope,
+        })
+
+    it('prices a native swap at the gas limit it will be signed with', async () => {
+        const { client, baseFeePerGas, presets } =
+            await clientAndPrices(ESTIMATED_GAS)
+
+        const cost = await costOf(client)
+
+        expect(cost.networkFee.toString()).toBe(
+            (SIGNED_GAS * presets.normal.maxFeePerGas).toString(),
+        )
+        expect(cost.expectedNetworkFee.toString()).toBe(
+            (
+                ESTIMATED_GAS *
+                (baseFeePerGas + presets.normal.maxPriorityFeePerGas)
+            ).toString(),
+        )
+    })
+
+    it('holds back twice that fee from a MAX swap', async () => {
+        const { client, presets } = await clientAndPrices(ESTIMATED_GAS)
+
+        const reserve = await estimateEvmSwapFeeReserve({
+            client,
+            chain: ARBITRUM,
+            scope: arbitrumScope,
+        })
+
+        expect(reserve.toString()).toBe(
+            new Decimal(
+                (2n * SIGNED_GAS * presets.normal.maxFeePerGas).toString(),
+            )
+                .toSignificantDigits(2, Decimal.ROUND_UP)
+                .toString(),
+        )
+    })
+
+    it('never prices below the cost of a plain transfer', async () => {
+        const { client, presets } = await clientAndPrices(1n)
+
+        const { networkFee } = await costOf(client)
+
+        expect(networkFee.toString()).toBe(
+            (INTRINSIC_TRANSFER_GAS * presets.normal.maxFeePerGas).toString(),
+        )
+    })
+})
+
 describe('estimateEvmSwapFeeReserve', () => {
     const GWEI = 10n ** 9n
     const ETH = 10n ** 18n

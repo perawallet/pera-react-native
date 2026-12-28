@@ -37,6 +37,7 @@ import {
     type HardwareWalletTransport,
 } from '@perawallet/wallet-core-hardware-wallet'
 import {
+    closeLedgerTransport,
     isLedgerClaimMetBy,
     ledgerClaimsByChain,
     ledgerHolderClaim,
@@ -61,6 +62,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useErrorToast } from '@hooks/useErrorToast'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -199,6 +201,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         [serializedSelectedAccounts],
     )
     const { t } = useLanguage()
+    const { showError } = useErrorToast()
     const { setAccounts } = useSetAccounts()
     const { setSelectedAccountId } = useSelectedAccountId()
     const { exitAccountFlow } = useExitAccountFlow()
@@ -236,7 +239,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     const releaseTransport = useCallback(async () => {
         const transport = transportRef.current
         transportRef.current = null
-        await transport?.disconnect().catch(() => {})
+        if (transport) await closeLedgerTransport(transport)
     }, [])
 
     useEffect(
@@ -303,6 +306,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
 
             setVerificationState('complete')
         } catch (err) {
+            await releaseTransport()
             const verifyError = classifyLedgerError(err)
             // Going back cuts the connection, which is no failure to report.
             if (isMounted())
@@ -653,10 +657,14 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     const handleAdd = useCallback(() => {
         if (isAddingRef.current) return
         isAddingRef.current = true
-        void runAdd().finally(() => {
-            isAddingRef.current = false
-        })
-    }, [runAdd])
+        void runAdd()
+            .catch((addError: unknown) =>
+                showError(addError, t('onboarding.create_account.error_title')),
+            )
+            .finally(() => {
+                isAddingRef.current = false
+            })
+    }, [runAdd, showError, t])
 
     const handleRetry = useCallback(() => {
         void verify()

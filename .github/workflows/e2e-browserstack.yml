@@ -44,9 +44,9 @@ on:
     workflow_dispatch:
         inputs:
             profile:
-                description: Full coverage or the critical p0 journeys
+                description: Full coverage, the p0 journeys, one smoke batch, or only the flows this branch changes
                 type: choice
-                options: [full, critical]
+                options: [full, critical, core, money, secrets, affected]
                 default: full
             reuse_sessions:
                 description: Experimental warm sessions for compatible small suites
@@ -84,7 +84,15 @@ jobs:
         runs-on: ubuntu-24.04
         outputs:
             enabled: ${{ steps.validate.outputs.enabled }}
+            include: ${{ steps.validate.outputs.include }}
         steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  # `affected` compares the branch with the point it left main at.
+                  fetch-depth: 0
+
             - name: Validate the requested run
               id: validate
               env:
@@ -113,11 +121,26 @@ jobs:
                       echo 'Expected a bs:// app ID' >&2; exit 2
                     fi
                   done
-                  case "$PROFILE" in full | critical) ;; *) echo 'Unknown profile' >&2; exit 2 ;; esac
-                  if [ "$PROFILE" = critical ] && [ -n "$INCLUDE" ]; then
-                    echo 'Use profile=full with include, or profile=critical without include' >&2
+                  if [[ "$INCLUDE" == *$'\n'* ]]; then echo 'include must be one line' >&2; exit 2; fi
+                  if [ "$PROFILE" != full ] && [ -n "$INCLUDE" ]; then
+                    echo 'Use profile=full with include, or another profile without include' >&2
                     exit 2
                   fi
+                  case "$PROFILE" in
+                    full) ;;
+                    critical) INCLUDE=p0 ;;
+                    core | money | secrets) INCLUDE="smoke-$PROFILE" ;;
+                    affected)
+                      python3 e2e/tools/affected_flows.py >>"$GITHUB_STEP_SUMMARY"
+                      INCLUDE=$(python3 e2e/tools/affected_flows.py --format include)
+                      if [ -z "$INCLUDE" ]; then
+                        echo '::error::This branch changes no device flow, so there is nothing to run.'
+                        exit 1
+                      fi
+                      ;;
+                    *) echo 'Unknown profile' >&2; exit 2 ;;
+                  esac
+                  echo "include=$INCLUDE" >>"$GITHUB_OUTPUT"
                   echo 'enabled=true' >>"$GITHUB_OUTPUT"
 
     e2e:
@@ -187,8 +210,7 @@ jobs:
                   E2E_PARALLEL: 2
                   PLATFORM: ${{ matrix.platform }}
                   APP: ${{ steps.app.outputs.app }}
-                  INCLUDE: ${{ inputs.include }}
-                  PROFILE: ${{ inputs.profile || 'full' }}
+                  INCLUDE: ${{ needs.configuration.outputs.include }}
                   E2E_SESSION_REUSE: ${{ inputs.reuse_sessions && '1' || '0' }}
               run: |
                   # Not `a && b || c`: an empty Android secret would fall through to the iOS wallet.
@@ -196,14 +218,15 @@ jobs:
                   if [ "$PLATFORM" = ios ]; then export E2E_ETHEREUM_FUNDED_MNEMONIC="$E2E_ETHEREUM_FUNDED_MNEMONIC_IOS"; fi
                   unset E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID E2E_ETHEREUM_FUNDED_MNEMONIC_IOS
                   args=()
-                  if [ "$PROFILE" = critical ]; then INCLUDE=p0; fi
                   if [ -n "$INCLUDE" ]; then args=(--include "$INCLUDE"); fi
                   e2e/tools/browserstack.sh "$PLATFORM" "$APP" ${args[@]+"${args[@]}"}
 
-            - name: Publish scheduling metrics
+            - name: Publish scheduling metrics and the scenarios left out
               if: always() && steps.app.outputs.app != ''
               run: |
-                  if [ -f e2e-results/run-metrics.md ]; then cat e2e-results/run-metrics.md >>"$GITHUB_STEP_SUMMARY"; fi
+                  for report in run-metrics.md left-out.md; do
+                    if [ -f "e2e-results/$report" ]; then cat "e2e-results/$report" >>"$GITHUB_STEP_SUMMARY"; fi
+                  done
 
             - name: Save duration samples
               if: always() && steps.app.outputs.app != '' && hashFiles(format('e2e/.cache/timings-{0}.json', matrix.platform)) != ''

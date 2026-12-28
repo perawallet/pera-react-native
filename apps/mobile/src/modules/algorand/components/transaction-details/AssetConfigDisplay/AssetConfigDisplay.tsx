@@ -17,10 +17,8 @@ import { CopyableText } from '@components/CopyableText'
 import type { AlgorandTransactionView } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import { useLanguage } from '@hooks/useLanguage'
-import {
-    TransactionDetailAddress,
-    TransactionDetailCard,
-} from '@modules/signing'
+import { TransactionDetailCard } from '@modules/signing'
+import { AssetRoleRows } from '../../AssetRoleRows'
 import { useAssetConfigDisplay } from './useAssetConfigDisplay'
 import { ViewTextDetailsContent } from '@components/ViewTextDetailsContent'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -133,41 +131,11 @@ export const AssetConfigDisplay = ({
                 </>
             )}
 
-            {assetConfig.params?.manager && (
-                <KeyValueRow title={t('transactions.asset_config.manager')}>
-                    <TransactionDetailAddress
-                        address={assetConfig.params.manager}
-                        scope={scope}
-                    />
-                </KeyValueRow>
-            )}
-
-            {assetConfig.params?.reserve && (
-                <KeyValueRow title={t('transactions.asset_config.reserve')}>
-                    <TransactionDetailAddress
-                        address={assetConfig.params.reserve}
-                        scope={scope}
-                    />
-                </KeyValueRow>
-            )}
-
-            {assetConfig.params?.freeze && (
-                <KeyValueRow title={t('transactions.asset_config.freeze_addr')}>
-                    <TransactionDetailAddress
-                        address={assetConfig.params.freeze}
-                        scope={scope}
-                    />
-                </KeyValueRow>
-            )}
-
-            {assetConfig.params?.clawback && (
-                <KeyValueRow title={t('transactions.asset_config.clawback')}>
-                    <TransactionDetailAddress
-                        address={assetConfig.params.clawback}
-                        scope={scope}
-                    />
-                </KeyValueRow>
-            )}
+            <AssetRoleRows
+                params={assetConfig.params}
+                scope={scope}
+                showsEmptyRoles={configType === 'update'}
+            />
 
             {metadataHash && (
                 <KeyValueRow
@@ -178,6 +146,7 @@ export const AssetConfigDisplay = ({
                         paddingStyle='none'
                         title={t('transactions.common.view_metadata')}
                         onPress={openMetadataHashDetails}
+                        testID='asset_metadata_hash_button'
                     />
                 </KeyValueRow>
             )}

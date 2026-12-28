@@ -10,8 +10,11 @@
  limitations under the License
  */
 
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     isAddressInBackup,
+    isBackupOfAnotherHolder,
+    keylessBackupKindsOf,
     useBackupSyncStateStore,
 } from '@perawallet/wallet-core-backup'
 
@@ -22,3 +25,17 @@ export const useIsAccountInBackup = (address: string): boolean =>
     useBackupSyncStateStore(state =>
         isAddressInBackup(state.syncState, address),
     )
+
+/** Whether the backup's copy belongs to an account that signs for `address`,
+ *  which `account` only watches or holds without a key. */
+export const useIsBackupOfAnotherHolder = (
+    account: WalletAccount,
+    address: string,
+): boolean =>
+    useBackupSyncStateStore(state => {
+        const kinds = keylessBackupKindsOf(account)
+        return (
+            kinds !== null &&
+            isBackupOfAnotherHolder(state.syncState, address, kinds)
+        )
+    })

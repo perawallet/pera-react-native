@@ -28,12 +28,17 @@ import {
     upsertPeraAssets,
     type AssetGroup,
     type AssetSearchPage,
+    type AssetPriceAnswer,
     type AssetsChainAdapter,
     type AssetVerdict,
     type DisplayableAsset,
     type PeraAsset,
     type SyncAssetsOptions,
 } from '@perawallet/wallet-core-assets'
+import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
 import {
     isChainRefusedError,
     logger,
@@ -200,6 +205,7 @@ const persistOnChain = async (
     scope: ChainScope,
     isSpam: SpamCheck,
     hasBackendAnswered: boolean,
+    session: DatabaseSession,
 ): Promise<void> => {
     const items = await flagSpam(
         await readOnChain(ctx, chain, assetIds, scope),
@@ -224,8 +230,12 @@ const persistOnChain = async (
         return wasFlagged.has(asset.assetId) ? [asUnflagged(asset)] : []
     })
     const nodeOnly = plain.filter(asset => !wasFlagged.has(asset.assetId))
-    if (full.length > 0) await upsertAssets({ items: full, scope })
-    if (nodeOnly.length > 0) await upsertNodeAssets({ items: nodeOnly, scope })
+    if (full.length > 0) {
+        await session.write(() => upsertAssets({ items: full, scope }))
+    }
+    if (nodeOnly.length > 0) {
+        await session.write(() => upsertNodeAssets({ items: nodeOnly, scope }))
+    }
 }
 
 // A token cached before its name was checked stays fresh for the TTL; its
@@ -235,6 +245,7 @@ const reflagStored = async (
     tokenIds: string[],
     scope: ChainScope,
     isSpam: SpamCheck,
+    session: DatabaseSession,
 ): Promise<void> => {
     if (tokenIds.length === 0) return
     const stored = await getAssetsByIds({
@@ -244,7 +255,9 @@ const reflagStored = async (
     })
     const items = (await flagSpam(stored, isSpam, true)).filter(isFlagged)
     // Pera's half alone, so the chain half keeps its own freshness.
-    if (items.length > 0) await upsertPeraAssets({ items, scope })
+    if (items.length > 0) {
+        await session.write(() => upsertPeraAssets({ items, scope }))
+    }
 }
 
 // Both halves, so the suspicious tier is persisted, not just the intrinsics.
@@ -253,11 +266,14 @@ const persistQuarantined = async (
     chain: EvmChain,
     assetIds: string[],
     scope: ChainScope,
+    session: DatabaseSession,
 ): Promise<void> => {
     const items = (await readOnChain(ctx, chain, assetIds, scope)).map(
         asSuspicious,
     )
-    if (items.length > 0) await upsertAssets({ items, scope })
+    if (items.length > 0) {
+        await session.write(() => upsertAssets({ items, scope }))
+    }
 }
 
 // The chain table names the native coin; the backend adds only its cross-chain
@@ -276,6 +292,7 @@ const syncNativeAsset = async (
     ctx: ChainContext,
     chain: EvmChain,
     scope: ChainScope,
+    session: DatabaseSession,
 ): Promise<void> => {
     const hasAssetsService = hasServices(ctx, scope, ASSETS_SERVICE)
     const stale = await getStaleOrMissingAssetIds({
@@ -301,10 +318,12 @@ const syncNativeAsset = async (
               },
           )
         : []
-    await upsertAssets({
-        items: [nativeRow(chain, item?.cross_chain_asset_group)],
-        scope,
-    })
+    await session.write(() =>
+        upsertAssets({
+            items: [nativeRow(chain, item?.cross_chain_asset_group)],
+            scope,
+        }),
+    )
 }
 
 const persistWithChainDecimals = async (
@@ -312,6 +331,7 @@ const persistWithChainDecimals = async (
     chain: EvmChain,
     assets: PeraAsset[],
     scope: ChainScope,
+    session: DatabaseSession,
 ): Promise<void> => {
     if (assets.length === 0) return
     let decimals: Map<string, number>
@@ -331,7 +351,9 @@ const persistWithChainDecimals = async (
         const value = decimals.get(asset.assetId)
         return value === undefined ? [] : [{ ...asset, decimals: value }]
     })
-    if (items.length > 0) await upsertAssets({ items, scope })
+    if (items.length > 0) {
+        await session.write(() => upsertAssets({ items, scope }))
+    }
 }
 
 const syncTokens = async (
@@ -340,6 +362,7 @@ const syncTokens = async (
     tokenIds: string[],
     scope: ChainScope,
     isSpam: SpamCheck,
+    session: DatabaseSession,
     { isOnDemand = false }: SyncAssetsOptions = {},
 ): Promise<void> => {
     if (tokenIds.length === 0) return
@@ -361,11 +384,12 @@ const syncTokens = async (
         tokenIds.filter(id => !stale.includes(id)),
         scope,
         isSpam,
+        session,
     )
     if (stale.length === 0) return
 
     if (!hasServices(ctx, scope, ASSETS_SERVICE)) {
-        await persistOnChain(ctx, chain, stale, scope, isSpam, false)
+        await persistOnChain(ctx, chain, stale, scope, isSpam, false, session)
         return
     }
 
@@ -375,6 +399,7 @@ const syncTokens = async (
     // pass whole and its ids retry next time.
     const known: PeraAsset[] = []
     for (const batch of partition(stale, ASSETS_MAX_IDS)) {
+        session.assertOpen()
         const items = await fetchAssetItems(scope, chain, batch)
         const batchKnown = items.flatMap((item, index) => {
             // Left unstored so the next pass retries it: a chain read would
@@ -396,12 +421,13 @@ const syncTokens = async (
         chain,
         await flagSpam(known, isSpam, true),
         scope,
+        session,
     )
     if (unknown.length > 0) {
-        await persistOnChain(ctx, chain, unknown, scope, isSpam, true)
+        await persistOnChain(ctx, chain, unknown, scope, isSpam, true, session)
     }
     if (quarantined.length > 0) {
-        await persistQuarantined(ctx, chain, quarantined, scope)
+        await persistQuarantined(ctx, chain, quarantined, scope, session)
     }
 }
 
@@ -414,9 +440,10 @@ const syncAssets =
     async (refs, scope, options) => {
         eip155ChainIdOf(scope, chain)
         const assetIds = refs.map(ref => evmAssetIdOf(chain, ref))
+        const session = openDatabaseSession()
         await Promise.all([
             assetIds.includes(NATIVE_ASSET_ID)
-                ? syncNativeAsset(ctx, chain, scope)
+                ? syncNativeAsset(ctx, chain, scope, session)
                 : undefined,
             syncTokens(
                 ctx,
@@ -424,6 +451,7 @@ const syncAssets =
                 toTokenIds(assetIds),
                 scope,
                 spamCheck(chain, listedTokens, scope),
+                session,
                 options,
             ),
         ])
@@ -500,6 +528,7 @@ const getNftMetadata = async (
     assetId: string,
     scope: ChainScope,
 ): Promise<PeraAsset> => {
+    const session = openDatabaseSession()
     const cached = await getAssetById({ assetId, scope })
     if (!hasServices(ctx, scope, NFTS_SERVICE)) {
         if (cached) return cached
@@ -517,7 +546,9 @@ const getNftMetadata = async (
         throw new InvalidCaip19Error(assetId, scope)
     }
     // A failed cache write must not fail the read.
-    await upsertAssets({ items: [asset], scope }).catch(() => undefined)
+    await session
+        .write(() => upsertAssets({ items: [asset], scope }))
+        .catch(() => undefined)
     return asset
 }
 
@@ -613,6 +644,7 @@ const getAssetMetadata =
         if (!isTokenAddress(tokenId)) {
             throw new InvalidAddressError({ address: assetId })
         }
+        const session = openDatabaseSession()
         const { asset, cache } = await readCheckedToken(
             ctx,
             chain,
@@ -622,17 +654,19 @@ const getAssetMetadata =
         )
         // A failed cache write must not fail the read.
         if (cache === 'both') {
-            await upsertAssets({ items: [asset], scope }).catch(() => undefined)
+            await session
+                .write(() => upsertAssets({ items: [asset], scope }))
+                .catch(() => undefined)
         } else if (cache === 'node') {
-            await upsertNodeAssets({ items: [asset], scope }).catch(
-                () => undefined,
-            )
+            await session
+                .write(() => upsertNodeAssets({ items: [asset], scope }))
+                .catch(() => undefined)
         }
         return asset
     }
 
 // Prices ride on the v4 asset items, so they need the `assets` service as
-// well as `prices`; without both every ref is a miss. A row is keyed back to
+// well as `prices`; without both no ref is answered. A row is keyed back to
 // the ref it was asked for, whatever case its address came in.
 const getPrices =
     (ctx: ChainContext, chain: EvmChain): AssetsChainAdapter['getPrices'] =>
@@ -651,17 +685,21 @@ const getPrices =
         const prices = await Promise.all(
             partition([...refById.keys()], ASSETS_MAX_IDS).map(async batch => {
                 const items = await fetchAssetItems(scope, chain, batch)
-                return items.flatMap((item, index) => {
-                    const row = item && toPriceRow(batch[index]!, item)
-                    return row
-                        ? [
-                              {
-                                  assetRef: refById.get(row.assetId)!,
-                                  usdPrice: row.usdPrice,
-                                  usdChange24hPercent: row.usdChange24hPercent,
-                              },
-                          ]
-                        : []
+                return items.flatMap((item, index): AssetPriceAnswer[] => {
+                    const id = batch[index]!
+                    const assetRef = refById.get(id)!
+                    if (item?.usd_value === null) {
+                        return [{ assetRef, usdPrice: null }]
+                    }
+                    const row = item && toPriceRow(id, item)
+                    if (!row) return []
+                    return [
+                        {
+                            assetRef,
+                            usdPrice: row.usdPrice,
+                            usdChange24hPercent: row.usdChange24hPercent,
+                        },
+                    ]
                 })
             }),
         )

@@ -179,7 +179,9 @@ export const useSwapForm = (
     const haptics = useHaptics()
     const { t } = useLanguage()
 
-    const { data: payAssets } = useAssetsQuery(scope, [fromAsset])
+    const { data: payAssets } = useAssetsQuery(scope, [fromAsset], {
+        fetchMissing: true,
+    })
     const payAsset = payAssets?.get(fromAsset)
 
     const {

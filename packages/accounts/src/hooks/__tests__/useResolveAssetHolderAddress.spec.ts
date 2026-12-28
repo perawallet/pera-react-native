@@ -11,9 +11,7 @@
  */
 
 // @vitest-environment jsdom
-import React from 'react'
 import { renderHook } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -32,22 +30,7 @@ import { useResolveAssetHolderAddress } from '../useResolveAssetHolderAddress'
 const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 const ETH_SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 
-const createWrapper = () => {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-    })
-    return ({ children }: { children: React.ReactNode }) =>
-        React.createElement(
-            QueryClientProvider,
-            { client: queryClient },
-            children,
-        )
-}
-
-const renderResolver = () =>
-    renderHook(() => useResolveAssetHolderAddress(), {
-        wrapper: createWrapper(),
-    })
+const renderResolver = () => renderHook(() => useResolveAssetHolderAddress())
 
 describe('useResolveAssetHolderAddress', () => {
     beforeEach(() => {
@@ -101,15 +84,15 @@ describe('useResolveAssetHolderAddress', () => {
         await expect(result.current('123', SCOPE)).resolves.toBe('HOLDER_B')
     })
 
-    it('reads the holders table once per asset', async () => {
-        mocks.getAssetHolderAddresses.mockResolvedValue(['HOLDER_A'])
+    it('follows an asset that moved to another account since the last answer', async () => {
+        mocks.getAssetHolderAddresses
+            .mockResolvedValueOnce(['HOLDER_A'])
+            .mockResolvedValueOnce(['HOLDER_B'])
 
         const { result } = renderResolver()
 
-        await result.current('123', SCOPE)
-        await result.current('123', SCOPE)
-
-        expect(mocks.getAssetHolderAddresses).toHaveBeenCalledTimes(1)
+        await expect(result.current('123', SCOPE)).resolves.toBe('HOLDER_A')
+        await expect(result.current('123', SCOPE)).resolves.toBe('HOLDER_B')
     })
 
     it("matches a holder by its address on the scope's chain", async () => {

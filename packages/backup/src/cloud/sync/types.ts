@@ -59,7 +59,11 @@ export class UnsupportedBackupAccountTypeError extends AppError {
 }
 
 export class BackupSyncAbortedError extends AppError {
-    constructor() {
+    /** `storedGroups` holds each account an import had stored by then, by its
+     *  `PulledAccount` group: true once every entry of it is in. */
+    constructor(
+        readonly storedGroups: ReadonlyMap<string, boolean> = new Map(),
+    ) {
         super('Backup sync aborted', { category: ErrorCategory.STORAGE })
         this.name = 'BackupSyncAbortedError'
     }
@@ -216,6 +220,9 @@ export type ImportProgressFn = (done: number, total: number) => void
 export type SyncImportFn = (
     accounts: PulledAccount[],
     onProgress?: ImportProgressFn,
+    /** Asked before each key or account is stored; once true, the import
+     *  throws `BackupSyncAbortedError` instead. */
+    isAborted?: () => boolean,
 ) => Promise<ImportSummary>
 
 /** A contact import never reports duplicates: a contact already held is
@@ -262,6 +269,8 @@ export type PasskeyImportSummary = {
 
 export type PasskeyImportFn = (
     passkeys: PulledPasskey[],
+    /** As in `SyncImportFn`. */
+    isAborted?: () => boolean,
 ) => Promise<PasskeyImportSummary>
 
 /** A value this device cannot apply is skipped; the sync keeps the remote's
@@ -300,6 +309,12 @@ export type SyncEngineDeps = {
     importPasskeys: PasskeyImportFn
     getSettings: () => BackupSettings
     importSettings: SettingsImportFn
+    /** Called before the first request with the local edits stamped, so a run
+     *  that then fails can keep when each was first seen. */
+    onEditsStamped?: (state: SyncState) => void
+    /** Called with the account and contact items an import has stored, so a run
+     *  stopped later can keep them. */
+    onImported?: (items: SyncState['items']) => void
 }
 
 /** The wallet state the sync manager reads and watches but does not own. */

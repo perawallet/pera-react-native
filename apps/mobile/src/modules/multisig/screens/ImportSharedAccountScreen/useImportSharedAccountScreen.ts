@@ -34,6 +34,7 @@ type UseImportSharedAccountScreenResult = {
     address: string
     isLoading: boolean
     isError: boolean
+    isOffline: boolean
     threshold: number
     participantAddresses: string[]
     totalParticipants: number
@@ -63,7 +64,7 @@ export const useImportSharedAccountScreen =
             deviceId,
         })
 
-        const { data, isLoading, isError, refetch } =
+        const { data, isLoading, isError, isPaused, refetch } =
             useMultisigAccountDetailQuery({ scope, address })
 
         const participantAddresses = useMemo(
@@ -108,11 +109,6 @@ export const useImportSharedAccountScreen =
 
         const handleAddAccount = useCallback(() => {
             if (!data) return
-            // Resolving the invitation — accept or ignore — clears it from
-            // the inbox on Android; fire the same fire-and-forget delete.
-            if (deviceId) {
-                deleteImportInboxMutation.mutate({ multisigAddress: address })
-            }
             accountFunnel.started('import_shared')
             navigation.push('NameMultisig', {
                 chainId,
@@ -123,14 +119,7 @@ export const useImportSharedAccountScreen =
                     version: data.version,
                 },
             })
-        }, [
-            navigation,
-            data,
-            deviceId,
-            deleteImportInboxMutation,
-            address,
-            chainId,
-        ])
+        }, [navigation, data, chainId])
 
         const handleRetry = useCallback(() => {
             void refetch()
@@ -158,6 +147,7 @@ export const useImportSharedAccountScreen =
             address,
             isLoading,
             isError,
+            isOffline: isPaused && !data,
             threshold,
             participantAddresses,
             totalParticipants,

@@ -53,6 +53,7 @@ const deps = () => ({
     })),
     importContacts: vi.fn(async () => ({ imported: 0, failed: [] })),
     isAborted: () => false,
+    listAccounts: () => [],
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
     importPasskeys: vi.fn(async () => ({

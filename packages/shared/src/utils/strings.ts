@@ -123,6 +123,20 @@ const getDecimalFormatter = (locale: string): Intl.NumberFormat => {
     return formatter
 }
 
+// A double holds whole numbers exactly only up to 2^53, and Hermes' formatter
+// isn't known to take a BigInt, so a longer number is grouped from its digits.
+const formatInteger = (
+    digits: string,
+    formatter: Intl.NumberFormat,
+): string => {
+    const value = Number(digits)
+    if (!(Math.abs(value) > Number.MAX_SAFE_INTEGER)) {
+        return formatter.format(value)
+    }
+    const separator = formatter.format(1_234_567).charAt(1)
+    return digits.replace(/\B(?=(\d{3})+$)/g, separator)
+}
+
 export const formatNumber = (
     amount: Decimal,
     precision: number,
@@ -134,7 +148,7 @@ export const formatNumber = (
     const parts = decimal.split('.')
     const integer = parts[0]
     const formatter = getDecimalFormatter(locale)
-    let formattedInteger = formatter.format(Number(integer))
+    let formattedInteger = formatInteger(integer, formatter)
     const decimalSeparator = formatter.format(1.1).charAt(1)
 
     let fraction = parts.length > 1 ? decimalSeparator + parts[1] : ''
@@ -163,7 +177,7 @@ export const formatRawNumberInput = (
     const formatter = getDecimalFormatter(locale)
     const decimalSeparator = formatter.format(1.1).charAt(1)
     const parts = rawValue.split('.')
-    const formattedInteger = formatter.format(Number(parts[0] || '0'))
+    const formattedInteger = formatInteger(parts[0] || '0', formatter)
     const fraction = parts.length > 1 ? decimalSeparator + parts[1] : ''
     return `${formattedInteger}${fraction}`
 }

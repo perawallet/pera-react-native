@@ -170,6 +170,7 @@ export const useAssetDetailsScreen = ({
                                   : 'token_visibility.hide',
                           ),
                           icon: 'eye',
+                          testID: 'asset_details_toggle_hidden',
                           onPress: handleToggleHidden,
                       },
                   ]

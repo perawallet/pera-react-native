@@ -24,8 +24,14 @@ export type ContactMigrationResult = {
     skipped: number
 }
 
+/**
+ * `isRerun` brings in only contacts without a name of their own, the ones the
+ * first version of the step dropped: any other one missing from the store was
+ * removed by the user since.
+ */
 export const migrateContacts = (
     legacyContacts: LegacyContact[],
+    isRerun = false,
 ): ContactMigrationResult => {
     const store = useContactsStore.getState()
     const existingByAddress = new Map(
@@ -40,7 +46,8 @@ export const migrateContacts = (
 
     for (const legacy of legacyContacts) {
         const addressKey = legacy.address.toLowerCase()
-        if (existingByAddress.has(addressKey)) {
+        const isNamed = !!legacy.name && legacy.name !== legacy.address
+        if (existingByAddress.has(addressKey) || (isRerun && isNamed)) {
             result.skipped += 1
             continue
         }
@@ -58,7 +65,7 @@ const toContact = (legacy: LegacyContact): Contact => {
     const addresses = { [LEGACY_CHAIN_FAMILY]: legacy.address }
     return {
         id: derivedContactId(addresses) ?? generateUniqueId(),
-        name: legacy.name,
+        name: legacy.name || legacy.address,
         addresses,
         image: legacy.avatar ?? undefined,
     }

@@ -547,7 +547,7 @@ const customResolveRequest = (context, moduleName, platform) => {
         return resolved;
     }
 
-    // falcon-1024 ships a dual build whose ESM entry (dist/index.js)
+    // falcon-1024 ships a dual build whose ESM entry (index.js)
     // instantiates its WASM with a module-level `await`. hermesc rejects
     // top-level await in release bundles, so the release build dies at
     // createBundleReleaseJsAndAssets; on web, Metro's module wrapper is not
@@ -556,12 +556,12 @@ const customResolveRequest = (context, moduleName, platform) => {
     // unstable_conditionNames above), Metro picks the ESM entry. Redirect to
     // the sibling CJS build (identical API, synchronous WASM instantiation) by
     // resolving normally and swapping the resolved entry file. Its bare
-    // `__filename` read is guarded by patches/falcon-1024@0.2.0.patch.
+    // `__filename` read is guarded by the falcon-wasm patch in patches/.
     if (moduleName === 'falcon-1024') {
         const resolved = context.resolveRequest(context, moduleName, platform);
         if (
             resolved?.type === 'sourceFile' &&
-            /[\\/]dist[\\/]index\.js$/.test(resolved.filePath)
+            /[\\/]index\.js$/.test(resolved.filePath)
         ) {
             return {
                 type: 'sourceFile',

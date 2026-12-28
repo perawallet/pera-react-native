@@ -22,6 +22,7 @@ import {
     prepareCloudBackupRestore,
     type PreparedCloudBackupRestore,
 } from '../restore/restoreCloudBackup'
+import { throwIfAborted, trackRestore } from '../restore/restoreRuns'
 import type { Argon2idConfig } from '../models'
 import { readCloudBackupRestoreMnemonic } from '../store/draftStore'
 import { useCloudBackupRestoreProgressStore } from '../store/restoreProgressStore'
@@ -91,20 +92,24 @@ export const usePrepareCloudBackupRestoreMutation = (
             if (!mnemonic) {
                 throw new Error('Cloud backup restore phrase is missing')
             }
-            let prepared: PreparedCloudBackupRestore
-            try {
-                prepared = await prepareCloudBackupRestore({
-                    mnemonic,
-                    salt,
-                    argon2id,
-                    deviceId,
-                    onProgress: setProgress,
-                })
-            } finally {
-                setProgress(null)
-            }
-            setSession({ prepared, salt, credentialsConfirmed })
-            return prepared
+            return trackRestore(async isAborted => {
+                let prepared: PreparedCloudBackupRestore
+                try {
+                    prepared = await prepareCloudBackupRestore({
+                        mnemonic,
+                        salt,
+                        argon2id,
+                        deviceId,
+                        onProgress: setProgress,
+                        isAborted,
+                    })
+                } finally {
+                    setProgress(null)
+                }
+                throwIfAborted(isAborted)
+                setSession({ prepared, salt, credentialsConfirmed })
+                return prepared
+            })
         },
         ...options,
     })

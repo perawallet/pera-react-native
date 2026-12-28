@@ -16,6 +16,7 @@ export {
     accountBackupAddresses,
     buildAccountRecord,
     hasBackupChains,
+    keylessBackupKindsOf,
 } from './serializeAccountItems'
 export { buildLocalItems } from './buildLocalItems'
 export { buildLocalContactItems } from './buildLocalContactItems'
@@ -28,6 +29,7 @@ export {
     importFromBackup,
     deleteFromBackup,
     holdAccountsInBackup,
+    isBackupOfAnotherHolder,
     keepAccountInBackup,
     markContactForBackup,
     importContactFromBackup,
@@ -51,6 +53,7 @@ export {
     getBackupSyncManager,
 } from './backupSyncManager'
 export type { BackupSyncManagerDeps } from './backupSyncManager'
+export { suspendBackupSync } from './suspendBackupSync'
 export { createBackupSyncStatePort } from './backupSyncStatePort'
 export { backupBusyItemKey } from './busyItems'
 export { createBackupSyncStoreSources } from './backupSyncStoreSources'

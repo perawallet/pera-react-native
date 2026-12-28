@@ -14,6 +14,7 @@ import { useCallback, useMemo } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     addressOn,
+    getAuthAccount,
     hasCustody,
     isDelegatedAccount,
     useAllAccounts,
@@ -77,11 +78,27 @@ export const useDappSignRequestResolver = (
             ),
         [allAccounts, scope],
     )
+    const multisigSignedAddresses = useMemo(
+        () =>
+            addressesOn(
+                allAccounts.filter(account => {
+                    const auth = getAuthAccount(
+                        account,
+                        allAccounts,
+                        scope.chainId,
+                    )
+                    return auth !== null && hasCustody(auth, 'multisig')
+                }),
+                scope,
+            ),
+        [allAccounts, scope],
+    )
     return useCallback(
         (request, options = {}) =>
             plannerAdapterForScope(scope).resolveDappRequest(request, {
                 signableAddresses,
                 multisigAddresses,
+                multisigSignedAddresses,
                 authorizedAddresses: options.authorizedAddresses,
                 heldAddresses,
                 delegatedAddresses,
@@ -91,6 +108,7 @@ export const useDappSignRequestResolver = (
             scope,
             signableAddresses,
             multisigAddresses,
+            multisigSignedAddresses,
             heldAddresses,
             delegatedAddresses,
         ],

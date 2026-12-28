@@ -6,7 +6,8 @@
         "confirmationMode": "tap",
         "preferences": {
             "debug-tools-enabled": true,
-            "launch-count": 12
+            "launch-count": 12,
+            "legacy.walletConnectHistoryBlob": "[]"
         }
     },
     "version": 3

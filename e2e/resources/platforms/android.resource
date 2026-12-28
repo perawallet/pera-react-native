@@ -198,7 +198,7 @@ Grant Camera Permission
 Screen Should Be Capture Protected
     [Documentation]    FLAG_SECURE on the app's window is what blacks out screenshots and recordings.
     ${secure}=    App Window Has Flag Secure
-    Should Be True    ${secure}    No ${ANDROID_PACKAGE} window has FLAG_SECURE.
+    Should Be True    ${secure}    No ${ANDROID_PACKAGE} window has FLAG_SECURE. A build made with DISABLE_SCREEN_CAPTURE_PREVENTION never has it.
 
 Screen Should Not Be Capture Protected
     ${secure}=    App Window Has Flag Secure

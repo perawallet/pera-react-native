@@ -20,6 +20,7 @@ import {
     or,
     isNull,
     sql,
+    notLike,
 } from 'drizzle-orm'
 import { unionAll } from 'drizzle-orm/sqlite-core'
 import { Decimal } from 'decimal.js'
@@ -27,10 +28,12 @@ import {
     toScopeKey,
     type ChainHoldingNative,
     type ChainScope,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     forEachWriteChunk,
     getDatabase,
+    openDatabaseSession,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { AssetsPeraSchema, PeraAssetType } from '@perawallet/wallet-core-assets'
@@ -75,6 +78,7 @@ export async function refreshAccountHoldings({
     scope,
     retain,
 }: UpsertAccountHoldingsParams): Promise<boolean> {
+    const session = openDatabaseSession()
     const scopeKey = toScopeKey(scope)
     const now = Date.now()
 
@@ -174,6 +178,8 @@ export async function refreshAccountHoldings({
 
     if (changed.length === 0 && removed.length === 0) return false
 
+    session.assertOpen()
+
     if (removed.length > 0) {
         await forEachWriteChunk(removed, async chunk => {
             await db
@@ -192,6 +198,7 @@ export async function refreshAccountHoldings({
         })
     }
 
+    session.assertOpen()
     if (changed.length > 0) {
         const rows = changed.map(h => ({
             accountAddress,
@@ -638,15 +645,25 @@ export async function getHeldAssetIdsByAccount({
 type DeleteAllAssetHoldingsForAccountParams = {
     db?: Database
     accountAddress: string
+    /** Chains another account still holds the address on; their rows stay. */
+    heldChainIds?: readonly ChainId[]
 }
 
 /** Deletes every holdings row for an account, across all networks. */
 export async function deleteAllAssetHoldingsForAccount({
     db = getDatabase(),
     accountAddress,
+    heldChainIds = [],
 }: DeleteAllAssetHoldingsForAccountParams): Promise<void> {
     await db
         .delete(AccountAssetHoldingsSchema)
-        .where(eq(AccountAssetHoldingsSchema.accountAddress, accountAddress))
+        .where(
+            and(
+                eq(AccountAssetHoldingsSchema.accountAddress, accountAddress),
+                ...heldChainIds.map(chainId =>
+                    notLike(AccountAssetHoldingsSchema.scope, `${chainId}/%`),
+                ),
+            ),
+        )
         .run()
 }

@@ -375,18 +375,30 @@ export interface SwapHandoffRecord {
     registeredAt: number
     /**
      * Set (durably) the moment algod accepts the group(s), before any other
-     * post-submit side effect. Its presence means the swap is on chain: a
-     * relaunch after a crash must replay the post-submit tail instead of
-     * re-submitting — algod would reject the duplicate and the landed swap
-     * would be flipped to "failed".
+     * post-submit side effect. Without `isUnknown` its presence means the swap
+     * is on chain: a relaunch after a crash must replay the post-submit tail
+     * instead of re-submitting — algod would reject the duplicate and the
+     * landed swap would be flipped to "failed".
      */
-    submission?: { txIds: string[]; submittedAt: number }
+    submission?: {
+        txIds: string[]
+        submittedAt: number
+        /**
+         * The last group's submit got no answer, so only the reconciler may
+         * settle the swap. Absent on records from before it was stored.
+         */
+        isUnknown?: boolean
+    }
 }
 
 export type SwapHandoffState = BaseStoreState & {
     /** Pending shared-account swap handoffs, keyed by signRequestId. */
     handoffs: Record<string, SwapHandoffRecord>
     registerHandoff: (record: SwapHandoffRecord) => void
-    markHandoffSubmitted: (signRequestId: string, txIds: string[]) => void
+    markHandoffSubmitted: (
+        signRequestId: string,
+        txIds: string[],
+        options: { isUnknown: boolean },
+    ) => void
     removeHandoff: (signRequestId: string) => void
 }

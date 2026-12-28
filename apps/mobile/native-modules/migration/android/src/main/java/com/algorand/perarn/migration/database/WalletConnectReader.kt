@@ -16,6 +16,7 @@ import android.database.sqlite.SQLiteDatabase
 import com.algorand.perarn.migration.bridge.BridgeReadFailure
 import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
 import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.LegacyReadLog
 import com.algorand.perarn.migration.bridge.failedRead
 import com.algorand.perarn.migration.bridge.valueOrNull
 import java.io.File
@@ -58,7 +59,9 @@ internal data class WcSessionStoreState(
 private fun JSONObject.optNonEmptyString(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() && it != "null" }
 
-// Without the session store a v1 session cannot reconnect, so a store that is present but unreadable fails the read.
+// A session without its state arrives with none of the fields it needs to reconnect, and JS skips and counts it. The
+// file never repairs itself, so a broken topic costs only its own session. A file that does not parse is a failed
+// read, never an empty one: JS finishes the step on `corrupt` and the wipe of the Pera 6 data stays refused.
 private fun readSessionStore(context: Context): LegacyRead<Map<String, WcSessionStoreState>> {
     val file = File(context.cacheDir, LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME)
     if (!file.exists()) return LegacyRead.Absent
@@ -67,7 +70,11 @@ private fun readSessionStore(context: Context): LegacyRead<Map<String, WcSession
         val root = JSONObject(file.readText())
         val out = HashMap<String, WcSessionStoreState>()
         for (topic in root.keys()) {
-            val state = root.optJSONObject(topic) ?: return failedRead(place, BridgeReadFailure.CORRUPT)
+            val state = root.optJSONObject(topic)
+            if (state == null) {
+                LegacyReadLog.failed(place, BridgeReadFailure.CORRUPT)
+                continue
+            }
             val clientData = state.optJSONObject("clientData")
             val peerData = state.optJSONObject("peerData")
             val approved = state.optJSONArray("approvedAccounts")?.let { arr ->

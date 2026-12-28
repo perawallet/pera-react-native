@@ -4,6 +4,7 @@ Documentation       PIN, duress PIN and lock screen keywords. A PIN set at the s
 ...                 lock; only the background auto-lock path needs the two-minute wait.
 Resource            app.resource
 Resource            feature_flags.resource
+Resource            accounts.resource
 
 
 *** Variables ***
@@ -262,11 +263,16 @@ Regular Pin Should Still Be Set
     ...    error=The regular PIN is gone, so a wipe ran when it should not have.
 
 Wallet Should Have Been Wiped
+    [Documentation]    The wipe clears the PIN and the accounts in separate steps, so either can survive alone.
+    [Arguments]    ${accounts}
     Switch Should Be    ${PIN_TOGGLE_ID}    ${False}
     # The switch also reads off for a moment before the PIN record loads.
     ${pin_set}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${CHANGE_PIN_BUTTON}    timeout=3s
     Should Not Be True    ${pin_set}    The regular PIN survived the duress PIN, so the wipe did not run.
+    @{left}=    Accounts In The Wallet
+    ${survived}=    Evaluate    sorted(set($accounts) & set($left))
+    Should Be Empty    ${survived}    The duress PIN left ${survived} in the wallet.
 
 Turn Pin Off
     [Documentation]    Suite setup and teardown: a PIN left on locks every later suite on its cold

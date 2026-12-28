@@ -275,10 +275,10 @@ E2E_PARALLEL=2 e2e/tools/plan.sh android
 E2E_PARALLEL=2 E2E_SESSION_REUSE=1 e2e/tools/plan.sh android --include cardORdiscover
 ```
 
-The workflow's `profile=critical` runs p0 journeys, while `profile=full` runs the normal full cloud
-selection. To run the affected-flow expression from a PR, use `profile=full` and `include=<expression>`.
-Critical and a custom include are mutually exclusive, so Robot's OR semantics cannot accidentally
-broaden the selection. The existing release smoke gate still selects its one `release-gate` journey.
+The workflow's `profile` picks what runs: `full` is the normal cloud selection, `critical` the p0 journeys,
+`core`, `money` and `secrets` one [smoke batch](#smoke-batches), and `affected` only the flows the branch changes.
+Only `full` takes a custom `include`: Robot joins several includes with OR, so a second one would broaden a batch
+instead of narrowing it. The release smoke gate still selects its one `release-gate` journey.
 
 The nightly run is started by Bitrise, not by the workflow's own schedule: the `nightly-builds` pipeline
 builds an E2E app per platform (`android-e2e`, `ios-e2e`; staging with `E2E_FIXTURES=1`, never
@@ -291,18 +291,54 @@ Compare cold and warm runs against the same app IDs, devices and selected scenar
 reuse by default. Compare both elapsed time and failures; a quicker run with missing scenarios is
 always rejected by the result verifier.
 
-## Which suites a change affects
+## Smoke batches
 
-`python e2e/tools/affected_flows.py` maps the files changed since `origin/main` (or `--files -`,
-one path per line) onto the suites in `tests/` and prints the `--include` expression that runs
-them. A path counts three ways, from the most exact to the coarsest: a testID the changed source
-declares that a suite locates; the app module or package the path belongs to (the tables in the
-script); and paths every screen depends on (navigation, bootstrap, native projects, the harness
-itself), which select the whole suite. Unmapped runtime modules, packages and shared mobile source
-also select every suite until a mapping is added. Docs, the browser app and unit tests select nothing. The
-pre-merge CI posts the result on every pull request, so the reviewer sees which device flows to
-run before merging; `--format json` feeds a script. When a module or package gets a suite, or a
-suite starts covering a new module, extend the tables in the script and its test.
+A batch is a Robot tag on existing scenarios, so any runner takes it as `--include`, and a scenario can sit in two.
+
+| Batch    | Tag             | What belongs in it                                                                                      |
+| -------- | --------------- | ------------------------------------------------------------------------------------------------------- |
+| Core     | `smoke-core`    | what most people open: creating a wallet, Home and its tabs, history, a relaunch, unlocking             |
+| Money    | `smoke-money`   | anything that moves value or tells the user how much and to whom: receive, send, swap, opt-in, rekey    |
+| Secrets  | `smoke-secrets` | anything that shows, stores, imports or wipes a key or a PIN, and every path that could lose an account |
+| Affected | none            | the flows a branch changes, worked out from its diff ([below](#which-flows-a-change-affects))           |
+
+```sh
+e2e/tools/run.sh android --include smoke-core
+E2E_FUNDED=1 e2e/tools/run.sh android --include smoke-money      # adds the cases that send, swap and opt in
+e2e/tools/run.sh android --include "$(python3 e2e/tools/affected_flows.py --format include)"
+```
+
+- **Without a funded wallet the money batch moves no money.** It proves quotes, reviews, fees and refusals; the cases
+  that sign and submit need `E2E_FUNDED=1` and the wallets in [Funded fixtures](#funded-fixtures), and the swap also
+  `PERA_E2E_SWAP_ALLOW_SPEND=1`. BrowserStack leaves them out while they carry `excludefromci`. The Sepolia send is the
+  exception: it runs whenever `E2E_ETHEREUM_FUNDED_MNEMONIC` is set.
+- **Read `left-out.md` before calling a batch green.** Each run lists there, and in its output, the scenarios its tags
+  asked for but its excludes dropped, and those that skipped, with the reason.
+- The secrets batch does not cover screenshot protection. Every E2E build turns it off, because Appium cannot drive a
+  protected screen, so `device.capture-protection.passphrase` needs a build with it on.
+- `affected` needs an app built from the branch. Bitrise refuses to build a commit that is not on main or a support
+  branch, so build it locally and run it on a device, or upload it and start the workflow on the branch with its `bs://` id.
+- Keep a batch small: replace a case rather than add one. `slow` and `wip` cases cannot join: every runner
+  excludes the first and BrowserStack the second. `test_smoke_batches.py` holds both rules.
+
+## Which flows a change affects
+
+`python3 e2e/tools/affected_flows.py` maps the files changed since `origin/main` (or `--files -`,
+one path per line) onto the suites in `tests/`. A path counts three ways, from the most exact to the coarsest:
+a testID the changed source declares that a suite locates; the app module or package the path belongs to (the
+tables in the script); and paths every screen depends on (navigation, bootstrap, native projects, the harness
+itself). An unmapped runtime path counts as shared until it gets a mapping.
+
+- The changed area's own suite runs in full, and so do the suites of a path that reaches only a few. Other suites the
+  change touches run their smoke cases, or every case when none of those can run unattended.
+- A shared path runs the three smoke batches, not the whole suite: that is the nightly's job. A change that sweeps
+  across many areas runs only smoke cases for the same reason, plus the suites that have none.
+- English text selects a suite only when a scenario reads the old wording. Other languages, `.web` files, code only
+  the extension loads, docs and unit tests select nothing.
+
+The pre-merge CI posts the result on every pull request, so the reviewer sees which device flows to
+run before merging; `--format json` feeds a script and `--format include` a runner. When a module or package gets a
+suite, or a suite starts covering a new module, extend the tables in the script and its test.
 Pass `--base <ref>` with `--files` to include testIDs removed or renamed since that ref. CI includes
 both sides of a file rename and reads the PR base revision, so deleted source still selects its flows.
 A new scenario needs its row in [COVERAGE.md](COVERAGE.md); `test_suite_contracts.py` fails without it.
@@ -432,11 +468,33 @@ that only ever alternates between passing and skipping is reported apart from th
 Compare passes from the same commit. A changed verdict is what flakiness looks like, but it is
 also what a fix looks like, so passes taken either side of one report the repaired cases as flaky.
 
+## Control map
+
+[COVERAGE.md](COVERAGE.md) maps journeys; `e2e/tools/control_map.py` maps what a finger or a keyboard lands on. It
+reads every button, input, switch, option and remote-config flag out of the app's source and names the scenarios
+that operate each one, on either platform:
+
+```sh
+e2e/.venv/bin/python e2e/tools/control_map.py --module card         # one app module, as Markdown
+e2e/.venv/bin/python e2e/tools/control_map.py --gaps --format json  # only what nothing operates
+```
+
+`operated` means a nightly scenario taps, types into or slides it; `local only` means only a scenario the nightly
+leaves out does; `seen` means a scenario waits for it and never uses it.
+
+A new control fails the harness checks until a scenario operates it or [control-gaps.txt](control-gaps.txt) lists it.
+Add a line there with a reason only when a device cannot run it; the lines without one are waiting for a scenario.
+`--prune` drops the lines a new scenario closed.
+
+The map is read from source, not from a run: it proves a step exists, not that the step passes. An ID built in a
+function rather than written at the control reads as `no testID`, so write the template where the control is drawn.
+
 ## Checking the suite without a device
 
 Install `e2e/requirements-dev.lock`, then run `e2e/tools/check.sh`. The pre-merge **E2E harness checks**
 job runs this command: helper and runner regression tests, scenario identity/priority/timeout
-contracts, and dry runs against both adapters. It needs no device or BrowserStack credentials.
+contracts, the control map below, and dry runs against both adapters. It needs no device or BrowserStack
+credentials.
 
 `robot --dryrun --variable PLATFORM:<android|ios> e2e/tests` resolves every keyword and argument
 count on each adapter, which is what catches a renamed or duplicated keyword; run it for both

@@ -36,6 +36,7 @@ import {
     isContactRecordKey,
     trackedContactId,
     isAccountRecordReadable,
+    isItemOfKinds,
     isAccountItemKey,
     isAccountKey,
     isAccountRecordKey,
@@ -52,6 +53,7 @@ import {
     type AddressBackupPayload,
     type BackupId,
     type BackupItemKey,
+    type BackupItemKind,
     type ContactBackupPayload,
     type ContactRecordPayload,
     type DeviceId,
@@ -65,7 +67,9 @@ import {
     buildPulledContacts,
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
-import { deleteItemIfPresent } from './pushDirty'
+import { deleteItemIfPresent, isKeylessItemOfKinds } from './pushDirty'
+import { KEYLESS_KINDS } from './serializeAccountItems'
+import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
     ContactImportSummary,
@@ -84,6 +88,7 @@ export type ReviewActionDeps = {
     importAccounts: SyncImportFn
     importContacts: ContactImportFn
     importPasskeys: PasskeyImportFn
+    isAborted: () => boolean
     readItems: (
         backupId: BackupId,
         deviceId: DeviceId,
@@ -112,6 +117,7 @@ export const reviewActionDeps = (deps: SyncEngineDeps): ReviewActionDeps => ({
     importAccounts: deps.importAccounts,
     importContacts: deps.importContacts,
     importPasskeys: deps.importPasskeys,
+    isAborted: deps.isAborted,
     readItems,
     deleteItem,
     decrypt: decryptItemPayload,
@@ -163,8 +169,18 @@ const accountAddressesIn = (state: SyncState, address: string): string[] => {
     return (key && state.items[key]?.addresses) || [address]
 }
 
-const recordSeedReference = (item: Optional<SyncItemState>): Nullable<string> =>
-    cachedRecordSeedReference(item?.record)
+/** Read from every record: one address can have a watched record beside the
+ *  one that derives from a seed. */
+const seedReferencesIn = (
+    state: SyncState,
+    keys: readonly BackupItemKey[],
+): string[] => [
+    ...new Set(
+        keys.flatMap(
+            key => cachedRecordSeedReference(state.items[key]?.record) ?? [],
+        ),
+    ),
+]
 
 const isSeedSecret = (state: SyncState, key: BackupItemKey): boolean =>
     state.items[key]?.accountType === BackupAccountType.hdSeed
@@ -193,15 +209,13 @@ const liveKeysFor = (state: SyncState, address: string): BackupItemKey[] =>
     keysFor(state, address).filter(isLiveIn(state))
 
 /** The seed secrets the account `address` derives from. */
-const seedKeysFor = (state: SyncState, address: string): BackupItemKey[] => {
-    const recordKey = recordKeyFor(state, address)
-    const seedReference = recordKey
-        ? recordSeedReference(state.items[recordKey])
-        : null
-    return seedReference
-        ? trackedKeysUnder(state, seedReference, BACKUP_SECRETS_KEY_PREFIX)
-        : []
-}
+const seedKeysFor = (state: SyncState, address: string): BackupItemKey[] =>
+    seedReferencesIn(
+        state,
+        trackedKeysUnder(state, address, BACKUP_ACCOUNT_RECORDS_KEY_PREFIX),
+    ).flatMap(seedReference =>
+        trackedKeysUnder(state, seedReference, BACKUP_SECRETS_KEY_PREFIX),
+    )
 
 /**
  * Forgets what the backup knew about an address so the next reconcile treats
@@ -240,13 +254,22 @@ export const markAccountForBackup = (
 export const keepAccountInBackup = (
     state: SyncState,
     address: string,
+): SyncState => holdAddressInBackup(state, address, false)
+
+/** `staysDirty` is for an address another account still holds here: its
+ *  unpushed edit has nothing else to push it. */
+const holdAddressInBackup = (
+    state: SyncState,
+    address: string,
+    staysDirty: boolean,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of liveKeysFor(state, address)) {
+        const item = items[key] as SyncItemState
         items[key] = {
-            ...(items[key] as SyncItemState),
+            ...item,
             pendingImport: true,
-            isDirty: false,
+            isDirty: staysDirty && item.isDirty,
             pendingDelete: false,
         }
     }
@@ -257,19 +280,26 @@ export const keepAccountInBackup = (
  * Holds the accounts a restore left off this device, as {@link
  * keepAccountInBackup} does for a removed one, so sync never imports them and
  * review offers them back. A seed one of the `kept` accounts derives from
- * stays live, whichever account's address it is filed under.
+ * stays live, whichever account's address it is filed under. Watching an
+ * address in `keptWatched` keeps only its watched items: an account left out
+ * at the same address is still held.
  */
 export const holdAccountsInBackup = (
     state: SyncState,
     held: readonly string[],
     kept: readonly string[],
+    keptWatched: readonly string[] = [],
 ): SyncState => {
-    const keptKeys = new Set(
-        kept.flatMap(address => [
+    const watchKinds = new Set([BackupAccountType.watch])
+    const keptKeys = new Set([
+        ...kept.flatMap(address => [
             ...keysFor(state, address),
             ...seedKeysFor(state, address),
         ]),
-    )
+        ...keptWatched
+            .flatMap(address => keysFor(state, address))
+            .filter(key => isItemOfKinds(state.items[key], watchKinds)),
+    ])
     const items = { ...state.items }
     for (const address of held) {
         for (const key of [
@@ -348,6 +378,19 @@ const seedReferenceOf = (collected: CollectedPayloads): Nullable<string> => {
     return null
 }
 
+const accountImportFailure = (
+    state: SyncState,
+    address: string,
+    reason: string,
+): { state: SyncState; summary: ImportSummary } => ({
+    state,
+    summary: {
+        imported: 0,
+        skippedDuplicate: 0,
+        failed: [{ address, reason }],
+    },
+})
+
 /** An HD account needs a second read: its key material lives under the seed's
  *  first derived address, not its own, and without it the import has no
  *  parent to derive from. A record restores every chain of the account. */
@@ -368,14 +411,7 @@ export const importFromBackup = async ({
         ? liveKeys.filter(key => !isAccountItemKey(key))
         : liveKeys
     if (readKeys.length === 0) {
-        return {
-            state,
-            summary: {
-                imported: 0,
-                skippedDuplicate: 0,
-                failed: [{ address, reason: 'Not present in the backup' }],
-            },
-        }
+        return accountImportFailure(state, address, 'Not present in the backup')
     }
 
     const fetched = await deps.readItems(deps.backupId, deps.deviceId, readKeys)
@@ -388,14 +424,11 @@ export const importFromBackup = async ({
     // Importing it would bring nothing back and clear the row; it stays held
     // for the version that can read it.
     if (collected.records.some(record => !isAccountRecordReadable(record))) {
-        return {
+        return accountImportFailure(
             state,
-            summary: {
-                imported: 0,
-                skippedDuplicate: 0,
-                failed: [{ address, reason: 'Needs a newer version of Pera' }],
-            },
-        }
+            address,
+            'Needs a newer version of Pera',
+        )
     }
 
     const seedReference = seedReferenceOf(collected)
@@ -417,7 +450,17 @@ export const importFromBackup = async ({
         }
     }
 
-    const summary = await deps.importAccounts(buildPulledAccounts(collected))
+    const accounts = buildPulledAccounts(collected)
+    if (accounts.length === 0)
+        return accountImportFailure(state, address, 'Could not be read')
+
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const summary = await deps.importAccounts(
+        accounts,
+        undefined,
+        deps.isAborted,
+    )
+    if (summary.failed.length > 0) return { state, summary }
 
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
@@ -516,17 +559,23 @@ const seedKeyToDelete = async (
 const deleteKeysFromBackup = async ({
     state,
     keys,
+    onlyKinds,
     deps,
 }: {
     state: SyncState
     keys: BackupItemKey[]
+    onlyKinds?: ReadonlySet<string>
     deps: ReviewActionDeps
 }): Promise<SyncState> => {
     const items = { ...state.items }
     for (const key of keys) {
         // Marked before the request, so a failure leaves a retry pushDirty can
         // finish rather than a delete the user asked for and never got.
-        items[key] = { ...(items[key] as SyncItemState), pendingDelete: true }
+        items[key] = {
+            ...(items[key] as SyncItemState),
+            pendingDelete: true,
+            pendingDeleteKinds: onlyKinds && [...onlyKinds],
+        }
         try {
             await deleteItemIfPresent(deps, key)
         } catch (error) {
@@ -556,19 +605,123 @@ export type BackupDeleteResult = {
     keys: BackupItemKey[]
 }
 
+/** The live keys of `address` an account that holds no key here must leave
+ *  alone: they belong to whoever signs for it. `ownKinds` are the kinds of
+ *  item the account itself writes; an item that can't be read is not one. */
+const keysOfAnotherHolder = (
+    state: SyncState,
+    address: string,
+    ownKinds: ReadonlySet<string>,
+    isSecretLive: (address: string) => boolean,
+): BackupItemKey[] => {
+    const live = liveKeysFor(state, address)
+    // An older client's watch account may have replaced the record's kind, so
+    // a secret outweighs what the record says.
+    if (accountAddressesIn(state, address).some(isSecretLive)) return live
+    return live.filter(key => !isItemOfKinds(state.items[key], ownKinds))
+}
+
+/** Whether the backup's copy of `address` is another holder's, so deleting it
+ *  is not this account's to offer. */
+export const isBackupOfAnotherHolder = (
+    state: Nullable<SyncState>,
+    address: string,
+    ownKinds: ReadonlySet<string>,
+): boolean =>
+    state !== null &&
+    keysOfAnotherHolder(
+        state,
+        address,
+        ownKinds,
+        each => liveKeyUnder(state, each, BACKUP_SECRETS_KEY_PREFIX) !== null,
+    ).length > 0
+
+const deleteOwnKindsFromBackup = async (
+    state: SyncState,
+    address: string,
+    ownKinds: ReadonlySet<string>,
+    deps: ReviewActionDeps,
+): Promise<BackupDeleteResult> => {
+    const kept = new Set(
+        // Hashed, not matched: a secret this device never decrypted has no
+        // cached address.
+        keysOfAnotherHolder(state, address, ownKinds, each =>
+            isLiveIn(state)(secretsItemKey(deps.hashAddress(each))),
+        ),
+    )
+    const keys = liveKeysFor(state, address).filter(key => !kept.has(key))
+    return {
+        state: await deleteKeysFromBackup({
+            state:
+                kept.size > 0
+                    ? holdAddressInBackup(state, address, true)
+                    : state,
+            keys,
+            onlyKinds: ownKinds,
+            deps,
+        }),
+        keys,
+    }
+}
+
+/** The records a review row of a kind that holds no key may delete, by the
+ *  rule a queued retry of that delete is held to. Null when the address has
+ *  records and none is the row's: its kind changed since the row was drawn,
+ *  or a secret of its own is filed under it. */
+const keylessRowKeys = (
+    state: SyncState,
+    address: string,
+    kinds: ReadonlySet<string>,
+): Nullable<BackupItemKey[]> => {
+    const own = liveKeysFor(state, address).filter(isAccountKey)
+    const keys = own.filter(key =>
+        isKeylessItemOfKinds(
+            state.items,
+            key,
+            state.items[key] as SyncItemState,
+            kinds,
+        ),
+    )
+    return own.length > 0 && keys.length === 0 ? null : keys
+}
+
+/** `ownKinds` is set when the account being removed holds no key: it deletes
+ *  only items of those kinds and keeps the rest for review. `reviewedKind` is
+ *  the kind shown on the review row being deleted; null when the backup's
+ *  copy is no longer that row's to delete. */
 export const deleteFromBackup = async ({
     state,
     address,
+    ownKinds,
+    reviewedKind,
     deps,
 }: {
     state: SyncState
     address: string
+    ownKinds?: Nullable<ReadonlySet<string>>
+    reviewedKind?: Nullable<BackupItemKind>
     deps: ReviewActionDeps
-}): Promise<BackupDeleteResult> => {
+}): Promise<Nullable<BackupDeleteResult>> => {
+    if (ownKinds)
+        return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
+    if (reviewedKind && KEYLESS_KINDS.has(reviewedKind)) {
+        const onlyKinds = new Set<string>([reviewedKind])
+        // Never the unrestricted delete below: a keyless row removes keyless
+        // records only, now or on a retry, and never a secret.
+        const keys = keylessRowKeys(state, address, onlyKinds)
+        if (keys === null) return null
+        const next = await deleteKeysFromBackup({
+            state,
+            keys,
+            onlyKinds,
+            deps,
+        })
+        return { state: next, keys }
+    }
     const recordKey = recordKeyFor(state, address)
     const keys =
         recordKey && isLiveIn(state)(recordKey)
-            ? await recordKeysToDelete(state, recordKey, address, deps)
+            ? await recordKeysToDelete(state, address, deps)
             : await legacyKeysToDelete(state, address, deps)
     return { state: await deleteKeysFromBackup({ state, keys, deps }), keys }
 }
@@ -577,24 +730,21 @@ export const deleteFromBackup = async ({
  *  bring the account back from those. */
 const recordKeysToDelete = async (
     state: SyncState,
-    recordKey: BackupItemKey,
     address: string,
     deps: ReviewActionDeps,
 ): Promise<BackupItemKey[]> => {
     const own = liveKeysFor(state, address)
-    const seedReference = recordSeedReference(state.items[recordKey])
-    const seedKey = seedReference
-        ? await seedKeyToDelete(
-              state,
-              own.filter(isAccountKey),
-              seedReference,
-              deps,
-          )
-        : null
-    return [
-        ...own.filter(key => !isSeedSecret(state, key)),
-        ...(seedKey ? [seedKey] : []),
-    ]
+    const keys = own.filter(key => !isSeedSecret(state, key))
+    for (const seedReference of seedReferencesIn(state, own)) {
+        const seedKey = await seedKeyToDelete(
+            state,
+            own.filter(isAccountKey),
+            seedReference,
+            deps,
+        )
+        if (seedKey) keys.push(seedKey)
+    }
+    return keys
 }
 
 const legacyKeysToDelete = async (
@@ -757,7 +907,10 @@ export const importContactFromBackup = async ({
         return contactImportFailure(state, id, 'Needs a newer version of Pera')
 
     const contacts = buildPulledContacts({ records, legacy })
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
     const summary = await deps.importContacts(contacts)
+    if (summary.failed.length > 0) return { state, summary }
+
     const byKey = new Map(fetched.map(item => [item.key, item]))
     const items = { ...state.items }
     for (const key of liveKeys) {
@@ -785,16 +938,21 @@ const passkeyKeysFor = (
         },
     )
 
-/** Mirror of `markContactForBackup`: dropping the tombstone rather than
- *  reviving it is what makes the re-upload correct, since the server deleted
- *  the key and it has to go back at version 0. */
+/** Mirror of `markContactForBackup`: a dead item's tombstone is dropped so it
+ *  goes back at version 0, and one the server still holds keeps its version,
+ *  or every push would conflict. */
 export const markPasskeyForBackup = (
     state: SyncState,
     credentialId: string,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of passkeyKeysFor(state, credentialId)) {
-        delete items[key]
+        const item = items[key] as SyncItemState
+        if (item.status === BackupItemStatus.ACTIVE && item.knownVer > 0) {
+            items[key] = { ...item, pendingDelete: false, pendingImport: false }
+        } else {
+            delete items[key]
+        }
     }
     return { ...state, items }
 }
@@ -927,7 +1085,11 @@ export const importPasskeyFromBackup = async ({
         }
     }
 
-    const summary = await deps.importPasskeys([{ payload, secret }])
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const summary = await deps.importPasskeys(
+        [{ payload, secret }],
+        deps.isAborted,
+    )
     // Still held, so the row stays and Add can work once its wallet or key is here.
     const failed = unwrittenPasskeys(summary)
     if (failed.length > 0) return { state, summary: { ...summary, failed } }

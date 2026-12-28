@@ -41,11 +41,13 @@ export const ImportAccountSupportOptionsContent = () => {
                     'onboarding.import_account.support_options.paste_passphrase',
                 )}
                 onPress={() => resolve('paste')}
+                testID='import_support_paste'
             />
             <PWListItem
                 icon='camera'
                 title={t('onboarding.import_account.support_options.scan_qr')}
                 onPress={() => resolve('scan')}
+                testID='import_support_scan'
             />
             <PWListItem
                 icon='info'
@@ -53,6 +55,7 @@ export const ImportAccountSupportOptionsContent = () => {
                     'onboarding.import_account.support_options.learn_more',
                 )}
                 onPress={() => resolve('learn-more')}
+                testID='import_support_learn_more'
             />
         </PWSheetLayout>
     )

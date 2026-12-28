@@ -49,6 +49,7 @@ export const ExpandableText = ({
                     }
                     onPress={() => setIsExpanded(!isExpanded)}
                     variant='linkPositive'
+                    testID='expandable_text_toggle'
                 />
             )}
         </>

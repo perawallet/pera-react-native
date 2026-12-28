@@ -64,7 +64,10 @@ const ready = (
         Pick<ReadySwapOrderOptInsParams, 'order'>,
 ) =>
     readySwapOrderOptIns({
-        destinationScope: PAYOUT_SCOPE,
+        quoted: {
+            destinationAddress: 'RECEIVER',
+            destinationAsset: { ...PAYOUT_SCOPE, assetId: '31566704' },
+        },
         ensureReceivable: vi.fn<EnsureSwapReceivable>(async () => true),
         isCancelled: () => false,
         ...overrides,
@@ -169,6 +172,28 @@ describe('readySwapOrderOptIns', () => {
             'the step is not on the payout chain',
             {},
             optInStep({ scope: SOURCE_SCOPE }),
+        ],
+        [
+            'the step names an account other than the quoted one',
+            {},
+            optInStep({
+                feeDelegation: {
+                    account: 'OTHER',
+                    includeAssetOptInMbr: true,
+                    optInAssetIds: ['31566704'],
+                },
+            }),
+        ],
+        [
+            'the step names an asset beside the quoted one',
+            {},
+            optInStep({
+                feeDelegation: {
+                    account: 'RECEIVER',
+                    includeAssetOptInMbr: true,
+                    optInAssetIds: ['31566704', '999'],
+                },
+            }),
         ],
         ['the swap was cancelled', { isCancelled: () => true }, optInStep()],
     ])('never signs an opt-in step when %s', async (_case, overrides, step) => {

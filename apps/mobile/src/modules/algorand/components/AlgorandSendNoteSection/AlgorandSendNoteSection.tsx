@@ -32,6 +32,7 @@ export const AlgorandSendNoteSection = ({
                     <PWTouchableOpacity
                         onPress={onEditNote}
                         style={styles.linkContainer}
+                        testID='send_confirm_edit_note'
                     >
                         <PWIcon
                             name='edit-pen'
@@ -44,7 +45,10 @@ export const AlgorandSendNoteSection = ({
                     </PWTouchableOpacity>
                 )}
                 {!note && (
-                    <PWTouchableOpacity onPress={onEditNote}>
+                    <PWTouchableOpacity
+                        onPress={onEditNote}
+                        testID='send_confirm_add_note'
+                    >
                         <PWText style={styles.link}>
                             {t('send_funds.add_note.button')}
                         </PWText>

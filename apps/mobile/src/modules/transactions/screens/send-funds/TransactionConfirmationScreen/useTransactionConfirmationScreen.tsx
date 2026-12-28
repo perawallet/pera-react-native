@@ -84,6 +84,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { NeutralSendFeeSection } from './NeutralSendFeeSection'
 import { useSendTotal, type UseSendTotalResult } from './useSendTotal'
 import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
+import { useNetworkStatus } from '@modules/network'
 
 type useTransactionConfirmationScreenResult = {
     asset: Maybe<PeraAsset>
@@ -178,9 +179,13 @@ export const useTransactionConfirmationScreen =
             [amount, asset],
         )
         const isFocused = useIsFocused()
-        const isFeeCoverageChecked = !sendFlowChainAdapters.has(scope.chainId)
         const nativeAsset = useNativeAsset(scope)
         const isNativeAssetId = useIsNativeAssetId(scope)
+        // Algorand's amount step already sizes a native send against its reserve
+        // and close-out, but holds nothing back for an asset send's fee.
+        const isFeeCoverageChecked =
+            !sendFlowChainAdapters.has(scope.chainId) ||
+            !isNativeAssetId(selectedAssetId)
         const isMaxNativeSend =
             isMaxAmount &&
             isFeeCoverageChecked &&
@@ -220,8 +225,11 @@ export const useTransactionConfirmationScreen =
                     : undefined,
             [isFeeCoverageChecked, selectedAccount, nativeAsset.assetId, scope],
         )
-        const { data: nativeSpendable } =
-            useSpendableBalanceQuery(nativeSpendableInput)
+        const {
+            data: nativeSpendable,
+            isError: isSpendableError,
+            refresh: refreshSpendable,
+        } = useSpendableBalanceQuery(nativeSpendableInput)
 
         // The amount step sized MAX at the stored speed; the review re-sizes it to the speed picked
         // here, so switching speed never leaves a shortfall or extra unspent fee. The fee is priced at
@@ -328,8 +336,7 @@ export const useTransactionConfirmationScreen =
         const networkName = chainDisplayNameOf(scope.chainId) ?? scope.chainId
 
         // A node refuses a send its native balance can't cover at the selected
-        // preset's worst-case fee, so check that before signing. Algorand's
-        // amount step already sizes the send against its reserve and close-out.
+        // preset's worst-case fee, so check that before signing.
         const feeShortfall = useMemo(() => {
             if (
                 !isFeeCoverageChecked ||
@@ -374,7 +381,9 @@ export const useTransactionConfirmationScreen =
                           fee: maxFeeLabel,
                       })
                     : t(
-                          'send_funds.confirmation.fee_shortfall.body_non_native',
+                          feePresets
+                              ? 'send_funds.confirmation.fee_shortfall.body_non_native'
+                              : 'send_funds.confirmation.fee_shortfall.body_fixed_fee',
                           {
                               fee: maxFeeLabel,
                               network: networkName,
@@ -385,6 +394,7 @@ export const useTransactionConfirmationScreen =
         }, [
             isFeeCoverageChecked,
             maxFeeAmount,
+            feePresets,
             nativeSpendable,
             baseUnitAmount,
             isMaxNativeSend,
@@ -400,13 +410,29 @@ export const useTransactionConfirmationScreen =
             !maxFeeAmount ||
             (isFeeCoverageChecked && (!nativeSpendable || !baseUnitAmount))
 
+        const { hasInternet } = useNetworkStatus()
+        // Offline the fee read pauses without an error; with no fee held it
+        // counts as failed so the reason and a retry show.
+        const isFeeFailed = isFeeError || (!hasInternet && !maxFeeAmount)
         const feeError = useMemo((): Optional<FeeErrorNotice> => {
-            if (!isFeeError) return undefined
-            return {
-                ...feeErrorCopy(feeEstimateError, t),
-                isRetrying: isFeeRetrying,
+            if (isFeeFailed) {
+                return {
+                    ...feeErrorCopy(feeEstimateError, t),
+                    isRetrying: isFeeRetrying,
+                }
             }
-        }, [isFeeError, feeEstimateError, isFeeRetrying, t])
+            if (!isSpendableError) return undefined
+            return {
+                title: t('send_funds.input.unreadable_title'),
+                body: t('send_funds.input.unreadable_body'),
+                canRetry: true,
+                isRetrying: false,
+            }
+        }, [isFeeFailed, feeEstimateError, isFeeRetrying, isSpendableError, t])
+        const retryFee = useCallback(() => {
+            if (isFeeFailed) refreshFee()
+            if (isSpendableError) refreshSpendable()
+        }, [isFeeFailed, refreshFee, isSpendableError, refreshSpendable])
 
         const sendTotal = useSendTotal({
             scope,
@@ -527,6 +553,6 @@ export const useTransactionConfirmationScreen =
             feeShortfall,
             isFeeCoveragePending,
             feeError,
-            retryFee: refreshFee,
+            retryFee,
         }
     }

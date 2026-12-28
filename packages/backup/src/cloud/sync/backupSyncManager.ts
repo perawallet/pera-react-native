@@ -14,6 +14,10 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { config } from '@perawallet/wallet-core-config'
 import {
+    openDatabaseSession,
+    type DatabaseSession,
+} from '@perawallet/wallet-core-database'
+import {
     withBackupAuthSecretKey,
     withBackupEncryptionKey,
     withBackupItemKey,
@@ -27,9 +31,13 @@ import {
     isContactBackedUp,
     isPasskeyBackedUp,
     type BackupItemKey,
+    type BackupItemKind,
     type SyncState,
 } from '../models'
-import { accountAddressesOf } from './serializeAccountItems'
+import {
+    accountAddressesOf,
+    keylessBackupKindsOf,
+} from './serializeAccountItems'
 import { buildBackupWebSocketToken } from '../crypto/buildBackupWebSocketToken'
 import { withItemKeyHasher } from '../crypto/itemKeyHash'
 import {
@@ -55,6 +63,7 @@ import { mergeSyncState } from './mergeSyncState'
 import { syncBackup } from './syncBackup'
 import { pullBackupDeltas } from './pullBackupDeltas'
 import { fetchManifestOrNull } from './rebuildFromManifest'
+import { discoverOwedChains } from './discoverOwedChains'
 import { serializeAccountForBackup } from './serializeAccountForBackup'
 import { createBackupSyncStatePort } from './backupSyncStatePort'
 import { backupBusyItemKey, type BackupReviewItemKind } from './busyItems'
@@ -143,6 +152,10 @@ export class BackupSyncManager {
     /** The stored state the run in flight started from, or that an edit made
      *  here since left. Anything else in the store is another page's write. */
     private runBase: Nullable<SyncState> = null
+    /** What the run in flight has imported so far; a stop keeps it. */
+    private imported: SyncState['items'] = {}
+    /** Over once this or another extension page has wiped the wallet. */
+    private session: DatabaseSession = openDatabaseSession()
     private accountsFingerprint = ''
     private contactsFingerprint = ''
     private settingsFingerprint = ''
@@ -159,6 +172,8 @@ export class BackupSyncManager {
     private hold<T>(work: () => Promise<T>): Promise<T> {
         this.state.setIsSyncing(true)
         this.startFromSyncState()
+        this.imported = {}
+        this.session = openDatabaseSession()
         const run = (async () => {
             try {
                 return await work()
@@ -178,9 +193,24 @@ export class BackupSyncManager {
         return this.runBase
     }
 
-    /** Drops a run's result once its backup was turned off or replaced. */
+    /** Keeps what a stopped run had imported, or the next sync would take it
+     *  for new local edits and push it over a later change from another device.
+     *  The cursor stays, so the rest is read again. */
+    private commitStopped(backupId: string, stamped?: SyncState): void {
+        if (!stamped && Object.keys(this.imported).length === 0) return
+        // One write: a second one would let a stamped edit win over the import.
+        const base = stamped ?? this.runBase ?? createEmptySyncState(backupId)
+        this.commitSyncState(
+            { ...base, items: { ...base.items, ...this.imported } },
+            backupId,
+        )
+    }
+
+    /** Drops a run's result once its backup was turned off or replaced, or the
+     *  wallet was wiped. */
     private commitSyncState(next: SyncState, backupId: string): void {
-        if (this.state.getBackupId() !== backupId) return
+        if (this.state.getBackupId() !== backupId || !this.session.isOpen())
+            return
         const edits = this.pendingLocalEdits
         this.pendingLocalEdits = []
         const merged = mergeSyncState({
@@ -314,6 +344,9 @@ export class BackupSyncManager {
                         getSettings: () => this.deps.sources.getSettings(),
                         importSettings: settings =>
                             this.deps.sources.importSettings(settings),
+                        onImported: items => {
+                            this.imported = { ...this.imported, ...items }
+                        },
                     }
                     const stored =
                         this.startFromSyncState() ??
@@ -379,7 +412,10 @@ export class BackupSyncManager {
             if (!ctx) return false
             const next = await this.withEngineDeps(ctx, (deps, state) =>
                 run(state, deps),
-            )
+            ).catch((error: unknown) => {
+                if (error instanceof BackupSyncAbortedError) return null
+                throw error
+            })
             if (!next) return false
             this.commitSyncState(next, ctx.backupId)
             return true
@@ -439,37 +475,81 @@ export class BackupSyncManager {
         run: (
             state: SyncState,
             deps: SyncEngineDeps,
-        ) => Promise<BackupDeleteResult>,
+        ) => Promise<Nullable<BackupDeleteResult>>,
     ): Promise<BackupActionOutcome> {
-        let deleted: BackupItemKey[] = []
+        const outcome = { keys: [] as BackupItemKey[], isRefused: false }
         const staged = await this.withExclusiveState(async (state, deps) => {
             const result = await run(state, deps)
-            deleted = result.keys
+            if (!result) {
+                outcome.isRefused = true
+                return state
+            }
+            outcome.keys = result.keys
             return result.state
         })
-        if (!staged) return 'refused'
-        return areKeysDeletedFromBackup(this.state.getSyncState(), deleted)
+        if (!staged || outcome.isRefused) return 'refused'
+        return areKeysDeletedFromBackup(this.state.getSyncState(), outcome.keys)
             ? 'settled'
             : 'queued'
     }
 
-    deleteAccountFromBackup(address: string): Promise<BackupActionOutcome> {
+    /** `accountId` names the local account being removed, since another one
+     *  can hold the same address. Without one the backup's copy goes whole:
+     *  review only offers that for an account that is not on this device. */
+    deleteAccountFromBackup(
+        address: string,
+        {
+            accountId,
+            reviewedKind,
+        }: {
+            /** The account being removed, as two can share an address. */
+            accountId?: string
+            /** The kind on the review row being deleted. */
+            reviewedKind?: Nullable<BackupItemKind>
+        } = {},
+    ): Promise<BackupActionOutcome> {
+        const find = () =>
+            this.deps.sources.listAccounts().find(({ id }) => id === accountId)
+        const requested = find()
+        const wasKeyless =
+            requested !== undefined && keylessBackupKindsOf(requested) !== null
         return this.trackAction('account', address, 'delete', () =>
             this.runDelete(async (state, deps) => {
+                // Read here: the delete waited behind a sync, which can remove
+                // the account, bring in its key under the same id, or add one
+                // at an address review offered as held by none.
+                const account = find()
+                const ownKinds = account && keylessBackupKindsOf(account)
+                const isHeld = this.deps.sources
+                    .listAccounts()
+                    .some(each => accountAddressesOf(each).includes(address))
+                if (accountId === undefined ? isHeld : !account) return null
+                if (wasKeyless && ownKinds === null) return null
                 // One address at a time, so the seed outlives every sibling
                 // that still derives from it and goes with the last.
                 let current = state
                 const keys: BackupItemKey[] = []
-                for (const each of this.addressesOf(address)) {
+                let isRefused = false
+                for (const each of account
+                    ? accountAddressesOf(account)
+                    : [address]) {
                     const result = await deleteFromBackup({
                         state: current,
                         address: each,
+                        ownKinds,
+                        reviewedKind,
                         deps: reviewActionDeps(deps),
                     })
+                    if (!result) {
+                        isRefused = true
+                        continue
+                    }
                     current = result.state
                     keys.push(...result.keys)
                 }
-                return { state: current, keys }
+                return isRefused && keys.length === 0
+                    ? null
+                    : { state: current, keys }
             }),
         )
     }
@@ -768,9 +848,27 @@ export class BackupSyncManager {
         backupId: string
         deviceId: string
     }): Promise<void> {
+        const epoch = this.stopEpoch
+        await this.pullAndPush(ctx)
+        await discoverOwedChains(() => this.wasInterrupted(epoch))
+    }
+
+    private async pullAndPush(ctx: {
+        backupId: string
+        deviceId: string
+    }): Promise<void> {
+        const stamped: { state?: SyncState } = {}
         try {
             const next = await this.withEngineDeps(ctx, (deps, state) =>
-                syncBackup(deps, state),
+                syncBackup(
+                    {
+                        ...deps,
+                        onEditsStamped: edited => {
+                            stamped.state = edited
+                        },
+                    },
+                    state,
+                ),
             )
             if (next) {
                 this.commitSyncState(next, ctx.backupId)
@@ -781,7 +879,10 @@ export class BackupSyncManager {
             }
         } catch (error) {
             // A stop mid-run is deliberate, not a failed sync.
-            if (error instanceof BackupSyncAbortedError) return
+            if (error instanceof BackupSyncAbortedError) {
+                this.commitStopped(ctx.backupId, stamped.state)
+                return
+            }
             if (isBackupDeletedFailure(error)) {
                 await this.handleBackupDeleted(ctx.backupId)
                 return
@@ -795,7 +896,8 @@ export class BackupSyncManager {
             const s =
                 error instanceof BackupPushIncompleteError
                     ? error.state
-                    : (this.state.getSyncState() ??
+                    : (stamped.state ??
+                      this.state.getSyncState() ??
                       createEmptySyncState(ctx.backupId))
             this.commitSyncState(
                 { ...s, lastSyncResult: 'FAILED' },
@@ -821,7 +923,10 @@ export class BackupSyncManager {
                 )
                 if (next) this.commitSyncState(next, ctx.backupId)
             } catch (error) {
-                if (error instanceof BackupSyncAbortedError) return
+                if (error instanceof BackupSyncAbortedError) {
+                    this.commitStopped(ctx.backupId)
+                    return
+                }
                 if (isBackupDeletedFailure(error)) {
                     await this.handleBackupDeleted(ctx.backupId)
                     return
@@ -844,19 +949,22 @@ export class BackupSyncManager {
             withAuthSecretKey: withBackupAuthSecretKey,
             buildToken: buildBackupWebSocketToken,
             socketFactory: this.deps.socketFactory,
-            onEvent: event => void this.handleSocketEvent(event),
+            onEvent: event => void this.handleSocketEvent(event, ctx.backupId),
         })
         void this.socket.connect()
     }
 
-    async handleSocketEvent(event: BackupWebSocketEvent): Promise<void> {
+    async handleSocketEvent(
+        event: BackupWebSocketEvent,
+        backupId = this.state.getBackupId(),
+    ): Promise<void> {
         switch (event.kind) {
             case 'itemsUpdated': {
                 await this.runPull()
                 break
             }
             case 'backupDeleted': {
-                await this.handleBackupDeleted(this.state.getBackupId())
+                await this.handleBackupDeleted(backupId)
                 break
             }
             default: {

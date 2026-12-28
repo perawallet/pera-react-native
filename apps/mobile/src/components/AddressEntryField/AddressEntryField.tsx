@@ -69,6 +69,7 @@ export const AddressEntryField = ({
                             name='camera'
                             onPress={showScanner}
                             accessibilityLabel={t('address_entry.scan_qr')}
+                            testID='address_entry_scan_button'
                         />
                     ) : undefined
                 }

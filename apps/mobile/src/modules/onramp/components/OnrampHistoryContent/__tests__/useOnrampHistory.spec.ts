@@ -76,6 +76,7 @@ const makeQueryResult = (
     isLoading: false,
     isFetchingNextPage: false,
     isError: false,
+    isPaused: false,
     isAccountNotOnDevice: false,
     error: null,
     hasNextPage: false,
@@ -177,6 +178,7 @@ describe('useOnrampHistory', () => {
     it('passes through isLoading, isFetchingNextPage, and isError from the query', () => {
         vi.mocked(useRampHistoryInfiniteQuery).mockReturnValue(
             makeQueryResult({
+                items: [],
                 isLoading: true,
                 isFetchingNextPage: true,
                 isError: true,
@@ -205,5 +207,26 @@ describe('useOnrampHistory', () => {
         expect(mockRequestBottomSheet).toHaveBeenCalledWith(
             expect.objectContaining({ contents: expect.anything() }),
         )
+    })
+
+    it('keeps the loaded orders when a later read fails', () => {
+        vi.mocked(useRampHistoryInfiniteQuery).mockReturnValue(
+            makeQueryResult({ isError: true }),
+        )
+
+        const { result } = renderHook(() => useOnrampHistory())
+
+        expect(result.current.isError).toBe(false)
+        expect(result.current.items).toBe(ITEMS)
+    })
+
+    it('reads as offline when nothing loaded and the read waits for a connection', () => {
+        vi.mocked(useRampHistoryInfiniteQuery).mockReturnValue(
+            makeQueryResult({ items: [], isPaused: true }),
+        )
+
+        const { result } = renderHook(() => useOnrampHistory())
+
+        expect(result.current.isOffline).toBe(true)
     })
 })

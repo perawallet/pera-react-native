@@ -12,6 +12,7 @@
 
 import type { AlgorandTransactionView } from '../models/transaction-view'
 import { encodeAlgorandAddress } from './addresses'
+import { getAssetConfigType } from './transactions'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { TransactionWarning } from '@perawallet/wallet-core-signing'
 
@@ -36,6 +37,26 @@ const appCallWarningOf = (
               targetId: applicationId.toString(),
           }
         : null
+}
+
+const assetConfigWarningOf = (
+    tx: AlgorandTransactionView,
+): Nullable<TransactionWarning> => {
+    const { assetId, params } = tx.assetConfigTransaction ?? {}
+    if (!assetId) return null
+    const subject = { senderAddress: tx.sender, targetId: assetId.toString() }
+    return getAssetConfigType(tx) === 'destroy'
+        ? { type: 'asset-destroy', ...subject }
+        : {
+              type: 'asset-roles',
+              ...subject,
+              roles: {
+                  manager: params?.manager,
+                  reserve: params?.reserve,
+                  freeze: params?.freeze,
+                  clawback: params?.clawback,
+              },
+          }
 }
 
 export const aggregateTransactionWarnings = (
@@ -92,6 +113,19 @@ export const aggregateTransactionWarnings = (
             const appCallWarning = appCallWarningOf(tx)
             if (appCallWarning) {
                 warnings.push(appCallWarning)
+            }
+
+            const assetConfigWarning = assetConfigWarningOf(tx)
+            if (assetConfigWarning) {
+                warnings.push(assetConfigWarning)
+            }
+
+            if (tx.keyregTransaction?.nonParticipation) {
+                warnings.push({
+                    type: 'non-participation',
+                    senderAddress: tx.sender,
+                    targetAddress: tx.sender,
+                })
             }
         }
 

@@ -108,11 +108,18 @@ describe('useBackupReviewActionMutation', () => {
 
         act(() => result.current.mutate({ action: 'backUp', id: 'A' }))
         act(() => result.current.mutate({ action: 'add', id: 'B' }))
-        act(() => result.current.mutate({ action: 'delete', id: 'C' }))
+        act(() =>
+            result.current.mutate({
+                action: 'delete',
+                id: 'C',
+                accountKind: 'watch',
+            }),
+        )
 
         await waitFor(() =>
             expect(managerMock.deleteAccountFromBackup).toHaveBeenCalledWith(
                 'C',
+                { reviewedKind: 'watch' },
             ),
         )
         expect(managerMock.backUpAccount).toHaveBeenCalledWith('A')

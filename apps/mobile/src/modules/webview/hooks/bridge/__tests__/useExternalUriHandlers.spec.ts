@@ -179,6 +179,37 @@ describe('useExternalUriHandlers', () => {
             expect(sent).toContain('"result":{"supported":true}')
         })
 
+        it('answers unsupported when the OS refuses the question', async () => {
+            vi.mocked(Linking.canOpenURL).mockRejectedValue(
+                new Error('not declared'),
+            )
+            const { webview, handlers } = render()
+
+            handlers.canOpenURI(
+                bridgeMessage('21', 'canOpenURI', { uri: 'custom://uri' }),
+                TRUSTED,
+            )
+            await flushPromises()
+
+            const sent = injectedScript(webview)
+            expect(sent).toContain('"id":"21"')
+            expect(sent).toContain('"result":{"supported":false}')
+        })
+
+        it('answers unsupported, without asking the OS, for a uri that is no string', () => {
+            const { webview, handlers } = render()
+
+            handlers.canOpenURI(
+                bridgeMessage('22', 'canOpenURI', { uri: 123 }),
+                TRUSTED,
+            )
+
+            expect(Linking.canOpenURL).not.toHaveBeenCalled()
+            expect(injectedScript(webview)).toContain(
+                '"result":{"supported":false}',
+            )
+        })
+
         it('answers InvalidParams when the uri is missing', () => {
             const { webview, handlers } = render()
 

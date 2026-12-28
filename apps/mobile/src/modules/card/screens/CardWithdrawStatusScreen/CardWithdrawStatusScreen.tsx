@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     PWButton,
     PWScreen,
@@ -19,6 +20,7 @@ import {
 } from '@components/core'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { useLanguage } from '@hooks/useLanguage'
+import { CardBalanceUnavailable } from '../../components/CardBalanceUnavailable'
 import { CardStepRow } from '../../components/CardStepRow'
 import { useCardWithdrawStatusScreen } from './useCardWithdrawStatusScreen'
 import { useStyles } from './styles'
@@ -31,6 +33,9 @@ export const CardWithdrawStatusScreen = () => {
         amountDisplay,
         hasPending,
         isLoading,
+        isUnavailable,
+        isOffline,
+        onRetry,
         secondsUntilReady,
         isReady,
         isCompleting,
@@ -129,7 +134,14 @@ export const CardWithdrawStatusScreen = () => {
                         </PWView>
                     </>
                 )}
-                {!isLoading && !hasPending && (
+                {isUnavailable && (
+                    <CardBalanceUnavailable
+                        isOffline={isOffline}
+                        onRetry={onRetry}
+                        errorBodyKey={i18nKey('peraCard.withdraw.status_error')}
+                    />
+                )}
+                {!isLoading && !isUnavailable && !hasPending && (
                     <PWText
                         variant='bodyLarge'
                         style={styles.muted}

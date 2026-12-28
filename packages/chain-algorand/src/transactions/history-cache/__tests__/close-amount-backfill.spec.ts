@@ -13,11 +13,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
+    clearDatabase,
     runMigrations,
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     getTransactionHistory,
     historyChainAdapters,
@@ -80,6 +82,43 @@ describe('backfillMissingCloseAmounts', () => {
         historyChainAdapters.reset()
     })
 
+    it.each([
+        ['answers', async () => '1'],
+        ['fails', () => Promise.reject(new Error('offline'))],
+    ])(
+        'asks for no further row, and logs nothing, when a lookup %s after the database was cleared',
+        async (_outcome, settle) => {
+            await upsertTransactions({
+                db,
+                items: [makeTx({ id: 'TX1' }), makeTx({ id: 'TX2' })],
+                accountAddress: 'ACCT1',
+                scope: {
+                    chainId: ALGORAND_CHAIN_ID,
+                    networkId: 'mainnet',
+                } as const,
+            })
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            const fetchCloseAmount = vi.fn(async () => {
+                await clearDatabase(db)
+                return settle()
+            })
+
+            await backfillMissingCloseAmounts({
+                db,
+                scope: {
+                    chainId: ALGORAND_CHAIN_ID,
+                    networkId: 'mainnet',
+                } as const,
+                accountAddress: 'ACCT1',
+                fetchCloseAmount,
+            })
+
+            expect(fetchCloseAmount).toHaveBeenCalledOnce()
+            expect(warn).not.toHaveBeenCalled()
+            warn.mockRestore()
+        },
+    )
+
     it('fetches the chain value for stale close rows and heals them in place', async () => {
         await upsertTransactions({
             db,
@@ -141,7 +180,7 @@ describe('backfillMissingCloseAmounts', () => {
                 accountAddress: 'ACCT1',
                 fetchCloseAmount,
             }),
-        ).resolves.toBeUndefined()
+        ).resolves.toBe(false)
 
         const [row] = await getTransactionHistory({
             db,
@@ -173,7 +212,7 @@ describe('backfillMissingCloseAmounts', () => {
         })
         const fetchCloseAmount = vi.fn()
 
-        await backfillMissingCloseAmounts({
+        const isSettled = await backfillMissingCloseAmounts({
             db,
             scope: {
                 chainId: ALGORAND_CHAIN_ID,
@@ -183,6 +222,7 @@ describe('backfillMissingCloseAmounts', () => {
             fetchCloseAmount,
         })
 
+        expect(isSettled).toBe(true)
         expect(fetchCloseAmount).not.toHaveBeenCalled()
     })
 

@@ -23,6 +23,7 @@ import {
 import {
     type LedgerAccount,
     classifyLedgerError,
+    closeLedgerTransport,
     withLedgerConfirmationTimeout,
     withLedgerConnectionTimeout,
 } from '@perawallet/wallet-core-ledger'
@@ -312,6 +313,11 @@ export const useLedgerSelectAccountsScreen =
                             .catch(() => {})
                         throw connectError
                     }
+                    if (!isMounted()) {
+                        transportRef.current.disconnect().catch(() => {})
+                        transportRef.current = null
+                        return
+                    }
                 }
 
                 const nextIndex =
@@ -339,8 +345,9 @@ export const useLedgerSelectAccountsScreen =
                 // The lib caches one transport per device, so a handle that
                 // just failed is likely wedged (dead link or busy exchange).
                 // Release it and reconnect fresh on the next tap.
-                transportRef.current?.disconnect().catch(() => {})
+                const failedTransport = transportRef.current
                 transportRef.current = null
+                if (failedTransport) await closeLedgerTransport(failedTransport)
                 if (!isMounted()) return
                 const error = classifyLedgerError(err)
                 const preset = getLedgerErrorPreset(

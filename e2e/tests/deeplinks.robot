@@ -34,6 +34,19 @@ Watch Account Link Prefills The Address
     Input Should Hold    watch_account_address_input    ${LINK_ADDRESS}    timeout=15s
     Page Should Contain Element    ${WATCH_SUBMIT_BUTTON}
 
+Address Link Offers To Save Or Watch The Address
+    [Tags]    id:deeplinks.address-actions    p1
+    Start With No Contacts
+    Open Deeplink    ${ADDRESS_LINK}
+    Wait Until Page Contains Element    tid=account-actions-add-contact    timeout=15s
+    Tap Until Gone    tid=account-actions-add-contact    tid=account-actions-add-contact
+    Wait Until Page Contains Element    ${CONTACT_ADDRESS_ROW_ALGORAND}    timeout=15s
+    Go Home
+    Open Deeplink    ${ADDRESS_LINK}
+    Wait Until Page Contains Element    tid=account-actions-watch-address    timeout=15s
+    Tap Until Gone    tid=account-actions-watch-address    tid=account-actions-watch-address
+    Input Should Hold    watch_account_address_input    ${LINK_ADDRESS}    timeout=15s
+
 Account Detail Link Lands On Home
     [Tags]    id:deeplinks.account-detail    p1
     ${address}=    Suite Account Address
@@ -61,7 +74,7 @@ Invalid Algorand Link Is Ignored
     Wait Until Page Contains Element    ${PIN_TOGGLE}    timeout=15s
 
 ALGO Transfer Link Prefills Send And Refuses An Unfunded Sender
-    [Tags]    id:deeplinks.algo-transfer.warm    p0
+    [Tags]    id:deeplinks.algo-transfer.warm    p0    smoke-core    smoke-money
     Open Deeplink    ${ALGO_TRANSFER_LINK}
     Send Amount Should Be Prefilled
     Next Should Be Refused For Lack Of Funds
@@ -104,7 +117,7 @@ Asset Opt-In Link Asks For An Account Then Shows The Opt-In
     Page Should Contain Text    ${OPT_IN_ASSET_ID}
 
 Link Fired While Locked Waits For The PIN
-    [Tags]    id:deeplinks.locked.resumes-after-unlock    p1
+    [Tags]    id:deeplinks.locked.resumes-after-unlock    p1    smoke-core
     [Setup]    Run Keywords    Start With No Contacts    AND    Start On Security
     Require Regular Pin
     Lock By Restart

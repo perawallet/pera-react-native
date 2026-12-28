@@ -38,7 +38,7 @@ Every Encryption Passphrase Word Is Readable
     [Documentation]    The id sits on the grid cell, whose own text is empty. If it moved onto the word's
     ...                PWText, getTestProps would overwrite the word with the id and every cell would
     ...                read back as an id while the screen still looks right.
-    [Tags]    id:cloud-backup.setup.passphrase-readable    p1
+    [Tags]    id:cloud-backup.setup.passphrase-readable    p1    smoke-secrets
     Start At Setup Passphrase
     Passphrase Cells Should Be Readable Words
 
@@ -82,7 +82,7 @@ A Wrong Word Is Refused On Submit
     ...                checked on submit. The toast is the positive proof: "still on verify" alone also
     ...                describes a submit that never fired. Refused before registration, so this
     ...                needs no backend key.
-    [Tags]    id:cloud-backup.verify.wrong-word    p1
+    [Tags]    id:cloud-backup.verify.wrong-word    p1    smoke-secrets
     Start At Verify Quiz
     ${wrong}=    Answer Verify Quiz    wrong_index=0
     Tap    ${CB_VERIFY_PROCEED}
@@ -169,7 +169,7 @@ Restore With Passphrase And Key Lists The Backed Up Account
     ...                selection, whose rows come from the remote backup: the account is already in the
     ...                wallet, so importing it proves nothing more. After the cases that share this wallet, as it leaves the
     ...                backup off.
-    [Tags]    id:cloud-backup.restore.passphrase-and-key    p1    needs-backend
+    [Tags]    id:cloud-backup.restore.passphrase-and-key    p1    needs-backend    smoke-secrets
     Skip Unless Backend Keyed
     Start With Fresh Backup Credentials
     Turn Off Cloud Backup
@@ -185,7 +185,7 @@ Turning Off Warns About An Account Only The Cloud Protects
     ...                safe, so the confirmation lists it and offers to back it up first instead of the
     ...                plain confirm. Needs the funded wallet the backup suite builds, and resets to a
     ...                fresh one so no later case meets this layout. Skips before wiping anything.
-    [Tags]    id:cloud-backup.turn-off.at-risk    p1    needs-backend    needs-funded    excludefromci
+    [Tags]    id:cloud-backup.turn-off.at-risk    p1    needs-backend    needs-funded    excludefromci    smoke-secrets
     [Timeout]    10 minutes
     [Teardown]    Leave At Risk Case
     Skip Unless Backend Keyed

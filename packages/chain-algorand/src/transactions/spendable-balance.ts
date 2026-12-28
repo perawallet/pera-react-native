@@ -13,6 +13,7 @@
 import { Decimal } from 'decimal.js'
 import {
     addressOn,
+    fetchAndPersistAccount,
     fetchOnChainAccountState,
     getAccountChainStateRow,
     getAccountHoldings,
@@ -121,10 +122,16 @@ export const readAlgorandSpendableBalance = async ({
         return { balance, max: balance, reserved: ZERO }
     }
 
-    const row = await getAccountChainStateRow({
+    let row = await getAccountChainStateRow({
         accountAddress: address,
         scope,
     })
+    if (!row) {
+        // No row means never synced, not empty: read the chain, and fail
+        // rather than report a zero balance the send would be refused for.
+        await fetchAndPersistAccount(address, scope, { isPriority: true })
+        row = await getAccountChainStateRow({ accountAddress: address, scope })
+    }
     const balance = row?.nativeBalance ?? ZERO
     const chainState = row?.chainData
     const isAlgorandState = chainState?.family === 'algorand'

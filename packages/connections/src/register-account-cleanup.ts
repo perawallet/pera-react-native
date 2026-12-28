@@ -62,11 +62,13 @@ const isWalletConnect = ({ kind }: Connection): boolean =>
  * Disconnects every connection holding a removed account, so re-importing the
  * address never brings its sessions back without a fresh approval. The whole
  * session goes: not every protocol can drop one account from a live session.
- * Addresses pair by `addressKeyOf`: letter case only counts where it tells two
- * addresses apart.
+ * One another account still holds the address of loses only what an earlier
+ * removal revoked. Addresses pair by `addressKeyOf`: letter case only counts
+ * where it tells two addresses apart.
  */
 export const disconnectConnectionsForAccount = async ({
     accountAddress,
+    heldChainIds = [],
 }: AccountCleanupContext): Promise<void> => {
     const registry = getActiveConnectionRegistry()
     const store = getActiveConnectionStore()
@@ -81,9 +83,11 @@ export const disconnectConnectionsForAccount = async ({
         holding
             .filter(
                 connection =>
-                    !isWalletConnect(connection) ||
-                    cutoff === undefined ||
-                    accountGrantedAt(connection, accountAddress) <= cutoff,
+                    (cutoff !== undefined &&
+                        accountGrantedAt(connection, accountAddress) <=
+                            cutoff) ||
+                    (heldChainIds.length === 0 &&
+                        (cutoff === undefined || !isWalletConnect(connection))),
             )
             .map(({ id }) =>
                 withTimeout(

@@ -3,6 +3,7 @@ Resource            app.resource
 
 
 *** Variables ***
+${COPIED_TOAST_TEXT}                Copied to clipboard
 # Mirrors FIXTURE_CONTACTS in apps/mobile/src/modules/deeplink/handlers/useE2eFixtureDeeplink.ts.
 ${FIXTURE_CONTACT_NAME}             AutoTestContact
 ${FIXTURE_CONTACT_ADDRESS}          CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA
@@ -56,8 +57,7 @@ Contact Row Should Be Listed
     Wait Until Page Contains Element    ${row}    timeout=15s
 
 Open Add Contact From Empty State
-    Tap    ${CONTACTS_EMPTY_ADD_BUTTON}
-    Wait Until Page Contains Element    ${CONTACT_NAME_INPUT}    timeout=15s
+    Tap Until    ${CONTACTS_EMPTY_ADD_BUTTON}    ${CONTACT_NAME_INPUT}
 
 Fill Contact Form
     [Arguments]    ${name}    ${address}
@@ -124,9 +124,24 @@ Open Edit Contact
 
 Search Contacts
     [Arguments]    ${term}
+    Wait Until Settled    ${CONTACTS_SEARCH_INPUT}
     Tap    ${CONTACTS_SEARCH_INPUT}
     Type Exactly    ${CONTACTS_SEARCH_INPUT}    ${term}
 
 Contact QR Sheet Should Be Open
     Wait Until Settled    ${CONTACT_QR_COPY_BUTTON}
     Wait Until Page Contains Element    ${CONTACT_QR_SHARE_BUTTON}    timeout=10s
+
+Enter Replacement Address
+    [Documentation]    On the edit screen of a contact that already has an Algorand address. A whole address
+    ...                raises the replace question, which covers the field, so that is what to wait for.
+    [Arguments]    ${address}
+    Tap If Present    ${CONTACT_ADD_ADDRESS_BUTTON}
+    Wait Until Page Contains Element    ${CONTACT_ADDRESS_INPUT}    timeout=15s
+    FOR    ${pace}    IN    whole    split    letters
+        Type Into Field    ${CONTACT_ADDRESS_INPUT}    ${address}    pace=${pace}
+        ${asked}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    tid=contact_replace_cancel_button    timeout=5s
+        IF    ${asked}    BREAK
+    END
+    Wait Until Settled    tid=contact_replace_cancel_button

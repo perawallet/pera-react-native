@@ -160,6 +160,23 @@ describe('useImportSharedAccountScreen', () => {
         expect(result.current.isAddDisabled).toBe(true)
     })
 
+    it.each([
+        ['nothing is cached', undefined, true],
+        ['the details are cached', detail, false],
+    ])('reports offline when paused and %s', (_, data, isOffline) => {
+        mockUseMultisigAccountDetailQuery.mockReturnValue({
+            data,
+            isLoading: false,
+            isError: false,
+            isPaused: true,
+            refetch: mockRefetch,
+        })
+
+        const { result } = renderHook(() => useImportSharedAccountScreen())
+
+        expect(result.current.isOffline).toBe(isOffline)
+    })
+
     it('flags when the user already holds one of the participants', () => {
         mockUseAllAccounts.mockReturnValue([
             {
@@ -225,7 +242,7 @@ describe('useImportSharedAccountScreen', () => {
         expect(result.current.isAddDisabled).toBe(true)
     })
 
-    it('navigates to NameMultisig and clears the inbox invitation on add', () => {
+    it('keeps the inbox invitation when Add opens the name screen', () => {
         const { result } = renderHook(() => useImportSharedAccountScreen())
 
         result.current.handleAddAccount()
@@ -239,10 +256,7 @@ describe('useImportSharedAccountScreen', () => {
                 version: 1,
             },
         })
-        // Resolving the invitation clears it from the inbox, like Android.
-        expect(mockDeleteImportInbox).toHaveBeenCalledWith({
-            multisigAddress: SCANNED_ADDRESS,
-        })
+        expect(mockDeleteImportInbox).not.toHaveBeenCalled()
     })
 
     it('reads the shared account on the route chain', () => {

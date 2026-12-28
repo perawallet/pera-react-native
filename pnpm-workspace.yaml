@@ -29,7 +29,9 @@ catalog:
   "@babel/runtime": ^7.29.2
   "@expensify/react-native-wallet": 0.1.41
   "@expo/app-integrity": 58.0.2
-  "@joe-p/react-native-falcon": 0.1.0
+  # The Algorand Foundation's own release of this package, under the old name
+  # react-native-keystore still imports. Rename once the keystore packages do.
+  "@joe-p/react-native-falcon": npm:@algorandfoundation/react-native-falcon@1.0.0-canary.1
   "@ledgerhq/errors": ^6.35.0
   # Exact: each release pins its own axios and @ledgerhq/* dependencies exactly,
   # so a range would drift the Ledger transport copies out from under it.
@@ -124,7 +126,8 @@ catalog:
   # expo-modules-core bundles v2 0.2.7 or later.
   expo-sqlite: 58.0.18
   fake-indexeddb: 6.2.8
-  falcon-1024: 0.2.0
+  # Same as @joe-p/react-native-falcon above: keystore-core imports the old name.
+  falcon-1024: npm:@algorandfoundation/falcon-wasm@1.0.1
   # 3.33.1 and 3.34.0 fail the required Dead Code job on an unchanged
   # .fallowrc.jsonc (unused exports and files that 3.30.0 doesn't report); raise
   # this only with `pnpm fallow` green on the new release.
@@ -336,15 +339,20 @@ patchedDependencies:
   # Both builds also free key material without clearing it, and the C code keeps
   # more on the WASM stack, so every operation ends by putting the module's
   # memory back to its just-loaded contents. Keep that part until upstream wipes.
-  "falcon-1024@0.2.0": patches/falcon-1024@0.2.0.patch
+  # The flat `generateKey` / `signCompressed` / `verifyCompressed` exports are
+  # what keystore-core calls; drop them once it uses `falcon1024`.
+  "@algorandfoundation/falcon-wasm@1.0.1": patches/@algorandfoundation__falcon-wasm@1.0.1.patch
   # Decoded arrays grow as their items are read instead of being sized up front,
   # in both builds (`dist` for Node and Metro, `dist.es5+esm` for bundlers that
   # read `module`). Drop once upstream's decoder does the same.
   "algorand-msgpack@1.1.0": patches/algorand-msgpack@1.1.0.patch
   # The C code leaves the secret polynomials, the hash state they came from and
-  # each signature's randomness in its dead stack frames; the patch wipes them. Signatures are unchanged
-  # (falconBuildParity.spec.ts). Drop once upstream wipes them itself.
-  "@joe-p/react-native-falcon@0.1.0": patches/@joe-p__react-native-falcon@0.1.0.patch
+  # each signature's randomness in its dead stack frames; the patch wipes them.
+  # Signatures are unchanged (falconBuildParity.spec.ts). Drop once upstream
+  # wipes them itself.
+  # `FalconModule` is what react-native-keystore and kms load; upstream exports
+  # only a wrapper that copies every key without wiping the copies.
+  "@algorandfoundation/react-native-falcon@1.0.0-canary.1": patches/@algorandfoundation__react-native-falcon@1.0.0-canary.1.patch
   # Two fixes, each in the two builds Metro reads (`src` on native,
   # `lib/module` on web); tests mock the package:
   # - RN 0.87 removed InteractionManager (undefined in release, a throw in
@@ -453,6 +461,12 @@ overrides:
   # could validate.
   '@algorandfoundation/keystore-core': 1.0.0-canary.5
   '@algorandfoundation/keystore-web': 1.0.0-canary.6
+  # The keystore packages ask for the old Falcon names at their old versions, and
+  # they are what signs. The catalog aliases reach only our own packages, so
+  # without these two the keystore gets the unpatched originals
+  # (falconPackages.spec.ts). Move each with its catalog entry.
+  '@joe-p/react-native-falcon': npm:@algorandfoundation/react-native-falcon@1.0.0-canary.1
+  falcon-1024: npm:@algorandfoundation/falcon-wasm@1.0.1
   '@algorandfoundation/react-native-keystore': 1.0.0-canary.21
   # Four upstream packages (keystore-core, keystore@canary.17,
   # provider-migrations, react-native-keystore) pin `wallet-provider` at exact
