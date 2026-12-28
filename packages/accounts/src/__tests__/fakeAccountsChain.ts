@@ -25,7 +25,11 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
+import {
+    TEST_SIGNING_SCHEMES,
+    testHdPath,
+    type TestHdWalk,
+} from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountKindId,
     accountsChainAdapters,
@@ -376,6 +380,20 @@ export const registerFakeNativeAsset = (
             ],
             nativeAsset: { decimals },
             protocol: { requiresAssetOptIn },
+        } as unknown as ChainDescriptor,
+        Object.fromEntries(
+            CHAIN_CAPABILITIES.map(capability => [capability, false]),
+        ) as ChainCapabilities,
+    )
+}
+
+/** Registers a descriptor that declares the fake's HD path, for what walks it. */
+export const registerFakeHdPath = (walk?: TestHdWalk): void => {
+    getProvider().chains.reset()
+    getProvider().chains.register(
+        {
+            id: FAKE_CHAIN_ID,
+            signing: { hdPaths: [testHdPath({}, walk)] },
         } as unknown as ChainDescriptor,
         Object.fromEntries(
             CHAIN_CAPABILITIES.map(capability => [capability, false]),

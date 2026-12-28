@@ -24,6 +24,7 @@ import {
     TEST_SIGNING_SCHEMES,
     FIXTURE_CHAIN_ID,
     fixtureCodec,
+    testHdPath,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { HdIndex, WalletAccount } from '../../models'
@@ -56,6 +57,7 @@ import {
     findPathHolder,
     hardwareJoinCandidates,
     hdDiscoveryChains,
+    hdPathsOf,
     isEnabledByDefault,
     preferDefaultChain,
     reachesOtherChainFamilies,
@@ -113,7 +115,7 @@ describe('wallet eligibility and holder lookups', () => {
                 id,
                 signing: {
                     schemes: [TEST_SIGNING_SCHEMES.ed25519],
-                    derivationPaths: {},
+                    hdPaths: [],
                     rawKeySchemes: [],
                     ...signing,
                 },
@@ -121,8 +123,7 @@ describe('wallet eligibility and holder lookups', () => {
             capabilities(privateKeys),
         )
 
-    const path = (account: number, keyIndex: number) =>
-        `m/44'/9999'/${account}'/0/${keyIndex}`
+    const path = testHdPath()
 
     let hd: WalletAccount
     let single: WalletAccount
@@ -142,12 +143,10 @@ describe('wallet eligibility and holder lookups', () => {
                 TEST_SIGNING_SCHEMES.ed25519,
                 TEST_SIGNING_SCHEMES.postQuantum,
             ],
-            derivationPaths: { 'bip32-ed25519': path },
+            hdPaths: [path],
             rawKeySchemes: [TEST_SIGNING_SCHEMES.ed25519],
         })
-        register(FIXTURE_CHAIN_ID, {
-            derivationPaths: { 'bip32-ed25519': path },
-        })
+        register(FIXTURE_CHAIN_ID, { hdPaths: [path] })
     })
 
     describe('canDerive', () => {
@@ -165,9 +164,9 @@ describe('wallet eligibility and holder lookups', () => {
             )
         })
 
-        test('is false for a chain whose descriptor has no path builder', () => {
+        test('is false for a chain whose descriptor has no HD path', () => {
             getProvider().chains.reset()
-            register(FIXTURE_CHAIN_ID, { derivationPaths: {} })
+            register(FIXTURE_CHAIN_ID, { hdPaths: [] })
 
             expect(canDerive(accounts, 'hd-seed', FIXTURE_CHAIN_ID, keys)).toBe(
                 false,
@@ -194,8 +193,18 @@ describe('wallet eligibility and holder lookups', () => {
         })
     })
 
+    describe('hdPathsOf', () => {
+        test('is what the chain declares', () => {
+            expect(hdPathsOf(ALGORAND)).toEqual([path])
+        })
+
+        test('is empty for an unregistered chain', () => {
+            expect(hdPathsOf('ethereum' as ChainId)).toEqual([])
+        })
+    })
+
     describe('seedMintableScheme', () => {
-        test('is the first scheme with a derivation path', () => {
+        test('is the scheme of the first HD path', () => {
             expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toEqual(
                 TEST_SIGNING_SCHEMES.ed25519,
             )
@@ -208,22 +217,22 @@ describe('wallet eligibility and holder lookups', () => {
             expect(seedMintableScheme('ethereum' as ChainId)).toBeUndefined()
         })
 
-        test('is undefined for a chain with no derivation paths', () => {
+        test('is undefined for a chain with no HD path', () => {
             getProvider().chains.reset()
-            register(FIXTURE_CHAIN_ID, { derivationPaths: {} })
+            register(FIXTURE_CHAIN_ID, { hdPaths: [] })
 
             expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toBeUndefined()
         })
     })
 
-    test('seedMintableScheme skips a scheme that is never derived', () => {
+    test("seedMintableScheme follows the first path's scheme, not the order of schemes", () => {
         getProvider().chains.reset()
         register(FIXTURE_CHAIN_ID, {
             schemes: [
                 TEST_SIGNING_SCHEMES.postQuantum,
                 TEST_SIGNING_SCHEMES.ed25519,
             ],
-            derivationPaths: { 'bip32-ed25519': path },
+            hdPaths: [path],
         })
 
         expect(seedMintableScheme(FIXTURE_CHAIN_ID)).toEqual(
@@ -795,7 +804,11 @@ describe('hdDiscoveryChains', () => {
                 family: 'evm',
                 signing: {
                     schemes: [TEST_SIGNING_SCHEMES.secp256k1],
-                    derivationPaths: { bip32: () => "m/44'/60'/0'/0/0" },
+                    hdPaths: [
+                        testHdPath({
+                            scheme: TEST_SIGNING_SCHEMES.secp256k1,
+                        }),
+                    ],
                 },
             } as unknown as ChainDescriptor,
             capabilitiesOn,
@@ -812,7 +825,7 @@ describe('hdDiscoveryChains', () => {
                 family: 'evm',
                 signing: {
                     schemes: [TEST_SIGNING_SCHEMES.secp256k1],
-                    derivationPaths: {},
+                    hdPaths: [],
                 },
             } as unknown as ChainDescriptor,
             capabilitiesOn,

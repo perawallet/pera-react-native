@@ -75,7 +75,7 @@ const registerChain = (privateKeys: boolean) => {
             id: FAKE_CHAIN_ID,
             signing: {
                 schemes: [TEST_SIGNING_SCHEMES.secp256k1],
-                derivationPaths: {},
+                hdPaths: [],
                 rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
                 standaloneSecret: 'privateKey',
             },

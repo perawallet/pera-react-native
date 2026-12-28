@@ -16,9 +16,17 @@ import {
     type ChainCapabilities,
 } from '../models/capabilities'
 import type { ChainDescriptor, ExplorerUrlBuilders } from '../models/descriptor'
+import { isSameSigningScheme } from '../models/domain'
+import type { HdPathTemplate } from '../models/hd-path'
 import { CUSTOM_NETWORK_ID, NETWORK_TIERS } from '../models/identity'
 
-type Rule = 'tiers' | 'caip2' | 'explorer' | 'capabilities' | 'uriSchemes'
+type Rule =
+    | 'tiers'
+    | 'caip2'
+    | 'explorer'
+    | 'capabilities'
+    | 'uriSchemes'
+    | 'hdPaths'
 
 // RFC 3986 scheme syntax, with no trailing `:`.
 const URI_SCHEME = /^[a-z][a-z0-9+.-]*$/
@@ -42,6 +50,45 @@ const isUrl = (value: string | undefined): boolean => {
     } catch {
         return false
     }
+}
+
+const isPositiveInteger = (value: number): boolean =>
+    Number.isInteger(value) && value > 0
+
+const hdPathProblems = (
+    { scheme, segments }: HdPathTemplate,
+    { schemes }: ChainDescriptor['signing'],
+): string[] => {
+    const problems: string[] = []
+    if (!schemes.some(own => isSameSigningScheme(own, scheme))) {
+        problems.push('signs with a scheme missing from schemes')
+    }
+    if (scheme.derivation === null) {
+        problems.push('signs with a scheme that has no derivation')
+    }
+    if (
+        scheme.derivation === 'slip10' &&
+        segments.some(segment => !segment.isHardened)
+    ) {
+        problems.push('derives with slip10, which needs every segment hardened')
+    }
+    const walked = segments.flatMap(segment =>
+        'index' in segment ? [segment] : [],
+    )
+    for (const [i, { index, walk }] of walked.entries()) {
+        if (walked.findIndex(other => other.index === index) !== i) {
+            problems.push(`uses the ${index} index twice`)
+        } else if (
+            !isPositiveInteger(walk.gapLimit) ||
+            !isPositiveInteger(walk.indexLimit) ||
+            walk.indexLimit < walk.gapLimit
+        ) {
+            problems.push(
+                `walks the ${index} index with limits that are not positive integers, the index limit at least the gap limit`,
+            )
+        }
+    }
+    return problems
 }
 
 const collectViolations = (
@@ -117,6 +164,15 @@ const collectViolations = (
         }
     }
 
+    for (const [i, path] of descriptor.signing.hdPaths.entries()) {
+        for (const problem of hdPathProblems(path, descriptor.signing)) {
+            violations.push({
+                rule: 'hdPaths',
+                message: `hdPaths[${i}] ${problem}`,
+            })
+        }
+    }
+
     return violations
 }
 
@@ -169,6 +225,12 @@ export const descriptorContractTests = (
         it('declares a default for every capability', () => {
             expect(
                 messagesFor(descriptor, capabilityDefaults, 'capabilities'),
+            ).toEqual([])
+        })
+
+        it('declares HD paths that can be derived and walked', () => {
+            expect(
+                messagesFor(descriptor, capabilityDefaults, 'hdPaths'),
             ).toEqual([])
         })
     })

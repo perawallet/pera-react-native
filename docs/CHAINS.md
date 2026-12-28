@@ -12,14 +12,14 @@ Arbitrum, Avalanche, Polygon and Optimism are chains of the `evm` family, all bu
 
 Each chain ships a `ChainModule` (`packages/chain-contract/src/models/module.ts`):
 
-| Field                    | Holds                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `descriptor`             | Id, family, networks and their CAIP-2 ids, signing schemes, URI schemes, `enabledByDefault` |
-| `capabilityDefaults`     | A boolean for every capability: the build layer before env overrides                        |
-| `supportedCapabilities`  | Every capability the chain has code for; no override can switch on any other                |
-| `capabilityRestrictions` | The developer modes a capability is off in                                                  |
-| `register(ctx)`          | Adds the chain's adapter to every feature registry it implements                            |
-| `remoteConfigDefaults`   | Chain remote-config keys and no-fetch defaults; names are a wire contract, never change     |
+| Field                    | Holds                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `descriptor`             | Id, family, networks and their CAIP-2 ids, signing schemes, HD paths, URI schemes, `enabledByDefault` |
+| `capabilityDefaults`     | A boolean for every capability: the build layer before env overrides                                  |
+| `supportedCapabilities`  | Every capability the chain has code for; no override can switch on any other                          |
+| `capabilityRestrictions` | The developer modes a capability is off in                                                            |
+| `register(ctx)`          | Adds the chain's adapter to every feature registry it implements                                      |
+| `remoteConfigDefaults`   | Chain remote-config keys and no-fetch defaults; names are a wire contract, never change               |
 
 `register` receives a `ChainContext`: the current scope, the chain's endpoints, its Pera backend and
 services, request timeouts and the KMS. How endpoints and the Pera backend reach a chain is in
@@ -255,6 +255,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       `DerivationScheme` in `domain.ts` only if the chain needs a new value. The KMS's
       `createKmsCore.ts` needs a branch for a new derivation, and another for a new curve and
       algorithm pair so it can import a raw key.
+- [ ] The HD paths a wallet seed reaches the chain on, with the gap and index limits each walk stops
+      at, declared in the package's `src/hd-path.ts`. The first path is the one new accounts derive
+      on.
 - [ ] `packages/site-safety/src/addresses.ts`: the family's row in `LISTED_ADDRESS_FORMATS`, the
       address shape the phishing list keeps and whether letter case counts in it.
 - [ ] `packages/shared/src/utils/redaction.ts`: the family's address format in `ADDRESS_FORMATS`, so

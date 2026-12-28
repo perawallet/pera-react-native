@@ -23,7 +23,7 @@ import {
     type NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { ethereumHdPath } from '../accounts/hd-derivation'
+import { EVM_HD_PATH } from '../hd-path'
 import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import type { EvmChain, EvmChainRow } from './types'
 
@@ -64,9 +64,7 @@ export const createEvmDescriptor = (row: EvmChainRow): ChainDescriptor => {
         },
         signing: {
             schemes: [EVM_SIGNING_SCHEME],
-            derivationPaths: {
-                bip32: ethereumHdPath,
-            },
+            hdPaths: [EVM_HD_PATH],
             rawKeySchemes: [EVM_SIGNING_SCHEME],
             standaloneSecret: 'privateKey',
         },

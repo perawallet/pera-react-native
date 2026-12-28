@@ -69,7 +69,7 @@ const descriptor: ChainDescriptor = {
     },
     signing: {
         schemes: [TEST_SIGNING_SCHEMES.ed25519],
-        derivationPaths: {},
+        hdPaths: [],
         rawKeySchemes: [],
     },
     protocol: {

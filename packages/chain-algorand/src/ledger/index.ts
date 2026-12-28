@@ -11,4 +11,4 @@
  */
 
 export { algorandLedgerAppDriver } from './driver'
-export { ALGORAND_BIP44_PREFIX, buildLedgerAccountPath } from './path'
+export { buildLedgerAccountPath } from './path'

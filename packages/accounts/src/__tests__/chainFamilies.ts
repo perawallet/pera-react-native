@@ -20,11 +20,16 @@ import {
     type ChainDescriptor,
     type ChainFamily,
     type ChainId,
+    type HdPathTemplate,
     type KeyDerivation,
 } from '@perawallet/wallet-core-chain-contract'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
+import {
+    TEST_SIGNING_SCHEMES,
+    testHdPath,
+    type TestHdWalk,
+} from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountsChainAdapters,
     type AccountsChainAdapter,
@@ -61,7 +66,19 @@ const familyAddress = (family: string, publicKey: Uint8Array): string =>
 const EVM_ADDRESS = /^0x[0-9a-f]{40}$/
 const ALGORAND_STYLE_ADDRESS = /^[A-Z0-9]{58}$/
 
-const descriptorFor = (id: ChainId, family: string): ChainDescriptor =>
+const familyHdPath = (family: string, walk?: TestHdWalk): HdPathTemplate =>
+    family === 'evm'
+        ? testHdPath(
+              { scheme: TEST_SIGNING_SCHEMES.secp256k1, coinType: 60 },
+              walk,
+          )
+        : testHdPath({ coinType: 283 }, walk)
+
+const descriptorFor = (
+    id: ChainId,
+    family: string,
+    hdPaths: readonly HdPathTemplate[],
+): ChainDescriptor =>
     ({
         id,
         family,
@@ -79,10 +96,7 @@ const descriptorFor = (id: ChainId, family: string): ChainDescriptor =>
             family === 'evm'
                 ? {
                       schemes: [TEST_SIGNING_SCHEMES.secp256k1],
-                      derivationPaths: {
-                          bip32: (a: number, k: number) =>
-                              `m/44'/60'/${a}'/0/${k}`,
-                      },
+                      hdPaths,
                       rawKeySchemes: [TEST_SIGNING_SCHEMES.secp256k1],
                   }
                 : {
@@ -90,10 +104,7 @@ const descriptorFor = (id: ChainId, family: string): ChainDescriptor =>
                           TEST_SIGNING_SCHEMES.ed25519,
                           TEST_SIGNING_SCHEMES.postQuantum,
                       ],
-                      derivationPaths: {
-                          'bip32-ed25519': (a: number, k: number) =>
-                              `m/44'/283'/${a}'/0/${k}`,
-                      },
+                      hdPaths,
                       rawKeySchemes: [TEST_SIGNING_SCHEMES.ed25519],
                   },
     }) as unknown as ChainDescriptor
@@ -118,32 +129,51 @@ const codecFor = (chainId: ChainId, family: string): AddressCodec => ({
     parsePaymentUri: () => undefined,
 })
 
-/** The per-family HD key id, so every chain of a family derives the same key. */
+/**
+ * The per-family HD key id, so every chain of a family derives the same key.
+ * `hdPath` is a path other than a chain's first, told apart by its purpose.
+ */
 export const familyHdKeyId = (
     seedRef: string,
     family: string,
     account: number,
     keyIndex: number,
-) => `${seedRef}-${family}-${account}-${keyIndex}`
+    hdPath?: HdPathTemplate,
+) =>
+    `${seedRef}-${family}-${account}-${keyIndex}${hdPath ? `-${hdPath.purpose}` : ''}`
 
 export const familyHdPublicKey = (
     family: string,
     account: number,
     keyIndex: number,
-) => new Uint8Array([family === 'evm' ? 0xe1 : 0xa1, account, keyIndex])
+    hdPath?: HdPathTemplate,
+) =>
+    new Uint8Array([
+        family === 'evm' ? 0xe1 : 0xa1,
+        account,
+        keyIndex,
+        ...(hdPath ? [hdPath.purpose] : []),
+    ])
 
 export const familyHdAddress = (
     family: string,
     account: number,
     keyIndex: number,
-) => familyAddress(family, familyHdPublicKey(family, account, keyIndex))
+    hdPath?: HdPathTemplate,
+) => familyAddress(family, familyHdPublicKey(family, account, keyIndex, hdPath))
 
 const derivationFor = (chainId: ChainId, family: string): KeyDerivation => ({
     chainId,
-    deriveAccount: vi.fn(async (_kms, seedRef, account, keyIndex) => ({
-        keyPairId: familyHdKeyId(seedRef, family, account, keyIndex),
-        publicKey: familyHdPublicKey(family, account, keyIndex),
-        address: familyHdAddress(family, account, keyIndex),
+    deriveAccount: vi.fn(async (_kms, seedRef, account, keyIndex, opts) => ({
+        keyPairId: familyHdKeyId(
+            seedRef,
+            family,
+            account,
+            keyIndex,
+            opts.hdPath,
+        ),
+        publicKey: familyHdPublicKey(family, account, keyIndex, opts.hdPath),
+        address: familyHdAddress(family, account, keyIndex, opts.hdPath),
     })),
     importRawKey: vi.fn(async () =>
         family === 'evm'
@@ -164,6 +194,13 @@ const capabilitiesSetTo = (isOn: boolean) =>
         CHAIN_CAPABILITIES.map(capability => [capability, isOn]),
     ) as ChainCapabilities
 
+type ChainFamiliesOptions = {
+    /** Walk limits for every chain's family path. */
+    walk?: TestHdWalk
+    /** The paths of the chains that declare others than their family's. */
+    hdPaths?: ReadonlyMap<ChainId, readonly HdPathTemplate[]>
+}
+
 /**
  * Registers Algorand and six EVM chains, each with a codec, a derivation and
  * an accounts adapter whose activity probe reads `active`. A chain in
@@ -172,6 +209,7 @@ const capabilitiesSetTo = (isOn: boolean) =>
 export const registerChainFamilies = (
     chainIds: readonly ChainId[] = [ALGORAND, ...EVM_CHAINS],
     switchedOff: readonly ChainId[] = [],
+    { walk, hdPaths }: ChainFamiliesOptions = {},
 ): ChainFamilies => {
     const families: ChainFamilies = {
         active: new Set(),
@@ -187,7 +225,11 @@ export const registerChainFamilies = (
             ? 'evm'
             : 'algorand'
         getProvider().chains.register(
-            descriptorFor(chainId, family),
+            descriptorFor(
+                chainId,
+                family,
+                hdPaths?.get(chainId) ?? [familyHdPath(family, walk)],
+            ),
             capabilitiesSetTo(!switchedOff.includes(chainId)),
         )
         addressCodecs.register(codecFor(chainId, family))

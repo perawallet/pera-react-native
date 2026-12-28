@@ -62,7 +62,7 @@ const registerChain = (id: string, standaloneSecret?: StandaloneSecret) =>
             id,
             signing: {
                 schemes: [TEST_SIGNING_SCHEMES.ed25519],
-                derivationPaths: {},
+                hdPaths: [],
                 rawKeySchemes: [],
                 ...(standaloneSecret ? { standaloneSecret } : {}),
             },

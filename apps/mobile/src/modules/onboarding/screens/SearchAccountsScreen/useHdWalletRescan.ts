@@ -35,7 +35,7 @@ import {
 export type HdWalletRescanOptions = {
     /** Walks only these chains, e.g. the ones an earlier scan couldn't check. */
     chainIds?: ChainId[]
-    /** The limits an earlier scan stopped at; each goes one more default limit past the wallet's indexes. */
+    /** The limits an earlier scan stopped at; each goes one more index limit past the wallet's indexes. */
     extendLimits?: HdIndexLimit[]
     signal?: AbortSignal
     onProgress?: (progress: WalletDiscoveryProgress) => void

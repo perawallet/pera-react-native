@@ -19,6 +19,7 @@ import {
 import { getChainConfig } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import { ALGORAND_HD_PATH } from '../hd-path'
 import {
     ALGORAND_ED25519_SCHEME,
     ALGORAND_POST_QUANTUM_SCHEME,
@@ -99,10 +100,7 @@ export const algorandDescriptor: ChainDescriptor = {
     },
     signing: {
         schemes: [ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME],
-        derivationPaths: {
-            'bip32-ed25519': (account, keyIndex) =>
-                `m/44'/283'/${account}'/0/${keyIndex}`,
-        },
+        hdPaths: [ALGORAND_HD_PATH],
         rawKeySchemes: [ALGORAND_ED25519_SCHEME],
         standaloneSecret: 'mnemonic',
     },

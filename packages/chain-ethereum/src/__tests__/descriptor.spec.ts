@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
 import { ethereumModule } from '..'
 import { EVM_SIGNING_SCHEME } from '../signing-schemes'
@@ -58,9 +59,32 @@ describe('ethereum descriptor', () => {
     })
 
     it('derives BIP-32 keys on the Ethereum BIP-44 path', () => {
-        expect(descriptor.signing.derivationPaths.bip32?.(0, 1)).toBe(
-            "m/44'/60'/0'/0/1",
-        )
+        expect(descriptor.signing.hdPaths).toEqual([
+            {
+                scheme: EVM_SIGNING_SCHEME,
+                purpose: 44,
+                coinType: 60,
+                segments: [
+                    {
+                        index: 'account',
+                        isHardened: true,
+                        walk: { gapLimit: 5, indexLimit: 50 },
+                    },
+                    { value: 0, isHardened: false },
+                    {
+                        index: 'keyIndex',
+                        isHardened: false,
+                        walk: { gapLimit: 5, indexLimit: 20 },
+                    },
+                ],
+            },
+        ])
+        expect(
+            buildHdPath(descriptor.signing.hdPaths[0]!, {
+                account: 0,
+                keyIndex: 1,
+            }),
+        ).toBe("m/44'/60'/0'/0/1")
     })
 
     it('has an 18-decimal native asset', () => {
