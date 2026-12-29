@@ -99,7 +99,7 @@ export const runFaultInjection = async (input: {
                 seedDir: null,
                 signers: signersOf(summarizeSnapshot(seed)),
                 probe: { dumpStops: false, fault: null },
-                knownBug: null,
+                patch: null,
                 ...extra,
             }),
         )
@@ -144,7 +144,7 @@ export const runFaultInjection = async (input: {
             } else {
                 const boot = await runBootOf(run.setId, `${name}-faulted`, {
                     probe: { dumpStops: false, fault: run.fault },
-                    knownBug: options.knownBug,
+                    patch: options.knownBug,
                 })
                 boots += 1
                 if (!producedOutput(boot)) {
@@ -174,7 +174,7 @@ export const runFaultInjection = async (input: {
             if (!converged || run.stop !== null) {
                 recovery = await runBootOf(run.setId, `${name}-recovery`, {
                     seedDir: recoverySeed,
-                    knownBug: options.knownBug,
+                    patch: options.knownBug,
                 })
                 boots += 1
                 if (!producedOutput(recovery)) {

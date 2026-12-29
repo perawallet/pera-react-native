@@ -165,7 +165,7 @@ export const replaySet = async (
             seedDir: null,
             signers: signersOf(before),
             probe: { dumpStops: options.faults, fault: null },
-            knownBug: null,
+            patch: null,
         }),
     )
     const violations = checkBoot({

@@ -34,7 +34,7 @@ export const seedBoot = (snapshot: CapturedSnapshot): string => {
         signers: [],
         probe: { dumpStops: false, fault: null },
         clockEpochMs: 0,
-        knownBug: null,
+        patch: null,
     }
     const requestPath = join(root, 'request.json')
     writeFileSync(requestPath, JSON.stringify(request))
