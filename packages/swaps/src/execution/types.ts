@@ -120,11 +120,14 @@ export type ExecuteSwapResult =
     // Shared-account swap proposed; the cosign resolver submits it later.
     | { kind: 'pending-cosign' }
     // The quote outlived its client TTL — the swap was never executed; the
-    // caller re-quotes. If this run had landed an approval, it sets
-    // `approvalTxId` when the swap is still unsigned, so a fresh quote can run
-    // on it, and `isApprovalSent` once it is signed, when the user has to
-    // confirm again.
-    | { kind: 'stale-quote'; approvalTxId?: string; isApprovalSent?: boolean }
+    // caller re-quotes.
+    | {
+          kind: 'stale-quote'
+          /** This run's approval, swap unsigned: a fresh quote can run on it. */
+          approvalTxId?: string
+          /** This run's approval, swap signed: the user has to confirm again. */
+          isApprovalSent?: boolean
+      }
     // An earlier attempt for this sender is still open — no swap was signed or
     // broadcast.
     | { kind: 'verifying-previous' }

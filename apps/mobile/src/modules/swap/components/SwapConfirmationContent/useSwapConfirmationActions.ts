@@ -133,8 +133,8 @@ export const useSwapConfirmationActions = ({
             }
             if (outcome.kind === 'verifying-previous') {
                 // An earlier attempt for this swap is still being verified —
-                // nothing was re-signed or broadcast. Keep the form open so
-                // the user can retry once that attempt resolves.
+                // no swap was signed or broadcast. Keep the form open so the
+                // user can retry once that attempt resolves.
                 infoToast(
                     t('swap.execution.verifying_previous_title'),
                     t('swap.execution.verifying_previous_body'),
