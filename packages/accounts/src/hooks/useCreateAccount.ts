@@ -34,6 +34,7 @@ import { NoHdSeedError } from '../errors'
 import { buildAccount } from '../credentials'
 import { accountKeyIds, keyAncestors } from '../credentials/keyAncestry'
 import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
+import { isSeedSweepSupported } from '../import-session/isSeedSweepSupported'
 import {
     accountsChainAdapters,
     deriveHdAccount,
@@ -154,7 +155,7 @@ export const useCreateAccount = (scope: ChainScope) => {
         let seedKeyId: Optional<string> = getKey(rootWalletId)?.id
         let createdNewSeed = false
         // A wallet the caller named may already hold accounts.
-        const isMarked = walletId === undefined
+        const isMarked = walletId === undefined && isSeedSweepSupported()
 
         try {
             if (isMarked) await markSeedProvisional(rootWalletId)
@@ -214,14 +215,19 @@ export const useCreateAccount = (scope: ChainScope) => {
         )
         // Named here so it can be marked before the chain saves it. A passed
         // id may name a seed accounts already use.
-        const isMarked = id === undefined
-        const seedId = id ?? generateOrderedUniqueId()
-        if (isMarked) await markSeedProvisional(seedId)
+        const markedId =
+            id === undefined && isSeedSweepSupported()
+                ? generateOrderedUniqueId()
+                : undefined
+        if (markedId !== undefined) await markSeedProvisional(markedId)
         let minted
         try {
-            minted = await singleKeyAccounts.create({ seed, id: seedId }, scope)
+            minted = await singleKeyAccounts.create(
+                { seed, id: id ?? markedId },
+                scope,
+            )
         } catch (error) {
-            if (isMarked) clearMarkIfRemoved(seedId)
+            if (markedId !== undefined) clearMarkIfRemoved(markedId)
             throw error
         }
         if (minted.isNewSeed) {

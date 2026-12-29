@@ -170,6 +170,12 @@ const expectAccountToSign = (account: WalletAccount) => {
     }
 }
 
+// The test driver reports the extension, where nothing is marked or swept.
+const usePlatform = (platform: 'ios' | 'web') =>
+    vi
+        .spyOn(getProvider().deviceInfo, 'getDevicePlatform')
+        .mockReturnValue(platform)
+
 // Rendered before each test: a hook rendered inside `act` has no result yet.
 let creator: { current: ReturnType<typeof useCreateAccount> }
 const createHook = () => creator.current
@@ -202,6 +208,7 @@ describe('Flow: a new wallet the app dies before saving', () => {
         resetTestKeystore()
         wipeKeyValues()
         resetMemory()
+        usePlatform('ios')
         await rehydrateAccountsStore()
         await useAccountRemovalTombstoneStore.persist.rehydrate()
         creator = renderHook(() => useCreateAccount(SCOPE)).result
@@ -358,6 +365,31 @@ describe('Flow: a new wallet the app dies before saving', () => {
 
             expect(heldKeyIds()).toEqual(expect.arrayContaining(firstKeyIds))
         }
+    })
+
+    describe('on the extension, whose storage writes can be lost', () => {
+        it.each(KINDS)(
+            'marks no seed for a new %s wallet',
+            async (_k, build) => {
+                usePlatform('web')
+
+                const { photos } = await record(() => inAct(build))
+
+                expect(photos.flatMap(marksOn)).toEqual([])
+            },
+        )
+
+        it('removes no marked seed at launch', async () => {
+            await inAct(buildHd)
+            const disk = photograph()
+            usePlatform('web')
+
+            await relaunch(disk)
+
+            expect(marksOn(disk)).toHaveLength(1)
+            expect(heldKeyIds()).toEqual(keyIdsOn(disk).sort())
+            expect(readProvisionalSeeds()).toEqual(marksOn(disk))
+        })
     })
 
     describe('a mark that should not be trusted', () => {

@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
     markedHere: [] as string[],
     kv: new Map<string, string>(),
     isIntact: true,
+    platform: 'ios',
 }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
@@ -43,6 +44,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => ({ state: { keys: state.keys } }),
     isPasskeyCredentialType: (type: unknown) => type === 'hd-derived-p256',
     getProvider: () => ({
+        deviceInfo: { getDevicePlatform: () => state.platform },
         keyValueStorage: {
             getItem: (key: string) => state.kv.get(key) ?? null,
         },
@@ -123,6 +125,7 @@ describe('sweepAbandonedImportSeeds', () => {
         state.markedHere = []
         state.kv.clear()
         state.isIntact = true
+        state.platform = 'ios'
     })
 
     afterEach(() => {
@@ -150,6 +153,17 @@ describe('sweepAbandonedImportSeeds', () => {
                 state.keys as Parameters<typeof getPasskeyAnchorSeedIds>[0],
             ).has('seed'),
         ).toBe(false)
+    })
+
+    it('removes nothing on the extension', async () => {
+        state.platform = 'web'
+        state.provisional = ['abandoned']
+        state.keys = [{ id: 'abandoned' }]
+
+        await sweepAbandonedImportSeeds(remove)
+
+        expect(remove).not.toHaveBeenCalled()
+        expect(state.provisional).toEqual(['abandoned'])
     })
 
     it('removes the seed of an import the app was killed in, on the next launch', async () => {

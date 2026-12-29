@@ -27,6 +27,7 @@ import {
 } from '../store'
 import { useHDImportSessionStore } from './store'
 import { discardUnclaimedImportSeed } from './provisionalImportSeeds'
+import { isSeedSweepSupported } from './isSeedSweepSupported'
 
 /**
  * Removes the seeds saved for a new wallet or an HD import and then lost
@@ -37,6 +38,7 @@ import { discardUnclaimedImportSeed } from './provisionalImportSeeds'
 export const sweepAbandonedImportSeeds = async (
     removeKeyAndChildren: (seedId: string) => Promise<void>,
 ): Promise<void> => {
+    if (!isSeedSweepSupported()) return
     if (readProvisionalSeeds().length === 0) return
     // Until both load, every seed would read as unused. A quarantined or
     // damaged blob hydrates as an empty store, which reads the same way.

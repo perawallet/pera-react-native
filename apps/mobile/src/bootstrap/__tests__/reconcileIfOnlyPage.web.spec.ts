@@ -92,7 +92,6 @@ describe('reconcileIfOnlyPage', () => {
         expect(mocks.isKvInStep).toHaveBeenCalledWith([
             'accounts-store',
             'tombstones',
-            'kms-provisional-seeds',
         ])
         expect(
             mocks.refreshSharedKeys.mock.invocationCallOrder[0],

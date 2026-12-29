@@ -111,13 +111,14 @@ const keystore = vi.hoisted(() => ({
     keys: [] as { id: string; metadata?: { parentKeyId: string } }[],
     remove: vi.fn(async (_id: string) => {}),
 }))
+const device = vi.hoisted(() => ({ platform: 'ios' }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => ({ state: { keys: keystore.keys } }),
     getProvider: () => ({
         key: { store: { remove: keystore.remove } },
         deviceInfo: {
-            getDevicePlatform: () => 'ios',
+            getDevicePlatform: () => device.platform,
         },
         keyValueStorage: {
             getItem: () => null,
@@ -713,7 +714,7 @@ describe('useCreateAccount', () => {
             vi.mocked(fakeAccountsChain().adapter.singleKeyAccounts!.create)
         const mintSingleKey = () =>
             singleKeyCreate().mockImplementation(async ({ id }) => {
-                const seedKeyId = id!
+                const seedKeyId = id ?? 'CHAIN-NAMED'
                 addSeed(seedKeyId)
                 keystore.keys = [
                     ...keystore.keys,
@@ -744,6 +745,7 @@ describe('useCreateAccount', () => {
         beforeEach(() => {
             // A draft left by another test would remove the same ids.
             usePendingAccountCreationStore.getState().resetState()
+            device.platform = 'ios'
             let next = 0
             uuidSpies.v7.mockImplementation(() =>
                 next++ === 0 ? 'WALLET1' : `ID${next}`,
@@ -819,6 +821,24 @@ describe('useCreateAccount', () => {
             await hook().buildSingleKeyAccount({ seed: FAKE_SINGLE_SEED })
 
             expect(readProvisionalSeeds()).toEqual(['WALLET1'])
+        })
+
+        test('marks no new seed on the extension, which never sweeps them', async () => {
+            device.platform = 'web'
+            mintSingleKey()
+            kmsMock.createHDWalletKey.mockImplementation(async ({ id }) => {
+                addSeed(id)
+                return { seedKey: { id } }
+            })
+
+            await buildNewHd()
+            await hook().buildSingleKeyAccount({ seed: FAKE_SINGLE_SEED })
+
+            expect(readProvisionalSeeds()).toEqual([])
+            expect(singleKeyCreate()).toHaveBeenLastCalledWith(
+                { seed: FAKE_SINGLE_SEED, id: undefined },
+                MAINNET_SCOPE,
+            )
         })
 
         test('never marks a single-key id the caller passed', async () => {

@@ -15,11 +15,7 @@ import {
     useAccountRemovalTombstoneStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
-import {
-    logger,
-    PROVISIONAL_SEEDS_STORAGE_KEY,
-    withLockIfFree,
-} from '@perawallet/wallet-core-shared'
+import { logger, withLockIfFree } from '@perawallet/wallet-core-shared'
 import { isKvInStep } from '@perawallet/wallet-extension-platform-chrome'
 import {
     getKeystoreStore,
@@ -40,12 +36,9 @@ const holdPageLock = (): Promise<void> =>
 
 const reconcile = async (unrecoverableCount: number): Promise<void> => {
     try {
-        const names = [
-            ...[useAccountsStore, useAccountRemovalTombstoneStore].map(
-                store => store.persist.getOptions().name ?? '',
-            ),
-            PROVISIONAL_SEEDS_STORAGE_KEY,
-        ]
+        const names = [useAccountsStore, useAccountRemovalTombstoneStore].map(
+            store => store.persist.getOptions().name ?? '',
+        )
         // A page that just closed can have written what this one hasn't heard of yet.
         if (!(await isKvInStep(names))) return
         await refreshSharedKeys()
