@@ -21,6 +21,7 @@ import {
     mockReportSwapOrder,
 } from '@perawallet/wallet-core-swaps/test-handlers'
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
+import type { Transaction } from 'algosdk'
 
 export const SWAP_ORDER_ID = 'order-98765'
 export const ALGORAND_MAINNET_CAIP2 =
@@ -108,24 +109,8 @@ export const buildRouterSwapQuote = (
     depositAddress: null,
 })
 
-/** An order whose one step is a single user-signed payment of `amount` from `sender`. */
-export const mockSwapOrderWithPayment = ({
-    sender,
-    receiver,
-    amount = 1_000_000n,
-    note,
-}: {
-    sender: string
-    receiver: string
-    amount?: bigint
-    note?: string
-}): void => {
-    const unsigned = buildPaymentTransaction({
-        sender,
-        receiver,
-        amount,
-        note,
-    })
+/** An order whose one step is `transactions`, all for the user to sign. */
+export const mockAlgorandSwapOrder = (transactions: Transaction[]): void => {
     server.use(
         mockCreateSwapOrder({
             response: {
@@ -137,16 +122,32 @@ export const mockSwapOrderWithPayment = ({
                         kind: 'sign_transactions',
                         chain: ALGORAND_MAINNET_CAIP2,
                         purpose: 'swap',
-                        transactions: [
-                            encodeToBase64(encodeTransaction(unsigned)),
-                        ],
-                        signed_transactions: [null],
+                        transactions: transactions.map(tx =>
+                            encodeToBase64(encodeTransaction(tx)),
+                        ),
+                        signed_transactions: transactions.map(() => null),
                     },
                 ],
             },
         }),
     )
 }
+
+/** An order whose one step is a single user-signed payment of `amount` from `sender`. */
+export const mockSwapOrderWithPayment = ({
+    sender,
+    receiver,
+    amount = 1_000_000n,
+    note,
+}: {
+    sender: string
+    receiver: string
+    amount?: bigint
+    note?: string
+}): void =>
+    mockAlgorandSwapOrder([
+        buildPaymentTransaction({ sender, receiver, amount, note }),
+    ])
 
 /** Records what reaches algod and every report sent for the order. */
 export const spyOnSwapSubmissionAndReports = () => {

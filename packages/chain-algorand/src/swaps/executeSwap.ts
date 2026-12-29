@@ -38,6 +38,7 @@ import {
     encodeToBase64,
     logger,
     toError,
+    withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -57,6 +58,7 @@ import {
 import { computeSwapAlgoShortfall } from './computeSwapAlgoShortfall'
 import { validateSwapGroupAgainstQuote } from './validateSwapGroupAgainstQuote'
 import { movesSwapperFunds, paysOnlyPeraFee } from './swapGroupTransfers'
+import { simulateSwapReceived } from './simulateSwapReceived'
 import {
     buildGroupPlans,
     scatterSigned,
@@ -75,6 +77,8 @@ import type {
     PeraSignedTransaction,
     PeraTransaction,
 } from '../blockchain/models/algosdk-shapes'
+
+const SWAP_SIMULATION_DEADLINE_MS = 8000
 
 export type AlgorandSwapExecutionContext = SwapExecutionContext & {
     network: AlgorandNetworkId
@@ -334,15 +338,43 @@ export const executeAlgorandSwap = async (
     }
 
     let offset = 0
-    const groupFunds = plans.map(({ slots }): SwapGroupFunds => {
-        const group = groupContext
-            .slice(offset, (offset += slots.length))
-            .map(mapToDisplayableTransaction)
+    const groups = plans.map(({ slots }) =>
+        groupContext.slice(offset, (offset += slots.length)),
+    )
+    const groupFunds = groups.map((transactions): SwapGroupFunds => {
+        const group = transactions.map(mapToDisplayableTransaction)
         return {
             movesFunds: movesSwapperFunds(group, quote),
             paysOnlyPeraFee: paysOnlyPeraFee(group, quote),
         }
     })
+    const minimumReceived = quote.minimumAmountOut
+    if (isAssetOutOnScope && minimumReceived) {
+        let received: Nullable<Decimal> = null
+        try {
+            received = await withTimeout(
+                simulateSwapReceived(groups, quote.request, scope),
+                SWAP_SIMULATION_DEADLINE_MS,
+                'The swap simulation',
+            )
+        } catch (e) {
+            logger.warn('[swap] no simulation, minimum received unchecked', {
+                error: `${e}`,
+            })
+        }
+        if (isCancelled()) {
+            cancelOrder()
+            return { kind: 'cancelled' }
+        }
+        if (received?.lessThan(minimumReceived)) {
+            logger.warn('[swap] simulation pays less than the quoted minimum', {
+                received: received.toFixed(),
+                minimum: minimumReceived.toFixed(),
+            })
+            cancelOrder()
+            return failed({ phase: 'prepare', reason: 'below-minimum' })
+        }
+    }
 
     // Shared-account (multisig) branch. Only the proposer's local key(s) are
     // available, so propose a `sync` multisig sign-request (backend collects

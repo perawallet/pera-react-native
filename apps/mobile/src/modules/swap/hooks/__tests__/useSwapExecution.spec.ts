@@ -1447,6 +1447,18 @@ describe('useSwapExecution', () => {
             'swap.execution.simulation_refused_after_approval_single_body',
             'swap.execution.failed_title.swap',
         ],
+        [
+            { phase: 'prepare', reason: 'below-minimum' },
+            true,
+            'swap.execution.below_minimum_body',
+            'swap.execution.failed_title.prepare',
+        ],
+        [
+            { phase: 'prepare', reason: 'below-minimum', step: 'swap' },
+            false,
+            'swap.execution.below_minimum_after_approval_single_body',
+            'swap.execution.failed_title.swap',
+        ],
     ] as const)(
         'maps the refused simulation %o (provider choice: %s) to %s',
         async (failure, canChooseProvider, message, title) => {

@@ -63,6 +63,7 @@ const {
     mockValidate,
     mockComputeShortfall,
     mockGetOpenSubmissionAttempts,
+    mockSimulateReceived,
     MockSubmissionError,
     MockDeviceProofError,
 } = vi.hoisted(() => ({
@@ -70,6 +71,7 @@ const {
     mockValidate: vi.fn(),
     mockComputeShortfall: vi.fn(),
     mockGetOpenSubmissionAttempts: vi.fn(),
+    mockSimulateReceived: vi.fn(),
     MockSubmissionError: class extends Error {
         constructor(readonly classification: string) {
             super(classification)
@@ -122,6 +124,9 @@ vi.mock('../../blockchain', () => ({
 // real behaviour is covered by their own specs.
 vi.mock('../validateSwapGroupAgainstQuote', () => ({
     validateSwapGroupAgainstQuote: mockValidate,
+}))
+vi.mock('../simulateSwapReceived', () => ({
+    simulateSwapReceived: mockSimulateReceived,
 }))
 vi.mock('../computeSwapAlgoShortfall', () => ({
     computeSwapAlgoShortfall: mockComputeShortfall,
@@ -1290,6 +1295,85 @@ describe('executeAlgorandSwap', () => {
         })
         expect(mockAddSignRequest).not.toHaveBeenCalled()
         expect(mockReportOrder).toHaveBeenCalledWith(cancelledReport())
+    })
+
+    describe('the minimum received', () => {
+        const quote = (minimumAmountOut: number | null = 900): SwapQuote => ({
+            ...makeQuote('quote-minimum'),
+            minimumAmountOut:
+                minimumAmountOut === null
+                    ? null
+                    : new Decimal(minimumAmountOut),
+        })
+
+        it('refuses a swap simulated to pay less, signing nothing', async () => {
+            mockSimulateReceived.mockResolvedValue(new Decimal(899))
+
+            const result = await run(quote(), { account: senderAccount })
+
+            expect(result).toEqual({
+                kind: 'failed',
+                failure: { phase: 'prepare', reason: 'below-minimum' },
+            })
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+            expect(mockSendRawTransaction).not.toHaveBeenCalled()
+            expect(mockReportOrder).toHaveBeenCalledWith(cancelledReport())
+        })
+
+        it('simulates each group of the order on its own', async () => {
+            mockCreateOrder.mockResolvedValue(
+                makeOrder({
+                    steps: [signStep(['ZzE=', 'ZzI=']), signStep(['ZzM='])],
+                }),
+            )
+            mockSimulateReceived.mockResolvedValue(new Decimal(900))
+
+            await run(quote(), { account: senderAccount })
+
+            const [groups] = mockSimulateReceived.mock.calls[0]
+            expect(groups.map((group: unknown[]) => group.length)).toEqual([
+                2, 1,
+            ])
+        })
+
+        it.each([
+            [
+                'pays exactly the minimum',
+                () => mockSimulateReceived.mockResolvedValue(new Decimal(900)),
+            ],
+            [
+                'gets no answer',
+                () => mockSimulateReceived.mockRejectedValue(new Error('down')),
+            ],
+        ])('signs when the simulation %s', async (_, arrange) => {
+            arrange()
+
+            const result = await run(quote(), { account: senderAccount })
+
+            expect(result.kind).toBe('success')
+        })
+
+        it('does not simulate a quote with no minimum', async () => {
+            await run(quote(null), { account: senderAccount })
+
+            expect(mockSimulateReceived).not.toHaveBeenCalled()
+        })
+
+        it('abandons a swap cancelled while the simulation is in flight', async () => {
+            let isCancelled = false
+            mockSimulateReceived.mockImplementation(async () => {
+                isCancelled = true
+                return new Decimal(900)
+            })
+
+            const result = await run(quote(), {
+                account: senderAccount,
+                isCancelled: () => isCancelled,
+            })
+
+            expect(result).toEqual({ kind: 'cancelled' })
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+        })
     })
 
     describe('shared-account (multisig) swaps', () => {

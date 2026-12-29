@@ -181,6 +181,18 @@ const SIMULATION_REFUSED_AFTER_APPROVAL_BODY: FailureBody = {
     ),
 }
 
+const BELOW_MINIMUM_BODY: FailureBody = {
+    body: i18nKey('swap.execution.below_minimum_body'),
+    singleProviderBody: i18nKey('swap.execution.below_minimum_single_body'),
+}
+
+const BELOW_MINIMUM_AFTER_APPROVAL_BODY: FailureBody = {
+    body: i18nKey('swap.execution.below_minimum_after_approval_body'),
+    singleProviderBody: i18nKey(
+        'swap.execution.below_minimum_after_approval_single_body',
+    ),
+}
+
 const UNSUPPORTED_ORDER_BODY: FailureBody = {
     body: i18nKey('swap.execution.unsupported_order_body'),
     singleProviderBody: i18nKey('swap.execution.unsupported_order_single_body'),
@@ -358,6 +370,16 @@ export const useSwapExecution = ({
                             failure.isApprovalSent
                                 ? SIMULATION_REFUSED_AFTER_APPROVAL_BODY
                                 : SIMULATION_REFUSED_BODY,
+                        ),
+                        title: stepTitle,
+                    }
+                }
+                case 'below-minimum': {
+                    return {
+                        message: bodyOf(
+                            failure.step === 'swap'
+                                ? BELOW_MINIMUM_AFTER_APPROVAL_BODY
+                                : BELOW_MINIMUM_BODY,
                         ),
                         title: stepTitle,
                     }

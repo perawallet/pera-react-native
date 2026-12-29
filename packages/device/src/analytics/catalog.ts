@@ -296,6 +296,7 @@ export const EVENTS = {
             'unsupported_steps',
             'quote_mismatch',
             'simulation_refused',
+            'below_minimum',
             'quantum_blocked',
             'device_proof_failed',
             'signing_failed',

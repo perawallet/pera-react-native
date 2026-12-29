@@ -72,6 +72,13 @@ export type SwapExecutionFailure =
           /** `'swap'` only after the approval, so the title reads as a failed swap. */
           step?: SwapTransactionStep
       }
+    // A simulation showed the account receiving less than the quoted minimum.
+    | {
+          phase: 'prepare'
+          reason: 'below-minimum'
+          /** `'swap'` only after the approval, so the title reads as a failed swap. */
+          step?: SwapTransactionStep
+      }
     | { phase: 'signing'; reason: 'quantum-blocked'; translationKey: I18nKey }
     /** Nothing was signed: this device did not prove the proposer's key. */
     | { phase: 'signing'; reason: 'device-proof-failed'; error: unknown }
