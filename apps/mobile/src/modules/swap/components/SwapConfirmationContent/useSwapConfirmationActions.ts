@@ -128,6 +128,7 @@ export const useSwapConfirmationActions = ({
                 resolve({
                     kind: 'stale-quote',
                     isApprovalSent: outcome.isApprovalSent,
+                    hasHigherFee: outcome.hasHigherFee,
                 })
                 return
             }

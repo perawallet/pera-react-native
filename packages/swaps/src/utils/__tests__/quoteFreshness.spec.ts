@@ -158,6 +158,42 @@ describe('pickRefreshedQuote', () => {
         ).toBe(higher)
     })
 
+    const feeOf = (kind: 'pera' | 'provider' | 'network', amount: string) => ({
+        kind,
+        asset: confirmed.request.sourceAsset,
+        amount: new Decimal(amount),
+        usdValue: null,
+    })
+
+    it.each(['pera', 'provider'] as const)(
+        'refuses an offer with a better floor and a higher %s fee',
+        kind => {
+            const dearer = offer({
+                minimumAmountOut: new Decimal('1195'),
+                fees: [feeOf(kind, '1')],
+            })
+
+            expect(pickRefreshedQuote(confirmed, [dearer], NOW)).toBeNull()
+        },
+    )
+
+    it('takes an offer with a higher network fee', () => {
+        const busier = offer({ fees: [feeOf('network', '9000')] })
+
+        expect(pickRefreshedQuote(confirmed, [busier], NOW)).toBe(busier)
+    })
+
+    it("picks the provider's offer that doesn't charge more", () => {
+        const dearer = offer({
+            quoteId: 'dearer',
+            amountOut: new Decimal('1300'),
+            fees: [feeOf('provider', '1')],
+        })
+        const same = offer({ quoteId: 'same' })
+
+        expect(pickRefreshedQuote(confirmed, [dearer, same], NOW)).toBe(same)
+    })
+
     it('keeps the first qualifying offer when amounts are equal', () => {
         const first = offer({ quoteId: 'first' })
         const second = offer({ quoteId: 'second' })

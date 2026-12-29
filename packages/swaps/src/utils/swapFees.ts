@@ -49,6 +49,32 @@ export const peraFeeInSourceAsset = (quote: SwapQuote): Decimal => {
         : new Decimal(0)
 }
 
+const chargedFeeTotals = (quote: SwapQuote): Map<string, Decimal> => {
+    const totals = new Map<string, Decimal>()
+    for (const { kind, asset, amount } of quote.fees) {
+        // Moves with the chain's load, so it would ask on nearly every re-quote.
+        if (kind === 'network') continue
+        const key = `${kind}:${assetRefKey(asset)}`
+        totals.set(key, totals.get(key)?.add(amount) ?? amount)
+    }
+    return totals
+}
+
+/**
+ * True when the offer's Pera or provider fee total in any asset is above the
+ * confirmed quote's. A fee in an asset the confirmed quote didn't charge counts
+ * as higher: there is no reliable price to compare the two.
+ */
+export const chargesHigherFee = (
+    confirmed: SwapQuote,
+    offer: SwapQuote,
+): boolean => {
+    const agreed = chargedFeeTotals(confirmed)
+    return [...chargedFeeTotals(offer)].some(([key, total]) =>
+        total.greaterThan(agreed.get(key) ?? 0),
+    )
+}
+
 /** Percent of a swap's USD value above which its network fee is worth a warning. */
 export const HIGH_NETWORK_FEE_SHARE_PERCENT = new Decimal(10)
 

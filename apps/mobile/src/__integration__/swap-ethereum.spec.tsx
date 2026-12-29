@@ -1231,7 +1231,7 @@ describe('Flow: Swap from an Ethereum account', () => {
 
     // The first order is past its deadline, as one is when its approval mines
     // slowly. The re-quote puts a live order in its place.
-    const expireFirstOrderThenReQuote = () => {
+    const expireFirstOrderThenReQuote = (fees: RouterFee[] = []) => {
         mockEthereumSwapOrder([APPROVE_TX, TOKEN_SWAP_TX], {
             expiresAt: new Date(Date.now() - 1000).toISOString(),
         })
@@ -1240,7 +1240,11 @@ describe('Flow: Swap from an Ethereum account', () => {
             mockCreateSwapQuotes({
                 response: {
                     results: [
-                        { ...tokenToEtherOffer, quote_id: 'quote-eth-2' },
+                        {
+                            ...tokenToEtherOffer,
+                            quote_id: 'quote-eth-2',
+                            fees,
+                        },
                     ],
                 },
             }),
@@ -1310,6 +1314,40 @@ describe('Flow: Swap from an Ethereum account', () => {
         })
 
         expect(outcome).toEqual({ kind: 'stale-quote', isApprovalSent: true })
+        expect(orders.created).toBe(0)
+        expect(sent.map(({ to }) => lowerCased(to))).toEqual([
+            lowerCased(TOKEN),
+        ])
+        await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
+    })
+
+    it('Given an order that expires while its approval is mined and a provider fee since, when the swap runs, then only the approval is sent and the user is told the fees went up', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode(0n, NODE_BALANCE, TOKEN_UNITS)
+        const { reports } = spyOnSwapSubmissionAndReports()
+        const orders = expireFirstOrderThenReQuote([
+            {
+                kind: 'provider',
+                asset_id: 'eip155:1/slip44:60',
+                amount: '1000000000000000',
+                usd_value: null,
+            },
+        ])
+
+        const outcome = await api.execute({
+            ...tokenToEtherQuote(),
+            minimumAmountOut: new Decimal(
+                tokenToEtherOffer.destination_amount_minimum,
+            ),
+        })
+
+        expect(outcome).toEqual({
+            kind: 'stale-quote',
+            isApprovalSent: true,
+            hasHigherFee: true,
+        })
         expect(orders.created).toBe(0)
         expect(sent.map(({ to }) => lowerCased(to))).toEqual([
             lowerCased(TOKEN),

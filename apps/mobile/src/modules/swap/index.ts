@@ -23,4 +23,5 @@ export {
 } from './components/SwapForm/SwapQuoteError'
 export { formatSwapFee, formatSwapSlippage } from './utils/formatSwapFee'
 export { hasHighPriceImpact } from './utils/priceImpact'
+export { staleQuoteBodyKey } from './utils/staleQuoteBodyKey'
 export type { SwapScreenParams } from './routes/types'
