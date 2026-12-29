@@ -12,6 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { config } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { useDeviceIdHandler } from '../useDeviceIdHandler'
 import {
@@ -19,6 +20,8 @@ import {
     bridgeMessage,
     createMockWebview,
     lastAction,
+    runInPage,
+    type MockWebview,
 } from './fixtures'
 
 vi.mock('react-native-webview', () => ({ default: {} }))
@@ -33,6 +36,11 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
 vi.mock('@perawallet/wallet-core-device', () => ({
     useDeploymentDeviceID: vi.fn(),
 }))
+
+const DISCOVER_ORIGIN = new URL(config.discoverBaseUrl).origin
+
+const pushedTo = (webview: MockWebview, origin: string): unknown[] =>
+    runInPage(String(webview.injectJavaScript.mock.calls.at(-1)?.[0]), origin)
 
 describe('useDeviceIdHandler', () => {
     beforeEach(() => {
@@ -71,10 +79,23 @@ describe('useDeviceIdHandler', () => {
         vi.mocked(useDeploymentDeviceID).mockReturnValue('device-id')
         act(() => rerender())
 
-        expect(lastAction(webview)).toEqual({
-            action: 'getDeviceId',
-            payload: 'device-id',
+        expect(pushedTo(webview, DISCOVER_ORIGIN)).toEqual([
+            JSON.stringify({ action: 'getDeviceId', payload: 'device-id' }),
+        ])
+        expect(pushedTo(webview, 'https://evil.example')).toEqual([])
+    })
+
+    it('answers only the page that asked', () => {
+        const webview = createMockWebview()
+        const { result } = renderHook(() => useDeviceIdHandler(webview, true))
+
+        result.current(bridgeMessage('gd-2', 'getDeviceId'), {
+            securedConnection: true,
+            sourceUrl: 'https://asker.example/',
         })
+
+        expect(pushedTo(webview, 'https://asker.example')).toHaveLength(1)
+        expect(pushedTo(webview, DISCOVER_ORIGIN)).toEqual([])
     })
 
     it('does not push on the initial mount, which getSettings already covered', () => {

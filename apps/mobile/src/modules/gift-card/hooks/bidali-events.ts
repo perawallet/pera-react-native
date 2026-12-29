@@ -12,13 +12,20 @@
 
 import type WebView from 'react-native-webview'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { webViewScript } from '@modules/webview'
+import {
+    deliverableOrigin,
+    webViewScript,
+    type WebviewRecipient,
+} from '@modules/webview'
 
 export const sendBidaliEvent = (
     webviewRef: React.RefObject<Nullable<WebView>>,
     event: 'paymentSent' | 'paymentCancelled',
+    recipient: WebviewRecipient,
 ) => {
+    const origin = deliverableOrigin(event, recipient)
+    if (!origin) return
     webviewRef.current?.injectJavaScript(
-        webViewScript`window.bidaliProvider[${event}]?.(); true;`,
+        webViewScript`if (location.origin === ${origin}) { window.bidaliProvider?.[${event}]?.(); }true;`,
     )
 }

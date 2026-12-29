@@ -163,4 +163,21 @@ describe('usePushWebViewHandler', () => {
         expect(mockPushWebView).not.toHaveBeenCalled()
         expect(injectedScript(webview)).toContain('"code":-32602')
     })
+
+    it('sends nothing for a star tap after the opening page has left', () => {
+        let hasLeft = false
+        const { webview, handle } = render()
+        handle(
+            bridgeMessage('pw-left', 'pushWebView', {
+                url: 'https://dapp.example',
+                isFavorite: false,
+            }),
+            { ...TRUSTED, hasPageLeft: () => hasLeft },
+        )
+        hasLeft = true
+
+        act(() => lastPushed().favorite?.onToggle())
+
+        expect(webview.injectJavaScript).not.toHaveBeenCalled()
+    })
 })

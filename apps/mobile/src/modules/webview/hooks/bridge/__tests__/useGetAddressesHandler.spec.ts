@@ -235,9 +235,9 @@ describe('useGetAddressesHandler (Android parity)', () => {
         const webview = requestAddresses()
 
         expect(String(webview.injectJavaScript.mock.calls.at(-1)?.[0])).toBe(
-            'window.postMessage(' +
+            'if (location.origin === "https://discover-mobile.perawallet.app") { window.postMessage(' +
                 '{"id":"10","jsonrpc":"2.0","result":[{"name":"A","address":"algo25","type":"Algo25"},{"name":"B","address":"hd","type":"HDWallet"},{"name":"","address":"quantum","type":"Quantum"},{"name":"D","address":"hardware","type":"Hardware"},{"name":"E","address":"multisig","type":"Multisig"},{"name":"F","address":"watch","type":"Unsignable"},{"name":"G","address":"rekeyed-signable","type":"RekeyedSignable"},{"name":"H","address":"rekeyed-unsignable","type":"RekeyedUnsignable"}]}' +
-                ');',
+                '); }true;',
         )
     })
 })

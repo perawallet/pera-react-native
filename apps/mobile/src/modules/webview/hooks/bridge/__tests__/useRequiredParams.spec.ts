@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useRequiredParams } from '../useRequiredParams'
 import {
+    TRUSTED,
     bridgeMessage,
     createMockWebview,
     injectedScript,
@@ -41,6 +42,7 @@ describe('useRequiredParams', () => {
                 name: 'event',
                 payload: { a: 1 },
             }),
+            TRUSTED,
         )
 
         expect(isValid).toBe(true)
@@ -54,6 +56,7 @@ describe('useRequiredParams', () => {
         const isValid = result.current(
             ['name', 'payload'],
             bridgeMessage('2', 'logAnalyticsEvent', { name: 'event' }),
+            TRUSTED,
         )
 
         expect(isValid).toBe(false)
@@ -71,6 +74,7 @@ describe('useRequiredParams', () => {
         const isValid = result.current(
             ['uri'],
             bridgeMessage('3', 'canOpenURI', { uri: '' }),
+            TRUSTED,
         )
 
         expect(isValid).toBe(false)

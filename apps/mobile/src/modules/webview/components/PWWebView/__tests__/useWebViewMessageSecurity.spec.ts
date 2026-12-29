@@ -33,7 +33,7 @@ describe('useWebViewMessageSecurity', () => {
             result.current.resolveMessageSecurity(
                 messageEvent('https://discover.example.app/markets?tab=1'),
             ),
-        ).toEqual({
+        ).toMatchObject({
             securedConnection: true,
             sourceUrl: 'https://discover.example.app/markets?tab=1',
         })
@@ -60,7 +60,7 @@ describe('useWebViewMessageSecurity', () => {
             messageEvent('https://evil.example/'),
         )
 
-        expect(security).toEqual({
+        expect(security).toMatchObject({
             securedConnection: false,
             sourceUrl: 'https://evil.example/',
         })
@@ -73,12 +73,12 @@ describe('useWebViewMessageSecurity', () => {
 
         result.current.trackNavigation('https://evil.example/page')
 
-        expect(result.current.resolveMessageSecurity(messageEvent(''))).toEqual(
-            {
-                securedConnection: false,
-                sourceUrl: 'https://evil.example/page',
-            },
-        )
+        expect(
+            result.current.resolveMessageSecurity(messageEvent('')),
+        ).toMatchObject({
+            securedConnection: false,
+            sourceUrl: 'https://evil.example/page',
+        })
     })
 
     it('falls back to the initial load URL before any navigation was tracked', () => {
@@ -86,11 +86,79 @@ describe('useWebViewMessageSecurity', () => {
             useWebViewMessageSecurity('https://discover.example.app/'),
         )
 
-        expect(result.current.resolveMessageSecurity(messageEvent(''))).toEqual(
-            {
-                securedConnection: true,
-                sourceUrl: 'https://discover.example.app/',
-            },
-        )
+        expect(
+            result.current.resolveMessageSecurity(messageEvent('')),
+        ).toMatchObject({
+            securedConnection: true,
+            sourceUrl: 'https://discover.example.app/',
+        })
+    })
+
+    describe('hasPageLeft', () => {
+        const PAGE = 'https://discover.example.app/markets'
+        const OTHER = 'https://evil.example/'
+
+        const arrive = (tracked: string) => {
+            const { result } = renderHook(() => useWebViewMessageSecurity(PAGE))
+            result.current.trackPage(tracked)
+            const { hasPageLeft } = result.current.resolveMessageSecurity(
+                messageEvent(PAGE),
+            )
+            return {
+                track: result.current.trackPage,
+                hasPageLeft: () => hasPageLeft?.(),
+            }
+        }
+
+        it('is false while the page stays on the asking origin', () => {
+            const { track, hasPageLeft } = arrive(PAGE)
+
+            track('https://discover.example.app/another/path')
+
+            expect(hasPageLeft()).toBe(false)
+        })
+
+        it('is false while the page is unknown', () => {
+            const { track, hasPageLeft } = arrive(PAGE)
+
+            track('')
+
+            expect(hasPageLeft()).toBe(false)
+        })
+
+        it('is false when a navigation is started and then cancelled', () => {
+            const { track, hasPageLeft } = arrive(PAGE)
+
+            track('')
+            track(PAGE)
+
+            expect(hasPageLeft()).toBe(false)
+        })
+
+        it('is false when the message beat the load event naming its own page', () => {
+            const { track, hasPageLeft } = arrive(OTHER)
+
+            expect(hasPageLeft()).toBe(false)
+
+            track(PAGE)
+
+            expect(hasPageLeft()).toBe(false)
+        })
+
+        it('is true once another origin replaces the page', () => {
+            const { track, hasPageLeft } = arrive(PAGE)
+
+            track(OTHER)
+
+            expect(hasPageLeft()).toBe(true)
+        })
+
+        it('is true when the page was unknown as the message arrived', () => {
+            const { track, hasPageLeft } = arrive('')
+
+            track(OTHER)
+
+            expect(hasPageLeft()).toBe(true)
+        })
     })
 })

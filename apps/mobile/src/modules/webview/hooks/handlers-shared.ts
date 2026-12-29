@@ -44,15 +44,41 @@ export type RequireSecureContext = {
     webview: Nullable<WebView>
 }
 
+/** Who a message to a page is for. */
+export type WebviewRecipient = {
+    sourceUrl: Nullable<string>
+    /** True only when the app knows another origin has replaced that page. */
+    hasPageLeft?: () => boolean
+}
+
 /**
  * Trust decision for a single bridge message: whether the originating frame
  * is the trusted webview origin, and the URL that decision was made against.
  */
-export type WebviewMessageSecurity = {
+export type WebviewMessageSecurity = WebviewRecipient & {
     securedConnection: boolean
-    sourceUrl: Nullable<string>
     /** The web host authenticated the iframe's message port and origin. */
     isAuthenticatedFrame?: boolean
+}
+
+/**
+ * The origin an injected script must compare `location.origin` against before
+ * it hands the page anything, or null when nothing may be sent.
+ */
+export const deliverableOrigin = (
+    label: string,
+    recipient: WebviewRecipient,
+): Nullable<string> => {
+    const origin = safeOrigin(recipient.sourceUrl ?? '')
+    if (origin && !recipient.hasPageLeft?.()) {
+        return origin
+    }
+    // lanekeep-ignore-next-line pera/no-secret-in-logs reason: safeOrigin keeps only scheme, host and port, never the path or query
+    logger.warn('Dropped a WebView message for a page that is gone', {
+        label,
+        askerOrigin: origin,
+    })
+    return null
 }
 
 type SendError = (
@@ -60,6 +86,7 @@ type SendError = (
     code: JsonRpcErrorCode,
     error: Error | string,
     webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
 ) => void
 
 /**
@@ -84,6 +111,7 @@ export const createRequireSecure =
                 JsonRpcErrorCode.Unauthorized,
                 'Operation not permitted from this origin',
                 context.webview,
+                context,
             )
             return
         }

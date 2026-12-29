@@ -12,6 +12,7 @@
 
 import { useEffect, useRef } from 'react'
 import type WebView from 'react-native-webview'
+import { config } from '@perawallet/wallet-core-config'
 
 import { sendNotificationToWebview } from './handlers'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
@@ -79,6 +80,7 @@ export function useNotifyWebViewOnContextChange(
                 'onHostContextChanged',
                 { contexts },
                 webviewRef.current,
+                { sourceUrl: config.discoverBaseUrl },
             )
         }
     }, [contextFingerprints, isSecure, webviewRef])

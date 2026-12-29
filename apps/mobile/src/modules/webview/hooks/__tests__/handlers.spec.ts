@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Linking } from 'react-native'
 import { dappRequestChainAdapters } from '@perawallet/wallet-core-connections/dappRequest'
+import type WebView from 'react-native-webview'
 import {
     BROWSER_FAVORITE_ACTION,
     generateBridgeToken,
@@ -28,11 +29,14 @@ import {
     requireSecure,
     sanitizeErrorForWebview,
     sendActionToWebview,
+    sendErrorToWebview,
     sendMessageToWebview,
     sendNotificationToWebview,
     toValidatedBrowserUrl,
     toValidatedNativeUri,
+    type WebviewRecipient,
 } from '../handlers'
+import { runInPage } from '../bridge/__tests__/fixtures'
 
 const mockLogger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
 // Stands in for the real network store, which needs the shared store registry this spec mocks away.
@@ -55,6 +59,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => ({
     ).originOf,
 }))
 
+const ASKER_ORIGIN = 'https://asker.example'
+const asker = { sourceUrl: `${ASKER_ORIGIN}/swap?session=s3cret` }
+const SECRET = 'signed-bytes'
+const PAGE_ID = 'page-chosen-id'
+
 vi.mock('react-native-webview', () => ({ default: {} }))
 
 describe('sendNotificationToWebview', () => {
@@ -67,13 +76,12 @@ describe('sendNotificationToWebview', () => {
             'onHostContextChanged',
             { contexts: ['settings'] },
             mockWebview,
+            asker,
         )
 
         expect(mockInjectJavaScript).toHaveBeenCalledTimes(1)
         const injected = mockInjectJavaScript.mock.calls[0][0] as string
-        const parsed = JSON.parse(
-            injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-        )
+        const [parsed] = runInPage(injected, ASKER_ORIGIN)
 
         expect(parsed).toEqual({
             jsonrpc: '2.0',
@@ -88,12 +96,13 @@ describe('sendNotificationToWebview', () => {
             'someEvent',
             { foo: 'bar', count: 42 },
             mockWebview,
+            asker,
         )
 
-        const injected = mockInjectJavaScript.mock.calls[0][0] as string
-        const parsed = JSON.parse(
-            injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-        )
+        const injected = mockInjectJavaScript.mock.calls.at(-1)?.[0] as string
+        const [parsed] = runInPage(injected, ASKER_ORIGIN) as [
+            { method: string; params: unknown },
+        ]
 
         expect(parsed.method).toBe('someEvent')
         expect(parsed.params).toEqual({ foo: 'bar', count: 42 })
@@ -105,6 +114,7 @@ describe('sendNotificationToWebview', () => {
                 'onHostContextChanged',
                 { contexts: [] },
                 null,
+                asker,
             ),
         ).not.toThrow()
     })
@@ -120,14 +130,12 @@ describe('sendMessageToWebview', () => {
             text: `say "hi" and 'bye'\n</script><script>alert(1)</script>`,
         }
 
-        sendMessageToWebview('1', payload, mockWebview)
+        sendMessageToWebview('1', payload, mockWebview, asker)
 
         const injected = mockInjectJavaScript.mock.calls[0][0] as string
         expect(injected).not.toContain('</script>')
         expect(injected).not.toMatch(/\n/)
-        const parsed = JSON.parse(
-            injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-        )
+        const [parsed] = runInPage(injected, ASKER_ORIGIN)
         expect(parsed).toEqual({ id: '1', jsonrpc: '2.0', result: payload })
     })
 })
@@ -148,16 +156,19 @@ describe('sendActionToWebview', () => {
             logo: null,
         }
 
-        sendActionToWebview(BROWSER_FAVORITE_ACTION, payload, mockWebview)
+        sendActionToWebview(
+            BROWSER_FAVORITE_ACTION,
+            payload,
+            mockWebview,
+            asker,
+        )
 
         const injected = mockInjectJavaScript.mock.calls[0][0] as string
-        // Outer parse unwraps the string literal; the web app then JSON.parses
-        // event.data, so the unwrapped value must itself be a JSON string.
-        const eventData = JSON.parse(
-            injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-        )
+        // The web app JSON.parses event.data, so what the page receives must
+        // itself be a JSON string.
+        const [eventData] = runInPage(injected, ASKER_ORIGIN)
         expect(typeof eventData).toBe('string')
-        expect(JSON.parse(eventData)).toEqual({
+        expect(JSON.parse(eventData as string)).toEqual({
             action: 'handleBrowserFavoriteButtonClick',
             payload,
         })
@@ -165,8 +176,145 @@ describe('sendActionToWebview', () => {
 
     it('does not throw when webview is null', () => {
         expect(() =>
-            sendActionToWebview(BROWSER_FAVORITE_ACTION, {}, null),
+            sendActionToWebview(BROWSER_FAVORITE_ACTION, {}, null, asker),
         ).not.toThrow()
+    })
+})
+
+describe.each<
+    [string, string, (webview: WebView, recipient: WebviewRecipient) => void]
+>([
+    [
+        'sendMessageToWebview',
+        'response',
+        (webview, recipient) =>
+            sendMessageToWebview(PAGE_ID, SECRET, webview, recipient),
+    ],
+    [
+        'sendErrorToWebview',
+        'error',
+        (webview, recipient) =>
+            sendErrorToWebview(
+                PAGE_ID,
+                JsonRpcErrorCode.InternalError,
+                SECRET,
+                webview,
+                recipient,
+            ),
+    ],
+    [
+        'sendActionToWebview',
+        BROWSER_FAVORITE_ACTION,
+        (webview, recipient) =>
+            sendActionToWebview(
+                BROWSER_FAVORITE_ACTION,
+                SECRET,
+                webview,
+                recipient,
+            ),
+    ],
+    [
+        'sendNotificationToWebview',
+        'onHostContextChanged',
+        (webview, recipient) =>
+            sendNotificationToWebview(
+                'onHostContextChanged',
+                SECRET,
+                webview,
+                recipient,
+            ),
+    ],
+])('%s recipient', (_name, label, send) => {
+    const sent = (recipient: WebviewRecipient): string[] => {
+        const inject = vi.fn()
+        send({ injectJavaScript: inject } as unknown as WebView, recipient)
+        return inject.mock.calls.map(call => String(call[0]))
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it.each([asker.sourceUrl, `${ASKER_ORIGIN}:443/elsewhere`])(
+        'posts once on the asking origin when asked from %s',
+        sourceUrl => {
+            const [script] = sent({ sourceUrl })
+
+            expect(runInPage(script, ASKER_ORIGIN)).toHaveLength(1)
+        },
+    )
+
+    // The page can change between the app's check and the script running.
+    it.each([
+        'https://other.example',
+        'https://sub.asker.example',
+        'http://asker.example',
+        'https://asker.example:8443',
+        'null',
+    ])('posts nothing when the script runs on %s', origin => {
+        const [script] = sent(asker)
+
+        expect(runInPage(script, origin)).toEqual([])
+    })
+
+    it('injects nothing once the app knows the page has left', () => {
+        expect(sent({ ...asker, hasPageLeft: () => true })).toEqual([])
+    })
+
+    it.each(['about:blank', 'data:text/html,x', 'null', 'not a url', '', null])(
+        'injects nothing for the asker %s',
+        sourceUrl => {
+            expect(sent({ sourceUrl })).toEqual([])
+        },
+    )
+
+    it('logs a drop with the label and the asking origin only', () => {
+        sent({ ...asker, hasPageLeft: () => true })
+
+        expect(mockLogger.warn).toHaveBeenCalledExactlyOnceWith(
+            'Dropped a WebView message for a page that is gone',
+            { label, askerOrigin: ASKER_ORIGIN },
+        )
+    })
+
+    it('keeps the payload, id and asking URL out of the debug lines', () => {
+        sent(asker)
+
+        const logged = JSON.stringify(mockLogger.debug.mock.calls)
+        expect(mockLogger.debug).toHaveBeenCalled()
+        expect(logged).not.toContain(SECRET)
+        expect(logged).not.toContain('s3cret')
+        expect(logged).not.toContain(PAGE_ID)
+    })
+})
+
+describe('injected origin encoding', () => {
+    const sendTo = (sourceUrl: string): string => {
+        const inject = vi.fn()
+        sendMessageToWebview(
+            '1',
+            'payload',
+            { injectJavaScript: inject } as unknown as WebView,
+            { sourceUrl },
+        )
+        return String(inject.mock.calls[0][0])
+    }
+
+    // A host may hold quotes, so the origin is a value the page chooses.
+    it('keeps an origin with quotes from breaking out of the script', () => {
+        const sourceUrl = 'https://x");window.postMessage("pwned");("/'
+        const script = sendTo(sourceUrl)
+
+        expect(runInPage(script, ASKER_ORIGIN)).toEqual([])
+        expect(runInPage(script, new URL(sourceUrl).origin)).toEqual([
+            { id: '1', jsonrpc: '2.0', result: 'payload' },
+        ])
+    })
+
+    it('keeps a closing script tag in the asking URL out of the source', () => {
+        expect(
+            sendTo(`${ASKER_ORIGIN}/</script><script>alert(1)`),
+        ).not.toContain('</script>')
     })
 })
 
@@ -246,9 +394,7 @@ describe('requireSecure', () => {
         expect(handler).not.toHaveBeenCalled()
         expect(mockInjectJavaScript).toHaveBeenCalledTimes(1)
         const injected = mockInjectJavaScript.mock.calls[0][0] as string
-        const parsed = JSON.parse(
-            injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-        )
+        const [parsed] = runInPage(injected, 'https://evil.com')
         expect(parsed).toEqual({
             id: 'msg-1',
             jsonrpc: '2.0',

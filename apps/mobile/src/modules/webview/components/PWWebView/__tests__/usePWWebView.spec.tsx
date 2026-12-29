@@ -11,11 +11,13 @@
  */
 
 import React from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { Platform } from 'react-native'
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview'
 import { config } from '@perawallet/wallet-core-config'
 import { usePeraWebviewInterface } from '@modules/webview/hooks/usePeraWebviewInterface'
+import type { WebviewMessageSecurity } from '@modules/webview/hooks/handlers'
 import { suspendWebViews } from '@modules/webview/hooks/webViewSuspension'
 import { usePWWebView, type PWWebViewProps } from '../usePWWebView'
 
@@ -152,9 +154,59 @@ describe('usePWWebView', () => {
             {
                 securedConnection: false,
                 sourceUrl: 'https://frame.example/checkout',
+                hasPageLeft: expect.any(Function),
             },
         )
     })
+
+    it.each(['ios', 'android'] as const)(
+        'knows the asking page has left once another site commits on %s',
+        os => {
+            const originalOS = Platform.OS
+            onTestFinished(() => {
+                Platform.OS = originalOS
+            })
+            Platform.OS = os
+            const onCustomMessage = vi.fn()
+            const { result } = renderHook(() =>
+                usePWWebView({ ...baseProps, onCustomMessage }),
+            )
+            const webViewProps = () =>
+                (
+                    result.current.renderWebView() as React.ReactElement<WebViewProps>
+                ).props
+            act(() => {
+                webViewProps().onMessage?.({
+                    nativeEvent: {
+                        data: JSON.stringify({ method: 'openUrl' }),
+                        url: baseProps.url,
+                    },
+                } as WebViewMessageEvent)
+            })
+            const security = onCustomMessage.mock
+                .calls[0][1] as WebviewMessageSecurity
+            expect(security.hasPageLeft?.()).toBe(false)
+
+            const next = { url: 'https://evil.example/', loading: false }
+            act(() => {
+                webViewProps().onLoadStart?.({
+                    nativeEvent: next,
+                } as Parameters<NonNullable<WebViewProps['onLoadStart']>>[0])
+                webViewProps().onNavigationStateChange?.(
+                    next as Parameters<
+                        NonNullable<WebViewProps['onNavigationStateChange']>
+                    >[0],
+                )
+            })
+            act(() => {
+                webViewProps().onLoad?.({
+                    nativeEvent: next,
+                } as Parameters<NonNullable<WebViewProps['onLoad']>>[0])
+            })
+
+            expect(security.hasPageLeft?.()).toBe(true)
+        },
+    )
 
     it('closes the caller when no request is tracked', () => {
         const onClose = vi.fn()
@@ -260,6 +312,7 @@ describe('usePWWebView', () => {
                 {
                     securedConnection: true,
                     sourceUrl: frameUrl,
+                    hasPageLeft: expect.any(Function),
                 },
             )
             expect(mocks.pair).toHaveBeenCalledExactlyOnceWith(uri, {

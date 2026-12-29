@@ -42,7 +42,7 @@ export const useTransactionSigningHandler = (
 
     return useCallback(
         (message, security) => {
-            if (!hasRequiredParams(['txns', 'metadata'], message)) {
+            if (!hasRequiredParams(['txns', 'metadata'], message, security)) {
                 return
             }
             const metadata = message.params!['metadata'] as SignRequestSource
@@ -70,13 +70,19 @@ export const useTransactionSigningHandler = (
                     // verification badge.
                     verifiedOrigin: security.sourceUrl ?? undefined,
                     respondWithResult: result =>
-                        sendMessageToWebview(message.id, result, webview),
+                        sendMessageToWebview(
+                            message.id,
+                            result,
+                            webview,
+                            security,
+                        ),
                     respondWithReject: () =>
                         sendErrorToWebview(
                             message.id,
                             JsonRpcErrorCode.InternalError,
                             'User rejected',
                             webview,
+                            security,
                         ),
                     respondWithError: err => {
                         sendErrorToWebview(
@@ -84,6 +90,7 @@ export const useTransactionSigningHandler = (
                             JsonRpcErrorCode.InternalError,
                             err,
                             webview,
+                            security,
                         )
                         return true
                     },
@@ -103,7 +110,13 @@ export const useTransactionSigningHandler = (
                     (e as { code?: number }).code === 4100
                         ? JsonRpcErrorCode.Unauthorized
                         : JsonRpcErrorCode.InvalidParams
-                sendErrorToWebview(message.id, code, e as Error, webview)
+                sendErrorToWebview(
+                    message.id,
+                    code,
+                    e as Error,
+                    webview,
+                    security,
+                )
                 // The dApp gets the protocol message above; the user gets
                 // localized copy, with the raw detail logged (and appended
                 // only when config.debugEnabled).

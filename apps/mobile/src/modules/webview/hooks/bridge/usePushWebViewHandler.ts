@@ -41,8 +41,8 @@ export const usePushWebViewHandler = ({
     const hasRequiredParams = useRequiredParams(webview)
 
     return useCallback(
-        message => {
-            if (!hasRequiredParams(['url'], message)) {
+        (message, security) => {
+            if (!hasRequiredParams(['url'], message, security)) {
                 return
             }
             const rawUrl = message.params!.url
@@ -58,6 +58,7 @@ export const usePushWebViewHandler = ({
                         url: String(rawUrl),
                     }),
                     webview,
+                    security,
                 )
                 return
             }
@@ -77,6 +78,7 @@ export const usePushWebViewHandler = ({
                                   BROWSER_FAVORITE_ACTION,
                                   { name: title ?? '', url, logo: null },
                                   webview,
+                                  security,
                               ),
                       }
                     : undefined

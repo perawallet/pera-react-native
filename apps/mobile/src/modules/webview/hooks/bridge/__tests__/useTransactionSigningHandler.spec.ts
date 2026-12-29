@@ -216,4 +216,33 @@ describe('useTransactionSigningHandler', () => {
         expect(mockResolve).not.toHaveBeenCalled()
         expect(injectedScript(webview)).toContain('"code":-32602')
     })
+
+    it.each<[string, (transport: ExternalSignTxnTransport) => unknown]>([
+        ['approval', t => t.respondWithResult(['c2lnbmVk'])],
+        ['reject', t => t.respondWithReject()],
+        ['failure', t => t.respondWithError(new Error('boom'))],
+    ])('sends nothing on %s once the asking page has left', (_name, answer) => {
+        let hasLeft = false
+        const { webview, handle } = render()
+        handle(
+            bridgeMessage('13-left', 'requestTransactionSigning', {
+                txns,
+                metadata,
+            }),
+            { ...TRUSTED, hasPageLeft: () => hasLeft },
+        )
+        hasLeft = true
+
+        expect(() => answer(lastTransport())).not.toThrow()
+
+        expect(webview.injectJavaScript).not.toHaveBeenCalled()
+        expect(mockEnqueue).toHaveBeenCalledWith(
+            { resolved: true },
+            expect.objectContaining({
+                transportId: '13-left',
+                sourceMetadata: metadata,
+                verifiedOrigin: SOURCE_URL,
+            }),
+        )
+    })
 })

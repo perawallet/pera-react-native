@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type WebView from 'react-native-webview'
 import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
+import { config } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import type { Nullable, Maybe } from '@perawallet/wallet-core-shared'
 import { GET_DEVICE_ID_ACTION, sendActionToWebview } from '../handlers'
@@ -47,13 +48,23 @@ export const useDeviceIdHandler = (
         if (!securedConnection || !deviceID || !webview) {
             return
         }
-        sendActionToWebview(GET_DEVICE_ID_ACTION, deviceID, webview)
+        sendActionToWebview(GET_DEVICE_ID_ACTION, deviceID, webview, {
+            sourceUrl: config.discoverBaseUrl,
+        })
     }, [deviceID, securedConnection, webview])
 
-    return useCallback(() => {
-        if (!deviceID) {
-            return
-        }
-        sendActionToWebview(GET_DEVICE_ID_ACTION, deviceID, webview)
-    }, [deviceID, webview])
+    return useCallback<BridgeHandler>(
+        (_message, security) => {
+            if (!deviceID) {
+                return
+            }
+            sendActionToWebview(
+                GET_DEVICE_ID_ACTION,
+                deviceID,
+                webview,
+                security,
+            )
+        },
+        [deviceID, webview],
+    )
 }

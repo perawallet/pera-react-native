@@ -28,6 +28,8 @@ import {
 
 export * from './handlers-shared'
 
+// No recipient, unlike native: the transport only ever reaches a document on a
+// trusted origin, even once a reload has replaced the one that asked.
 export type WebviewBridgeTransport = { postToWebview: (data: unknown) => void }
 
 /** The transport doubles as the `webview` argument of usePeraWebviewInterface. */

@@ -210,6 +210,20 @@ describe('useExternalUriHandlers', () => {
             )
         })
 
+        it('drops an answer that resolves after the asking page has left', async () => {
+            let hasLeft = false
+            const { webview, handlers } = render()
+
+            handlers.canOpenURI(
+                bridgeMessage('23', 'canOpenURI', { uri: 'custom://uri' }),
+                { ...TRUSTED, hasPageLeft: () => hasLeft },
+            )
+            hasLeft = true
+            await flushPromises()
+
+            expect(webview.injectJavaScript).not.toHaveBeenCalled()
+        })
+
         it('answers InvalidParams when the uri is missing', () => {
             const { webview, handlers } = render()
 

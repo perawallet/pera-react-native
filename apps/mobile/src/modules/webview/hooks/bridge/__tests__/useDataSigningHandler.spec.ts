@@ -453,5 +453,39 @@ describe('useDataSigningHandler', () => {
                 '"error":{"code":-32603,"message":"An error occurred during signing"}',
             )
         })
+
+        it.each<
+            [string, (request: ArbitraryDataSignRequest) => Promise<unknown>]
+        >([
+            [
+                'approval',
+                r =>
+                    r.approve!([
+                        { signature: new Uint8Array([4]), signer: 'addr1' },
+                    ]),
+            ],
+            ['reject', r => r.reject!()],
+            ['failure', r => r.error!(new Error('boom'))],
+        ])(
+            'sends nothing on %s once the asking page has left',
+            async (_name, answer) => {
+                let hasLeft = false
+                const { webview, handle } = render()
+                handle(bridgeMessage('left', 'requestDataSigning', params), {
+                    ...TRUSTED,
+                    hasPageLeft: () => hasLeft,
+                })
+                hasLeft = true
+                const request = lastSignRequest<ArbitraryDataSignRequest>()
+
+                await expect(answer(request)).resolves.not.toThrow()
+
+                expect(webview.injectJavaScript).not.toHaveBeenCalled()
+                expect(request).toMatchObject({
+                    transportId: 'left',
+                    verifiedOrigin: SOURCE_URL,
+                })
+            },
+        )
     })
 })

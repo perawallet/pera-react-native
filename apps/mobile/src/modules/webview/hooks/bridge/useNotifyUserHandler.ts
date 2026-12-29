@@ -24,8 +24,8 @@ export const useNotifyUserHandler = (
     const hasRequiredParams = useRequiredParams(webview)
 
     return useCallback(
-        message => {
-            if (!hasRequiredParams(['type'], message)) {
+        (message, security) => {
+            if (!hasRequiredParams(['type'], message, security)) {
                 return
             }
             if (message.params?.type === 'message') {

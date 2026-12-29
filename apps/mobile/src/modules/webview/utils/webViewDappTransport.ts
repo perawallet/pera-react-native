@@ -26,7 +26,7 @@ import type {
     DappTransport,
 } from '@perawallet/wallet-core-dapp'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
-import { safeOrigin } from '../hooks/handlers-shared'
+import { deliverableOrigin, safeOrigin } from '../hooks/handlers-shared'
 import { webViewScript, type WebViewScript } from './webViewScript'
 
 /** The page-side function native calls with a JSON-RPC response or notification. */
@@ -81,11 +81,6 @@ export type WebViewDappTransport = DappTransport & {
 
 type RequestListener = Parameters<DappTransport['onRequest']>[0]
 
-const deliverScript = (
-    message: JsonRpcResponse | JsonRpcNotification,
-): WebViewScript =>
-    webViewScript`var deliver = window[${EIP1193_DELIVER_GLOBAL}]; if (deliver) { deliver(${message}); }true;`
-
 const guardedDeliverScript = (
     origin: string,
     message: JsonRpcResponse | JsonRpcNotification,
@@ -115,6 +110,7 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
     const refuse = (
         page: WebViewDappPage,
         request: JsonRpcRequest,
+        sourceUrl: string,
         code: number,
         message: string,
     ): void => {
@@ -123,7 +119,15 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
             code,
             message,
         })
-        page.inject(deliverScript(jsonRpcError(request.id, code, message)))
+        // The asker's own origin, http included, so an http page hears why.
+        const origin = deliverableOrigin('eip1193 refusal', { sourceUrl })
+        if (!origin) return
+        page.inject(
+            guardedDeliverScript(
+                origin,
+                jsonRpcError(request.id, code, message),
+            ),
+        )
     }
 
     const receive: WebViewDappTransport['receive'] = (
@@ -137,6 +141,7 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
             refuse(
                 page,
                 request,
+                sourceUrl,
                 EIP1193_ERROR_CODE.unauthorized,
                 'Pera serves only secure pages',
             )
@@ -146,6 +151,7 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
             refuse(
                 page,
                 request,
+                sourceUrl,
                 JsonRpcErrorCode.InvalidParams,
                 'The request is too large',
             )
@@ -155,6 +161,7 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
             refuse(
                 page,
                 request,
+                sourceUrl,
                 EIP1193_ERROR_CODE.disconnected,
                 'The wallet is not ready',
             )

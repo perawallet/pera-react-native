@@ -28,6 +28,7 @@ import {
     createMockWebview,
     injectedScript,
     languageMockValue,
+    runInPage,
 } from '../bridge/__tests__/fixtures'
 
 const { logEvent } = vi.hoisted(() => ({ logEvent: vi.fn() }))
@@ -97,6 +98,8 @@ vi.mock('../bridge/useWalletConnectHandler', () => ({
 
 const TRUSTED_URL = 'https://discover-mobile.perawallet.app/'
 const EVIL_URL = 'https://evil.com/'
+const TRUSTED_ORIGIN = new URL(TRUSTED_URL).origin
+const EVIL_ORIGIN = new URL(EVIL_URL).origin
 
 // The trust posture of the whole bridge, stated once; it must match the
 // `requireSecure` column of docs/WEBVIEW_ARCHITECTURE.md.
@@ -255,10 +258,14 @@ describe('usePeraWebviewInterface', () => {
             ).not.toThrow()
 
             const sent = injectedScript(webview)
-            expect(sent).toContain('"id":"t-1"')
-            expect(sent).toContain(
-                '"error":{"code":-32603,"message":"Internal error"}',
-            )
+            expect(runInPage(sent, TRUSTED_ORIGIN)).toEqual([
+                {
+                    id: 't-1',
+                    jsonrpc: '2.0',
+                    error: { code: -32_603, message: 'Internal error' },
+                },
+            ])
+            expect(runInPage(sent, EVIL_ORIGIN)).toEqual([])
             expect(sent).not.toContain(ADDRESS)
             expect(logError).toHaveBeenCalledWith(
                 'WebView bridge handler threw',
@@ -351,10 +358,17 @@ describe('usePeraWebviewInterface', () => {
             )
 
             const sent = injectedScript(webview)
-            expect(sent).toContain('"id":"27"')
-            expect(sent).toContain(
-                '"error":{"code":-32601,"message":"errors.webview.invalid_method"}',
-            )
+            expect(runInPage(sent, TRUSTED_ORIGIN)).toEqual([
+                {
+                    id: '27',
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32_601,
+                        message: 'errors.webview.invalid_method',
+                    },
+                },
+            ])
+            expect(runInPage(sent, EVIL_ORIGIN)).toEqual([])
         })
 
         it('warns loudly in dev builds for an unknown method', () => {

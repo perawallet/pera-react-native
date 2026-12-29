@@ -48,6 +48,11 @@ sent `version=5` as a query param; RN does not) and not off the injected
 - Bridge token: a per-load secret is stamped onto every message by the
   main-frame-only injected script. Unstamped (subframe or forged) messages are
   dropped before dispatch.
+- Replies go to the asker: every reply, notification and event is delivered
+  only while the page is on the origin it is meant for. The injected script
+  compares `location.origin` itself, because the page can be replaced between a
+  check in the app and the script running. A `targetOrigin` on `postMessage`
+  would not do, since a page can replace `window.postMessage` and read it.
 - No camera, microphone or location for a page on Android: the
   `react-native-webview` patch refuses the request, because the library has no
   per-site prompt there. iOS prompts per site. Flows that need the camera, such
@@ -158,6 +163,10 @@ unsupported.
 - Notifications (no `id`): `onHostContextChanged`
 - Action strings (`event.data` is a JSON _string_): `getDeviceId`,
   `handleBrowserFavoriteButtonClick`
+
+A message nobody asked for has a fixed owner: `onHostContextChanged` and a
+pushed device id belong to Discover, and the favorite action to the page that
+called `pushWebView`.
 
 ## Error codes
 
