@@ -11,7 +11,7 @@
  */
 
 import React from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { Platform } from 'react-native'
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview'
@@ -163,6 +163,9 @@ describe('usePWWebView', () => {
         'knows the asking page has left once another site commits on %s',
         os => {
             const originalOS = Platform.OS
+            onTestFinished(() => {
+                Platform.OS = originalOS
+            })
             Platform.OS = os
             const onCustomMessage = vi.fn()
             const { result } = renderHook(() =>
@@ -202,7 +205,6 @@ describe('usePWWebView', () => {
             })
 
             expect(security.hasPageLeft?.()).toBe(true)
-            Platform.OS = originalOS
         },
     )
 
