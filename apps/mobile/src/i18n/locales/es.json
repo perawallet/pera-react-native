@@ -3671,6 +3671,8 @@
             "ens_mismatch_body": "ENS no dirige {{name}} a esta dirección en esta red. Pega la dirección directamente si confías en ella.",
             "ens_unavailable_title": "No se pudo verificar {{name}}",
             "ens_unavailable_body": "No se pudo contactar con ENS para comprobar este nombre. Inténtalo de nuevo o pega la dirección directamente.",
+            "name_expired_title": "{{name}} ha caducado",
+            "name_expired_body": "Un nombre caducado puede cambiar de dueño, así que Pera no envía a él. Pide su dirección al destinatario.",
             "invalid_address_title": "Dirección no válida",
             "invalid_address_body": "Esta no es una dirección válida de {{chain}}.",
             "zero_address_title": "No se puede enviar a esta dirección",

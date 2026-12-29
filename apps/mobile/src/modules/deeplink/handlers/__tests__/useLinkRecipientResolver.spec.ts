@@ -64,6 +64,18 @@ describe('useLinkRecipientResolver', () => {
         })
     })
 
+    it('reports an expired name with copy no name service owns', async () => {
+        mockResolve.mockResolvedValue({ status: 'expired' })
+        const { result } = renderHook(() => useLinkRecipientResolver())
+
+        await expect(result.current(PARAMS)).resolves.toBeUndefined()
+        expect(mockShowError).toHaveBeenCalledWith({
+            variant: 'name-expired',
+            parsedType: 'TRANSFER',
+            values: { name: 'alice.eth' },
+        })
+    })
+
     it.each([
         ['mismatch', 'name-mismatch'],
         ['unavailable', 'name-unavailable'],

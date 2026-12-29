@@ -3687,6 +3687,8 @@
             "ens_mismatch_body": "O ENS não aponta {{name}} para este endereço nesta rede. Cole o endereço diretamente se confiar nele.",
             "ens_unavailable_title": "Não foi possível verificar {{name}}",
             "ens_unavailable_body": "O ENS não pôde ser acessado para checar este nome. Tente novamente ou cole o endereço diretamente.",
+            "name_expired_title": "{{name}} expirou",
+            "name_expired_body": "Um nome expirado pode mudar de dono, então a Pera não envia para ele. Peça o endereço ao destinatário.",
             "invalid_address_title": "Endereço inválido",
             "invalid_address_body": "Este não é um endereço válido de {{chain}}.",
             "zero_address_title": "Não é possível enviar para este endereço",

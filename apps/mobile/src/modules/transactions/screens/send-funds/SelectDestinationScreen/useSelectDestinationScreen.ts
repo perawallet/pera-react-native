@@ -12,15 +12,45 @@
 
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
-import { nameServiceOf, verifyNameAddress } from '@perawallet/wallet-core-names'
+import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
+import {
+    nameServiceOf,
+    verifyNameAddress,
+    type NameAddressVerification,
+    type NameServiceId,
+} from '@perawallet/wallet-core-names'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useChainNameWhenMultiChain } from '@hooks/useChainNameWhenMultiChain'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { NAME_SERVICE_COPY } from '@utils/nameServiceCopy'
+import { NAME_EXPIRED_COPY, NAME_SERVICE_COPY } from '@utils/nameServiceCopy'
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import { useSendDestinationRouter } from '../useSendDestinationRouter'
+
+const refusalKeys = (
+    service: NameServiceId,
+    verdict: Exclude<NameAddressVerification, 'verified'>,
+): { titleKey: I18nKey; bodyKey: I18nKey } => {
+    const copy = NAME_SERVICE_COPY[service]
+    switch (verdict) {
+        case 'mismatch': {
+            return {
+                titleKey: copy.mismatchTitleKey,
+                bodyKey: copy.mismatchBodyKey,
+            }
+        }
+        case 'expired': {
+            return NAME_EXPIRED_COPY
+        }
+        case 'unavailable': {
+            return {
+                titleKey: copy.unavailableTitleKey,
+                bodyKey: copy.unavailableBodyKey,
+            }
+        }
+    }
+}
 
 export const useSelectDestinationScreen = () => {
     const { destination, prefilledDestination, setDestination } = useSendFunds()
@@ -108,22 +138,11 @@ export const useSelectDestinationScreen = () => {
                     void resolveDestination(address)
                     return
                 }
-                const copy = NAME_SERVICE_COPY[nameServiceOf(scope)]
-                const isMismatch = verification === 'mismatch'
-                errorToast(
-                    t(
-                        isMismatch
-                            ? copy.mismatchTitleKey
-                            : copy.unavailableTitleKey,
-                        { name },
-                    ),
-                    t(
-                        isMismatch
-                            ? copy.mismatchBodyKey
-                            : copy.unavailableBodyKey,
-                        { name },
-                    ),
+                const { titleKey, bodyKey } = refusalKeys(
+                    nameServiceOf(scope),
+                    verification,
                 )
+                errorToast(t(titleKey, { name }), t(bodyKey, { name }))
             } catch (error) {
                 if (controller.signal.aborted) return
                 throw error

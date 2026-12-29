@@ -120,6 +120,11 @@ describe('useDeeplinkErrorHandler', () => {
             'deeplink.error.body_no_account',
         ],
         [
+            'name-expired',
+            'send_funds.destination.name_expired_title',
+            'send_funds.destination.name_expired_body',
+        ],
+        [
             'unsupported-on-chain',
             'deeplink.error.title_unsupported',
             'deeplink.error.body_unsupported_on_chain',

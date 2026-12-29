@@ -19,6 +19,7 @@ export type VerifiedNameResolution =
     | { status: 'verified'; address: string }
     | { status: 'not-found' }
     | { status: 'mismatch' }
+    | { status: 'expired' }
     | { status: 'unavailable' }
 
 export type ResolveVerifiedNameAddressParams = {

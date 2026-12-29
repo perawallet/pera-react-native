@@ -19,7 +19,7 @@ import {
 import type { NameServiceId } from '@perawallet/wallet-core-names'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { NAME_SERVICE_COPY } from '@utils/nameServiceCopy'
+import { NAME_EXPIRED_COPY, NAME_SERVICE_COPY } from '@utils/nameServiceCopy'
 import { DEEPLINK_TIMEOUT_TAG } from './timeout'
 
 type Variant =
@@ -30,6 +30,7 @@ type Variant =
     | 'network-mismatch'
     | 'no-account'
     | 'name-not-found'
+    | 'name-expired'
     | 'unsupported-on-chain'
     | 'recover'
     | 'recover_duplicate'
@@ -85,6 +86,10 @@ const MESSAGE_KEYS: Record<Variant, MessageKeys> = {
     'name-not-found': {
         title: i18nKey('deeplink.error.title_name_not_found'),
         body: i18nKey('deeplink.error.body_name_not_found'),
+    },
+    'name-expired': {
+        title: NAME_EXPIRED_COPY.titleKey,
+        body: NAME_EXPIRED_COPY.bodyKey,
     },
     'unsupported-on-chain': {
         title: i18nKey('deeplink.error.title_unsupported'),

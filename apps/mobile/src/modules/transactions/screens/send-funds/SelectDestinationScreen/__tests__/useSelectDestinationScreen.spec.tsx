@@ -660,6 +660,23 @@ describe('useSelectDestinationScreen', () => {
             expect(result.current.isCheckingExternalOptIn).toBe(false)
         })
 
+        it('blocks a name that has expired, and says that rather than a mismatch', async () => {
+            algoSend()
+            mockVerifyNameAddress.mockResolvedValue('expired')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(EXTERNAL_ADDR, NFD_NAME)
+            })
+
+            expect(mockSetDestination).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.name_expired_title',
+                'send_funds.destination.name_expired_body',
+            )
+        })
+
         it('blocks, rather than trusts, when the contract cannot be read', async () => {
             algoSend()
             mockVerifyNameAddress.mockResolvedValue('unavailable')
