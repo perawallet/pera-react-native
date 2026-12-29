@@ -116,6 +116,26 @@ describe('clearDatabase', () => {
         }
     })
 
+    it('does not count the time spent before the first failure', async () => {
+        let now = 0
+        vi.spyOn(Date, 'now').mockImplementation(() => now)
+        const { db, teardown, rowCounts } = await withRows({
+            beforeExec: statement => {
+                if (statement.startsWith('DELETE FROM "first"')) now += 5000
+                if (statement.startsWith('DELETE FROM "second"')) {
+                    throw new Error('second is broken')
+                }
+            },
+        })
+        try {
+            await expect(clearDatabase(db)).rejects.toThrow()
+
+            expect(await rowCounts()).toEqual([0, 1, 0])
+        } finally {
+            teardown()
+        }
+    })
+
     it('puts no time limit on a clear that has not failed', async () => {
         let now = 0
         vi.spyOn(Date, 'now').mockImplementation(() => now)

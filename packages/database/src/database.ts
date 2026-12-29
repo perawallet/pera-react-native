@@ -64,8 +64,8 @@ export const RESET_PRESERVED_TABLES = [
     ...PHISHING_LIST_TABLES,
 ] as const
 
-// A locked database or a dead host costs seconds per statement, so after a
-// failure the remaining tables only get this long.
+// A locked database or a dead host costs seconds per statement, so the
+// remaining tables only get this long, the first failing statement included.
 const CARRY_ON_LIMIT_MS = 2000
 
 // Only the user-state tables are carried across a rebuild. The phishing lists
@@ -381,17 +381,18 @@ export const clearDatabase = async (
           AND name != '__drizzle_migrations'
     `)
 
-    const startedAt = Date.now()
     // Unwrapped, because `classifyDatabaseError` reads its `cause` chain.
-    let failure: Optional<{ error: unknown }>
+    let failure: Optional<{ error: unknown; startedAt: number }>
     for (const [name] of tables) {
         if (keep.includes(name)) continue
-        if (failure && Date.now() - startedAt >= CARRY_ON_LIMIT_MS) break
+        if (failure && Date.now() - failure.startedAt >= CARRY_ON_LIMIT_MS)
+            break
         if (!canContinue()) break
+        const startedAt = Date.now()
         try {
             await db.run(sql.raw(`DELETE FROM "${name}"`))
         } catch (error) {
-            failure ??= { error }
+            failure ??= { error, startedAt }
         }
     }
     if (failure) throw failure.error
