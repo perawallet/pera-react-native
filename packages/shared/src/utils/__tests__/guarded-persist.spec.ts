@@ -47,6 +47,7 @@ type ItemsState = {
 
 const createMemoryStorage = (): QuarantinableStorage & {
     data: Map<string, string>
+    getAllKeys: () => string[]
 } => {
     const data = new Map<string, string>()
     return {
@@ -58,6 +59,7 @@ const createMemoryStorage = (): QuarantinableStorage & {
         removeItem: key => {
             data.delete(key)
         },
+        getAllKeys: () => [...data.keys()],
     }
 }
 
@@ -708,9 +710,9 @@ describe('guardedPersist writes blocked', () => {
         const raw = stored({ items: ['a'] }, 2)
         storage.setItem(NAME, raw)
         let isReadable = false
-        const flaky: QuarantinableStorage = {
+        const flaky = {
             ...storage,
-            getItem: key => {
+            getItem: (key: string) => {
                 if (key === NAME && !isReadable) throw new Error('locked')
                 return storage.getItem(key)
             },
@@ -977,9 +979,9 @@ describe('isPersistedStoreIntact', () => {
     it('is false while writes are blocked, until a hydration reads the blob', async () => {
         storage.setItem(NAME, stored({ items: ['a'] }, 2))
         let isReadable = false
-        const flaky: QuarantinableStorage = {
+        const flaky = {
             ...storage,
-            getItem: key => {
+            getItem: (key: string) => {
                 if (key === NAME && !isReadable) throw new Error('locked')
                 return storage.getItem(key)
             },
@@ -997,6 +999,20 @@ describe('isPersistedStoreIntact', () => {
         storage.setItem(quarantineKeyFor(NAME), 'garbage')
 
         expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
+    })
+
+    // A storage that verifies its records reads a rejected one as absent.
+    it('is false when the blob is listed but reads as absent', () => {
+        storage.setItem(NAME, stored({ items: ['a'] }, 2))
+        const rejecting = {
+            ...storage,
+            getItem: (key: string) =>
+                key === NAME ? null : storage.getItem(key),
+        }
+
+        createItemsStore(rejecting, {})
+
+        expect(isPersistedStoreIntact(rejecting, NAME)).toBe(false)
     })
 })
 

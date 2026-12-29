@@ -176,14 +176,18 @@ const writeBlockedStores = new Set<string>()
 /**
  * Whether the store's state can be taken for what was last saved. A quarantined
  * or write-blocked store still reports `hasHydrated()`, on defaults, so nothing
- * may be deleted on what it says.
+ * may be deleted on what it says. So does one whose blob the storage lists but
+ * won't hand out, as a storage that verifies its records does with one it
+ * rejects.
  */
 export const isPersistedStoreIntact = (
-    storage: QuarantinableStorage,
+    storage: QuarantinableStorage & { getAllKeys(): string[] },
     storeName: string,
 ): boolean =>
     !writeBlockedStores.has(storeName) &&
-    readQuarantine(storage, storeName).status === 'absent'
+    readQuarantine(storage, storeName).status === 'absent' &&
+    (storage.getItem(storeName) !== null ||
+        !storage.getAllKeys().includes(storeName))
 
 const writeQuarantine = (
     storage: QuarantinableStorage,
