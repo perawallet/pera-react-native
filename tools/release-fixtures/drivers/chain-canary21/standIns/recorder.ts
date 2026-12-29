@@ -11,11 +11,15 @@
  */
 
 import type { KeychainEntry, MmkvValue, RunOutput } from '../../contract'
+import { captureSeed } from './seed'
 
 // What the native stand-ins hold now, so the run output is the final state and
 // not a log of every write.
-const mmkv: Record<string, Record<string, MmkvValue>> = {}
-const keychain: Record<string, KeychainEntry> = {}
+// A seeded run starts holding the seed, so that what the boot never rewrites is
+// still in its output.
+const mmkv: Record<string, Record<string, MmkvValue>> = captureSeed()?.mmkv ??
+{}
+const keychain: Record<string, KeychainEntry> = captureSeed()?.keychain ?? {}
 let writes = 0
 
 export const recordMmkv = (

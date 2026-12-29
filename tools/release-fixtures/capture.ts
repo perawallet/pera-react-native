@@ -14,10 +14,13 @@
  * Captures the persisted state a release tag writes, by booting the tag's own
  * code headless in a temporary worktree.
  *
- *   tsx tools/release-fixtures/capture.ts --tag vX.Y.Z [--verify] [--out <dir>]
+ *   tsx tools/release-fixtures/capture.ts --tag vX.Y.Z [--from vA.B.C]
+ *                                         [--verify] [--out <dir>]
  *
  * Without `--verify` it writes `<out>/<tag>/` and refuses to overwrite one;
- * with it, it captures again and lists every file that differs.
+ * with it, it captures again and lists every file that differs. `--from` boots
+ * the tag over the committed set of an older one instead of creating accounts,
+ * and writes `<out>/stepped/<from>-to-<tag>/`.
  */
 
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -34,6 +37,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { lockHash } from '../../lanekeep/shared/migration-lock.js'
 import { accountKindsOf } from './accountKinds.js'
 import { compareSets, listFiles } from './compareSets.js'
@@ -47,7 +51,11 @@ import {
 } from './drivers/contract.js'
 import type { CaptureRequest, RunOutput } from './drivers/contract.js'
 import { readSnapshotRecords } from './keystoreRecords.js'
-import { STABLE_TAG_PATTERN, serializeManifest } from './manifest.js'
+import {
+    STABLE_TAG_PATTERN,
+    isOlderTag,
+    serializeManifest,
+} from './manifest.js'
 import type { ManifestSet, ReleaseFixtureManifest } from './manifest.js'
 import { SCENARIOS } from './scenarios.js'
 import { dumpSqlite } from './sqlDump.js'
@@ -106,13 +114,23 @@ export class CaptureRunError extends Error {
 
 export interface CaptureOptions {
     tag: string
+    /** The older tag whose committed set the boot starts from; null creates the accounts. */
+    from: Nullable<string>
     isVerify: boolean
     /** Directory the tag's set lives under; relative paths are from the repository root. */
     outRoot: string
 }
 
+/** Where a capture's set lives under the output directory. */
+export const setPathOf = ({
+    tag,
+    from,
+}: Pick<CaptureOptions, 'tag' | 'from'>): string =>
+    from === null ? tag : `stepped/${from}-to-${tag}`
+
 export const parseCaptureArgs = (argv: readonly string[]): CaptureOptions => {
     let tag: string | undefined
+    let from: Nullable<string> = null
     let isVerify = false
     let outRoot = DEFAULT_OUT
     for (let i = 0; i < argv.length; i++) {
@@ -121,6 +139,11 @@ export const parseCaptureArgs = (argv: readonly string[]): CaptureOptions => {
             tag = argv[++i]
             if (tag === undefined)
                 throw new CaptureArgsError('--tag needs a value')
+        } else if (arg === '--from') {
+            const value = argv[++i]
+            if (value === undefined)
+                throw new CaptureArgsError('--from needs a value')
+            from = value
         } else if (arg === '--verify') {
             isVerify = true
         } else if (arg === '--out') {
@@ -140,7 +163,15 @@ export const parseCaptureArgs = (argv: readonly string[]): CaptureOptions => {
             `--tag must be a stable release tag like v8.0.0, got ${tag}`,
         )
     }
-    return { tag, isVerify, outRoot }
+    if (
+        from !== null &&
+        !(STABLE_TAG_PATTERN.test(from) && isOlderTag(from, tag))
+    ) {
+        throw new CaptureArgsError(
+            `--from must be a stable release tag older than ${tag}, got ${from}`,
+        )
+    }
+    return { tag, from, isVerify, outRoot }
 }
 
 /**
@@ -238,9 +269,14 @@ const buildSet = (
 export const captureRelease = async (
     options: CaptureOptions,
 ): Promise<{ setDir: string; differences: string[] }> => {
-    const { tag, isVerify } = options
+    const { tag, from, isVerify } = options
     const driver = driverForTag(tag)
-    const setDir = resolve(REPO_ROOT, options.outRoot, tag)
+    const setDir = resolve(REPO_ROOT, options.outRoot, setPathOf(options))
+    // A stepped set starts from committed bytes wherever its own output goes.
+    const fromDir = from === null ? null : resolve(REPO_ROOT, DEFAULT_OUT, from)
+    if (fromDir !== null && !existsSync(join(fromDir, 'manifest.json'))) {
+        throw new CaptureArgsError(`${from} is not captured at ${fromDir}`)
+    }
     if (isVerify && !existsSync(setDir)) {
         throw new CaptureArgsError(
             `${setDir} does not exist; nothing to verify`,
@@ -331,8 +367,13 @@ export const captureRelease = async (
                         algorandAddresses: TEST_SEED_ALGORAND_ADDRESSES,
                     },
                     clockEpochMs,
-                    rngSeed: `${tag}/${platform}/${scenario.id}`,
+                    // Its own draws, so that the second release does not
+                    // repeat the ids and keys the first one made.
+                    rngSeed: `${from === null ? tag : `${from}-to-${tag}`}/${platform}/${scenario.id}`,
                     outDir,
+                    ...(fromDir === null
+                        ? {}
+                        : { seedDir: join(fromDir, platform, scenario.id) }),
                 }
                 const requestPath = join(staging, `${id}.request.json`)
                 writeFileSync(requestPath, JSON.stringify(request))
@@ -357,6 +398,7 @@ export const captureRelease = async (
             formatVersion: 1,
             tag,
             version: tag.slice(1),
+            ...(from === null ? {} : { from }),
             commit,
             capture: {
                 command: 'pnpm capture:release-fixtures',
@@ -389,24 +431,23 @@ const main = async (): Promise<number> => {
     } catch (error) {
         console.error(error instanceof Error ? error.message : error)
         console.error(
-            'usage: pnpm capture:release-fixtures --tag vX.Y.Z [--verify] [--out <dir>]',
+            'usage: pnpm capture:release-fixtures --tag vX.Y.Z [--from vA.B.C] [--verify] [--out <dir>]',
         )
         return 2
     }
     try {
         const { setDir, differences } = await captureRelease(options)
+        const name = setPathOf(options)
         if (options.isVerify) {
             if (differences.length === 0) {
-                console.log(`${options.tag}: a fresh capture matches ${setDir}`)
+                console.log(`${name}: a fresh capture matches ${setDir}`)
                 return 0
             }
-            console.error(
-                `${options.tag}: a fresh capture differs from ${setDir}:`,
-            )
+            console.error(`${name}: a fresh capture differs from ${setDir}:`)
             for (const line of differences) console.error(`  ${line}`)
             return 1
         }
-        const manifest = join(options.outRoot, options.tag, 'manifest.json')
+        const manifest = join(options.outRoot, name, 'manifest.json')
         console.log(`Wrote ${setDir} (${listFiles(setDir).length} files)`)
         console.log('Lock it with:')
         console.log(`  pnpm lock:migrations --fixture ${manifest}`)

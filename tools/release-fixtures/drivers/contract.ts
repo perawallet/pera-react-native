@@ -57,6 +57,8 @@ export interface CaptureRequest {
     rngSeed: string
     /** Absolute directory the run writes `RUN_OUTPUT_FILE` and the database into. */
     outDir: string
+    /** Absolute fixture set directory the run starts from, instead of an empty device. */
+    seedDir?: string
 }
 
 /** Bytes are `{ $base64 }`; every other MMKV value is stored as its own JSON type. */
@@ -75,6 +77,11 @@ export interface RunOutput {
     /** Keyed by `options.service`. */
     keychain: Record<string, KeychainEntry>
     unhandledRequests: string[]
+}
+
+/** The stored state a seeded run starts from. */
+export type CaptureSeed = Pick<RunOutput, 'mmkv' | 'keychain'> & {
+    databaseSql: string
 }
 
 export const RUN_OUTPUT_FILE = 'run.json'

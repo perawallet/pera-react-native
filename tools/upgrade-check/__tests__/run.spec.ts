@@ -10,6 +10,9 @@
  limitations under the License
  */
 
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
     formatRecord,
@@ -222,6 +225,26 @@ describe('expectedCaseIds', () => {
             'network/sqlite',
             'network/truncate-keystore',
             'network/truncate-default',
+        ])
+    })
+
+    // The device check installs a release over its own tag only.
+    it('leaves out the stepped and Pera 6 directories beside the tags', () => {
+        const root = mkdtempSync(join(tmpdir(), 'upgrade-cases-'))
+        for (const dir of [
+            'v8.0.0/android/mix',
+            'stepped/v7.2.3-to-v8.0.0/android/mix',
+            'pera6/android/sample',
+        ]) {
+            mkdirSync(join(root, dir), { recursive: true })
+            writeFileSync(join(root, dir, 'database.sql'), '')
+        }
+
+        const ids = expectedCaseIds('android', root)
+        rmSync(root, { recursive: true })
+
+        expect(ids.filter(id => id.startsWith('sqlite/fixture/'))).toEqual([
+            'sqlite/fixture/v8.0.0',
         ])
     })
 })
