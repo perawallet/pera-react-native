@@ -14,7 +14,9 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     ADULT_AGE,
     RemoteConfigKeys,
+    type AgeGateResult,
 } from '@perawallet/wallet-extension-platform'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { AgeGateStatus } from './models'
 import { useAgeGateStore } from './store'
 
@@ -23,18 +25,63 @@ export type ResolveAgeGateResult =
     | { kind: 'needs-declaration' }
     | { kind: 'deferred' }
 
+/**
+ * Up to this age an unanswered platform request is shared by new checks. Keep
+ * it below the app's stall limit, so a retry always sends its own.
+ */
+export const SHARED_AGE_REQUEST_MAX_AGE_MS = 10_000
+
+type AgeRequest = {
+    promise: Promise<AgeGateResult>
+    startedAt: number
+    order: number
+}
+
+let openRequest: Nullable<AgeRequest> = null
+// Requests and declarations draw from one counter, to tell which came later.
+let lastOrder = 0
+let decidedOrder = 0
+
+const requestAgeRange = (): AgeRequest => {
+    if (
+        openRequest &&
+        Date.now() - openRequest.startedAt < SHARED_AGE_REQUEST_MAX_AGE_MS
+    ) {
+        return openRequest
+    }
+
+    const request: AgeRequest = {
+        promise: getProvider().ageGate.requestAgeRange(ADULT_AGE),
+        startedAt: Date.now(),
+        order: ++lastOrder,
+    }
+    openRequest = request
+    const close = () => {
+        if (openRequest === request) openRequest = null
+    }
+    request.promise.then(close, close)
+    return request
+}
+
 export const resolveAgeGate = async (
     options: { force?: boolean } = {},
 ): Promise<ResolveAgeGateResult> => {
-    const { ageGate, remoteConfig } = getProvider()
+    const { remoteConfig } = getProvider()
 
     const cached = useAgeGateStore.getState().status
     if (!options.force && (cached === 'adult' || cached === 'minor')) {
         return { kind: 'resolved', status: cached }
     }
 
-    const result = await ageGate.requestAgeRange(ADULT_AGE)
+    const { promise, order } = requestAgeRange()
+    const result = await promise
+    if (order < decidedOrder) {
+        const status = useAgeGateStore.getState().status ?? 'unknown'
+        return { kind: 'resolved', status }
+    }
+
     if (result.status === 'adult' || result.status === 'minor') {
+        decidedOrder = order
         useAgeGateStore.getState().setDecision(result.status, 'platform')
         return { kind: 'resolved', status: result.status }
     }
@@ -52,6 +99,7 @@ export const resolveAgeGate = async (
         false,
     )
     if (forcePlatform) {
+        decidedOrder = order
         useAgeGateStore.getState().setDecision('minor', 'platform')
         return { kind: 'resolved', status: 'minor' }
     }
@@ -61,6 +109,7 @@ export const resolveAgeGate = async (
 
 export const applyDeclaration = (isAdult: boolean): AgeGateStatus => {
     const status: AgeGateStatus = isAdult ? 'adult' : 'minor'
+    decidedOrder = ++lastOrder
     useAgeGateStore.getState().setDecision(status, 'self-declared')
     return status
 }
