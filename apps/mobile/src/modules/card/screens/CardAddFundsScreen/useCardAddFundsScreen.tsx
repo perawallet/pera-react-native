@@ -38,6 +38,7 @@ import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useNumberPadAmount } from '@components/NumberPad'
 import { useToast } from '@hooks/useToast'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import type { SwapQuoteErrorProps } from '@modules/swap'
 import { cardFunnel } from '../../utils/cardFunnel'
@@ -195,6 +196,8 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         shouldUseBackendMessage: false,
     })
 
+    const { run: runOnce } = useSingleFlight()
+
     const handleDeposit = useCallback(() => {
         // USDC → transfer straight to the card's escrow account.
         if (isUsdc) {
@@ -202,26 +205,29 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
 
             const hasConsentHeld = watchConsent()
             cardFunnel.depositStarted('direct', amountDecimal)
-            void deposit({ account: fundingAccount, amount: amountDecimal })
-                .then(() => {
-                    if (hasConsentHeld()) cardFunnel.depositCompleted('direct')
-                    successToast(
-                        t('peraCard.add_funds.deposit_success_title'),
-                        t('peraCard.add_funds.deposit_success_body'),
-                    )
-                    navigation.goBack()
-                })
-                .catch(async error => {
-                    if (hasConsentHeld())
-                        cardFunnel.depositFailed('direct', error)
-                    // Backing out of the signing review is a normal action, not
-                    // a failure worth logging or toasting.
-                    if (error instanceof UserRejectedSigningError) return
-                    logger.error('Card manual deposit failed', { error })
-                    await showDepositError(error)
-                    // Left open, the same amount would count as a retry of this one.
-                    if (isCardOutcomeUnknown(error)) navigation.goBack()
-                })
+            void runOnce(() =>
+                deposit({ account: fundingAccount, amount: amountDecimal })
+                    .then(() => {
+                        if (hasConsentHeld())
+                            cardFunnel.depositCompleted('direct')
+                        successToast(
+                            t('peraCard.add_funds.deposit_success_title'),
+                            t('peraCard.add_funds.deposit_success_body'),
+                        )
+                        navigation.goBack()
+                    })
+                    .catch(async error => {
+                        if (hasConsentHeld())
+                            cardFunnel.depositFailed('direct', error)
+                        // Backing out of the signing review is a normal action, not
+                        // a failure worth logging or toasting.
+                        if (error instanceof UserRejectedSigningError) return
+                        logger.error('Card manual deposit failed', { error })
+                        await showDepositError(error)
+                        // Left open, the same amount would count as a retry of this one.
+                        if (isCardOutcomeUnknown(error)) navigation.goBack()
+                    }),
+            )
             return
         }
 
@@ -237,6 +243,7 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         })
     }, [
         isUsdc,
+        runOnce,
         deposit,
         fundingAccount,
         amountDecimal,

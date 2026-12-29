@@ -23,6 +23,7 @@ import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     useAutoDrawSwitch,
@@ -96,9 +97,9 @@ export const useCardAutoFundingSigningScreen =
         const [isPending, setIsPending] = useState(false)
         const [error, setError] = useState<Nullable<Error>>(null)
 
-        const handleApprove = useCallback(() => {
-            if (isPending) return
+        const { run: runOnce } = useSingleFlight()
 
+        const handleApprove = useCallback(() => {
             const run = async () => {
                 setIsPending(true)
                 setError(null)
@@ -141,12 +142,12 @@ export const useCardAutoFundingSigningScreen =
                     setIsPending(false)
                 }
             }
-            void run()
+            void runOnce(run)
         }, [
+            runOnce,
             scope,
             connectedAccount,
             escrowCardAddress,
-            isPending,
             enableAutoDraw,
             finish,
             showError,

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
@@ -380,4 +381,25 @@ describe('useCardAddFundsScreen', () => {
 
         expect(result.current.isDepositDisabled).toBe(true)
     })
+
+    it.each(CALL_OUTCOMES)(
+        'deposits once for two taps, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mockDeposit, { txIds: ['TX1'] })
+            const { result } = renderHook(() => useCardAddFundsScreen())
+            type(result, ['5'])
+
+            act(() => {
+                result.current.handleDeposit()
+                result.current.handleDeposit()
+            })
+
+            expect(mockDeposit).toHaveBeenCalledTimes(1)
+
+            await act(async () => held.settle(failure))
+            await act(async () => result.current.handleDeposit())
+
+            expect(mockDeposit).toHaveBeenCalledTimes(2)
+        },
+    )
 })

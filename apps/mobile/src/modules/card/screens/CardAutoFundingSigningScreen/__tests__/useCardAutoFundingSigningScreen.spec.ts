@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
 import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
@@ -233,4 +234,26 @@ describe('useCardAutoFundingSigningScreen', () => {
         expect(mockShowCardError).not.toHaveBeenCalled()
         expect(result.current.error).toBeNull()
     })
+
+    it.each(CALL_OUTCOMES)(
+        'authorizes once for two taps, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mockEnableAutoDraw)
+            const { result } = renderHook(() =>
+                useCardAutoFundingSigningScreen(),
+            )
+
+            act(() => {
+                result.current.handleApprove()
+                result.current.handleApprove()
+            })
+
+            expect(mockEnableAutoDraw).toHaveBeenCalledTimes(1)
+
+            await act(async () => held.settle(failure))
+            await act(async () => result.current.handleApprove())
+
+            expect(mockEnableAutoDraw).toHaveBeenCalledTimes(2)
+        },
+    )
 })

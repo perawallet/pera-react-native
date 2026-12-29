@@ -57,6 +57,7 @@ import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import {
     formatSwapFee,
     hasHighPriceImpact,
@@ -399,10 +400,15 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         playSuccess,
     ])
 
+    // Shared by confirm and retry, so neither can start over the other.
+    const { run: runOnce } = useSingleFlight()
+
     const handleRetryDeposit = useCallback(() => {
-        hasConsentHeldRef.current = watchConsent()
-        void depositCredit()
-    }, [depositCredit])
+        void runOnce(() => {
+            hasConsentHeldRef.current = watchConsent()
+            return depositCredit()
+        })
+    }, [runOnce, depositCredit])
 
     const handleConfirm = useCallback(() => {
         const run = async () => {
@@ -466,8 +472,9 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
                 }
             }
         }
-        void run()
+        void runOnce(run)
     }, [
+        runOnce,
         scope,
         accountAddress,
         readUsdcBalance,
