@@ -965,6 +965,34 @@ describe('ensureIntegrityRegistration', () => {
         })
     })
 
+    it('counts a registration that rejects after being given up on only once', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+            INTEGRITY_REGISTRATION_HANG_MS,
+        } = await load()
+        loggerMocks.error.mockReset()
+        let reject: (reason: Error) => void = () => {}
+        providerMock.appIntegrity.attest.mockReturnValueOnce(
+            new Promise((_, rejectAttest) => {
+                reject = rejectAttest
+            }),
+        )
+        const registration = register({ deployment: 'live' })
+        await vi.advanceTimersByTimeAsync(INTEGRITY_REGISTRATION_HANG_MS)
+        await ensureIntegrityRegistration()
+
+        reject(new Error('denied'))
+        await registration
+
+        expect(loggerMocks.error).not.toHaveBeenCalled()
+        // Still the first cooldown, so the streak is one failure long.
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
+    })
+
     it('stops holding a request once the attestation it started runs past the wait cap', async () => {
         const {
             ensureIntegrityRegistration,

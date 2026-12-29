@@ -45,7 +45,14 @@ export type RegisterAppIntegrityResult = {
 /** The longest a guarded request holds for the launch's attestation. */
 export const INTEGRITY_REGISTRATION_WAIT_MS = 10_000
 
-let inFlight: Nullable<{ promise: Promise<unknown>; startedAt: number }> = null
+// Shared with its run, so one given up on knows its failure is already counted.
+type Attempt = { isGivenUpOn: boolean }
+
+let inFlight: Nullable<{
+    promise: Promise<unknown>
+    startedAt: number
+    attempt: Attempt
+}> = null
 // Set while the launch reads its saved token; a guarded request waits for it.
 let restoring: Nullable<Promise<void>> = null
 
@@ -174,10 +181,10 @@ export const waitForIntegrityRegistration = (
     })
 }
 
-const runRegistration = async ({
-    deployment,
-    signal,
-}: RegisterAppIntegrityParams): Promise<RegisterAppIntegrityResult> => {
+const runRegistration = async (
+    { deployment, signal }: RegisterAppIntegrityParams,
+    attempt: Attempt,
+): Promise<RegisterAppIntegrityResult> => {
     const store = useAppIntegrityStore.getState()
     const { deviceInfo, appIntegrity } = getProvider()
 
@@ -262,6 +269,14 @@ const runRegistration = async ({
             logger.warn('App integrity registration skipped: device offline', {
                 step: 'registerAppIntegrity',
             })
+        } else if (attempt.isGivenUpOn) {
+            logger.warn(
+                'App integrity registration failed after being given up',
+                {
+                    step: 'registerAppIntegrity',
+                    error: message,
+                },
+            )
         } else if (failureStreak === 0) {
             // Report the error itself rather than a fixed string. A constant
             // message collapses every distinct cause — native attestation
@@ -290,7 +305,7 @@ const runRegistration = async ({
             })
             failureStreak += 1
         }
-        if (!isOffline) {
+        if (!isOffline && !attempt.isGivenUpOn) {
             reportMissingIntegrityToken({
                 error,
                 nativeCode: readNativeIntegrityCode(error),
@@ -305,8 +320,9 @@ const runRegistration = async ({
 export const registerAppIntegrity = (
     params: RegisterAppIntegrityParams,
 ): Promise<RegisterAppIntegrityResult> => {
-    const registration = runRegistration(params)
-    const entry = { promise: registration, startedAt: Date.now() }
+    const attempt = { isGivenUpOn: false }
+    const registration = runRegistration(params, attempt)
+    const entry = { promise: registration, startedAt: Date.now(), attempt }
     inFlight = entry
     lastDeployment = params.deployment
     const settle = (status: AppIntegrityStatus) => {
@@ -350,6 +366,7 @@ const giveUpOnHungRegistration = (): void => {
     ) {
         return
     }
+    inFlight.attempt.isGivenUpOn = true
     inFlight = null
     lastSettledAt = Date.now()
     lastStatus = 'error'
