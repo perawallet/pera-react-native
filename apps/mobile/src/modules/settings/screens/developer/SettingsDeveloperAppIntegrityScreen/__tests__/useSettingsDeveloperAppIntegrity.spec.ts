@@ -15,6 +15,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 
 const registerMock = vi.fn()
 const verifyMock = vi.fn()
+const removeSavedMock = vi.fn()
 vi.mock('@perawallet/wallet-core-app-integrity', async () => {
     const actual = await vi.importActual<
         typeof import('@perawallet/wallet-core-app-integrity')
@@ -26,6 +27,7 @@ vi.mock('@perawallet/wallet-core-app-integrity', async () => {
             isRegistering: false,
         }),
         verifyIntegrityToken: (...a: unknown[]) => verifyMock(...a),
+        removeSavedIntegrityTokens: () => removeSavedMock(),
     }
 })
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
@@ -95,5 +97,6 @@ describe('useSettingsDeveloperAppIntegrity', () => {
         const { result } = renderHook(() => useSettingsDeveloperAppIntegrity())
         act(() => result.current.onClear())
         expect(useAppIntegrityStore.getState().status).toBe('idle')
+        expect(removeSavedMock).toHaveBeenCalled()
     })
 })

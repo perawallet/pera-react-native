@@ -15,6 +15,7 @@ import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     getStoredIntegrityToken,
+    removeSavedIntegrityTokens,
     useAppIntegrityRegistration,
     verifyIntegrityToken,
     useAppIntegrityStore,
@@ -99,6 +100,8 @@ export const useSettingsDeveloperAppIntegrity =
             setVerifyResult(null)
             setVerifyError(null)
             resetState()
+            // A saved token would come back on the next launch.
+            void removeSavedIntegrityTokens()
         }, [resetState])
 
         return {
