@@ -168,7 +168,7 @@ export const useAgeGate = (): UseAgeGateResult => {
                     },
                 })
             } finally {
-                // Before applyDeclaration, whose own write is not a withdrawal.
+                // Not .finally(): its extra ticks let a second gate ask first.
                 unwatch()
             }
             if (isWithdrawn) return

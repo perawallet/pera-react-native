@@ -592,7 +592,7 @@ describe('useAgeGate', () => {
         await answer(unknown)
         expect(sheets()).toHaveLength(1)
 
-        await reply(true)
+        await reply(false)
 
         expect(first.result.current.isChecking).toBe(false)
         expect(second.result.current.isChecking).toBe(false)
