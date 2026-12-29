@@ -27,16 +27,21 @@ export type RemoveFundingAccountContentProps = {
 /** Asks about auto funding before an account a card draws from is removed. */
 export const RemoveFundingAccountContent = ({
     account,
-    autoFunding: { scopes, isUnchecked },
+    autoFunding: { scopes, unreadScopes },
     onContinue,
     onCancel,
 }: RemoveFundingAccountContentProps) => {
     const { t } = useLanguage()
-    const { isStopping, networkToSwitchTo, handleStopAndContinue } =
-        useRemoveFundingAccountContent({ account, scopes, onContinue })
+    const { isStopping, networkToSwitchTo, isUnread, handleStopAndContinue } =
+        useRemoveFundingAccountContent({
+            account,
+            scopes,
+            unreadScopes,
+            onContinue,
+        })
 
     const title = t(
-        isUnchecked
+        isUnread
             ? 'peraCard.remove_funding_account.unchecked_title'
             : 'peraCard.remove_funding_account.title',
     )
@@ -48,7 +53,9 @@ export const RemoveFundingAccountContent = ({
                 iconVariant='error'
                 title={title}
                 message={t(
-                    'peraCard.remove_funding_account.other_network_body',
+                    isUnread
+                        ? 'peraCard.remove_funding_account.other_network_unchecked_body'
+                        : 'peraCard.remove_funding_account.other_network_body',
                     { network: networkToSwitchTo },
                 )}
                 confirmLabel={t('peraCard.remove_funding_account.cancel')}
@@ -70,7 +77,7 @@ export const RemoveFundingAccountContent = ({
             iconVariant='error'
             title={title}
             message={t(
-                isUnchecked
+                isUnread
                     ? 'peraCard.remove_funding_account.unchecked_body'
                     : 'peraCard.remove_funding_account.body',
             )}

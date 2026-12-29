@@ -207,9 +207,9 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
 
 const { mockCheckAutoFunding } = vi.hoisted(() => ({
     mockCheckAutoFunding: vi.fn(
-        async (): Promise<{ isUnchecked: boolean; scopes: unknown[] }> => ({
-            isUnchecked: false,
+        async (): Promise<{ scopes: unknown[]; unreadScopes: unknown[] }> => ({
             scopes: [],
+            unreadScopes: [],
         }),
     ),
 }))
@@ -260,9 +260,9 @@ const sheetOptionsOf = (result: ReturnType<typeof useAccountOptions>) => [
     ...result.sharedAccountOptions,
 ]
 
-const AUTO_FUNDING_ON: { isUnchecked: boolean; scopes: unknown[] } = {
-    isUnchecked: false,
+const AUTO_FUNDING_ON: { scopes: unknown[]; unreadScopes: unknown[] } = {
     scopes: [{ chainId: 'algorand', networkId: 'mainnet' }],
+    unreadScopes: [],
 }
 
 describe('useAccountOptions', () => {
@@ -352,8 +352,8 @@ describe('useAccountOptions', () => {
         mockIsAccountEnabled.mockReturnValue(true)
         mockIsInBackup.mockReturnValue(false)
         mockCheckAutoFunding.mockResolvedValue({
-            isUnchecked: false,
             scopes: [],
+            unreadScopes: [],
         })
         mockIsBackupOfAnotherHolder.mockReturnValue(false)
         mockIsCloudBackupEnabled.mockReturnValue(true)
@@ -1564,7 +1564,7 @@ describe('useAccountOptions', () => {
         it('says so when auto funding could not be checked, and can still remove', async () => {
             mockCheckAutoFunding.mockResolvedValue({
                 ...AUTO_FUNDING_ON,
-                isUnchecked: true,
+                unreadScopes: AUTO_FUNDING_ON.scopes,
             })
             const { result } = renderHook(() =>
                 useAccountOptions({
@@ -1579,7 +1579,7 @@ describe('useAccountOptions', () => {
             expect(result.current.removeConfirmView).toBe('card-auto-funding')
             expect(result.current.autoFunding).toEqual({
                 ...AUTO_FUNDING_ON,
-                isUnchecked: true,
+                unreadScopes: AUTO_FUNDING_ON.scopes,
             })
             expect(mockRemoveAccount).not.toHaveBeenCalled()
 
@@ -1609,7 +1609,7 @@ describe('useAccountOptions', () => {
             expect(mockRemoveAccount).not.toHaveBeenCalled()
 
             unmount()
-            await act(async () => answer({ isUnchecked: false, scopes: [] }))
+            await act(async () => answer({ scopes: [], unreadScopes: [] }))
             expect(mockRemoveAccount).not.toHaveBeenCalled()
         })
 
@@ -1631,7 +1631,7 @@ describe('useAccountOptions', () => {
             await driveFullRemoval(result)
             mockIsInBackup.mockReturnValue(true)
             rerender()
-            await act(async () => answer({ isUnchecked: false, scopes: [] }))
+            await act(async () => answer({ scopes: [], unreadScopes: [] }))
 
             expect(result.current.removeConfirmView).toBe('cloud-backup-delete')
             expect(mockRemoveAccount).not.toHaveBeenCalled()

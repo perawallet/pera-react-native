@@ -1978,6 +1978,7 @@
             "unchecked_title": "Couldn't check Auto Funding",
             "unchecked_body": "We couldn't check whether a card can still draw from this account. If it can, it will keep drawing after you remove the account. Make sure Auto Funding is off first?",
             "other_network_body": "Auto Funding on {{network}} can only be turned off while {{network}} is selected. Switch to {{network}} first, then remove this account. If you remove it now, a card can keep drawing from it.",
+            "other_network_unchecked_body": "We couldn't check Auto Funding on {{network}}. If it is on there, it can only be turned off while {{network}} is selected. Switch to {{network}} to check, then remove this account. If you remove it now and it is on, a card can keep drawing from it.",
             "confirm": "Turn off and remove",
             "remove_anyway": "Remove anyway",
             "cancel": "Cancel"

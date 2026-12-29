@@ -44,12 +44,18 @@ const account = {
 
 const MAINNET: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 const TESTNET: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
+const BETANET: ChainScope = { chainId: 'algorand', networkId: 'betanet' }
 
 describe('useRemoveFundingAccountContent', () => {
     const onContinue = vi.fn()
-    const mount = (scopes = [MAINNET]) =>
+    const mount = (scopes = [MAINNET], unreadScopes: ChainScope[] = []) =>
         renderHook(() =>
-            useRemoveFundingAccountContent({ account, scopes, onContinue }),
+            useRemoveFundingAccountContent({
+                account,
+                scopes,
+                unreadScopes,
+                onContinue,
+            }),
         )
 
     beforeEach(() => {
@@ -77,6 +83,38 @@ describe('useRemoveFundingAccountContent', () => {
         const { result } = mount([TESTNET])
 
         expect(result.current.networkToSwitchTo).toBe('TestNet')
+        expect(result.current.isUnread).toBe(false)
+    })
+
+    it('does not say it is on for another network that could not be read', async () => {
+        const { result } = mount([TESTNET], [TESTNET])
+
+        expect(result.current.networkToSwitchTo).toBe('TestNet')
+        expect(result.current.isUnread).toBe(true)
+    })
+
+    it.each([
+        ['the selected one', [MAINNET, TESTNET], MAINNET],
+        ['another one', [BETANET, TESTNET], BETANET],
+    ])(
+        'says where it is on before %s that could not be read',
+        async (_, scopes, unread) => {
+            const { result } = mount(scopes, [unread])
+
+            expect(result.current.networkToSwitchTo).toBe('TestNet')
+            expect(result.current.isUnread).toBe(false)
+        },
+    )
+
+    it('stops it here, then says the other network could not be read', async () => {
+        const { result } = mount([MAINNET, TESTNET], [TESTNET])
+        expect(result.current.networkToSwitchTo).toBeUndefined()
+        expect(result.current.isUnread).toBe(false)
+
+        await act(() => result.current.handleStopAndContinue())
+
+        expect(result.current.networkToSwitchTo).toBe('TestNet')
+        expect(result.current.isUnread).toBe(true)
     })
 
     it('stops it here, then asks to switch to the other network it is on', async () => {

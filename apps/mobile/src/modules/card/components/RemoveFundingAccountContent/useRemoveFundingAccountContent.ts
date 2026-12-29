@@ -32,19 +32,24 @@ export type UseRemoveFundingAccountContentParams = {
     account: WalletAccount
     /** Networks to stop it on. */
     scopes: ChainScope[]
+    /** The ones in `scopes` that could not be read. */
+    unreadScopes: ChainScope[]
     onContinue: () => void
 }
 
 export type UseRemoveFundingAccountContentResult = {
     isStopping: boolean
-    /** Set when only a network that isn't selected is left: signing works on the selected one alone. */
+    /** Set when the network being asked about isn't the selected one: signing works on the selected one alone. */
     networkToSwitchTo: Optional<string>
+    /** The network being asked about could not be read, so nothing says it is on there. */
+    isUnread: boolean
     handleStopAndContinue: () => Promise<void>
 }
 
 export const useRemoveFundingAccountContent = ({
     account,
     scopes,
+    unreadScopes,
     onContinue,
 }: UseRemoveFundingAccountContentParams): UseRemoveFundingAccountContentResult => {
     const { chainId, networkId } = useCardScope()
@@ -57,15 +62,26 @@ export const useRemoveFundingAccountContent = ({
     const { isPending: isStopping, run } = useSingleFlight()
 
     const [stoppedNetworks, setStoppedNetworks] = useState<NetworkId[]>([])
-    const { isOnSelected, otherNetwork } = useMemo(() => {
+    const { isAskingSelected, otherNetwork, isUnread } = useMemo(() => {
         const left = scopes
             .map(scope => scope.networkId)
             .filter(id => !stoppedNetworks.includes(id))
+        const isRead = (id: NetworkId) =>
+            !unreadScopes.some(scope => scope.networkId === id)
+        const others = left.filter(id => id !== networkId)
+        const otherOn = others.find(isRead)
+        const otherNetwork = otherOn ?? others[0]
+        // "Remove anyway" skips the rest, so a network it is on goes first.
+        const isAskingSelected =
+            left.includes(networkId) &&
+            (isRead(networkId) || otherOn === undefined)
+        const asked = isAskingSelected ? networkId : otherNetwork
         return {
-            isOnSelected: left.includes(networkId),
-            otherNetwork: left.find(id => id !== networkId),
+            isAskingSelected,
+            otherNetwork,
+            isUnread: asked !== undefined && !isRead(asked),
         }
-    }, [scopes, stoppedNetworks, networkId])
+    }, [scopes, unreadScopes, stoppedNetworks, networkId])
 
     const isMountedRef = useRef(true)
     useEffect(() => {
@@ -109,11 +125,12 @@ export const useRemoveFundingAccountContent = ({
 
     return {
         isStopping,
-        networkToSwitchTo: isOnSelected
+        networkToSwitchTo: isAskingSelected
             ? undefined
             : getChainDescriptor(chainId).networks.find(
                   ({ id }) => id === otherNetwork,
               )?.displayName,
+        isUnread,
         handleStopAndContinue,
     }
 }

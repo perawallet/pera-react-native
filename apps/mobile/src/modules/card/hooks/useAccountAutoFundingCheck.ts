@@ -11,7 +11,10 @@
  */
 
 import { useCallback } from 'react'
-import { readCardAutoDrawEnabled } from '@perawallet/wallet-core-card'
+import {
+    isCardKnownOnDevice,
+    readCardAutoDrawEnabled,
+} from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
@@ -25,8 +28,8 @@ const CHECK_TIMEOUT_MS = 8000
 export type AccountAutoFunding = {
     /** Networks where it is on or could not be read; empty when it is off on all. */
     scopes: ChainScope[]
-    /** None was found on, so `scopes` only holds networks that could not be read. */
-    isUnchecked: boolean
+    /** The ones in `scopes` that could not be read: nothing says it is on there. */
+    unreadScopes: ChainScope[]
 }
 
 type NetworkAnswer = { scope: ChainScope; isEnabled: boolean | 'unread' }
@@ -61,21 +64,27 @@ export const useAccountAutoFundingCheck = (
 
     return useCallback(async () => {
         const address = cardAccountAddressOf(account, chainId)
-        if (address === undefined) return { scopes: [], isUnchecked: false }
+        if (address === undefined) return { scopes: [], unreadScopes: [] }
         const answers = await Promise.all(
             getChainDescriptor(chainId)
                 .networks.map(({ id }) => ({ chainId, networkId: id }))
                 .filter(scope => canAutoFund(account, scope))
                 .map(scope => readNetwork(scope, address)),
         )
-        const scopes = answers
-            .filter(({ isEnabled }) => isEnabled !== false)
-            .map(({ scope }) => scope)
+        // A failed read alone is no sign of a card: it only counts on a device
+        // that knows one, or next to a network that read on.
+        const isUnreadKept =
+            isCardKnownOnDevice() ||
+            answers.some(({ isEnabled }) => isEnabled === true)
+        const kept = answers.filter(
+            ({ isEnabled }) =>
+                isEnabled === true || (isEnabled === 'unread' && isUnreadKept),
+        )
         return {
-            scopes,
-            isUnchecked:
-                scopes.length > 0 &&
-                !answers.some(({ isEnabled }) => isEnabled === true),
+            scopes: kept.map(({ scope }) => scope),
+            unreadScopes: kept
+                .filter(({ isEnabled }) => isEnabled === 'unread')
+                .map(({ scope }) => scope),
         }
     }, [account, chainId])
 }

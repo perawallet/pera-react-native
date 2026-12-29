@@ -1978,6 +1978,7 @@
             "unchecked_title": "Não foi possível verificar o financiamento automático",
             "unchecked_body": "Não conseguimos verificar se um cartão ainda pode debitar desta conta. Se puder, ele continuará debitando depois que você remover a conta. Garantir primeiro que o financiamento automático esteja desativado?",
             "other_network_body": "O financiamento automático na {{network}} só pode ser desativado com a {{network}} selecionada. Mude primeiro para a {{network}} e depois remova esta conta. Se você a remover agora, um cartão pode continuar debitando dela.",
+            "other_network_unchecked_body": "Não conseguimos verificar o financiamento automático na {{network}}. Se estiver ativado lá, ele só pode ser desativado com a {{network}} selecionada. Mude para a {{network}} para verificar e depois remova esta conta. Se você a remover agora e ele estiver ativado, um cartão pode continuar debitando dela.",
             "confirm": "Desativar e remover",
             "remove_anyway": "Remover mesmo assim",
             "cancel": "Cancelar"
