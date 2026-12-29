@@ -79,8 +79,25 @@ export const useAgeGate = (): UseAgeGateResult => {
 
     const finishCheck = useCallback(() => {
         setIsRechecking(false)
+        setIsDeclarationDue(false)
         nextAttempt()
     }, [nextAttempt])
+
+    // A subscription rather than the rendered status: a decision can repeat the
+    // stored value, and a reply to our question must not overwrite it.
+    useEffect(
+        () =>
+            useAgeGateStore.subscribe(({ status: decided }) => {
+                // Cleared, not decided.
+                if (!decided) return
+                if (hasOpenQuestion.current) {
+                    hasOpenQuestion.current = false
+                    dismiss(AGE_DECLARATION_SHEET_ID)
+                }
+                finishCheck()
+            }),
+        [dismiss, finishCheck],
+    )
 
     // Once per attempt: losing visibility while a check runs must not repeat
     // it, or coming back from the system prompt would ask twice.
@@ -94,10 +111,10 @@ export const useAgeGate = (): UseAgeGateResult => {
             const result = await resolveAgeGate(
                 isRechecking ? { force: true } : {},
             )
-            // A decision counts even from a replaced attempt: the resolver has
-            // already dropped the outdated ones.
+            // A replaced attempt's decision reaches the subscription; an
+            // outdated answer must not end the newer check.
+            if (latestAttempt.current !== attempt) return
             if (result.kind === 'resolved') finishCheck()
-            else if (latestAttempt.current !== attempt) return
             else if (result.kind === 'needs-declaration') {
                 setIsDeclarationDue(true)
             } else schedule(nextAttempt, DEFERRED_RECHECK_DELAY_MS)
@@ -115,12 +132,6 @@ export const useAgeGate = (): UseAgeGateResult => {
 
     useEffect(() => {
         if (!isDeclarationDue) return
-        // Another gate got the answer first.
-        if (!isChecking) {
-            setIsDeclarationDue(false)
-            finishCheck()
-            return
-        }
         // Read the store, not the render: another gate may have asked in this
         // same commit.
         if (
@@ -144,25 +155,18 @@ export const useAgeGate = (): UseAgeGateResult => {
             })
             const isWithdrawn = !hasOpenQuestion.current
             hasOpenQuestion.current = false
-            // Withdrawn, or closed from outside, e.g. torn down with the
-            // sheets: there is no reply to store.
-            if (isWithdrawn || answer === undefined) {
+            // A decision closed it, so there is nothing left to ask.
+            if (isWithdrawn) return
+            // Closed from outside, e.g. torn down with the sheets: there is no
+            // reply to store.
+            if (answer === undefined) {
                 setIsDeclarationDue(true)
                 return
             }
             applyDeclaration(answer)
-            finishCheck()
         }
         ask().catch(logFailure)
-    }, [canAsk, finishCheck, isChecking, isDeclarationDue, request])
-
-    // The platform can answer while our question is up, and a reply would
-    // overwrite that answer.
-    useEffect(() => {
-        if (isChecking || !hasOpenQuestion.current) return
-        hasOpenQuestion.current = false
-        dismiss(AGE_DECLARATION_SHEET_ID)
-    }, [dismiss, isChecking])
+    }, [canAsk, isDeclarationDue, request])
 
     const retry = useCallback(() => {
         cancel()

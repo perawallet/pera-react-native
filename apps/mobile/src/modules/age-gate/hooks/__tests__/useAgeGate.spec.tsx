@@ -478,4 +478,80 @@ describe('useAgeGate', () => {
         expect(result.current.isAdult).toBe(true)
         expect(result.current.isChecking).toBe(false)
     })
+
+    const minor: Answer = { status: 'minor', source: 'platform' }
+
+    // Another gate's re-check hangs long enough that ours sends its own request.
+    const mountBesideSlowRecheck = async (
+        options?: Parameters<typeof renderHook>[1],
+    ) => {
+        useAgeGateStore.getState().setDecision('minor', 'platform')
+        const other = await mountGate()
+        const answerOther = answerLater()
+        await wait(0, () => other.result.current.retry())
+        await wait(STALL_LIMIT_MS)
+        const gate = await mountGate(options)
+        return { gate, answerOther }
+    }
+
+    it('closes our question when another gate is told under 18 again', async () => {
+        const { gate, answerOther } = await mountBesideSlowRecheck()
+        await wait(0, () => gate.result.current.retry())
+        expect(sheets()).toHaveLength(1)
+
+        await answerOther(minor)
+        expect(sheets()[0]?.isVisible).toBe(false)
+        expect(gate.result.current.isChecking).toBe(false)
+
+        // A tap that lands while the sheet is closing.
+        await reply(true)
+
+        expect(gate.result.current.status).toBe('minor')
+        expect(useAgeGateStore.getState().source).toBe('platform')
+        expect(sheets()).toHaveLength(0)
+    })
+
+    it('does not ask a due question once another gate is told under 18 again', async () => {
+        const screen = createScreen()
+        const { gate, answerOther } = await mountBesideSlowRecheck({
+            wrapper: screen.wrapper,
+        })
+        const answerOurs = answerLater()
+        await wait(0, () => gate.result.current.retry())
+        await screen.blur()
+        await answerOurs(unknown)
+
+        await answerOther(minor)
+        await screen.focus()
+
+        expect(sheets()).toHaveLength(0)
+        expect(gate.result.current.isChecking).toBe(false)
+    })
+
+    it('keeps our question when an outdated request answers under it', async () => {
+        const answerFirst = answerLater()
+        const { result } = await mountGate()
+        await wait(STALL_LIMIT_MS)
+        askPlatform().mockResolvedValueOnce(minor)
+        await wait(0, () => result.current.retry())
+        await wait(0, () => result.current.retry())
+        expect(sheets()).toHaveLength(1)
+
+        await answerFirst(adult)
+
+        expect(sheets()[0]?.isVisible).toBe(true)
+        expect(result.current.isChecking).toBe(true)
+    })
+
+    it('asks our question on a re-check of a stored minor and keeps it open', async () => {
+        useAgeGateStore.getState().setDecision('minor', 'platform')
+        const gate = await mountGate()
+        await mountGate()
+
+        await wait(0, () => gate.result.current.retry())
+
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+        expect(sheets()[0]?.isVisible).toBe(true)
+        expect(gate.result.current.isChecking).toBe(true)
+    })
 })
