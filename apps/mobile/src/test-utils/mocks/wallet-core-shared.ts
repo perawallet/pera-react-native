@@ -530,6 +530,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         // The precision policy reads this, so a wrong value silently invalidates
         // every precision/formatting assertion.
         DEFAULT_PRECISION: 2,
+        PROVISIONAL_SEEDS_STORAGE_KEY: 'kms-provisional-seeds',
         ASSET_MAX_PRECISION: 6,
         resolveAssetDisplayPrecision,
         abbreviateLargeAmount,

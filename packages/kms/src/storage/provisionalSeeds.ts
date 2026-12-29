@@ -10,20 +10,22 @@
  limitations under the License
  */
 
-import { registerStore } from '@perawallet/wallet-core-shared'
+import {
+    PROVISIONAL_SEEDS_STORAGE_KEY,
+    registerStore,
+} from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
-const PROVISIONAL_SEEDS_KEY = 'kms-provisional-seeds'
-
 /**
- * Seed ids saved before the user confirmed them (an HD import searching
- * chains that derive only inside the keystore). Persisted, unlike the import
- * session, so a seed the process died holding can still be found and removed
- * on the next launch. Ids only, never material.
+ * Seed ids saved before the user confirmed them: a new wallet waiting to be
+ * named, or an HD import searching chains that derive only inside the
+ * keystore. Persisted, unlike the draft or the import session, so a seed the
+ * process died holding can still be found and removed on the next launch. Ids
+ * only, never material.
  */
 export const readProvisionalSeeds = (): string[] => {
     const ids = getProvider().keyValueStorage.getJSON<unknown>(
-        PROVISIONAL_SEEDS_KEY,
+        PROVISIONAL_SEEDS_STORAGE_KEY,
     )
     return Array.isArray(ids)
         ? [
@@ -37,15 +39,24 @@ export const readProvisionalSeeds = (): string[] => {
         : []
 }
 
+const markedInThisContext = new Set<string>()
+
+/**
+ * Whether this JS context marked the seed and has not cleared it, so whatever
+ * made it may still be running.
+ */
+export const isSeedMarkedInThisContext = (seedId: string): boolean =>
+    markedInThisContext.has(seedId)
+
 const writeProvisionalSeeds = (ids: string[]): void => {
     const storage = getProvider().keyValueStorage
-    if (ids.length === 0) storage.removeItem(PROVISIONAL_SEEDS_KEY)
-    else storage.setJSON(PROVISIONAL_SEEDS_KEY, ids)
+    if (ids.length === 0) storage.removeItem(PROVISIONAL_SEEDS_STORAGE_KEY)
+    else storage.setJSON(PROVISIONAL_SEEDS_STORAGE_KEY, ids)
 }
 
 /** Held while a seed's import is in flight; the sweep skips a seed whose lock is taken. */
 export const provisionalSeedLockName = (seedId: string): string =>
-    `${PROVISIONAL_SEEDS_KEY}:${seedId}`
+    `${PROVISIONAL_SEEDS_STORAGE_KEY}:${seedId}`
 
 const lockReleases = new Map<string, () => void>()
 
@@ -76,6 +87,7 @@ const holdSeedLock = (seedId: string): Promise<void> => {
  */
 export const markSeedProvisional = async (seedId: string): Promise<void> => {
     await holdSeedLock(seedId)
+    markedInThisContext.add(seedId)
     const ids = readProvisionalSeeds()
     if (!ids.includes(seedId)) writeProvisionalSeeds([...ids, seedId])
 }
@@ -83,6 +95,7 @@ export const markSeedProvisional = async (seedId: string): Promise<void> => {
 /** Call once the seed is either referenced by a stored account or removed. */
 export const clearProvisionalSeed = (seedId: string): void => {
     writeProvisionalSeeds(readProvisionalSeeds().filter(id => id !== seedId))
+    markedInThisContext.delete(seedId)
     lockReleases.get(seedId)?.()
     lockReleases.delete(seedId)
 }
@@ -90,8 +103,8 @@ export const clearProvisionalSeed = (seedId: string): void => {
 // Delete-all wipes the seeds these ids name; a surviving list would have the
 // next launch sweep ids that no longer exist.
 registerStore({
-    name: PROVISIONAL_SEEDS_KEY,
+    name: PROVISIONAL_SEEDS_STORAGE_KEY,
     clearStorage: () =>
-        getProvider().keyValueStorage.removeItem(PROVISIONAL_SEEDS_KEY),
-    resetState: () => {},
+        getProvider().keyValueStorage.removeItem(PROVISIONAL_SEEDS_STORAGE_KEY),
+    resetState: () => markedInThisContext.clear(),
 })

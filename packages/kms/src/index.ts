@@ -29,6 +29,7 @@ export { uniformIntBelow, pickDistinctIndexes } from './crypto/random'
 export { handOffSecret, zeroBytes } from './crypto/secure-memory'
 export {
     clearProvisionalSeed,
+    isSeedMarkedInThisContext,
     markSeedProvisional,
     provisionalSeedLockName,
     readProvisionalSeeds,
