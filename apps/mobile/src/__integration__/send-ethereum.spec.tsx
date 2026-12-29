@@ -136,14 +136,17 @@ const renderSendConfirmationStack = () =>
         success: TransactionSuccessScreen,
     })
 
-// A node that never answers: the connection drops before any JSON-RPC reply.
-const dropRpc = (shouldDrop: (methods: string[]) => boolean) =>
+// By default a node that never answers: the connection drops before any JSON-RPC reply.
+const dropRpc = (
+    shouldDrop: (methods: string[]) => boolean,
+    response: Response = HttpResponse.error(),
+) =>
     http.post(RPC_URL, async ({ request }) => {
         const body: unknown = await request.clone().json()
         const calls = Array.isArray(body) ? body : [body]
         const methods = calls.map(call => String(call?.method))
-        if (shouldDrop(methods)) return HttpResponse.error()
-        return undefined
+        if (!shouldDrop(methods)) return undefined
+        return response.type === 'error' ? response : response.clone()
     })
 
 const expectEthereumSuccessCopy = () => {
@@ -310,7 +313,93 @@ describe('Flow: send from an Ethereum account', () => {
         })
     })
 
-    it('Given an ether send whose broadcast gets no answer, when the user confirms, then the status-unknown notice shows, the flow leaves for History and the send stays on record', async () => {
+    it.each([
+        ['gets no answer', HttpResponse.error()],
+        ['is rate limited', new HttpResponse(null, { status: 429 })],
+        [
+            'hits a node internal error',
+            HttpResponse.json({
+                jsonrpc: '2.0',
+                id: 1,
+                error: { code: -32_603, message: 'internal error' },
+            }),
+        ],
+    ])(
+        'Given an ether send whose broadcast %s, when the user confirms, then the status-unknown notice shows, the flow leaves for History and the send stays on record',
+        async (_name, response) => {
+            selectSender(ETHEREUM_SENDER)
+            useSendFundsStore
+                .getState()
+                .setSelectedAsset({ chainId: 'ethereum', assetId: 'native' })
+            useSendFundsStore.getState().setAmount(new Decimal('0.5'))
+            useSendFundsStore.getState().setDestination(RECEIVER)
+            useSendFundsStore.getState().setSendMode('normal')
+            server.use(
+                dropRpc(
+                    methods => methods.includes('eth_sendRawTransaction'),
+                    response,
+                ),
+            )
+            // The send sheet is not under a real root navigator in this harness.
+            vi.spyOn(navigationRef, 'isReady').mockReturnValue(true)
+            const navigate = vi
+                .spyOn(navigationRef, 'navigate')
+                .mockImplementation(() => undefined)
+
+            renderSendConfirmationStack()
+            fireEvent.click(
+                await findEnabledByTestId('send_confirm_button', {
+                    timeout: 5000,
+                }),
+            )
+
+            await waitFor(
+                () =>
+                    expect(Notifier.showNotification).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            title: i18n.t(
+                                'errors.submission.unknown_outcome.title',
+                            ),
+                        }),
+                    ),
+                { timeout: 10_000 },
+            )
+            expect(navigate).toHaveBeenCalledWith('TabBar', {
+                screen: 'Home',
+                params: {
+                    screen: 'AccountDetails',
+                    pop: true,
+                    params: { tab: 'History' },
+                },
+            })
+            expect(screen.queryByTestId('send_confirm_button')).toBeNull()
+            expect(await sentRecord()).toBeDefined()
+
+            // The same send again warns before it is signed, however the address is spelled.
+            cleanup()
+            useSendFundsStore
+                .getState()
+                .setSelectedAsset({ chainId: 'ethereum', assetId: 'native' })
+            useSendFundsStore.getState().setAmount(new Decimal('0.5'))
+            useSendFundsStore.getState().setDestination(RECEIVER.toLowerCase())
+            useSendFundsStore.getState().setSendMode('normal')
+            renderSendConfirmationStack()
+            fireEvent.click(
+                await findEnabledByTestId('send_confirm_button', {
+                    timeout: 5000,
+                }),
+            )
+            expect(
+                await screen.findByTestId(
+                    'repeat_send_confirm',
+                    {},
+                    { timeout: 10_000 },
+                ),
+            ).toBeTruthy()
+        },
+    )
+
+    it('Given an ether send whose broadcast is refused through a gateway error, when the user confirms twice, then the flow stays on Confirm and the second press warns before anything is sent', async () => {
         selectSender(ETHEREUM_SENDER)
         useSendFundsStore
             .getState()
@@ -318,14 +407,19 @@ describe('Flow: send from an Ethereum account', () => {
         useSendFundsStore.getState().setAmount(new Decimal('0.5'))
         useSendFundsStore.getState().setDestination(RECEIVER)
         useSendFundsStore.getState().setSendMode('normal')
+        const broadcast = vi.fn()
         server.use(
-            dropRpc(methods => methods.includes('eth_sendRawTransaction')),
+            dropRpc(
+                methods => {
+                    const isBroadcast = methods.includes(
+                        'eth_sendRawTransaction',
+                    )
+                    if (isBroadcast) broadcast()
+                    return isBroadcast
+                },
+                new HttpResponse('insufficient funds', { status: 500 }),
+            ),
         )
-        // The send sheet is not under a real root navigator in this harness.
-        vi.spyOn(navigationRef, 'isReady').mockReturnValue(true)
-        const navigate = vi
-            .spyOn(navigationRef, 'navigate')
-            .mockImplementation(() => undefined)
 
         renderSendConfirmationStack()
         fireEvent.click(
@@ -343,26 +437,6 @@ describe('Flow: send from an Ethereum account', () => {
                 ),
             { timeout: 10_000 },
         )
-        expect(navigate).toHaveBeenCalledWith('TabBar', {
-            screen: 'Home',
-            params: {
-                screen: 'AccountDetails',
-                pop: true,
-                params: { tab: 'History' },
-            },
-        })
-        expect(screen.queryByTestId('send_confirm_button')).toBeNull()
-        expect(await sentRecord()).toBeDefined()
-
-        // The same send again warns before it is signed, however the address is spelled.
-        cleanup()
-        useSendFundsStore
-            .getState()
-            .setSelectedAsset({ chainId: 'ethereum', assetId: 'native' })
-        useSendFundsStore.getState().setAmount(new Decimal('0.5'))
-        useSendFundsStore.getState().setDestination(RECEIVER.toLowerCase())
-        useSendFundsStore.getState().setSendMode('normal')
-        renderSendConfirmationStack()
         fireEvent.click(
             await findEnabledByTestId('send_confirm_button', { timeout: 5000 }),
         )
@@ -373,6 +447,7 @@ describe('Flow: send from an Ethereum account', () => {
                 { timeout: 10_000 },
             ),
         ).toBeTruthy()
+        expect(broadcast).toHaveBeenCalledTimes(1)
     })
 
     it('Given an ether send whose node cannot be reached while it builds, when the user confirms, then the unreachable notice shows and the flow returns to Confirm', async () => {
