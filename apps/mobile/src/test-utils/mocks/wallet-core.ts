@@ -1179,6 +1179,11 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         useSigningAccounts: vi.fn(() => []),
         useDelegatedTransition: vi.fn(() => null),
         useMultisigDetailsBackfill: vi.fn(() => ({ isBackfilling: false })),
+        useNetworkDependentsQuery: vi.fn(() => ({
+            dependentCount: 0,
+            isChecking: false,
+            isUnverified: false,
+        })),
         useHasAccounts: vi.fn(() => false),
         useHasNoAccounts: vi.fn(() => true),
         useFoundAccounts: vi.fn(() => ({
