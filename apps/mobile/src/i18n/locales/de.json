@@ -4818,6 +4818,8 @@
             "refreshed_title": "Angebot aktualisiert",
             "refreshed_body": "Dieses Angebot war abgelaufen, daher haben wir einen aktuellen Kurs abgerufen. Überprüfe ihn und bestätige erneut.",
             "refreshed_after_approval_body": "Deine Token-Freigabe war erfolgreich, aber das Angebot ist während der Bestätigung abgelaufen. Überprüfe den neuen Kurs und bestätige erneut.",
+            "refreshed_higher_fee_body": "Dieses Angebot war abgelaufen und die Gebühren sind seitdem gestiegen, daher haben wir ein neues abgerufen. Überprüfe es und bestätige erneut.",
+            "refreshed_higher_fee_after_approval_body": "Deine Token-Freigabe war erfolgreich, aber das Angebot ist während der Bestätigung abgelaufen und die Gebühren sind seitdem gestiegen. Überprüfe das neue Angebot und bestätige erneut.",
             "rate": "Kurs",
             "price_impact": "Preisauswirkung",
             "slippage_tolerance": "Slippage-Toleranz",

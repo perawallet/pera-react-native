@@ -4826,6 +4826,8 @@
             "refreshed_title": "Teklif yenilendi",
             "refreshed_body": "O teklifin süresi dolmuştu, bu yüzden yeni bir kur aldık. Kontrol edip yeniden onayla.",
             "refreshed_after_approval_body": "Token onayın tamamlandı, ancak onaylanırken teklifin süresi doldu. Yeni kuru kontrol edip yeniden onayla.",
+            "refreshed_higher_fee_body": "O teklifin süresi dolmuştu ve o zamandan beri ücretleri arttı, bu yüzden yeni bir teklif aldık. Kontrol edip yeniden onayla.",
+            "refreshed_higher_fee_after_approval_body": "Token onayın tamamlandı, ancak onaylanırken teklifin süresi doldu ve o zamandan beri ücretleri arttı. Yeni teklifi kontrol edip yeniden onayla.",
             "rate": "Kur",
             "price_impact": "Fiyat etkisi",
             "slippage_tolerance": "Kayma toleransı",

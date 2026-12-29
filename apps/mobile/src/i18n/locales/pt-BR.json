@@ -4848,6 +4848,8 @@
             "refreshed_title": "Cotação atualizada",
             "refreshed_body": "Aquela cotação expirou, então buscamos uma nova taxa de câmbio. Confira e confirme novamente.",
             "refreshed_after_approval_body": "A aprovação do token foi concluída, mas a cotação expirou enquanto ela era confirmada. Confira a nova taxa de câmbio e confirme novamente.",
+            "refreshed_higher_fee_body": "Aquela cotação expirou e suas taxas aumentaram desde então, por isso buscamos uma nova. Confira e confirme novamente.",
+            "refreshed_higher_fee_after_approval_body": "A aprovação do token foi concluída, mas a cotação expirou enquanto ela era confirmada, e suas taxas aumentaram desde então. Confira a nova cotação e confirme novamente.",
             "rate": "Taxa de câmbio",
             "price_impact": "Impacto no preço",
             "slippage_tolerance": "Tolerância de slippage",

@@ -45,7 +45,8 @@ const requireAsset = (asset: Nullable<SwapAsset>, leg: string): SwapAsset => {
 
 /**
  * Throws when an offer's leg can't be read as a wallet asset. A fee in an
- * asset no swap chain can read is dropped: it is for display only.
+ * asset no swap chain can read is dropped: it can't be displayed, nor compared
+ * when the quote is refreshed.
  */
 export const transformSwapQuote = (
     offer: SwapOfferApiResponse,

@@ -148,4 +148,17 @@ describe('useCardAddFundsSwap', () => {
         expect(outcome).toEqual({ kind: 'stale-quote' })
         expect(result.current.refreshQuote).toBe(mockRefresh)
     })
+
+    it('tells the caller a fee went up on the expired quote', async () => {
+        mockQuotes.allQuotes = [QUOTE]
+        mockExecute.mockResolvedValue({
+            kind: 'stale-quote',
+            hasHigherFee: true,
+        })
+
+        const { result } = renderHook(() => useCardAddFundsSwap(baseParams))
+        const outcome = await result.current.executeSwap()
+
+        expect(outcome).toEqual({ kind: 'stale-quote', hasHigherFee: true })
+    })
 })

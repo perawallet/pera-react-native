@@ -494,6 +494,29 @@ describe('useSwapConfirmationActions', () => {
         })
     })
 
+    it('tells the form a fee went up when the quote went stale', async () => {
+        mockExecute.mockResolvedValueOnce({
+            kind: 'stale-quote',
+            hasHigherFee: true,
+        })
+
+        const { result } = renderHook(() =>
+            useSwapConfirmationActions({
+                quote: makeQuote('quote-8c'),
+                canChooseProvider: false,
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleSlideConfirm()
+        })
+
+        expect(mockResolve).toHaveBeenCalledWith({
+            kind: 'stale-quote',
+            hasHigherFee: true,
+        })
+    })
+
     it('shows a verifying-previous toast and resolves without marking the swap failed', async () => {
         mockExecute.mockResolvedValueOnce({ kind: 'verifying-previous' })
 

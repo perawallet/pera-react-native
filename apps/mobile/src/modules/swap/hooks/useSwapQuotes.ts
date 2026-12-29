@@ -57,6 +57,8 @@ type UseSwapQuotesParams = {
 }
 
 const UNSUPPORTED_FAILURE: SwapQuoteFailure = { kind: 'unsupported' }
+// One instance, so having no quotes doesn't look like a new set on each render.
+const NO_QUOTES: SwapQuote[] = []
 
 type UseSwapQuotesResult = {
     allQuotes: SwapQuote[]
@@ -108,8 +110,12 @@ export const useSwapQuotes = ({
     const createQuotesRef = useRef(createQuotes)
     createQuotesRef.current = createQuotes
 
-    const [allQuotes, setAllQuotes] = useState<SwapQuote[]>([])
-    const [quotedAmount, setQuotedAmount] = useState<Nullable<Decimal>>(null)
+    // Tied to the pair it answered and matched on render: until a new pair is
+    // checked and quoted, the old pair's offers must not be actionable.
+    const [quoted, setQuoted] =
+        useState<
+            Nullable<{ quotes: SwapQuote[]; amount: Decimal; pairKey: string }>
+        >(null)
     // Tied to the amount and pair it answered: during the debounce after an
     // edit, or the render after a pair change, the old failure (and its Retry)
     // must not sit next to the new inputs.
@@ -157,6 +163,9 @@ export const useSwapQuotes = ({
     // State (not a ref) so the failure surfaces in render as quoteFailure.
     const [notFoundPair, setNotFoundPair] = useState<Nullable<string>>(null)
     const pairKey = `${toScopeKey(scope)}:${fromAssetId}:${toScopeKey(receiveScope)}:${toAssetId}`
+    const pairQuoted = quoted?.pairKey === pairKey ? quoted : null
+    const allQuotes = pairQuoted?.quotes ?? NO_QUOTES
+    const quotedAmount = pairQuoted?.amount ?? null
     const { chainId, networkId } = scope
     const { chainId: receiveChainId, networkId: receiveNetworkId } =
         receiveScope
@@ -178,8 +187,7 @@ export const useSwapQuotes = ({
     const refresh = useCallback(() => setRefreshNonce(nonce => nonce + 1), [])
 
     const reset = useCallback(() => {
-        setAllQuotes([])
-        setQuotedAmount(null)
+        setQuoted(null)
         setNotFoundPair(null)
         setFailed(null)
         resetQuoteMutation()
@@ -206,8 +214,7 @@ export const useSwapQuotes = ({
             debouncedPayAmount.isNeg() ||
             payDecimals == null
         ) {
-            setAllQuotes([])
-            setQuotedAmount(null)
+            setQuoted(null)
             return
         }
 
@@ -216,8 +223,7 @@ export const useSwapQuotes = ({
             // A pair that left the network (e.g. a persisted mainnet asset
             // after switching to testnet) must not leave the previous
             // network's quotes actionable next to the error banner.
-            setAllQuotes([])
-            setQuotedAmount(null)
+            setQuoted(null)
             return
         }
         if (notFoundPair === pairKey) return
@@ -254,14 +260,16 @@ export const useSwapQuotes = ({
                         amount: debouncedPayAmount,
                         pairKey,
                     })
-                    setAllQuotes([])
-                    setQuotedAmount(null)
+                    setQuoted(null)
                     return
                 }
 
                 swapFunnel.quoted(result[0], requestedAt)
-                setAllQuotes(result)
-                setQuotedAmount(debouncedPayAmount)
+                setQuoted({
+                    quotes: result,
+                    amount: debouncedPayAmount,
+                    pairKey,
+                })
                 // The floor moves with price; an accepted amount under it proves it stale.
                 setKnownMinimum(known =>
                     known?.pairKey === pairKey &&
@@ -281,8 +289,7 @@ export const useSwapQuotes = ({
                         setKnownMinimum({ amount: failure.minimum, pairKey })
                     }
                 }
-                setAllQuotes([])
-                setQuotedAmount(null)
+                setQuoted(null)
             }
         }
 

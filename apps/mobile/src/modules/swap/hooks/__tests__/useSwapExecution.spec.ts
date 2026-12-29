@@ -74,6 +74,9 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
         typeof import('@packages/swaps/src/utils/quoteFreshness')
     >('@packages/swaps/src/utils/quoteFreshness')),
     ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapFees')
+    >('@packages/swaps/src/utils/swapFees')),
+    ...(await vi.importActual<
         typeof import('@packages/swaps/src/utils/routerErrors')
     >('@packages/swaps/src/utils/routerErrors')),
     ...(await vi.importActual<
@@ -163,10 +166,22 @@ const makeQuote = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
         assetOut: { assetId: '31566704', unitName: 'USDC' },
         amountOut: new Decimal('1000'),
         minimumAmountOut: new Decimal('990'),
+        fees: [],
         fetchedAt: Date.now(),
         expiresAt: null,
         ...overrides,
     }) as unknown as SwapQuote
+
+const feeOf = (kind: 'pera' | 'provider' | 'network', amount: string) => ({
+    kind,
+    asset: {
+        chainId: 'algorand' as const,
+        networkId: 'mainnet' as const,
+        assetId: '0',
+    },
+    amount: new Decimal(amount),
+    usdValue: null,
+})
 
 const resolveWith = (result: ExecuteSwapResult) =>
     mockExecuteSwap.mockResolvedValue(result)
@@ -1536,9 +1551,78 @@ describe('useSwapExecution', () => {
 
             const outcome = await run(result.current, nearlyExpired())
 
-            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(outcome).toStrictEqual({ kind: 'stale-quote' })
             expect(mockExecuteSwap).not.toHaveBeenCalled()
             expect(result.current.status).toBe('idle')
+        })
+
+        it.each(['pera', 'provider'] as const)(
+            'asks for a fresh confirm when the %s fee went up',
+            async kind => {
+                mockCreateQuotes.mockResolvedValue([
+                    offer('quote-new', { fees: [feeOf(kind, '1')] }),
+                ])
+                const { result } = renderHook(() => useSwapExecution())
+
+                const outcome = await run(result.current, nearlyExpired())
+
+                expect(outcome).toStrictEqual({
+                    kind: 'stale-quote',
+                    hasHigherFee: true,
+                })
+                expect(mockExecuteSwap).not.toHaveBeenCalled()
+                expect(mockRun.stopped).toHaveBeenCalledWith('quote_expired')
+                expect(result.current.status).toBe('idle')
+            },
+        )
+
+        it('runs a fresh offer whose network fee alone went up', async () => {
+            const fresh = offer('quote-new', {
+                fees: [feeOf('network', '9000')],
+            })
+            mockCreateQuotes.mockResolvedValue([fresh])
+            const { result } = renderHook(() => useSwapExecution())
+
+            await run(result.current, nearlyExpired())
+
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({ quote: fresh }),
+            )
+        })
+
+        it("doesn't ask over another provider's higher fee", async () => {
+            const fresh = offer('quote-new')
+            mockCreateQuotes.mockResolvedValue([
+                offer('quote-other', {
+                    provider: 'tinyman',
+                    fees: [feeOf('provider', '1')],
+                }),
+                fresh,
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({ quote: fresh }),
+            )
+        })
+
+        it('runs the higher fee once the user confirms it, without asking again', async () => {
+            const dearer = offer('quote-new', { fees: [feeOf('pera', '1')] })
+            mockCreateQuotes.mockResolvedValue([dearer])
+            const { result } = renderHook(() => useSwapExecution())
+            await run(result.current, nearlyExpired())
+            mockCreateQuotes.mockClear()
+
+            const outcome = await run(result.current, dearer)
+
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+            expect(mockCreateQuotes).not.toHaveBeenCalled()
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({ quote: dearer }),
+            )
         })
 
         it('asks for a fresh confirm when the re-quote fails', async () => {
@@ -1632,6 +1716,23 @@ describe('useSwapExecution', () => {
             })
             expect(mockExecuteSwap).toHaveBeenCalledOnce()
             expect(mockRun.stopped).toHaveBeenCalledWith('quote_expired')
+            expect(result.current.status).toBe('idle')
+        })
+
+        it('asks for a fresh confirm when a fee went up', async () => {
+            mockCreateQuotes.mockResolvedValue([
+                offer('quote-new', { fees: [feeOf('provider', '1')] }),
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toStrictEqual({
+                kind: 'stale-quote',
+                isApprovalSent: true,
+                hasHigherFee: true,
+            })
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
             expect(result.current.status).toBe('idle')
         })
 

@@ -60,6 +60,7 @@ import {
     formatSwapFee,
     hasHighPriceImpact,
     type SwapQuoteErrorProps,
+    staleQuoteBodyKey,
 } from '@modules/swap'
 import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -164,6 +165,7 @@ type UseCardConfirmSwapScreenResult = {
     minimumReceivedDisplay: string
     exchangeFeeDisplay: string
     peraFeeDisplay: string
+    providerFeeDisplay: Nullable<string>
     /** True while the (re-fetched) quote is still loading. */
     isQuoteLoading: boolean
     /** Why there is no quote to confirm. */
@@ -327,6 +329,11 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         [quote],
     )
 
+    const providerFeeDisplay = useMemo(
+        () => (quote ? formatSwapFee(quote, 'provider') : null),
+        [quote],
+    )
+
     // Whether the deposit under way still has the consent it began with.
     const hasConsentHeldRef = useRef(watchConsent())
     // Moves the swapped USDC onto the card. The swap pays the linked account,
@@ -435,7 +442,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
                 refreshQuote()
                 infoToast(
                     t('swap.quote.refreshed_title'),
-                    t('swap.quote.refreshed_body'),
+                    t(staleQuoteBodyKey(outcome)),
                 )
             } else if (outcome.kind === 'verifying') {
                 // Nothing was signed or broadcast — say so rather than leaving
@@ -489,6 +496,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
+        providerFeeDisplay,
         isQuoteLoading: isQuoteFetching && !quote,
         quoteError,
         isConfirmDisabled: !quote || isQuoteFetching || isBusy,

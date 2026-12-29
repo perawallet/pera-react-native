@@ -86,6 +86,7 @@ let mockFromAsset = '0'
 let mockToAsset = '31566704'
 let mockSlippage: Nullable<string> = null
 let mockIsQuoteOrdered = false
+let mockUnfetchedAssetId: Nullable<string> = null
 
 const mockFunnel = vi.hoisted(() => ({
     amountEntered: vi.fn(),
@@ -199,7 +200,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     nativeAssetFor: () => ({ assetId: '0', decimals: 6 }),
     useAssetsQuery: (
         _scope: unknown,
-        _ids: string[],
+        ids: string[],
         options?: { fetchMissing?: boolean },
     ) => ({
         data: new Map([
@@ -254,7 +255,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
                 },
             ],
         ]),
-        isFetched: true,
+        isFetched: !ids.includes(mockUnfetchedAssetId ?? ''),
     }),
 }))
 
@@ -370,6 +371,7 @@ describe('useSwapForm', () => {
         mockToAsset = '31566704'
         mockSlippage = null
         mockIsQuoteOrdered = false
+        mockUnfetchedAssetId = null
         mockPairAccountId = null
         mockSourceChainIds = ['algorand']
         mockSwapAccount = accountAt('TESTADDRESS123')
@@ -475,6 +477,84 @@ describe('useSwapForm', () => {
         expect(result.current.selectedQuote?.amountOut?.toString()).toBe(
             '8000000',
         )
+    })
+
+    describe('while a new receive asset is still loading', () => {
+        const TINYMAN = { ...ALGO_USDC_QUOTE, amountOut: new Decimal(9e6) }
+        const VESTIGE = {
+            ...ALGO_USDC_QUOTE,
+            provider: 'vestige-v4',
+            amountOut: new Decimal(8e6),
+        }
+
+        const switchPairFromAChosenProvider = async () => {
+            mockCreateQuotes.mockResolvedValue([TINYMAN, VESTIGE])
+            const renders: ReturnType<typeof useSwapForm>[] = []
+            const view = renderHook(() => {
+                const form = useSwapForm(SCOPE)
+                renders.push(form)
+                return form
+            })
+            await act(async () => {
+                view.result.current.handlePayAmountChange(new Decimal(5))
+            })
+            mockRequestBottomSheet.mockResolvedValueOnce('vestige-v4')
+            await act(async () => {
+                await view.result.current.handleOpenProvider()
+            })
+            expect(view.result.current.providerSelectionMode).toBe('manual')
+            mockRequestBottomSheet.mockClear()
+            renders.length = 0
+
+            mockToAsset = '456'
+            mockUnfetchedAssetId = '456'
+            await act(async () => {
+                view.rerender()
+            })
+            return { ...view, renders }
+        }
+
+        it("shows none of the old pair's quote and can't confirm it", async () => {
+            const { result, renders } = await switchPairFromAChosenProvider()
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(renders.length).toBeGreaterThan(0)
+            expect(
+                renders.map(form => [
+                    form.selectedQuote,
+                    form.receiveAmount,
+                    form.canSwap,
+                ]),
+            ).toEqual(renders.map(() => [null, null, false]))
+            expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+        })
+
+        it('starts the new pair on Auto once its quotes land', async () => {
+            const { result, rerender } = await switchPairFromAChosenProvider()
+
+            mockUnfetchedAssetId = null
+            await act(async () => {
+                rerender()
+            })
+
+            await waitFor(() => expect(result.current.canSwap).toBe(true))
+            expect(result.current.providerSelectionMode).toBe('auto')
+            expect(result.current.selectedQuote?.provider).toBe('tinyman')
+        })
+
+        it('carries neither amount across a flip', async () => {
+            const { result } = await switchPairFromAChosenProvider()
+
+            await act(async () => {
+                result.current.handleSwapDirection()
+            })
+
+            expect(result.current.payAmount).toBeNull()
+            expect(result.current.receiveAmount).toBeNull()
+        })
     })
 
     describe('receiving on another chain', () => {
@@ -1773,23 +1853,35 @@ describe('useSwapForm', () => {
         it.each([
             [
                 'keeps the confirmed provider after an approval',
-                true,
+                { isApprovalSent: true },
                 'swap.quote.refreshed_after_approval_body',
                 'tinyman',
             ],
             [
                 'leaves Auto on when nothing was sent',
-                undefined,
+                {},
                 'swap.quote.refreshed_body',
                 'vestige-v4',
             ],
+            [
+                'says the fees went up',
+                { hasHigherFee: true },
+                'swap.quote.refreshed_higher_fee_body',
+                'vestige-v4',
+            ],
+            [
+                'says the fees went up after an approval',
+                { isApprovalSent: true, hasHigherFee: true },
+                'swap.quote.refreshed_higher_fee_after_approval_body',
+                'tinyman',
+            ],
         ])(
             'asks to confirm a stale quote again and %s',
-            async (_, isApprovalSent, body, provider) => {
+            async (_, flags, body, provider) => {
                 const result = await selectAQuote()
                 mockRequestBottomSheet.mockResolvedValueOnce({
                     kind: 'stale-quote',
-                    isApprovalSent,
+                    ...flags,
                 })
                 mockCreateQuotes.mockResolvedValue([
                     ALGO_USDC_QUOTE,
