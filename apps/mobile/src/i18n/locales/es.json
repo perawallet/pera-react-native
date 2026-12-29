@@ -1349,7 +1349,7 @@
             "request_description": "En tu otro dispositivo, toca «Escanear dispositivo nuevo» y escanea este código QR. Después mostrará un código de 6 dígitos.",
             "request_button": "Introducir el código",
             "check_title": "Introduce este código en tu otro dispositivo",
-            "check_description": "Continúa solo cuando tu otro dispositivo lo acepte y muestre un nuevo código QR. Si dice que los códigos no coinciden, empieza de nuevo.",
+            "check_description": "Continúa solo cuando tu otro dispositivo lo acepte y muestre un nuevo código QR. Si no lo acepta, revisa lo que escribiste allí o toca «Introducir el código de nuevo» aquí. Si dice que no se ha enviado nada, empieza de nuevo en los dos dispositivos.",
             "check_button": "Escanear el último código",
             "check_retry_button": "Introducir el código de nuevo",
             "restart_button": "Empezar de nuevo",

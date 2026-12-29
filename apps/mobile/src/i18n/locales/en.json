@@ -1349,7 +1349,7 @@
             "request_description": "On your other device, tap “Scan new device” and scan this QR code. It then shows a 6-digit code.",
             "request_button": "Enter the code",
             "check_title": "Enter this code on your other device",
-            "check_description": "Continue only once your other device accepts it and shows a new QR code. If it says the codes don’t match, start again.",
+            "check_description": "Continue only once your other device accepts it and shows a new QR code. If it won’t, check what you typed there, or tap “Enter the code again” here. If it says nothing was sent, start again on both devices.",
             "check_button": "Scan the last code",
             "check_retry_button": "Enter the code again",
             "restart_button": "Start again",

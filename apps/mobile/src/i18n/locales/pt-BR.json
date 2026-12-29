@@ -1349,7 +1349,7 @@
             "request_description": "No seu outro dispositivo, toque em “Escanear novo dispositivo” e escaneie este código QR. Em seguida, ele mostra um código de 6 dígitos.",
             "request_button": "Digitar o código",
             "check_title": "Digite este código no seu outro dispositivo",
-            "check_description": "Continue somente depois que o outro dispositivo aceitar o código e mostrar um novo código QR. Se ele disser que os códigos não conferem, comece de novo.",
+            "check_description": "Continue somente depois que o outro dispositivo aceitar o código e mostrar um novo código QR. Se ele não aceitar, confira o que você digitou lá ou toque em “Digitar o código novamente” aqui. Se ele disser que nada foi enviado, comece de novo nos dois dispositivos.",
             "check_button": "Escanear o último código",
             "check_retry_button": "Digitar o código novamente",
             "restart_button": "Começar de novo",

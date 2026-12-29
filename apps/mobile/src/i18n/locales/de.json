@@ -1341,7 +1341,7 @@
             "request_description": "Tippe auf deinem anderen Gerät auf „Neues Gerät scannen“ und scanne diesen QR-Code. Danach zeigt es einen 6-stelligen Code an.",
             "request_button": "Code eingeben",
             "check_title": "Gib diesen Code auf deinem anderen Gerät ein",
-            "check_description": "Fahre erst fort, wenn dein anderes Gerät ihn akzeptiert und einen neuen QR-Code anzeigt. Wenn dort steht, dass die Codes nicht übereinstimmen, beginne von vorn.",
+            "check_description": "Fahre erst fort, wenn dein anderes Gerät ihn akzeptiert und einen neuen QR-Code anzeigt. Falls nicht, prüfe deine Eingabe dort oder tippe hier auf „Code erneut eingeben“. Wenn dort steht, dass nichts gesendet wurde, beginne auf beiden Geräten von vorn.",
             "check_button": "Letzten Code scannen",
             "check_retry_button": "Code erneut eingeben",
             "restart_button": "Neu beginnen",

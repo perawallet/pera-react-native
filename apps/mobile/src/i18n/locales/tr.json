@@ -1349,7 +1349,7 @@
             "request_description": "Diğer cihazında “Yeni cihazı tara” seçeneğine dokun ve bu QR kodunu tara. Ardından 6 haneli bir kod gösterir.",
             "request_button": "Kodu gir",
             "check_title": "Bu kodu diğer cihazına gir",
-            "check_description": "Yalnızca diğer cihazın kodu kabul edip yeni bir QR kodu gösterdiğinde devam et. Kodların eşleşmediğini söylüyorsa baştan başla.",
+            "check_description": "Yalnızca diğer cihazın kodu kabul edip yeni bir QR kodu gösterdiğinde devam et. Kabul etmezse orada yazdığını kontrol et ya da burada “Kodu tekrar gir” seçeneğine dokun. Hiçbir şey gönderilmediğini söylüyorsa her iki cihazda da baştan başla.",
             "check_button": "Son kodu tara",
             "check_retry_button": "Kodu tekrar gir",
             "restart_button": "Baştan başla",
