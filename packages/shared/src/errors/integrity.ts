@@ -16,6 +16,9 @@ import { readBearerExpiry } from '../utils/jwt'
 import type { Optional } from '../utils/types'
 import { AppError, ErrorCategory, ErrorSeverity } from './base'
 
+export const INTEGRITY_TOKEN_REQUIRED_CODE = 'APP_INTEGRITY_TOKEN_REQUIRED'
+export const INTEGRITY_TOKEN_INVALID_CODE = 'APP_INTEGRITY_TOKEN_INVALID'
+
 const INTEGRITY_CODE_PREFIX = 'APP_INTEGRITY_'
 const PLATFORM_NOT_ALLOWED_CODE = 'APP_INTEGRITY_PLATFORM_NOT_ALLOWED'
 
