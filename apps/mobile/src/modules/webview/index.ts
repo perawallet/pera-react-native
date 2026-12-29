@@ -20,6 +20,7 @@ export {
     type WebViewRequest,
 } from './hooks/useWebViewStore'
 export {
+    checkAskingPage,
     deliverableOrigin,
     generateBridgeToken,
     hasValidBridgeToken,
@@ -31,6 +32,8 @@ export {
     type WebviewMessageSecurity,
     type WebviewRecipient,
 } from './hooks/handlers'
+export { createReplyReceipt } from './utils/replyReceipts'
+export { createUndeliveredReplyReporter } from './utils/undeliveredReplyReporter'
 export {
     resolveWebviewLanguage,
     withLanguageParam,

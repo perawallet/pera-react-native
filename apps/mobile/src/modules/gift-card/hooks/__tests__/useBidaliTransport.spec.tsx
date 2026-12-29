@@ -24,6 +24,7 @@ import {
     BIDALI_PAYMENT_CURRENCIES,
     useBidaliTransport,
 } from '../useBidaliTransport'
+import { useUndeliveredReplyStore } from '../../../webview/hooks/useUndeliveredReplyStore'
 
 const mockAddSignRequest = vi.fn()
 const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
@@ -33,8 +34,10 @@ let mockNetwork = 'mainnet'
 let mockChainMode = 'live'
 const mockBuildTransferTxs = vi.fn()
 const mockWaitForConfirmation = vi.fn()
+const mockIsPastApproval = vi.fn((_id: string) => true)
 
 vi.mock('react-native', () => ({
+    AppState: { currentState: 'active', addEventListener: vi.fn() },
     Linking: { openURL: vi.fn() },
     Platform: { OS: 'ios' },
 }))
@@ -112,6 +115,7 @@ vi.mock('@utils/submitFailureReason', () => ({
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
     useSigningRequest: () => ({ addSignRequest: mockAddSignRequest }),
+    isSignRequestPastApproval: (id: string) => mockIsPastApproval(id),
     isUnknownOutcomeError: (error: { classification?: string }) =>
         error.classification === 'unknown-outcome',
     broadcasterChainAdapters: {
@@ -131,6 +135,8 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         AppError,
         ErrorCategory,
         generateOrderedUniqueId: () => 'test-id-123',
+        bytesToHex: (bytes: Uint8Array) =>
+            Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''),
         registerStore: vi.fn(),
         logger: {
             warn: vi.fn(),
@@ -198,6 +204,8 @@ describe('useBidaliTransport', () => {
         mockChainMode = 'live'
         mockBuildTransferTxs.mockResolvedValue([{ fake: 'txn' }])
         mockHasConsentHeld.mockReturnValue(true)
+        mockIsPastApproval.mockReturnValue(true)
+        useUndeliveredReplyStore.getState().clearNotices()
     })
 
     // -- providerJS --------------------------------------------------------
@@ -890,7 +898,10 @@ describe('useBidaliTransport', () => {
 
             await request.error(unknownOutcome(txIds))
 
-            expect(injectJavaScript).not.toHaveBeenCalled()
+            // Only the script asking after the page, which calls nothing.
+            expect(
+                eventsOn(injectJavaScript, 'https://giftcards.bidali.com'),
+            ).toEqual([])
         })
 
         /** The provider callbacks a page on `origin` sees. */
@@ -904,6 +915,7 @@ describe('useBidaliTransport', () => {
                     paymentSent: () => events.push('paymentSent'),
                     paymentCancelled: () => events.push('paymentCancelled'),
                 },
+                ReactNativeWebView: { postMessage: () => {} },
             }
             for (const [script] of inject.mock.calls) {
                 new Function('window', 'location', String(script))(window, {
@@ -958,6 +970,157 @@ describe('useBidaliTransport', () => {
                 ])
             },
         )
+
+        describe('when the checkout page cannot be told', () => {
+            const notices = () => useUndeliveredReplyStore.getState().notices
+
+            /** A queued payment whose page is gone by the time it settles. */
+            const queueOnPageThatLeaves = async () => {
+                let hasLeft = false
+                const queued = await queuePayment({
+                    ...FROM_BIDALI,
+                    hasPageLeft: () => hasLeft,
+                })
+                hasLeft = true
+                return queued
+            }
+
+            const settle = async (run: () => unknown) =>
+                act(async () => {
+                    await run()
+                })
+
+            it.each<[string, string, (request: Request) => unknown]>([
+                ['approval', 'paymentSent', r => r.approve()],
+                [
+                    'a known failure',
+                    'paymentFailed',
+                    r => r.error(new Error('refused')),
+                ],
+                [
+                    'an unknown outcome with no id',
+                    'paymentUnknown',
+                    r => r.error(unknownOutcome([])),
+                ],
+            ])(
+                'raises a notice for %s as %s, behind the review sheet',
+                async (_name, kind, run) => {
+                    const { request } = await queueOnPageThatLeaves()
+
+                    await settle(() => run(request))
+
+                    expect(notices()).toEqual([
+                        {
+                            id: expect.any(String),
+                            kind,
+                            reviewSheetId: 'test-id-123',
+                        },
+                    ])
+                },
+            )
+
+            it.each([
+                ['confirmed later', 'paymentSent', true],
+                ['never confirmed', 'paymentUnknown', false],
+            ])(
+                'says what the chain said for an unknown payment %s',
+                async (_name, kind, isConfirmed) => {
+                    if (isConfirmed) {
+                        mockWaitForConfirmation.mockResolvedValue(undefined)
+                    } else {
+                        mockWaitForConfirmation.mockRejectedValue(
+                            new Error('not found'),
+                        )
+                    }
+                    const { request } = await queueOnPageThatLeaves()
+
+                    await settle(() => request.error(unknownOutcome(['TX1'])))
+
+                    expect(notices()).toEqual([
+                        expect.objectContaining({ kind }),
+                    ])
+                },
+            )
+
+            it('raises none for a rejection, where a failure that can be retried ends', async () => {
+                const { request } = await queueOnPageThatLeaves()
+
+                await settle(() => request.reject())
+
+                expect(notices()).toEqual([])
+            })
+
+            it('raises none for a failure before the payment was approved', async () => {
+                mockIsPastApproval.mockReturnValue(false)
+                const { request } = await queueOnPageThatLeaves()
+
+                await settle(() => request.error(new Error('invalid group')))
+
+                expect(mockIsPastApproval).toHaveBeenCalledWith('test-id-123')
+                expect(notices()).toEqual([])
+            })
+
+            it('raises none when the payment could not be built', async () => {
+                mockBuildTransferTxs.mockRejectedValueOnce(new Error('offline'))
+                const { result } = renderHook(() =>
+                    useBidaliTransport(mockAccount, emptyBalances),
+                )
+
+                await settle(() =>
+                    result.current.handleMessage(
+                        bidaliRPC('bidaliPaymentRequest', {
+                            address: VALID_ADDRESS,
+                            amount: '1',
+                            protocol: 'algorand',
+                        }),
+                        { ...FROM_BIDALI, hasPageLeft: () => true },
+                    ),
+                )
+
+                expect(notices()).toEqual([])
+            })
+
+            it('raises one when the error handler runs twice', async () => {
+                const { request } = await queueOnPageThatLeaves()
+
+                await settle(() => request.error(new Error('refused')))
+                await settle(() => request.error(new Error('refused')))
+
+                expect(notices()).toHaveLength(1)
+            })
+
+            it('completes the approval and still reports when the send throws', async () => {
+                const { request, injectJavaScript } = await queuePayment()
+                injectJavaScript.mockImplementation(() => {
+                    throw new Error('webview gone')
+                })
+
+                await settle(() =>
+                    expect(request.approve()).resolves.toBeUndefined(),
+                )
+
+                expect(notices()).toEqual([
+                    expect.objectContaining({ kind: 'paymentSent' }),
+                ])
+            })
+
+            it.each<[string, (request: Request) => Promise<void>]>([
+                ['reject', r => r.reject()],
+                ['error', r => r.error(new Error('refused'))],
+            ])('does not fail %s when the send throws', async (_name, run) => {
+                mockIsPastApproval.mockReturnValue(false)
+                const { request, injectJavaScript } = await queuePayment()
+                injectJavaScript.mockImplementation(() => {
+                    throw new Error('webview gone')
+                })
+
+                await settle(() =>
+                    expect(run(request)).resolves.toBeUndefined(),
+                )
+
+                expect(notices()).toEqual([])
+            })
+        })
 
         it('tells the asker when the payment could not be built', async () => {
             mockBuildTransferTxs.mockRejectedValueOnce(new Error('offline'))

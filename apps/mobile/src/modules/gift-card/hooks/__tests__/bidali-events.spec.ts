@@ -13,6 +13,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type WebView from 'react-native-webview'
 import { sendBidaliEvent } from '../bidali-events'
+import { claimReplyReceipt } from '../../../webview/utils/replyReceipts'
 
 vi.mock('react-native-webview', () => ({ default: {} }))
 
@@ -31,7 +32,12 @@ const runInPage = (
     script: string,
     bidaliProvider?: Record<string, unknown>,
     origin = ORIGIN,
-) => new Function('window', 'location', script)({ bidaliProvider }, { origin })
+    postToNative: (message: string) => void = () => {},
+) =>
+    new Function('window', 'location', script)(
+        { bidaliProvider, ReactNativeWebView: { postMessage: postToNative } },
+        { origin },
+    )
 
 describe('sendBidaliEvent', () => {
     it.each(['paymentSent', 'paymentCancelled'] as const)(
@@ -101,9 +107,64 @@ describe('sendBidaliEvent', () => {
         },
     )
 
-    it('does nothing when the webview is not mounted', () => {
-        expect(() =>
+    it('counts an unmounted webview as undelivered', async () => {
+        await expect(
             sendBidaliEvent({ current: null }, 'paymentSent', asker),
-        ).not.toThrow()
+        ).resolves.toBe(false)
+    })
+
+    it('posts the receipt after the event, which counts as delivered', async () => {
+        const { injectJavaScript, webviewRef } = createRef()
+        const order: string[] = []
+
+        const delivered = sendBidaliEvent(webviewRef, 'paymentSent', asker)
+        runInPage(
+            injectJavaScript.mock.calls[0][0] as string,
+            { paymentSent: () => order.push('event') },
+            ORIGIN,
+            message => {
+                order.push('receipt')
+                claimReplyReceipt(JSON.parse(message))
+            },
+        )
+
+        expect(order).toEqual(['event', 'receipt'])
+        await expect(delivered).resolves.toBe(true)
+    })
+
+    it('posts the receipt when the page’s own handler throws', () => {
+        const { injectJavaScript, webviewRef } = createRef()
+        const postToNative = vi.fn()
+
+        void sendBidaliEvent(webviewRef, 'paymentSent', asker)
+
+        expect(() =>
+            runInPage(
+                injectJavaScript.mock.calls[0][0] as string,
+                {
+                    paymentSent: () => {
+                        throw new Error('page handler broke')
+                    },
+                },
+                ORIGIN,
+                postToNative,
+            ),
+        ).toThrow('page handler broke')
+        expect(postToNative).toHaveBeenCalledOnce()
+    })
+
+    it('posts no receipt on another origin', () => {
+        const { injectJavaScript, webviewRef } = createRef()
+        const postToNative = vi.fn()
+
+        void sendBidaliEvent(webviewRef, 'paymentSent', asker)
+        runInPage(
+            injectJavaScript.mock.calls[0][0] as string,
+            {},
+            'https://evil.example',
+            postToNative,
+        )
+
+        expect(postToNative).not.toHaveBeenCalled()
     })
 })
