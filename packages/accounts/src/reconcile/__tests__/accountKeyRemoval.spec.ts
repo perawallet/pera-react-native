@@ -168,17 +168,15 @@ describe('deleteAccountKeys', () => {
         )
     })
 
-    test.each(['seed-ed25519', 'legacy-id', 'lost-acc1-idx0-dt9'])(
+    test.each(['seed-ed25519', 'lost-acc1-idx0-dt9'])(
         'keeps a seed that may derive a missing key (%s)',
         async missingId => {
-            const removal = deleteAccountKeys(
+            const isFinished = await deleteAccountKeys(
                 { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
                 holders([accountOf('b', missingId)]),
             )
 
-            await expect(removal).rejects.toBeInstanceOf(
-                AccountKeyCopiesRemainError,
-            )
+            expect(isFinished).toBe(false)
             expect(keyRemoval()).toHaveBeenCalledWith('key-a')
             expect(removeKeyTreeSpy).not.toHaveBeenCalled()
         },
@@ -197,6 +195,16 @@ describe('deleteAccountKeys', () => {
             expect(removeKeyTreeSpy).toHaveBeenCalled()
         },
     )
+
+    test('deletes a seed while the missing key is one no seed derives', async () => {
+        const isFinished = await deleteAccountKeys(
+            { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+            holders([accountOf('b', 'standalone-id')]),
+        )
+
+        expect(isFinished).toBe(true)
+        expect(removeKeyTreeSpy).toHaveBeenCalled()
+    })
 
     test('forgets the copies before the delete and compacts after it', async () => {
         setKeystore(['seed'], ['key-a', 'seed'], ['key-b', 'seed-b'])
@@ -362,6 +370,28 @@ describe('finishAccountRemovals', () => {
 
         await finishAccountRemovals(AUTHORIZATION, [first])
 
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
+            [],
+        )
+    })
+
+    test('keeps the tombstone without failing while a seed is kept, and clears it once the key is back', async () => {
+        const removal = { accountId: 'a', keyIds: [], seedIds: ['seed'] }
+        const missing = 'seed-acc1-idx0-dt9'
+        setKeystore(['seed'])
+        useAccountsStore.setState({ accounts: [accountOf('c', missing)] })
+        useAccountRemovalTombstoneStore.setState({ tombstones: [removal] })
+
+        await finishAccountRemovals(AUTHORIZATION, [removal])
+
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual([
+            removal,
+        ])
+
+        setKeystore(['seed'], [missing, 'seed'])
+        await finishAccountRemovals(AUTHORIZATION, [removal])
+
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
         expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
             [],
         )

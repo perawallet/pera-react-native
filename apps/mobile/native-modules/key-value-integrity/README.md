@@ -71,9 +71,13 @@ together.
 
 When the CRC fails, MMKV falls back to its last full write-back, which on a recent wallet is empty
 although the keys are still in the file. The repair starts from that same state and extends it up to the
-first damaged record. It writes the new size and CRC into the meta file, under the lock MMKV takes on it
-(iOS). The data file is never changed, and a repair cut short leaves the file damaged, so the next launch
-repeats it.
+first damaged record. It writes the new size and CRC into the meta file. The data file is never changed,
+and a repair cut short leaves the file damaged, so the next launch repeats it.
+
+On iOS the AutoFill extension is another process, so the repair holds the `flock` MMKV takes on the meta
+file. The JVM can't take that lock. Android doesn't need it: the credential service runs in the app's own
+process and refuses to open a damaged file, so the only write to race is one the check caught midway. The
+repair reads both files again right before it writes, and stops when either has changed.
 
 When that state is damaged or missing too, as after a lost `.crc`, nothing is repaired and MMKV's own
 recovery runs. The same goes when the size in the data file's header matches the CRC, which MMKV tries first.

@@ -60,15 +60,24 @@ class PeraKeyValueIntegrityModule : Module() {
     if (!KeyValueFile.isDamaged(data, meta)) return if (note.exists()) "preserved" else "intact"
     copyAside(id, dataFile, metaFile, directory)
     if (isRemembered) writeNote(note)
-    if (meta == null) return "preserved"
-    val repair = KeyValueFile.repair(data, meta) ?: return "preserved"
+    repair(data, meta, dataFile, metaFile)
+    return "preserved"
+  }
+
+  // Without the lock iOS takes: MMKV's is flock(), which the JVM can't call. The credential
+  // service runs in this process and refuses to open a damaged file, so the only writer to race
+  // has a healthy file open and was caught mid-write. The bytes have moved on since, and the
+  // file is left to it.
+  private fun repair(data: ByteArray, meta: ByteArray?, dataFile: File, metaFile: File) {
+    if (meta == null) return
+    val repair = KeyValueFile.repair(data, meta) ?: return
     try {
+      if (!dataFile.readBytes().contentEquals(data) || !metaFile.readBytes().contentEquals(meta)) return
       // In place: the credential service may have the file mapped.
       RandomAccessFile(metaFile, "rwd").use { it.write(KeyValueFile.repairedMeta(meta, repair)) }
     } catch (error: Exception) {
       // Still damaged, and MMKV recovers what it can.
     }
-    return "preserved"
   }
 
   private fun read(file: File): ByteArray? {

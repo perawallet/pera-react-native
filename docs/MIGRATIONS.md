@@ -524,6 +524,10 @@ compares them:
 - Removal writes a tombstone, then drops the record, then the keys. An interruption leaves a key the
   tombstone lets the next boot delete through `deleteVerified`, so a removed account is never offered
   back.
+- A removal keeps the account's seed while the seed may derive a held account's missing key: the key's id
+  names that seed, or names one that is gone too, since the same phrase may have been imported again
+  under another id. The tombstone stays, which isn't a failed delete, and each boot tries again until that
+  key is back or its account is removed.
 
 The pass only reads `accounts-store::quarantine` and `accounts-store::snapshot`. It classifies nothing
 while the accounts store is untrusted or any keystore record failed to decode, and reports one
