@@ -181,30 +181,49 @@ describe('submission reconciler', () => {
                 makeClient(chain),
             )
 
-        it.each([
-            ['wire', { 'pool-error': 'overspend' }],
-            ['algosdk decoded', { poolError: 'overspend' }],
-        ])(
-            'keeps the row open up to lastValid (%s shape)',
-            async (_shape, pending) => {
+        // The decoded response carries `txn` too, which alone reads as still pooled.
+        describe.each([
+            ['wire', (message: string) => ({ 'pool-error': message })],
+            [
+                'algosdk decoded',
+                (message: string) => ({ poolError: message, txn: {} }),
+            ],
+        ])('in the %s shape', (_shape, dropped) => {
+            it('keeps the row open up to lastValid', async () => {
                 expect(
                     await probe({
-                        pending,
+                        pending: dropped('overspend'),
                         indexerError: httpError(404),
                         indexerRound: 100,
                     }),
                 ).toBeNull()
-            },
-        )
+            })
 
-        it('fails the row once the indexer is past lastValid without it', async () => {
-            expect(
-                await probe({
-                    pending: { 'pool-error': 'overspend' },
-                    indexerError: httpError(404),
-                    indexerRound: 101,
-                }),
-            ).toBe('failed')
+            it('fails the row once the indexer is past lastValid without it', async () => {
+                expect(
+                    await probe({
+                        pending: dropped('overspend'),
+                        indexerError: httpError(404),
+                        indexerRound: 101,
+                    }),
+                ).toBe('failed')
+            })
+
+            it.each([
+                ['does not have it', 404],
+                ['cannot be asked', 503],
+            ])(
+                'confirms an id the node reports in its ledger when the indexer %s',
+                async (_case, status) => {
+                    expect(
+                        await probe({
+                            pending: dropped(`${IN_LEDGER}: ${OWN_TX_ID}`),
+                            indexerError: httpError(status),
+                            indexerRound: 101,
+                        }),
+                    ).toBe('confirmed')
+                },
+            )
         })
 
         it.each([
@@ -234,24 +253,6 @@ describe('submission reconciler', () => {
                 }),
             ).toBe('confirmed')
         })
-
-        it.each([
-            ['does not have it', 404],
-            ['cannot be asked', 503],
-        ])(
-            'confirms an id the node reports in its ledger when the indexer %s',
-            async (_case, status) => {
-                expect(
-                    await probe({
-                        pending: {
-                            'pool-error': `${IN_LEDGER}: ${OWN_TX_ID}`,
-                        },
-                        indexerError: httpError(status),
-                        indexerRound: 101,
-                    }),
-                ).toBe('confirmed')
-            },
-        )
 
         it('confirms a group when the node reports another of its ids', async () => {
             expect(
