@@ -12,12 +12,13 @@
 
 // @vitest-environment node
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Linking } from 'react-native'
 import { dappRequestChainAdapters } from '@perawallet/wallet-core-connections/dappRequest'
 import type WebView from 'react-native-webview'
 import {
     BROWSER_FAVORITE_ACTION,
+    checkAskingPage,
     generateBridgeToken,
     hasValidBridgeToken,
     isSafeBrowserUrl,
@@ -29,6 +30,7 @@ import {
     requireSecure,
     sanitizeErrorForWebview,
     sendActionToWebview,
+    sendAnswerToWebview,
     sendErrorToWebview,
     sendMessageToWebview,
     sendNotificationToWebview,
@@ -37,6 +39,11 @@ import {
     type WebviewRecipient,
 } from '../handlers'
 import { runInPage } from '../bridge/__tests__/fixtures'
+import {
+    REPLY_RECEIPT_GRACE_MS,
+    REPLY_RECEIPT_TIMEOUT_MS,
+    claimReplyReceipt,
+} from '../../utils/replyReceipts'
 
 const mockLogger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
 // Stands in for the real network store, which needs the shared store registry this spec mocks away.
@@ -137,6 +144,145 @@ describe('sendMessageToWebview', () => {
         expect(injected).not.toMatch(/\n/)
         const [parsed] = runInPage(injected, ASKER_ORIGIN)
         expect(parsed).toEqual({ id: '1', jsonrpc: '2.0', result: payload })
+    })
+})
+
+/** A page on `origin`, noting in order everything a script hands it or native. */
+const pageOn = (origin: string, { throwsOnReply = false } = {}) => {
+    const events: [string, unknown][] = []
+    const run = (script: string) =>
+        new Function('window', 'location', script)(
+            {
+                postMessage: (message: unknown) => {
+                    events.push(['page', message])
+                    if (throwsOnReply) throw new Error('page handler broke')
+                },
+                ReactNativeWebView: {
+                    postMessage: (message: string) =>
+                        events.push(['native', JSON.parse(message)]),
+                },
+            },
+            { origin },
+        )
+    return { events, run }
+}
+
+const injectingWebview = () => {
+    const injectJavaScript = vi.fn()
+    return {
+        webview: { injectJavaScript } as unknown as WebView,
+        injectJavaScript,
+        script: () => String(injectJavaScript.mock.calls[0][0]),
+    }
+}
+
+const WAIT_MS = REPLY_RECEIPT_TIMEOUT_MS + REPLY_RECEIPT_GRACE_MS
+
+describe('answers that need a receipt', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+
+    afterEach(async () => {
+        await vi.runAllTimersAsync()
+        vi.useRealTimers()
+    })
+
+    const receipt = {
+        peraReceipt: expect.stringMatching(/^[0-9a-f]{32}$/),
+    }
+    const reply = { id: PAGE_ID, jsonrpc: '2.0', result: SECRET }
+
+    it('hands the asker the reply, then posts the receipt, which counts as delivered', async () => {
+        const { webview, script } = injectingWebview()
+        const page = pageOn(ASKER_ORIGIN)
+
+        const delivered = sendAnswerToWebview(PAGE_ID, SECRET, webview, asker)
+        page.run(script())
+        claimReplyReceipt(page.events[1]?.[1])
+
+        expect(page.events).toEqual([
+            ['page', reply],
+            ['native', receipt],
+        ])
+        await expect(delivered).resolves.toBe(true)
+    })
+
+    it('posts the receipt when the page’s own handler throws', () => {
+        const { webview, script } = injectingWebview()
+        const page = pageOn(ASKER_ORIGIN, { throwsOnReply: true })
+
+        void sendAnswerToWebview(PAGE_ID, SECRET, webview, asker)
+
+        expect(() => page.run(script())).toThrow('page handler broke')
+        expect(page.events.map(([to]) => to)).toEqual(['page', 'native'])
+    })
+
+    it('hands another origin neither, and counts as undelivered after the wait', async () => {
+        const { webview, script } = injectingWebview()
+        const page = pageOn('https://other.example')
+
+        const delivered = sendAnswerToWebview(PAGE_ID, SECRET, webview, asker)
+        page.run(script())
+        await vi.advanceTimersByTimeAsync(WAIT_MS)
+
+        expect(page.events).toEqual([])
+        await expect(delivered).resolves.toBe(false)
+    })
+
+    it('is undelivered at once when the app knows the page has left', async () => {
+        const { webview, injectJavaScript } = injectingWebview()
+        const left = { ...asker, hasPageLeft: () => true }
+
+        await expect(
+            sendAnswerToWebview(PAGE_ID, SECRET, webview, left),
+        ).resolves.toBe(false)
+        await expect(checkAskingPage(webview, left)).resolves.toBe(false)
+        expect(injectJavaScript).not.toHaveBeenCalled()
+    })
+
+    it('is undelivered at once without a webview', async () => {
+        await expect(
+            sendAnswerToWebview(PAGE_ID, SECRET, null, asker),
+        ).resolves.toBe(false)
+        await expect(checkAskingPage(null, asker)).resolves.toBe(false)
+    })
+
+    it('rejects when the script cannot be injected', async () => {
+        const webview = {
+            injectJavaScript: () => {
+                throw new Error('gone')
+            },
+        } as unknown as WebView
+
+        await expect(
+            sendAnswerToWebview(PAGE_ID, SECRET, webview, asker),
+        ).rejects.toThrow('gone')
+    })
+
+    it('asks after the page with a receipt alone, on the asking origin only', async () => {
+        const { webview, script } = injectingWebview()
+        const page = pageOn(ASKER_ORIGIN)
+        const other = pageOn('https://other.example')
+
+        const isThere = checkAskingPage(webview, asker)
+        page.run(script())
+        other.run(script())
+        claimReplyReceipt(page.events[0]?.[1])
+
+        expect(page.events).toEqual([['native', receipt]])
+        expect(other.events).toEqual([])
+        await expect(isThere).resolves.toBe(true)
+    })
+
+    it('posts no receipt for a reply that needs none', () => {
+        const { webview, script } = injectingWebview()
+        const page = pageOn(ASKER_ORIGIN)
+
+        sendMessageToWebview(PAGE_ID, SECRET, webview, asker)
+        page.run(script())
+
+        expect(page.events).toEqual([['page', reply]])
     })
 })
 

@@ -14,7 +14,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
     asBridgeTransport,
     asBridgeWebview,
+    checkAskingPage,
     sendActionToWebview,
+    sendAnswerToWebview,
     sendErrorToWebview,
     sendMessageToWebview,
     sendNotificationToWebview,
@@ -30,7 +32,54 @@ const makeTransport = (): WebviewBridgeTransport & {
     return { posts, postToWebview: (data: unknown) => posts.push(data) }
 }
 
+const asker = { sourceUrl: 'https://asker.example/' }
+const left = { ...asker, hasPageLeft: () => true }
+
 describe('handlers.web senders', () => {
+    it.each([
+        ['there', asker, true],
+        ['gone', left, false],
+    ])(
+        'posts an approved answer as today and says the page is %s',
+        async (_name, recipient, isDelivered) => {
+            const transport = makeTransport()
+
+            await expect(
+                sendAnswerToWebview(
+                    '42',
+                    { ok: true },
+                    asBridgeWebview(transport),
+                    recipient,
+                ),
+            ).resolves.toBe(isDelivered)
+            expect(transport.posts).toEqual([
+                { id: '42', jsonrpc: '2.0', result: { ok: true } },
+            ])
+        },
+    )
+
+    it.each([
+        ['there', asker, true],
+        ['gone', left, false],
+    ])(
+        'asks after a page that is %s without posting',
+        async (_name, recipient, isThere) => {
+            const transport = makeTransport()
+
+            await expect(
+                checkAskingPage(asBridgeWebview(transport), recipient),
+            ).resolves.toBe(isThere)
+            expect(transport.posts).toEqual([])
+        },
+    )
+
+    it('counts a missing webview as undelivered', async () => {
+        await expect(
+            sendAnswerToWebview('1', {}, null, asker),
+        ).resolves.toBe(false)
+        await expect(checkAskingPage(null, asker)).resolves.toBe(false)
+    })
+
     it('posts a native-shaped JSON-RPC result object', () => {
         const transport = makeTransport()
         sendMessageToWebview('42', { ok: true }, asBridgeWebview(transport))
