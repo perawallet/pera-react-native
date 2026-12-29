@@ -90,6 +90,7 @@ describe('useUndeliveredReplyNotice', () => {
     it.each<[UndeliveredReplyKind, string, string]>([
         ['signature', 'signature_title', 'signature_body'],
         ['transactionSent', 'transaction_sent_title', 'transaction_sent_body'],
+        ['transactionUnknown', 'signature_title', 'transaction_unknown_body'],
         ['paymentSent', 'payment_sent_title', 'payment_sent_body'],
         ['paymentFailed', 'gift_card_gone_title', 'payment_failed_body'],
         ['paymentUnknown', 'gift_card_gone_title', 'payment_unknown_body'],

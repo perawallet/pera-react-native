@@ -1471,6 +1471,7 @@
                 "signature_body": "Du hast die Signatur bestätigt, aber die Seite, die sie angefordert hat, ist nicht mehr da und hat sie nicht erhalten.",
                 "transaction_sent_title": "Deine Transaktion wurde gesendet",
                 "transaction_sent_body": "Die Seite, die sie angefordert hat, ist nicht mehr da und hat keine Antwort erhalten. Deine Transaktion wurde trotzdem gesendet, also sende sie nicht noch einmal.",
+                "transaction_unknown_body": "Wir konnten nicht bestätigen, ob deine Transaktion durchgegangen ist, und die Seite hat keine Antwort erhalten. Sende sie nicht noch einmal, bevor du deinen Transaktions\u00ADverlauf geprüft hast.",
                 "payment_sent_title": "Deine Zahlung wurde gesendet",
                 "payment_sent_body": "Die Geschenkkarten\u00ADseite ist nicht mehr da und hat keine Antwort erhalten. Deine Zahlung wurde trotzdem gesendet, also zahle nicht noch einmal.",
                 "gift_card_gone_title": "Die Geschenkkarten\u00ADseite ist nicht mehr da",

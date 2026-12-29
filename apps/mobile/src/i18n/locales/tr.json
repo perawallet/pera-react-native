@@ -1479,6 +1479,7 @@
                 "signature_body": "İmzayı onayladın, ancak imzayı isteyen sayfa artık açık değil ve imzayı almadı.",
                 "transaction_sent_title": "İşlemin gönderildi",
                 "transaction_sent_body": "İşlemi isteyen sayfa artık açık değil ve yanıtı almadı. İşlemin yine de gönderildi, bu yüzden tekrar gönderme.",
+                "transaction_unknown_body": "İşleminin gerçekleşip gerçekleşmediğini doğrulayamadık ve sayfa yanıt almadı. İşlem geçmişini kontrol etmeden tekrar gönderme.",
                 "payment_sent_title": "Ödemen gönderildi",
                 "payment_sent_body": "Hediye kartı sayfası artık açık değil ve yanıtı almadı. Ödemen yine de gönderildi, bu yüzden tekrar ödeme yapma.",
                 "gift_card_gone_title": "Hediye kartı sayfası artık açık değil",

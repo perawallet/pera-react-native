@@ -16,6 +16,7 @@ import { registerStore } from '@perawallet/wallet-core-shared'
 export type UndeliveredReplyKind =
     | 'signature'
     | 'transactionSent'
+    | 'transactionUnknown'
     | 'paymentSent'
     | 'paymentFailed'
     | 'paymentUnknown'

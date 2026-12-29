@@ -1479,6 +1479,7 @@
                 "signature_body": "Vous avez approuvé la signature, mais la page qui l’a demandée n’est plus là et ne l’a pas reçue.",
                 "transaction_sent_title": "Votre transaction a été envoyée",
                 "transaction_sent_body": "La page qui l’a demandée n’est plus là et n’a pas reçu la réponse. Votre transaction a quand même été envoyée, ne l’envoyez pas une deuxième fois.",
+                "transaction_unknown_body": "Nous n’avons pas pu confirmer si votre transaction a abouti et la page n’a pas reçu de réponse. Ne l’envoyez pas à nouveau avant d’avoir vérifié votre historique de transactions.",
                 "payment_sent_title": "Votre paiement a été envoyé",
                 "payment_sent_body": "La page de la carte cadeau n’est plus là et n’a pas reçu la réponse. Votre paiement a quand même été envoyé, ne payez pas une deuxième fois.",
                 "gift_card_gone_title": "La page de la carte cadeau n’est plus là",

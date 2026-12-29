@@ -139,8 +139,17 @@ export type DappRequestContext = {
     pageIcons?: string[]
 }
 
+/** What the wallet knows about an answer that the response does not carry. */
+export type DappResponseDetails = {
+    /** The transaction the result names may or may not have gone through. */
+    isUnconfirmed?: true
+}
+
 /** Rejects when the page could not be reached, so the request stays answerable. */
-export type DappRespond = (response: JsonRpcResponse) => Promise<void>
+export type DappRespond = (
+    response: JsonRpcResponse,
+    details?: DappResponseDetails,
+) => Promise<void>
 
 export interface DappTransport {
     onRequest(

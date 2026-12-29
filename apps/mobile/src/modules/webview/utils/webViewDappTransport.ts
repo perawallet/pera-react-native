@@ -215,11 +215,15 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
         }
         // The handler logs a rejection; an answer for a page that has
         // navigated away is dropped here rather than injected.
-        const respond: DappRespond = async response => {
-            const kind =
+        const respond: DappRespond = async (response, details) => {
+            const approved =
                 'result' in response
                     ? approvalKindOf(request.method)
                     : undefined
+            const kind =
+                approved && details?.isUnconfirmed
+                    ? 'transactionUnknown'
+                    : approved
             if (
                 !pages.has(page) ||
                 !deliverableOrigin('eip1193 answer', recipient)

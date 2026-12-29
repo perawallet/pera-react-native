@@ -29,6 +29,10 @@ const COPY: Record<UndeliveredReplyKind, { title: I18nKey; body: I18nKey }> = {
         title: i18nKey('common.webview.undelivered.transaction_sent_title'),
         body: i18nKey('common.webview.undelivered.transaction_sent_body'),
     },
+    transactionUnknown: {
+        title: i18nKey('common.webview.undelivered.signature_title'),
+        body: i18nKey('common.webview.undelivered.transaction_unknown_body'),
+    },
     paymentSent: {
         title: i18nKey('common.webview.undelivered.payment_sent_title'),
         body: i18nKey('common.webview.undelivered.payment_sent_body'),

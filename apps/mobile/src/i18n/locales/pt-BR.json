@@ -1479,6 +1479,7 @@
                 "signature_body": "Você aprovou a assinatura, mas a página que a pediu não está mais aberta e não a recebeu.",
                 "transaction_sent_title": "Sua transação foi enviada",
                 "transaction_sent_body": "A página que a pediu não está mais aberta e não recebeu a resposta. Sua transação foi enviada mesmo assim, então não envie de novo.",
+                "transaction_unknown_body": "Não foi possível confirmar se sua transação foi concluída, e a página não recebeu nenhuma resposta. Não envie de novo até verificar seu histórico de transações.",
                 "payment_sent_title": "Seu pagamento foi enviado",
                 "payment_sent_body": "A página do cartão-presente não está mais aberta e não recebeu a resposta. Seu pagamento foi enviado mesmo assim, então não pague de novo.",
                 "gift_card_gone_title": "A página do cartão-presente não está mais aberta",

@@ -351,6 +351,18 @@ describe('webViewDappTransport', () => {
         },
     )
 
+    it('reports a send the wallet could not confirm as unknown, never as sent', async () => {
+        const { inject, reportAnswer, respond } = ask('eth_sendTransaction')
+
+        await respond(RESULT, { isUnconfirmed: true })
+
+        expect(deliveredOn(inject, ORIGIN)).toEqual([RESULT])
+        expect(reportAnswer).toHaveBeenCalledExactlyOnceWith(
+            'transactionUnknown',
+            expect.any(Promise),
+        )
+    })
+
     it.each(['eth_chainId', 'wallet_watchAsset', 'eth_requestAccounts'])(
         'reports nothing for a %s result',
         async method => {

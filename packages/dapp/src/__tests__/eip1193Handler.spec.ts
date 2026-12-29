@@ -1982,6 +1982,31 @@ describe('createEip1193ConnectionHandler', () => {
             expect(resultOf(await pending)).toBe('0xabc')
         })
 
+        it.each([
+            ['an unconfirmed send', true, { isUnconfirmed: true }],
+            ['a confirmed one', undefined, undefined],
+        ] as const)(
+            'tells the transport about %s without changing what the page receives',
+            async (_name, isUnconfirmed, expected) => {
+                const { transport, pending, message } = await raise(
+                    'eth_sendTransaction',
+                )
+
+                await message.respond({
+                    type: 'send-transaction',
+                    txId: '0xabc',
+                    ...(isUnconfirmed ? { isUnconfirmed } : {}),
+                })
+
+                expect(await pending).toEqual({
+                    jsonrpc: '2.0',
+                    id: expect.any(String),
+                    result: '0xabc',
+                })
+                expect(transport.details.at(-1)).toEqual(expected)
+            },
+        )
+
         it('answers personal_sign with the hex signature', async () => {
             const { pending, message } = await raise('personal_sign')
             await message.respond({

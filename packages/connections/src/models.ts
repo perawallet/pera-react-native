@@ -90,8 +90,11 @@ export type WalletOperation =
 export type WalletOperationResult =
     | { type: 'sign-transactions'; signed: Nullable<string>[] }
     | { type: 'sign-data'; signatures: Uint8Array[] }
-    /** `txId` is the submitted transaction's chain-native id. */
-    | { type: 'send-transaction'; txId: string }
+    /**
+     * `txId` is the submitted transaction's chain-native id. `isUnconfirmed`
+     * marks a send that may or may not have gone through.
+     */
+    | { type: 'send-transaction'; txId: string; isUnconfirmed?: true }
     /** The signature as the chain's message signer assembled it. */
     | { type: MessageOperationType; signature: Uint8Array }
     /** The connection now holds the network; the wire answer is the chain's. */
