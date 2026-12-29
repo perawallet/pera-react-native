@@ -520,16 +520,25 @@ describe('Ethereum broadcaster adapter', () => {
     })
 
     describe('submit transport', () => {
+        const INTENT_KEY = {
+            kind: 'send',
+            sender: SENDER,
+            receiver: '0xb',
+            assetId: 'native',
+            baseUnits: '1',
+        } as const
+
         it('records an open pipeline row with the nonce and sender, then returns the hash', async () => {
             useRpc()
 
             const result = await adapter
                 .createSubmitTransport(SCOPE)
-                .send(signedTransactions, SOURCE)
+                .send(signedTransactions, { ...SOURCE, intentKey: INTENT_KEY })
 
             expect(result).toEqual({ type: 'submitted', txIds: [HASH] })
             expect(await getOpenSubmissionAttempts({ db })).toMatchObject([
                 {
+                    intentKey: INTENT_KEY,
                     txIds: [HASH],
                     flow: 'pipeline',
                     nonce: 0,

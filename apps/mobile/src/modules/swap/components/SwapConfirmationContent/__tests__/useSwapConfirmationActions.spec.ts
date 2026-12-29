@@ -336,6 +336,7 @@ describe('useSwapConfirmationActions', () => {
             kind: 'error',
             phase: 'submission',
             message: 'Pool drained',
+            isPartlySent: true,
         })
 
         const { result } = renderHook(() =>
@@ -352,6 +353,7 @@ describe('useSwapConfirmationActions', () => {
         expect(mockResolve).toHaveBeenCalledWith({
             kind: 'error',
             message: 'Pool drained',
+            isPartlySent: true,
         })
         expect(mockSchedule).not.toHaveBeenCalled()
         expect(mockPlaySuccess).not.toHaveBeenCalled()
@@ -424,6 +426,31 @@ describe('useSwapConfirmationActions', () => {
             kind: 'confirm',
             isPaidOutLater: false,
         })
+    })
+
+    it('closes without the success moment when the swap was not seen to land', async () => {
+        mockExecute.mockResolvedValueOnce({
+            kind: 'success',
+            isPaidOutLater: false,
+            isUnconfirmed: true,
+        })
+        const { result } = renderHook(() =>
+            useSwapConfirmationActions({
+                quote: makeQuote(),
+                canChooseProvider: false,
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleSlideConfirm()
+        })
+
+        expect(mockResolve).toHaveBeenCalledExactlyOnceWith({
+            kind: 'confirm',
+            isPaidOutLater: false,
+            isUnconfirmed: true,
+        })
+        expect(mockPlaySuccess).not.toHaveBeenCalled()
     })
 
     it('resolves with stale-quote when the quote outlived its TTL', async () => {

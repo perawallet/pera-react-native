@@ -54,6 +54,7 @@ export const registerTargetFixtureChain = (
                     eligible[kindId]?.includes(target.id) ?? false,
             ),
             canSignProgram: () => false,
+            canSignForItself: () => true,
             isAuthorityDowngrade: () => false,
         },
     } as Partial<AccountsChainAdapter> as AccountsChainAdapter

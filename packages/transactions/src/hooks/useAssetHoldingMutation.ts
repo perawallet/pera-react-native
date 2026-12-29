@@ -41,8 +41,8 @@ export type AssetHoldingMutationContext = {
 
 export type AssetHoldingMutationOutcome = {
     txIds: string[]
-    /** Account whose cached reads are invalidated once `run` resolves. */
-    sender: string
+    /** Accounts whose cached reads are invalidated once `run` resolves. */
+    senders: string[]
     /** What stopped `run` after part of its work had landed; thrown after the invalidation. */
     error?: Error
 }
@@ -66,7 +66,7 @@ export type UseAssetHoldingMutationResult<TParams> = {
 /**
  * Shared flow for asset opt-in and opt-out: `run` validates, builds through
  * the chain adapter, applies `assignFees`, submits and reconciles the local
- * DB; this hook then invalidates the sender's account reads.
+ * DB; this hook then invalidates the senders' account reads.
  */
 export const useAssetHoldingMutation = <TParams>({
     scope,
@@ -85,7 +85,7 @@ export const useAssetHoldingMutation = <TParams>({
         retry: false,
         mutationFn: async params => {
             try {
-                const { txIds, sender, error } = await run(params, {
+                const { txIds, senders, error } = await run(params, {
                     scope,
                     // A Falcon signer needs the PQ minimum or algod rejects
                     // the whole group (`txgroup with 1mA fees is less than
@@ -105,7 +105,7 @@ export const useAssetHoldingMutation = <TParams>({
                 // gallery sort caches) cache over SQLite with staleTime:
                 // Infinity, and the sync diff can't catch a holding change
                 // that `run` has already persisted.
-                invalidateAccountQueriesForAddresses(queryClient, [sender])
+                invalidateAccountQueriesForAddresses(queryClient, senders)
                 if (error) throw error
                 return { txIds }
             } catch (err) {

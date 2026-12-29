@@ -36,6 +36,7 @@ import {
 } from '../../capability-defaults'
 import { algorandDescriptor } from '../../descriptor'
 import { algorandAuthority, AlgorandAuthorityTargetKinds } from '../authority'
+import { holdKeys, loseHeldKeys } from '../../__tests__/heldKeys'
 import { seedAuthority } from './seedAuthority'
 
 const mainnet = { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const
@@ -170,6 +171,133 @@ describe('algorandAuthority.targetKinds', () => {
                 mainnet,
             ),
         ).toBe(false)
+    })
+})
+
+describe('algorandAuthority.isEligibleTarget with a missing key', () => {
+    test('refuses a local target whose key is gone from this device', () => {
+        const targets = [algo25(), hd()]
+        const quantumTarget = quantum()
+        for (const target of targets) {
+            expect(isEligibleRekeyTarget(target, source('SRC'))).toBe(true)
+        }
+        loseHeldKeys()
+
+        const from = watch({ address: 'SRC' })
+        for (const target of targets) {
+            expect(isEligibleRekeyTarget(target, from)).toBe(false)
+        }
+        expect(
+            isEligibleQuantumRekeyTarget(
+                quantumTarget,
+                watch({ address: 'SRC' }),
+                true,
+            ),
+        ).toBe(false)
+    })
+
+    test('refuses a shared target whose only local co-signer lost its key', () => {
+        const coSigner = algo25({ address: 'P1' })
+        const target = multisig()
+        expect(
+            isEligibleSharedRekeyTarget(target, source('SRC'), [coSigner]),
+        ).toBe(true)
+        const from = watch({ address: 'SRC' })
+        loseHeldKeys()
+
+        expect(isEligibleSharedRekeyTarget(target, from, [coSigner])).toBe(
+            false,
+        )
+    })
+
+    test('refuses a shared target whose lost keys put its threshold out of reach', () => {
+        const coSigners = [
+            algo25({ address: 'P1', keyPairId: 'kp-1' }),
+            algo25({ address: 'P2', keyPairId: 'kp-2' }),
+        ]
+        const from = watch({ address: 'SRC' })
+        const sharedBy = (...addresses: string[]) =>
+            multisig({ parameters: { threshold: 2, addresses, version: 1 } })
+        expect(
+            isEligibleSharedRekeyTarget(sharedBy('P1', 'P2'), from, coSigners),
+        ).toBe(true)
+        loseHeldKeys()
+        holdKeys('kp-1')
+
+        expect(
+            isEligibleSharedRekeyTarget(sharedBy('P1', 'P2'), from, coSigners),
+        ).toBe(false)
+        expect(
+            isEligibleSharedRekeyTarget(
+                sharedBy('P1', 'P2', 'P2'),
+                from,
+                coSigners,
+            ),
+        ).toBe(false)
+        expect(
+            isEligibleSharedRekeyTarget(
+                sharedBy('P1', 'P2', 'P3'),
+                from,
+                coSigners,
+            ),
+        ).toBe(true)
+    })
+
+    test('keeps a target that only lost its key on another chain', () => {
+        const target = algo25()
+        const from = watch({ address: 'SRC' })
+        const withLostEthereumKey = {
+            ...target,
+            chains: {
+                ...target.chains,
+                ethereum: { address: '0x1', keyPairId: 'kp-lost' },
+            },
+        }
+
+        expect(isEligibleRekeyTarget(withLostEthereumKey, from)).toBe(true)
+        expect(
+            algorandAuthority.canSignForItself(withLostEthereumKey, []),
+        ).toBe(true)
+    })
+
+    test('keeps a hardware target', () => {
+        loseHeldKeys()
+
+        expect(isEligibleLedgerRekeyTarget(ledger(), source('SRC'))).toBe(true)
+    })
+})
+
+describe('algorandAuthority.canSignForItself', () => {
+    const { canSignForItself } = algorandAuthority
+
+    test('asks for a held key or a device, whatever the account is rekeyed to', () => {
+        const rekeyed = algo25({ authorityAddress: 'W' })
+        expect(canSignForItself(rekeyed, [])).toBe(true)
+        expect(canSignForItself(ledger(), [])).toBe(true)
+        expect(canSignForItself(watch(), [])).toBe(false)
+
+        loseHeldKeys()
+
+        expect(canSignForItself(rekeyed, [])).toBe(false)
+        expect(canSignForItself(ledger(), [])).toBe(true)
+    })
+
+    test('asks a shared account for a co-signer that can sign', () => {
+        const shared = multisig({ authorityAddress: 'A' })
+        const coSigner = algo25({ address: 'P1' })
+        expect(canSignForItself(shared, [coSigner])).toBe(true)
+        expect(canSignForItself(shared, [watch({ address: 'P1' })])).toBe(false)
+
+        const lost = ['P2', 'P3'].map(address =>
+            algo25({ address, keyPairId: 'kp-lost' }),
+        )
+        loseHeldKeys()
+        holdKeys('kp')
+        expect(canSignForItself(shared, [coSigner, ...lost])).toBe(false)
+
+        loseHeldKeys()
+
+        expect(canSignForItself(shared, [coSigner])).toBe(false)
     })
 })
 

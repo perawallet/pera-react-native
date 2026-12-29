@@ -404,8 +404,22 @@ describe('toValidatedBrowserUrl', () => {
         ['empty string', ''],
         ['whitespace-only string', '   '],
         ['malformed input', 'not a url'],
+        ['URL with userinfo', 'https://perawallet.app@evil.example/'],
+        ['bare domain with userinfo', 'perawallet.app@evil.example'],
+        [
+            'URL with a backslash in the authority',
+            'https://evil.example\\@perawallet.app/',
+        ],
     ])('returns null for a %s', (_label, input) => {
         expect(toValidatedBrowserUrl(input)).toBeNull()
+    })
+
+    it.each([
+        'https://medium.com/@pera',
+        'https://example.com?mail=a@b.example',
+        'https://example.com:8443/#a@b',
+    ])('keeps an @ after the authority (%s)', input => {
+        expect(toValidatedBrowserUrl(input)).toBe(input)
     })
 
     it.each([

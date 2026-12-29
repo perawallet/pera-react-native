@@ -15,6 +15,12 @@ import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { FromSeqTooOldError } from '../endpoints'
 import { isBackupDeletedError } from '../backupDeleted'
 
+const refusedWith = (status: number, data: unknown) =>
+    new PeraNetworkError('client', {
+        status,
+        originalError: Object.assign(new Error('refused'), { data }),
+    })
+
 const networkError = (status: number, backendCode?: string) =>
     new PeraNetworkError('client', { status, backendCode })
 
@@ -25,7 +31,22 @@ describe('isBackupDeletedError', () => {
         )
     })
 
+    it('matches a 410 whose body names it in `error` alone, as the server sends it', () => {
+        expect(
+            isBackupDeletedError(refusedWith(410, { error: 'BACKUP_DELETED' })),
+        ).toBe(true)
+    })
+
     it.each([
+        [
+            'a 410 whose body names a pruned changelog',
+            refusedWith(410, { error: 'FROM_SEQ_TOO_OLD' }),
+        ],
+        [
+            'a 401 whose body names the deleted code',
+            refusedWith(401, { error: 'BACKUP_DELETED' }),
+        ],
+        ['a 410 with no body', refusedWith(410, null)],
         ['a 410 with no code', networkError(410)],
         ['a 410 for a pruned changelog', networkError(410, 'FROM_SEQ_TOO_OLD')],
         ['a 401 auth failure', networkError(401, 'AUTH_FAILED')],

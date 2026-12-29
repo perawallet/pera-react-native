@@ -169,7 +169,7 @@ export type AssetOptInTxsParams = {
 
 export type AssetOptOutTxsParams = {
     scope: ChainScope
-    optOuts: Array<{ sender: string; assetId: string; creator: string }>
+    optOuts: Array<{ sender: string; assetId: string }>
     /** Allow the caller to review a fee above the network minimum. */
     allowFeeReview?: boolean
 }

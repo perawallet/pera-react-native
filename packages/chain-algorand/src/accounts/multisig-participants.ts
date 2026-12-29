@@ -14,6 +14,7 @@ import { couldBeCurvePoint, decodeAddress, isValidAddress } from 'algosdk'
 import {
     canSignDirectly,
     chainAccountOf,
+    isAccountKeyMissing,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -63,6 +64,12 @@ const ownSchemeOf = (account: WalletAccount): SigningScheme => {
     return kind?.signingScheme ?? ALGORAND_ED25519_SCHEME
 }
 
+const heldAt = (
+    address: string,
+    accounts: readonly WalletAccount[],
+): Optional<WalletAccount> =>
+    accounts.find(account => algorandAddressOf(account) === address)
+
 /**
  * The held account at `address` when it can contribute its own subsignature.
  * Slots bind to the participant's own pubkey, so rekey indirection is not
@@ -73,12 +80,11 @@ export const signableParticipantAt = (
     address: string,
     accounts: readonly WalletAccount[],
 ): Optional<WalletAccount> => {
-    const participant = accounts.find(
-        account => algorandAddressOf(account) === address,
-    )
+    const participant = heldAt(address, accounts)
     return participant &&
         acceptsAlgorandParticipantScheme(ownSchemeOf(participant)) &&
-        canSignDirectly(participant)
+        canSignDirectly(participant) &&
+        !isAccountKeyMissing(participant, ALGORAND_CHAIN_ID)
         ? participant
         : undefined
 }
@@ -101,4 +107,21 @@ export const hasLocalCoSigner = (
     return (
         !!parameters && canSignViaParticipants(parameters.addresses, accounts)
     )
+}
+
+/**
+ * {@link hasLocalCoSigner}, and the slots whose key isn't known to be lost
+ * still reach the threshold. A slot this wallet doesn't hold counts as reachable.
+ */
+export const canReachThreshold = (
+    multisig: WalletAccount,
+    accounts: readonly WalletAccount[],
+): boolean => {
+    const parameters = algorandMultisigOf(multisig)
+    if (!parameters || !hasLocalCoSigner(multisig, accounts)) return false
+    const reachable = parameters.addresses.filter(address => {
+        const held = heldAt(address, accounts)
+        return !held || !isAccountKeyMissing(held, ALGORAND_CHAIN_ID)
+    })
+    return reachable.length >= parameters.threshold
 }

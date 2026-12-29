@@ -75,6 +75,10 @@ export {
     type UseCardFundingSourcePickerParams,
 } from './useCardFundingSourcePicker'
 export { useIsCardAutoFundingActive } from './useIsCardAutoFundingActive'
+export {
+    useAccountAutoFundingCheck,
+    type AccountAutoFunding,
+} from './useAccountAutoFundingCheck'
 export { useSyncCardFundingTypeFromChain } from './useSyncCardFundingTypeFromChain'
 export {
     useEscrowCardCreation,

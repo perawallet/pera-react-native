@@ -301,6 +301,7 @@ export const EVENTS = {
             'device_proof_failed',
             'signing_failed',
             'submission_failed',
+            'partly_sent',
             'reverted',
             'refunded',
             'expired',

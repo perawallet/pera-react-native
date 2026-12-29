@@ -32,8 +32,8 @@ import type { KeystoreEntry } from '../chain-adapter'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import {
     heldKeyIds,
+    isAccountKeyMissing,
     keyAncestors,
-    parentKeyIdOf,
     type AccountKeyHolders,
 } from '../credentials/keyAncestry'
 import { isKeyClaimed } from '../key-claims'
@@ -79,21 +79,6 @@ const ids = {
     removals: () => migrationId('keystore-maintenance/reconcile-removals'),
 }
 
-const isKeyMissingFor = (
-    account: WalletAccount,
-    keyIds: ReadonlySet<string>,
-    keys: KeystoreSnapshot,
-): boolean => {
-    if (account.custody.kind !== 'local') return false
-    return Object.values(account.chains).some(entry => {
-        if (entry?.keyPairId === undefined) return false
-        const key = keys.find(held => held.id === entry.keyPairId)
-        if (key === undefined) return true
-        const parentKeyId = parentKeyIdOf(key)
-        return parentKeyId !== undefined && !keyIds.has(parentKeyId)
-    })
-}
-
 /**
  * Compares what the accounts store says the wallet holds with what the
  * keystore holds. Pure; reads nothing it is not handed.
@@ -117,11 +102,10 @@ export const classifyAccountsAndKeys = (
             !isKeyClaimed(key.id) &&
             ![...keyAncestors([key.id], keys)].some(id => excluded.has(id)),
     )
-    const keyIds = new Set(keys.map(key => key.id))
     return {
         unreferencedKeys,
         keylessAccountIds: accounts
-            .filter(account => isKeyMissingFor(account, keyIds, keys))
+            .filter(account => isAccountKeyMissing(account, undefined, keys))
             .map(({ id }) => id),
     }
 }

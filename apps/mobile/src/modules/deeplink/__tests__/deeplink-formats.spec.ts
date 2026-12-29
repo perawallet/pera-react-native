@@ -1098,6 +1098,8 @@ describe('deeplink format coverage', () => {
         vi.mocked(useMarkMnemonicBackupComplete).mockReturnValue(
             mockMarkBackupComplete,
         )
+        // A site that is not Pera's opens once the user agrees to it.
+        mockRequestBottomSheet.mockResolvedValue(true)
         // Resolve the recover-address import so RECOVER_ADDRESS handler
         // reaches the navigate call.
         mockImportAccount.mockResolvedValue({

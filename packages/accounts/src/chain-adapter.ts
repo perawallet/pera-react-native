@@ -108,6 +108,11 @@ export type AccountAuthorityOps = {
         accounts: WalletAccount[],
         scope: ChainScope,
     ): boolean
+    /**
+     * Whether something held could sign for the account if it were its own
+     * authority, whatever it is delegated to now.
+     */
+    canSignForItself(account: WalletAccount, accounts: WalletAccount[]): boolean
     /** Whether the account can produce a usable delegated program signature. */
     canSignProgram(account: WalletAccount, scope: ChainScope): boolean
     /**

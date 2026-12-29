@@ -19,12 +19,15 @@ import {
     completeMultisigHandoff,
     deriveSubmissionAttemptFromBytes,
     handoffDeviceIdOf,
+    isUnknownOutcomeError,
     SubmissionError,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
 import { swapFunnel } from '../analytics'
+import { SwapPartlySentError } from '../errors'
 import type { ReportSwapOrderFn } from '../execution/types'
 import type { SwapHandoffRecord, SwapOrderReport } from '../models'
+import { swapGroupFailureOf } from './swapGroupFailureOf'
 
 export type CosignSubmissionAttemptParams = {
     scope: ChainScope
@@ -185,54 +188,71 @@ export const resolveSwapHandoffOutcome = async ({
             // treats it as a terminal submission failure (no partial group).
             submit: async assembledBytes => {
                 const txIds: string[] = []
-                for (const group of plan) {
-                    const groupBytes = buildGroupBytes(
-                        group,
-                        assembledBytes,
-                        deps.decodeBase64,
-                    )
-                    if (groupBytes.length === 0) continue
-                    const derived = deriveSubmissionAttemptFromBytes(
-                        record.scope.chainId,
-                        groupBytes,
-                    )
-                    let attemptId: Nullable<string> = null
-                    if (derived.txIds.length > 0) {
-                        attemptId = await deps.recordSubmissionAttempt({
-                            scope: record.scope,
-                            txIds: derived.txIds,
-                            flow: 'cosign',
-                            intentKey: {
-                                kind: 'cosign',
-                                signRequestId,
-                                swapId: swapIdStr,
-                            },
-                            sender: record.multisigAddress,
-                            chainData: derived.chainData,
-                        })
-                    }
-                    try {
-                        const ids = await deps.submitGroup(groupBytes)
-                        hasBroadcast = true
-                        txIds.push(...ids)
-                    } catch (error) {
-                        await markAttemptOutcome(attemptId, error, deps)
-                        // An unknown-outcome failure on a later group must
-                        // carry the earlier groups' txids too — the retained
-                        // handoff records the union so reconciliation matches
-                        // every group that may have landed.
-                        if (
-                            error instanceof SubmissionError &&
-                            error.classification === 'unknown-outcome'
-                        ) {
-                            throw new SubmissionError(
-                                [...new Set([...txIds, ...error.txIds])],
-                                error.classification,
-                                error.nodeError,
-                            )
+                let failedIndex = 0
+                try {
+                    for (const [index, group] of plan.entries()) {
+                        failedIndex = index
+                        const groupBytes = buildGroupBytes(
+                            group,
+                            assembledBytes,
+                            deps.decodeBase64,
+                        )
+                        if (groupBytes.length === 0) continue
+                        const derived = deriveSubmissionAttemptFromBytes(
+                            record.scope.chainId,
+                            groupBytes,
+                        )
+                        let attemptId: Nullable<string> = null
+                        if (derived.txIds.length > 0) {
+                            attemptId = await deps.recordSubmissionAttempt({
+                                scope: record.scope,
+                                txIds: derived.txIds,
+                                flow: 'cosign',
+                                intentKey: {
+                                    kind: 'cosign',
+                                    signRequestId,
+                                    swapId: swapIdStr,
+                                },
+                                sender: record.multisigAddress,
+                                chainData: derived.chainData,
+                            })
                         }
+                        try {
+                            const ids = await deps.submitGroup(groupBytes)
+                            hasBroadcast = true
+                            txIds.push(...ids)
+                        } catch (error) {
+                            await markAttemptOutcome(attemptId, error, deps)
+                            // An unknown-outcome failure on a later group must
+                            // carry the earlier groups' txids too — the retained
+                            // handoff records the union so reconciliation matches
+                            // every group that may have landed.
+                            if (
+                                error instanceof SubmissionError &&
+                                error.classification === 'unknown-outcome'
+                            ) {
+                                throw new SubmissionError(
+                                    [...new Set([...txIds, ...error.txIds])],
+                                    error.classification,
+                                    error.nodeError,
+                                )
+                            }
+                            throw error
+                        }
+                    }
+                } catch (error) {
+                    if (!hasBroadcast || isUnknownOutcomeError(error)) {
                         throw error
                     }
+                    const failure = swapGroupFailureOf(plan, failedIndex)
+                    if (failure === 'nothing-moved') throw error
+                    if (failure === 'partly-sent') {
+                        throw new SwapPartlySentError(txIds, toError(error))
+                    }
+                    logger.warn('[swap] Pera fee not sent after the swap', {
+                        orderId: swapIdStr,
+                        error: toError(error).message,
+                    })
                 }
                 return txIds
             },
