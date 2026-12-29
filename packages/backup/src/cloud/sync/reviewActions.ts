@@ -30,6 +30,7 @@ import { decryptItemPayload } from '../crypto/itemPayload'
 import type { ItemKeyHasher } from '../crypto/itemKeyHash'
 import {
     accountRecordSeedReference,
+    cachedRecordKinds,
     cachedRecordSeedReference,
     contactRecordEntries,
     isContactItemKey,
@@ -71,7 +72,7 @@ import {
 } from '../restore/pullBackupItems'
 import { unwrittenPasskeys } from './importRetry'
 import { deleteItemIfPresent, isKeylessItemOfKinds } from './pushDirty'
-import { KEYLESS_KINDS } from './serializeAccountItems'
+import { KEYLESS_KINDS, WATCH_KINDS } from './serializeAccountItems'
 import { BackupSyncAbortedError } from './types'
 import type {
     ContactImportFn,
@@ -252,7 +253,10 @@ export const markAccountForBackup = (
 /**
  * Forgets the tombstone of an account that a sync saw gone from this device and
  * that is here now: a fresh import, backed up like any other. One that never
- * left stays out of the backup until the user backs it up.
+ * left stays out of the backup until the user backs it up. An account imported
+ * over a watched address is fresh too: only the watch account was left out. A
+ * key the backup once held outweighs the watch kind, which an older client may
+ * have written over the account's own.
  */
 export const forgetReturnedTombstones = (
     state: SyncState,
@@ -260,21 +264,34 @@ export const forgetReturnedTombstones = (
 ): SyncState => {
     const isTombstone = (key: BackupItemKey): boolean =>
         state.items[key]?.status === BackupItemStatus.IGNORED
-    const returned = localItems.filter(({ key, addresses = [] }) => {
+    const isSecretKnown = (owners: readonly Nullable<string>[]): boolean =>
+        localItems.some(
+            ({ key, address }) =>
+                isSecretsItemKey(key) &&
+                owners.includes(address) &&
+                // A live seed says nothing: another of its accounts may use it.
+                (isTombstone(key) ||
+                    (state.items[key] !== undefined &&
+                        !isSeedSecret(state, key))),
+        )
+    const returned = localItems.filter(({ key, addresses = [], payload }) => {
         if (!isAccountRecordKey(key)) return false
+        const legacyKeys = addresses.flatMap(address =>
+            trackedKeysUnder(state, address, BACKUP_ACCOUNTS_KEY_PREFIX),
+        )
         // With no record tracked, its legacy items are what hold it back.
-        const keys = state.items[key]
-            ? [key]
-            : addresses.flatMap(address =>
-                  trackedKeysUnder(state, address, BACKUP_ACCOUNTS_KEY_PREFIX),
-              )
+        const keys = state.items[key] ? [key] : legacyKeys
+        if (keys.length === 0 || !keys.every(isTombstone)) return false
+        const record = payload as Record<string, unknown>
+        const isImportedOverWatch =
+            cachedRecordKinds(record).some(kind => !WATCH_KINDS.has(kind)) &&
+            [...keys, ...legacyKeys].every(each =>
+                isItemOfKinds(state.items[each], WATCH_KINDS),
+            ) &&
+            !isSecretKnown([...addresses, cachedRecordSeedReference(record)])
         return (
-            keys.length > 0 &&
-            keys.every(
-                each =>
-                    isTombstone(each) &&
-                    state.items[each]?.heldChains?.length === 0,
-            )
+            isImportedOverWatch ||
+            keys.every(each => state.items[each]?.heldChains?.length === 0)
         )
     })
     if (returned.length === 0) return state
