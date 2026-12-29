@@ -19,12 +19,12 @@ check has to happen before MMKV touches the file, which only native code can do.
   behind. It has nothing to do with MMKV: it lives here because Reset All Data
   needs it and it is too small for a module of its own. The only asynchronous
   one. Called from `extensions/platform-react-native/src/services/web-view-data.ts`.
-  - iOS: every website data type of the default `WKWebsiteDataStore`.
-  - Android: cookies, the HTTP cache, localStorage, IndexedDB and file systems
-    always. Service workers and Cache Storage only where the installed WebView
-    supports `WebViewFeature.DELETE_BROWSING_DATA`; on an older WebView they
-    survive and the call still resolves. It rejects when the HTTP cache could
-    not be cleared, after clearing the rest.
+    - iOS: every website data type of the default `WKWebsiteDataStore`.
+    - Android: cookies, the HTTP cache, localStorage, IndexedDB and file systems
+      always. Service workers and Cache Storage only where the installed WebView
+      supports `WebViewFeature.DELETE_BROWSING_DATA`; on an older WebView they
+      survive and the call still resolves. It rejects when the HTTP cache could
+      not be cleared, after clearing the rest.
 
 ## Directory
 
