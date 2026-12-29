@@ -86,7 +86,7 @@ export const useCardOnboardingStatusScreen =
         const navigation = useAppNavigation()
         const { handleLogout } = useCardOnboardingLogout()
         const { goToNextStep } = useCardOnboardingRouter()
-        const { isAuthenticated } = useCardSession()
+        const { isAuthenticated } = useCardSession(scope)
 
         // The shared poll keeps the documents row live until a decision (or
         // gives up); only the initial in-flight fetch shows 'pending'.

@@ -32,11 +32,16 @@ vi.mock('@perawallet/wallet-core-shared', () => ({
     parseRetryAfterMs: () => undefined,
 }))
 vi.mock('../baanx-error-log', () => ({ logBaanxRequestError: vi.fn() }))
+const session = vi.hoisted(() => ({ legacySession: 'settled' }))
+vi.mock('../../../store/session-store', () => ({
+    useCardSessionStore: { getState: () => session },
+}))
 
 import { baanxDirectRequest, resetBaanxClients } from '../baanx-client'
 import { logBaanxRequestError } from '../baanx-error-log'
 
 const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+const ALGORAND_TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
 
 type FakeRequest = { headers: Headers }
 
@@ -53,6 +58,7 @@ describe('baanxDirectRequest', () => {
         resetBaanxClients()
         kyCreate.mockReturnValue(clientCall)
         clientCall.mockResolvedValue(fakeJsonResponse({ ok: true }))
+        session.legacySession = 'settled'
         hasSecret.mockReturnValue(false)
         // withSecret runs the handler with the decoded token bytes.
         withSecret.mockImplementation(
@@ -139,6 +145,39 @@ describe('baanxDirectRequest', () => {
                 }),
             }),
         )
+    })
+
+    it("sends only the request's network token", async () => {
+        hasSecret.mockReturnValue(true)
+
+        await baanxDirectRequest({
+            scope: ALGORAND_TESTNET,
+            method: 'GET',
+            path: '/v1/card/status',
+            authenticated: true,
+        })
+
+        expect(withSecret).toHaveBeenCalledTimes(1)
+        expect(withSecret).toHaveBeenCalledWith(
+            'baanx-access-token/algorand/testnet',
+            expect.any(Function),
+        )
+    })
+
+    it('sends no Bearer while the old slot is not known to be mainnet', async () => {
+        session.legacySession = 'signed-in'
+        hasSecret.mockReturnValue(true)
+
+        await baanxDirectRequest({
+            scope: ALGORAND_MAINNET,
+            method: 'GET',
+            path: '/v1/card/status',
+            authenticated: true,
+        })
+
+        expect(withSecret).not.toHaveBeenCalled()
+        const options = clientCall.mock.calls[0][1]
+        expect(options.headers.Authorization).toBeUndefined()
     })
 
     it('sends pre-auth requests without a Bearer when no token is stored', async () => {

@@ -20,6 +20,8 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { AccountSortContent } from '@modules/accounts/components/AccountSortContent'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 export type UseAccountSwitcherActionsResult = {
     canSearch: boolean
@@ -46,6 +48,7 @@ export const useAccountSwitcherActions =
         const navigation = useAppNavigation()
         const { request: requestBottomSheet } = useBottomSheet()
         const canSearch = useCapability({ anyChain: 'assetSearch' })
+        const cardScope = useSelectedScope(ALGORAND_CHAIN_ID)
 
         const goToAddAccount = useCallback(() => {
             navigation.navigate('AddAccount', { screen: 'AddAccountHome' })
@@ -61,15 +64,15 @@ export const useAccountSwitcherActions =
         }, [navigation])
 
         const opensPeraCardInTab = useCallback(
-            () => hasCardSession() && isEscrowCardApproved(),
-            [],
+            () => hasCardSession(cardScope) && isEscrowCardApproved(),
+            [cardScope],
         )
 
         const openPeraCard = useCallback(() => {
             setEntryPoint('card', 'account_switcher')
             // The connected row shows off the persisted auth flag, which can
             // outlive the real session — require a live token, else log in.
-            if (!hasCardSession()) {
+            if (!hasCardSession(cardScope)) {
                 navigation.navigate('PeraCard', { screen: 'CardSignIn' })
                 return
             }
@@ -87,7 +90,7 @@ export const useAccountSwitcherActions =
                 screen: 'Home',
                 params: { screen: 'PeraCardAccount' },
             })
-        }, [navigation])
+        }, [navigation, cardScope])
 
         const openSort = useCallback(async () => {
             await requestBottomSheet<void>({

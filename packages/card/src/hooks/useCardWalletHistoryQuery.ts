@@ -38,7 +38,7 @@ export const useCardWalletHistoryQuery = (
     kind: CardWalletKind,
     walletId: Nullable<string>,
 ): UseCardWalletHistoryQueryResult => {
-    const { isAuthenticated } = useCardSession()
+    const { isAuthenticated } = useCardSession(scope)
 
     const query = useInfiniteQuery({
         queryKey: cardQueryKeys.walletHistory(scope, kind, walletId ?? ''),

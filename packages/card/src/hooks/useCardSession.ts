@@ -10,14 +10,21 @@
  limitations under the License
  */
 
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import { useCardSessionStore } from '../store/session-store'
 
 export type UseCardSessionResult = {
     isAuthenticated: boolean
 }
 
-export const useCardSession = (): UseCardSessionResult => {
-    const isAuthenticated = useCardSessionStore(state => state.isAuthenticated)
+export const useCardSession = (scope: ChainScope): UseCardSessionResult => {
+    const scopeKey = toScopeKey(scope)
+    const isAuthenticated = useCardSessionStore(state =>
+        state.authenticatedScopeKeys.includes(scopeKey),
+    )
 
     return { isAuthenticated }
 }

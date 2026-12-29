@@ -90,7 +90,7 @@ export const useCardOnboardingVerificationScreen =
         const handleVerify = useCallback(() => {
             // Set by email/verify; if missing, re-verify rather than start a
             // KYC session with an empty onboarding id. A session needs none.
-            if (onboardingId === null && !hasCardSession()) {
+            if (onboardingId === null && !hasCardSession(scope)) {
                 errorToast(
                     t('peraCard.verification.error_title'),
                     t('peraCard.verification.error_body'),
@@ -126,7 +126,7 @@ export const useCardOnboardingVerificationScreen =
                     // oxlint-disable-next-line pera/no-unvalidated-open-url -- httpsUrlSchema + https check above
                     await Linking.openURL(sessionUrl)
                     if (hasConsentHeld()) cardFunnel.kycStarted()
-                    if (hasCardSession()) setHasStartedKyc(true)
+                    if (hasCardSession(scope)) setHasStartedKyc(true)
                     // A retry after a give-up starts a fresh session, so the
                     // poll budget starts over too.
                     restartPolling()
@@ -164,6 +164,7 @@ export const useCardOnboardingVerificationScreen =
             }
             void startKyc()
         }, [
+            scope,
             startVerification,
             onboardingId,
             errorToast,
@@ -217,6 +218,8 @@ export const useCardOnboardingVerificationScreen =
         refetchRef.current = refetch
         const navigationRef = useRef(navigation)
         navigationRef.current = navigation
+        const scopeRef = useRef(scope)
+        scopeRef.current = scope
         useEffect(() => {
             const subscription = AppState.addEventListener(
                 'change',
@@ -230,7 +233,7 @@ export const useCardOnboardingVerificationScreen =
                     // Baanx keeps an account UNVERIFIED during the review, so
                     // no state change will ever hand a signed-in user over:
                     // coming back from the browser does.
-                    if (hasCardSession()) {
+                    if (hasCardSession(scopeRef.current)) {
                         setHasStarted(false)
                         navigationRef.current.navigate('CardOnboardingStatus')
                         return

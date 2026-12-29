@@ -11,21 +11,26 @@
  */
 
 import { useEffect } from 'react'
+import { useIsFocused } from '@react-navigation/native'
 import { useCardSession } from '@perawallet/wallet-core-card'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useCardScope } from './useCardScope'
 
 /**
  * Leaves the authenticated card screens for sign-in once the Baanx session
  * is gone. The transport clears the session on an unrecoverable 401, but the
  * dashboard renders from persisted card state, so without this it would stay
- * up over queries that can never load.
+ * up over queries that can never load. Only while its screen is focused: a
+ * network switch made elsewhere must not pull the user into the card.
  */
 export const useCardSessionGuard = (): void => {
     const navigation = useAppNavigation()
-    const { isAuthenticated } = useCardSession()
+    const scope = useCardScope()
+    const { isAuthenticated } = useCardSession(scope)
+    const isFocused = useIsFocused()
 
     useEffect(() => {
-        if (isAuthenticated) return
+        if (isAuthenticated || !isFocused) return
         navigation.navigate('PeraCard', { screen: 'CardSignIn' })
-    }, [isAuthenticated, navigation])
+    }, [isAuthenticated, isFocused, navigation])
 }

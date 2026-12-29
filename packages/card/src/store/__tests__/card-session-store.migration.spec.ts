@@ -15,10 +15,31 @@ import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useCardSessionStore } from '../session-store'
 import v1 from '../__fixtures__/card-session-store/v1.json'
+import v2 from '../__fixtures__/card-session-store/v2.json'
+
+const migratedFrom = (legacySession: string) => ({
+    authenticatedScopeKeys: [],
+    legacySession,
+})
 
 describe('card-session-store migration', () => {
-    it.each([{ fixture: v1, expected: v1.state }])(
-        'hydrates the v$fixture.version fixture to its migrated state',
+    it.each([
+        { fixture: v1, expected: migratedFrom('signed-in') },
+        {
+            fixture: { state: { isAuthenticated: false }, version: 1 },
+            expected: migratedFrom('signed-out'),
+        },
+        {
+            fixture: { state: { isAuthenticated: 'yes' }, version: 1 },
+            expected: migratedFrom('unknown'),
+        },
+        {
+            fixture: { state: null, version: 1 },
+            expected: migratedFrom('unknown'),
+        },
+        { fixture: v2, expected: v2.state },
+    ])(
+        'hydrates a v$fixture.version blob to its migrated state',
         async ({ fixture, expected }) => {
             await expectStoreFixture({
                 store: useCardSessionStore,

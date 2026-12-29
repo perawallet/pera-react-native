@@ -28,6 +28,8 @@ import type { AccountOption } from '@modules/onboarding/types'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useRunCreateAccount } from '../../hooks/useRunCreateAccount'
 import { useLocalKeyCreateOptions } from '../../hooks/useLocalKeyCreateOptions'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 export type UseAddAccountScreenResult = {
     isCreatingAccount: boolean
@@ -52,7 +54,8 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
     // debug + staging builds so the sandbox flow stays re-testable; the signed
     // prod release keeps the real gating. Swap this session proxy for a real
     // hasCard check (useCardStatusQuery gated on isAuthenticated) once wired.
-    const { isAuthenticated } = useCardSession()
+    const cardScope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const { isAuthenticated } = useCardSession(cardScope)
     const hasCardSession = isDebug || isStaging ? false : isAuthenticated
     const isPeraCardEnabled = useIsPeraCardEnabled()
     const canAddWatchAccount = useCapability({ anyChain: 'watchAccounts' })

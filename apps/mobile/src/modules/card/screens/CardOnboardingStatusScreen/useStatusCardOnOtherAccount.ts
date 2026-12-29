@@ -35,7 +35,7 @@ export type UseStatusCardOnOtherAccountResult = {
 export const useStatusCardOnOtherAccount = (
     scope: ChainScope,
 ): UseStatusCardOnOtherAccountResult => {
-    const { isAuthenticated } = useCardSession()
+    const { isAuthenticated } = useCardSession(scope)
     const hasEscrowCard = useCardStore(
         state => state.escrowCardAddress !== null,
     )

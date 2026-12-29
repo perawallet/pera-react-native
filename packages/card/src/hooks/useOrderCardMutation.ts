@@ -31,7 +31,7 @@ export type UseOrderCardMutationResult = CardMutationResult<void>
  *   the goal state is reached; the status invalidation picks the card up.
  * - "not verified" rethrows as {@link CardOrderNotVerifiedError} so callers
  *   can treat it as "keep waiting for KYC" rather than a failed order.
- * Registered under `cardMutationKeys.order` so concurrent mounted callers
+ * Registered under `cardMutationKeys.order(scope)` so concurrent mounted callers
  * (dashboard shell + details tab) can observe one shared in-flight attempt.
  */
 export const useOrderCardMutation = (
@@ -40,7 +40,7 @@ export const useOrderCardMutation = (
     const queryClient = useQueryClient()
 
     const mutation = useMutation<void, Error, void>({
-        mutationKey: cardMutationKeys.order,
+        mutationKey: cardMutationKeys.order(scope),
         mutationFn: async () => {
             try {
                 await orderCard({ scope })

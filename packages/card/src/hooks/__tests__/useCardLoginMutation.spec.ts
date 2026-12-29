@@ -149,10 +149,13 @@ describe.each(SCOPES)('useCardLoginMutation ($chainId)', SCOPE => {
         )
         // …and the durable OAuth pair is what gets persisted.
         expect(setCardSession).toHaveBeenCalledTimes(1)
-        expect(setCardSession).toHaveBeenCalledWith({
-            accessToken: 'oauth-access',
-            refreshToken: 'oauth-refresh',
-        })
+        expect(setCardSession).toHaveBeenCalledWith(
+            {
+                accessToken: 'oauth-access',
+                refreshToken: 'oauth-refresh',
+            },
+            SCOPE,
+        )
         // A complete account never touches the onboarding bridge.
         expect(fetchOnboardingDetails).not.toHaveBeenCalled()
         expect(setOnboardingId).not.toHaveBeenCalled()
@@ -279,10 +282,13 @@ describe.each(SCOPES)('useCardLoginMutation ($chainId)', SCOPE => {
         result.current.mutate({ email: 'e@x.com', password: 'pw' })
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
-        expect(setCardSession).toHaveBeenCalledWith({
-            accessToken: 'ephemeral-login-token',
-            refreshToken: '',
-        })
+        expect(setCardSession).toHaveBeenCalledWith(
+            {
+                accessToken: 'ephemeral-login-token',
+                refreshToken: '',
+            },
+            SCOPE,
+        )
     })
 
     it('does not persist a session while OTP is still required', async () => {

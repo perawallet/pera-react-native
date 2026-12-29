@@ -44,6 +44,8 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
         secrets.delete(id)
     },
     hasSecret: (id: string) => secrets.has(id),
+    listSecretIds: (prefix: string) =>
+        [...secrets.keys()].filter(id => id.startsWith(prefix)),
     withSecret: async <T>(
         id: string,
         handler: (bytes: Uint8Array) => T | Promise<T>,

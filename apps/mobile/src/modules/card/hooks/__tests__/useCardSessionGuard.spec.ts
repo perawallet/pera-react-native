@@ -13,7 +13,10 @@
 import { renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const mockState = vi.hoisted(() => ({ isAuthenticated: true }))
+const mockState = vi.hoisted(() => ({
+    isAuthenticated: true,
+    isFocused: true,
+}))
 const mockNavigate = vi.fn()
 
 vi.mock('@perawallet/wallet-core-card', async () => {
@@ -23,6 +26,11 @@ vi.mock('@perawallet/wallet-core-card', async () => {
         useCardSession: () => ({ isAuthenticated: mockState.isAuthenticated }),
     }
 })
+
+vi.mock('@react-navigation/native', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    useIsFocused: () => mockState.isFocused,
+}))
 
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ navigate: mockNavigate }),
@@ -34,6 +42,7 @@ describe('useCardSessionGuard', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockState.isAuthenticated = true
+        mockState.isFocused = true
     })
 
     it('leaves an authenticated session alone', () => {
@@ -52,6 +61,18 @@ describe('useCardSessionGuard', () => {
         expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
             screen: 'CardSignIn',
         })
+    })
+
+    it('waits for its screen to be focused before leaving it', () => {
+        mockState.isAuthenticated = false
+        mockState.isFocused = false
+        const { rerender } = renderHook(() => useCardSessionGuard())
+        expect(mockNavigate).not.toHaveBeenCalled()
+
+        mockState.isFocused = true
+        rerender()
+
+        expect(mockNavigate).toHaveBeenCalledTimes(1)
     })
 
     it('sends the user to sign-in when mounted without a session', () => {

@@ -125,6 +125,8 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/accounts/screens/RemoveAssetsScreen/useRemoveAssetsScreen.tsx',
     ]),
     ...entries(PERA_CARD, [
+        'apps/mobile/src/modules/accounts/components/AccountMenu/useAccountMenu.ts',
+        'apps/mobile/src/modules/accounts/hooks/useAccountSwitcherActions.tsx',
         'apps/mobile/src/modules/card/components/PeraCardDetails/usePeraCardDetails.tsx',
         'apps/mobile/src/modules/card/hooks/useAuthorizeCardDelegation.tsx',
         'apps/mobile/src/modules/card/hooks/useCardAddAccount.ts',
@@ -136,6 +138,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/card/screens/CardCreateSigningScreen/useCardCreateSigningScreen.ts',
         'apps/mobile/src/modules/card/screens/CardSignInScreen/useCardSignInScreen.ts',
         'apps/mobile/src/modules/card/screens/PeraCardAccountScreen/usePeraCardAccountScreen.ts',
+        'apps/mobile/src/modules/onboarding/screens/AddAccountScreen/useAddAccountScreen.ts',
     ]),
     ...entries(BACKUP_FORMAT, [
         'apps/mobile/src/modules/cloud-backup/components/BackupAccountRow/BackupAccountRow.tsx',

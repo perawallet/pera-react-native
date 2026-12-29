@@ -467,6 +467,10 @@
     {
       "files": ["packages/database/src/database.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportDatabaseOutcome"] }] }
+    },
+    {
+      "files": ["packages/card/src/session/settleLegacyCardSession.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportSettleNetwork"] }] }
     }
   ]
 }

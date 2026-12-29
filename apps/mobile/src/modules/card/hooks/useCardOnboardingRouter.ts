@@ -25,6 +25,7 @@ import {
     getOnboardingNextRoute,
     type OnboardingRoute,
 } from '../utils/onboardingRoute'
+import { useCardScope } from './useCardScope'
 
 export type OnboardingNextStepInput = {
     /** From the step's response; omitted or null falls back to `localStep`. */
@@ -42,6 +43,7 @@ export type UseCardOnboardingRouterResult = {
 /** Moves the onboarding stack forward through {@link getOnboardingNextRoute}. */
 export const useCardOnboardingRouter = (): UseCardOnboardingRouterResult => {
     const navigation = useAppNavigation()
+    const scope = useCardScope()
 
     const goToNextStep = useCallback(
         ({
@@ -56,14 +58,14 @@ export const useCardOnboardingRouter = (): UseCardOnboardingRouterResult => {
                 verificationState,
                 countryIso,
                 localStep,
-                hasSession: hasCardSession(),
+                hasSession: hasCardSession(scope),
                 hasContactVerificationId: contactVerificationId !== null,
             })
             setCardOnboardingStep(route.step)
             navigation.navigate(route.screen)
             return route
         },
-        [navigation],
+        [navigation, scope],
     )
 
     return { goToNextStep }

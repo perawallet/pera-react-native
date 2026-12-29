@@ -105,10 +105,13 @@ describe('useFinalizeRegistrationMutation', () => {
             accessToken: 'login-token',
             scope: SCOPE,
         })
-        expect(setCardSession).toHaveBeenCalledWith({
-            accessToken: 'oauth-access',
-            refreshToken: 'oauth-refresh',
-        })
+        expect(setCardSession).toHaveBeenCalledWith(
+            {
+                accessToken: 'oauth-access',
+                refreshToken: 'oauth-refresh',
+            },
+            SCOPE,
+        )
         expect(linkOnboardingConsent).toHaveBeenCalledWith({
             consentSetId: 'cs_1',
             userId: 'user_1',

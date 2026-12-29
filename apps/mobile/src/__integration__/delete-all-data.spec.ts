@@ -33,6 +33,11 @@ vi.unmock('@perawallet/wallet-extension-platform-driver')
 vi.unmock('@perawallet/wallet-extension-platform')
 
 import {
+    setCardSession,
+    useCardSessionStore,
+} from '@perawallet/wallet-core-card'
+import { listSecretIds } from '@perawallet/wallet-core-kms'
+import {
     accountsChainAdapters,
     fetchAndPersistAccount,
     getAccountChainStateRow,
@@ -87,6 +92,13 @@ const wipe = async () => {
         wrapper: createQueryClientWrapper(),
     })
     await act(() => result.current.deleteAllData())
+}
+
+const duressWipe = async () => {
+    const { result } = renderHook(() => useDuressWipe(), {
+        wrapper: createQueryClientWrapper(),
+    })
+    await act(() => result.current.performDuressWipe())
 }
 
 // A real relaunch ends the process, and with it the wipe that hangs, its locks
@@ -170,6 +182,32 @@ describe('delete-all-data', () => {
             useUndeliveredSignRequestsStore.getState().signRequestIds,
         ).toEqual([])
     })
+
+    it.each([
+        ['delete-all-data', wipe],
+        ['a duress wipe', duressWipe],
+    ])(
+        'Given a card session on two networks, when %s runs, then neither is left',
+        async (_name, run) => {
+            const tokens = { accessToken: 'a', refreshToken: 'r' }
+            await setCardSession(tokens, {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            })
+            await setCardSession(tokens, {
+                chainId: 'algorand',
+                networkId: 'testnet',
+            })
+            expect(listSecretIds('baanx-')).toHaveLength(4)
+
+            await run()
+
+            expect(listSecretIds('baanx-')).toEqual([])
+            expect(
+                useCardSessionStore.getState().authenticatedScopeKeys,
+            ).toEqual([])
+        },
+    )
 
     it('Given a mounted sheet host, when delete-all-data runs, then the host stays registered so the delete-success sheet can present', async () => {
         useBottomSheetStore.getState().registerBottomSheetHost()

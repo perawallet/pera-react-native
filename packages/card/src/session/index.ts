@@ -15,6 +15,11 @@
 export {
     setCardSession,
     clearCardSession,
+    clearAllCardSessions,
     refreshSession,
-    hasCardSession,
 } from './session'
+export { hasCardSession } from './session-slots'
+export {
+    settleLegacyCardSession,
+    type LegacyCardSessionEvidence,
+} from './settleLegacyCardSession'

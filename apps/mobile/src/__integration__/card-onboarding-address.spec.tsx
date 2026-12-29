@@ -30,6 +30,8 @@ import { CardOnboardingStatusScreen } from '@modules/card/screens/CardOnboarding
 import { CardOnboardingVerificationScreen } from '@modules/card/screens/CardOnboardingVerificationScreen'
 import { getInputErrorMessage, isElementDisabled } from '@test-utils/rnw'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 // Baanx answers the address without a token: the session comes from the
 // login once KYC verifies.
 const ADDRESS_RESPONSE = {
@@ -130,7 +132,7 @@ describe('Flow: Card onboarding — residential address', () => {
     beforeEach(async () => {
         vi.mocked(Notifier.showNotification).mockClear()
         // A token answer in an earlier test leaves a session behind.
-        await clearCardSession()
+        await clearCardSession(CARD_SCOPE)
         const store = useCardStore.getState()
         store.resetState()
         store.setEmail('john@example.com')

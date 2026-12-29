@@ -75,7 +75,7 @@ export const useCardOnOtherAccountScreen =
                     return
                 }
                 // The user may have logged out or left while the lookup ran.
-                if (!navigation.isFocused() || !hasCardSession()) return
+                if (!navigation.isFocused() || !hasCardSession(scope)) return
                 if (cardAddress !== null) {
                     navigation.navigate('TabBar', {
                         screen: 'Home',
@@ -92,7 +92,7 @@ export const useCardOnOtherAccountScreen =
             },
             [
                 accounts,
-                scope.chainId,
+                scope,
                 restoreAsync,
                 navigation,
                 showCardError,
