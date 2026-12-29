@@ -202,6 +202,31 @@ describe('createDiscoverBridgeHost', () => {
         expect(onMessage).toHaveBeenCalledTimes(1)
     })
 
+    it('gives an untrusted port nothing once the asking port has closed', () => {
+        vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const onMessage = vi.fn()
+        const host = createDiscoverBridgeHost({
+            token: 'tok1',
+            trustedOrigins: [TRUSTED],
+            onMessage,
+        })
+        const asking = makePort(`${WEBVIEW_BRIDGE_PORT_PREFIX}tok1`, TRUSTED)
+        connectListeners.forEach(cb => cb(asking))
+        asking.emitDisconnect()
+        const next = makePort(
+            `${WEBVIEW_BRIDGE_PORT_PREFIX}tok1`,
+            'https://evil.example',
+        )
+        connectListeners.forEach(cb => cb(next))
+
+        host.post({ jsonrpc: '2.0', result: {} })
+        next.emitMessage({ method: 'getSettings' })
+
+        expect(next.postMessage).not.toHaveBeenCalled()
+        expect(asking.postMessage).not.toHaveBeenCalled()
+        expect(onMessage).not.toHaveBeenCalled()
+    })
+
     it('post() is a safe no-op after disconnect; dispose unregisters', () => {
         const host = createDiscoverBridgeHost({
             token: 'tok1',
