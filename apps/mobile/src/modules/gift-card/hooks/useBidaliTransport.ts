@@ -347,6 +347,13 @@ export const useBidaliTransport = (
 
                 const requestId = generateOrderedUniqueId()
                 const report = createUndeliveredReplyReporter()
+                // Not awaited, like every report: a receipt can take seconds.
+                const reportSent = () =>
+                    void report(
+                        'paymentSent',
+                        sendBidaliEvent(webviewRef, 'paymentSent', security),
+                        requestId,
+                    )
 
                 addSignRequest({
                     id: requestId,
@@ -359,18 +366,7 @@ export const useBidaliTransport = (
                         description: t('giftCard.signing.source_description'),
                         url: getPeraServicesConfig(scope).bidaliBaseUrl,
                     },
-                    // Reports are not awaited: a receipt can take seconds.
-                    approve: async () => {
-                        void report(
-                            'paymentSent',
-                            sendBidaliEvent(
-                                webviewRef,
-                                'paymentSent',
-                                security,
-                            ),
-                            requestId,
-                        )
-                    },
+                    approve: async () => reportSent(),
                     reject: async () => {
                         void tellCancelled(security)
                     },
@@ -400,15 +396,7 @@ export const useBidaliTransport = (
                                 await broadcasterChainAdapters
                                     .get(scope.chainId)
                                     .waitForConfirmation(scope, error.txIds)
-                                void report(
-                                    'paymentSent',
-                                    sendBidaliEvent(
-                                        webviewRef,
-                                        'paymentSent',
-                                        security,
-                                    ),
-                                    requestId,
-                                )
+                                reportSent()
                                 return
                             } catch (cause) {
                                 logger.warn('Bidali: payment not confirmed', {
