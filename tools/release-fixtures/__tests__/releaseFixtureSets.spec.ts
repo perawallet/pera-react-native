@@ -143,23 +143,25 @@ describe('committed release fixture sets', () => {
             const snapshot = readSnapshot(join(dir, set.platform, set.scenario))
             const records = readSnapshotRecords(snapshot)
 
-            it('holds the accounts and keys of the set it was upgraded from', () => {
-                if (manifest.from === undefined) return
-                const source = readSnapshot(
-                    join(SETS_ROOT, manifest.from, set.platform, set.scenario),
-                )
-                const heldBy = (accounts: typeof snapshot) =>
-                    accountsOf(accounts).map(({ id, address }) => ({
-                        id,
-                        address,
-                    }))
-                const ids = records.map(record => record.id)
+            const { from } = manifest
+            if (from !== undefined) {
+                it('holds the accounts and keys of the set it was upgraded from', () => {
+                    const source = readSnapshot(
+                        join(SETS_ROOT, from, set.platform, set.scenario),
+                    )
+                    const heldBy = (accounts: typeof snapshot) =>
+                        accountsOf(accounts).map(({ id, address }) => ({
+                            id,
+                            address,
+                        }))
+                    const ids = records.map(record => record.id)
 
-                expect(heldBy(snapshot)).toEqual(heldBy(source))
-                for (const record of readSnapshotRecords(source)) {
-                    expect(ids).toContain(record.id)
-                }
-            })
+                    expect(heldBy(snapshot)).toEqual(heldBy(source))
+                    for (const record of readSnapshotRecords(source)) {
+                        expect(ids).toContain(record.id)
+                    }
+                })
+            }
 
             it('holds the account kinds it declares', () => {
                 expect(accountKindsOf(snapshot, records)).toEqual(set.present)

@@ -18,13 +18,11 @@ import {
 } from '../release-fixtures/accountKinds.js'
 import type { CapturedAccount } from '../release-fixtures/accountKinds.js'
 import type { AccountKind } from '../release-fixtures/drivers/contract.js'
-import {
-    SealedRecordError,
-    readSnapshotRecords,
-} from '../release-fixtures/keystoreRecords.js'
+import { readSnapshotRecords } from '../release-fixtures/keystoreRecords.js'
 import type { KeystoreRecord } from '../release-fixtures/keystoreRecords.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
 import { summarizeLegacyStore } from './legacyStore.js'
+import { readRecords } from './stateDiff.js'
 
 export interface HeldAccount {
     address: string
@@ -95,13 +93,7 @@ const kindsOf = (
 export const recordKindsOf = (
     snapshot: CapturedSnapshot,
 ): Record<string, AccountKind> => {
-    let records: KeystoreRecord[]
-    try {
-        records = readSnapshotRecords(snapshot)
-    } catch (error) {
-        if (error instanceof SealedRecordError) return {}
-        throw error
-    }
+    const records = readRecords(snapshot)
     const byId = new Map(records.map(record => [record.id, record]))
     return kindsOf(records, byId, accountsOf(snapshot))
 }

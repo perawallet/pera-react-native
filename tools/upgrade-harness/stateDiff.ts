@@ -98,7 +98,7 @@ export const diffSnapshots = (
     return changes.sort((a, b) => (a.location < b.location ? -1 : 1))
 }
 
-const readRecords = (snapshot: CapturedSnapshot): KeystoreRecord[] => {
+export const readRecords = (snapshot: CapturedSnapshot): KeystoreRecord[] => {
     try {
         return readSnapshotRecords(snapshot)
     } catch (error) {

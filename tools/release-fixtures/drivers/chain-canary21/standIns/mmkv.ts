@@ -19,13 +19,13 @@ type Listener = (key: string) => void
 
 const DEFAULT_ID = 'mmkv.default'
 
-// One keyspace per instance id, as in real MMKV: two instances with the same id
-// see each other's writes, and different ids never do.
 const fromRecorded = (value: MmkvValue): Stored =>
     typeof value === 'object'
         ? Uint8Array.from(Buffer.from(value.$base64, 'base64'))
         : value
 
+// One keyspace per instance id, as in real MMKV: two instances with the same id
+// see each other's writes, and different ids never do.
 const instances = new Map<string, Map<string, Stored>>(
     Object.entries(captureSeed()?.mmkv ?? {}).map(([id, entries]) => [
         id,
