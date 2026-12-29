@@ -33,7 +33,6 @@ import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
 import { useWebView, toValidatedBrowserUrl } from '@modules/webview'
-import { toPeerHostLabel } from '@utils/peerDisplay'
 import {
     getPreferredDappIcon,
     toConnectionPermissions,
