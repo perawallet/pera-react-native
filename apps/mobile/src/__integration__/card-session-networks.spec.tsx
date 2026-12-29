@@ -120,4 +120,15 @@ describe('Flow: card session across networks', () => {
         expect(hasSecret('baanx-access-token')).toBe(true)
         expect(hasSecret('baanx-refresh-token')).toBe(true)
     })
+
+    it('neither removes nor settles the old tokens once the card store was quarantined', async () => {
+        getProvider().keyValueStorage.setItem('card-store', '{not json')
+        await useCardStore.persist.rehydrate()
+
+        await settleCardSession()
+
+        expect(useCardSessionStore.getState().legacySession).toBe('signed-in')
+        expect(hasSecret('baanx-access-token')).toBe(true)
+        expect(hasSecret('baanx-refresh-token')).toBe(true)
+    })
 })

@@ -78,10 +78,13 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     // Every real store persists through this, so a stub would hide its
     // hydration. The core is the logger-free half: the real logger pulls in
     // @perawallet/wallet-core-config, which many specs mock without `config`.
-    const { createGuardedPersist, readQuarantinedStates } =
-        await vi.importActual<
-            typeof import('@packages/shared/src/utils/guarded-persist-core')
-        >('@packages/shared/src/utils/guarded-persist-core')
+    const {
+        createGuardedPersist,
+        isPersistedStoreIntact,
+        readQuarantinedStates,
+    } = await vi.importActual<
+        typeof import('@packages/shared/src/utils/guarded-persist-core')
+    >('@packages/shared/src/utils/guarded-persist-core')
     const guardedPersist = createGuardedPersist({
         critical: () => {},
         warn: () => {},
@@ -664,6 +667,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         concatBytes,
         gateWritesOnHydration,
         guardedPersist,
+        isPersistedStoreIntact,
         readQuarantinedStates,
         clearAllStores: vi.fn(),
         resetStoreRegistry: vi.fn(),

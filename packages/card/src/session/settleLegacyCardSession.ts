@@ -113,7 +113,8 @@ const settle = async (
 /**
  * Decides which network the pre-per-network token slot belongs to, from what
  * the device remembers. Runs at boot, after the card, session, device and
- * network stores have hydrated; pass null when one of them hasn't. Never throws.
+ * network stores have hydrated; pass null when one of them hasn't, or fell back
+ * to its defaults. Never throws.
  */
 export const settleLegacyCardSession = async (
     evidence: Nullable<LegacyCardSessionEvidence>,

@@ -21,12 +21,28 @@ import {
     deviceIdForDeployment,
     useDeviceStore,
 } from '@perawallet/wallet-core-device'
+import { isPersistedStoreIntact } from '@perawallet/wallet-core-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     waitForStoreHydration,
     type HydratableStore,
 } from './waitForStoreHydration'
 
 const HYDRATION_TIMEOUT_MS = 2000
+
+type PersistedStore = HydratableStore & {
+    persist: { getOptions: () => { name?: string } }
+}
+
+// `hasHydrated()` is also true for a store that fell back to its defaults.
+const isRestored = (store: PersistedStore): boolean => {
+    const { name } = store.persist.getOptions()
+    return (
+        store.persist.hasHydrated() &&
+        name !== undefined &&
+        isPersistedStoreIntact(getProvider().keyValueStorage, name)
+    )
+}
 
 const collectEvidence = (): LegacyCardSessionEvidence => {
     const devices = useDeviceStore.getState()
@@ -40,7 +56,7 @@ const collectEvidence = (): LegacyCardSessionEvidence => {
 
 /** Says which network an older card session belongs to. Never rejects. */
 export const settleCardSession = async (): Promise<void> => {
-    const stores: HydratableStore[] = [
+    const stores: PersistedStore[] = [
         useCardStore,
         useCardSessionStore,
         useDeviceStore,
@@ -50,6 +66,6 @@ export const settleCardSession = async (): Promise<void> => {
         stores.map(store => waitForStoreHydration(store, HYDRATION_TIMEOUT_MS)),
     )
     // Store defaults would read as a wallet that never left mainnet.
-    const isHydrated = stores.every(store => store.persist.hasHydrated())
-    await settleLegacyCardSession(isHydrated ? collectEvidence() : null)
+    const isTrusted = stores.every(isRestored)
+    await settleLegacyCardSession(isTrusted ? collectEvidence() : null)
 }

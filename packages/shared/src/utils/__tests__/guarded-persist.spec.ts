@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { create } from 'zustand'
 import {
     guardedPersist,
+    isPersistedStoreIntact,
     quarantineKeyFor,
     readQuarantine,
     readQuarantinedStates,
@@ -940,6 +941,62 @@ describe('guardedPersist run reporting', () => {
         )
 
         expect(store.getState().items).toEqual(['a'])
+    })
+})
+
+describe('isPersistedStoreIntact', () => {
+    let storage: ReturnType<typeof createMemoryStorage>
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        storage = createMemoryStorage()
+    })
+
+    it.each([
+        ['nothing is stored', null],
+        ['the blob restores', stored({ items: ['a'] }, 2)],
+    ])('is true when %s', (_case, raw) => {
+        if (raw !== null) storage.setItem(NAME, raw)
+
+        createItemsStore(storage, {})
+
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(true)
+    })
+
+    it('stays false after a quarantine, when later launches hydrate cleanly on defaults', async () => {
+        storage.setItem(NAME, '{not json')
+        const store = createItemsStore(storage, {})
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
+
+        store.getState().add('fresh')
+        await store.persist.rehydrate()
+
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
+    })
+
+    it('is false while writes are blocked, until a hydration reads the blob', async () => {
+        storage.setItem(NAME, stored({ items: ['a'] }, 2))
+        let isReadable = false
+        const flaky: QuarantinableStorage = {
+            ...storage,
+            getItem: key => {
+                if (key === NAME && !isReadable) throw new Error('locked')
+                return storage.getItem(key)
+            },
+        }
+        const store = createItemsStore(flaky, {})
+        expect(isPersistedStoreIntact(flaky, NAME)).toBe(false)
+
+        isReadable = true
+        await store.persist.rehydrate()
+
+        expect(isPersistedStoreIntact(flaky, NAME)).toBe(true)
+    })
+
+    it('is false when the quarantine record cannot be read', () => {
+        storage.setItem(quarantineKeyFor(NAME), 'garbage')
+
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
     })
 })
 

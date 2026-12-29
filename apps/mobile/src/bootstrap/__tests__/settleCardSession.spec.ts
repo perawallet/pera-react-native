@@ -13,21 +13,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
-    const hydratable = () => ({
+    const hydratable = (name: string) => ({
         hasHydrated: vi.fn(() => true),
         onFinishHydration: vi.fn(() => () => {}),
+        getOptions: () => ({ name }),
     })
     return {
         settleLegacyCardSession: vi.fn(),
-        card: hydratable(),
-        session: hydratable(),
-        device: hydratable(),
-        network: hydratable(),
+        card: hydratable('card'),
+        session: hydratable('session'),
+        device: hydratable('device'),
+        network: hydratable('network'),
+        isIntact: vi.fn((_storage: unknown, _name: string) => true),
         ids: { live: null as string | null, developer: null as string | null },
         mode: 'live',
     }
 })
 
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    isPersistedStoreIntact: mocks.isIntact,
+}))
 vi.mock('@perawallet/wallet-core-card', () => ({
     settleLegacyCardSession: mocks.settleLegacyCardSession,
     useCardStore: { persist: mocks.card },
@@ -55,6 +61,7 @@ describe('settleCardSession', () => {
         stores().forEach(store => store.hasHydrated.mockReturnValue(true))
         mocks.ids = { live: null, developer: null }
         mocks.mode = 'live'
+        mocks.isIntact.mockReturnValue(true)
     })
 
     it.each([
@@ -101,6 +108,22 @@ describe('settleCardSession', () => {
                 mocks.settleLegacyCardSession,
             ).toHaveBeenCalledExactlyOnceWith(null)
             vi.useRealTimers()
+        },
+    )
+
+    it.each(['card', 'session', 'device', 'network'])(
+        'passes no evidence when the %s store was quarantined or blocked writes',
+        async name => {
+            mocks.ids = { live: 'a', developer: null }
+            mocks.isIntact.mockImplementation(
+                (_storage, storeName) => storeName !== name,
+            )
+
+            await settleCardSession()
+
+            expect(
+                mocks.settleLegacyCardSession,
+            ).toHaveBeenCalledExactlyOnceWith(null)
         },
     )
 })

@@ -170,6 +170,21 @@ export const readQuarantine = (
         : { status: 'read', value: entries }
 }
 
+// Stores whose latest hydration blocked writes.
+const writeBlockedStores = new Set<string>()
+
+/**
+ * Whether the store's state can be taken for what was last saved. A quarantined
+ * or write-blocked store still reports `hasHydrated()`, on defaults, so nothing
+ * may be deleted on what it says.
+ */
+export const isPersistedStoreIntact = (
+    storage: QuarantinableStorage,
+    storeName: string,
+): boolean =>
+    !writeBlockedStores.has(storeName) &&
+    readQuarantine(storage, storeName).status === 'absent'
+
 const writeQuarantine = (
     storage: QuarantinableStorage,
     storeName: string,
@@ -242,6 +257,7 @@ const guardOptions = <S, U>(
 
     const blockWrites = (reason: WritesBlockedReason): void => {
         writesBlocked = true
+        writeBlockedStores.add(options.name)
         try {
             onWritesBlocked?.(reason)
         } catch {
@@ -344,6 +360,7 @@ const guardOptions = <S, U>(
             lastStoredVersion = undefined
             versionOnDisk = undefined
             writesBlocked = false
+            writeBlockedStores.delete(name)
             settleApplied(false)
             let raw: Nullable<string>
             try {
