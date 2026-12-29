@@ -1156,20 +1156,6 @@ describe('Ethereum broadcaster adapter', () => {
             })
         })
 
-        it('reads an internal error from the only node as an unknown outcome', async () => {
-            useRpc({
-                eth_sendRawTransaction: new EvmRpcErrorFixture(
-                    -32603,
-                    'internal error',
-                ),
-                eth_getTransactionByHash: null,
-            })
-
-            await expect(
-                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
-        })
-
         it("keeps the first node's refusal as rejected-by-node and never asks the second", async () => {
             const context = {
                 ...testChainContext(),

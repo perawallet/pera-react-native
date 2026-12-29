@@ -137,16 +137,15 @@ const renderSendConfirmationStack = () =>
     })
 
 // By default a node that never answers: the connection drops before any JSON-RPC reply.
-const dropRpc = (
-    shouldDrop: (methods: string[]) => boolean,
-    response: Response = HttpResponse.error(),
+const failRpc = (
+    shouldFail: (methods: string[]) => boolean,
+    respond: () => Response = () => HttpResponse.error(),
 ) =>
     http.post(RPC_URL, async ({ request }) => {
         const body: unknown = await request.clone().json()
         const calls = Array.isArray(body) ? body : [body]
         const methods = calls.map(call => String(call?.method))
-        if (!shouldDrop(methods)) return undefined
-        return response.type === 'error' ? response : response.clone()
+        return shouldFail(methods) ? respond() : undefined
     })
 
 const expectEthereumSuccessCopy = () => {
@@ -314,19 +313,20 @@ describe('Flow: send from an Ethereum account', () => {
     })
 
     it.each([
-        ['gets no answer', HttpResponse.error()],
-        ['is rate limited', new HttpResponse(null, { status: 429 })],
+        ['gets no answer', () => HttpResponse.error()],
+        ['is rate limited', () => new HttpResponse(null, { status: 429 })],
         [
             'hits a node internal error',
-            HttpResponse.json({
-                jsonrpc: '2.0',
-                id: 1,
-                error: { code: -32_603, message: 'internal error' },
-            }),
+            () =>
+                HttpResponse.json({
+                    jsonrpc: '2.0',
+                    id: 1,
+                    error: { code: -32_603, message: 'internal error' },
+                }),
         ],
     ])(
         'Given an ether send whose broadcast %s, when the user confirms, then the status-unknown notice shows, the flow leaves for History and the send stays on record',
-        async (_name, response) => {
+        async (_name, respond) => {
             selectSender(ETHEREUM_SENDER)
             useSendFundsStore
                 .getState()
@@ -335,9 +335,9 @@ describe('Flow: send from an Ethereum account', () => {
             useSendFundsStore.getState().setDestination(RECEIVER)
             useSendFundsStore.getState().setSendMode('normal')
             server.use(
-                dropRpc(
+                failRpc(
                     methods => methods.includes('eth_sendRawTransaction'),
-                    response,
+                    respond,
                 ),
             )
             // The send sheet is not under a real root navigator in this harness.
@@ -409,7 +409,7 @@ describe('Flow: send from an Ethereum account', () => {
         useSendFundsStore.getState().setSendMode('normal')
         const broadcast = vi.fn()
         server.use(
-            dropRpc(
+            failRpc(
                 methods => {
                     const isBroadcast = methods.includes(
                         'eth_sendRawTransaction',
@@ -417,7 +417,7 @@ describe('Flow: send from an Ethereum account', () => {
                     if (isBroadcast) broadcast()
                     return isBroadcast
                 },
-                new HttpResponse('insufficient funds', { status: 500 }),
+                () => new HttpResponse('insufficient funds', { status: 500 }),
             ),
         )
 
@@ -464,7 +464,7 @@ describe('Flow: send from an Ethereum account', () => {
         })
         // Only the build reads the nonce; the review's fee estimate did not.
         server.use(
-            dropRpc(methods => methods.includes('eth_getTransactionCount')),
+            failRpc(methods => methods.includes('eth_getTransactionCount')),
         )
 
         fireEvent.click(confirm)
