@@ -4796,6 +4796,7 @@
         "quote": {
             "refreshed_title": "Cotización actualizada",
             "refreshed_body": "Esa cotización había caducado, así que obtuvimos un tipo de cambio nuevo. Revísalo y confirma de nuevo.",
+            "refreshed_after_approval_body": "La aprobación del token se completó, pero la cotización caducó mientras se confirmaba. Revisa el nuevo tipo de cambio y confirma de nuevo.",
             "rate": "Tipo de cambio",
             "price_impact": "Impacto en el precio",
             "slippage_tolerance": "Tolerancia de deslizamiento",

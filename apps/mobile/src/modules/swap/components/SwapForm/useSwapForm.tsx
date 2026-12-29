@@ -863,12 +863,19 @@ export const useSwapForm = (
         if (!result || result.kind === 'cancelled') return
         if (result.kind === 'stale-quote') {
             // The quote outlived its TTL (e.g. the app sat offline between
-            // quote and confirm). Nothing executed — fetch a fresh rate and
+            // quote and confirm). No swap executed — fetch a fresh rate and
             // ask the user to review and confirm again.
+            // Another provider's contract couldn't spend an approval already
+            // sent, so Auto must not move off the one confirmed.
+            if (result.isApprovalSent) {
+                setSelectedProviderName(selectedQuote.provider)
+            }
             refreshQuotes()
             infoToast(
                 t('swap.quote.refreshed_title'),
-                t('swap.quote.refreshed_body'),
+                result.isApprovalSent
+                    ? t('swap.quote.refreshed_after_approval_body')
+                    : t('swap.quote.refreshed_body'),
             )
             return
         }

@@ -471,6 +471,29 @@ describe('useSwapConfirmationActions', () => {
         expect(mockSchedule).not.toHaveBeenCalled()
     })
 
+    it('tells the form an approval was already sent when the quote went stale', async () => {
+        mockExecute.mockResolvedValueOnce({
+            kind: 'stale-quote',
+            isApprovalSent: true,
+        })
+
+        const { result } = renderHook(() =>
+            useSwapConfirmationActions({
+                quote: makeQuote('quote-8b'),
+                canChooseProvider: false,
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleSlideConfirm()
+        })
+
+        expect(mockResolve).toHaveBeenCalledWith({
+            kind: 'stale-quote',
+            isApprovalSent: true,
+        })
+    })
+
     it('shows a verifying-previous toast and resolves without marking the swap failed', async () => {
         mockExecute.mockResolvedValueOnce({ kind: 'verifying-previous' })
 

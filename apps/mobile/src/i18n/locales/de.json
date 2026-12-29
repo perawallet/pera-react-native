@@ -4788,6 +4788,7 @@
         "quote": {
             "refreshed_title": "Angebot aktualisiert",
             "refreshed_body": "Dieses Angebot war abgelaufen, daher haben wir einen aktuellen Kurs abgerufen. Überprüfe ihn und bestätige erneut.",
+            "refreshed_after_approval_body": "Deine Token-Freigabe war erfolgreich, aber das Angebot ist während der Bestätigung abgelaufen. Überprüfe den neuen Kurs und bestätige erneut.",
             "rate": "Kurs",
             "price_impact": "Preisauswirkung",
             "slippage_tolerance": "Slippage-Toleranz",

@@ -123,9 +123,12 @@ export const useSwapConfirmationActions = ({
             }
             if (outcome.kind === 'stale-quote') {
                 // The quote outlived its TTL (e.g. an offline gap between
-                // quote and confirm). Nothing executed — hand back to the
+                // quote and confirm). No swap executed — hand back to the
                 // form for a re-quote and a fresh confirm.
-                resolve({ kind: 'stale-quote' })
+                resolve({
+                    kind: 'stale-quote',
+                    isApprovalSent: outcome.isApprovalSent,
+                })
                 return
             }
             if (outcome.kind === 'verifying-previous') {
