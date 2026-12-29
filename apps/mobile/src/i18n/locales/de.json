@@ -3853,6 +3853,9 @@
             "remove_confirm": "Ja, alle Konten entfernen und abmelden",
             "remove_cancel": "Behalten",
             "remove_success_title": "Deine Daten wurden erfolgreich gelöscht",
+            "remove_incomplete_title": "Einige Daten sind noch auf diesem Gerät",
+            "remove_incomplete_message": "Deine Konten und ihre Schlüssel wurden von diesem Gerät gelöscht. Einige gespeicherte Daten, zum Beispiel dein Transaktions\u00adverlauf, konnten nicht entfernt werden. Du kannst es jetzt erneut versuchen.",
+            "remove_incomplete_failed_message": "Einige gespeicherte Daten konnten immer noch nicht entfernt werden. Deine Konten und ihre Schlüssel sind gelöscht. Du kannst es erneut versuchen oder diese Meldung schließen.",
             "version_footer": "Pera Wallet Version {{version}} ({{build}})"
         },
         "theme": {

@@ -64,9 +64,7 @@ describe('clearDatabase', () => {
         vi.spyOn(db, 'run').mockImplementation((async (
             query: Parameters<Database['run']>[0],
         ) => {
-            const text = new SQLiteSyncDialect().sqlToQuery(
-                query as SQL,
-            ).sql
+            const text = new SQLiteSyncDialect().sqlToQuery(query as SQL).sql
             const table = /DELETE FROM "(.+)"/.exec(text)?.[1]
             if (table && failures[table]) throw failures[table]
             return run(query)

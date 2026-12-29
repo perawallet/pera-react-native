@@ -3861,6 +3861,9 @@
             "remove_confirm": "Sí, eliminar todas las cuentas y cerrar sesión",
             "remove_cancel": "Conservar",
             "remove_success_title": "Tus datos se han eliminado correctamente",
+            "remove_incomplete_title": "Aún quedan algunos datos en este dispositivo",
+            "remove_incomplete_message": "Tus cuentas y sus claves se eliminaron de este dispositivo. Algunos datos guardados, como tu historial de transacciones, no se pudieron eliminar. Puedes volver a intentarlo ahora.",
+            "remove_incomplete_failed_message": "Algunos datos guardados siguen sin poder eliminarse. Tus cuentas y sus claves están eliminadas. Puedes volver a intentarlo o cerrar este mensaje.",
             "version_footer": "Pera Wallet versión {{version}} ({{build}})"
         },
         "theme": {

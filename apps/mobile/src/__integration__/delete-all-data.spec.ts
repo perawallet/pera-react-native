@@ -23,7 +23,19 @@ import {
     it,
     vi,
 } from 'vitest'
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import {
+    act,
+    cleanup,
+    fireEvent,
+    renderHook,
+    screen,
+    waitFor,
+} from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { ThemeProvider } from '@rneui/themed'
+import { DOUBLE_PRESS_GUARD_MS } from '@components/core/PWTouchableOpacity/PWTouchableOpacity'
+import { Notifier } from 'react-native-notifier'
+import { getDatabase } from '@perawallet/wallet-core-database'
 import { focusManager } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 
@@ -31,6 +43,10 @@ import { Decimal } from 'decimal.js'
 // step that reaches them would log a failure; the in-memory driver implements them.
 vi.unmock('@perawallet/wallet-extension-platform-driver')
 vi.unmock('@perawallet/wallet-extension-platform')
+// The accelerometer it listens to has no test double.
+vi.mock('@modules/security/hooks/useShakeToLockHandler', () => ({
+    useShakeToLockHandler: () => {},
+}))
 
 import {
     setCardSession,
@@ -66,7 +82,11 @@ import {
     storage as keystoreStorage,
 } from '@test-utils/algorand-keystore-test'
 import { http, HttpResponse, server } from '@test-utils/msw-server'
-import { createQueryClientWrapper } from '@test-utils/render'
+import {
+    createQueryClientWrapper,
+    getTestTheme,
+    render,
+} from '@test-utils/render'
 import {
     setupTestDatabase,
     teardownTestDatabase,
@@ -86,6 +106,12 @@ import { useAssetListViewStore } from '@modules/accounts/hooks/useAssetListViewS
 import { useBottomSheetStore } from '@modules/bottom-sheet/store/bottomSheetStore'
 import { useAsbImportFlowStore } from '@modules/onboarding/hooks/asbImportFlowStore'
 import { useWebViewStore } from '@modules/webview/hooks/useWebViewStore'
+import { useWipeRecoveryStore } from '@hooks/useWipeRecoveryStore'
+import { BottomSheetManager } from '@modules/bottom-sheet'
+import { useLeftoverDataStore } from '@modules/settings/hooks/useLeftoverDataStore'
+import { createLeftoverDataRetry } from '@modules/settings/utils/leftoverDataRetry'
+import { leftoverDataSheetRequest } from '@modules/settings/utils/leftoverDataSheet'
+import { useLockScreen } from '@modules/security/components/AutoLockGuard/useLockScreen'
 
 const wipe = async () => {
     const { result } = renderHook(() => useDeleteAllData(), {
@@ -823,5 +849,250 @@ describe('delete-all-data on a registered device', () => {
         await otherWindow
 
         expect(markers).toEqual([])
+    })
+})
+
+describe('delete-all-data over a database that cannot be fully emptied', () => {
+    const PIN = '123456'
+    const DURESS_PIN = '654321'
+
+    const rowCount = async (table: 'account_transactions' | 'transactions') =>
+        (await getDatabase().values(`SELECT * FROM ${table}`)).length
+
+    const seedRows = async () => {
+        await getDatabase().run(
+            `INSERT OR REPLACE INTO account_transactions (account_address, transaction_id, scope) VALUES ('REAL_ACCOUNT_ADDRESS', 'TX', 'algorand/mainnet')`,
+        )
+        await getDatabase().run(
+            `INSERT OR REPLACE INTO account_added_tokens (account_address, scope, asset_id, added_at) VALUES ('REAL_ACCOUNT_ADDRESS', 'algorand/mainnet', '1', 1)`,
+        )
+    }
+
+    const blockHistoryDeletes = async () => {
+        await getDatabase().run(
+            `CREATE TRIGGER block_history BEFORE DELETE ON account_transactions BEGIN SELECT RAISE(ABORT, 'blocked'); END`,
+        )
+    }
+
+    const unblockHistoryDeletes = async () => {
+        await getDatabase().run(`DROP TRIGGER IF EXISTS block_history`)
+    }
+
+    const seedWallet = async () => {
+        useAccountsStore.getState().setAccounts([
+            {
+                id: REAL_ACCOUNT_ID,
+                name: 'Savings',
+                custody: { kind: 'watch' },
+                chains: { algorand: { address: 'REAL_ACCOUNT_ADDRESS' } },
+            },
+        ])
+        const { result } = renderHook(() => usePinCode())
+        await act(() => result.current.saveDuressPin(null))
+        await act(() => result.current.savePin(PIN))
+        await act(() => result.current.saveDuressPin(DURESS_PIN))
+        await seedRows()
+    }
+
+    const storedKeys = () => {
+        const { store } = getProvider().keyValueStorage as unknown as {
+            store: Map<string, string>
+        }
+        return [...store.keys()].sort()
+    }
+
+    const launchGuard = async () => {
+        const { result } = renderHook(() => useAutoLockListener(), {
+            wrapper: createQueryClientWrapper(),
+        })
+        await waitFor(() => expect(result.current.isChecking).toBe(false), {
+            timeout: RELAUNCH_TIMEOUT_MS,
+        })
+        return result
+    }
+
+    /** Everything a coercer could be shown, watched for a whole run. */
+    const watchForNotices = () => {
+        const seen = { sheets: 0, retries: 0, recoveries: 0 }
+        const stops = [
+            useBottomSheetStore.subscribe(({ requests }) => {
+                seen.sheets += requests.length
+            }),
+            useLeftoverDataStore.subscribe(({ retry }) => {
+                if (retry) seen.retries += 1
+            }),
+            useWipeRecoveryStore.subscribe(isRequired => {
+                if (isRequired) seen.recoveries += 1
+            }),
+        ]
+        const toast = vi.spyOn(Notifier, 'showNotification')
+        return () => {
+            stops.forEach(stop => stop())
+            return { ...seen, toasts: toast.mock.calls.length }
+        }
+    }
+
+    const NOTHING = { sheets: 0, retries: 0, recoveries: 0, toasts: 0 }
+
+    beforeAll(async () => {
+        await setupTestDatabase()
+        await rehydrateAccountsStore()
+    })
+
+    beforeEach(() => {
+        useAccountsStore.getState().setAccounts([])
+        useBottomSheetStore.getState().registerBottomSheetHost()
+    })
+
+    afterEach(async () => {
+        cleanup()
+        vi.restoreAllMocks()
+        await unblockHistoryDeletes()
+        useBottomSheetStore.getState().resetState()
+        useLeftoverDataStore.setState({ retry: null })
+    })
+
+    afterAll(async () => {
+        await teardownTestDatabase()
+    })
+
+    it('Given a table that cannot be emptied, when delete-all-data runs, then everything else is gone, it says data was left, and a retry removes it', async () => {
+        await seedWallet()
+        await blockHistoryDeletes()
+        const { result } = renderHook(() => useDeleteAllData(), {
+            wrapper: createQueryClientWrapper(),
+        })
+        const { result: pin } = renderHook(() => usePinCode())
+
+        let outcome: unknown
+        await act(async () => {
+            outcome = await result.current.deleteAllData()
+        })
+
+        expect(outcome).toEqual({ hasLeftoverData: true })
+        expect(useAccountsStore.getState().accounts).toEqual([])
+        await expect(pin.current.checkPinEnabled()).resolves.toBe(false)
+        expect(keystoreStorage.getAllKeys()).toEqual([])
+        expect(readPendingWipe()).toBeNull()
+        expect(await rowCount('account_transactions')).toBe(1)
+        expect(
+            await getDatabase().values(`SELECT * FROM account_added_tokens`),
+        ).toEqual([])
+
+        const retry = createLeftoverDataRetry()
+        await expect(retry.run()).resolves.toBe('failed')
+        await unblockHistoryDeletes()
+        await expect(retry.run()).resolves.toBe('cleared')
+        expect(await rowCount('account_transactions')).toBe(0)
+        retry.dispose()
+    })
+
+    it('Given the leftover notice, when the retry succeeds, then it can still be closed', async () => {
+        await seedRows()
+        useBottomSheetStore.getState().resetState()
+        render(createElement(BottomSheetManager))
+        const retry = createLeftoverDataRetry()
+        act(() => {
+            void useBottomSheetStore
+                .getState()
+                .request(leftoverDataSheetRequest(retry))
+        })
+
+        fireEvent.click(
+            await screen.findByTestId(
+                'settings_delete_all_incomplete_retry_button',
+            ),
+        )
+        await waitFor(() =>
+            expect(
+                screen.queryByTestId(
+                    'settings_delete_all_incomplete_retry_button',
+                ),
+            ).toBeNull(),
+        )
+        // The same button as Retry, which swallows a second press for a while.
+        await new Promise(resolve => setTimeout(resolve, DOUBLE_PRESS_GUARD_MS))
+        fireEvent.click(
+            screen.getByTestId('settings_delete_all_incomplete_close_button'),
+        )
+
+        await waitFor(() =>
+            expect(
+                useBottomSheetStore
+                    .getState()
+                    .requests.some(request => request.isVisible),
+            ).toBe(false),
+        )
+        expect(await rowCount('account_transactions')).toBe(0)
+    })
+
+    it.each([
+        ['the duress wipe runs', duressWipe],
+        [
+            'an interrupted duress wipe is resumed',
+            async () => {
+                getProvider().keyValueStorage.setItem(
+                    'wipe-in-progress',
+                    'duress',
+                )
+                await launchGuard()
+            },
+        ],
+        [
+            'the duress PIN is entered',
+            async () => {
+                const QueryWrapper = createQueryClientWrapper()
+                // The lock screen's error toast reads the theme.
+                const { result } = renderHook(
+                    () => useLockScreen({ onUnlock: vi.fn(), isLocked: false }),
+                    {
+                        wrapper: ({ children }: { children: ReactNode }) =>
+                            createElement(
+                                ThemeProvider,
+                                { theme: getTestTheme() },
+                                createElement(QueryWrapper, null, children),
+                            ),
+                    },
+                )
+                await act(() => result.current.handlePinComplete(DURESS_PIN))
+            },
+        ],
+    ])(
+        'Given a table that cannot be emptied, when %s, then nothing tells it apart from a clean wipe',
+        async (_name, run) => {
+            await seedWallet()
+            await run()
+            const cleanKeys = storedKeys()
+            cleanup()
+            await seedWallet()
+            await blockHistoryDeletes()
+            const stopWatching = watchForNotices()
+
+            await run()
+            await launchGuard()
+
+            expect(stopWatching()).toEqual(NOTHING)
+            // The delete did fail, so the above is not true by default.
+            expect(await rowCount('account_transactions')).toBe(1)
+            expect(readPendingWipe()).toBeNull()
+            const { accounts } = useAccountsStore.getState()
+            expect(accounts).toHaveLength(1)
+            expect(accounts[0].id).not.toBe(REAL_ACCOUNT_ID)
+            expect(storedKeys()).toEqual(cleanKeys)
+        },
+    )
+
+    it('Given a table that cannot be emptied, when the lock screen resets the app, then no notice or retry is raised', async () => {
+        await seedWallet()
+        const guard = await launchGuard()
+        await blockHistoryDeletes()
+        const stopWatching = watchForNotices()
+
+        await act(() => guard.current.handleResetData())
+
+        expect(stopWatching()).toEqual(NOTHING)
+        expect(await rowCount('account_transactions')).toBe(1)
+        expect(useAccountsStore.getState().accounts).toEqual([])
+        expect(readPendingWipe()).toBeNull()
     })
 })

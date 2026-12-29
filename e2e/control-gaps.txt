@@ -700,6 +700,8 @@ settings: passkey_hd_wallet_required_close
 settings: passkeys_disabled_open_settings
 settings: rating_dislike_button
 settings: rating_like_button
+settings: settings_delete_all_incomplete_close_button  # shown only after a failure no scenario can cause
+settings: settings_delete_all_incomplete_retry_button  # shown only after a failure no scenario can cause
 settings: settings_delete_all_success_close_button
 settings: settings_notifications_network_*
 settings: settings_passkeys_item_*_remove

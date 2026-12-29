@@ -3877,6 +3877,9 @@
             "remove_confirm": "Sim, remover todas as contas e sair",
             "remove_cancel": "Manter",
             "remove_success_title": "Seus dados foram excluídos com sucesso",
+            "remove_incomplete_title": "Alguns dados ainda estão neste dispositivo",
+            "remove_incomplete_message": "Suas contas e as chaves delas foram excluídas deste dispositivo. Alguns dados salvos, como seu histórico de transações, não puderam ser removidos. Você pode tentar novamente agora.",
+            "remove_incomplete_failed_message": "Alguns dados salvos ainda não puderam ser removidos. Suas contas e as chaves delas foram excluídas. Você pode tentar novamente ou fechar esta mensagem.",
             "version_footer": "Pera Wallet versão {{version}} ({{build}})"
         },
         "theme": {
