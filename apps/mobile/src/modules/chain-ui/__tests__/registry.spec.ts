@@ -71,6 +71,13 @@ describe('chainUiFor', () => {
         )
     })
 
+    it('says what a derivation path is for on EVM only', () => {
+        expect(chainUiFor('evm').derivationPathHelpKey).toBe(
+            'account_info.derivation_path_help_evm',
+        )
+        expect(chainUiFor('algorand').derivationPathHelpKey).toBeUndefined()
+    })
+
     it('returns an entry with no slots for a family nobody registered', () => {
         const ui = chainUiFor('unknown' as ChainFamily)
 

@@ -811,7 +811,9 @@
         "rekey_signer_shared": "a shared account",
         "rekey_signer_quantum": "a Quantum account",
         "type_no_auth": "No Auth",
-        "type_unknown": "Unknown Account"
+        "type_unknown": "Unknown Account",
+        "derivation_path": "Derivation path",
+        "derivation_path_help_evm": "If another wallet doesn't show this account's 0x address after you import your recovery passphrase, use this path to find it there. Not every wallet lets you set a path. The path isn't secret, and it isn't part of your passphrase."
     },
     "account_type_info": {
         "standard_title": "Algo25 Account",
@@ -867,7 +869,7 @@
         },
         "compatibility": {
             "title": "Using this passphrase in other wallets",
-            "evm": "Ethereum-compatible networks: standard BIP39 wallets such as MetaMask, Uniswap or Rabby can import these words, and your first account's address will match. After importing, you may only see that first address. Some wallets show your other addresses once they've been used; in others, you'll need to add them manually. They appear in the order you created them in Pera.",
+            "evm": "Ethereum-compatible networks: standard BIP39 wallets such as MetaMask, Uniswap or Rabby can import these words, and your first account's address will match. Other accounts in this Universal Wallet may not appear there, because many wallets use a different derivation path for them. These words still control those accounts. To open one in another wallet, that wallet must let you set the path. To see an account's path, open its options in Pera and expand an Ethereum-compatible network.",
             "algorand": "Algorand: works in Pera and other wallets that support Algorand 24-word HD wallets. Legacy 25-word Algorand wallets can't import it.",
             "algorand_twelve_word": "Algorand: works in Pera. Other Algorand wallets may only accept 24-word passphrases, so check that a wallet supports 12 words before relying on it there. Legacy 25-word Algorand wallets can't import it.",
             "warning": "Anyone who has these words controls your funds on every network. Never enter them on a website or share them with anyone."

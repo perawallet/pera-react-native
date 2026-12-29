@@ -13,10 +13,12 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.xs,
+    },
     label: {
         flex: 1,
-    },
-    body: {
-        gap: theme.spacing.md,
     },
 }))

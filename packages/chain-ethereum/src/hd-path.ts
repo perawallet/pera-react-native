@@ -15,8 +15,11 @@ import type { HdPathTemplate } from '@perawallet/wallet-core-chain-contract'
 import { EVM_SIGNING_SCHEME } from './signing-schemes'
 
 /**
- * The path MetaMask and Ledger Live derive. Every EVM chain shares it, whatever
- * the coin type of its native asset.
+ * Extra accounts count on the hardened account level, like Ledger Live
+ * (`m/44'/60'/N'/0/0`). MetaMask and most software wallets count on the last
+ * index (`m/44'/60'/0'/0/N`), so only the first account matches theirs by
+ * default. Changing this would move existing addresses. Every EVM chain shares
+ * it, whatever the coin type of its native asset.
  */
 export const EVM_HD_PATH: HdPathTemplate = {
     scheme: EVM_SIGNING_SCHEME,

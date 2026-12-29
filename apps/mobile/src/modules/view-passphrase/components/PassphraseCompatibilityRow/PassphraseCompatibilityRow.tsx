@@ -10,44 +10,58 @@
  limitations under the License
  */
 
-import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
-import { PWText, PWView } from '@components/core'
-import { InfoButton } from '@components/InfoButton'
+import { useCallback } from 'react'
+import { PWIcon, PWText, PWTouchableOpacity } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import type { PassphraseCompatibilityNote } from '@modules/backup'
+import { useBottomSheet } from '@modules/bottom-sheet'
+import { PassphraseCompatibilityContent } from '../PassphraseCompatibilityContent'
 import { useStyles } from './styles'
 
 export type PassphraseCompatibilityRowProps = {
-    compatibilityKeys: readonly I18nKey[]
+    notes: readonly PassphraseCompatibilityNote[]
     testID?: string
 }
 
 export const PassphraseCompatibilityRow = ({
-    compatibilityKeys,
+    notes,
     testID = 'view_passphrase_bottom_sheet_compatibility',
 }: PassphraseCompatibilityRowProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const title = t('view_passphrase.compatibility.title')
+    const { request } = useBottomSheet()
+
+    const handlePress = useCallback(() => {
+        // Not `InfoButton`: its sheet doesn't scroll, and this text outgrows a
+        // small phone.
+        void request({
+            contents: <PassphraseCompatibilityContent notes={notes} />,
+            options: {
+                size: 'auto',
+                enablePanDownToClose: true,
+                autoCreateContainer: false,
+            },
+        })
+    }, [request, notes])
 
     return (
-        <InfoButton
-            title={title}
+        <PWTouchableOpacity
+            style={styles.row}
+            onPress={handlePress}
             testID={testID}
-            trigger={
-                <PWText
-                    variant='bodySemibold'
-                    style={styles.label}
-                >
-                    {title}
-                </PWText>
-            }
+            accessibilityRole='button'
         >
-            <PWView style={styles.body}>
-                {compatibilityKeys.map(key => (
-                    <PWText key={key}>{t(key)}</PWText>
-                ))}
-                <PWText>{t('view_passphrase.compatibility.warning')}</PWText>
-            </PWView>
-        </InfoButton>
+            <PWText
+                variant='bodySemibold'
+                style={styles.label}
+            >
+                {t('view_passphrase.compatibility.title')}
+            </PWText>
+            <PWIcon
+                name='info'
+                variant='secondary'
+                size='sm'
+            />
+        </PWTouchableOpacity>
     )
 }

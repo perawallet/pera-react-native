@@ -11,14 +11,16 @@
  */
 
 import { PWView } from '@components/core'
+import { DerivationPathInfo } from '@components/DerivationPathInfo'
 import { SheetOptionRow } from '@components/SheetOptionRow'
 import type { AccountChainSectionProps } from '@modules/accounts'
+import { EVM_DERIVATION_PATH_HELP_KEY } from '../../derivation-path-help'
 import { useStyles } from './styles'
 import { useEthereumAccountSection } from './useEthereumAccountSection'
 
 export const EthereumAccountSection = (props: AccountChainSectionProps) => {
     const styles = useStyles()
-    const { options } = useEthereumAccountSection(props)
+    const { options, derivationPath } = useEthereumAccountSection(props)
 
     return (
         <PWView style={styles.container}>
@@ -28,6 +30,14 @@ export const EthereumAccountSection = (props: AccountChainSectionProps) => {
                     option={option}
                 />
             ))}
+            {derivationPath !== undefined && (
+                <PWView style={styles.derivationPath}>
+                    <DerivationPathInfo
+                        path={derivationPath}
+                        helpKey={EVM_DERIVATION_PATH_HELP_KEY}
+                    />
+                </PWView>
+            )}
         </PWView>
     )
 }
