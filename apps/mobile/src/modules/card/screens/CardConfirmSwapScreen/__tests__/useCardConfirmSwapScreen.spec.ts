@@ -534,6 +534,29 @@ describe('useCardConfirmSwapScreen', () => {
         )
     })
 
+    it('shows the provider fee only when the quote charges one', () => {
+        mockSwap.quote = QUOTE
+        const { result, rerender } = renderHook(() =>
+            useCardConfirmSwapScreen(),
+        )
+        expect(result.current.providerFeeDisplay).toBeNull()
+
+        const ref = {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+            assetId: 'algo-id',
+        }
+        mockSwap.quote = {
+            ...QUOTE,
+            assetIn: { ...QUOTE.assetIn, ref },
+            fees: [
+                { kind: 'provider', asset: ref, amount: new Decimal('1500') },
+            ],
+        }
+        rerender()
+        expect(result.current.providerFeeDisplay).toBe('1500 ALGO')
+    })
+
     it('toasts the error and stays on the screen when the swap fails', async () => {
         mockSwap.quote = QUOTE
         mockExecuteSwap.mockResolvedValue({ kind: 'error', message: 'boom' })

@@ -41,6 +41,7 @@ export const CardConfirmSwapScreen = () => {
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
+        providerFeeDisplay,
         isQuoteLoading,
         quoteError,
         isConfirmDisabled,
@@ -85,6 +86,11 @@ export const CardConfirmSwapScreen = () => {
             i18nKey('peraCard.confirm_swap.pera_fee'),
             peraFeeDisplay,
             'card-confirm-swap-pera-fee',
+        ],
+        [
+            i18nKey('swap.quote.provider_fee'),
+            providerFeeDisplay,
+            'card-confirm-swap-provider-fee',
         ],
     ] as const
 
@@ -213,21 +219,24 @@ export const CardConfirmSwapScreen = () => {
                 {t('peraCard.add_funds.confirm_details_title')}
             </PWText>
             <PWView>
-                {detailRows.map(([key, value, valueTestID]) => (
-                    <KeyValueRow
-                        key={key}
-                        title={t(key)}
-                        style={styles.detailRow}
-                    >
-                        <PWText
-                            variant='body'
-                            style={styles.value}
-                            testID={valueTestID}
-                        >
-                            {value}
-                        </PWText>
-                    </KeyValueRow>
-                ))}
+                {detailRows.map(
+                    ([key, value, valueTestID]) =>
+                        value !== null && (
+                            <KeyValueRow
+                                key={key}
+                                title={t(key)}
+                                style={styles.detailRow}
+                            >
+                                <PWText
+                                    variant='body'
+                                    style={styles.value}
+                                    testID={valueTestID}
+                                >
+                                    {value}
+                                </PWText>
+                            </KeyValueRow>
+                        ),
+                )}
             </PWView>
         </PWScreen>
     )

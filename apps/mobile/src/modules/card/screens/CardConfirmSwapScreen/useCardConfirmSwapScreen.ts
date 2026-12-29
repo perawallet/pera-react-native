@@ -165,6 +165,7 @@ type UseCardConfirmSwapScreenResult = {
     minimumReceivedDisplay: string
     exchangeFeeDisplay: string
     peraFeeDisplay: string
+    providerFeeDisplay: Nullable<string>
     /** True while the (re-fetched) quote is still loading. */
     isQuoteLoading: boolean
     /** Why there is no quote to confirm. */
@@ -325,6 +326,11 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
 
     const peraFeeDisplay = useMemo(
         () => (quote && formatSwapFee(quote, 'pera')) ?? EMPTY_VALUE,
+        [quote],
+    )
+
+    const providerFeeDisplay = useMemo(
+        () => (quote ? formatSwapFee(quote, 'provider') : null),
         [quote],
     )
 
@@ -490,6 +496,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
+        providerFeeDisplay,
         isQuoteLoading: isQuoteFetching && !quote,
         quoteError,
         isConfirmDisabled: !quote || isQuoteFetching || isBusy,
