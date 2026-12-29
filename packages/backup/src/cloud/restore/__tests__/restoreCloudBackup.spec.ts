@@ -1247,7 +1247,7 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
             const running = imports()
             importAccounts.mockImplementationOnce(async () => {
                 configure()
-                return { imported: 0, skipped: 0, failed: [] }
+                return SUMMARY
             })
 
             await expect(
@@ -1258,6 +1258,7 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
                 }),
             ).rejects.toMatchObject({ category: 'ALREADY_CONFIGURED' })
 
+            expect(importSettings).not.toHaveBeenCalled()
             expect(deleteBackupKeysMock).not.toHaveBeenCalled()
         })
 
