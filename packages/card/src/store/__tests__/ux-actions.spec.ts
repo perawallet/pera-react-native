@@ -11,6 +11,7 @@
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { FundingType, OnboardingStep } from '../../models'
 import { useCardStore } from '../ux-store'
 import { CardEscrowOtherNetworkError } from '../../api/escrow'
@@ -41,8 +42,8 @@ const TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
 
 const onMainnet = {
     escrowCardAddress: 'ESCROW',
-    escrowCardScopeKey: 'algorand/mainnet',
-} as const
+    escrowCardScopeKey: toScopeKey(MAINNET),
+}
 
 describe('card store readers and actions', () => {
     beforeEach(() => {
@@ -101,7 +102,7 @@ describe('card store readers and actions', () => {
         expect(() => assertEscrowCardOnScope(MAINNET)).not.toThrow()
     })
 
-    test.each(['algorand/mainnet', null] as const)(
+    test.each([toScopeKey(MAINNET), null])(
         'assertEscrowCardOnScope refuses a card recorded on %s',
         escrowCardScopeKey => {
             useCardStore.setState({
