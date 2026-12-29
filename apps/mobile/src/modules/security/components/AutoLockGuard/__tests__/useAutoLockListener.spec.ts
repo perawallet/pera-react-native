@@ -75,7 +75,7 @@ describe('useAutoLockListener', () => {
     const mockStartAutoLockTimer = vi.fn()
     const mockClearAutoLockTimer = vi.fn()
     const mockCheckPinEnabled = vi.fn()
-    const mockDeleteAllData = vi.fn()
+    const mockWipeAllUserData = vi.fn()
     let appStateChangeHandler: Nullable<
         (nextAppState: AppStateStatus) => void
     > = null
@@ -98,7 +98,7 @@ describe('useAutoLockListener', () => {
             checkPinEnabled: mockCheckPinEnabled,
         })
         ;(useDeleteAllData as Mock).mockReturnValue({
-            deleteAllData: mockDeleteAllData,
+            wipeAllUserData: mockWipeAllUserData,
         })
         ;(AppState.addEventListener as Mock).mockImplementation(
             (_event, handler: (nextAppState: AppStateStatus) => void) => {
@@ -126,7 +126,7 @@ describe('useAutoLockListener', () => {
         it('finishes a pending wipe before the PIN check, keeping the overlay up until then', async () => {
             ;(readPendingWipe as Mock).mockReturnValue('delete-all')
             let finishWipe: () => void = () => {}
-            mockDeleteAllData.mockReturnValue(
+            mockWipeAllUserData.mockReturnValue(
                 new Promise<void>(resolve => {
                     finishWipe = resolve
                 }),
@@ -135,7 +135,7 @@ describe('useAutoLockListener', () => {
             const { result } = renderHook(() => useAutoLockListener())
             await act(async () => {})
 
-            expect(mockDeleteAllData).toHaveBeenCalledTimes(1)
+            expect(mockWipeAllUserData).toHaveBeenCalledTimes(1)
             expect(mockCheckPinEnabled).not.toHaveBeenCalled()
             expect(result.current.isChecking).toBe(true)
 
@@ -148,7 +148,7 @@ describe('useAutoLockListener', () => {
 
         it('keeps the guard active until a failed wipe is retried successfully', async () => {
             vi.mocked(readPendingWipe).mockReturnValue('delete-all')
-            mockDeleteAllData
+            mockWipeAllUserData
                 .mockRejectedValueOnce(new Error('keystore busy'))
                 .mockImplementationOnce(async () => {
                     useWipeRecoveryStore.setState(false)
@@ -162,7 +162,7 @@ describe('useAutoLockListener', () => {
 
             await act(async () => result.current.retryWipeRecovery())
 
-            expect(mockDeleteAllData).toHaveBeenCalledTimes(2)
+            expect(mockWipeAllUserData).toHaveBeenCalledTimes(2)
             expect(result.current.isWipeRecoveryRequired).toBe(false)
         })
 
@@ -186,7 +186,7 @@ describe('useAutoLockListener', () => {
             await act(async () => {})
 
             expect(mockPerformDuressWipe).toHaveBeenCalledTimes(1)
-            expect(mockDeleteAllData).not.toHaveBeenCalled()
+            expect(mockWipeAllUserData).not.toHaveBeenCalled()
         })
 
         it('never shows the recovery screen while resuming a duress wipe', async () => {
@@ -205,7 +205,7 @@ describe('useAutoLockListener', () => {
             renderHook(() => useAutoLockListener())
             await act(async () => {})
 
-            expect(mockDeleteAllData).not.toHaveBeenCalled()
+            expect(mockWipeAllUserData).not.toHaveBeenCalled()
             expect(mockPerformDuressWipe).not.toHaveBeenCalled()
         })
 
@@ -445,7 +445,7 @@ describe('useAutoLockListener', () => {
     })
 
     it('should delete all data and reset state when handleResetData is called', async () => {
-        mockDeleteAllData.mockResolvedValue(undefined)
+        mockWipeAllUserData.mockResolvedValue(undefined)
         mockCheckPinEnabled.mockResolvedValue(true)
 
         const { result } = renderHook(() => useAutoLockListener())
@@ -457,7 +457,7 @@ describe('useAutoLockListener', () => {
             await result.current.handleResetData()
         })
 
-        expect(mockDeleteAllData).toHaveBeenCalled()
+        expect(mockWipeAllUserData).toHaveBeenCalled()
         expect(clearAccountsStore).toHaveBeenCalled()
         expect(result.current.isLocked).toBe(false)
         expect(result.current.isChecking).toBe(false)
@@ -465,7 +465,7 @@ describe('useAutoLockListener', () => {
     })
 
     it('still leaves the lock screen when the reset wipe reports a failure', async () => {
-        mockDeleteAllData.mockRejectedValue(new Error('keystore busy'))
+        mockWipeAllUserData.mockRejectedValue(new Error('keystore busy'))
         mockCheckPinEnabled.mockResolvedValue(true)
 
         const { result } = renderHook(() => useAutoLockListener())
