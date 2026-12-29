@@ -1473,7 +1473,18 @@
             "offline_title": "Estás sin conexión",
             "offline_body": "Esta página no puede cargarse sin conexión a internet. Se recargará automáticamente cuando vuelvas a estar en línea.",
             "unknown_host": "Sitio desconocido",
-            "connected_account_a11y": "Cuenta conectada, toca para cambiarla"
+            "connected_account_a11y": "Cuenta conectada, toca para cambiarla",
+            "undelivered": {
+                "signature_title": "La página que lo pidió ya no está",
+                "signature_body": "Aprobaste la firma, pero la página que la pidió ya no está y no la recibió.",
+                "transaction_sent_title": "Tu transacción se envió",
+                "transaction_sent_body": "La página que la pidió ya no está y no recibió la respuesta. Tu transacción se envió igualmente, así que no la envíes de nuevo.",
+                "payment_sent_title": "Tu pago se envió",
+                "payment_sent_body": "La página de la tarjeta de regalo ya no está y no recibió la respuesta. Tu pago se envió igualmente, así que no pagues de nuevo.",
+                "gift_card_gone_title": "La página de la tarjeta de regalo ya no está",
+                "payment_failed_body": "Tu pago no se realizó y la página no recibió la respuesta.",
+                "payment_unknown_body": "No pudimos confirmar si tu pago se realizó y la página no recibió ninguna respuesta. No pagues de nuevo hasta que hayas revisado tu historial de transacciones."
+            }
         },
         "done": "Listo",
         "save": "Guardar",

@@ -17,7 +17,10 @@ import { RootContentContainer } from '../RootContentContainer'
 const mockDeployment = vi.fn()
 
 vi.mock('@routes/index', () => ({ MainRoutes: () => null }))
-vi.mock('@modules/webview/shell', () => ({ WebViewOverlay: () => null }))
+vi.mock('@modules/webview/shell', () => ({
+    WebViewOverlay: () => null,
+    UndeliveredReplyNotice: () => null,
+}))
 vi.mock('@modules/walletconnect/shell', () => ({
     PairingProgressOverlay: () => null,
 }))

@@ -13,3 +13,5 @@
 // Web-only entry: `handlers.web.ts` has no native twin, so import this from
 // `.web` files only.
 export { asBridgeTransport } from './hooks/handlers.web'
+// Here as well as in `shell`, which would load WebViewOverlay into the web shell.
+export { UndeliveredReplyNotice } from './components/UndeliveredReplyNotice'

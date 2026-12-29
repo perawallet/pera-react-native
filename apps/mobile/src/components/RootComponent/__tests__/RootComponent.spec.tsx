@@ -35,7 +35,10 @@ import { useDeviceProofLifecycle } from '@hooks/useDeviceProofLifecycle'
 // through the guard's public hook seams, everything else stubbed inert.
 
 vi.mock('@routes/index', () => ({ MainRoutes: () => null }))
-vi.mock('@modules/webview/shell', () => ({ WebViewOverlay: () => null }))
+vi.mock('@modules/webview/shell', () => ({
+    WebViewOverlay: () => null,
+    UndeliveredReplyNotice: () => null,
+}))
 vi.mock('@modules/migration/shell', () => ({ useLegacyDataWipe: vi.fn() }))
 vi.mock('@components/OfflineBanner', () => ({ OfflineBanner: () => null }))
 // Marker wrappers, not passthroughs: the mount point is what the second
