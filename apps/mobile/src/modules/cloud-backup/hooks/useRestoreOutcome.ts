@@ -33,6 +33,9 @@ const ERROR_KEYS: Record<RestoreErrorCategory, I18nKey> = {
     INVALID_ENCRYPTION_KEY: i18nKey(
         'cloud_backup.restore.error_invalid_encryption_key',
     ),
+    ALREADY_CONFIGURED: i18nKey(
+        'onboarding.import_account_options.cloud_backup_already_enabled_body',
+    ),
     UNKNOWN: i18nKey('cloud_backup.restore.error_unknown'),
 }
 

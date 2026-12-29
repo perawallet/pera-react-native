@@ -99,6 +99,10 @@ describe('useRestoreOutcome', () => {
             'INVALID_ENCRYPTION_KEY',
             'cloud_backup.restore.error_invalid_encryption_key',
         ],
+        [
+            'ALREADY_CONFIGURED',
+            'onboarding.import_account_options.cloud_backup_already_enabled_body',
+        ],
     ])('toasts its own message for a %s failure', (category, title) => {
         restoreErrorCategoryOfMock.mockReturnValueOnce(category)
         const { result: hook } = renderHook(() =>

@@ -80,6 +80,7 @@ export type RestoreErrorCategory =
     | 'NOT_FOUND'
     | 'INVALID_CREDENTIALS'
     | 'INVALID_ENCRYPTION_KEY'
+    | 'ALREADY_CONFIGURED'
     | 'UNKNOWN'
 
 export class CloudBackupRestoreError extends AppError {
@@ -210,6 +211,13 @@ const logFailure = (error: unknown, category: RestoreErrorCategory): void => {
 /** Which restore wrote the stored keys last: every restore uses the same ids,
  *  and one that stalls can end after a later one stored its own. */
 let lastKeyWrite = 0
+
+/** A restore stores its keys under the ids a configured backup is using. */
+const throwIfConfigured = (): void => {
+    if (useCloudBackupStore.getState().isConfigured()) {
+        throw new CloudBackupRestoreError('ALREADY_CONFIGURED')
+    }
+}
 
 /** Don't leave half-configured keys (incl. the persisted phrase) behind. */
 const cleanUpAfterRestoreFailure = async (): Promise<void> => {
@@ -438,6 +446,7 @@ export const prepareCloudBackupRestore = async ({
     try {
         onProgress?.({ phase: 'downloading' })
         throwIfAborted(isAborted)
+        throwIfConfigured()
         lastKeyWrite += 1
         keyWrite = lastKeyWrite
         await persistBackupKeys({
@@ -544,7 +553,8 @@ const withTheirSeeds = (
 /**
  * Imports the chosen accounts, then contacts, passkeys and settings, and
  * holds every other account in the backup for the user to add later. Rejects
- * with a {@link CloudBackupRestoreError}, having removed the stored keys.
+ * with a {@link CloudBackupRestoreError}, having removed the stored keys unless
+ * they belong to a configured backup.
  */
 export const completeCloudBackupRestore = async ({
     prepared,
@@ -559,6 +569,7 @@ export const completeCloudBackupRestore = async ({
 }: CompleteCloudBackupRestoreParams): Promise<RestoreCloudBackupResult> => {
     const keyWrite = lastKeyWrite
     try {
+        throwIfConfigured()
         const pull = await decryptPrepared(prepared)
         const accounts =
             selection === 'all'
