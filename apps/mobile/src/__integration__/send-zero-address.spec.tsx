@@ -70,6 +70,8 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
 
 const ALGORAND_ZERO =
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
+// Same all-zero key: the last character has bits the address doesn't use.
+const ALGORAND_ZERO_RESPELLED = `${ALGORAND_ZERO.slice(0, -1)}R`
 const EVM_ZERO = '0x0000000000000000000000000000000000000000'
 
 type DeepLinkDispatch = ReturnType<typeof useDeepLink>['handleDeepLink']
@@ -122,6 +124,11 @@ describe('Flow: a send to the zero address is refused', () => {
 
     it.each([
         ['Algorand', `algorand://${ALGORAND_ZERO}?amount=1000`, ALGORAND_ZERO],
+        [
+            'Algorand (respelled)',
+            `algorand://${ALGORAND_ZERO_RESPELLED}?amount=1000`,
+            ALGORAND_ZERO_RESPELLED,
+        ],
         ['Ethereum', `ethereum:${EVM_ZERO}@1?value=1`, EVM_ZERO],
     ])(
         'Given an %s payment link to the zero address, when the send reaches the destination step, then it is refused and the receiver is cleared',

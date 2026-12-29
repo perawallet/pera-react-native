@@ -249,3 +249,16 @@ describe('algorandTransferAdapter address poisoning', () => {
         )
     })
 })
+
+describe('algorandTransferAdapter zero address', () => {
+    // The last of the 58 characters carries two bits the address doesn't use,
+    // so the codec accepts four spellings of the same all-zero key.
+    it.each(['Q', 'R', 'S', 'T'])(
+        'knows the zero address spelled with a final %s',
+        last => {
+            const address = `${'A'.repeat(52)}Y5HFK${last}`
+
+            expect(algorandTransferAdapter.isZeroAddress(address)).toBe(true)
+        },
+    )
+})
