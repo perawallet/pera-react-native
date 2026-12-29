@@ -54,12 +54,22 @@ export {
     BACKUP_SYNC_QR_TYPE,
     BACKUP_SYNC_QR_VERSION,
     BackupSyncQrError,
+    BackupSyncQrOutdatedVersionError,
     BackupSyncQrUnsupportedVersionError,
-    encryptBackupSyncQr,
-    decryptBackupSyncQr,
-    parseBackupSyncQrEnvelope,
+    parseBackupSyncQr,
+    serializeBackupSyncQr,
 } from './syncQrPayload'
+export type { BackupSyncQr } from './syncQrPayload'
+export {
+    BACKUP_SYNC_CODE_LENGTH,
+    BackupSyncPairingStateError,
+    BackupSyncQrWrongAttemptError,
+    createBackupSyncReceiver,
+    createBackupSyncSender,
+} from './syncPairing'
 export type {
+    BackupSyncCheckResult,
     BackupSyncQrContents,
-    BackupSyncQrEnvelope,
-} from './syncQrPayload'
+    BackupSyncReceiver,
+    BackupSyncSender,
+} from './syncPairing'

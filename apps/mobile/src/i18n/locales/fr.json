@@ -981,7 +981,8 @@
     "camera_tab": {
         "account_imported_title": "Compte importé",
         "backup_restored_title": "Sauvegarde restaurée",
-        "body": "Vous pouvez fermer cet onglet et revenir à l’extension."
+        "body": "Vous pouvez fermer cet onglet et revenir à l’extension.",
+        "device_synced_title": "Tout est terminé sur cet appareil"
     },
     "paste_link": {
         "title": "Coller un lien",
@@ -1125,15 +1126,21 @@
         },
         "sync_devices": {
             "title": "Synchroniser avec d’autres appareils",
-            "description": "Scannez ce QR code avec votre autre appareil, puis saisissez le code que vous venez de choisir pour lancer la synchronisation.",
-            "warning": "Une photo de ce QR code peut être déchiffrée avec suffisamment de temps. Ne laissez personne le photographier et ne partagez pas votre code à 6 chiffres.",
+            "offer_description": "Sur votre nouvel appareil, choisissez de restaurer une sauvegarde en scannant un QR code, puis scannez celui-ci.",
+            "offer_button": "Scanner le nouvel appareil",
+            "no_camera_hint": "Si l’un de vos appareils n’a pas d’appareil photo, restaurez plutôt la sauvegarde sur le nouveau avec votre phrase de sauvegarde et votre clé de chiffrement.",
+            "code_title": "Saisissez ce code sur votre nouvel appareil",
+            "code_description": "Saisissez ensuite le code à 6 chiffres affiché par votre nouvel appareil. Ne continuez que si cet appareil est le vôtre et qu’il est devant vous.",
+            "code_error": "Ce code ne correspond pas. Vérifiez-le sur votre nouvel appareil et réessayez.",
+            "reply_title": "Scannez ceci avec votre nouvel appareil",
+            "reply_description": "Ce dernier QR code termine la configuration. Il ne fonctionne que sur l’appareil que vous venez de confirmer.",
+            "mismatch_title": "Les codes ne correspondent pas",
+            "mismatch_body": "Rien n’a été envoyé. Un autre appareil essaie peut-être d’obtenir votre sauvegarde. Recommencez et ne scannez que les codes affichés sur vos propres appareils.",
+            "restart_button": "Recommencer",
+            "invalid_request_body": "Scannez le QR code affiché sur votre nouvel appareil.",
+            "wrong_attempt_title": "Ce QR code vient d’une autre tentative",
+            "wrong_attempt_body": "Sur votre nouvel appareil, recommencez et scannez le premier QR code affiché ici.",
             "error": "Le QR code de synchronisation n’a pas pu être créé sur cet appareil."
-        },
-        "encryption_code": {
-            "setup_title": "Créez un code temporaire",
-            "confirm_title": "Confirmez votre code",
-            "setup_description": "Ce code à 6 chiffres protège uniquement ce QR code : ce n’est pas votre code PIN Pera. Gardez-le pour vous ; vous le saisirez sur l’autre appareil après avoir scanné.",
-            "confirm_description": "Saisissez à nouveau les 6 mêmes chiffres pour les confirmer."
         },
         "accounts": {
             "title": "Comptes",
@@ -1337,7 +1344,19 @@
             "invalid_qr_body": "Scannez le code affiché par « Synchroniser avec d’autres appareils » sur votre autre appareil.",
             "unsupported_version_title": "Mettez Pera à jour pour continuer",
             "unsupported_version_body": "Ce QR code a été créé avec une version plus récente de Pera.",
-            "code_description": "Saisissez le code temporaire créé sur l’appareil qui affiche le QR code, et non votre code PIN Pera."
+            "code_description": "Saisissez le code affiché sur votre autre appareil. Ce n’est pas votre code PIN Pera.",
+            "request_title": "Montrez ceci à votre autre appareil",
+            "request_description": "Sur votre autre appareil, touchez « Scanner le nouvel appareil » et scannez ce QR code. Il affiche ensuite un code à 6 chiffres.",
+            "request_button": "Saisir le code",
+            "check_title": "Saisissez ce code sur votre autre appareil",
+            "check_description": "Ne continuez que lorsque votre autre appareil l’accepte et affiche un nouveau QR code. S’il ne l’accepte pas, vérifiez ce que vous y avez saisi, ou touchez « Saisir à nouveau le code » ici. S’il indique que rien n’a été envoyé, recommencez sur les deux appareils.",
+            "check_button": "Scanner le dernier code",
+            "check_retry_button": "Saisir à nouveau le code",
+            "restart_button": "Recommencer",
+            "wrong_attempt_title": "Ce QR code vient d’une autre tentative",
+            "wrong_attempt_body": "Recommencez sur les deux appareils.",
+            "outdated_version_title": "Mettez Pera à jour sur votre autre appareil",
+            "outdated_version_body": "Ce QR code a été créé avec une ancienne version de Pera. Mettez Pera à jour sur l’appareil qui l’affiche, puis réessayez."
         },
         "intro": {
             "badge": "SAUVEGARDE CLOUD",

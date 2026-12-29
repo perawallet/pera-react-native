@@ -10,4 +10,21 @@
  limitations under the License
  */
 
-export { BackupCodeSheet, type BackupCodeSheetProps } from './BackupCodeSheet'
+import { makeStyles } from '@rneui/themed'
+
+export const useStyles = makeStyles(theme => ({
+    container: {
+        gap: theme.spacing.lg,
+    },
+    content: {
+        alignItems: 'center',
+        gap: theme.spacing.xl,
+    },
+    hint: {
+        color: theme.colors.textGray,
+        textAlign: 'center',
+    },
+    footer: {
+        gap: theme.spacing.sm,
+    },
+}))

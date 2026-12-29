@@ -10,4 +10,10 @@
  limitations under the License
  */
 
-export { BackupCodeSetupSheet } from './BackupCodeSetupSheet'
+import { makeStyles } from '@rneui/themed'
+
+export const useStyles = makeStyles(() => ({
+    code: {
+        textAlign: 'center',
+    },
+}))

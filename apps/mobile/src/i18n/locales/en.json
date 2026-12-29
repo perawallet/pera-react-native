@@ -981,7 +981,8 @@
     "camera_tab": {
         "account_imported_title": "Account imported",
         "backup_restored_title": "Backup restored",
-        "body": "You can close this tab and return to the extension."
+        "body": "You can close this tab and return to the extension.",
+        "device_synced_title": "All done on this device"
     },
     "paste_link": {
         "title": "Paste a Link",
@@ -1125,15 +1126,21 @@
         },
         "sync_devices": {
             "title": "Sync with other devices",
-            "description": "Use your other device to scan this QR code, then enter the code you just chose to begin syncing.",
-            "warning": "A photo of this QR can be broken open given time. Don’t let anyone photograph it, and don’t share your 6-digit code.",
+            "offer_description": "On your new device, choose to restore a backup by scanning a QR code, then scan this one.",
+            "offer_button": "Scan new device",
+            "no_camera_hint": "If one of your devices has no camera, restore on the new one with your backup phrase and encryption key instead.",
+            "code_title": "Enter this code on your new device",
+            "code_description": "Then type the 6-digit code your new device shows. Only continue if that device is yours and in front of you.",
+            "code_error": "That code doesn’t match. Check it on your new device and try again.",
+            "reply_title": "Scan this on your new device",
+            "reply_description": "This last QR code finishes the setup. It only works on the device you just confirmed.",
+            "mismatch_title": "The codes don’t match",
+            "mismatch_body": "Nothing was sent. Another device may be trying to get your backup. Start again, and scan only the codes shown on your own devices.",
+            "restart_button": "Start again",
+            "invalid_request_body": "Scan the QR code shown on your new device.",
+            "wrong_attempt_title": "This QR code is from another attempt",
+            "wrong_attempt_body": "On your new device, start again and scan the first QR code shown here.",
             "error": "Couldn’t create a sync QR code on this device."
-        },
-        "encryption_code": {
-            "setup_title": "Create a one-time code",
-            "confirm_title": "Re-enter your code",
-            "setup_description": "This 6-digit code protects this QR code only: it isn’t your Pera PIN. Keep it to yourself; you’ll enter it on the other device after scanning.",
-            "confirm_description": "Enter the same 6 digits again to confirm."
         },
         "accounts": {
             "title": "Accounts",
@@ -1337,7 +1344,19 @@
             "invalid_qr_body": "Scan the code shown by “Sync with other devices” on your other device.",
             "unsupported_version_title": "Update Pera to continue",
             "unsupported_version_body": "This QR code was made by a newer version of Pera.",
-            "code_description": "Enter the one-time code created on the device showing the QR code, not your Pera PIN."
+            "code_description": "Type the code shown on your other device. It isn’t your Pera PIN.",
+            "request_title": "Show this to your other device",
+            "request_description": "On your other device, tap “Scan new device” and scan this QR code. It then shows a 6-digit code.",
+            "request_button": "Enter the code",
+            "check_title": "Enter this code on your other device",
+            "check_description": "Continue only once your other device accepts it and shows a new QR code. If it won’t, check what you typed there, or tap “Enter the code again” here. If it says nothing was sent, start again on both devices.",
+            "check_button": "Scan the last code",
+            "check_retry_button": "Enter the code again",
+            "restart_button": "Start again",
+            "wrong_attempt_title": "This QR code is from another attempt",
+            "wrong_attempt_body": "Start again on both devices.",
+            "outdated_version_title": "Update Pera on your other device",
+            "outdated_version_body": "This QR code was made by an older version of Pera. Update Pera on the device showing it, then try again."
         },
         "intro": {
             "badge": "CLOUD BACKUP",

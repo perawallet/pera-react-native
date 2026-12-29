@@ -31,6 +31,7 @@ const RESULT_BY_FLOW: Partial<Record<ExpandedFlow, CameraTabResultKind>> = {
     scan: 'account-imported',
     'backup-restore-scan': 'backup-restored',
     'backup-setup': 'backup-enabled',
+    'backup-sync-devices': 'device-synced',
     'recover-qr': 'account-imported',
 }
 

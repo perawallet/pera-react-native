@@ -10,15 +10,4 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
-
-export const useStyles = makeStyles(theme => ({
-    body: {
-        alignItems: 'center',
-        gap: theme.spacing.xl,
-    },
-    warning: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
-}))
+export { CloudBackupSyncDevicesScreen } from './CloudBackupSyncDevicesScreen'

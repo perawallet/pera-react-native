@@ -981,7 +981,8 @@
     "camera_tab": {
         "account_imported_title": "Cuenta importada",
         "backup_restored_title": "Copia de seguridad restaurada",
-        "body": "Puedes cerrar esta pestaña y volver a la extensión."
+        "body": "Puedes cerrar esta pestaña y volver a la extensión.",
+        "device_synced_title": "Todo listo en este dispositivo"
     },
     "paste_link": {
         "title": "Pegar un enlace",
@@ -1125,15 +1126,21 @@
         },
         "sync_devices": {
             "title": "Sincronizar con otros dispositivos",
-            "description": "Escanea este código QR con tu otro dispositivo y luego introduce el código que acabas de elegir para empezar a sincronizar.",
-            "warning": "Una foto de este QR se puede descifrar con suficiente tiempo. No dejes que nadie lo fotografíe y no compartas tu código de 6 dígitos.",
+            "offer_description": "En tu nuevo dispositivo, elige restaurar una copia de seguridad escaneando un código QR y luego escanea este.",
+            "offer_button": "Escanear dispositivo nuevo",
+            "no_camera_hint": "Si uno de tus dispositivos no tiene cámara, restaura la copia en el nuevo con tu frase de copia de seguridad y tu clave de cifrado.",
+            "code_title": "Introduce este código en tu nuevo dispositivo",
+            "code_description": "Después escribe el código de 6 dígitos que muestre tu nuevo dispositivo. Continúa solo si ese dispositivo es tuyo y lo tienes delante.",
+            "code_error": "Ese código no coincide. Compruébalo en tu nuevo dispositivo e inténtalo de nuevo.",
+            "reply_title": "Escanea esto con tu nuevo dispositivo",
+            "reply_description": "Este último código QR completa la configuración. Solo funciona en el dispositivo que acabas de confirmar.",
+            "mismatch_title": "Los códigos no coinciden",
+            "mismatch_body": "No se ha enviado nada. Puede que otro dispositivo esté intentando obtener tu copia de seguridad. Empieza de nuevo y escanea solo los códigos que muestren tus propios dispositivos.",
+            "restart_button": "Empezar de nuevo",
+            "invalid_request_body": "Escanea el código QR que muestra tu nuevo dispositivo.",
+            "wrong_attempt_title": "Este código QR es de otro intento",
+            "wrong_attempt_body": "En tu nuevo dispositivo, empieza de nuevo y escanea el primer código QR que aparece aquí.",
             "error": "No se pudo crear el código QR de sincronización en este dispositivo."
-        },
-        "encryption_code": {
-            "setup_title": "Crea un código temporal",
-            "confirm_title": "Repite tu código",
-            "setup_description": "Este código de 6 dígitos solo protege este código QR: no es tu PIN de Pera. No se lo des a nadie; lo introducirás en el otro dispositivo después de escanear.",
-            "confirm_description": "Introduce los mismos 6 dígitos otra vez para confirmarlos."
         },
         "accounts": {
             "title": "Cuentas",
@@ -1337,7 +1344,19 @@
             "invalid_qr_body": "Escanea el código que muestra «Sincronizar con otros dispositivos» en tu otro dispositivo.",
             "unsupported_version_title": "Actualiza Pera para continuar",
             "unsupported_version_body": "Este código QR se creó con una versión más reciente de Pera.",
-            "code_description": "Introduce el código temporal creado en el dispositivo que muestra el código QR, no tu PIN de Pera."
+            "code_description": "Escribe el código que muestra tu otro dispositivo. No es tu PIN de Pera.",
+            "request_title": "Muestra esto a tu otro dispositivo",
+            "request_description": "En tu otro dispositivo, toca «Escanear dispositivo nuevo» y escanea este código QR. Después mostrará un código de 6 dígitos.",
+            "request_button": "Introducir el código",
+            "check_title": "Introduce este código en tu otro dispositivo",
+            "check_description": "Continúa solo cuando tu otro dispositivo lo acepte y muestre un nuevo código QR. Si no lo acepta, revisa lo que escribiste allí o toca «Introducir el código de nuevo» aquí. Si dice que no se ha enviado nada, empieza de nuevo en los dos dispositivos.",
+            "check_button": "Escanear el último código",
+            "check_retry_button": "Introducir el código de nuevo",
+            "restart_button": "Empezar de nuevo",
+            "wrong_attempt_title": "Este código QR es de otro intento",
+            "wrong_attempt_body": "Empieza de nuevo en los dos dispositivos.",
+            "outdated_version_title": "Actualiza Pera en tu otro dispositivo",
+            "outdated_version_body": "Este código QR se creó con una versión anterior de Pera. Actualiza Pera en el dispositivo que lo muestra e inténtalo de nuevo."
         },
         "intro": {
             "badge": "COPIA EN LA NUBE",

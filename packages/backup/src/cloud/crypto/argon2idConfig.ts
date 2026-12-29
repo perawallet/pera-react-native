@@ -14,14 +14,6 @@ import { decodeFromBase64, type Nullable } from '@perawallet/wallet-core-shared'
 import { ARGON2ID_CONFIG } from './constants'
 import type { Argon2idConfig } from '../models'
 
-// A transport KDF carries its producing build's parameters, so bound it rather
-// than pin it; each value sizes an allocation a phone can be killed for.
-const MAX_MEMORY_COST_MIB = 512
-const MAX_TIME_COST = 10
-const MAX_PARALLELISM = 4
-// Every caller derives a 32-byte key (an aes-256-gcm key or the backup master
-// key); another length only fails later, as a wrong code.
-const REQUIRED_OUTPUT_LENGTH = 32
 // Argon2's own floor is 8 bytes; this build generates 16.
 const MIN_SALT_LENGTH = 8
 const MAX_SALT_LENGTH = 64
@@ -68,13 +60,6 @@ export const isCanonicalArgon2idConfig = (config: Argon2idConfig): boolean =>
     config.memoryCost === ARGON2ID_CONFIG.memoryCost &&
     config.parallelism === ARGON2ID_CONFIG.parallelism &&
     config.outputLength === ARGON2ID_CONFIG.outputLength
-
-/** Bounds a transport KDF, whose parameters the producing build picked. */
-export const isDerivableArgon2idConfig = (config: Argon2idConfig): boolean =>
-    config.memoryCost <= MAX_MEMORY_COST_MIB &&
-    config.timeCost <= MAX_TIME_COST &&
-    config.parallelism <= MAX_PARALLELISM &&
-    config.outputLength === REQUIRED_OUTPUT_LENGTH
 
 /** `null` unless the string is base64, which is what makes the decode safe. */
 export const decodeBase64Salt = (value: string): Nullable<Uint8Array> =>

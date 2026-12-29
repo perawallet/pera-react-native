@@ -346,9 +346,16 @@ cloud-backup: cloud_backup_overview_credential_address
 cloud-backup: cloud_backup_overview_sync_devices
 cloud-backup: cloud_backup_restore_accounts_all
 cloud-backup: cloud_backup_restore_accounts_button
+cloud-backup: cloud_backup_restore_enter_code_button  # needs a camera
+cloud-backup: cloud_backup_restore_restart_button  # needs a camera
+cloud-backup: cloud_backup_restore_retry_code_button  # needs a camera
 cloud-backup: cloud_backup_restore_scan_button  # needs a camera
+cloud-backup: cloud_backup_restore_scan_reply_button  # needs a camera
 cloud-backup: cloud_backup_restore_sheet_header-close
 cloud-backup: cloud_backup_restore_suggestion_*
+cloud-backup: cloud_backup_sync_done_button  # needs a camera
+cloud-backup: cloud_backup_sync_restart_button  # needs a camera
+cloud-backup: cloud_backup_sync_scan_button  # needs a camera
 cloud-backup: cloud_backup_verify_item_*_option_*
 cloud-backup: confirm_turn_off_backup_cancel
 cloud-backup: confirm_turn_off_backup_checkbox
@@ -359,7 +366,6 @@ cloud-backup: delete_from_backup_cancel
 cloud-backup: delete_from_backup_confirm
 cloud-backup: store_backup_credentials_local | store_backup_credentials_icloud | store_backup_credentials_google_drive
 cloud-backup: store_backup_credentials_sheet_header-close
-cloud-backup: sync_devices_qr_close_button
 cloud-backup: turn_off_backup_keep
 cloud-backup: turn_off_backup_turn_off
 cloud-backup: turn_off_backup_turn_off_and_remove

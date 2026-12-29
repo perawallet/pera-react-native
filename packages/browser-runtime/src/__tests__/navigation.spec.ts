@@ -174,6 +174,7 @@ describe('consumeInitialExpandedFlow', () => {
     it.each([
         'backup-restore-scan',
         'backup-setup',
+        'backup-sync-devices',
         'recover-qr',
         'camera-access',
     ])('returns the %s flow', async flow => {

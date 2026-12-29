@@ -20,6 +20,7 @@ export type ExpandedFlow =
     | 'asb-import'
     | 'backup-restore-scan'
     | 'backup-setup'
+    | 'backup-sync-devices'
     | 'recover-qr'
     | 'camera-access'
     | 'resume'
@@ -32,6 +33,7 @@ const FLOWS: readonly string[] = [
     'asb-import',
     'backup-restore-scan',
     'backup-setup',
+    'backup-sync-devices',
     'recover-qr',
     'camera-access',
     'resume',
