@@ -64,9 +64,13 @@ import { useGiftCardScope } from '@modules/gift-card/hooks/useGiftCardScope'
 import { SigningOverlays } from '@modules/signing/shell'
 import { UndeliveredReplyNotice } from '@modules/webview/components/UndeliveredReplyNotice'
 import { useUndeliveredReplyStore } from '@modules/webview/hooks/useUndeliveredReplyStore'
-import { claimReplyReceipt } from '@modules/webview/utils/replyReceipts'
+import {
+    claimReplyReceipt,
+    createReplyReceipt,
+    type ReplyReceipt,
+} from '@modules/webview/utils/replyReceipts'
 
-import { closestPressable } from '@test-utils/rnw'
+import { closestPressable, isElementDisabled } from '@test-utils/rnw'
 import {
     ETHEREUM_CHAIN_ID,
     registerEthereumChain,
@@ -102,6 +106,22 @@ const ACCOUNT_B: WalletAccount = {
 const EVM_FIRST_ETH_ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 
 const EMPTY_BALANCES: AccountBalances = new Map()
+
+vi.mock('@modules/webview/utils/replyReceipts', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@modules/webview/utils/replyReceipts')
+        >()
+    return { ...actual, createReplyReceipt: vi.fn(actual.createReplyReceipt) }
+})
+
+/** Settles only once the receipt is claimed; a lost one reads false in the end. */
+const expectReceiptClaimed = async () => {
+    const receipt = vi.mocked(createReplyReceipt).mock.results.at(-1)
+        ?.value as ReplyReceipt
+    await expect(receipt.arrived).resolves.toBe(true)
+    await act(async () => {})
+}
 
 const BRIDGE_TOKEN = 'bidali-integration-token'
 vi.mock('@modules/webview', async importOriginal => ({
@@ -485,7 +505,7 @@ describe('Flow: Gift card (Bidali) payment approved after the checkout left', ()
         expect(submit).toHaveBeenCalledTimes(1)
         expect(paymentSent).not.toHaveBeenCalled()
         expect(getPendingSignRequests()).toHaveLength(0)
-    }, 180_000)
+    }, 60_000)
 
     it('Given the checkout is still there, when the user confirms, then it is told and no notice is shown', async () => {
         nodeAnswers(() => HttpResponse.json({ txId: 'TESTTXID' }))
@@ -499,6 +519,7 @@ describe('Flow: Gift card (Bidali) payment approved after the checkout left', ()
         await waitFor(() => {
             expect(screen.queryByTestId('sign-request-view')).toBeNull()
         })
+        await expectReceiptClaimed()
         expect(useUndeliveredReplyStore.getState().notices).toEqual([])
         expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
     }, 30_000)
@@ -541,16 +562,18 @@ describe('Flow: Gift card (Bidali) payment approved after the checkout left', ()
         confirm()
         // A retryable failure leaves the review up, and leaving it is what
         // hands the unknown outcome back to the checkout.
+        const cancel = () => screen.getByText('common.cancel.label')
         await waitFor(
             () => {
-                const cancel = screen.queryByText('common.cancel.label')
-                if (cancel) fireEvent.click(cancel)
-                expect(
-                    screen.getByTestId('undelivered-reply-notice'),
-                ).toBeTruthy()
+                expect(submit).toHaveBeenCalled()
+                expect(isElementDisabled(closestPressable(cancel())!)).toBe(
+                    false,
+                )
             },
-            { timeout: 30_000, interval: 500 },
+            { timeout: 30_000 },
         )
+        fireEvent.click(cancel())
+        await noticeShown()
 
         expectText('gift_card_gone_title', 'payment_unknown_body')
         expect(

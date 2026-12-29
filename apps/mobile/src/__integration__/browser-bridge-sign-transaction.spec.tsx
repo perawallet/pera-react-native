@@ -27,6 +27,7 @@ import {
     type MockInstance,
 } from 'vitest'
 import { decodeSignedTransaction } from 'algosdk'
+import { act } from '@testing-library/react'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import {
     mockAlgodAccountInformation,
@@ -43,7 +44,11 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 import { SigningOverlays } from '@modules/signing/shell'
 import { UndeliveredReplyNotice } from '@modules/webview/components/UndeliveredReplyNotice'
 import { useUndeliveredReplyStore } from '@modules/webview/hooks/useUndeliveredReplyStore'
-import { claimReplyReceipt } from '@modules/webview/utils/replyReceipts'
+import {
+    claimReplyReceipt,
+    createReplyReceipt,
+    type ReplyReceipt,
+} from '@modules/webview/utils/replyReceipts'
 import { useTransactionSigningHandler } from '@modules/webview/hooks/bridge/useTransactionSigningHandler'
 import {
     bridgeMessage,
@@ -73,6 +78,22 @@ import {
 
 import type { WebviewMessageSecurity } from '@modules/webview'
 import type { BridgeHandler } from '@modules/webview/hooks/bridge/types'
+
+vi.mock('@modules/webview/utils/replyReceipts', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@modules/webview/utils/replyReceipts')
+        >()
+    return { ...actual, createReplyReceipt: vi.fn(actual.createReplyReceipt) }
+})
+
+/** Settles only once the receipt is claimed; a lost one reads false in the end. */
+const expectReceiptClaimed = async () => {
+    const receipt = vi.mocked(createReplyReceipt).mock.results.at(-1)
+        ?.value as ReplyReceipt
+    await expect(receipt.arrived).resolves.toBe(true)
+    await act(async () => {})
+}
 
 const PAGE_URL = 'https://discover-mobile.perawallet.app/'
 // The in-memory keystore signs with 64 zero bytes, which the canonical
@@ -222,9 +243,10 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
         await waitFor(() => {
             expect(screen.queryByTestId('sign-request-view')).toBeNull()
         })
+        await expectReceiptClaimed()
         expect(useUndeliveredReplyStore.getState().notices).toEqual([])
         expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
-    })
+    }, 30_000)
 
     it('Given the page moved on during the review, when the user confirms, then it is signed, nothing is posted and the user is told', async () => {
         await seedAlgo25Signer()

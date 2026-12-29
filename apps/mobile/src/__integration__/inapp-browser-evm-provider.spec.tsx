@@ -70,7 +70,11 @@ import { webViewDappTransport } from '@modules/webview'
 import { useEip1193Bridge } from '@modules/webview/components/PWWebView/useEip1193Bridge'
 import { UndeliveredReplyNotice } from '@modules/webview/components/UndeliveredReplyNotice'
 import { useUndeliveredReplyStore } from '@modules/webview/hooks/useUndeliveredReplyStore'
-import { claimReplyReceipt } from '@modules/webview/utils/replyReceipts'
+import {
+    claimReplyReceipt,
+    createReplyReceipt,
+    type ReplyReceipt,
+} from '@modules/webview/utils/replyReceipts'
 
 const { RPC_URL } = vi.hoisted(() => ({
     RPC_URL: 'https://mainnet.rpc.test/',
@@ -94,6 +98,22 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
                 : actual.chainEndpointsFor(chainId),
     }
 })
+
+vi.mock('@modules/webview/utils/replyReceipts', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@modules/webview/utils/replyReceipts')
+        >()
+    return { ...actual, createReplyReceipt: vi.fn(actual.createReplyReceipt) }
+})
+
+/** Settles only once the receipt is claimed; a lost one reads false in the end. */
+const expectReceiptClaimed = async () => {
+    const receipt = vi.mocked(createReplyReceipt).mock.results.at(-1)
+        ?.value as ReplyReceipt
+    await expect(receipt.arrived).resolves.toBe(true)
+    await act(async () => {})
+}
 
 const ORIGIN = 'https://app.uniswap.org'
 const CONNECTION_ID = `dapp-eip1193:${ORIGIN}`
@@ -431,10 +451,10 @@ describe('Flow: an EVM dApp in the in-app browser', () => {
         expect(answersOnLivePage()).toEqual([
             expect.objectContaining({ id: 'sign', result: VIEM_HELLO_WORLD }),
         ])
-        await act(async () => {})
+        await expectReceiptClaimed()
         expect(useUndeliveredReplyStore.getState().notices).toEqual([])
         expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
-    })
+    }, 30_000)
 
     it('Given the page has left during a personal_sign review, when the user rejects, then no notice is shown', async () => {
         await connect()
