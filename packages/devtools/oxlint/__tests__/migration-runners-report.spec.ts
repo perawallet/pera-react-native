@@ -319,6 +319,10 @@ describe(RULE, () => {
                 ['packages/database/src/database.ts'],
                 { runners: ['reportDatabaseOutcome'] },
             ],
+            [
+                ['packages/card/src/session/settleLegacyCardSession.ts'],
+                { runners: ['reportSettleNetwork'] },
+            ],
         ])
     })
 
