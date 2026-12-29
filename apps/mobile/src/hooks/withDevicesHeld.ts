@@ -17,13 +17,13 @@ import {
 } from '@perawallet/wallet-core-device'
 
 /** Nothing registers, and no window makes a device secret, during `wipe`. */
-export const withDevicesHeld = async (
-    wipe: () => Promise<void>,
-): Promise<void> => {
-    await withRegistrationsPaused(async () => {
+export const withDevicesHeld = async <T>(
+    wipe: () => Promise<T>,
+): Promise<T> => {
+    const result = await withRegistrationsPaused(async () => {
         const releaseSecrets = await holdDeviceSecrets()
         try {
-            await wipe()
+            return await wipe()
         } finally {
             releaseSecrets()
         }
@@ -31,4 +31,5 @@ export const withDevicesHeld = async (
     // The registration that the cleared stores set off was refused. Not after a
     // failed wipe: its accounts may still be there.
     useDeviceStore.getState().requestRegistration()
+    return result
 }

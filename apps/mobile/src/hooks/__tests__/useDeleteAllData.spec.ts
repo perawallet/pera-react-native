@@ -1112,10 +1112,12 @@ describe('useDeleteAllData', () => {
 
         const { result } = renderHook(() => useDeleteAllData())
 
+        let outcome: unknown
         await act(async () => {
-            await result.current.deleteAllData()
+            outcome = await result.current.deleteAllData()
         })
 
+        expect(outcome).toEqual({ hasLeftoverData: true })
         expect(readPendingWipe()).toBeNull()
         expect(clearAllStores).toHaveBeenCalledWith()
     })
@@ -1125,10 +1127,12 @@ describe('useDeleteAllData', () => {
 
         const { result } = renderHook(() => useDeleteAllData())
 
+        let outcome: unknown
         await act(async () => {
-            await result.current.deleteAllData()
+            outcome = await result.current.deleteAllData()
         })
 
+        expect(outcome).toEqual({ hasLeftoverData: true })
         expect(readPendingWipe()).toBeNull()
         expect(mockResetLegacyData).toHaveBeenCalledTimes(1)
         expect(clearAllStores).toHaveBeenCalledWith()
@@ -1149,4 +1153,30 @@ describe('useDeleteAllData', () => {
         expect(useWipeRecoveryStore.getState()).toBe(false)
         expect(clearAllStores).toHaveBeenCalledWith()
     })
+
+    it('reports no leftover data after a clean wipe', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        let outcome: unknown
+        await act(async () => {
+            outcome = await result.current.deleteAllData()
+        })
+
+        expect(outcome).toEqual({ hasLeftoverData: false })
+    })
+
+    it.each(['delete-all', 'duress'] as const)(
+        'tells a %s caller of wipeAllUserData nothing about leftover data',
+        async kind => {
+            mockClearDatabase.mockRejectedValueOnce(new Error('DB clear error'))
+            const { result } = renderHook(() => useDeleteAllData())
+
+            let outcome: unknown = 'unset'
+            await act(async () => {
+                outcome = await result.current.wipeAllUserData(kind)
+            })
+
+            expect(outcome).toBeUndefined()
+        },
+    )
 })
