@@ -64,9 +64,13 @@ const packUint11Groups = (bytes: Uint8Array, out: Uint16Array): void => {
 const checksumIndexOf = (seed: Uint8Array): number => {
     const digest = createHash(ALGO25_CHECKSUM_HASH).update(seed).digest()
     const index = new Uint16Array(1)
-    packUint11Groups(digest, index)
-    zeroBytes(digest)
-    return index[0]
+    try {
+        packUint11Groups(digest, index)
+        return index[0]
+    } finally {
+        zeroBytes(digest)
+        index.fill(0)
+    }
 }
 
 /**

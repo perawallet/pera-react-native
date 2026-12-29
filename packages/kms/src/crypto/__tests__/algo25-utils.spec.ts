@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
     algo25PublicKeyFromSeed,
     algo25SecretKeyToIndices,
@@ -150,5 +150,54 @@ describe('algo25SeedToIndices', () => {
 
         expect(digests).toHaveLength(1)
         expect(digests[0]).toEqual(Buffer.alloc(32))
+    })
+})
+
+describe('algo25 checksum scratch', () => {
+    const NativeUint16Array = Uint16Array
+
+    /** Collects the one-element buffers the encoding allocates. */
+    const captureScratch = ({ failsOnUse = false } = {}) => {
+        const scratch: Uint16Array[] = []
+        vi.stubGlobal(
+            'Uint16Array',
+            class extends NativeUint16Array {
+                constructor(length: number) {
+                    super(length)
+                    if (length === 1) scratch[scratch.length] = this
+                }
+
+                override get length(): number {
+                    if (failsOnUse && super.length === 1) {
+                        throw new Error('packing failed')
+                    }
+                    return super.length
+                }
+            },
+        )
+        return scratch
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
+
+    it('zeroes the checksum index it unpacks', () => {
+        const scratch = captureScratch()
+
+        algo25SeedToIndices(new Uint8Array(32).fill(9))
+
+        expect(scratch).toHaveLength(1)
+        expect(scratch[0][0]).toBe(0)
+    })
+
+    it('zeroes the digest even when packing it fails', () => {
+        digests.length = 0
+        captureScratch({ failsOnUse: true })
+
+        expect(() => algo25SeedToIndices(new Uint8Array(32))).toThrow(
+            'packing failed',
+        )
+        expect(digests).toEqual([Buffer.alloc(32)])
     })
 })
