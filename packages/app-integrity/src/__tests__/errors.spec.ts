@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { isExpectedError, reportCodeOf } from '@perawallet/wallet-core-shared'
 import {
     PlayIntegrityInternalError,
+    PlayIntegrityServiceDiedError,
     PlayStoreUnavailableError,
 } from '../errors'
 
@@ -53,6 +54,24 @@ describe('PlayIntegrityInternalError', () => {
         expect(reportCodeOf(error)).toBe(
             'app_integrity.ERR_APP_INTEGRITY_INTERNAL_ERROR',
         )
+        expect(error.message).toBe(native.message)
+        expect(error.originalError).toBe(native)
+    })
+})
+
+describe('PlayIntegrityServiceDiedError', () => {
+    it('is an expected error that keeps the native message, cause and a code of its own', () => {
+        const native = Object.assign(
+            new Error(
+                '[ExpoAppIntegrity]: ExpressIntegrityService : Binder has died.',
+            ),
+            { code: 'ERR_APP_INTEGRITY_UNKNOWN' },
+        )
+
+        const error = new PlayIntegrityServiceDiedError(native)
+
+        expect(isExpectedError(error)).toBe(true)
+        expect(reportCodeOf(error)).toBe('app_integrity.play_service_died')
         expect(error.message).toBe(native.message)
         expect(error.originalError).toBe(native)
     })

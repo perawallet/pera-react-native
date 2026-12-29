@@ -42,6 +42,21 @@ export class PlayIntegrityInternalError extends AppError {
     }
 }
 
+// The Play Store process died while the call was pending; Play gives that no integrity error code of its own.
+export class PlayIntegrityServiceDiedError extends AppError {
+    constructor(originalError: Error) {
+        super(
+            originalError.message,
+            {
+                severity: ErrorSeverity.LOW,
+                expected: true,
+                reportCode: 'app_integrity.play_service_died',
+            },
+            originalError,
+        )
+    }
+}
+
 // Guarded routes are down for this launch: attestation keeps failing and no earlier token is held.
 export class IntegrityTokenMissingError extends AppError {
     constructor(originalError: Error) {
