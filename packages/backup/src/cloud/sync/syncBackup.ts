@@ -12,6 +12,7 @@
 
 import {
     hasCustody,
+    hdIndexOf,
     isAccountsStoreTrustedForDeletion,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -87,7 +88,7 @@ const isMissedBy = (state: SyncState, account: WalletAccount): boolean => {
         hasCustody(account, 'local') &&
         addresses.length > 0 &&
         !isAccountHeldWithSecret(state, addresses) &&
-        !isAccountLeftOut(state, addresses)
+        !isAccountLeftOut(state, addresses, hdIndexOf(account) !== undefined)
     )
 }
 

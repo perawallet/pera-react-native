@@ -2211,6 +2211,74 @@ describe('syncBackup for an account another device deleted from the backup', () 
         expect(isAddressBackedUp(next, 'S')).toBe(true)
     })
 
+    describe('watched here, then imported from its recovery phrase', () => {
+        const watched: WalletAccount = {
+            id: 's',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'S' } },
+        }
+        const hdAccount: WalletAccount = {
+            id: 's',
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 0, keyIndex: 0 },
+            },
+            chains: { algorand: { address: 'S', keyPairId: 'k' } },
+        }
+        const HD_KEY = recordKey('SEED/0/0')
+        const readable: Partial<SyncEngineDeps> = {
+            serializeAccount: a =>
+                serializeAccountForBackup(a, {
+                    chainId: 'algorand',
+                    updatedAt: 1,
+                    hashAddress,
+                    resolveHd: async () => ({
+                        seedFirstDerivedAddress: 'SEED',
+                        publicKeyHex: 'aa',
+                        seedHex: 'bb',
+                        entropyHex: 'cc',
+                    }),
+                }),
+        }
+        const unreadable: Partial<SyncEngineDeps> = {
+            serializeAccount: async () => null,
+        }
+
+        it('backs up the imported account', async () => {
+            const deleted = await deletedElsewhere([watched])
+
+            const next = await syncWith(deleted, [hdAccount], readable)
+
+            expect(pushedKeys()).toContain(HD_KEY)
+            expect(next.lastSyncResult).toBe('SUCCESS')
+        })
+
+        it('ends incomplete while its key cannot be read', async () => {
+            const deleted = await deletedElsewhere([watched])
+
+            const next = await syncWith(deleted, [hdAccount], unreadable)
+
+            expect(next.lastSyncResult).toBe('INCOMPLETE')
+        })
+
+        it('succeeds with an unreadable key once its own record was left out', async () => {
+            const deleted = await syncWith(
+                await deletedElsewhere([watched]),
+                [hdAccount],
+                readable,
+            )
+            deleted.items[HD_KEY] = {
+                ...deleted.items[HD_KEY],
+                status: BackupItemStatus.IGNORED,
+            }
+
+            const next = await syncWith(deleted, [hdAccount], unreadable)
+
+            expect(next.lastSyncResult).toBe('SUCCESS')
+        })
+    })
+
     it('ends incomplete while its key cannot be read after it is imported again', async () => {
         const gone = await syncWith(await deletedElsewhere([account]), [])
 

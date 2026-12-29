@@ -21,7 +21,9 @@ import {
 import {
     accountRecordEntries,
     accountRecordSeedReference,
+    cachedRecordKinds,
     cachedRecordOverview,
+    cachedRecordSeedReference,
     isNewerAccountRecord,
     type CachedRecordChain,
 } from './accountRecord'
@@ -346,16 +348,27 @@ export const isAccountHeldWithSecret = (
     )
 }
 
+/** False for a record this build can't read in full. */
+const isRecordWithoutSeed = ({ record }: SyncItemState): boolean =>
+    cachedRecordKinds(record).length > 0 &&
+    cachedRecordSeedReference(record) === null
+
 /** Whether the user, here or on another device, took the account out of the
  *  backup. Its record decides; legacy items do only when it has none. */
 export const isAccountLeftOut = (
     { items }: SyncState,
     addresses: readonly string[],
+    isHd: boolean,
 ): boolean => {
     const named = Object.entries(items).filter(
         ([key, item]) =>
             isAccountKey(key) &&
-            addressesOfItem(item).some(address => addresses.includes(address)),
+            addressesOfItem(item).some(address =>
+                addresses.includes(address),
+            ) &&
+            // An HD account's record always names its seed, so one without a
+            // seed at its address belongs to an account held here before it.
+            !(isHd && isAccountRecordKey(key) && isRecordWithoutSeed(item)),
     )
     const records = named.filter(([key]) => isAccountRecordKey(key))
     const deciding = records.length > 0 ? records : named
