@@ -18,6 +18,7 @@ import v1 from '../__fixtures__/discover-favorites-store/v1.json'
 import v2 from '../__fixtures__/discover-favorites-store/v2.json'
 import v3 from '../__fixtures__/discover-favorites-store/v3.json'
 import v4 from '../__fixtures__/discover-favorites-store/v4.json'
+import v5 from '../__fixtures__/discover-favorites-store/v5.json'
 
 describe('discover-favorites-store migration', () => {
     it.each([
@@ -48,6 +49,7 @@ describe('discover-favorites-store migration', () => {
             },
         },
         { fixture: v4, expected: v4.state },
+        { fixture: v5, expected: v5.state },
     ])(
         'hydrates the v$fixture.version fixture to its migrated state',
         async ({ fixture, expected }) => {

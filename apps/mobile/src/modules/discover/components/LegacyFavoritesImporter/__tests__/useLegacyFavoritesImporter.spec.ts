@@ -45,11 +45,19 @@ describe('useLegacyFavoritesImporter', () => {
         expect(result.current.isActive).toBe(true)
     })
 
-    it('loads the Discover origin hardened, routing every scheme through the guard', () => {
+    it('opens an empty page on the Discover origin without requesting the site', () => {
+        const { result } = renderHook(() => useLegacyFavoritesImporter())
+
+        expect(result.current.webViewProps.source).toEqual({
+            html: '<html></html>',
+            baseUrl: config.discoverBaseUrl,
+        })
+    })
+
+    it('is hardened, routing every scheme through the guard', () => {
         const { result } = renderHook(() => useLegacyFavoritesImporter())
 
         expect(result.current.webViewProps).toMatchObject({
-            source: { uri: config.discoverBaseUrl },
             originWhitelist: ['*'],
             allowFileAccess: false,
             javaScriptCanOpenWindowsAutomatically: false,
@@ -121,13 +129,11 @@ describe('useLegacyFavoritesImporter', () => {
         )
     })
 
-    it('reports load and http errors', () => {
+    it('reports a load error', () => {
         const { result } = renderHook(() => useLegacyFavoritesImporter())
 
         result.current.webViewProps.onError()
-        result.current.webViewProps.onHttpError()
 
-        expect(onFailure).toHaveBeenNthCalledWith(1, 'load_error')
-        expect(onFailure).toHaveBeenNthCalledWith(2, 'http_error')
+        expect(onFailure).toHaveBeenCalledWith('load_error')
     })
 })
