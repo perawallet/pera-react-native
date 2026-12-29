@@ -11,38 +11,31 @@
  */
 
 import { useCallback, useState } from 'react'
-import type { FeePreset } from '@perawallet/wallet-core-chain-contract'
-import { useChainHasL1DataFee } from '@perawallet/wallet-core-chain-shared'
-import type { FeeRowProps } from './types'
 
-type UseGasFeeEditorResult = {
+type UseFeePresetPickerResult = {
     isExpanded: boolean
     toggleExpanded: () => void
-    selectPreset: (preset: FeePreset) => void
-    /** The max fee info says the fee includes the chain's L1 data fee. */
-    hasL1DataFee: boolean
+    selectPreset: (presetId: string) => void
 }
 
-// Local state, not a store: each review mounts closed, while the chosen speed
+// Local state, not a store: each review mounts closed, while the chosen preset
 // already persists in the send-funds store.
-export const useGasFeeEditor = ({
-    scope,
-    onPresetChange,
-}: Pick<FeeRowProps, 'scope' | 'onPresetChange'>): UseGasFeeEditorResult => {
+export const useFeePresetPicker = (
+    onPresetChange: (presetId: string) => void,
+): UseFeePresetPickerResult => {
     const [isExpanded, setIsExpanded] = useState(false)
-    const hasL1DataFee = useChainHasL1DataFee(scope.chainId)
 
     const toggleExpanded = useCallback(() => {
         setIsExpanded(current => !current)
     }, [])
 
     const selectPreset = useCallback(
-        (preset: FeePreset) => {
-            onPresetChange(preset)
+        (presetId: string) => {
+            onPresetChange(presetId)
             setIsExpanded(false)
         },
         [onPresetChange],
     )
 
-    return { isExpanded, toggleExpanded, selectPreset, hasL1DataFee }
+    return { isExpanded, toggleExpanded, selectPreset }
 }

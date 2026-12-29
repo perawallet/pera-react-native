@@ -15,7 +15,6 @@ import { useCallback } from 'react'
 import { Decimal } from 'decimal.js'
 import type {
     ChainScope,
-    FeePreset,
     UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -72,8 +71,8 @@ type SendTransactionParams = BaseSendParams & {
     sendMode: 'normal' | 'express' | 'sendAssetInbox'
     note?: string
     isCloseAccount?: boolean
-    /** The speed a gas-priced chain builds at; a flat-fee chain ignores it. */
-    feePreset?: FeePreset
+    /** The fee preset to build at; unset or unknown means the chain's default. */
+    feePresetId?: string
     /** Base units of the native asset: the most the sender confirmed paying. */
     maxFee?: Decimal
     /** The inbox quote the send was confirmed against; the chain adapter validates it. */
@@ -242,7 +241,7 @@ export const useTransactionSendFlow = (
                     },
                     {
                         scope,
-                        feePreset: params.feePreset,
+                        feePresetId: params.feePresetId,
                         maxFee: params.maxFee,
                     },
                 )
@@ -265,6 +264,7 @@ export const useTransactionSendFlow = (
                 note: params.note,
                 isCloseAccount: params.isCloseAccount,
                 fee: resolvedFee > suggestedMinFee ? resolvedFee : undefined,
+                feePresetId: params.feePresetId,
                 allowFeeReview: true,
             })
         },

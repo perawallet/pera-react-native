@@ -91,7 +91,17 @@ const fixtureTransferAdapter: TransferChainAdapter = {
     isZeroAddress: address => address === 'zero',
     getFeeEstimate: async (intent, ctx) => {
         assertOwnScope(intent, ctx)
-        return { assetRef: NATIVE, amount: new Decimal(21) }
+        return {
+            assetRef: NATIVE,
+            presets: [
+                {
+                    id: 'only',
+                    label: { key: i18nKey('fixture.fee') },
+                    amount: new Decimal(21),
+                },
+            ],
+            defaultPresetId: 'only',
+        }
     },
     spendableBalance: async ({ account, asset, scope, fee }) => {
         if (
@@ -135,6 +145,8 @@ transferContractTests(() => fixtureTransferAdapter, {
         hasReserve: false,
     },
     supportsReplacement: false,
+    canChooseFeePreset: false,
+    signsMaxFee: false,
     arrange: () => {
         balances.clear()
         balances.set('alice', new Decimal(1_000))

@@ -17,6 +17,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 import {
+    i18nKey,
     type FeeEstimate,
     type TransferIntent,
 } from '@perawallet/wallet-core-chain-contract'
@@ -39,7 +40,14 @@ const INTENT: TransferIntent = {
 }
 const ESTIMATE: FeeEstimate = {
     assetRef: { chainId: SCOPE.chainId, assetId: '0' },
-    amount: new Decimal(21_000),
+    presets: [
+        {
+            id: 'only',
+            label: { key: i18nKey('fixture.fee') },
+            amount: new Decimal(21_000),
+        },
+    ],
+    defaultPresetId: 'only',
 }
 
 const getFeeEstimate = vi.fn<TransferChainAdapter['getFeeEstimate']>()

@@ -23,7 +23,6 @@ import {
 import { renderHook, act } from '@testing-library/react'
 import { chainUiFor } from '@modules/chain-ui'
 import { useTransactionConfirmationScreen } from '../useTransactionConfirmationScreen'
-import { NeutralSendFeeSection } from '../NeutralSendFeeSection'
 import { Decimal } from 'decimal.js'
 import {
     useSelectedAccount,
@@ -293,6 +292,8 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
                     feeAmount: fee,
                     maxFeeAmount: fee,
                     presets: undefined,
+                    selectedPreset: fee && { id: 'only', amount: fee },
+                    canChoosePreset: false,
                     isPending,
                     isError: false,
                 }
@@ -347,8 +348,8 @@ describe('useTransactionConfirmationScreen', () => {
         setNote: vi.fn(),
         setDestination: vi.fn(),
         setOnFinished: vi.fn(),
-        feePreset: 'normal',
-        setFeePreset: vi.fn(),
+        feePresetId: undefined,
+        setFeePresetId: vi.fn(),
         isMaxAmount: false,
         setConfirmedMaxFee: vi.fn(),
         reset: vi.fn(),
@@ -622,10 +623,25 @@ describe('useTransactionConfirmationScreen', () => {
     })
 
     describe('fee coverage on a chain priced by its transfer adapter', () => {
+        const ETH_PRESETS = [
+            {
+                id: 'slow',
+                label: { key: i18nKey('send_funds.fee.slow') },
+                amount: new Decimal(100),
+            },
+            {
+                id: 'normal',
+                label: { key: i18nKey('send_funds.fee.normal') },
+                amount: new Decimal(300),
+                maxAmount: new Decimal(500),
+            },
+        ]
         const ETH_FEE = {
             feeAmount: new Decimal(300),
             maxFeeAmount: new Decimal(500),
-            presets: undefined,
+            presets: ETH_PRESETS,
+            selectedPreset: ETH_PRESETS[1],
+            canChoosePreset: true,
             isPending: false,
             isError: false,
             error: null,
@@ -748,7 +764,7 @@ describe('useTransactionConfirmationScreen', () => {
                 selectedAssetId: '0',
                 amount: new Decimal(600),
                 destination: 'DEST_ADDRESS',
-                feePreset: 'slow',
+                feePresetId: 'slow',
             })
             const { result: slower } = renderHook(() =>
                 useTransactionConfirmationScreen(),
@@ -806,7 +822,7 @@ describe('useTransactionConfirmationScreen', () => {
                     maxFeeAmount: new Decimal(400),
                 })
 
-                const { result } = reviewMax({ feePreset: 'slow' })
+                const { result } = reviewMax({ feePresetId: 'slow' })
 
                 expect(result.current.amount?.toFixed()).toBe('600')
                 expect(result.current.feeShortfall).toBeUndefined()
@@ -819,7 +835,7 @@ describe('useTransactionConfirmationScreen', () => {
                     maxFeeAmount: new Decimal(700),
                 })
 
-                const { result } = reviewMax({ feePreset: 'fast' })
+                const { result } = reviewMax({ feePresetId: 'fast' })
 
                 expect(result.current.amount?.toFixed()).toBe('300')
                 expect(result.current.feeShortfall).toBeUndefined()
@@ -1202,10 +1218,6 @@ describe('useTransactionConfirmationScreen', () => {
 
         it('asks a token send short of the fee for the native coin on its network, not a lower amount', () => {
             ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
-            ;(useSendFeeQuery as Mock).mockReturnValue({
-                ...ETH_FEE,
-                presets: {},
-            })
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(100), max: new Decimal(100) },
                 isPending: false,
@@ -1234,6 +1246,45 @@ describe('useTransactionConfirmationScreen', () => {
             )
         })
 
+        it.each([
+            ['a native send', '0'],
+            ['a token send', mockSelectedAssetId],
+        ])(
+            'never tells %s to pick a slower fee when there is no choice',
+            (_, assetId) => {
+                ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
+                ;(useSendFeeQuery as Mock).mockReturnValue({
+                    ...ETH_FEE,
+                    canChoosePreset: false,
+                })
+                ;(useSpendableBalanceQuery as Mock).mockReturnValue({
+                    data: { balance: new Decimal(100), max: new Decimal(100) },
+                    isPending: false,
+                })
+                ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
+                ;(useSendFunds as Mock).mockReturnValue({
+                    ...mockSendFundsState,
+                    selectedAssetId: assetId,
+                    amount: new Decimal(10),
+                    destination: 'DEST_ADDRESS',
+                })
+                ;(useAssetsQuery as Mock).mockReturnValue({
+                    data: new Map<string, unknown>([
+                        ['123', mockAsset],
+                        ['0', { ...NATIVE_ASSET, decimals: 0 }],
+                    ]),
+                })
+
+                const { result } = renderHook(() =>
+                    useTransactionConfirmationScreen(),
+                )
+
+                expect(result.current.feeShortfall?.body).toBe(
+                    'send_funds.confirmation.fee_shortfall.body_fixed_fee',
+                )
+            },
+        )
+
         it('blocks the send without a toast when the fee could not be estimated', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
@@ -1246,6 +1297,10 @@ describe('useTransactionConfirmationScreen', () => {
         })
 
         it('reports a token send short of the fee before signing on a chain with a send-flow adapter, naming no speed it lacks', async () => {
+            ;(useSendFeeQuery as Mock).mockReturnValue({
+                ...ETH_FEE,
+                canChoosePreset: false,
+            })
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(499) },
                 isPending: false,
@@ -1413,12 +1468,11 @@ describe('useTransactionConfirmationScreen', () => {
     })
 
     describe("the chain's send-confirmation sections", () => {
-        it("renders the sections from the send chain's family", () => {
-            const FeeSection = () => null
+        it("renders the section from the send chain's family", () => {
             const TrailingSection = () => null
             ;(getChainDescriptor as Mock).mockReturnValue({ family: 'evm' })
             ;(chainUiFor as Mock).mockReturnValue({
-                sendConfirmation: { FeeSection, TrailingSection },
+                sendConfirmation: { TrailingSection },
             })
 
             const { result } = renderHook(() =>
@@ -1426,7 +1480,6 @@ describe('useTransactionConfirmationScreen', () => {
             )
 
             expect(chainUiFor).toHaveBeenCalledWith('evm', 'algorand')
-            expect(result.current.FeeSection).toBe(FeeSection)
             expect(result.current.TrailingSection).toBe(TrailingSection)
             ;(getChainDescriptor as Mock).mockReturnValue({
                 family: 'algorand',
@@ -1434,12 +1487,11 @@ describe('useTransactionConfirmationScreen', () => {
             ;(chainUiFor as Mock).mockReturnValue({})
         })
 
-        it('shows the fee alone, with nothing after the balance, for a chain without sections', () => {
+        it('shows nothing after the balance for a chain without a section', () => {
             const { result } = renderHook(() =>
                 useTransactionConfirmationScreen(),
             )
 
-            expect(result.current.FeeSection).toBe(NeutralSendFeeSection)
             expect(result.current.TrailingSection).toBeUndefined()
         })
 
@@ -1607,7 +1659,9 @@ describe('useTransactionConfirmationScreen', () => {
             expect(result.current.amount).toEqual(mockAmount)
             expect(result.current.destination).toEqual(mockDestination)
             expect(result.current.note).toEqual(mockNote)
-            expect(result.current.feeAmount).toEqual(new Decimal(1000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(1000),
+            )
             expect(result.current.isFeePending).toBe(false)
             expect(result.current.currentBalance).toEqual(mockCurrentBalance)
             expect(result.current.currentBalancePending).toBe(false)
@@ -1638,7 +1692,7 @@ describe('useTransactionConfirmationScreen', () => {
                 selectedAssetId: mockSelectedAssetId,
                 amount: new Decimal('1.5'),
                 destination: 'RECEIVER',
-                feePreset: 'fast',
+                feePresetId: 'fast',
             })
 
             renderHook(() => useTransactionConfirmationScreen())
@@ -1649,21 +1703,22 @@ describe('useTransactionConfirmationScreen', () => {
                 assetId: mockSelectedAssetId,
                 recipient: 'RECEIVER',
                 amount: new Decimal(1_500_000),
-                feePreset: 'fast',
+                feePresetId: 'fast',
                 isLive: true,
             })
         })
 
         it("passes the chain's fee presets through to the fee row", () => {
-            const presets = {
-                slow: { amount: new Decimal(1), maxAmount: new Decimal(2) },
-                normal: { amount: new Decimal(3), maxAmount: new Decimal(4) },
-                fast: { amount: new Decimal(5), maxAmount: new Decimal(6) },
-            }
+            const presets = [
+                { id: 'slow', amount: new Decimal(1) },
+                { id: 'normal', amount: new Decimal(3) },
+            ]
             ;(useSendFeeQuery as Mock).mockReturnValueOnce({
                 feeAmount: new Decimal(3),
                 maxFeeAmount: new Decimal(4),
                 presets,
+                selectedPreset: presets[1],
+                canChoosePreset: true,
                 isPending: false,
             })
 
@@ -1672,24 +1727,23 @@ describe('useTransactionConfirmationScreen', () => {
             )
 
             expect(result.current.feePresets).toBe(presets)
-            expect(result.current.feeAmount).toEqual(new Decimal(3))
+            expect(result.current.selectedFeePreset).toBe(presets[1])
+            expect(result.current.canChooseFeePreset).toBe(true)
         })
 
-        it('passes the fee preset and its setter through from the send flow', () => {
-            const setFeePreset = vi.fn()
+        it('passes the setter of the chosen preset through from the send flow', () => {
+            const setFeePresetId = vi.fn()
             ;(useSendFunds as Mock).mockReturnValue({
                 ...mockSendFundsState,
-                feePreset: 'fast',
-                setFeePreset,
+                setFeePresetId,
             })
 
             const { result } = renderHook(() =>
                 useTransactionConfirmationScreen(),
             )
-            result.current.setFeePreset('slow')
+            result.current.setFeePresetId('slow')
 
-            expect(result.current.feePreset).toBe('fast')
-            expect(setFeePreset).toHaveBeenCalledWith('slow')
+            expect(setFeePresetId).toHaveBeenCalledWith('slow')
         })
     })
 
@@ -1721,7 +1775,9 @@ describe('useTransactionConfirmationScreen', () => {
                 'TEST_ADDRESS',
                 'algorand',
             )
-            expect(result.current.feeAmount).toEqual(new Decimal(3000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(3000),
+            )
             expect(result.current.isFeePending).toBe(false)
         })
 
@@ -1735,7 +1791,9 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            expect(result.current.feeAmount).toEqual(new Decimal(1000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(1000),
+            )
             expect(result.current.isFeePending).toBe(false)
         })
 
@@ -1749,7 +1807,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            expect(result.current.feeAmount).toBeUndefined()
+            expect(result.current.selectedFeePreset?.amount).toBeUndefined()
             expect(result.current.isFeePending).toBe(true)
         })
 
@@ -1768,7 +1826,9 @@ describe('useTransactionConfirmationScreen', () => {
             )
 
             expect(result.current.isQuantumFee).toBe(true)
-            expect(result.current.feeAmount).toEqual(new Decimal(3000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(3000),
+            )
         })
 
         it('does not flag a quantum fee for a standard signer', () => {
@@ -1786,7 +1846,9 @@ describe('useTransactionConfirmationScreen', () => {
             )
 
             expect(result.current.isQuantumFee).toBe(false)
-            expect(result.current.feeAmount).toEqual(new Decimal(1000))
+            expect(result.current.selectedFeePreset?.amount).toEqual(
+                new Decimal(1000),
+            )
         })
 
         it('flags a quantum fee when a standard sender is rekeyed to a quantum signer', () => {

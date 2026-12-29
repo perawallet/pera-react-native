@@ -3700,6 +3700,7 @@
             "max_fee_for_preset": "Maksimum ücret ({{preset}})",
             "max_fee_info": "Ağ ücretleri artarsa ödeyeceğin en yüksek tutar. Genellikle daha az ödersin.",
             "max_fee_info_l1": "Ağ ücretleri artarsa ödeyeceğin en yüksek tutar; işlemini Ethereum'a kaydetmek için alınan L1 veri ücreti de buna dahil. Genellikle daha az ödersin.",
+            "rate": "Ücret oranı",
             "wait_seconds": "~{{seconds}} sn",
             "wait_minutes": "~{{minutes}} dk",
             "show_options": "Ücret seçeneklerini gösterir"

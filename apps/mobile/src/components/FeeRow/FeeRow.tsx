@@ -10,36 +10,22 @@
  limitations under the License
  */
 
-import type { FeeModel } from '@perawallet/wallet-core-chain-contract'
-import { useChainFeeModel } from '@perawallet/wallet-core-chain-shared'
-import { FlatFeeRow } from './FlatFeeRow'
-import { GasFeeEditor } from './GasFeeEditor'
+import { FeePresetPicker } from './FeePresetPicker'
+import { SingleFeeRow } from './SingleFeeRow'
 import type { FeeRowProps } from './types'
-
-// Record keeps this exhaustive: a new fee model fails to compile until it
-// picks a row. A size-rate chain shows its single fee until it prices presets.
-const FEE_MODEL_HAS_PRESETS: Record<FeeModel, boolean> = {
-    flat: false,
-    gas: true,
-    rate: false,
-}
 
 export const FeeRow = ({
     scope,
-    amount,
     presets,
-    isLoading,
     selectedPreset,
+    canChoosePreset,
+    isLoading,
     onPresetChange,
     accessory,
 }: FeeRowProps) => {
-    const feeModel = useChainFeeModel(scope.chainId)
-
-    // Until presets arrive (loading, or none returned) the headline amount is
-    // the best fee to show.
-    if (FEE_MODEL_HAS_PRESETS[feeModel] && presets) {
+    if (canChoosePreset && presets && selectedPreset) {
         return (
-            <GasFeeEditor
+            <FeePresetPicker
                 scope={scope}
                 presets={presets}
                 selectedPreset={selectedPreset}
@@ -50,9 +36,9 @@ export const FeeRow = ({
     }
 
     return (
-        <FlatFeeRow
+        <SingleFeeRow
             scope={scope}
-            amount={amount}
+            selectedPreset={selectedPreset}
             isLoading={isLoading}
             accessory={accessory}
         />

@@ -13,13 +13,12 @@
 import { Decimal } from 'decimal.js'
 import { isAddress, isHex } from 'viem'
 import type { Address, Hex } from 'viem'
-import { FEE_PRESETS } from '@perawallet/wallet-core-chain-contract'
 import type {
-    FeePreset,
     KnownSpender,
     TransactionNative,
 } from '@perawallet/wallet-core-chain-contract'
 import type { EvmNftStandard } from '../blockchain/utils/caip19'
+import { EVM_FEE_PRESETS, type EvmFeePreset } from '../transfer/fee-presets'
 import { isRecord } from './adapter'
 import type {
     EvmContractAction,
@@ -44,7 +43,7 @@ export type EthereumPricedView = {
      * tier its tip reaches, with any OP-stack surcharge; display-only, and
      * absent when the request carried no estimate.
      */
-    feeEstimate?: { preset: FeePreset; amount: Decimal }
+    feeEstimate?: { preset: EvmFeePreset; amount: Decimal }
     /**
      * The node's gas estimate reverted and the call was queued with a fallback
      * gas limit, so the review warns it will likely fail. `reason` is the
@@ -381,7 +380,7 @@ const isRevertedEstimate = (value: unknown): boolean =>
 
 const isFeeEstimate = (value: unknown): boolean =>
     isRecord(value) &&
-    FEE_PRESETS.some(preset => preset === value.preset) &&
+    EVM_FEE_PRESETS.some(preset => preset === value.preset) &&
     Decimal.isDecimal(value.amount)
 
 const isOptionalDecimal = (value: unknown): boolean =>

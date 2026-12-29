@@ -233,33 +233,33 @@ describe('useSendFunds fee preset', () => {
         useSendFundsStore.getState().reset()
     })
 
-    it('starts at the normal preset', () => {
+    it("starts with no preset picked, which is the chain's default", () => {
         const { result } = renderHook(() => useSendFunds())
 
-        expect(result.current.feePreset).toBe('normal')
+        expect(result.current.feePresetId).toBeUndefined()
     })
 
     it('keeps the preset the user picks', () => {
         const { result } = renderHook(() => useSendFunds())
 
         act(() => {
-            result.current.setFeePreset('fast')
+            result.current.setFeePresetId('fast')
         })
 
-        expect(result.current.feePreset).toBe('fast')
+        expect(result.current.feePresetId).toBe('fast')
     })
 
-    it('returns to the normal preset when the send resets', () => {
+    it('forgets the picked preset when the send resets', () => {
         const { result } = renderHook(() => useSendFunds())
         act(() => {
-            result.current.setFeePreset('slow')
+            result.current.setFeePresetId('slow')
         })
 
         act(() => {
             result.current.reset()
         })
 
-        expect(result.current.feePreset).toBe('normal')
+        expect(result.current.feePresetId).toBeUndefined()
     })
 })
 

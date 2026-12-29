@@ -15,12 +15,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { render, fireEvent, screen, within } from '@test-utils/render'
 import { nativeAssetFor, type PeraAsset } from '@perawallet/wallet-core-assets'
-import type {
-    ChainScope,
-    FeePreset,
-    FeePresetEstimate,
+import { formatNumber } from '@perawallet/wallet-core-shared'
+import {
+    i18nKey,
+    type ChainId,
+    type ChainScope,
+    type FeePreset,
 } from '@perawallet/wallet-core-chain-contract'
-import { useChainFeeModel } from '@perawallet/wallet-core-chain-shared'
 import { PWText } from '@components/core'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { FeeRow, FEE_ROW_TEST_ID, type FeeRowProps } from '..'
@@ -29,8 +30,7 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-chain-shared')
     >()),
-    useChainFeeModel: vi.fn(),
-    useChainHasL1DataFee: () => false,
+    useChainHasL1DataFee: (chainId: string) => chainId === 'layer2chain',
 }))
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
@@ -60,6 +60,7 @@ vi.mock('@components/InfoButton', async () => {
 // Echo interpolation params so a label proves which values it was given.
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: () => ({
+        currentLanguage: 'en-US',
         t: (key: string, params?: Record<string, unknown>) =>
             params ? `${key} ${JSON.stringify(params)}` : key,
     }),
@@ -77,82 +78,195 @@ const NATIVE_ASSET = {
     decimals: 6,
 } as PeraAsset
 
-const estimate = (
+const preset = (
+    id: string,
     amount: number,
-    maxAmount: number,
-    estimatedWaitSeconds: number,
-): FeePresetEstimate => ({
+    extra: {
+        maxAmount?: number
+        estimatedWaitSeconds?: number
+    } = {},
+): FeePreset => ({
+    id,
+    label: { key: i18nKey(`send_funds.fee.${id}`) },
     amount: new Decimal(amount),
-    maxAmount: new Decimal(maxAmount),
-    estimatedWaitSeconds,
+    ...(extra.maxAmount !== undefined && {
+        maxAmount: new Decimal(extra.maxAmount),
+    }),
+    ...(extra.estimatedWaitSeconds !== undefined && {
+        estimatedWaitSeconds: extra.estimatedWaitSeconds,
+    }),
 })
 
-const PRESETS: Record<FeePreset, FeePresetEstimate> = {
-    slow: estimate(1000, 1500, 90),
-    normal: estimate(2000, 3000, 36),
-    fast: estimate(5000, 8000, 12),
-}
+const PRESETS = [
+    preset('slow', 1000, { maxAmount: 1500, estimatedWaitSeconds: 90 }),
+    preset('normal', 2000, { maxAmount: 3000, estimatedWaitSeconds: 36 }),
+    preset('fast', 5000, { maxAmount: 8000, estimatedWaitSeconds: 12 }),
+]
+
+const presetOf = (presets: readonly FeePreset[], id: string): FeePreset =>
+    presets.find(candidate => candidate.id === id)!
+
+const pickerProps = (
+    selectedId = 'normal',
+    presets: readonly FeePreset[] = PRESETS,
+): Partial<FeeRowProps> => ({
+    presets,
+    selectedPreset: presetOf(presets, selectedId),
+    canChoosePreset: true,
+})
+
+const singleProps = (only: FeePreset): Partial<FeeRowProps> => ({
+    presets: [only],
+    selectedPreset: only,
+    canChoosePreset: false,
+})
+
+const rowElement = (props: Partial<FeeRowProps> = {}) => (
+    <FeeRow
+        scope={SCOPE}
+        presets={undefined}
+        selectedPreset={undefined}
+        canChoosePreset={false}
+        isLoading={false}
+        onPresetChange={vi.fn()}
+        {...props}
+    />
+)
 
 const renderRow = (props: Partial<FeeRowProps> = {}) =>
-    render(
-        <FeeRow
-            scope={SCOPE}
-            amount={new Decimal(2000)}
-            isLoading={false}
-            selectedPreset='normal'
-            onPresetChange={vi.fn()}
-            {...props}
-        />,
-    )
+    render(rowElement(props))
 
-const isRadioSelected = (preset: FeePreset): boolean =>
-    screen.getByTestId(`fee_preset_${preset}-radio`).childElementCount > 0
+const isRadioSelected = (id: string): boolean =>
+    screen.getByTestId(`fee_preset_${id}-radio`).childElementCount > 0
+
+const showSourceAmountAsFiat = () =>
+    vi
+        .mocked(PreferredAmount)
+        .mockImplementation(({ testID, ...props }) => (
+            <PWText testID={testID}>
+                {'sourceAmount' in props
+                    ? props.sourceAmount?.toString()
+                    : undefined}
+            </PWText>
+        ))
 
 // A second press on the toggle inside 500 ms is swallowed by PWTouchableOpacity.
 const openSpeeds = () =>
     fireEvent.click(screen.getByTestId('fee_preset_toggle'))
 
+// The global mock stubs formatNumber, which a rate is written with.
+const { formatNumber: realFormatNumber } = await vi.importActual<
+    typeof import('@perawallet/wallet-core-shared')
+>('@perawallet/wallet-core-shared')
+
 describe('FeeRow', () => {
     beforeEach(() => {
+        vi.mocked(formatNumber).mockImplementation(realFormatNumber)
         vi.mocked(nativeAssetFor).mockReturnValue(NATIVE_ASSET)
         vi.mocked(PreferredAmount).mockReset()
     })
 
-    describe('on a flat-fee chain', () => {
-        beforeEach(() => {
-            vi.mocked(useChainFeeModel).mockReturnValue('flat')
-        })
+    describe('with a single preset', () => {
+        const flat = singleProps(preset('normal', 1000))
 
         it('shows the fee in display units with no preset choice', () => {
-            renderRow({ amount: new Decimal(1000), presets: PRESETS })
+            renderRow(flat)
 
             expect(screen.getByTestId(FEE_ROW_TEST_ID)).toBeTruthy()
             expect(screen.getByText(/0\.001/)).toBeTruthy()
-            expect(screen.queryByTestId(/^fee_preset_/)).toBeNull()
+            expect(
+                screen.queryByTestId(/^fee_(preset_|part_|rate|max)/),
+            ).toBeNull()
             expect(screen.queryByTestId('fee_preset_toggle')).toBeNull()
         })
 
-        it('shows the accessory beside the fee', () => {
-            renderRow({ accessory: <PWText>extra</PWText> })
+        it('offers no picker when the sender cannot choose between presets', () => {
+            renderRow({ ...pickerProps(), canChoosePreset: false })
 
-            expect(screen.getByText('extra')).toBeTruthy()
+            expect(screen.queryByTestId('fee_preset_toggle')).toBeNull()
+            expect(screen.queryByTestId('fee_preset_slow')).toBeNull()
+        })
+
+        it('shows the accessory beside the fee', () => {
+            renderRow({ ...flat, accessory: <PWText>extra</PWText> })
+
+            expect(screen.getAllByText('extra')).toHaveLength(1)
         })
 
         it('hides the amount while the fee loads', () => {
-            renderRow({ amount: new Decimal(1000), isLoading: true })
+            renderRow({ ...flat, isLoading: true })
 
             expect(screen.getByTestId(FEE_ROW_TEST_ID)).toBeTruthy()
             expect(screen.queryByText(/0\.001/)).toBeNull()
         })
-    })
 
-    describe('on a gas-priced chain', () => {
-        beforeEach(() => {
-            vi.mocked(useChainFeeModel).mockReturnValue('gas')
+        it.each([true, false])(
+            'keeps the single row with no amount while there is no preset, loading %s',
+            isLoading => {
+                renderRow({ isLoading })
+
+                expect(screen.getByTestId(FEE_ROW_TEST_ID)).toBeTruthy()
+                expect(screen.queryByText(/\d/)).toBeNull()
+                expect(screen.queryByTestId(/^fee_/)).toBeNull()
+            },
+        )
+
+        it('names no preset on the maximum fee, which is not a choice', () => {
+            renderRow(singleProps(preset('normal', 2000, { maxAmount: 3000 })))
+
+            expect(screen.getByText('send_funds.fee.max_fee')).toBeTruthy()
+            expect(screen.getByTestId('fee_preset_max').textContent).toMatch(
+                /0\.003/,
+            )
+            expect(screen.getByTestId('fee_max_info')).toBeTruthy()
         })
 
+        it('shows the rate of a preset the sender cannot choose', () => {
+            renderRow(
+                singleProps({
+                    ...preset('normal', 1000),
+                    rate: { value: new Decimal(2.5), unit: 'sat/vB' },
+                }),
+            )
+
+            expect(screen.getByTestId('fee_rate').textContent).toContain(
+                '2.5 sat/vB',
+            )
+            expect(screen.queryByTestId('fee_preset_toggle')).toBeNull()
+        })
+
+        it('lists what the fee is made of, such as a priority fee on top of the base fee', () => {
+            const withParts: FeePreset = {
+                ...preset('normal', 7000),
+                parts: [
+                    {
+                        label: { key: i18nKey('fee.part.base') },
+                        amount: new Decimal(5000),
+                    },
+                    {
+                        label: { key: i18nKey('fee.part.priority') },
+                        amount: new Decimal(2000),
+                    },
+                ],
+            }
+
+            renderRow(singleProps(withParts))
+
+            const base = screen.getByTestId('fee_part_0').textContent
+            const priority = screen.getByTestId('fee_part_1').textContent
+            expect(base).toContain('fee.part.base')
+            expect(base).toContain('0.005')
+            expect(priority).toContain('fee.part.priority')
+            expect(priority).toContain('0.002')
+            expect(screen.queryByTestId('fee_preset_toggle')).toBeNull()
+            expect(screen.queryByTestId('fee_preset_max')).toBeNull()
+            expect(screen.queryByTestId('fee_rate')).toBeNull()
+        })
+    })
+
+    describe('with presets the sender picks between', () => {
         it('shows the selected speed and its fee closed, with no speed list', () => {
-            renderRow({ presets: PRESETS })
+            renderRow(pickerProps())
 
             const toggle = screen.getByTestId('fee_preset_toggle')
             expect(toggle.textContent).toContain('send_funds.fee.normal')
@@ -166,7 +280,7 @@ describe('FeeRow', () => {
         })
 
         it('names a speed chosen earlier when it renders closed', () => {
-            renderRow({ presets: PRESETS, selectedPreset: 'fast' })
+            renderRow(pickerProps('fast'))
 
             expect(
                 screen.getByTestId('fee_preset_selected_label').textContent,
@@ -177,7 +291,7 @@ describe('FeeRow', () => {
         })
 
         it('opens the list when the fee is pressed', () => {
-            renderRow({ presets: PRESETS })
+            renderRow(pickerProps())
 
             openSpeeds()
 
@@ -192,7 +306,7 @@ describe('FeeRow', () => {
         })
 
         it('lists slow, normal and fast in that order with their amounts', () => {
-            renderRow({ presets: PRESETS })
+            renderRow(pickerProps())
             openSpeeds()
 
             const presetIds = screen
@@ -219,7 +333,7 @@ describe('FeeRow', () => {
         })
 
         it("shows each preset's expected wait", () => {
-            renderRow({ presets: PRESETS })
+            renderRow(pickerProps())
             openSpeeds()
 
             expect(screen.getByTestId('fee_preset_slow_wait').textContent).toBe(
@@ -231,7 +345,7 @@ describe('FeeRow', () => {
         })
 
         it('writes the unit after each amount, apart from the tier label', () => {
-            renderRow({ presets: PRESETS })
+            renderRow(pickerProps())
             openSpeeds()
 
             // The shared-package stub of formatCurrency prefixes the currency
@@ -244,7 +358,7 @@ describe('FeeRow', () => {
         })
 
         it('wraps the fee amounts instead of cutting them to one line', () => {
-            renderRow({ presets: PRESETS })
+            renderRow(pickerProps())
             openSpeeds()
 
             for (const testID of [
@@ -259,16 +373,8 @@ describe('FeeRow', () => {
         })
 
         it('prices every preset and the maximum fee in the preferred currency', () => {
-            vi.mocked(PreferredAmount).mockImplementation(
-                ({ testID, ...props }) => (
-                    <PWText testID={testID}>
-                        {'sourceAmount' in props
-                            ? props.sourceAmount?.toString()
-                            : undefined}
-                    </PWText>
-                ),
-            )
-            renderRow({ presets: PRESETS, selectedPreset: 'normal' })
+            showSourceAmountAsFiat()
+            renderRow(pickerProps('normal'))
             openSpeeds()
 
             const fiat = (testID: string) =>
@@ -286,7 +392,7 @@ describe('FeeRow', () => {
         })
 
         it('names the selected preset on the maximum fee and explains it', () => {
-            renderRow({ presets: PRESETS, selectedPreset: 'fast' })
+            renderRow(pickerProps('fast'))
 
             expect(
                 screen.getByText(
@@ -298,7 +404,7 @@ describe('FeeRow', () => {
         })
 
         it('marks only the selected preset', () => {
-            renderRow({ presets: PRESETS, selectedPreset: 'normal' })
+            renderRow(pickerProps('normal'))
             openSpeeds()
 
             expect(isRadioSelected('normal')).toBe(true)
@@ -308,7 +414,7 @@ describe('FeeRow', () => {
 
         it('reports the pressed speed and closes the list', () => {
             const onPresetChange = vi.fn()
-            renderRow({ presets: PRESETS, onPresetChange })
+            renderRow({ ...pickerProps(), onPresetChange })
             openSpeeds()
 
             fireEvent.click(screen.getByTestId('fee_preset_fast'))
@@ -319,19 +425,18 @@ describe('FeeRow', () => {
         })
 
         it('keeps the list open and re-prices it when the presets update', () => {
-            const { rerender } = renderRow({ presets: PRESETS })
+            const { rerender } = renderRow(pickerProps())
             openSpeeds()
 
-            rerender(
-                <FeeRow
-                    scope={SCOPE}
-                    amount={new Decimal(2500)}
-                    presets={{ ...PRESETS, normal: estimate(2500, 3500, 36) }}
-                    isLoading={false}
-                    selectedPreset='normal'
-                    onPresetChange={vi.fn()}
-                />,
+            const repriced = PRESETS.map(current =>
+                current.id === 'normal'
+                    ? preset('normal', 2500, {
+                          maxAmount: 3500,
+                          estimatedWaitSeconds: 36,
+                      })
+                    : current,
             )
+            rerender(rowElement(pickerProps('normal', repriced)))
 
             expect(screen.getByTestId('fee_preset_slow')).toBeTruthy()
             expect(
@@ -346,24 +451,12 @@ describe('FeeRow', () => {
         })
 
         it("shows the selected preset's maximum fee", () => {
-            const { rerender } = renderRow({
-                presets: PRESETS,
-                selectedPreset: 'normal',
-            })
+            const { rerender } = renderRow(pickerProps('normal'))
             expect(screen.getByTestId('fee_preset_max').textContent).toMatch(
                 /0\.003/,
             )
 
-            rerender(
-                <FeeRow
-                    scope={SCOPE}
-                    amount={new Decimal(5000)}
-                    presets={PRESETS}
-                    isLoading={false}
-                    selectedPreset='fast'
-                    onPresetChange={vi.fn()}
-                />,
-            )
+            rerender(rowElement(pickerProps('fast')))
 
             expect(screen.getByTestId('fee_preset_max').textContent).toMatch(
                 /0\.008/,
@@ -372,11 +465,9 @@ describe('FeeRow', () => {
 
         it('keeps presets with equal amounts individually selectable', () => {
             const onPresetChange = vi.fn()
-            renderRow({
-                presets: { ...PRESETS, slow: PRESETS.normal },
-                selectedPreset: 'slow',
-                onPresetChange,
-            })
+            const normal = presetOf(PRESETS, 'normal')
+            const twins = [{ ...normal, id: 'slow' }, normal]
+            renderRow({ ...pickerProps('slow', twins), onPresetChange })
             openSpeeds()
 
             expect(isRadioSelected('slow')).toBe(true)
@@ -387,20 +478,62 @@ describe('FeeRow', () => {
             expect(onPresetChange).toHaveBeenCalledWith('normal')
         })
 
-        it('falls back to the single fee when the estimate has no presets', () => {
-            renderRow({ amount: new Decimal(1000), presets: undefined })
+        it('shows no wait, rate, part or maximum line a preset does not describe', () => {
+            const bare = [preset('slow', 1000), preset('fast', 5000)]
+            renderRow(pickerProps('slow', bare))
+            openSpeeds()
 
-            expect(screen.getByText(/0\.001/)).toBeTruthy()
-            expect(screen.queryByTestId(/^fee_preset_/)).toBeNull()
+            expect(screen.queryByTestId(/_wait$|_rate$|^fee_part_/)).toBeNull()
+            expect(screen.queryByTestId('fee_rate')).toBeNull()
+            expect(screen.queryByTestId('fee_preset_max')).toBeNull()
+            expect(screen.queryByTestId('fee_max_info')).toBeNull()
         })
-    })
 
-    it('shows the single fee on a size-rate chain', () => {
-        vi.mocked(useChainFeeModel).mockReturnValue('rate')
+        it('keeps the accessory when the preset has no maximum fee', () => {
+            const bare = [preset('slow', 1000), preset('fast', 5000)]
 
-        renderRow({ amount: new Decimal(1000), presets: PRESETS })
+            renderRow({
+                ...pickerProps('slow', bare),
+                accessory: <PWText>extra</PWText>,
+            })
 
-        expect(screen.getByText(/0\.001/)).toBeTruthy()
-        expect(screen.queryByTestId(/^fee_preset_/)).toBeNull()
+            expect(screen.getByText('extra')).toBeTruthy()
+        })
+
+        it('shows size-rate presets with their rate and no maximum fee', () => {
+            const rated = ['slow', 'normal', 'fast'].map((id, index) => ({
+                ...preset(id, 1000 * (index + 1), {
+                    estimatedWaitSeconds: 600,
+                }),
+                rate: { value: new Decimal(index + 1.5), unit: 'sat/vB' },
+            }))
+            renderRow(pickerProps('normal', rated))
+
+            expect(screen.getByTestId('fee_rate').textContent).toContain(
+                '2.5 sat/vB',
+            )
+
+            openSpeeds()
+
+            expect(screen.getByTestId('fee_preset_slow_rate').textContent).toBe(
+                '1.5 sat/vB',
+            )
+            expect(screen.getByTestId('fee_preset_fast_rate').textContent).toBe(
+                '3.5 sat/vB',
+            )
+            expect(screen.queryByTestId('fee_preset_max')).toBeNull()
+        })
+
+        it.each([
+            ['layer2chain', 'send_funds.fee.max_fee_info_l1'],
+            ['testchain', 'send_funds.fee.max_fee_info'],
+        ])('explains the maximum fee on %s', (chainId, info) => {
+            renderRow({
+                ...pickerProps(),
+                scope: { ...SCOPE, chainId: chainId as ChainId },
+            })
+
+            expect(screen.getByText(info)).toBeTruthy()
+        })
     })
 })

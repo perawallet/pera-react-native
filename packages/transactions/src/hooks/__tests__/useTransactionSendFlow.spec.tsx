@@ -82,6 +82,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 const fakeSendFlowAdapter: SendFlowChainAdapter = {
     chainId: 'algorand',
     buildTransferTxs: mockBuildTransfer,
+    minFeeEstimate: vi.fn(),
     transactionFee: vi.fn(() => new Decimal(1000)),
     express: { buildTxs: mockBuildExpress },
     assetInbox: {
@@ -206,6 +207,30 @@ describe('useTransactionSendFlow', () => {
                     description: 'Send transaction',
                 },
             }),
+        )
+    })
+
+    it('hands the chosen fee preset to the send-flow adapter', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            }),
+        )
+        await act(async () => {
+            await result.current.execute({
+                params: {
+                    sendMode: 'normal',
+                    sender: SENDER_ACCOUNT,
+                    receiver: 'B',
+                    asset: { assetId: '0', decimals: 6 } as any,
+                    amount: new Decimal(1),
+                    feePresetId: 'fast',
+                },
+            })
+        })
+        expect(mockBuildTransfer).toHaveBeenCalledWith(
+            expect.objectContaining({ feePresetId: 'fast' }),
         )
     })
 
@@ -867,7 +892,7 @@ describe('useTransactionSendFlow', () => {
                         asset: { assetId: 'native', decimals: 18 } as any,
                         amount: new Decimal('0.5'),
                         note: 'memo',
-                        feePreset: 'fast',
+                        feePresetId: 'fast',
                         maxFee: new Decimal('1000000'),
                     },
                 })
@@ -883,7 +908,7 @@ describe('useTransactionSendFlow', () => {
                     amount: new Decimal('500000000000000000'),
                     note: 'memo',
                 },
-                { scope, feePreset: 'fast', maxFee: new Decimal('1000000') },
+                { scope, feePresetId: 'fast', maxFee: new Decimal('1000000') },
             )
             expect(mockSubmit).toHaveBeenCalledWith(
                 expect.objectContaining({ scope, unsignedTxs: [TXN] }),
@@ -970,6 +995,7 @@ describe('useTransactionSendFlow', () => {
             sendFlowChainAdapters.register({
                 chainId: 'algorand',
                 buildTransferTxs: mockBuildTransfer,
+                minFeeEstimate: vi.fn(),
                 transactionFee: vi.fn(),
             })
             const { result } = renderHook(() =>

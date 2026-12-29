@@ -10,9 +10,18 @@
  limitations under the License
  */
 
-import { FeeRow, type FeeRowProps } from '@components/FeeRow'
+import type { FeeRate } from '@perawallet/wallet-core-chain-contract'
+import { formatNumber } from '@perawallet/wallet-core-shared'
 
-// Ethereum prices each speed separately, so its fee row carries the preset picker.
-export const EthereumSendFeeSection = (props: FeeRowProps) => (
-    <FeeRow {...props} />
-)
+// Never rounded: the rate is what the sender compares between presets.
+export const describeFeeRate = (
+    { value, unit }: FeeRate,
+    locale: string,
+): string => {
+    const { sign, integer, fraction } = formatNumber(
+        value,
+        value.decimalPlaces(),
+        locale,
+    )
+    return `${sign}${integer}${fraction} ${unit}`
+}

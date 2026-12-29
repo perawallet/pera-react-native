@@ -45,7 +45,7 @@ export const useStyles = makeStyles(theme => ({
     amountText: {
         textAlign: 'right',
     },
-    maxFeeRow: {
+    detailRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
@@ -54,7 +54,7 @@ export const useStyles = makeStyles(theme => ({
     chevronExpanded: {
         transform: [{ rotate: '180deg' }],
     },
-    maxFeeLabel: {
+    detailLabel: {
         flexShrink: 1,
         flexDirection: 'row',
         flexWrap: 'wrap',

@@ -14,7 +14,11 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    i18nKey,
+    type ChainScope,
+    type FeeEstimate,
+} from '@perawallet/wallet-core-chain-contract'
 import { useMinFeeForSender } from '@perawallet/wallet-core-signing'
 import { sendFlowChainAdapters } from '../../chain-adapter'
 import { useTransferFeeEstimateQuery } from '../useTransferFeeEstimateQuery'
@@ -25,7 +29,12 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
 }))
 
 vi.mock('../../chain-adapter', () => ({
-    sendFlowChainAdapters: { has: vi.fn() },
+    sendFlowChainAdapters: { has: vi.fn(), get: vi.fn() },
+}))
+
+const protocol = vi.hoisted(() => ({ canChooseFeePreset: true }))
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    getChainDescriptor: () => ({ protocol }),
 }))
 
 vi.mock('../useTransferFeeEstimateQuery', () => ({
@@ -35,23 +44,59 @@ vi.mock('../useTransferFeeEstimateQuery', () => ({
 const ALGORAND: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 const ETHEREUM: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 
-const PRESETS = {
-    slow: {
-        amount: new Decimal(10),
-        maxAmount: new Decimal(20),
-        estimatedWaitSeconds: 60,
-    },
-    normal: {
-        amount: new Decimal(30),
-        maxAmount: new Decimal(40),
-        estimatedWaitSeconds: 36,
-    },
-    fast: {
-        amount: new Decimal(50),
-        maxAmount: new Decimal(60),
-        estimatedWaitSeconds: 12,
-    },
+const preset = (
+    id: string,
+    amount: number,
+    maxAmount?: number,
+): FeeEstimate['presets'][number] => ({
+    id,
+    label: { key: i18nKey(`fee.${id}`) },
+    amount: new Decimal(amount),
+    ...(maxAmount !== undefined && { maxAmount: new Decimal(maxAmount) }),
+})
+
+const ESTIMATE: FeeEstimate = {
+    assetRef: { chainId: 'ethereum', assetId: 'native' },
+    presets: [
+        preset('slow', 10, 20),
+        preset('normal', 30, 40),
+        preset('fast', 50, 60),
+    ],
+    defaultPresetId: 'normal',
 }
+
+const minFeeEstimate = (minFee: Decimal): FeeEstimate => ({
+    assetRef: { chainId: 'algorand', assetId: '0' },
+    presets: [preset('only', minFee.toNumber())],
+    defaultPresetId: 'only',
+})
+
+const givenEstimate = (data: FeeEstimate) =>
+    (useTransferFeeEstimateQuery as Mock).mockReturnValue({
+        data,
+        isPending: false,
+        isError: false,
+    })
+
+const renderEthereum = (feePresetId?: string) =>
+    renderHook(() =>
+        useSendFeeQuery({
+            scope: ETHEREUM,
+            senderAddress: '0xSENDER',
+            assetId: 'native',
+            feePresetId,
+        }),
+    )
+
+const renderAlgorand = (feePresetId?: string) =>
+    renderHook(() =>
+        useSendFeeQuery({
+            scope: ALGORAND,
+            senderAddress: 'SENDER',
+            assetId: '0',
+            feePresetId,
+        }),
+    )
 
 const mockRefresh = vi.fn()
 const mockMinFeeRefresh = vi.fn()
@@ -66,6 +111,10 @@ const minFeeResult = {
 describe('useSendFeeQuery', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        protocol.canChooseFeePreset = true
+        ;(sendFlowChainAdapters.get as Mock).mockReturnValue({
+            minFeeEstimate,
+        })
         ;(sendFlowChainAdapters.has as Mock).mockImplementation(
             (chainId: string) => chainId === 'algorand',
         )
@@ -89,7 +138,7 @@ describe('useSendFeeQuery', () => {
                 scope: ALGORAND,
                 senderAddress: 'SENDER',
                 assetId: '0',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -100,7 +149,9 @@ describe('useSendFeeQuery', () => {
         expect(result.current).toEqual({
             feeAmount: new Decimal(3000),
             maxFeeAmount: new Decimal(3000),
-            presets: undefined,
+            presets: minFeeEstimate(new Decimal(3000)).presets,
+            selectedPreset: preset('only', 3000),
+            canChoosePreset: false,
             isPending: false,
             isError: false,
             error: null,
@@ -115,7 +166,7 @@ describe('useSendFeeQuery', () => {
                 scope: ETHEREUM,
                 senderAddress: '0xSENDER',
                 assetId: 'native',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -137,7 +188,7 @@ describe('useSendFeeQuery', () => {
                 scope: ALGORAND,
                 senderAddress: 'SENDER',
                 assetId: '0',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -155,7 +206,7 @@ describe('useSendFeeQuery', () => {
                 scope: ALGORAND,
                 senderAddress: 'SENDER',
                 assetId: '0',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -173,7 +224,7 @@ describe('useSendFeeQuery', () => {
                 assetId: 'native',
                 recipient: '0xRECEIVER',
                 amount: new Decimal(5),
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -198,7 +249,7 @@ describe('useSendFeeQuery', () => {
                 scope: ETHEREUM,
                 senderAddress: '0xSENDER',
                 assetId: 'native',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -219,7 +270,7 @@ describe('useSendFeeQuery', () => {
                 scope: ETHEREUM,
                 senderAddress: '0xSENDER',
                 assetId: 'native',
-                feePreset: 'normal',
+                feePresetId: 'normal',
                 isLive: true,
             }),
         )
@@ -231,28 +282,71 @@ describe('useSendFeeQuery', () => {
     })
 
     it("reads the chosen preset's expected and most-chargeable fee", () => {
-        ;(useTransferFeeEstimateQuery as Mock).mockReturnValue({
-            data: {
-                assetRef: { chainId: 'ethereum', assetId: 'native' },
-                amount: PRESETS.normal.amount,
-                presets: PRESETS,
-            },
-            isPending: false,
-            isError: false,
-        })
+        givenEstimate(ESTIMATE)
 
-        const { result } = renderHook(() =>
-            useSendFeeQuery({
-                scope: ETHEREUM,
-                senderAddress: '0xSENDER',
-                assetId: 'native',
-                feePreset: 'fast',
-            }),
-        )
+        const { result } = renderEthereum('fast')
 
         expect(result.current.feeAmount).toEqual(new Decimal(50))
         expect(result.current.maxFeeAmount).toEqual(new Decimal(60))
-        expect(result.current.presets).toBe(PRESETS)
+        expect(result.current.selectedPreset).toBe(ESTIMATE.presets[2])
+        expect(result.current.presets).toBe(ESTIMATE.presets)
+        expect(result.current.canChoosePreset).toBe(true)
+    })
+
+    it.each([undefined, 'a-preset-from-another-chain'])(
+        "prices the chain's default preset when the chosen id is %s",
+        feePresetId => {
+            givenEstimate(ESTIMATE)
+
+            const { result } = renderEthereum(feePresetId)
+
+            expect(result.current.selectedPreset).toBe(ESTIMATE.presets[1])
+            expect(result.current.feeAmount).toEqual(new Decimal(30))
+        },
+    )
+
+    it('takes the expected fee as the most chargeable on a preset with no maximum', () => {
+        givenEstimate({
+            ...ESTIMATE,
+            presets: [preset('normal', 30), preset('fast', 50)],
+        })
+
+        const { result } = renderEthereum()
+
+        expect(result.current.maxFeeAmount).toEqual(new Decimal(30))
+    })
+
+    it('offers no choice between presets when the estimate has a single one', () => {
+        givenEstimate({ ...ESTIMATE, presets: [preset('normal', 30)] })
+
+        const { result } = renderEthereum()
+
+        expect(result.current.canChoosePreset).toBe(false)
+    })
+
+    it('offers no choice on a chain that does not let the sender pick', () => {
+        protocol.canChooseFeePreset = false
+        givenEstimate(ESTIMATE)
+
+        const { result } = renderEthereum()
+
+        expect(result.current.canChoosePreset).toBe(false)
+    })
+
+    it('has no preset until the fee parameters of a send-flow chain load', () => {
+        const { result } = renderAlgorand()
+
+        expect(result.current.presets).toBeUndefined()
+        expect(result.current.selectedPreset).toBeUndefined()
+        expect(result.current.canChoosePreset).toBe(false)
+    })
+
+    it('has no preset until the transfer estimate lands', () => {
+        const { result } = renderEthereum()
+
+        expect(result.current.presets).toBeUndefined()
+        expect(result.current.selectedPreset).toBeUndefined()
+        expect(result.current.canChoosePreset).toBe(false)
     })
 
     it('estimates nothing until the sender and asset are known', () => {
@@ -261,7 +355,7 @@ describe('useSendFeeQuery', () => {
                 scope: ETHEREUM,
                 senderAddress: undefined,
                 assetId: 'native',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 
@@ -286,7 +380,7 @@ describe('useSendFeeQuery', () => {
                 scope: ETHEREUM,
                 senderAddress: '0xSENDER',
                 assetId: 'native',
-                feePreset: 'normal',
+                feePresetId: 'normal',
             }),
         )
 

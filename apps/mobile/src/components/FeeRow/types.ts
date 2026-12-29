@@ -11,11 +11,9 @@
  */
 
 import type { ReactNode } from 'react'
-import type { Decimal } from 'decimal.js'
 import type {
     ChainScope,
     FeePreset,
-    FeePresetEstimate,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
@@ -23,13 +21,12 @@ export const FEE_ROW_TEST_ID = 'transaction_fee_row'
 
 export type FeeRowProps = {
     scope: ChainScope
-    /** Base units of the chain's native asset: the headline fee. */
-    amount: Optional<Decimal>
-    /** Base units of the chain's native asset. Set by a chain whose fee model has presets. */
-    presets?: Record<FeePreset, FeePresetEstimate>
+    /** Unset until the fee is known. */
+    presets: Optional<readonly FeePreset[]>
+    selectedPreset: Optional<FeePreset>
+    canChoosePreset: boolean
     isLoading: boolean
-    selectedPreset: FeePreset
-    onPresetChange: (preset: FeePreset) => void
+    onPresetChange: (presetId: string) => void
     /** Rendered beside the fee. */
     accessory?: ReactNode
 }

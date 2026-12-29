@@ -108,6 +108,7 @@ describe('useSubmitDelegationMutation', () => {
         sendFlowChainAdapters.register({
             chainId: 'algorand',
             buildTransferTxs: vi.fn(),
+            minFeeEstimate: vi.fn(),
             transactionFee: vi.fn(),
             delegation: { buildTx: mockBuildRekeyTx },
         })
@@ -575,6 +576,7 @@ describe('useSubmitDelegationMutation', () => {
         sendFlowChainAdapters.register({
             chainId: 'algorand',
             buildTransferTxs: vi.fn(),
+            minFeeEstimate: vi.fn(),
             transactionFee: vi.fn(),
         })
 

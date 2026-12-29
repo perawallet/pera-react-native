@@ -36,10 +36,7 @@ import {
     useSpendableBalanceQuery,
     type ChainNotice,
 } from '@perawallet/wallet-core-transactions'
-import {
-    getChainDescriptor,
-    useChainFeeModel,
-} from '@perawallet/wallet-core-chain-shared'
+import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { useSendDestinationRouter } from '../useSendDestinationRouter'
 import { useToast } from '@hooks/useToast'
@@ -79,7 +76,7 @@ export const useInputScreen = () => {
         pendingAmountBaseUnits,
         destination,
         shouldContinueToConfirm,
-        feePreset,
+        feePresetId,
         setAmount,
         setPendingAmountBaseUnits,
         setIsCloseAccount,
@@ -228,7 +225,7 @@ export const useInputScreen = () => {
         scope,
         senderAddress: selectedAddress,
         assetId: isFeeReserved ? selectedAssetId : undefined,
-        feePreset,
+        feePresetId,
     })
     const reservedFee = isFeeReserved ? maxFeeAmount : ZERO
     const { hasInternet } = useNetworkStatus()
@@ -608,10 +605,11 @@ export const useInputScreen = () => {
     const canAddNote =
         getChainDescriptor(scope.chainId).protocol.maxNoteBytes !== undefined
 
-    const feeModel = useChainFeeModel(scope.chainId)
-    // Only a chain that prices gas holds back more than the fee it charges.
+    // Only a chain whose signed fee is a ceiling holds back more than it charges.
     const isFeeReserveHintVisible =
-        isMaxApplied && feeModel === 'gas' && isNativeAssetId(selectedAssetId)
+        isMaxApplied &&
+        getChainDescriptor(scope.chainId).protocol.signsMaxFee &&
+        isNativeAssetId(selectedAssetId)
 
     const assetDecimalsRef = useRef(asset?.decimals)
     assetDecimalsRef.current = asset?.decimals

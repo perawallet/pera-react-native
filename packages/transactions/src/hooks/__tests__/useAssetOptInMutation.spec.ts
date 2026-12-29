@@ -92,6 +92,7 @@ describe('useAssetOptInMutation', () => {
         sendFlowChainAdapters.register({
             chainId: 'algorand',
             buildTransferTxs: vi.fn(),
+            minFeeEstimate: vi.fn(),
             transactionFee: tx =>
                 new Decimal(String((tx as unknown as { fee: bigint }).fee)),
             assetHolding: {

@@ -119,6 +119,7 @@ describe('useSendDestinationRouter', () => {
         sendFlowChainAdapters.register({
             chainId: 'algorand',
             buildTransferTxs: vi.fn(),
+            minFeeEstimate: vi.fn(),
             transactionFee: vi.fn(),
         })
         transferChainAdapters.register({

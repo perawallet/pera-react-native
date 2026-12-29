@@ -13,10 +13,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
-    FEE_PRESETS,
     type AssetOptInIntent,
     type BuildContext,
     type ChainId,
+    type FeePreset,
     type TransferIntent,
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
@@ -49,6 +49,10 @@ export interface TransferContractFixtures {
     }
     /** The chain descriptor's `protocol.supportsReplacement`. */
     supportsReplacement: boolean
+    /** The chain descriptor's `protocol.canChooseFeePreset`. When set, `arrange()` prices the presets apart. */
+    canChooseFeePreset: boolean
+    /** The chain descriptor's `protocol.signsMaxFee`. */
+    signsMaxFee: boolean
     /** Installs the node handlers and synced state each test needs. */
     arrange(): void
 }
@@ -173,39 +177,92 @@ export const transferContractTests = (
             })
         }
 
-        it('estimates the fee as a whole, positive amount of the native asset', async () => {
-            const estimate = await makeAdapter().getFeeEstimate(
-                nativeTransfer,
-                context,
-            )
+        const estimateFee = () =>
+            makeAdapter().getFeeEstimate(nativeTransfer, context)
 
-            expect(estimate.assetRef).toEqual(nativeTransfer.assetRef)
-            expect(estimate.amount.gt(0)).toBe(true)
-            expect(estimate.amount.isInteger()).toBe(true)
-            const { presets } = estimate
-            if (presets) {
-                expect(estimate.amount.equals(presets.normal.amount)).toBe(true)
-                expect(presets.slow.amount.lte(presets.normal.amount)).toBe(
-                    true,
-                )
-                expect(presets.normal.amount.lte(presets.fast.amount)).toBe(
-                    true,
-                )
-                for (const preset of FEE_PRESETS) {
-                    const { amount, maxAmount, estimatedWaitSeconds } =
-                        presets[preset]
-                    expect(amount.isInteger() && maxAmount.isInteger()).toBe(
+        it('offers fee presets in the native asset, one of them the default', async () => {
+            const { assetRef, presets, defaultPresetId } = await estimateFee()
+
+            expect(assetRef).toEqual(nativeTransfer.assetRef)
+            const ids = presets.map(preset => preset.id)
+            expect(new Set(ids).size).toBe(ids.length)
+            expect(ids).toContain(defaultPresetId)
+        })
+
+        it('prices each preset at a whole, positive amount, cheapest first', async () => {
+            const { presets } = await estimateFee()
+
+            for (const [index, preset] of presets.entries()) {
+                expect(preset.amount.isInteger()).toBe(true)
+                expect(preset.amount.gt(0)).toBe(true)
+                if (index > 0) {
+                    expect(preset.amount.gte(presets[index - 1].amount)).toBe(
                         true,
                     )
-                    expect(amount.gt(0)).toBe(true)
-                    expect(maxAmount.gte(amount)).toBe(true)
-                    expect(
-                        Number.isInteger(estimatedWaitSeconds) &&
-                            estimatedWaitSeconds >= 1,
-                    ).toBe(true)
                 }
+                const maxAmount = preset.maxAmount ?? preset.amount
+                expect(maxAmount.isInteger()).toBe(true)
+                expect(maxAmount.gte(preset.amount)).toBe(true)
             }
         })
+
+        it('describes only waits, rates and parts that can be shown as they are', async () => {
+            const { presets } = await estimateFee()
+            const isWholeFromOne = (seconds: number) =>
+                Number.isInteger(seconds) && seconds >= 1
+            const sumOf = (parts: NonNullable<FeePreset['parts']>) =>
+                parts.reduce(
+                    (sum, part) => sum.plus(part.amount),
+                    new Decimal(0),
+                )
+
+            for (const preset of presets) {
+                const { amount, estimatedWaitSeconds, rate, parts } = preset
+                expect(isWholeFromOne(estimatedWaitSeconds ?? 1)).toBe(true)
+                expect(rate?.value.gt(0) ?? true).toBe(true)
+                expect(rate?.unit ?? 'unit').toMatch(/\S/)
+                expect((parts ? sumOf(parts) : amount).equals(amount)).toBe(
+                    true,
+                )
+            }
+        })
+
+        if (fixtures.canChooseFeePreset) {
+            it('gives a sender who can choose more than one preset', async () => {
+                const { presets } = await estimateFee()
+
+                expect(presets.length).toBeGreaterThan(1)
+            })
+        }
+
+        if (fixtures.signsMaxFee) {
+            // Without it MAX holds back only the expected cost, less than what gets signed.
+            it('gives the most each preset can be charged when the signed fee is a ceiling', async () => {
+                const { presets } = await estimateFee()
+
+                for (const preset of presets) {
+                    expect(preset.maxAmount).toBeDefined()
+                }
+            })
+        }
+
+        it.each([undefined, 'not-a-preset'])(
+            'builds the default preset for the preset id %s',
+            async feePresetId => {
+                const { defaultPresetId } = await estimateFee()
+                const asDefault = await makeAdapter().build(nativeTransfer, {
+                    ...context,
+                    feePresetId: defaultPresetId,
+                })
+
+                const built = await makeAdapter().build(nativeTransfer, {
+                    ...context,
+                    feePresetId,
+                })
+
+                expect(built).toEqual(asDefault)
+            },
+        )
 
         it("refuses another chain's scope", async () => {
             await expect(

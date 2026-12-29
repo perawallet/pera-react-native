@@ -63,7 +63,6 @@ import {
 } from '@perawallet/wallet-core-transactions'
 import { bottomSheetNotifier } from '@components/core'
 import { resolvePrecision } from '@components/CurrencyAmount'
-import type { FeeRowProps } from '@components/FeeRow'
 import { useCapability } from '@hooks/useCapability'
 import { useToast } from '@hooks/useToast'
 import {
@@ -81,7 +80,6 @@ import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
 import { useLanguage } from '@hooks/useLanguage'
-import { NeutralSendFeeSection } from './NeutralSendFeeSection'
 import { useRepeatSendGate } from '../useRepeatSendGate'
 import { useSendTotal, type UseSendTotalResult } from './useSendTotal'
 import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
@@ -96,17 +94,15 @@ type useTransactionConfirmationScreenResult = {
     scope: ChainScope
     /** The asset and network being sent; unset until the asset resolves. */
     title: Optional<string>
-    /** Base units of the chain's native asset. */
-    feeAmount: Optional<Decimal>
-    feePresets: FeeEstimate['presets']
+    feePresets: Optional<FeeEstimate['presets']>
+    selectedFeePreset: Optional<FeePreset>
+    canChooseFeePreset: boolean
     isFeePending: boolean
-    feePreset: FeePreset
-    setFeePreset: (preset: FeePreset) => void
+    setFeePresetId: (presetId: string) => void
     isQuantumFee: boolean
     currentBalance: Nullable<AssetWithAccountBalance>
     currentBalancePending: boolean
     note: Optional<string>
-    FeeSection: ComponentType<FeeRowProps>
     TrailingSection: Optional<ComponentType<SendTrailingSectionProps>>
     openNote: () => void
     openRecipientAddress: () => void
@@ -147,11 +143,11 @@ export const useTransactionConfirmationScreen =
             destination,
             note,
             isCloseAccount,
-            feePreset,
+            feePresetId,
             isMaxAmount,
             setAmount,
             setConfirmedMaxFee,
-            setFeePreset,
+            setFeePresetId,
         } = useSendFunds()
         const { t, currentLanguage } = useLanguage()
 
@@ -183,8 +179,8 @@ export const useTransactionConfirmationScreen =
         const isFocused = useIsFocused()
         const nativeAsset = useNativeAsset(scope)
         const isNativeAssetId = useIsNativeAssetId(scope)
-        // Algorand's amount step already sizes a native send against its reserve
-        // and close-out, but holds nothing back for an asset send's fee.
+        // With a send-flow adapter the amount step already sizes a native send
+        // against its reserve, but holds nothing back for an asset send's fee.
         const isFeeCoverageChecked =
             !sendFlowChainAdapters.has(scope.chainId) ||
             !isNativeAssetId(selectedAssetId)
@@ -196,6 +192,8 @@ export const useTransactionConfirmationScreen =
             feeAmount,
             maxFeeAmount,
             presets: feePresets,
+            selectedPreset: selectedFeePreset,
+            canChoosePreset: canChooseFeePreset,
             isPending: isFeePending,
             isError: isFeeError,
             error: feeEstimateError,
@@ -207,7 +205,7 @@ export const useTransactionConfirmationScreen =
             assetId: selectedAssetId,
             recipient: destination,
             amount: storedBaseUnitAmount,
-            feePreset,
+            feePresetId,
             // Nothing on screen uses a quote while processing, signing or showing the result.
             isLive: isFocused,
         })
@@ -233,8 +231,8 @@ export const useTransactionConfirmationScreen =
             refresh: refreshSpendable,
         } = useSpendableBalanceQuery(nativeSpendableInput)
 
-        // The amount step sized MAX at the stored speed; the review re-sizes it to the speed picked
-        // here, so switching speed never leaves a shortfall or extra unspent fee. The fee is priced at
+        // The amount step sized MAX at the stored preset; the review re-sizes it to the one picked
+        // here, so switching never leaves a shortfall or extra unspent fee. The fee is priced at
         // the stored amount, which only changes on Confirm, so re-sizing never re-keys the quote.
         const reviewedAmount = useMemo(() => {
             if (
@@ -374,29 +372,35 @@ export const useTransactionConfirmationScreen =
                 false,
                 minPrecision,
             )} ${unitName}`
+            const params = {
+                fee: maxFeeLabel,
+                network: networkName,
+                symbol: unitName,
+            }
+            // A slower fee is only worth suggesting when the sender can pick one.
+            const chooserBody = isNativeSend
+                ? t('send_funds.confirmation.fee_shortfall.body', {
+                      fee: maxFeeLabel,
+                  })
+                : t(
+                      'send_funds.confirmation.fee_shortfall.body_non_native',
+                      params,
+                  )
             return {
                 title: t('send_funds.confirmation.fee_shortfall.title', {
                     symbol: unitName,
                 }),
-                body: isNativeSend
-                    ? t('send_funds.confirmation.fee_shortfall.body', {
-                          fee: maxFeeLabel,
-                      })
+                body: canChooseFeePreset
+                    ? chooserBody
                     : t(
-                          feePresets
-                              ? 'send_funds.confirmation.fee_shortfall.body_non_native'
-                              : 'send_funds.confirmation.fee_shortfall.body_fixed_fee',
-                          {
-                              fee: maxFeeLabel,
-                              network: networkName,
-                              symbol: unitName,
-                          },
+                          'send_funds.confirmation.fee_shortfall.body_fixed_fee',
+                          params,
                       ),
             }
         }, [
             isFeeCoverageChecked,
             maxFeeAmount,
-            feePresets,
+            canChooseFeePreset,
             nativeSpendable,
             baseUnitAmount,
             isMaxNativeSend,
@@ -541,16 +545,15 @@ export const useTransactionConfirmationScreen =
             selectedAssetId,
             scope,
             title,
-            feeAmount,
             feePresets,
+            selectedFeePreset,
+            canChooseFeePreset,
             isFeePending,
-            feePreset,
-            setFeePreset,
+            setFeePresetId,
             isQuantumFee,
             currentBalance,
             currentBalancePending,
             note,
-            FeeSection: sendConfirmation?.FeeSection ?? NeutralSendFeeSection,
             TrailingSection: sendConfirmation?.TrailingSection,
             openNote,
             openRecipientAddress,

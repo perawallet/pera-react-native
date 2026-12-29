@@ -90,6 +90,21 @@ This is only for data one family reads. A union every chain reads the same way, 
 `packages/chain-solana` declares Solana's members and nothing else: `solana` isn't a `ChainFamily`,
 and no app depends on it.
 
+## Fees
+
+A chain prices a send as a `FeeEstimate`: its `FeePreset`s, cheapest first, and its default one's id.
+A preset always has a label and an amount, and the fee row renders whatever else it sets (max fee,
+rate, parts, wait), so a new chain's fees need no app code. The app reads every chain's presets the
+same way, so this isn't a [per-family type](#per-family-types).
+
+A preset id is the chain's own string: only the package that issued it compares it to a literal, and
+an unset or unknown one means the default (`feePresetOf`), so the review shows what gets built.
+
+In the descriptor, `canChooseFeePreset` offers the choice between presets, and `signsMaxFee` says the
+signed fee is a ceiling the network usually charges less than, which explains the gap on MAX and
+marks a pending send's fee as a maximum. What MAX actually holds back is the preset's `maxAmount`,
+so such a chain sets it.
+
 ## Test networks in totals
 
 Value held on a test-tier network never counts toward a fiat total: the portfolio header, an
@@ -323,6 +338,8 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       vite and vitest configs, `src/module.ts`, `src/register.ts`, `src/capability-defaults.ts` and
       `src/test-handlers.ts`. `pnpm-workspace.yaml` picks it up; `tools/check-layer-tiers.mjs` checks
       its dependencies.
+- [ ] The chain's [fee presets](#fees), from its transfer adapter and its send-flow adapter if it has
+      one, and `canChooseFeePreset` and `signsMaxFee` in its descriptor.
 - [ ] The module's `supportedCapabilities`, and an adapter for every registry `CAPABILITY_ADAPTERS`
       lists against each of them.
 - [ ] A new curve or derivation: a keystore shim under `extensions/provider/src/keystore/shims/`

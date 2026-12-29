@@ -10,15 +10,26 @@
  limitations under the License
  */
 
+import { Decimal } from 'decimal.js'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { toAssetInboxQuote, type SendFlowChainAdapter } from '../chain-adapter'
 import { sendFlowContractTests } from './adapter-contract'
 
 const isQuote = (quote: object): boolean => 'fee' in quote
 
+const minFeeEstimate: SendFlowChainAdapter['minFeeEstimate'] = minFee => ({
+    assetRef: { chainId: 'algorand', assetId: '0' },
+    presets: [
+        { id: 'only', label: { key: i18nKey('fixture.fee') }, amount: minFee },
+    ],
+    defaultPresetId: 'only',
+})
+
 const adapter: SendFlowChainAdapter = {
     chainId: 'algorand',
     buildTransferTxs: async () => [],
     transactionFee: vi.fn(),
+    minFeeEstimate,
     assetInbox: {
         buildSendTxs: async ({ quote }) => {
             if (!isQuote(quote)) throw new Error('malformed quote')
@@ -45,7 +56,12 @@ describe('an adapter with an asset inbox', () => {
 
 describe('a transfer-only adapter', () => {
     sendFlowContractTests(
-        () => ({ chainId: 'algorand', buildTransferTxs: async () => [] }),
+        () => ({
+            chainId: 'algorand',
+            buildTransferTxs: async () => [],
+            transactionFee: () => new Decimal(0),
+            minFeeEstimate,
+        }),
         {},
     )
 })

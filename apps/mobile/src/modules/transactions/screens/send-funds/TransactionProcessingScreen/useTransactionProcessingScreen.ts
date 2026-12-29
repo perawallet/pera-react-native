@@ -88,7 +88,7 @@ export const useTransactionProcessingScreen =
             sendMode,
             assetInboxQuote,
             isCloseAccount,
-            feePreset,
+            feePresetId,
             confirmedMaxFee,
             onFinished,
         } = useSendFunds()
@@ -131,7 +131,7 @@ export const useTransactionProcessingScreen =
                 amount,
                 note,
                 isCloseAccount,
-                feePreset,
+                feePresetId,
                 maxFee: confirmedMaxFee,
                 assetInboxQuote,
             } as SendTransactionParams

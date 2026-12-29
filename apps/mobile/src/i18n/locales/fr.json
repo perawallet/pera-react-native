@@ -3700,6 +3700,7 @@
             "max_fee_for_preset": "Frais maximum ({{preset}})",
             "max_fee_info": "Le maximum que vous paierez si les frais du réseau augmentent. Vous payez généralement moins.",
             "max_fee_info_l1": "Le maximum que vous paierez si les frais du réseau augmentent, y compris les frais de données L1 pour enregistrer votre transaction sur Ethereum. Vous payez généralement moins.",
+            "rate": "Taux de frais",
             "wait_seconds": "~{{seconds}} s",
             "wait_minutes": "~{{minutes}} min",
             "show_options": "Affiche les options de frais"

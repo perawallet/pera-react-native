@@ -81,12 +81,29 @@ for (const chain of EVM_TEST_CHAINS) {
             hasReserve: false,
         },
         supportsReplacement: chain.descriptor.protocol.supportsReplacement,
+        canChooseFeePreset: chain.descriptor.protocol.canChooseFeePreset,
+        signsMaxFee: chain.descriptor.protocol.signsMaxFee,
         arrange: () => {
             server.use(
                 ...evmRpcHandlers({
                     rpcUrl: TEST_RPC_URL,
                     // An OP-stack chain's gas price oracle reads go through eth_call.
-                    responses: { eth_call: toHex(1000n, { size: 32 }) },
+                    responses: {
+                        eth_call: toHex(1000n, { size: 32 }),
+                        // A tip per preset percentile, so the presets differ.
+                        eth_feeHistory: {
+                            oldestBlock: '0x1',
+                            baseFeePerGas: [toHex(10n ** 9n), toHex(10n ** 9n)],
+                            gasUsedRatio: [0.5],
+                            reward: [
+                                [
+                                    toHex(10n ** 9n),
+                                    toHex(2n * 10n ** 9n),
+                                    toHex(3n * 10n ** 9n),
+                                ],
+                            ],
+                        },
+                    },
                 }),
             )
             mocks.getAccountChainStateRow.mockResolvedValue({

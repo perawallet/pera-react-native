@@ -19,12 +19,12 @@ import {
 } from '@perawallet/wallet-core-assets'
 import type {
     AssetRef,
-    FeePreset,
     UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import type { EthereumTransactionPayload } from '@perawallet/wallet-core-chain-ethereum/signing/adapter'
 import { toEvmNftAssetId } from '@perawallet/wallet-core-chain-ethereum/blockchain/utils/caip19'
 import { createEvmTransferAdapter } from '@perawallet/wallet-core-chain-ethereum/transfer/builder'
+import type { EvmFeePreset } from '@perawallet/wallet-core-chain-ethereum/transfer/fee-presets'
 
 import type { EvmConformanceAccount } from '../../harness/accounts'
 import { expectEvmConformant } from '../../harness/assert/roundTrip'
@@ -46,7 +46,7 @@ export const buildTransfer = async (
         to: Address
         assetRef: AssetRef
         amount: bigint
-        feePreset?: FeePreset
+        feePreset?: EvmFeePreset
         /** Wei: the most the sender confirmed paying, as the review passes it on. */
         maxFee?: bigint
     },
@@ -64,7 +64,7 @@ export const buildTransfer = async (
         },
         {
             scope: env.scope,
-            feePreset: input.feePreset,
+            feePresetId: input.feePreset,
             maxFee:
                 input.maxFee === undefined
                     ? undefined

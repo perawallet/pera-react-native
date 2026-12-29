@@ -10,15 +10,18 @@
  limitations under the License
  */
 
-import {
-    i18nKey,
-    type FeePreset,
-    type I18nKey,
-} from '@perawallet/wallet-core-chain-contract'
+import { describe, expect, it } from 'vitest'
+import { resolveEvmFeePreset } from '../fee-presets'
 
-// Record keeps this exhaustive: a new preset fails to compile until labelled.
-export const FEE_PRESET_LABELS: Record<FeePreset, I18nKey> = {
-    slow: i18nKey('send_funds.fee.slow'),
-    normal: i18nKey('send_funds.fee.normal'),
-    fast: i18nKey('send_funds.fee.fast'),
-}
+describe('resolveEvmFeePreset', () => {
+    it.each(['slow', 'normal', 'fast'])('keeps %s', presetId => {
+        expect(resolveEvmFeePreset(presetId)).toBe(presetId)
+    })
+
+    it.each([undefined, 'sat-per-byte'])(
+        'reads %s as the normal preset',
+        presetId => {
+            expect(resolveEvmFeePreset(presetId)).toBe('normal')
+        },
+    )
+})

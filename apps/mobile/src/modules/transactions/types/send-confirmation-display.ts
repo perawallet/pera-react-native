@@ -12,7 +12,6 @@
 
 import type { ComponentType } from 'react'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type { FeeRowProps } from '@components/FeeRow'
 
 export type SendTrailingSectionProps = {
     note: Optional<string>
@@ -21,8 +20,6 @@ export type SendTrailingSectionProps = {
 
 /** A chain's rows in the send review; the amount, sender, receiver and balance rows are shared. */
 export type SendConfirmationDisplay = {
-    /** The fee alone when unset; a chain that prices speeds renders its picker here. */
-    FeeSection?: ComponentType<FeeRowProps>
     /** Renders last, for a field only this chain's transactions carry. */
     TrailingSection?: ComponentType<SendTrailingSectionProps>
 }

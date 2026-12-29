@@ -27,6 +27,7 @@ import { Decimal } from 'decimal.js'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { QuantumFeeExplainer } from '@modules/transactions/components/QuantumFeeExplainer'
 import { AddressDisplay } from '@components/AddressDisplay'
+import { FeeRow } from '@components/FeeRow'
 import { InfoCallout } from '@components/InfoCallout'
 import { useStyles } from './styles'
 import { useLanguage } from '@hooks/useLanguage'
@@ -51,16 +52,15 @@ export const TransactionConfirmationScreen = () => {
         selectedAssetId,
         scope,
         title,
-        feeAmount,
         feePresets,
+        selectedFeePreset,
+        canChooseFeePreset,
         isFeePending,
-        feePreset,
-        setFeePreset,
+        setFeePresetId,
         isQuantumFee,
         currentBalance,
         currentBalancePending,
         note,
-        FeeSection,
         TrailingSection,
         openNote,
         openRecipientAddress,
@@ -244,13 +244,13 @@ export const TransactionConfirmationScreen = () => {
                         ) : null}
                     </KeyValueRow>
                 )}
-                <FeeSection
+                <FeeRow
                     scope={scope}
-                    amount={feeAmount}
                     presets={feePresets}
+                    selectedPreset={selectedFeePreset}
+                    canChoosePreset={canChooseFeePreset}
                     isLoading={isFeePending}
-                    selectedPreset={feePreset}
-                    onPresetChange={setFeePreset}
+                    onPresetChange={setFeePresetId}
                     accessory={
                         isQuantumFee ? <QuantumFeeExplainer /> : undefined
                     }

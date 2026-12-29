@@ -10,17 +10,22 @@
  limitations under the License
  */
 
+import { Decimal } from 'decimal.js'
 import { describe, expect, it } from 'vitest'
 import { TEST_SIGNING_SCHEMES } from '../../__tests__/signing-schemes'
 import type { ChainDescriptor } from '../descriptor'
 import {
     assetRefKey,
+    feePresetOf,
     isNativeAsset,
     isPostQuantumScheme,
     isSameSigningScheme,
     signingSchemeKey,
+    type FeeEstimate,
+    type FeePreset,
     type SigningScheme,
 } from '../domain'
+import { i18nKey } from '../i18n'
 import type { ChainId } from '../identity'
 
 // ChainId has one member today; a second chain is simulated with a cast.
@@ -145,5 +150,35 @@ describe('signingSchemeKey', () => {
         expect(signingSchemeKey(TEST_SIGNING_SCHEMES.postQuantum)).toBe(
             'none/falcon-1024/none',
         )
+    })
+})
+
+describe('feePresetOf', () => {
+    const preset = (id: string, amount: number): FeePreset => ({
+        id,
+        label: { key: i18nKey('send_funds.fee.normal') },
+        amount: new Decimal(amount),
+    })
+    const estimate: FeeEstimate = {
+        assetRef: algorandDescriptor.nativeAsset.ref,
+        presets: [preset('low', 1), preset('mid', 2), preset('high', 3)],
+        defaultPresetId: 'mid',
+    }
+
+    it('finds the preset with that id', () => {
+        expect(feePresetOf(estimate, 'high').id).toBe('high')
+    })
+
+    it.each([undefined, 'normal'])(
+        'falls back to the default preset for %s',
+        presetId => {
+            expect(feePresetOf(estimate, presetId).id).toBe('mid')
+        },
+    )
+
+    it('falls back to the first preset when the default is missing too', () => {
+        const broken = { ...estimate, defaultPresetId: 'gone' }
+
+        expect(feePresetOf(broken).id).toBe('low')
     })
 })

@@ -16,6 +16,7 @@ import type {
     ApprovalRevokeIntent,
     AssetOptInIntent,
     AssetRef,
+    FeeEstimate,
     FeePreset,
     TransactionIntent,
     TransactionRecord,
@@ -100,8 +101,15 @@ describe('TransactionIntent', () => {
     })
 })
 
-describe('FeePreset', () => {
-    it('is slow, normal or fast', () => {
-        expectTypeOf<FeePreset>().toEqualTypeOf<'slow' | 'normal' | 'fast'>()
+describe('FeeEstimate', () => {
+    it("names a preset by the chain's own string", () => {
+        expectTypeOf<FeePreset['id']>().toEqualTypeOf<string>()
+    })
+
+    it('offers at least one preset', () => {
+        assertType<FeeEstimate['presets']>(
+            // @ts-expect-error an estimate with nothing to pick has no fee
+            [],
+        )
     })
 })

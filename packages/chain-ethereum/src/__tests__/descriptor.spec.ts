@@ -93,7 +93,8 @@ describe('ethereum descriptor', () => {
 
     it('states the account-model protocol facts', () => {
         expect(descriptor.protocol).toEqual({
-            feeModel: 'gas',
+            canChooseFeePreset: true,
+            signsMaxFee: true,
             hasAccountNonce: true,
             supportsReplacement: true,
             supportsNativeMultisig: false,

@@ -40,11 +40,13 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 }))
 
 const CAPABILITIES = vi.hoisted(() => ({ contractDecoding: true }))
-const FEE_MODEL = vi.hoisted(() => ({ current: 'gas' }))
+const SIGNS_MAX_FEE = vi.hoisted(() => ({ current: true }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     getChainCapabilities: () => CAPABILITIES,
-    getChainDescriptor: () => ({ protocol: { feeModel: FEE_MODEL.current } }),
+    getChainDescriptor: () => ({
+        protocol: { signsMaxFee: SIGNS_MAX_FEE.current },
+    }),
 }))
 
 const SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
@@ -106,7 +108,7 @@ const pendingRecords = () =>
 describe('getPendingTransactionRecords', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        FEE_MODEL.current = 'gas'
+        SIGNS_MAX_FEE.current = true
     })
 
     it.each([
@@ -182,7 +184,7 @@ describe('getPendingTransactionRecords', () => {
         expect(record.fee?.toString()).toBe('420000000000000')
     })
 
-    it('marks a gas-priced fee as the most the send can be charged, not what it paid', async () => {
+    it('marks a signed ceiling as the most the send can be charged, not what it paid', async () => {
         ledger(attempt())
 
         const [record] = await pendingRecords()
@@ -190,8 +192,8 @@ describe('getPendingTransactionRecords', () => {
         expect(record.isFeeMaximum).toBe(true)
     })
 
-    it('marks no maximum on a chain whose fee is flat, since the recorded fee is what it pays', async () => {
-        FEE_MODEL.current = 'flat'
+    it('marks no maximum on a chain that signs the fee it charges', async () => {
+        SIGNS_MAX_FEE.current = false
         ledger(attempt())
 
         const [record] = await pendingRecords()

@@ -54,6 +54,7 @@ import {
     toEvmFeeEstimate,
     type EvmTransferFees,
 } from './fees'
+import { resolveEvmFeePreset } from './fee-presets'
 import { readEvmApprovals } from '../approvals/read-approvals'
 import { toEvmApprovalRevoke } from './approval-revoke'
 import { allocateEthereumNonce } from './nonce-pool'
@@ -265,7 +266,7 @@ const buildEvmTransfer = async (
     ]).catch((error: unknown) => {
         throw toEvmError(error, chain.row.nativeAsset.symbol)
     })
-    const preset = fees.presets[context.feePreset ?? 'normal']
+    const preset = fees.presets[resolveEvmFeePreset(context.feePresetId)]
     const prices = context.maxFee
         ? await capToConfirmedMaxFee({
               client,
@@ -319,7 +320,7 @@ const estimateEvmTransferFee = async (
     ).catch((error: unknown) => {
         throw toEvmError(error, chain.row.nativeAsset.symbol)
     })
-    return toEvmFeeEstimate(fees, context.feePreset ?? 'normal', chain)
+    return toEvmFeeEstimate(fees, chain)
 }
 
 export const createEvmTransferAdapter = (
