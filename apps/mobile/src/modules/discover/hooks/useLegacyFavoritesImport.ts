@@ -22,11 +22,7 @@ import {
 import { dappsByNormalizedUrl } from '../utils/toDiscoverDapp'
 import { useDiscoverDirectory } from './useDiscoverDirectory'
 
-export type LegacyImportFailureReason =
-    | 'timeout'
-    | 'load_error'
-    | 'http_error'
-    | 'malformed'
+export type LegacyImportFailureReason = 'timeout' | 'load_error' | 'malformed'
 
 /** How long the reader may take to answer once the page has loaded. */
 export const LEGACY_IMPORT_TIMEOUT_MS = 10_000
@@ -46,7 +42,7 @@ export type UseLegacyFavoritesImportResult = {
     /** Mount the hidden reader while true. */
     isActive: boolean
     onMessage: (url: string, data: unknown) => void
-    onFailure: (reason: 'load_error' | 'http_error') => void
+    onFailure: (reason: 'load_error') => void
     /** The page finished loading: the reader's answer is due. */
     onPageLoad: () => void
 }

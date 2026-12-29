@@ -22,12 +22,20 @@ import {
 } from '@modules/webview'
 import { useLegacyFavoritesImport } from '../../hooks/useLegacyFavoritesImport'
 
+// localStorage belongs to the origin, not to the page: an empty page opened as
+// the Discover origin reads it without requesting the site, which refuses some
+// user agents and will be retired. The html must not be an empty string: iOS
+// drops it and opens about:blank instead.
+const READER_SOURCE = {
+    html: '<html></html>',
+    baseUrl: config.discoverBaseUrl,
+}
+
 export type LegacyFavoritesReaderProps = {
-    source: { uri: string }
+    source: { html: string; baseUrl: string }
     originWhitelist: string[]
     onMessage: (event: WebViewMessageEvent) => void
     onError: () => void
-    onHttpError: () => void
     onLoad: () => void
     onShouldStartLoadWithRequest: (request: ShouldStartLoadRequest) => boolean
     thirdPartyCookiesEnabled: false
@@ -61,10 +69,6 @@ export const useLegacyFavoritesImporter =
             [onMessage],
         )
         const onError = useCallback(() => onFailure('load_error'), [onFailure])
-        const onHttpError = useCallback(
-            () => onFailure('http_error'),
-            [onFailure],
-        )
         const onShouldStartLoadWithRequest = useCallback(
             (request: ShouldStartLoadRequest) =>
                 isTrustedWebviewOrigin(request.url, [config.discoverBaseUrl]),
@@ -73,14 +77,12 @@ export const useLegacyFavoritesImporter =
 
         const webViewProps = useMemo(
             (): LegacyFavoritesReaderProps => ({
-                // oxlint-disable-next-line pera/no-unvalidated-open-url -- config.discoverBaseUrl is the app's own trusted origin
-                source: { uri: config.discoverBaseUrl },
+                source: READER_SOURCE,
                 // Every scheme reaches the guard: under the default http(s)
                 // whitelist a custom scheme would go straight to the OS.
                 originWhitelist: ['*'],
                 onMessage: handleMessage,
                 onError,
-                onHttpError,
                 onLoad: onPageLoad,
                 onShouldStartLoadWithRequest,
                 thirdPartyCookiesEnabled: false,
@@ -88,13 +90,7 @@ export const useLegacyFavoritesImporter =
                 setSupportMultipleWindows: false,
                 ...HARDENED_WEBVIEW_PROPS,
             }),
-            [
-                handleMessage,
-                onError,
-                onHttpError,
-                onPageLoad,
-                onShouldStartLoadWithRequest,
-            ],
+            [handleMessage, onError, onPageLoad, onShouldStartLoadWithRequest],
         )
 
         return { isActive, webViewProps }

@@ -77,7 +77,7 @@ export type DiscoverFavoritesStore = DiscoverFavoritesState &
     DiscoverFavoritesActions
 
 const STORE_NAME = 'discover-favorites-store'
-const STORE_VERSION = 4
+const STORE_VERSION = 5
 
 export const LEGACY_IMPORT_MAX_ATTEMPTS = 3
 
@@ -96,6 +96,8 @@ const initialState: DiscoverFavoritesState = {
 /**
  * v4 dropped folders: every earlier version keeps its favorites and order and
  * loses its folders. v1 and v2 predate the legacy import, so it is pending.
+ * Through v4 the import could not read the old favorites in production, so v5
+ * starts every unfinished one again.
  * Unknown versions start empty.
  */
 export const migrateDiscoverFavorites = (
@@ -103,17 +105,20 @@ export const migrateDiscoverFavorites = (
     version: number,
 ): DiscoverFavoritesState => {
     if (version === STORE_VERSION) return persisted as DiscoverFavoritesState
-    if (version >= 1 && version <= 3) {
+    if (version >= 1 && version <= 4) {
         const old = persisted as Pick<
             DiscoverFavoritesState,
             'favorites' | 'favoriteOrder'
-        > & { legacyImport?: LegacyImportState }
+        > & {
+            visits?: DiscoverFavoritesState['visits']
+            legacyImport?: LegacyImportState
+        }
         return {
             favorites: old.favorites,
             favoriteOrder: old.favoriteOrder,
-            visits: {},
+            visits: old.visits ?? {},
             legacyImport:
-                version === 3 && old.legacyImport
+                old.legacyImport?.status === 'done'
                     ? old.legacyImport
                     : pendingLegacyImport,
         }

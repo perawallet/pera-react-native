@@ -20,8 +20,9 @@ import { useStyles } from './styles'
 const READER_SCRIPT = joinWebViewScripts(legacyFavoritesReaderScript)
 
 /**
- * Loads the legacy Discover origin out of sight once, to read the favorites
- * its web app kept in localStorage. Renders nothing once the import is done.
+ * Opens an empty page on the legacy Discover origin out of sight once, to read
+ * the favorites its web app kept in localStorage. Renders nothing once the
+ * import is done.
  */
 export const LegacyFavoritesImporter = () => {
     const styles = useStyles()

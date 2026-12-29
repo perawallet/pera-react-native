@@ -131,7 +131,7 @@ describe('useDiscoverFavoritesStore', () => {
             'legacyImport',
             'visits',
         ])
-        expect(parsed.version).toBe(4)
+        expect(parsed.version).toBe(5)
     })
 
     test('selectUnsortedFavorites follows favoriteOrder', () => {
@@ -275,14 +275,40 @@ describe('useDiscoverFavoritesStore migration', () => {
         })
     })
 
-    test('v4 is kept and unknown versions start empty', () => {
+    test.each([
+        { status: 'gave_up', attempts: 3 },
+        { status: 'pending', attempts: 2 },
+    ])('v4 restarts an import left at $status', legacyImport => {
         const v4 = {
+            favorites: { 'https://a.io': favorite },
+            favoriteOrder: ['https://a.io'],
+            visits: { 'https://a.io': 2 },
+            legacyImport,
+        }
+        expect(migrateDiscoverFavorites(v4, 4)).toEqual({
+            ...v4,
+            legacyImport: pending,
+        })
+    })
+
+    test('v4 keeps a finished import done', () => {
+        const v4 = {
+            favorites: {},
+            favoriteOrder: [],
+            visits: {},
+            legacyImport: { status: 'done', attempts: 1 },
+        }
+        expect(migrateDiscoverFavorites(v4, 4)).toEqual(v4)
+    })
+
+    test('v5 is kept and unknown versions start empty', () => {
+        const v5 = {
             favorites: {},
             favoriteOrder: [],
             visits: { x: 1 },
             legacyImport: pending,
         }
-        expect(migrateDiscoverFavorites(v4, 4)).toBe(v4)
+        expect(migrateDiscoverFavorites(v5, 5)).toBe(v5)
         expect(migrateDiscoverFavorites({ junk: true }, 0)).toEqual({
             favorites: {},
             favoriteOrder: [],
