@@ -69,8 +69,8 @@ const ALREADY_KNOWN =
 // How long a receipt is awaited before the reconciler is left to settle the send.
 export const ETHEREUM_CONFIRMATION_TIMEOUT_MS = 3 * 60_000
 
-// Codes that say nothing about the transaction. A refusal a node or gateway
-// relays is read from its text first, so it doesn't end up as one of these.
+// Codes that say nothing about the transaction. A relayed refusal stays out of
+// them only when `toEvmError` recognises it, and never under a rate limit.
 const UNJUDGED_CODES: readonly EvmErrorCode[] = [
     EvmErrorCode.TIMEOUT,
     EvmErrorCode.NETWORK_UNREACHABLE,

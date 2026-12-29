@@ -222,8 +222,8 @@ export const useTransactionProcessingScreen =
                     }
                     handleSubmitError(error)
                     reportFailure(submitFailureReasonOf(error))
-                    // No node judged the send: it may still land, and Confirm would send it twice.
-                    // Any other unknown outcome is read as a refusal: back to Confirm, where a repeat warns.
+                    // The chain calls it unanswered: it may still land, and Confirm would send it twice.
+                    // Any other unknown outcome goes back to Confirm, where a repeat warns.
                     if (
                         error instanceof SubmissionError &&
                         error.classification === 'unknown-outcome' &&

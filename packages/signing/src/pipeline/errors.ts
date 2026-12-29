@@ -195,9 +195,9 @@ export class SubmissionError extends PipelineError {
     readonly classification: SubmissionErrorClassification
     readonly nodeError: NodeSubmitError
     /**
-     * Nothing judged the transaction (no answer, a rate limit, a node's own
-     * failure), so it may still land. Narrower than `unknown-outcome`, which also
-     * holds a refusal the chain couldn't take as a node's verdict.
+     * Nothing judged the transaction, so it may still land. Each chain's adapter
+     * decides what counts (no answer, and for some a rate limit or a node's own
+     * failure), so this is narrower than `unknown-outcome`.
      */
     readonly isUnanswered: boolean
 
