@@ -24,6 +24,7 @@ import {
     findAddressHolder,
     findPathHolder,
     isEnabledByDefault,
+    seedOf,
 } from '../credentials'
 import { heldKeyIds, parentKeyIdOf } from '../credentials/keyAncestry'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
@@ -122,6 +123,27 @@ const isHeld = (
     )
 }
 
+// An account scan saves a key for every address it probes and can leave the
+// unused ones behind. While the wallet has an account to scan from, a new scan
+// finds the used ones, so only a key a stored copy names is a lost account.
+const isScanLeftover = (
+    group: readonly RecoveredKey[],
+    heldWalletIds: ReadonlySet<string>,
+    names: FoundAccountNames,
+): boolean => {
+    const { custody, key } = group[0]
+    if (custody.kind !== 'local' || custody.seed !== 'bip39') return false
+    const walletId = parentKeyIdOf(key)
+    return (
+        walletId !== undefined &&
+        heldWalletIds.has(walletId) &&
+        !group.some(
+            ({ entry }) =>
+                entry.keyPairId !== undefined && names.has(entry.keyPairId),
+        )
+    )
+}
+
 const enabledChainIds = (
     group: readonly RecoveredKey[],
     chainIds: readonly ChainId[],
@@ -137,7 +159,8 @@ const enabledChainIds = (
  * The accounts the keystore's unreferenced keys add up to, which the user is
  * offered back. Each chain rebuilds its own keys' records; keys at one HD
  * position join into one account. An address or HD position an account already
- * holds is skipped, never merged.
+ * holds is skipped, never merged. So is an unnamed key of an HD wallet that
+ * still has an account in the list.
  */
 export const buildFoundAccounts = (input: {
     unreferencedKeys: readonly KeystoreEntry[]
@@ -146,8 +169,15 @@ export const buildFoundAccounts = (input: {
     names: FoundAccountNames
 }): WalletAccount[] => {
     const { unreferencedKeys, keys, accounts, names } = input
+    const heldWalletIds = new Set(
+        accounts.flatMap(account => seedOf(account, keys) ?? []),
+    )
     const built = groupByAccount(recoverKeys(unreferencedKeys, keys))
-        .filter(group => !isHeld(group, accounts, keys))
+        .filter(
+            group =>
+                !isHeld(group, accounts, keys) &&
+                !isScanLeftover(group, heldWalletIds, names),
+        )
         .map(group => {
             const named = group
                 .map(({ entry }) => entry.keyPairId)

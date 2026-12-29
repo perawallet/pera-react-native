@@ -218,6 +218,65 @@ describe('buildFoundAccounts', () => {
 
         expect(build([hdKey(0, 0)], { accounts: [held] })).toEqual([])
     })
+
+    describe('while an account of the same HD wallet is held', () => {
+        const heldKey = hdKey(0, 0)
+        const held = buildTestAccount(
+            TEST_CUSTODY.hd,
+            {
+                [FAKE_CHAIN_ID]: {
+                    address: `ADDR-${heldKey.id}`,
+                    keyPairId: heldKey.id,
+                },
+            },
+            { id: 'held' },
+        )
+        const buildBesideHeld = (
+            unreferencedKeys: KeystoreEntry[],
+            names: FoundAccountNames = noNames,
+        ) =>
+            buildFoundAccounts({
+                unreferencedKeys,
+                keys: [SEED, heldKey, ...unreferencedKeys],
+                accounts: [held],
+                names,
+            })
+
+        test("skips the wallet's other keys", () => {
+            expect(buildBesideHeld([hdKey(0, 1), hdKey(1, 0)])).toEqual([])
+        })
+
+        test('offers only the key a stored copy of the accounts named', () => {
+            const names: FoundAccountNames = new Map([
+                [
+                    hdKey(0, 1).id,
+                    { name: 'Savings', position: 0, chainIds: [FAKE_CHAIN_ID] },
+                ],
+            ])
+
+            const found = buildBesideHeld([hdKey(0, 1), hdKey(0, 2)], names)
+
+            expect(found.map(({ name }) => name)).toEqual(['Savings'])
+        })
+
+        test('offers a key that is not from an HD wallet', () => {
+            expect(addressesOf(buildBesideHeld([rawKey('raw-1')]))).toEqual([
+                'ADDR-raw-1',
+            ])
+        })
+
+        test('offers the keys of another HD wallet no account is left of', () => {
+            const otherWalletKey = entry(
+                'other-acc0-idx1',
+                'hd-derived-ed25519',
+                { parentKeyId: 'other', account: 0, index: 1 },
+            )
+
+            expect(addressesOf(buildBesideHeld([otherWalletKey]))).toEqual([
+                'ADDR-other-acc0-idx1',
+            ])
+        })
+    })
 })
 
 describe('restoreFoundAccounts', () => {
