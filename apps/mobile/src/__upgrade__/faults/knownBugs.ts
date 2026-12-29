@@ -131,15 +131,8 @@ export const applyPatches = (
     return out
 }
 
-const patchesOf = (
-    patch: Nullable<SourcePatchName>,
-): readonly SourcePatch[] => {
-    if (patch === null) return []
-    const known = (KNOWN_BUG_NAMES as readonly string[]).includes(patch)
-    return known
-        ? KNOWN_BUGS[patch as KnownBugName].patches
-        : BROKEN_MIGRATIONS[patch as BrokenMigrationName].patches
-}
+const patchesOf = (patch: Nullable<SourcePatchName>): readonly SourcePatch[] =>
+    patch === null ? [] : { ...KNOWN_BUGS, ...BROKEN_MIGRATIONS }[patch].patches
 
 export const knownBugPlugin = (repoRoot: string): Plugin => {
     let requested: Maybe<SourcePatchName>

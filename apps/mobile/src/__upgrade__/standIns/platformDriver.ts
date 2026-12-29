@@ -11,9 +11,10 @@
  */
 
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type {
-    PlatformExtensionFn,
-    PlatformServices,
+import {
+    RemoteConfigKeys,
+    type PlatformExtensionFn,
+    type PlatformServices,
 } from '@perawallet/wallet-extension-platform'
 import { getPlatformServices as getTestServices } from '../../test-utils/platform-driver-test'
 import { RNDatabaseService } from '../../../../../extensions/platform-react-native/src/services/database'
@@ -23,7 +24,10 @@ import { readBootRequest } from '../bootContract'
 import { isPera6Set } from './legacyMigration'
 
 // The remote flags that switch on the Pera 6 import and the wipe after it.
-const PERA6_FLAGS = new Set(['pera_7_migration', 'pera_7_legacy_wipe'])
+const PERA6_FLAGS = new Set<string>([
+    RemoteConfigKeys.pera_7_migration,
+    RemoteConfigKeys.pera_7_legacy_wipe,
+])
 
 const remoteConfigFor = (
     test: PlatformServices['remoteConfig'],

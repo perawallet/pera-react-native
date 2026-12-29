@@ -15,7 +15,6 @@
 
 import { ManifestError, parseManifestRoot, parseSetBase } from './manifest.js'
 import type { ManifestSet } from './manifest.js'
-import { serializeJson } from './snapshot.js'
 
 export interface Pera6ManifestSet extends Omit<ManifestSet, 'scenario'> {
     state: string
@@ -54,7 +53,3 @@ export const parsePera6Manifest = (raw: string): Pera6FixtureManifest => {
     }
     return { formatVersion: 1, source, sets: sets.map(parseSet) }
 }
-
-export const serializePera6Manifest = (
-    manifest: Pera6FixtureManifest,
-): string => serializeJson(manifest)

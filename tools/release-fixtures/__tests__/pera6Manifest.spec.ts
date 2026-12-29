@@ -19,7 +19,7 @@ import { summarizeLegacyStore } from '../../upgrade-harness/legacyStore'
 import { listFiles } from '../compareSets'
 import { ACCOUNT_KINDS } from '../drivers/contract'
 import { ManifestError } from '../manifest'
-import { parsePera6Manifest, serializePera6Manifest } from '../pera6Manifest'
+import { parsePera6Manifest } from '../pera6Manifest'
 import type { Pera6FixtureManifest } from '../pera6Manifest'
 import { readSnapshot, serializeJson } from '../snapshot'
 import {
@@ -48,14 +48,14 @@ const manifest = (): Pera6FixtureManifest => ({
 })
 
 const parseWith = (change: (value: Record<string, any>) => void): string => {
-    const value = JSON.parse(serializePera6Manifest(manifest()))
+    const value = JSON.parse(serializeJson(manifest()))
     change(value)
     return JSON.stringify(value)
 }
 
 describe('parsePera6Manifest', () => {
     it('round-trips through serialize and parse', () => {
-        expect(parsePera6Manifest(serializePera6Manifest(manifest()))).toEqual(
+        expect(parsePera6Manifest(serializeJson(manifest()))).toEqual(
             manifest(),
         )
     })

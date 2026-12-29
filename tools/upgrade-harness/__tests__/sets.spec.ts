@@ -19,7 +19,7 @@ import {
     serializeManifest,
 } from '../../release-fixtures/manifest'
 import type { ReleaseFixtureManifest } from '../../release-fixtures/manifest'
-import { serializePera6Manifest } from '../../release-fixtures/pera6Manifest'
+import { serializeJson } from '../../release-fixtures/snapshot'
 import { listUpgradeFixtureSets } from '../sets'
 
 const HASH = 'a'.repeat(64)
@@ -141,7 +141,7 @@ describe('listUpgradeFixtureSets', () => {
         mkdirSync(join(root, 'pera6'))
         writeFileSync(
             join(root, 'pera6', 'manifest.json'),
-            serializePera6Manifest({
+            serializeJson({
                 formatVersion: 1,
                 source: 'written by this spec',
                 sets: [
