@@ -12,7 +12,7 @@
 
 import { useTranslation } from 'react-i18next'
 
-import { PWLoadingIndicator, PWText, PWView } from '@components/core'
+import { PWButton, PWLoadingIndicator, PWText, PWView } from '@components/core'
 import { useStyles } from './styles'
 
 // Shown while the platform age check (or self-declaration) is in flight. The
@@ -21,7 +21,11 @@ import { useStyles } from './styles'
 // directly rather than LoadingView so the spinner and label stay grouped and
 // centered (LoadingView's circle variant fills its parent with flex: 1, which
 // pushes the label to the bottom of the screen).
-export const AgeGateLoading = () => {
+type AgeGateLoadingProps = {
+    onRetry?: () => void
+}
+
+export const AgeGateLoading = ({ onRetry }: AgeGateLoadingProps) => {
     const { t } = useTranslation()
     const styles = useStyles()
 
@@ -37,6 +41,14 @@ export const AgeGateLoading = () => {
             >
                 {t('age_gate.loading.title')}
             </PWText>
+            {onRetry && (
+                <PWButton
+                    variant='primary'
+                    testID='age-gate-loading-retry'
+                    title={t('age_gate.restricted.retry')}
+                    onPress={onRetry}
+                />
+            )}
         </PWView>
     )
 }

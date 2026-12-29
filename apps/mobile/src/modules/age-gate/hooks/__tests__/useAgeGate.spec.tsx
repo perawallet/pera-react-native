@@ -10,131 +10,399 @@
  limitations under the License
  */
 
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PropsWithChildren } from 'react'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { NavigationContext } from '@react-navigation/native'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const resolveAgeGate = vi.fn()
-const applyDeclaration = vi.fn()
-let storeStatus: 'adult' | 'minor' | null = null
+import { useAgeGateStore } from '@perawallet/wallet-core-device'
+import { logger } from '@perawallet/wallet-core-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { STALL_LIMIT_MS } from '@hooks/useHasStalled'
+import { LockOverlayProvider } from '@hooks/useIsLockOverlayVisible'
+import { useBottomSheetStore } from '@modules/bottom-sheet'
 
-vi.mock('@perawallet/wallet-core-device', () => ({
-    resolveAgeGate: (...args: unknown[]) => resolveAgeGate(...args),
-    applyDeclaration: (...args: unknown[]) => applyDeclaration(...args),
-    useAgeGateStore: (
-        selector: (s: { status: typeof storeStatus }) => unknown,
-    ) => selector({ status: storeStatus }),
+const { appStateListeners, appState } = vi.hoisted(() => ({
+    appStateListeners: new Set<(state: string) => void>(),
+    appState: { currentState: 'active' },
 }))
 
-const mockRequest = vi.fn()
-vi.mock('@modules/bottom-sheet', () => ({
-    useBottomSheet: () => ({ request: mockRequest }),
+vi.mock('react-native', async importOriginal => ({
+    ...(await importOriginal<typeof import('react-native')>()),
+    AppState: {
+        get currentState() {
+            return appState.currentState
+        },
+        addEventListener: (_type: string, cb: (state: string) => void) => {
+            appStateListeners.add(cb)
+            return { remove: () => appStateListeners.delete(cb) }
+        },
+    },
+}))
+
+// So that 'inactive' counts as leaving the foreground.
+vi.mock('@utils/platform', async importOriginal => ({
+    ...(await importOriginal<typeof import('@utils/platform')>()),
+    isIOS: () => true,
 }))
 
 vi.mock('@modules/age-gate/components/AgeDeclarationContent', () => ({
     AgeDeclarationContent: () => null,
 }))
 
-import { useAgeGate } from '../useAgeGate'
+import {
+    AGE_DECLARATION_SHEET_ID,
+    DEFERRED_RECHECK_DELAY_MS,
+    useAgeGate,
+} from '../useAgeGate'
+
+type Answer = {
+    status: 'adult' | 'minor' | 'unknown'
+    source: 'platform'
+    isDeferred?: boolean
+}
+
+const adult: Answer = { status: 'adult', source: 'platform' }
+const unknown: Answer = { status: 'unknown', source: 'platform' }
+const deferred: Answer = {
+    status: 'unknown',
+    source: 'platform',
+    isDeferred: true,
+}
+
+const askPlatform = () => vi.mocked(getProvider().ageGate.requestAgeRange)
+
+// The open request is module state in the resolver, so whatever a test leaves
+// unanswered is answered after it.
+const openAnswers: ((answer: Answer) => void)[] = []
+
+const answerLater = () => {
+    let settle: (answer: Answer) => void = () => undefined
+    askPlatform().mockReturnValueOnce(
+        new Promise<Answer>(resolve => {
+            settle = resolve
+            openAnswers.push(resolve)
+        }),
+    )
+    return (answer: Answer) => wait(0, () => settle(answer))
+}
+
+const wait = (ms = 0, before?: () => void) =>
+    act(async () => {
+        before?.()
+        await vi.advanceTimersByTimeAsync(ms)
+    })
+
+const goTo = (state: string) =>
+    wait(0, () => {
+        appState.currentState = state
+        for (const listener of [...appStateListeners]) listener(state)
+    })
+
+const sheets = () => useBottomSheetStore.getState().requests
+
+const reply = (answer: boolean) =>
+    wait(0, () => {
+        const store = useBottomSheetStore.getState()
+        if (answer) store.resolve(AGE_DECLARATION_SHEET_ID, true)
+        else store.dismiss(AGE_DECLARATION_SHEET_ID)
+        store.remove(AGE_DECLARATION_SHEET_ID)
+    })
+
+const createScreen = (isFocusedAtStart = true) => {
+    let isFocused = isFocusedAtStart
+    const listeners: Record<string, Set<() => void>> = {
+        focus: new Set(),
+        blur: new Set(),
+    }
+    const navigation = {
+        isFocused: () => isFocused,
+        addListener: (event: string, cb: () => void) => {
+            listeners[event].add(cb)
+            return () => listeners[event].delete(cb)
+        },
+    }
+    const move = (event: 'focus' | 'blur') =>
+        wait(0, () => {
+            isFocused = event === 'focus'
+            for (const cb of [...listeners[event]]) cb()
+        })
+    return {
+        focus: () => move('focus'),
+        blur: () => move('blur'),
+        wrapper: ({ children }: PropsWithChildren) => (
+            <NavigationContext.Provider value={navigation as never}>
+                {children}
+            </NavigationContext.Provider>
+        ),
+    }
+}
+
+const mountGate = async (options?: Parameters<typeof renderHook>[1]) => {
+    const view = renderHook(() => useAgeGate(), options)
+    await wait()
+    return view
+}
 
 describe('useAgeGate', () => {
     beforeEach(() => {
-        vi.clearAllMocks()
-        storeStatus = null
+        vi.useFakeTimers()
+        appState.currentState = 'active'
+        appStateListeners.clear()
+        useAgeGateStore.getState().resetState()
+        useBottomSheetStore.getState().registerBottomSheetHost()
+        askPlatform().mockReset().mockResolvedValue(unknown)
     })
 
-    it('cached adult → isAdult true; ensureChecked does not call resolveAgeGate', () => {
-        storeStatus = 'adult'
-        const { result } = renderHook(() => useAgeGate())
+    afterEach(async () => {
+        cleanup()
+        // Before the next test resets the decision: closing a question a test
+        // left open stores a reply.
+        await wait(0, () => {
+            openAnswers.splice(0).forEach(settle => settle(deferred))
+            useBottomSheetStore.getState().resetState()
+        })
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+    })
+
+    it.each(['adult', 'minor'] as const)(
+        'uses a stored %s without asking the platform',
+        async status => {
+            useAgeGateStore.getState().setDecision(status, 'platform')
+
+            const { result } = await mountGate()
+
+            expect(result.current.status).toBe(status)
+            expect(result.current.isAdult).toBe(status === 'adult')
+            expect(result.current.isChecking).toBe(false)
+            expect(askPlatform()).not.toHaveBeenCalled()
+        },
+    )
+
+    it('waits for the app to become active before asking', async () => {
+        appState.currentState = 'background'
+        const answer = answerLater()
+
+        const { result } = await mountGate()
+        expect(askPlatform()).not.toHaveBeenCalled()
+        expect(result.current.isChecking).toBe(true)
+
+        await goTo('active')
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+
+        await answer(adult)
         expect(result.current.isAdult).toBe(true)
-        act(() => result.current.ensureChecked())
-        expect(resolveAgeGate).not.toHaveBeenCalled()
-    })
-
-    it('cached adult → isChecking false (no loading screen for a resolved user)', () => {
-        storeStatus = 'adult'
-        const { result } = renderHook(() => useAgeGate())
         expect(result.current.isChecking).toBe(false)
     })
 
-    it('status null → isChecking seeded true so the gate shows loading immediately', () => {
-        storeStatus = null
-        const { result } = renderHook(() => useAgeGate())
+    it('waits for its screen to be focused before asking', async () => {
+        const screen = createScreen(false)
+
+        await mountGate({ wrapper: screen.wrapper })
+        expect(askPlatform()).not.toHaveBeenCalled()
+
+        await screen.focus()
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+    })
+
+    it('waits behind the lock overlay before asking', async () => {
+        let isLocked = true
+        const { rerender } = await mountGate({
+            wrapper: ({ children }: PropsWithChildren) => (
+                <LockOverlayProvider value={isLocked}>
+                    {children}
+                </LockOverlayProvider>
+            ),
+        })
+        expect(askPlatform()).not.toHaveBeenCalled()
+
+        isLocked = false
+        await wait(0, () => rerender())
+
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks again after a deferred answer without the user doing anything', async () => {
+        askPlatform()
+            .mockResolvedValueOnce(deferred)
+            .mockResolvedValueOnce(adult)
+
+        const { result } = await mountGate()
+        await wait(DEFERRED_RECHECK_DELAY_MS - 1)
+
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
         expect(result.current.isChecking).toBe(true)
+        expect(useAgeGateStore.getState().status).toBeNull()
+        expect(sheets()).toHaveLength(0)
+
+        await wait(1)
+
+        expect(askPlatform()).toHaveBeenCalledTimes(2)
+        expect(result.current.isAdult).toBe(true)
     })
 
-    it('isChecking flips back to false once the check resolves', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'resolved', status: 'minor' })
-        storeStatus = null
-        const { result } = renderHook(() => useAgeGate())
+    it('holds a deferred check while the app is away and asks on return', async () => {
+        const answer = answerLater()
+        await mountGate()
 
-        act(() => result.current.ensureChecked())
+        await goTo('background')
+        await answer(deferred)
+        await wait(DEFERRED_RECHECK_DELAY_MS * 5)
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+
+        await goTo('active')
+        expect(askPlatform()).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not ask twice when the app goes inactive while a check is running', async () => {
+        const answer = answerLater()
+        const { result } = await mountGate()
+
+        await goTo('inactive')
+        await goTo('active')
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+
+        await answer(adult)
+        expect(result.current.isAdult).toBe(true)
+    })
+
+    it('offers a retry for a check that never returns and stores nothing', async () => {
+        answerLater()
+        const { result } = await mountGate()
+
+        await wait(STALL_LIMIT_MS - 1)
+        expect(result.current.hasStalled).toBe(false)
+
+        await wait(1)
+        expect(result.current.hasStalled).toBe(true)
+        expect(result.current.isChecking).toBe(true)
+        expect(useAgeGateStore.getState().status).toBeNull()
+
+        answerLater()
+        await wait(0, () => result.current.retry())
+
+        expect(askPlatform()).toHaveBeenCalledTimes(2)
+        expect(result.current.hasStalled).toBe(false)
+    })
+
+    it('uses an answer that takes ten minutes, from a single request', async () => {
+        const answer = answerLater()
+        const { result } = await mountGate()
+
+        await wait(10 * 60_000)
+        await answer(adult)
+
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+        expect(result.current.isAdult).toBe(true)
+    })
+
+    it('logs a failed check and leaves it to the retry button', async () => {
+        const logError = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        askPlatform().mockRejectedValueOnce(new Error('boom'))
+
+        const { result } = await mountGate()
+        await wait(STALL_LIMIT_MS)
+
+        expect(logError).toHaveBeenCalled()
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+        expect(result.current.hasStalled).toBe(true)
+        expect(useAgeGateStore.getState().status).toBeNull()
+    })
+
+    it.each([
+        [true, 'adult'],
+        [false, 'minor'],
+    ] as const)(
+        'stores the reply %s to our question as %s',
+        async (answer, status) => {
+            const { result } = await mountGate()
+            expect(sheets()).toHaveLength(1)
+
+            await reply(answer)
+
+            expect(result.current.status).toBe(status)
+            expect(result.current.isChecking).toBe(false)
+            expect(useAgeGateStore.getState().source).toBe('self-declared')
+        },
+    )
+
+    it('asks one question for two gates and both follow the answer', async () => {
+        const first = await mountGate()
+
+        const second = await mountGate()
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+        expect(sheets()).toHaveLength(1)
+
+        await reply(true)
+
+        expect(first.result.current.isAdult).toBe(true)
+        expect(second.result.current.isAdult).toBe(true)
+        expect(sheets()).toHaveLength(0)
+    })
+
+    it('opens one question when two gates get the same answer together', async () => {
+        const first = renderHook(() => useAgeGate())
+        const second = renderHook(() => useAgeGate())
+        await wait()
+
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+        expect(sheets()).toHaveLength(1)
+        expect(useAgeGateStore.getState().status).toBeNull()
+
+        await reply(true)
+
+        expect(first.result.current.isAdult).toBe(true)
+        expect(second.result.current.isAdult).toBe(true)
+    })
+
+    it('shows no question once the gate is gone, and asks again on the next one', async () => {
+        const answer = answerLater()
+        const view = await mountGate()
+
+        view.unmount()
+        await answer(unknown)
+        expect(sheets()).toHaveLength(0)
+
+        await mountGate()
+        expect(askPlatform()).toHaveBeenCalledTimes(2)
+    })
+
+    it('holds our question until the gate is visible without asking the platform again', async () => {
+        const screen = createScreen()
+        const answer = answerLater()
+        await mountGate({ wrapper: screen.wrapper })
+
+        await screen.blur()
+        await answer(unknown)
+        expect(sheets()).toHaveLength(0)
+
+        await screen.focus()
+        expect(sheets()).toHaveLength(1)
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks again when the stored decision is cleared under a mounted gate', async () => {
+        askPlatform().mockResolvedValue(adult)
+        const { result } = await mountGate()
+        expect(result.current.isAdult).toBe(true)
+
+        await wait(0, () => useAgeGateStore.getState().resetState())
+
+        expect(askPlatform()).toHaveBeenCalledTimes(2)
+    })
+
+    it('retry asks the platform again despite a stored minor', async () => {
+        useAgeGateStore.getState().setDecision('minor', 'platform')
+        const answer = answerLater()
+        const { result } = await mountGate()
+
+        await wait(0, () => result.current.retry())
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
         expect(result.current.isChecking).toBe(true)
 
-        await waitFor(() => expect(result.current.isChecking).toBe(false))
-    })
-
-    it('cached minor → ensureChecked does not call resolveAgeGate', () => {
-        storeStatus = 'minor'
-        const { result } = renderHook(() => useAgeGate())
-        act(() => result.current.ensureChecked())
-        expect(resolveAgeGate).not.toHaveBeenCalled()
-    })
-
-    it('status null/unknown → ensureChecked calls resolveAgeGate with {}', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'resolved', status: 'adult' })
-        const { result } = renderHook(() => useAgeGate())
-        expect(result.current.status).toBe('unknown')
-        act(() => result.current.ensureChecked())
-        await waitFor(() => expect(resolveAgeGate).toHaveBeenCalledWith({}))
-    })
-
-    it('resolve returns needs-declaration, request resolves true → applyDeclaration called with true', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'needs-declaration' })
-        mockRequest.mockResolvedValue(true)
-        const { result } = renderHook(() => useAgeGate())
-        act(() => result.current.ensureChecked())
-        await waitFor(() => expect(applyDeclaration).toHaveBeenCalledWith(true))
-    })
-
-    it('resolve returns needs-declaration, request resolves undefined → applyDeclaration called with false', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'needs-declaration' })
-        mockRequest.mockResolvedValue(undefined)
-        const { result } = renderHook(() => useAgeGate())
-        act(() => result.current.ensureChecked())
-        await waitFor(() =>
-            expect(applyDeclaration).toHaveBeenCalledWith(false),
-        )
-    })
-
-    it('a deferred check stops loading without asking the user or recording an answer', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'deferred' })
-        const { result } = renderHook(() => useAgeGate())
-
-        act(() => result.current.ensureChecked())
-
-        await waitFor(() => expect(result.current.isChecking).toBe(false))
-        expect(mockRequest).not.toHaveBeenCalled()
-        expect(applyDeclaration).not.toHaveBeenCalled()
-    })
-
-    it('runs the check again on the next ensureChecked after a deferred one', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'deferred' })
-        const { result } = renderHook(() => useAgeGate())
-        act(() => result.current.ensureChecked())
-        await waitFor(() => expect(result.current.isChecking).toBe(false))
-
-        act(() => result.current.ensureChecked())
-
-        await waitFor(() => expect(resolveAgeGate).toHaveBeenCalledTimes(2))
-        await waitFor(() => expect(result.current.isChecking).toBe(false))
-    })
-
-    it('retry calls resolveAgeGate with { force: true }', async () => {
-        resolveAgeGate.mockResolvedValue({ kind: 'resolved', status: 'minor' })
-        const { result } = renderHook(() => useAgeGate())
-        act(() => result.current.retry())
-        await waitFor(() =>
-            expect(resolveAgeGate).toHaveBeenCalledWith({ force: true }),
-        )
+        await answer(adult)
+        expect(result.current.isAdult).toBe(true)
+        expect(result.current.isChecking).toBe(false)
     })
 })

@@ -65,6 +65,7 @@ accounts: token_approvals_retry
 accounts: token_inbox_row
 age-gate: age-gate-declaration-cancel
 age-gate: age-gate-declaration-confirm
+age-gate: age-gate-loading-retry  # shown only after a failure no scenario can cause
 age-gate: age-gate-retry  # shown only after a failure no scenario can cause
 algorand: algorand_view_details
 algorand: asset_metadata_hash_button
