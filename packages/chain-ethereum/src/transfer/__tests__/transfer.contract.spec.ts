@@ -82,6 +82,7 @@ for (const chain of EVM_TEST_CHAINS) {
         },
         supportsReplacement: chain.descriptor.protocol.supportsReplacement,
         canChooseFeePreset: chain.descriptor.protocol.canChooseFeePreset,
+        signsMaxFee: chain.descriptor.protocol.signsMaxFee,
         arrange: () => {
             server.use(
                 ...evmRpcHandlers({

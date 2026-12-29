@@ -98,6 +98,7 @@ transferContractTests(() => algorandTransferAdapter, {
     },
     supportsReplacement: algorandDescriptor.protocol.supportsReplacement,
     canChooseFeePreset: algorandDescriptor.protocol.canChooseFeePreset,
+    signsMaxFee: algorandDescriptor.protocol.signsMaxFee,
     arrange: () => {
         useAccountsStore.setState({ accounts: [] })
         mocks.getAccountChainStateRow.mockResolvedValue({

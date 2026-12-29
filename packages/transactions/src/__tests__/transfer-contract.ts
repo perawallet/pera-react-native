@@ -51,6 +51,8 @@ export interface TransferContractFixtures {
     supportsReplacement: boolean
     /** The chain descriptor's `protocol.canChooseFeePreset`. When set, `arrange()` prices the presets apart. */
     canChooseFeePreset: boolean
+    /** The chain descriptor's `protocol.signsMaxFee`. */
+    signsMaxFee: boolean
     /** Installs the node handlers and synced state each test needs. */
     arrange(): void
 }
@@ -230,6 +232,17 @@ export const transferContractTests = (
                 const { presets } = await estimateFee()
 
                 expect(presets.length).toBeGreaterThan(1)
+            })
+        }
+
+        if (fixtures.signsMaxFee) {
+            // Without it MAX holds back only the expected cost, less than what gets signed.
+            it('gives the most each preset can be charged when the signed fee is a ceiling', async () => {
+                const { presets } = await estimateFee()
+
+                for (const preset of presets) {
+                    expect(preset.maxAmount).toBeDefined()
+                }
             })
         }
 

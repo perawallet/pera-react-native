@@ -146,6 +146,7 @@ transferContractTests(() => fixtureTransferAdapter, {
     },
     supportsReplacement: false,
     canChooseFeePreset: false,
+    signsMaxFee: false,
     arrange: () => {
         balances.clear()
         balances.set('alice', new Decimal(1_000))
