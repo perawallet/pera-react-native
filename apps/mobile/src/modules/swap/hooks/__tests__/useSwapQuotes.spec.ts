@@ -591,6 +591,154 @@ describe('useSwapQuotes', () => {
         expect(result.current.isQuoteError).toBe(false)
     })
 
+    describe('a quote on screen', () => {
+        const UNFETCHED = {
+            data: new Map(),
+            isPending: true,
+            isFetched: false,
+            isRefetching: false,
+            isError: false,
+        }
+
+        const renderQuoted = async () => {
+            mockCreateQuotes.mockResolvedValue([OFFER])
+            const renders: ReturnType<typeof useSwapQuotes>[] = []
+            const view = renderHook(
+                (props: Parameters<typeof useSwapQuotes>[0]) => {
+                    const quotes = useSwapQuotes(props)
+                    renders.push(quotes)
+                    return quotes
+                },
+                {
+                    initialProps: baseParams as Parameters<
+                        typeof useSwapQuotes
+                    >[0],
+                },
+            )
+            await waitFor(() =>
+                expect(view.result.current.allQuotes).toEqual([OFFER]),
+            )
+            mockCreateQuotes.mockImplementation(() => new Promise(() => {}))
+            renders.length = 0
+            return { ...view, renders }
+        }
+
+        const expectNoQuoteOnAnyRender = (
+            renders: ReturnType<typeof useSwapQuotes>[],
+        ) => {
+            expect(renders.length).toBeGreaterThan(0)
+            expect(
+                renders.map(quotes => [
+                    quotes.allQuotes,
+                    quotes.quotedAmount,
+                    quotes.isQuoteFetching,
+                ]),
+            ).toEqual(renders.map(() => [[], null, true]))
+        }
+
+        it('is hidden while a new receive asset is still loading', async () => {
+            const { rerender, renders } = await renderQuoted()
+            mockUseAssetsQuery.mockImplementation(
+                (_scope: unknown, ids: string[]) =>
+                    ids[0] === '456' ? UNFETCHED : mockAssetsQueryResult,
+            )
+
+            rerender({ ...baseParams, toAssetId: '456' })
+
+            expectNoQuoteOnAnyRender(renders)
+        })
+
+        it.each([
+            ['pay asset', { fromAssetId: '456' }],
+            [
+                'network',
+                {
+                    scope: {
+                        chainId: 'algorand',
+                        networkId: 'mainnet',
+                    } as const,
+                },
+            ],
+            [
+                'receive chain',
+                {
+                    toAssetScope: {
+                        chainId: 'ethereum',
+                        networkId: 'mainnet',
+                    } as const,
+                },
+            ],
+            ['direction', { fromAssetId: '31566704', toAssetId: '0' }],
+        ])('is hidden once the %s changes', async (_change, overrides) => {
+            mockAssetsQueryResult = makeAssetsResult(['0', '31566704', '456'])
+            const { rerender, renders } = await renderQuoted()
+
+            rerender({ ...baseParams, ...overrides })
+
+            expectNoQuoteOnAnyRender(renders)
+        })
+
+        it('stays up while the same pair is quoted again', async () => {
+            const { result, renders } = await renderQuoted()
+            const shown = result.current.allQuotes
+            let answer: (offers: unknown[]) => void = () => {}
+            mockCreateQuotes.mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        answer = resolve
+                    }),
+            )
+
+            act(() => result.current.refresh())
+
+            expect(mockCreateQuotes).toHaveBeenCalledTimes(2)
+            expect(renders.every(quotes => quotes.allQuotes === shown)).toBe(
+                true,
+            )
+
+            const next = { provider: 'tinyman' }
+            await act(async () => answer([next]))
+
+            expect(result.current.allQuotes).toEqual([next])
+        })
+
+        it('can show again on going back before the other pair loads', async () => {
+            const { result, rerender } = await renderQuoted()
+            mockUseAssetsQuery.mockImplementation(
+                (_scope: unknown, ids: string[]) =>
+                    ids[0] === '456' ? UNFETCHED : mockAssetsQueryResult,
+            )
+            rerender({ ...baseParams, toAssetId: '456' })
+
+            rerender(baseParams)
+
+            expect(result.current.allQuotes).toEqual([OFFER])
+            expect(mockCreateQuotes).toHaveBeenCalledTimes(2)
+        })
+
+        it('ignores an answer for the old pair that lands after the change', async () => {
+            mockAssetsQueryResult = makeAssetsResult(['0', '31566704', '456'])
+            const answers: ((offers: unknown[]) => void)[] = []
+            mockCreateQuotes.mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        answers.push(resolve)
+                    }),
+            )
+            const { result, rerender } = renderHook(
+                ({ toAssetId }) => useSwapQuotes({ ...baseParams, toAssetId }),
+                { initialProps: { toAssetId: '31566704' } },
+            )
+            rerender({ toAssetId: '456' })
+
+            await act(async () => answers[0]?.([OFFER]))
+
+            expect(result.current.allQuotes).toEqual([])
+            expect(result.current.quotedAmount).toBeNull()
+            expect(result.current.isQuoteFetching).toBe(true)
+        })
+    })
+
     describe('a receive asset on another chain', () => {
         const ETH = { chainId: 'ethereum', networkId: 'mainnet' } as const
 
