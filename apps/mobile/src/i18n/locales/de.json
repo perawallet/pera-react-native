@@ -1891,6 +1891,10 @@
             "body": "Deine Transaktion wurde gesendet und wird noch bestätigt. Du musst sie nicht erneut senden.",
             "check_button": "Erneut prüfen"
         },
+        "auto_funding_off_pending": {
+            "title": "Auto-Funding ist möglicherweise noch aktiviert",
+            "body": "Wir konnten noch nicht bestätigen, dass Auto-Funding deaktiviert wurde. Deaktiviere es in ein paar Minuten zur Sicherheit erneut."
+        },
         "service_unavailable": {
             "title": "Pera Card ist vorübergehend nicht verfügbar",
             "body": "Bitte versuche es in ein paar Minuten erneut.",

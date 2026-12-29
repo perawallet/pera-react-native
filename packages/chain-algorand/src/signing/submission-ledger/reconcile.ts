@@ -10,7 +10,12 @@
  limitations under the License
  */
 
-import { getAlgorandClient } from '../../blockchain'
+import {
+    AlgodErrorCode,
+    getAlgorandClient,
+    isAlgodError,
+    toAlgodError,
+} from '../../blockchain'
 import {
     parseScopeKey,
     toScopeKey,
@@ -87,7 +92,7 @@ export type ReconcileOpenSubmissionsParams = {
  * — algod pendingTransactionInformation, then the indexer, and once the
  * decoded lastValid round has passed without landing the row is provably
  * not on chain and resolved failed. Bounded per pass and a no-op when no
- * open rows exist; a probe failure leaves the row open for the next pass.
+ * open rows exist; a row the probe can't decide stays open for the next pass.
  */
 export const reconcileOpenSubmissions = async ({
     db,
@@ -193,10 +198,11 @@ export const reconcileOpenSubmissions = async ({
  * Probes one open attempt. Returns 'confirmed' | 'failed' when the chain
  * state is definitive, null while the outcome is still unknown.
  *
- * Order matters: algod's pending lookup is authoritative for pool/committed
- * state, the indexer catches transactions algod has aged out of its recent
- * window, and only when both come up empty does lastValid expiry make the
- * failure provable.
+ * Order matters: algod's pending lookup settles what is committed or still
+ * pooled, the indexer catches what algod no longer tracks, and only when both
+ * come up empty does lastValid expiry make the failure provable. A pool error
+ * takes the same route: it is one node's view, and a node can repeat a stored
+ * one after the transaction landed elsewhere.
  */
 export const probeSubmissionAttempt = async (
     attempt: Pick<SubmissionAttempt, 'txIds' | 'chainData'>,
@@ -208,14 +214,19 @@ export const probeSubmissionAttempt = async (
     const pending = await readPending(client, txId)
     if (pending.kind === 'committed') return 'confirmed'
     if (pending.kind === 'in-pool') return null
-    if (pending.kind === 'pool-error') return 'failed'
     // algod itself was unreachable: without its verdict the indexer's
     // silence cannot be read as absence.
     if (pending.kind === 'unreachable') return null
+    if (
+        pending.kind === 'pool-error' &&
+        isReportedInLedger(pending.message, attempt.txIds)
+    ) {
+        return 'confirmed'
+    }
 
-    // Unknown to algod (not pending, not in its recent window) — check the
-    // indexer before concluding. A committed group indexed after algod aged
-    // out still lands as confirmed.
+    // Unknown to algod (not pending, not in its recent window) or dropped from
+    // its pool — check the indexer before concluding. A committed group indexed
+    // after algod aged out still lands as confirmed.
     try {
         await client.client.indexer.lookupTransactionByID(txId).do()
         return 'confirmed'
@@ -243,7 +254,7 @@ export const probeSubmissionAttempt = async (
 type PendingState =
     | { kind: 'committed' }
     | { kind: 'in-pool' }
-    | { kind: 'pool-error' }
+    | { kind: 'pool-error'; message: string }
     /** algod does not hold it — the indexer decides from here. */
     | { kind: 'unknown' }
     /** algod could not be asked, so nothing may be concluded this pass. */
@@ -266,7 +277,7 @@ const readPending = async (
         if (confirmedRound !== undefined) return { kind: 'committed' }
         if (inPool === true) return { kind: 'in-pool' }
         if (typeof poolError === 'string' && poolError.length > 0) {
-            return { kind: 'pool-error' }
+            return { kind: 'pool-error', message: poolError }
         }
         // A pending lookup that carries the transaction but neither a
         // confirmed round nor a pool error is still in the pool — algod does
@@ -285,6 +296,18 @@ const readPending = async (
         }
         return { kind: 'unknown' }
     }
+}
+
+// The node naming one of our own ids proves it by id; the wording alone doesn't.
+const isReportedInLedger = (
+    poolError: string,
+    txIds: readonly string[],
+): boolean => {
+    const algodError = toAlgodError(new Error(poolError))
+    return (
+        isAlgodError(algodError, AlgodErrorCode.DUPLICATE_TXN) &&
+        txIds.includes(algodError.params.txId)
+    )
 }
 
 /**

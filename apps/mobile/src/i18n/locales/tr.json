@@ -1899,6 +1899,10 @@
             "body": "İşlemin gönderildi ve hâlâ onaylanıyor. Tekrar göndermene gerek yok.",
             "check_button": "Tekrar kontrol et"
         },
+        "auto_funding_off_pending": {
+            "title": "Otomatik fonlama hâlâ açık olabilir",
+            "body": "Otomatik fonlamanın kapatıldığını henüz doğrulayamadık. Emin olmak için birkaç dakika sonra tekrar kapat."
+        },
         "service_unavailable": {
             "title": "Pera Card geçici olarak kullanılamıyor",
             "body": "Lütfen birkaç dakika sonra tekrar dene.",

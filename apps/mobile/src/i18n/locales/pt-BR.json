@@ -1899,6 +1899,10 @@
             "body": "Sua transação foi enviada e ainda está sendo confirmada. Você não precisa enviá-la novamente.",
             "check_button": "Verificar novamente"
         },
+        "auto_funding_off_pending": {
+            "title": "O financiamento automático ainda pode estar ativado",
+            "body": "Ainda não foi possível confirmar que o financiamento automático foi desativado. Desative-o novamente em alguns minutos para ter certeza."
+        },
         "service_unavailable": {
             "title": "O Pera Card está temporariamente indisponível",
             "body": "Tente novamente em alguns minutos.",
