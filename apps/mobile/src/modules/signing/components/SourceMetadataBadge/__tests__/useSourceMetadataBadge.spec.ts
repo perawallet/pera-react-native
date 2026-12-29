@@ -123,6 +123,17 @@ describe('useSourceMetadataBadge — name that repeats the site', () => {
         expect(result.current.displayName).toBe('Uniswap')
         expect(result.current.isNameShown).toBe(true)
     })
+
+    it('drops the direction controls a name uses to read backwards', () => {
+        const { result } = renderHook(() =>
+            useSourceMetadataBadge({
+                name: '\u202Egro.namynit\u202C  Tinyman',
+                url: 'https://evil.example',
+            }),
+        )
+
+        expect(result.current.displayName).toBe('gro.namynit Tinyman')
+    })
 })
 
 describe('useSourceMetadataBadge — icon', () => {

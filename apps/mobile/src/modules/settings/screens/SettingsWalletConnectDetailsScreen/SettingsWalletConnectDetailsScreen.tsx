@@ -48,10 +48,10 @@ export const SettingsWalletConnectDetailsScreen = ({
     const styles = useStyles()
     const { theme } = useTheme()
     const { connection } = route.params
-    const { peer } = connection
 
     const {
         isSite,
+        peer,
         copy,
         preferredIcon,
         connectedAccounts,
@@ -87,6 +87,7 @@ export const SettingsWalletConnectDetailsScreen = ({
                 <PWText variant='h3'>{peer.name}</PWText>
                 {!!peerUrlLabel && (
                     <PWTouchableOpacity
+                        style={styles.linkContainer}
                         onPress={handleOpenLink}
                         testID='wallet_connect_details_url_link'
                     >

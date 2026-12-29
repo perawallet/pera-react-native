@@ -263,6 +263,49 @@ describe('createProposalQueue', () => {
         expect(ui.openApproval).toHaveBeenCalledTimes(2)
     })
 
+    describe('several proposals on one pairing', () => {
+        const queueThree = () => {
+            const harness = makeUi()
+            const queue = createProposalQueue(harness.ui)
+            const second = makeProposal('p2', 'pairing-a')
+            queue.enqueue(makeProposal('p1', 'pairing-a'))
+            queue.enqueue(second)
+            queue.enqueue(makeProposal('p3', 'pairing-b'))
+            const shownIds = () =>
+                harness.approvals.map(({ proposal }) => proposal?.proposalId)
+            return { ...harness, second, shownIds }
+        }
+
+        it('drops the queued ones once the user rejects the first', async () => {
+            const { wrapped, second, shownIds } = queueThree()
+
+            await wrapped(0).reject('user cancelled')
+
+            expect(shownIds()).toEqual(['p1', 'p3'])
+            expect(second.reject).not.toHaveBeenCalled()
+        })
+
+        it('drops the queued ones once the first is approved', async () => {
+            const { wrapped, successes, second, shownIds } = queueThree()
+
+            await wrapped(0).approve(['AAAA'])
+            successes[0].resolveClosed()
+            await flush()
+
+            expect(shownIds()).toEqual(['p1', 'p3'])
+            expect(second.reject).not.toHaveBeenCalled()
+        })
+
+        it('drops the queued ones when the sheet closes without a decision', async () => {
+            const { approvals, shownIds } = queueThree()
+
+            approvals[0].resolveClosed()
+            await flush()
+
+            expect(shownIds()).toEqual(['p1', 'p3'])
+        })
+    })
+
     it('releases the guard without dismissing when the approval never showed', async () => {
         const { ui, approvals } = makeUi()
         const queue = createProposalQueue(ui)

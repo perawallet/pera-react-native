@@ -1246,6 +1246,17 @@ export const createWalletConnectV2Handler = (
         return pending
     }
 
+    const pendingProposalIdsOf = (pairingId: string): number[] =>
+        [...pendingProposals]
+            .filter(([, pending]) => pending.pairingId === pairingId)
+            .map(([id]) => id)
+
+    // The user's answer to one proposal settles its pairing, so the others must
+    // not report an expiry, or release a pairing that was approved.
+    const forgetProposals = (ids: readonly number[]): void => {
+        for (const id of ids) pendingProposals.delete(id)
+    }
+
     const approveProposal = async (input: {
         id: number
         proposal: WalletKitSessionProposal['params']
@@ -1260,7 +1271,9 @@ export const createWalletConnectV2Handler = (
         }
         const pending = claimProposal(input.id)
         try {
-            return await settleProposal(input, pending)
+            const connection = await settleProposal(input, pending)
+            forgetProposals(pendingProposalIdsOf(pending.pairingId))
+            return connection
         } catch (error) {
             // Everything from here to the record write can throw — the
             // namespace build, the relay, a session naming no usable account.
@@ -1417,7 +1430,10 @@ export const createWalletConnectV2Handler = (
         reason?: string,
     ): Promise<void> => {
         const { pairingId } = claimProposal(id)
+        const others = pendingProposalIdsOf(pairingId)
         await deliverRejection(id, 'USER_REJECTED', reason, pairingId)
+        // Only now: a caller declining several at once answers each of them.
+        forgetProposals(others)
         releasePairing(pairingId)
     }
 

@@ -119,10 +119,19 @@ export const createProposalQueue = (ui: ProposalQueueUi): ProposalQueue => {
             })
     }
 
+    // Answering one proposal settles its whole pairing, so the ones queued
+    // behind it are dropped rather than shown. Unanswered on purpose: a
+    // rejection could only fail to deliver, or hit the approved session.
+    const dropQueued = ({ pairingId }: ConnectionProposal): void => {
+        if (pairingId === undefined) return
+        pending = pending.filter(queued => queued.pairingId !== pairingId)
+    }
+
     const show = (proposal: ConnectionProposal): void => {
         // The peer's handshake expires long before a queued approval reaches
         // the screen; approving it could only fake-succeed.
         if (Date.now() > proposal.expiresAt) {
+            dropQueued(proposal)
             void proposal
                 .reject('expired')
                 .catch(
@@ -186,6 +195,7 @@ export const createProposalQueue = (ui: ProposalQueueUi): ProposalQueue => {
             // sheet open so Connect can be retried. Reject always settles.
             approve: accounts =>
                 proposal.approve(accounts).then(connection => {
+                    dropQueued(proposal)
                     settle(true, connection)
                     return connection
                 }),
@@ -194,6 +204,7 @@ export const createProposalQueue = (ui: ProposalQueueUi): ProposalQueue => {
             // must not sit frozen over a dead connection for that round-trip.
             // The promise still carries a delivery failure to the caller.
             reject: reason => {
+                dropQueued(proposal)
                 settle(true)
                 return proposal.reject(reason)
             },
@@ -211,6 +222,7 @@ export const createProposalQueue = (ui: ProposalQueueUi): ProposalQueue => {
                 // it cannot come back, so the peer is answered rather than
                 // left to time out.
                 const isUndecided = open?.proposalId === proposal.proposalId
+                if (isUndecided) dropQueued(proposal)
                 settle(false)
                 if (isUndecided) {
                     void proposal
