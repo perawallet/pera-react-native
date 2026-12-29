@@ -19,7 +19,7 @@ import type { AccountKind } from '../release-fixtures/drivers/contract.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
 import { advancedMarkers } from './markers.js'
 import { diffSnapshots, isVolatile, removedSecretIds } from './stateDiff.js'
-import { summarizeSnapshot } from './summary.js'
+import { recordKindsOf, summarizeSnapshot } from './summary.js'
 import type { UpgradeSummary } from './summary.js'
 
 export type UpgradeInvariant =
@@ -223,14 +223,18 @@ export const checkBoot = (input: {
     })
 }
 
-const KEY_RECORD_LOCATION = /^mmkv\/keystore\/[km]\/(.+)$/
+const KEY_RECORD_LOCATION = /^mmkv\/keystore\/(?:[km]\/)?(.+)$/
 
 export const checkSecondBoot = (input: {
     first: BootResult
     second: BootResult
 }): InvariantViolation[] => {
     const { first, second } = input
-    const before = summarizeSnapshot(first.state)
+    // The second state too, for a record the second boot added.
+    const kinds = {
+        ...recordKindsOf(second.state),
+        ...recordKindsOf(first.state),
+    }
     const changed = diffSnapshots(first.state, second.state)
         .filter(({ location }) => !isVolatile(location))
         .map(({ location, change }): InvariantViolation => {
@@ -238,15 +242,14 @@ export const checkSecondBoot = (input: {
             return {
                 invariant: 'second-boot-idempotent',
                 kind:
-                    (recordId === undefined
-                        ? undefined
-                        : before.secretKinds[recordId]) ?? 'unattributed',
+                    (recordId === undefined ? undefined : kinds[recordId]) ??
+                    'unattributed',
                 detail: `${location} was ${change}`,
             }
         })
     return [
         ...checkBoot({
-            before,
+            before: summarizeSnapshot(first.state),
             seed: first.state,
             boot: second,
             invariants: ALL_INVARIANTS,

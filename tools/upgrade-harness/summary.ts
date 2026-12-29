@@ -18,7 +18,10 @@ import {
 } from '../release-fixtures/accountKinds.js'
 import type { CapturedAccount } from '../release-fixtures/accountKinds.js'
 import type { AccountKind } from '../release-fixtures/drivers/contract.js'
-import { readSnapshotRecords } from '../release-fixtures/keystoreRecords.js'
+import {
+    SealedRecordError,
+    readSnapshotRecords,
+} from '../release-fixtures/keystoreRecords.js'
 import type { KeystoreRecord } from '../release-fixtures/keystoreRecords.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
 import { summarizeLegacyStore } from './legacyStore.js'
@@ -64,8 +67,8 @@ const topAncestorOf = (
 
 // An account owns every key in the tree its own key belongs to: the seed or
 // entropy above it, and whatever else was derived from them.
-const secretKindsOf = (
-    secrets: readonly KeystoreRecord[],
+const kindsOf = (
+    records: readonly KeystoreRecord[],
     byId: ReadonlyMap<string, KeystoreRecord>,
     accounts: readonly CapturedAccount[],
 ): Record<string, AccountKind> => {
@@ -75,13 +78,32 @@ const secretKindsOf = (
         kindByAncestor.set(topAncestorOf(account.keyPairId, byId), account.kind)
     }
     const kinds: Record<string, AccountKind> = {}
-    for (const record of secrets) {
+    for (const record of records) {
         const kind = isPasskey(record)
             ? 'passkey'
             : kindByAncestor.get(topAncestorOf(record.id, byId))
         if (kind !== undefined) kinds[record.id] = kind
     }
     return kinds
+}
+
+/**
+ * The account kind each keystore record belongs to, keyed by record id. Wider
+ * than `secretKinds`, since a derived key holds no material and is still an
+ * account's. Empty for a keystore nothing opens.
+ */
+export const recordKindsOf = (
+    snapshot: CapturedSnapshot,
+): Record<string, AccountKind> => {
+    let records: KeystoreRecord[]
+    try {
+        records = readSnapshotRecords(snapshot)
+    } catch (error) {
+        if (error instanceof SealedRecordError) return {}
+        throw error
+    }
+    const byId = new Map(records.map(record => [record.id, record]))
+    return kindsOf(records, byId, accountsOf(snapshot))
 }
 
 interface MultisigShape {
@@ -167,7 +189,7 @@ const summarizeStores = (snapshot: CapturedSnapshot): UpgradeSummary => {
         accounts,
         passkeyIds: records.filter(isPasskey).map(record => record.id),
         secretIds: secrets.map(record => record.id),
-        secretKinds: secretKindsOf(secrets, byId, captured),
+        secretKinds: kindsOf(secrets, byId, captured),
     }
 }
 

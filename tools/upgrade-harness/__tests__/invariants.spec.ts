@@ -313,6 +313,51 @@ describe('checkSecondBoot', () => {
         })
     })
 
+    const hdKey = `k/${before.accounts.find(account => account.kind === 'hd')!.keyPairId}`
+    // A flat record has no `k/` or `m/` prefix; the iOS credential provider writes the passkey so.
+    const bareRecord = Object.keys(seed.mmkv.keystore).find(
+        name => !/^[km]\//.test(name),
+    )!
+
+    it.each([
+        ['a derived key, which holds no material', hdKey, 'hd'],
+        ['a passkey stored under its bare id', bareRecord, 'passkey'],
+    ])('names the kind of a removed record: %s', (_, name, kind) => {
+        const violations = second(state => {
+            delete state.mmkv.keystore[name]
+        })
+
+        expect(violations).toContainEqual({
+            invariant: 'second-boot-idempotent',
+            kind,
+            detail: `mmkv/keystore/${name} was removed`,
+        })
+    })
+
+    it('names the kind of a record the second boot added under an account', () => {
+        const violations = second(state => {
+            state.mmkv.keystore[`${hdKey}-copy`] = state.mmkv.keystore[hdKey]
+        })
+
+        expect(violations).toContainEqual({
+            invariant: 'second-boot-idempotent',
+            kind: 'hd',
+            detail: `mmkv/keystore/${hdKey}-copy was added`,
+        })
+    })
+
+    it('still reports when the second boot left a keystore nothing opens', () => {
+        const violations = second(state => {
+            delete state.keychain['app-secret']
+        })
+
+        expect(violations).toContainEqual({
+            invariant: 'second-boot-idempotent',
+            kind: 'unattributed',
+            detail: 'keychain/app-secret was removed',
+        })
+    })
+
     it('holds the second boot to what the first one left, not to the fixture', () => {
         const dropWatch = (state: CapturedSnapshot): void => {
             const raw = JSON.parse(
