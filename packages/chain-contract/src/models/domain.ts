@@ -16,15 +16,21 @@
 
 import type { Decimal } from 'decimal.js'
 import type { ChainDescriptor } from './descriptor'
+import type { ChainFamilyUnion } from './family'
+import type { HdPathTemplate } from './hd-path'
 import type { I18nKey } from './i18n'
-import type { ChainFamily, ChainId, ChainScope, NetworkId } from './identity'
+import type { ChainId, ChainScope, NetworkId } from './identity'
 
 /** An i18n key plus its interpolation params, resolved by the UI. */
 export type LocalizedText = { key: I18nKey; params?: Record<string, string> }
 
 export interface AssetRef {
     chainId: ChainId
-    /** Chain-native id; the native asset has one too (e.g. `'0'` on Algorand). */
+    /**
+     * Chain-native id; the native asset has one too (e.g. `'0'` on Algorand).
+     * Opaque outside the chain's package: compare it exactly, and never parse
+     * it or change its case.
+     */
     assetId: string
 }
 
@@ -40,93 +46,71 @@ export const isNativeAsset = (
     ref.chainId === descriptor.id &&
     ref.assetId === descriptor.nativeAsset.ref.assetId
 
-export type SigningScheme = 'ed25519' | 'falcon-1024' | 'secp256k1'
+export type SigningCurve = 'ed25519' | 'secp256k1'
+
+export type SignatureAlgorithm = 'eddsa' | 'ecdsa' | 'falcon-1024'
+
+/**
+ * Named after the standard, never after a chain: chains can share one.
+ * `slip10` paths have hardened segments only.
+ */
+export type DerivationScheme = 'bip32-ed25519' | 'bip32' | 'slip10'
+
+/**
+ * None of the three values follows from another: chains on one curve can derive
+ * or sign differently. Compare with `isSameSigningScheme`, never by reference.
+ */
+export interface SigningScheme {
+    /** Null for a lattice algorithm, which has no curve. */
+    curve: SigningCurve | null
+    algorithm: SignatureAlgorithm
+    /**
+     * How the chain turns a wallet seed and a path into a key of this scheme,
+     * null when it doesn't. An imported key keeps its chain's scheme and leaves
+     * this unused.
+     */
+    derivation: DerivationScheme | null
+}
+
+export const isSameSigningScheme = (
+    a: SigningScheme,
+    b: SigningScheme,
+): boolean =>
+    a.curve === b.curve &&
+    a.algorithm === b.algorithm &&
+    a.derivation === b.derivation
+
+/** For in-memory map keys and error text; never persisted. */
+export const signingSchemeKey = ({
+    curve,
+    algorithm,
+    derivation,
+}: SigningScheme): string =>
+    `${curve ?? 'none'}/${algorithm}/${derivation ?? 'none'}`
 
 export const isPostQuantumScheme = (scheme: SigningScheme): boolean =>
-    scheme === 'falcon-1024'
+    scheme.algorithm === 'falcon-1024'
 
 /**
  * Account data only its own chain reads, persisted on the account's chain
- * entry; one member per `ChainFamily`, discriminated by `family`.
+ * entry.
  */
-export type ChainAccountNative =
-    | {
-          family: 'algorand'
-          /** Present on a multisig account; Algorand derives the address from it. */
-          multisig?: {
-              version: number
-              threshold: number
-              addresses: string[]
-          }
-          /**
-           * Present on a post-quantum account; `publicKey` is base64. Kept on the
-           * record because a realm that can't open the keystore (the extension's
-           * offscreen document) still has to describe the account's signature.
-           */
-          pq?: {
-              scheme: Extract<SigningScheme, 'falcon-1024'>
-              publicKey: string
-          }
-      }
-    | { family: 'evm' }
+export type ChainAccountNative = ChainFamilyUnion<'accountNative'>
+
+/** Holding data only its own chain reads, persisted on the holding row. */
+export type ChainHoldingNative = ChainFamilyUnion<'holdingNative'>
+
+/** Asset data only its own chain reads, persisted on the asset's node row. */
+export type ChainAssetData = ChainFamilyUnion<'assetData'>
 
 /**
- * Holding data only its own chain reads, persisted on the holding row; one
- * member per `ChainFamily`, discriminated by `family`.
+ * Attempt data only its own chain reads, persisted on the submission attempt.
+ * Record it only when the chain's reconciler can always settle the attempt: an
+ * attempt carrying it never ages out of the ledger's guards.
  */
-export type ChainHoldingNative =
-    | {
-          family: 'algorand'
-          isFrozen: boolean
-      }
-    | { family: 'evm' }
+export type ChainSubmissionData = ChainFamilyUnion<'submissionData'>
 
-/**
- * Asset data only its own chain reads, persisted on the asset's node row; one
- * member per `ChainFamily`, discriminated by `family`.
- */
-export type ChainAssetData =
-    | {
-          family: 'algorand'
-          creatorAddress: string
-      }
-    | { family: 'evm' }
-
-/**
- * Attempt data only its own chain reads, persisted on the submission attempt;
- * one member per `ChainFamily`, discriminated by `family`. Record it only when
- * the chain's reconciler can always settle the attempt: an attempt carrying it
- * never ages out of the ledger's guards. EVM's member is empty because its
- * reconciler settles by nonce and receipt.
- */
-export type ChainSubmissionData =
-    | {
-          family: 'algorand'
-          /** A last-valid round of the group; the group can't land after any member's. */
-          lastValid: number
-      }
-    | { family: 'evm' }
-
-export type AccountChainState =
-    | {
-          family: 'algorand'
-          authAddress?: string
-          /** microAlgos. */
-          minBalance: Decimal
-          status: 'Offline' | 'Online' | 'NotParticipating'
-          totalAssetsOptedIn: number
-          totalCreatedAssets: number
-          totalAppsOptedIn: number
-      }
-    | {
-          family: 'evm'
-          /** Transaction count; `pending` includes transactions still in the mempool. */
-          nonce: { latest: number; pending: number }
-          /** Newest block a received-token history scan has read up to; absent until a scan finishes. */
-          tokenScanBlock?: number
-          /** Whether a sync ever read every listed token, or its network offers no list to read. Absent: tokens may be held that were never seen. */
-          tokenList?: 'read' | 'unavailable'
-      }
+export type AccountChainState = ChainFamilyUnion<'accountState'>
 
 export interface AccountState {
     address: string
@@ -244,62 +228,13 @@ export interface TransactionNotice {
     since?: number
 }
 
-export type ChainTransactionData =
-    | {
-          family: 'algorand'
-          /** Base64. */
-          groupId?: string
-          rekeyTo?: string
-          closeRemainderTo?: string
-      }
-    | {
-          family: 'evm'
-          /** Set on a history record that moves a single NFT; its contract and token id are in the asset id. */
-          nft?: {
-              standard: 'erc721' | 'erc1155'
-              collectionName?: string
-          }
-          /**
-           * What the history says of the transaction's gas, each part only when the
-           * backend gives it. `gasLimit` and `gasUsed` are gas units; `gasPrice` is
-           * wei per gas, the effective price paid.
-           */
-          gas?: {
-              nonce?: number
-              gasLimit?: bigint
-              gasUsed?: bigint
-              gasPrice?: Decimal
-          }
-      }
+export type ChainTransactionData = ChainFamilyUnion<'transactionData'>
 
-/** Payment-link fields only the parsing chain reads; each family adds a member discriminated by `family`. */
-export type ChainPaymentData = {
-    family: 'algorand'
-    /** The ARC-26 note the user cannot edit. */
-    xnote?: string
-}
+/** Payment-link fields only the parsing chain reads. */
+export type ChainPaymentData = ChainFamilyUnion<'paymentData'>
 
-/**
- * A link action only its own chain can build; each family adds a member
- * discriminated by `family`. Algorand keys are base64 or base64url, padded or
- * not, as the link spells them; rounds and dilution are decimal digits; `fee`
- * is microAlgos.
- */
-export type ChainActionData = {
-    family: 'algorand'
-    action: 'keyreg'
-    sender: string
-    keyregType: 'online' | 'offline'
-    voteKey?: string
-    selectionKey?: string
-    stateProofKey?: string
-    voteFirst?: string
-    voteLast?: string
-    voteKeyDilution?: string
-    fee?: Decimal
-    note?: string
-    xnote?: string
-}
+/** A link action only its own chain can build. */
+export type ChainActionData = ChainFamilyUnion<'actionData'>
 
 export interface UnsignedTransaction {
     scope: ChainScope
@@ -349,7 +284,7 @@ export interface TransactionSwapLeg {
  * adapter reads `UnsignedTransaction.payload`.
  */
 export interface TransactionNative {
-    family: ChainFamily
+    family: ChainTransactionData['family']
     transaction: unknown
 }
 
@@ -495,6 +430,8 @@ export interface DeriveOpts {
     scheme: SigningScheme
     /** Address encoding can differ per network (e.g. a bech32 testnet prefix). */
     networkId: NetworkId
+    /** Set only for a declared path other than the chain's first. The chain must give such a key an id of its own, or throw `HdPathUnsupportedError` if it can't derive on it. */
+    hdPath?: HdPathTemplate
 }
 
 export interface PaymentUriOpts {

@@ -79,7 +79,7 @@ describe('useAssetHoldingMutation', () => {
                 { sender: 'SENDER', fee: 1000n },
             ] as never)
             const { txIds } = await submit(unsignedTxs)
-            return { txIds, sender: 'SENDER' }
+            return { txIds, senders: ['SENDER'] }
         }
         const { result } = renderCore(run)
 
@@ -99,13 +99,13 @@ describe('useAssetHoldingMutation', () => {
         })
     })
 
-    it("passes the caller's scope and invalidates the returned sender after run resolves", async () => {
+    it("passes the caller's scope and invalidates the returned senders after run resolves", async () => {
         const order: string[] = []
         mockInvalidate.mockImplementation(() => order.push('invalidate'))
         const run = vi.fn<Run>(async (_params, { scope }) => {
             expect(scope).toEqual(SCOPE)
             order.push(`run:${scope.networkId}`)
-            return { txIds: [], sender: 'OTHER' }
+            return { txIds: [], senders: ['OTHER'] }
         })
         const { result } = renderCore(run)
 
@@ -136,7 +136,7 @@ describe('useAssetHoldingMutation', () => {
         await waitFor(() => expect(result.current.isLoading).toBe(true))
 
         await act(async () => {
-            finish({ txIds: [], sender: 'SENDER' })
+            finish({ txIds: [], senders: ['SENDER'] })
             await pending
         })
         await waitFor(() => expect(result.current.isLoading).toBe(false))
@@ -175,7 +175,7 @@ describe('useAssetHoldingMutation', () => {
         const run = vi
             .fn<Run>()
             .mockRejectedValueOnce(new Error('first'))
-            .mockResolvedValueOnce({ txIds: ['tx2'], sender: 'SENDER' })
+            .mockResolvedValueOnce({ txIds: ['tx2'], senders: ['SENDER'] })
         const { result } = renderCore(run)
 
         await act(async () => {

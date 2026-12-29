@@ -17,6 +17,7 @@ import {
     invalidateAccountQueries,
     invalidateAccountQueriesForAddresses,
     invalidateAccountQueriesForScope,
+    subscribeToAccountChanges,
 } from '@perawallet/wallet-core-accounts'
 import {
     assetsChainAdapters,
@@ -137,6 +138,15 @@ const isFailedOutcome = (outcome: ScopeSyncOutcome): boolean =>
 /** Addresses on one network, refreshed together. */
 export type RefreshSource = { addresses: string[]; scope: ChainScope }
 
+type RefreshRequest = RefreshOptions & {
+    /**
+     * A pull to refresh, as opposed to the refresh after a submission: the
+     * charts and market data of each network read reload whatever the price
+     * pass stored.
+     */
+    isPull?: boolean
+}
+
 type ChangeDecision = { changed: boolean; cursor: Nullable<number> }
 
 const isRefusedCredential = (error: unknown): boolean =>
@@ -152,6 +162,8 @@ export class SyncService {
     // When each scope last asked for assets or prices, whether or not it got
     // them, so a quiet scope doesn't ask a failing source on every tick.
     private assetsAskedAt = new Map<ChainScopeKey, number>()
+    // When each scope's change signal last answered "unchanged" (epoch ms).
+    private signalUnchangedAt = new Map<ChainScopeKey, number>()
     // A scope whose change signal got a 401/403: the key is wrong/missing, a
     // config-level problem retrying every tick can't fix. Reset on
     // start()/restart() so a rebuilt or reconfigured session recovers.
@@ -193,6 +205,7 @@ export class SyncService {
     // tick. Cleared on stop() so the subscription lifecycle tracks running.
     private onlineUnsubscribe: Nullable<() => void> = null
     private ledgerUnsubscribe: Nullable<() => void> = null
+    private accountChangeUnsubscribe: Nullable<() => void> = null
     private readonly baseInterval: number
 
     constructor(private readonly deps: SyncServiceDeps) {
@@ -285,6 +298,23 @@ export class SyncService {
                 invalidateSpendableBalanceQueries(this.deps.queryClient),
             ),
         )
+        // A screen or mutation reads an account too. The pass after it finds
+        // that state stored, and would skip its history when another changed.
+        // A read can also land after its account was removed, which is owed none.
+        this.accountChangeUnsubscribe ??= subscribeToAccountChanges(
+            (address, scope) => {
+                const { stores } = this.deps
+                const isHeld = groupAddressesByScope(
+                    stores.getAccountChainAddresses(),
+                    stores.getSelectedScope,
+                ).some(
+                    group =>
+                        toScopeKey(group.scope) === toScopeKey(scope) &&
+                        group.addresses.includes(address),
+                )
+                if (isHeld) this.oweHistory(scope, [address])
+            },
+        )
         this.authRefusedScopes.clear()
         void this.tick()
     }
@@ -298,6 +328,10 @@ export class SyncService {
         if (this.ledgerUnsubscribe !== null) {
             this.ledgerUnsubscribe()
             this.ledgerUnsubscribe = null
+        }
+        if (this.accountChangeUnsubscribe !== null) {
+            this.accountChangeUnsubscribe()
+            this.accountChangeUnsubscribe = null
         }
         if (this.timer !== null) {
             clearTimeout(this.timer)
@@ -360,6 +394,7 @@ export class SyncService {
     restart(): void {
         this.stop()
         this.scopeReadAt.clear()
+        this.signalUnchangedAt.clear()
         this.historyOwedUntil.clear()
         this.clearBackoffs()
         this.currentInterval = this.baseInterval
@@ -725,8 +760,30 @@ export class SyncService {
             return { changed: cursor === null, cursor: null }
         }
 
+        const unchangedAt = this.signalUnchangedAt.get(key)
+        if (unchangedAt !== undefined) {
+            const quietMs = Date.now() - unchangedAt
+            // Negative when the device clock moved back; ask rather than stall.
+            if (
+                quietMs >= 0 &&
+                quietMs < (this.deps.quietSignalIntervalMs ?? 0)
+            ) {
+                return { changed: false, cursor: null }
+            }
+        }
+
         try {
-            return await adapter.fetchChangeSignal(addresses, scope, cursor)
+            const signal = await adapter.fetchChangeSignal(
+                addresses,
+                scope,
+                cursor,
+            )
+            if (signal.changed) {
+                this.signalUnchangedAt.delete(key)
+            } else {
+                this.signalUnchangedAt.set(key, Date.now())
+            }
+            return signal
         } catch (error) {
             if (isIntegrityRequiredError(error)) {
                 this.integrityHolds.hold(key, error)
@@ -843,10 +900,10 @@ export class SyncService {
             for (const kind of assetPass.succeededKinds) {
                 this.deps.stores.setLastSyncAt(scope, kind, nowMs)
             }
-            // Skipped when every batch was rejected. Account queries go too:
+            // Skipped when nothing was stored. Account queries go too:
             // the balance/holdings read joins in metadata + price, but only
             // this network's assets changed.
-            if (assetPass.hasSuccess) {
+            if (assetPass.hasWrites) {
                 const scopeKey = toScopeKey(scope)
                 const includeCharts = this.claimChartRefresh(scopeKey, nowMs)
                 this.debouncedInvalidate(`assets:${scopeKey}`, () =>
@@ -1017,7 +1074,7 @@ export class SyncService {
     async refreshAccounts(
         addresses: string[],
         scope: ChainScope,
-        options?: RefreshOptions,
+        options?: RefreshRequest,
     ): Promise<void> {
         return this.refreshSources([{ addresses, scope }], options)
     }
@@ -1030,7 +1087,7 @@ export class SyncService {
      */
     async refreshSources(
         sources: readonly RefreshSource[],
-        options?: RefreshOptions,
+        { isPull = false, ...options }: RefreshRequest = {},
     ): Promise<void> {
         const targets = sources.filter(({ addresses }) => addresses.length > 0)
         if (targets.length === 0) return
@@ -1047,8 +1104,24 @@ export class SyncService {
                 : []
         })
 
-        if (landed.some(read => read.hasAssetsRefreshed)) {
+        const refreshed = landed.filter(read => read.hasAssetsRefreshed)
+        if (refreshed.some(read => read.hasHoldingsChanged)) {
             invalidateAssetQueries(this.deps.queryClient)
+        } else {
+            // Prices alone: only this network's reads, as on the tick. The
+            // other accounts' balances join in the same prices.
+            refreshed.forEach(({ scope }) =>
+                invalidateAccountQueriesForScope(this.deps.queryClient, scope, {
+                    includeCharts: false,
+                }),
+            )
+            // The user asked for a pull, so its charts and market data reload
+            // even when the tick has just stored the same prices.
+            ;(isPull ? landed : refreshed).forEach(({ scope }) =>
+                invalidateAssetQueriesForScope(this.deps.queryClient, scope, {
+                    includeNetworkReads: isPull,
+                }),
+            )
         }
         // A holdings change ripples beyond the refreshed addresses (any
         // mounted account read joins in the just-fetched asset metadata and
@@ -1116,7 +1189,7 @@ export class SyncService {
             )
             return {
                 hasHoldingsChanged,
-                hasAssetsRefreshed: assetPass.hasSuccess,
+                hasAssetsRefreshed: assetPass.hasWrites,
             }
         } catch (error) {
             logger.warn('Refresh asset enrichment failed', {

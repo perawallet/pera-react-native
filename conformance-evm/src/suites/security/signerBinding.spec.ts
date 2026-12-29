@@ -42,6 +42,7 @@ import type {
     AnalyzedSignableGroup,
     SignableGroup,
 } from '@perawallet/wallet-core-signing/pipeline/types'
+import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 
 import {
     createRawKeyEvmAccount,
@@ -257,7 +258,7 @@ describe('evm signer binding', () => {
                     {
                         requestIndex: 0,
                         signer: b.address,
-                        scheme: 'secp256k1',
+                        scheme: EVM_SIGNING_SCHEME,
                         bytes,
                     },
                 ]),
@@ -288,7 +289,7 @@ describe('evm signer binding', () => {
                 {
                     requestIndex: 0,
                     signer: a.address,
-                    scheme: 'secp256k1',
+                    scheme: EVM_SIGNING_SCHEME,
                     bytes,
                 },
             ]),

@@ -27,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
 import { kmsCore } from '@perawallet/wallet-core-kms'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     accountKindId,
     accountsChainAdapters,
@@ -220,7 +221,7 @@ export const accountsContractTests = (
             expect(Array.from(again)).toEqual(Array.from(first))
             expect(Array.from(other)).not.toEqual(Array.from(first))
             const address = codec.fromPublicKey(first, {
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 networkId: scope.networkId,
             })
             expect(codec.isValid(address, scope.networkId)).toBe(true)

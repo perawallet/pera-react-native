@@ -106,6 +106,29 @@ describe('useAgeGate', () => {
         )
     })
 
+    it('a deferred check stops loading without asking the user or recording an answer', async () => {
+        resolveAgeGate.mockResolvedValue({ kind: 'deferred' })
+        const { result } = renderHook(() => useAgeGate())
+
+        act(() => result.current.ensureChecked())
+
+        await waitFor(() => expect(result.current.isChecking).toBe(false))
+        expect(mockRequest).not.toHaveBeenCalled()
+        expect(applyDeclaration).not.toHaveBeenCalled()
+    })
+
+    it('runs the check again on the next ensureChecked after a deferred one', async () => {
+        resolveAgeGate.mockResolvedValue({ kind: 'deferred' })
+        const { result } = renderHook(() => useAgeGate())
+        act(() => result.current.ensureChecked())
+        await waitFor(() => expect(result.current.isChecking).toBe(false))
+
+        act(() => result.current.ensureChecked())
+
+        await waitFor(() => expect(resolveAgeGate).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(result.current.isChecking).toBe(false))
+    })
+
     it('retry calls resolveAgeGate with { force: true }', async () => {
         resolveAgeGate.mockResolvedValue({ kind: 'resolved', status: 'minor' })
         const { result } = renderHook(() => useAgeGate())

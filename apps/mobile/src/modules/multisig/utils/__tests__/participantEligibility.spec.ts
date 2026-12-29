@@ -16,6 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountForType } from '@test-utils/accountCustody'
+import { loseHeldKeys } from '@test-utils/heldKeys'
 import { multisigChainAdapters } from '@perawallet/wallet-core-multisig'
 import {
     registerAlgorandAccountsAdapter,
@@ -35,6 +36,28 @@ describe('participantEligibility', () => {
     beforeEach(() => {
         registerAlgorandAccountsAdapter()
         registerAlgorandMultisigAdapter()
+    })
+
+    it('refuses an account whose key is gone from this device', () => {
+        const lost = accountForType('hdWallet')
+        loseHeldKeys()
+
+        expect(canBeMultisigParticipant(lost, 'algorand')).toBe(false)
+        expect(canSignAsParticipant(lost, 'algorand')).toBe(false)
+    })
+
+    it('keeps an account that only lost its key on another chain', () => {
+        const held = accountForType('hdWallet')
+        const account = {
+            ...held,
+            chains: {
+                ...held.chains,
+                ethereum: { address: '0x1', keyPairId: 'kp-lost' },
+            },
+        }
+
+        expect(canBeMultisigParticipant(account, 'algorand')).toBe(true)
+        expect(canSignAsParticipant(account, 'algorand')).toBe(true)
     })
 
     it.each([

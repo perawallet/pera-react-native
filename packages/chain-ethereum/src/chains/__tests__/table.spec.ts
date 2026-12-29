@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
 import { evmCapabilityDefaultsOf } from '../../capability-defaults'
 import { createEvmChain } from '../create-evm-chain'
@@ -22,6 +23,7 @@ import {
     evmChainOfEip155Id,
 } from '../table'
 import { ETHEREUM_NATIVE_ASSET } from '../..'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 for (const chain of EVM_CHAINS) {
     descriptorContractTests(
@@ -146,11 +148,35 @@ describe('the EVM chain table', () => {
         expect(defaults).toEqual([ETHEREUM_CHAIN_ID])
     })
 
-    it('derives every chain on the Ethereum BIP-44 path', () => {
+    it('declares the same scheme and Ethereum BIP-44 path on every chain', () => {
         for (const { descriptor } of EVM_CHAINS) {
-            expect(descriptor.signing.derivationPaths.secp256k1?.(0, 1)).toBe(
-                "m/44'/60'/0'/0/1",
-            )
+            expect(descriptor.signing.schemes).toEqual([EVM_SIGNING_SCHEME])
+            expect(descriptor.signing.hdPaths).toEqual([
+                {
+                    scheme: EVM_SIGNING_SCHEME,
+                    purpose: 44,
+                    coinType: 60,
+                    segments: [
+                        {
+                            index: 'account',
+                            isHardened: true,
+                            walk: { gapLimit: 5, indexLimit: 50 },
+                        },
+                        { value: 0, isHardened: false },
+                        {
+                            index: 'keyIndex',
+                            isHardened: false,
+                            walk: { gapLimit: 5, indexLimit: 20 },
+                        },
+                    ],
+                },
+            ])
+            expect(
+                buildHdPath(descriptor.signing.hdPaths[0]!, {
+                    account: 0,
+                    keyIndex: 1,
+                }),
+            ).toBe("m/44'/60'/0'/0/1")
         }
     })
 })

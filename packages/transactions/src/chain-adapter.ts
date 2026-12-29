@@ -39,7 +39,7 @@ export type InboxSendTxsParams = {
     scope: ChainScope
     sender: string
     receiver: string
-    assetId: bigint
+    assetId: string
     /** Base units. */
     amount: bigint
     /** The quote the send was confirmed against, exactly as fetched. */
@@ -54,7 +54,7 @@ export type InboxSendTxsParams = {
 export type InboxClaimTxsParams = {
     scope: ChainScope
     sender: string
-    assetId: bigint
+    assetId: string
     shouldClaimNative: boolean
     /** When null the adapter discovers the group's resources itself. */
     inboxAddress: Nullable<string>
@@ -148,7 +148,7 @@ export type ExpressTransferTxsParams = {
     scope: ChainScope
     sender: string
     receiver: string
-    assetId: bigint
+    assetId: string
     /** Base units. */
     amount: bigint
     /** Base units of the native asset the receiver needs before it can opt in; 0n skips the funding leg. */
@@ -162,14 +162,14 @@ export type ExpressTransferTxsParams = {
 export type AssetOptInTxsParams = {
     scope: ChainScope
     sender: string
-    assetId: bigint
+    assetId: string
     /** Allow the caller to review a fee above the network minimum. */
     allowFeeReview?: boolean
 }
 
 export type AssetOptOutTxsParams = {
     scope: ChainScope
-    optOuts: Array<{ sender: string; assetId: bigint; creator: string }>
+    optOuts: Array<{ sender: string; assetId: string }>
     /** Allow the caller to review a fee above the network minimum. */
     allowFeeReview?: boolean
 }

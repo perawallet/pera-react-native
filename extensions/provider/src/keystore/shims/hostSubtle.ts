@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import { MaterialAccessError } from '@algorandfoundation/keystore-core'
+
 export const algorithmNameOf = (algorithm: AlgorithmIdentifier): string =>
     typeof algorithm === 'string' ? algorithm : algorithm.name
 
@@ -19,6 +21,22 @@ export const bytesOf = (source: BufferSource): Uint8Array =>
     ArrayBuffer.isView(source)
         ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
         : new Uint8Array(source)
+
+/** A secret passed as an operation parameter, as a view over the caller's buffer. */
+export const paramBytes = (
+    algorithm: AlgorithmIdentifier,
+    field: 'entropy' | 'privateKey',
+): Uint8Array => {
+    const source = (
+        algorithm as Partial<Record<'entropy' | 'privateKey', BufferSource>>
+    )[field]
+    if (source === undefined) {
+        throw new MaterialAccessError(
+            `algorithm parameter "${field}" is required and must be supplied per-operation`,
+        )
+    }
+    return bytesOf(source)
+}
 
 // keystore-core composes shims through a Proxy that binds the host's methods;
 // its helper isn't exported, so this mirrors it.

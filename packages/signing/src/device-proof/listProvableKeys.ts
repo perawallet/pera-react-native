@@ -15,7 +15,10 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    isSameSigningScheme,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { deviceChainAdapters } from '@perawallet/wallet-core-device'
 
@@ -34,7 +37,10 @@ const signsWithPrimaryScheme = (
 ): boolean => {
     const descriptor = getChainDescriptor(chainId)
     const scheme = credentialScheme(account, descriptor)
-    return scheme !== null && scheme === descriptor.signing.schemes[0]
+    return (
+        scheme !== null &&
+        isSameSigningScheme(scheme, descriptor.signing.schemes[0])
+    )
 }
 
 /**

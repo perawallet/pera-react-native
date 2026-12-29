@@ -39,7 +39,10 @@ vi.mock('../../blockchain', async importOriginal => ({
     createWalletAlgorandClient: mocks.createWalletAlgorandClient,
 }))
 
-import { FeeAboveShownError } from '@perawallet/wallet-core-transactions'
+import {
+    FeeAboveShownError,
+    InvalidSendParamsError,
+} from '@perawallet/wallet-core-transactions'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import {
     buildExpressTransferTxs,
@@ -86,7 +89,7 @@ describe('Algorand transaction builders', () => {
     })
 
     it("builds against the scope's network client", async () => {
-        await buildOptInTxs({ scope, sender: 'S', assetId: 1n })
+        await buildOptInTxs({ scope, sender: 'S', assetId: '1' })
 
         expect(mocks.createWalletAlgorandClient).toHaveBeenCalledWith('testnet')
     })
@@ -111,14 +114,14 @@ describe('Algorand transaction builders', () => {
             ],
             [
                 'opt-in',
-                () => buildOptInTxs({ scope, sender: 'S', assetId: 1n }),
+                () => buildOptInTxs({ scope, sender: 'S', assetId: '1' }),
             ],
             [
                 'opt-out',
                 () =>
                     buildOptOutGroups({
                         scope,
-                        optOuts: [{ sender: 'S', assetId: 1n, creator: 'C' }],
+                        optOuts: [{ sender: 'S', assetId: '1' }],
                     }),
             ],
         ])(
@@ -152,7 +155,7 @@ describe('Algorand transaction builders', () => {
                     scope,
                     sender: 'S',
                     receiver: 'R',
-                    assetId: 99n,
+                    assetId: '99',
                     amount: 5n,
                     funding: 0n,
                 }),
@@ -260,7 +263,7 @@ describe('Algorand transaction builders', () => {
             scope,
             sender: 'S',
             receiver: 'R',
-            assetId: 99n,
+            assetId: '99',
             amount: 5n,
         }
 
@@ -304,13 +307,12 @@ describe('Algorand transaction builders', () => {
     })
 
     describe('buildOptOutGroups', () => {
-        const optOut = (assetId: bigint) => ({
+        const optOut = (assetId: string) => ({
             sender: 'S',
             assetId,
-            creator: `C${assetId}`,
         })
         const optOuts = (count: number) =>
-            Array.from({ length: count }, (_, i) => optOut(BigInt(i + 1)))
+            Array.from({ length: count }, (_, i) => optOut(String(i + 1)))
 
         // One recording composer per newGroup() call, each built once with the
         // transactions it was handed.
@@ -345,12 +347,12 @@ describe('Algorand transaction builders', () => {
             return composers
         }
 
-        it('closes each holding to its creator', async () => {
+        it('closes each holding to its own account, so a late deposit fails the opt-out', async () => {
             await buildOptOutGroups({
                 scope,
                 optOuts: [
-                    { sender: 'S', assetId: 1n, creator: 'C1' },
-                    { sender: 'S', assetId: 2n, creator: 'C2' },
+                    { sender: 'S', assetId: '1' },
+                    { sender: 'S', assetId: '2' },
                 ],
             })
 
@@ -360,14 +362,14 @@ describe('Algorand transaction builders', () => {
                     receiver: 'S',
                     assetId: 1n,
                     amount: 0n,
-                    closeAssetTo: 'C1',
+                    closeAssetTo: 'S',
                 },
                 {
                     sender: 'S',
                     receiver: 'S',
                     assetId: 2n,
                     amount: 0n,
-                    closeAssetTo: 'C2',
+                    closeAssetTo: 'S',
                 },
             ])
         })
@@ -400,10 +402,56 @@ describe('Algorand transaction builders', () => {
                     .map(
                         txn => (txn as unknown as { assetId: bigint }).assetId,
                     ),
-            ).toEqual(optOuts(17).map(o => o.assetId))
+            ).toEqual(optOuts(17).map(o => BigInt(o.assetId)))
             expect(composers.map(c => c.build.mock.calls.length)).toEqual([
                 1, 1,
             ])
+        })
+    })
+
+    describe('an asset id that is not canonical decimal', () => {
+        const transfer = { scope, sender: 'S', receiver: 'R', amount: 5n }
+
+        it.each([
+            [
+                'a send',
+                (assetId: string) => buildTransferTxs({ ...transfer, assetId }),
+            ],
+            [
+                'an express send',
+                (assetId: string) =>
+                    buildExpressTransferTxs({
+                        ...transfer,
+                        assetId,
+                        funding: 1n,
+                    }),
+            ],
+            [
+                'an opt-in',
+                (assetId: string) =>
+                    buildOptInTxs({ scope, sender: 'S', assetId }),
+            ],
+            [
+                'an opt-out in a later group',
+                (assetId: string) =>
+                    buildOptOutGroups({
+                        scope,
+                        optOuts: [
+                            ...Array.from({ length: 16 }, () => ({
+                                sender: 'S',
+                                assetId: '1',
+                            })),
+                            { sender: 'S', assetId },
+                        ],
+                    }),
+            ],
+        ])('rejects %s and builds nothing', async (_kind, build) => {
+            for (const assetId of ['', '0x0']) {
+                await expect(build(assetId)).rejects.toBeInstanceOf(
+                    InvalidSendParamsError,
+                )
+            }
+            expect(mocks.composer.build).not.toHaveBeenCalled()
         })
     })
 

@@ -11,20 +11,24 @@
  */
 
 import { keccak256 } from 'viem'
-import type {
-    DeriveOpts,
-    KeyDerivation,
+import {
+    assertFirstHdPath,
+    isSameSigningScheme,
+    signingSchemeKey,
+    type DeriveOpts,
+    type KeyDerivation,
 } from '@perawallet/wallet-core-chain-contract'
 import { SIGNING_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms/constants'
 import { evmAddressFromPublicKey } from './address-codec'
 import type { EvmChain } from '../chains/types'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import { ethereumHdKeyId, ethereumHdPath } from './hd-derivation'
 
-const SCHEME = 'secp256k1'
-
 const assertSecp256k1 = (opts: DeriveOpts): void => {
-    if (opts.scheme !== SCHEME) {
-        throw new Error(`Ethereum keys are secp256k1 only, got ${opts.scheme}`)
+    if (!isSameSigningScheme(opts.scheme, EVM_SIGNING_SCHEME)) {
+        throw new Error(
+            `Ethereum keys are ${signingSchemeKey(EVM_SIGNING_SCHEME)} only, got ${signingSchemeKey(opts.scheme)}`,
+        )
     }
 }
 
@@ -40,11 +44,12 @@ export const ethereumRawKeyId = (privateKey: Uint8Array): string =>
 export const createEvmKeyDerivation = (chain: EvmChain): KeyDerivation => ({
     chainId: chain.row.id,
     deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
+        assertFirstHdPath(chain.row.id, opts)
         assertSecp256k1(opts)
         const key = await kms.deriveFromSeed(
             seedRef,
             {
-                scheme: SCHEME,
+                scheme: EVM_SIGNING_SCHEME,
                 path: ethereumHdPath(account, keyIndex),
                 id: ethereumHdKeyId(seedRef, account, keyIndex),
             },
@@ -59,7 +64,7 @@ export const createEvmKeyDerivation = (chain: EvmChain): KeyDerivation => ({
         assertSecp256k1(opts)
         const key = await kms.importRawKey(
             bytes,
-            { scheme: SCHEME, id: ethereumRawKeyId(bytes) },
+            { scheme: EVM_SIGNING_SCHEME, id: ethereumRawKeyId(bytes) },
             SIGNING_ACCESS_DOMAIN,
         )
         return {

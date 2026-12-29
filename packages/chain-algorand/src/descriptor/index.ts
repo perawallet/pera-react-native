@@ -19,6 +19,11 @@ import {
 import { getChainConfig } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import { ALGORAND_HD_PATH } from '../hd-path'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../signing-schemes'
 
 /** UTF-8 bytes an Algorand transaction note may hold. */
 export const MAX_TX_NOTE_BYTES = 1024
@@ -33,7 +38,7 @@ const networks: readonly ChainNetwork[] = [
         isDefaultForTier: true,
         caip2: 'algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k',
         nativeRef: {
-            kind: 'algorand',
+            family: 'algorand',
             genesisId: 'mainnet-v1.0',
             genesisHash: 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
         },
@@ -46,7 +51,7 @@ const networks: readonly ChainNetwork[] = [
         isDefaultForTier: true,
         caip2: 'algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe',
         nativeRef: {
-            kind: 'algorand',
+            family: 'algorand',
             genesisId: 'testnet-v1.0',
             genesisHash: 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=',
         },
@@ -59,7 +64,7 @@ const networks: readonly ChainNetwork[] = [
         isDefaultForTier: false,
         caip2: 'algorand:mFgazF-2uRS1tMiL9dsj01hJGySEmPN2',
         nativeRef: {
-            kind: 'algorand',
+            family: 'algorand',
             genesisId: 'betanet-v1.0',
             genesisHash: 'mFgazF+2uRS1tMiL9dsj01hJGySEmPN28B/TjjvpVW0=',
         },
@@ -94,12 +99,9 @@ export const algorandDescriptor: ChainDescriptor = {
         decimals: 6,
     },
     signing: {
-        schemes: ['ed25519', 'falcon-1024'],
-        derivationPaths: {
-            ed25519: (account, keyIndex) =>
-                `m/44'/283'/${account}'/0/${keyIndex}`,
-        },
-        rawKeySchemes: ['ed25519'],
+        schemes: [ALGORAND_ED25519_SCHEME, ALGORAND_POST_QUANTUM_SCHEME],
+        hdPaths: [ALGORAND_HD_PATH],
+        rawKeySchemes: [ALGORAND_ED25519_SCHEME],
         standaloneSecret: 'mnemonic',
     },
     protocol: {
@@ -110,7 +112,7 @@ export const algorandDescriptor: ChainDescriptor = {
         supportsRekey: true,
         hasTokenApproval: false,
         requiresAssetOptIn: true,
-        confirmsOnSubmit: true,
+        confirmsOnSubmit: false,
         maxNoteBytes: MAX_TX_NOTE_BYTES,
     },
     explorer: {

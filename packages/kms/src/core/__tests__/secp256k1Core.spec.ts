@@ -43,6 +43,11 @@ const FIRST_ID = secp256k1SignKeyId(SEED_ID, 0, 0)
 const PUBLIC_KEY = Uint8Array.from({ length: 65 }, (_, i) => (i === 0 ? 4 : i))
 const SIGNATURE = Uint8Array.from({ length: 65 }, (_, i) => (i === 64 ? 1 : i))
 const VALID_KEY = Uint8Array.from({ length: 32 }, (_, i) => i + 1)
+const SECP256K1 = {
+    curve: 'secp256k1',
+    algorithm: 'ecdsa',
+    derivation: 'bip32',
+}
 
 let keys: Key[]
 const deriveFromSeed = vi.fn(
@@ -529,7 +534,7 @@ describe('createKmsCore secp256k1', () => {
         test('deriveFromSeed with the secp256k1 scheme derives through the keystore branch', async () => {
             const derived = await makeCore().deriveFromSeed(
                 SEED_ID,
-                { scheme: 'secp256k1', path: FIRST_PATH, id: FIRST_ID },
+                { scheme: SECP256K1, path: FIRST_PATH, id: FIRST_ID },
                 SIGNING_ACCESS_DOMAIN,
             )
 
@@ -537,7 +542,12 @@ describe('createKmsCore secp256k1', () => {
             expect(deriveFromSeed).toHaveBeenCalledWith(
                 ENTROPY_ID,
                 FIRST_PATH,
-                expect.objectContaining({ curve: 'secp256k1' }),
+                {
+                    algorithm: SECP256K1_KEY_ALGORITHM,
+                    curve: 'secp256k1',
+                    id: FIRST_ID,
+                    metadata: { parentKeyId: SEED_ID },
+                },
             )
         })
 
@@ -546,7 +556,7 @@ describe('createKmsCore secp256k1', () => {
 
             await makeCore().importRawKey(
                 input,
-                { scheme: 'secp256k1', id: 'imported-1' },
+                { scheme: SECP256K1, id: 'imported-1' },
                 SIGNING_ACCESS_DOMAIN,
             )
 

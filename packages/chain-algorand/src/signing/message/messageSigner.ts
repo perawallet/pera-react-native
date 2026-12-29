@@ -27,6 +27,10 @@ import {
 } from '@perawallet/wallet-core-signing'
 import { algorandAddressOf, isQuantumAccount } from '../../accounts/vocabulary'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../signing-schemes'
 import { decodeArbitraryDataForDisplay } from '../arbitraryDataDisplay'
 import { arbitraryDataPayloadFor } from './arbitraryDataPayload'
 import { arc60AuthPayloadFor, arc60LedgerRequestFor } from './arc60AuthPayload'
@@ -191,7 +195,9 @@ export const planAlgorandMessage = (
         {
             requestIndex: 0,
             signer: address,
-            scheme: isQuantumAccount(account) ? 'falcon-1024' : 'ed25519',
+            scheme: isQuantumAccount(account)
+                ? ALGORAND_POST_QUANTUM_SCHEME
+                : ALGORAND_ED25519_SCHEME,
             ...planPayload(request, context),
         },
     ]

@@ -21,7 +21,11 @@ import {
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { logger } from '@perawallet/wallet-core-shared'
-import { ensureAccountFetched, fetchAndPersistAccount } from '../account-syncer'
+import {
+    ensureAccountFetched,
+    fetchAndPersistAccount,
+    subscribeToAccountChanges,
+} from '../account-syncer'
 import type { AccountStateSnapshot } from '../../chain-adapter'
 import { getAccountChainStateRow, getAccountHoldings } from '../../db'
 import {
@@ -191,6 +195,26 @@ describe('fetchAndPersistAccount chain-state row', () => {
         const second = await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
 
         expect(second.changed).toBe(false)
+    })
+
+    it('tells its subscribers of a stored change only, until they leave', async () => {
+        const listener = vi.fn()
+        const unsubscribe = subscribeToAccountChanges(listener)
+
+        await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+        await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+
+        expect(listener).toHaveBeenCalledExactlyOnceWith('ADDR1', MAINNET_SCOPE)
+
+        unsubscribe()
+        vi.mocked(
+            fakeAccountsChain().adapter.fetchAccountState,
+        ).mockResolvedValue(
+            snapshot({ nativeBalanceBaseUnits: new Decimal(1) }),
+        )
+        await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+
+        expect(listener).toHaveBeenCalledOnce()
     })
 
     it.each([

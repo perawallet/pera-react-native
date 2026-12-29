@@ -22,15 +22,17 @@ import {
     SeedScheme,
 } from '@perawallet/wallet-core-kms/constants'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import { evmAddressFromPublicKey } from './address-codec'
 import { ethereumHdKeyId, ethereumHdPath } from './hd-derivation'
 import { ETHEREUM_RAW_KEY_ID_PREFIX } from './key-derivation'
 
-const HD_PATH = /^m\/44'\/60'\/(\d+)'\/0\/(\d+)$/
+// Where the position is read from; the path and id checks below confirm it.
+const HD_KEY_ID = /-acc(\d+)-idx(\d+)$/
 
 const addressOf = (publicKey: Uint8Array, scope: ChainScope): string =>
     evmAddressFromPublicKey(publicKey, {
-        scheme: 'secp256k1',
+        scheme: EVM_SIGNING_SCHEME,
         networkId: scope.networkId,
     })
 
@@ -52,7 +54,7 @@ const recoverHd = (
             ? keys.find(held => held.id === parentKeyId)
             : undefined
     const path: unknown = key.metadata?.path
-    const match = typeof path === 'string' ? HD_PATH.exec(path) : null
+    const match = HD_KEY_ID.exec(key.id)
     if (!isBip39Seed(parent) || !match) return undefined
     const account = Number(match[1])
     const keyIndex = Number(match[2])

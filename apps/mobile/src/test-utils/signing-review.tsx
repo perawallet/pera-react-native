@@ -199,6 +199,24 @@ export const buildPaymentTransaction = ({
         },
     })
 
+export const buildAssetTransferTransaction = ({
+    assetId,
+    amount,
+}: {
+    assetId: bigint
+    amount: bigint
+}): Transaction =>
+    new Transaction({
+        type: TransactionType.axfer,
+        sender: Address.fromString(REVIEW_SIGNER_ADDRESS),
+        suggestedParams: { ...BASE_TX_PARAMS, fee: 1000n },
+        assetTransferParams: {
+            assetIndex: assetId,
+            receiver: Address.fromString(REVIEW_RECEIVER_ADDRESS),
+            amount,
+        },
+    })
+
 export const buildApplicationCallTransaction = ({
     sender = REVIEW_SIGNER_ADDRESS,
     note,

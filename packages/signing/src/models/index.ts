@@ -28,6 +28,7 @@ import type {
     SubmissionReceipt,
     TransportResult,
 } from '../pipeline/types'
+import type { IntentKey } from '../db/types'
 import type { SignerCustody } from '../machine/utils/resolveSignerCredential'
 
 /**
@@ -147,6 +148,8 @@ export type UnsignedTransactionSignRequest = TransactionRequestCallbacks & {
     onProposed?: SourceCallbacks['onProposed']
     /** Id of the pending transaction this request re-prices at the same sequence number. */
     replacesTxId?: string
+    /** Recorded with the attempt when the chain's own broadcaster submits this request. */
+    intentKey?: IntentKey
 }
 
 export type TransactionSignRequest = UnsignedTransactionSignRequest
@@ -216,7 +219,7 @@ export type TransactionWarning =
               | 'non-participation'
           senderAddress: string
           targetAddress: string
-          assetId?: bigint
+          assetId?: string
       }
     // App calls that drop the sender's local state, or change or remove the app,
     // and asset configurations that destroy the asset.

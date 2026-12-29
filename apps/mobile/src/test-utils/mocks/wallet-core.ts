@@ -430,9 +430,8 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     isNativeAssetId: (chainId: string, assetId: string) =>
         assetId ===
         (chainId === 'ethereum' ? ethereumNativeAsset : nativeAsset).assetId,
-    useIsNativeAssetId:
-        () => (assetId: string | number | bigint | null | undefined) =>
-            assetId != null && String(assetId) === nativeAsset.assetId,
+    useIsNativeAssetId: () => (assetId: string | null | undefined) =>
+        assetId === nativeAsset.assetId,
     displayCurrencyToAssetId: (code: string) =>
         code === 'ALGO' ? nativeAsset.assetId : null,
     PeraAssetType: {
@@ -1031,6 +1030,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                 hasSigningKeys(account),
         ),
         isMultisigUnsignable: vi.fn(() => false),
+        canSignForItself: vi.fn(() => true),
         isAuthorityDowngrade: vi.fn(() => false),
         getDelegatedAccount: vi.fn(() => null),
         getSignerFor: vi.fn(
@@ -1188,6 +1188,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             dismiss: vi.fn(),
         })),
         countKeylessAccounts: vi.fn(() => 0),
+        isAccountKeyMissing: vi.fn(() => false),
         useIsAccountKeyMissing: vi.fn(() => false),
     }
 })

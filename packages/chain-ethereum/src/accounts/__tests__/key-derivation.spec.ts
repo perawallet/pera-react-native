@@ -21,16 +21,27 @@ import type {
 import {
     createFakeChainKeyStore,
     keyDerivationContractTests,
+    TEST_SIGNING_SCHEMES,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { createEvmAddressCodec } from '../address-codec'
 import { createEvmKeyDerivation } from '../key-derivation'
 import { ETHEREUM, EVM_TEST_CHAINS } from '../../__tests__/evm-chains'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const ethereumKeyDerivation = createEvmKeyDerivation(ETHEREUM)
 
-const MAINNET: DeriveOpts = { scheme: 'secp256k1', networkId: 'mainnet' }
-const SEPOLIA: DeriveOpts = { scheme: 'secp256k1', networkId: 'sepolia' }
-const ED25519: DeriveOpts = { scheme: 'ed25519', networkId: 'mainnet' }
+const MAINNET: DeriveOpts = {
+    scheme: EVM_SIGNING_SCHEME,
+    networkId: 'mainnet',
+}
+const SEPOLIA: DeriveOpts = {
+    scheme: EVM_SIGNING_SCHEME,
+    networkId: 'sepolia',
+}
+const ED25519: DeriveOpts = {
+    scheme: TEST_SIGNING_SCHEMES.ed25519,
+    networkId: 'mainnet',
+}
 
 // The codec only accepts a 65-byte uncompressed key; any 64 bytes after the
 // 0x04 prefix hash to a valid address.
@@ -116,7 +127,7 @@ describe('ethereumKeyDerivation', () => {
             expect(derivations).toEqual([
                 {
                     request: {
-                        scheme: 'secp256k1',
+                        scheme: EVM_SIGNING_SCHEME,
                         path: FIRST_PATH,
                         id: 'seed-1-eth-acc0-idx0',
                     },
@@ -152,7 +163,7 @@ describe('ethereumKeyDerivation', () => {
             )
 
             expect(kms.derivations[0]).toEqual({
-                scheme: 'secp256k1',
+                scheme: EVM_SIGNING_SCHEME,
                 path: "m/44'/60'/1'/0/0",
                 id: 'seed-1-eth-acc1-idx0',
             })
@@ -183,7 +194,9 @@ describe('ethereumKeyDerivation', () => {
                     0,
                     ED25519,
                 ),
-            ).rejects.toThrow('Ethereum keys are secp256k1 only, got ed25519')
+            ).rejects.toThrow(
+                'Ethereum keys are secp256k1/ecdsa/bip32 only, got ed25519',
+            )
             expect(derivations).toEqual([])
         })
     })
@@ -205,7 +218,7 @@ describe('ethereumKeyDerivation', () => {
             })
             expect(imports).toHaveLength(1)
             expect(imports[0].request).toEqual({
-                scheme: 'secp256k1',
+                scheme: EVM_SIGNING_SCHEME,
                 id: 'ethereum-raw-977470c9b1b2dc828bf7d091fc62f74a',
             })
             expect(imports[0].domain).toBe('pera.accounts')
@@ -233,7 +246,9 @@ describe('ethereumKeyDerivation', () => {
                     hexToBytes(SECOND_PRIVATE_KEY),
                     ED25519,
                 ),
-            ).rejects.toThrow('Ethereum keys are secp256k1 only, got ed25519')
+            ).rejects.toThrow(
+                'Ethereum keys are secp256k1/ecdsa/bip32 only, got ed25519',
+            )
             expect(imports).toEqual([])
         })
     })

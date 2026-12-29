@@ -11,9 +11,9 @@
  */
 
 import { describe, expect, test } from 'vitest'
-import { ALGORAND_COIN_TYPE, assertAlgorandBip44PathMatches } from '../bip44'
+import { assertAlgorandBip44PathMatches } from '../bip44'
 import {
-    InvalidBip44PathError,
+    InvalidHdPathError,
     type HdIndex,
 } from '@perawallet/wallet-core-accounts'
 
@@ -31,8 +31,8 @@ describe('assertAlgorandBip44PathMatches', () => {
             assertAlgorandBip44PathMatches("m/44'/283'/0'/0/99", details)
             throw new Error('expected throw')
         } catch (error) {
-            expect(error).toBeInstanceOf(InvalidBip44PathError)
-            expect((error as InvalidBip44PathError).reason).toBe('mismatch')
+            expect(error).toBeInstanceOf(InvalidHdPathError)
+            expect((error as InvalidHdPathError).reason).toBe('mismatch')
         }
     })
 
@@ -45,11 +45,5 @@ describe('assertAlgorandBip44PathMatches', () => {
         expect(() => assertAlgorandBip44PathMatches(path, details)).toThrow(
             expect.objectContaining({ reason: 'malformed' }),
         )
-    })
-})
-
-describe('ALGORAND_COIN_TYPE', () => {
-    test('equals the SLIP-0044 constant', () => {
-        expect(ALGORAND_COIN_TYPE).toBe(283)
     })
 })

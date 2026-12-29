@@ -265,8 +265,8 @@ the newest bundled tag whatever the run did; `<store name>/v<to version>`;
 ### What never appears in an event
 
 Key material, addresses, account names, key ids, storage keys, raw error messages or stacks, device
-ids, free text. Addresses are out although `docs/SECURITY.md` allows them in logs: one ties an event to
-a person, and counts already answer "how often".
+ids, free text. Addresses are out because one ties an event to a person, and counts already answer
+"how often".
 
 ### Sinks
 
@@ -524,6 +524,10 @@ compares them:
 - Removal writes a tombstone, then drops the record, then the keys. An interruption leaves a key the
   tombstone lets the next boot delete through `deleteVerified`, so a removed account is never offered
   back.
+- A removal keeps the account's seed while the seed may derive a held account's missing key: the key's id
+  names that seed, or names one that is gone too, since the same phrase may have been imported again
+  under another id. A key that is still listed counts as missing when its seed is gone. The tombstone stays, which isn't a failed delete, and each boot tries again until that
+  key is back or its account is removed.
 
 The pass only reads `accounts-store::quarantine` and `accounts-store::snapshot`. It classifies nothing
 while the accounts store is untrusted or any keystore record failed to decode, and reports one
@@ -555,7 +559,8 @@ the launch error never clears them: it opens the next keystore generation beside
 
 - Generation 1 has the names every released version uses. Generation `n` adds `-n` to the keystore
   and note-store MMKV ids and to the Keychain services. `KEYSTORE_GENERATION` is read once per
-  process, from a choice kept in two MMKV files because MMKV discards a damaged one.
+  process, from a choice kept in two MMKV files because a damaged one
+  can read back empty or out of date. A damaged file is read last.
 - `canOpenReplacementKeystore` allows it on iOS, for a key that is missing. A locked or unavailable
   Keychain can still return the key. On Android the key and the records share the app's data.
 - The app PIN is a keystore record, so it can't be asked for. The device passcode or a biometric
@@ -580,24 +585,51 @@ the launch error never clears them: it opens the next keystore generation beside
 
 ## Key-value file
 
-`mmkv.default` opens with `recoveryStrategy: 'recover-on-error'`. MMKV's default discards the file
-when its length or CRC check fails, so a truncated file reads as an empty store: onboarding shows
-and the next write buries the old bytes.
+`mmkv.default`, the keystore of every generation, its two generation pointers and the migration
+ledger open with `recoveryStrategy: 'recover-on-error'`. MMKV's default discards the file when its
+length or CRC check fails, so a truncated file reads as an empty store: onboarding shows and the next
+write buries the old bytes.
 
-Recovery is not the first thing MMKV tries. It first falls back to the size and CRC it recorded at
+Left alone, recovery is not the first thing MMKV tries. It first falls back to the size and CRC it recorded at
 its last full write-back, and that range is usually intact because MMKV only appends after it. When
 it checks out, MMKV loads that older state and drops everything appended since, which on a file
 never rewritten since it was created is everything. Only when that check fails too does recovery
 keep every pair that decodes before the first broken one. Device runs saw all three: a full read
-back, a state missing the newest account, and an empty store. So what a damaged `mmkv.default`
-reads back depends on its history, and the preserved copy is what keeps the data.
+back, a state missing the newest account, and an empty store.
 
 Recovery rewrites the file in place, so `PeraKeyValueIntegrity` runs MMKV's own validity check
-before JS opens it and copies a damaged file to `<mmkv dir>/preserved/` first (layout and MMKVCore
-version: `apps/mobile/native-modules/key-value-integrity/README.md`). The event is a
+before JS opens it and copies a damaged file to `<mmkv dir>/preserved/` first. It then
+extends that older state up to the first damaged record, so MMKV loads the newer records too
+(layout, repair rules and MMKVCore version: `apps/mobile/native-modules/key-value-integrity/README.md`). The event is a
 `persisted-store` `run` under `key-value-file/<instance id>`: `deferred`/`corrupt` when copied,
-`failed`/`write-failed` when the copy failed (the file still opens), none otherwise. Reset All Data
-removes the copies. The keystore and migration-ledger instances keep MMKV's discard default.
+`failed`/`write-failed` when the copy failed (the keystore then is not opened, the others open as usual), none otherwise. For a keystore file
+`deferred` repeats at each launch until its damage is handled. Reset All Data removes the copies.
+
+The keystore package opens its files on import, so its patch owns the check for them: anything that
+opens one goes through its `openStorageFile`, never `createMMKV`. The passkey credential service and
+the iOS AutoFill extension open `keystore` too, possibly before the app has run. They refuse a damaged
+file instead, so no passkey is offered until the app has opened and repaired it.
+
+A recovered keystore can hold the keys but not the PIN record, or one that no longer opens. The app
+asks for the device passcode or a biometric and then for a new PIN (`requireNewPinIfLost`). A note keeps
+that due at every launch until a PIN is set. When only records from before the layout migrations came
+back, the migration ledger is cleared so that they run again. When some records were already migrated,
+only the repairs run again, which adopt the rest.
+
+When a damaged keystore can't be copied, for example on a full disk, the app does
+not open it and the launch stops at the "Wallet Data Error" screen. Read-only isn't enough: MMKV can
+still unlink a file it can't read, and "Try again" would get the same read-only instance back.
+
+What it does not cover:
+
+- Records after the first damaged one, and `k/` records that can't be read, are only in the preserved
+  copy, and nothing in the app reads that back.
+- After a lost or zeroed `.crc` nothing says where the records end, so an older value or a removed key can
+  come back with them.
+- A duress PIN is part of the PIN record, so it is lost with it and has to be set again.
+- An older PIN can come back with an older state, and nothing in the file tells its age.
+- A removed key stays in a preserved copy, sealed by the master key, until Reset All Data: deleting the copy
+  with it could take the only record of another key.
 
 ## Device checks
 
@@ -630,8 +662,8 @@ the app's Documents folder:
 - **`truncate-keystore`**, **`truncate-default`**: before anything opens MMKV, the entry cuts the last
   16 used bytes off the instance's data file (a write torn part-way), then boots the app and records
   MMKV's last confirmed size, pairs, accounts and keys before and after, preserved copies, the
-  outcome events, whether the bench bootstrap threw and what `reconcileAccountsAndKeys` found. Only the claims in Key-value file are
-  asserted; the rest is recorded. The bench variant has no App Group, so on iOS its MMKV files sit
+  outcome events, whether the bench bootstrap threw and what `reconcileAccountsAndKeys` found. Only the
+  claims in Key-value file are asserted, among them that at most the torn record is missing; the rest is recorded. The bench variant has no App Group, so on iOS its MMKV files sit
   in `Documents/mmkv`, not in the App Group container the shipped app uses.
 
 **Production size.** The large case loads the `v7.2.3` dump, the oldest committed release, so its

@@ -47,7 +47,12 @@ type CardAddFundsSwapOutcome =
     | { kind: 'pending-cosign' }
     // title is only set for a resolved submission-phase failure; other
     // phases fall back to the caller's default title.
-    | { kind: 'error'; message: string; title?: string }
+    | {
+          kind: 'error'
+          message: string
+          title?: string
+          isPartlySent?: boolean
+      }
     // An earlier attempt for this swap is still being verified — nothing was
     // re-signed or broadcast, and the user needs to be told why.
     | { kind: 'verifying' }
@@ -148,6 +153,7 @@ export const useCardAddFundsSwap = ({
                 kind: 'error',
                 message: outcome.message,
                 title: outcome.title,
+                isPartlySent: outcome.isPartlySent,
             }
         }, [quote, execute])
 

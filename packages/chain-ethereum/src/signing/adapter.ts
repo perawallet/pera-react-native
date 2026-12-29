@@ -19,7 +19,10 @@ import {
     serializeTransaction,
 } from 'viem'
 import type { Address, TransactionSerializableEIP1559 } from 'viem'
-import { FEE_PRESETS } from '@perawallet/wallet-core-chain-contract'
+import {
+    FEE_PRESETS,
+    isSameSigningScheme,
+} from '@perawallet/wallet-core-chain-contract'
 import type {
     FeePreset,
     Signature,
@@ -31,6 +34,7 @@ import type {
 import { areEvmAddressesEqual } from '../accounts/address-codec'
 import { eip155ChainIdOf } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 import { transactionDigest } from './digests'
 import { toViemSignature } from './sign'
 
@@ -256,7 +260,7 @@ export const createEvmPlannerAdapter = (
             {
                 requestIndex: 0,
                 signer: from,
-                scheme: 'secp256k1',
+                scheme: EVM_SIGNING_SCHEME,
                 payload: transactionDigest(transaction),
                 devicePayload: hexToBytes(
                     serializeTransaction({ ...transaction, type: 'eip1559' }),
@@ -274,7 +278,7 @@ export const createEvmPlannerAdapter = (
         if (
             signatures.length !== 1 ||
             signature.requestIndex !== 0 ||
-            signature.scheme !== 'secp256k1' ||
+            !isSameSigningScheme(signature.scheme, EVM_SIGNING_SCHEME) ||
             !areEvmAddressesEqual(signature.signer, from)
         ) {
             throw new Error(

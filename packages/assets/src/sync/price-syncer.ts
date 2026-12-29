@@ -34,6 +34,7 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { assetsAdapterFor, type AssetPriceAnswer } from '../chain-adapter'
+import type { Decimal } from 'decimal.js'
 
 const PRICE_FETCH_CONCURRENCY = 5
 
@@ -69,9 +70,31 @@ const PRICE_MISS_RETRY_MS = 10 * 60 * 1000
 const WHOLE_WALLET_PASS_MIN_IDS = 256
 type InFlightPricePass = { ids: Set<string>; pass: Promise<PricePassResult> }
 
-/** Set when other prices were saved but the native asset's request failed, so
- *  the pass isn't complete. */
-export type PricePassResult = Optional<{ nativeFailure: unknown }>
+/**
+ * `hasChanges` is false when no price row was added, removed or given another
+ * value: a price stored again as it was only moves its age. `nativeFailure` is set when other prices
+ * were saved but the native asset's request failed, so the pass isn't complete.
+ */
+export type PricePassResult = { hasChanges: boolean; nativeFailure?: unknown }
+
+const isSameDecimal = (a: Optional<Decimal>, b: Optional<Decimal>): boolean =>
+    a === undefined || b === undefined ? a === b : a.eq(b)
+
+// Compared as numbers: the same price can arrive written another way.
+const hasPriceChange = (
+    stored: AssetPriceRow[],
+    rows: AssetPriceRow[],
+): boolean => {
+    const storedById = new Map(stored.map(price => [price.assetId, price]))
+    return rows.some(row => {
+        const old = storedById.get(row.assetId)
+        return (
+            !old ||
+            !old.usdPrice.eq(row.usdPrice) ||
+            !isSameDecimal(old.usdChange24hPercent, row.usdChange24hPercent)
+        )
+    })
+}
 
 // Keyed by the scope key, not the scope: a fresh scope object per call
 // would never hit the map, so concurrent passes would stop sharing.
@@ -111,7 +134,7 @@ async function runPricePass(
     assetIds: string[],
     scope: ChainScope,
 ): Promise<PricePassResult> {
-    if (assetIds.length === 0) return
+    if (assetIds.length === 0) return { hasChanges: false }
     const adapter = assetsAdapterFor(scope)
     const nativeId = adapter.getNativeAsset().assetId
     const ref = (assetId: string): AssetRef => ({
@@ -132,6 +155,8 @@ async function runPricePass(
     // Priced in its own call, outside the throttled batches and the miss gate,
     // so neither failure sinks the other.
     let nativeSkippedFresh = false
+    let isNativePriced = false
+    let hasChanges = false
     const nativeResult = await Promise.allSettled([
         (async () => {
             const staleNative = await getStaleOrMissingPriceAssetIds({
@@ -141,14 +166,23 @@ async function runPricePass(
             })
             if (staleNative.length === 0) {
                 nativeSkippedFresh = true
+                isNativePriced = true
                 return
             }
 
             const prices = await adapter.getPrices([ref(nativeId)], scope)
             if (prices.length === 0) return
-            await session.write(() =>
-                upsertAssetPrices({ prices: toRows(prices), scope }),
-            )
+            const rows = toRows(prices)
+            await session.write(async () => {
+                const stored = await getAssetPricesByIds({
+                    assetIds: [nativeId],
+                    scope,
+                })
+                session.assertOpen()
+                await upsertAssetPrices({ prices: rows, scope })
+                if (hasPriceChange(stored, rows)) hasChanges = true
+            })
+            isNativePriced = rows.length > 0
         })(),
     ])
 
@@ -160,8 +194,6 @@ async function runPricePass(
         const slice = batches.slice(i, i + PRICE_FETCH_CONCURRENCY)
         const sliceResults = await Promise.allSettled(
             slice.map(async batch => {
-                // An id the source has no price for is left out, not priced
-                // 0: persist it as a miss instead.
                 const prices = await adapter.getPrices(batch.map(ref), scope)
                 const unpricedIds = prices
                     .filter(p => p.usdPrice === null)
@@ -184,7 +216,7 @@ async function runPricePass(
                     // A miss next to a stored price must stand for a "no price"
                     // answer, so an id left unanswered records none there.
                     const stored = await getAssetPricesByIds({
-                        assetIds: unansweredIds,
+                        assetIds: batch,
                         scope,
                     })
                     session.assertOpen()
@@ -193,9 +225,16 @@ async function runPricePass(
                         ...unpricedIds,
                         ...unansweredIds.filter(id => !storedIds.has(id)),
                     ]
-                    if (lostIds.length > 0) {
-                        await deleteAssetPrices({ assetIds: lostIds, scope })
+                    // A source that prices nothing at all is down, not saying
+                    // each token lost its price: wait for it to price one.
+                    const isSourcePricing = isNativePriced || rows.length > 0
+                    const deadIds = isSourcePricing
+                        ? lostIds.filter(id => storedIds.has(id))
+                        : []
+                    if (deadIds.length > 0) {
+                        await deleteAssetPrices({ assetIds: deadIds, scope })
                         session.assertOpen()
+                        hasChanges = true
                     }
                     if (missedIds.length > 0) {
                         await recordPriceMisses({ assetIds: missedIds, scope })
@@ -206,6 +245,7 @@ async function runPricePass(
                         session.assertOpen()
                     }
                     await upsertAssetPrices({ prices: rows, scope })
+                    if (hasPriceChange(stored, rows)) hasChanges = true
                 })
             }),
         )
@@ -228,6 +268,6 @@ async function runPricePass(
     }
     const [native] = nativeResult
     return native.status === 'rejected'
-        ? { nativeFailure: native.reason }
-        : undefined
+        ? { hasChanges, nativeFailure: native.reason }
+        : { hasChanges }
 }

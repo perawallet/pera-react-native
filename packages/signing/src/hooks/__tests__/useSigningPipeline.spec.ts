@@ -18,6 +18,7 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import type {
     FeeAdjustment,
     TransactionSignRequest,
@@ -491,7 +492,7 @@ describe('useSigningPipeline', () => {
         })
         const optOut = (
             targetAddress: string,
-            assetId: bigint,
+            assetId: string,
         ): TransactionWarning => ({
             type: 'close-asset',
             senderAddress: 'A',
@@ -521,9 +522,9 @@ describe('useSigningPipeline', () => {
             rekey('B'),
             deleteApp('1'),
             deleteApp('2'),
-            optOut('T1', 1n),
-            optOut('T2', 1n),
-            optOut('T2', 2n),
+            optOut('T1', '1'),
+            optOut('T2', '1'),
+            optOut('T2', '2'),
         ]
         registerFakeReviewerAdapter({
             aggregateTransactionWarnings: vi.fn(() => [
@@ -531,7 +532,7 @@ describe('useSigningPipeline', () => {
                 setRoles('T1'),
                 rekey('A'),
                 deleteApp('2'),
-                optOut('T2', 2n),
+                optOut('T2', '2'),
             ]),
         })
         mockSigningRequest.currentRequest = {
@@ -646,7 +647,13 @@ describe('useSigningPipeline', () => {
                 context: {
                     error: null,
                     groupSigners: new Map([
-                        ['g0', { custody: 'local', scheme: 'ed25519' }],
+                        [
+                            'g0',
+                            {
+                                custody: 'local',
+                                scheme: TEST_SIGNING_SCHEMES.ed25519,
+                            },
+                        ],
                     ]),
                 },
             })
@@ -664,7 +671,13 @@ describe('useSigningPipeline', () => {
                 signerAddress: 'A123',
                 allAccounts: [algo25Account('A123')],
                 groupSigners: new Map([
-                    ['A123', { custody: 'local', scheme: 'ed25519' }],
+                    [
+                        'A123',
+                        {
+                            custody: 'local',
+                            scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        },
+                    ],
                 ]),
                 request: {
                     id: 'r1',

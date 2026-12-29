@@ -13,6 +13,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useCreateAccount } from '../useCreateAccount'
 import { useAccountsStore } from '../../store'
 import { SeedScheme } from '@perawallet/wallet-core-kms'
@@ -57,7 +58,10 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({}))
 const deriveAccount = () =>
     vi.mocked(fakeAccountsChain().derivation.deriveAccount)
 
-const MAINNET_ED25519 = { scheme: 'ed25519', networkId: 'mainnet' }
+const MAINNET_ED25519 = {
+    scheme: TEST_SIGNING_SCHEMES.ed25519,
+    networkId: 'mainnet',
+}
 
 vi.mock('@perawallet/wallet-core-shared', async () => {
     const actual = await vi.importActual<

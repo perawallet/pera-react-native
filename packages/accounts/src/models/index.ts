@@ -284,7 +284,7 @@ export type AccountsState = BaseStoreState & {
             chainIds?: readonly ChainId[]
             signal?: AbortSignal
             onProgress?: (progress: WalletDiscoveryProgress) => void
-            /** The limits an earlier walk stopped at; each goes one more default limit past the indexes the wallet holds. */
+            /** The limits an earlier walk stopped at; each goes one more index limit past the indexes the wallet holds. */
             extendLimits?: readonly HdIndexLimit[]
         },
     ) => Promise<WalletDiscoveryResult>

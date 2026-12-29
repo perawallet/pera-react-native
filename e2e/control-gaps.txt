@@ -305,6 +305,9 @@ card: pera_card_report_suspicious_row  # needs an account at the card provider
 card: pera_card_reveal_button  # needs an account at the card provider
 card: pera_card_set_pin_row  # needs an account at the card provider
 card: pera_card_unavailable_retry_button  # shown only after a failure no scenario can cause
+card: remove_funding_account_anyway_button  # needs an account at the card provider
+card: remove_funding_account_cancel_button  # needs an account at the card provider
+card: remove_funding_account_stop_button  # needs an account at the card provider
 card: report_lost_close_button  # needs an account at the card provider
 card: report_lost_confirm_button  # needs an account at the card provider
 card: report_suspicious_cancel_button  # needs an account at the card provider
@@ -395,6 +398,8 @@ components: wealth-chart-failed-retry
 connections: watch_asset_confirm
 contacts: contact_network_*
 contacts: contact_qr_family_*
+deeplink: open_site_cancel_button
+deeplink: open_site_confirm_button
 discover: discover_all_favorites_dapp_*_open
 discover: discover_all_favorites_dapp_*_star
 discover: discover_all_favorites_filters_category
@@ -655,15 +660,10 @@ prompts: biometrics_disabled_prompt_pin_close
 prompts: earlier_keystore_prompt_later_button  # shown only after a failure no scenario can cause
 prompts: earlier_keystore_prompt_return_button  # shown only after a failure no scenario can cause
 prompts: pin_security_prompt_set_pin_button
+rekey: *-confirm-cta
 rekey: *-success-done
-rekey: rekey-to-ledger-confirm-cta  # needs a Ledger device
 rekey: rekey-to-quantum-confirm-cta
-rekey: rekey-to-shared-confirm-cta
-rekey: rekey-to-standard-confirm-cta
-rekey: rekey_ledger_import_button  # needs a Ledger device
 rekey: rekey_quantum_create_button
-rekey: rekey_shared_create_button
-rekey: rekey_standard_add_account_button
 rekey: rescan-rekeyed-empty-skip
 rekey: rescan-rekeyed-retry
 rekey: rescan-rekeyed-row-*
@@ -786,6 +786,7 @@ transactions: quantum-fee-explainer
 transactions: receive_chain_add_*
 transactions: receive_qr_done_button
 transactions: recipient_look_alike_acknowledge
+transactions: repeat_send_cancel
 transactions: replace_transaction_unblock
 transactions: send_chain_add_*
 transactions: send_empty_receive_button

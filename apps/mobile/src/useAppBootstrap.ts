@@ -57,6 +57,7 @@ import { keystoreMaintenanceDependencies } from './bootstrap/keystore-maintenanc
 import { runPasskeyAutofillBootstrap } from './bootstrap/passkey-autofill'
 import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
 import { updateQueryHeaders } from './bootstrap/query-headers'
+import { requireNewPinIfLost } from './bootstrap/requireNewPinIfLost'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 import { getEffectiveSupportedLocales } from './i18n/effectiveLocales'
 import { resolveLocale } from './i18n/locales'
@@ -188,7 +189,8 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
     )
 
     const retryBootstrap = () => {
-        if (hasStalled) {
+        // Keystore files are checked and opened once per process.
+        if (hasStalled || initError === 'keystore') {
             restartApp()
             return
         }
@@ -316,6 +318,9 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                     languageBranch,
                     launchAccountBranch,
                 ])
+
+                // Needs the keystore's layout migrations, awaited above.
+                await requireNewPinIfLost()
 
                 // Needs the hydrated keystore and accounts store, both awaited above.
                 backfillAccountRecords()

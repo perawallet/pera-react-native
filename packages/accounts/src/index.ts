@@ -20,7 +20,7 @@ export * from './models'
 export * from './credentials'
 export * from './hooks'
 export * from './errors'
-export * from './bip44'
+export * from './hd-path'
 export * from './utils'
 export * from './account-names'
 export * from './migrationAccountKind'
@@ -91,6 +91,7 @@ export {
     fetchAndPersistAccount,
     ensureAccountFetched,
     settleAccountFetches,
+    subscribeToAccountChanges,
     syncAndEnrichNewAccount,
     type AccountSyncResult,
 } from './sync/account-syncer'

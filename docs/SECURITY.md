@@ -29,7 +29,9 @@ is out. Say whether you want credit and how you would like to be named.
 ## Non-negotiables
 
 Private keys, mnemonics and passwords never appear in a log, a crash report, an analytics event or
-an error message. Addresses and transaction hashes are safe to log.
+an error message. Addresses stay out of logs and crash reports too, since one ties an event to a
+person. The logger masks them (`packages/shared/src/utils/redaction.ts`), but a direct `console`
+call or a native log doesn't, so leave them out there by hand. Transaction hashes are safe to log.
 
 Key material lives in the keystore and nowhere else: `@algorandfoundation/react-native-keystore` on
 native; on the browser extension, `@algorandfoundation/keystore-web`'s IndexedDB store, with every
@@ -91,6 +93,17 @@ infostealer, a backup, a shared machine). Only Argon2id's cost stands between th
 What it does not defend: a script running in the extension's own origin while the vault is unlocked
 — a compromised dependency, XSS in an approval page, an open devtools session — which can read the
 session key from `chrome.storage.session` and use it directly.
+
+## Where derived keys live
+
+An HD wallet is stored as its XHD root and its BIP39 entropy. A BIP32-Ed25519 (XHD) child holds no
+private key, so signing reopens the root. BIP-32 secp256k1 and SLIP-10 ed25519 children are derived
+from the entropy inside the keystore shim and sealed when they're created, and signing opens only
+that child. None of them is extractable.
+
+SLIP-10 ed25519 has hardened children only. The KMS refuses any other path before it touches the
+keystore, and `extensions/provider/src/keystore/shims/slip10` refuses it again, so a caller going
+straight to the engine can't get a wrong key either.
 
 ## EVM
 

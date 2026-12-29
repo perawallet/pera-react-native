@@ -173,7 +173,7 @@ describe('Flow: ARC-60 (SIWA) signing review', () => {
         )
         expect(domain.textContent).toContain('exchange.example')
         expect(screen.getByText('Another dApp')).toBeTruthy()
-        expect(screen.getByText('https://another.example')).toBeTruthy()
+        expect(screen.getByText('another.example')).toBeTruthy()
         expect(screen.queryByTestId('arc60_address')).toBeNull()
     })
 

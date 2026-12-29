@@ -80,7 +80,7 @@ const buildAssetOptIn = async (
     const drafts = await buildOptInTxs({
         scope,
         sender: intent.account,
-        assetId: BigInt(intent.assetRef.assetId),
+        assetId: intent.assetRef.assetId,
     })
     const { transactions } = await assignFeeToGroup(
         { transactions: drafts },

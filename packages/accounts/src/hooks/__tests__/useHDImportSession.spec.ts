@@ -21,6 +21,7 @@ import {
 } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { logger } from '@perawallet/wallet-core-shared'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useHDImportSession } from '../useHDImportSession'
 import { accountsChainAdapters } from '../../chain-adapter'
 import { useHDImportSessionStore } from '../../import-session'
@@ -39,6 +40,7 @@ import {
 } from '../../__tests__/chainFamilies'
 import {
     fakeAccountsChain,
+    registerFakeHdPath,
     TESTNET_SCOPE,
 } from '../../__tests__/fakeAccountsChain'
 
@@ -104,6 +106,7 @@ describe('useHDImportSession', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks()
+        registerFakeHdPath()
         await useAccountsStore.persist.rehydrate()
         useHDImportSessionStore.getState().resetState()
         useAccountsStore.setState({ accounts: [] })
@@ -187,7 +190,7 @@ describe('useHDImportSession', () => {
         expect(
             fakeAccountsChain().derivation.deriveAccount,
         ).toHaveBeenCalledWith(expect.anything(), 'w-1', 1, 0, {
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             networkId: 'testnet',
         })
         expect(saved).toHaveLength(1)

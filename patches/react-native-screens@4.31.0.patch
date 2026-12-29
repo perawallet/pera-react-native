@@ -1,0 +1,31 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt
+index 61931a217c3c9c55180ad9ba5e0df508d99b8513..12c167b71fad510e35e85def02d9887907f6b36a 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt
+@@ -333,7 +333,8 @@ open class ScreenFragment :
+         super.onDestroy()
+         shouldDispatchAppearOnResume = false
+         val container = screen.container
+-        if (container == null || !container.hasScreen(this.screen.fragmentWrapper)) {
++        val isScreenRemoved = container == null || !container.hasScreen(this.screen.fragmentWrapper)
++        if (isScreenRemoved) {
+             // we only send dismissed even when the screen has been removed from its container
+             val screenContext = screen.context
+             if (screenContext is ReactContext) {
+@@ -344,6 +345,16 @@ open class ScreenFragment :
+             }
+         }
+         childScreenContainers.clear()
++        // Fabric's tagToViewState keeps the Screen view alive after this fragment is
++        // destroyed; without clearing the back-reference the destroyed fragment (and its
++        // view tree) is retained for the surface's lifetime. Only cleared when the screen
++        // is gone from its container: below-top fragments are destroyed on push and the
++        // SAME instance is re-attached on pop without addScreen re-running, so a null
++        // wrapper there would strand the reused screen (broken header/status-bar props,
++        // spurious dismissed events). See software-mansion/react-native-screens#3755.
++        if (isScreenRemoved && screen.fragmentWrapper === this) {
++            screen.fragmentWrapper = null
++        }
+     }
+ 
+     companion object {

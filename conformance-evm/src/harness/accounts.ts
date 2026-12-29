@@ -27,6 +27,7 @@ import {
     buildSeedMetadata,
     entropyChildMetadata,
 } from '@perawallet/wallet-core-kms/utils'
+import { EVM_SIGNING_SCHEME } from '@perawallet/wallet-core-chain-ethereum/signing-schemes'
 
 import { castPrivateKeyFromMnemonic, fundFromDev } from './cast'
 import type { EvmConformanceEnv } from './context'
@@ -45,7 +46,7 @@ export type EvmConformanceAccount = {
 }
 
 const deriveOptsOf = (env: EvmConformanceEnv): DeriveOpts => ({
-    scheme: 'secp256k1',
+    scheme: EVM_SIGNING_SCHEME,
     networkId: env.scope.networkId,
 })
 

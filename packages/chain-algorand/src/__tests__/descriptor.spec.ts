@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
 import { getChainConfig } from '@perawallet/wallet-core-config'
 import { chainModule } from '..'
@@ -35,7 +36,7 @@ describe('algorand descriptor', () => {
                 .slice(0, 32)
 
             expect(network?.nativeRef).toEqual({
-                kind: 'algorand',
+                family: 'algorand',
                 genesisId,
                 genesisHash,
             })
@@ -53,13 +54,51 @@ describe('algorand descriptor', () => {
         ])
     })
 
-    it('derives ed25519 keys on the Algorand BIP-44 path and Falcon keys on none', () => {
-        expect(descriptor.signing.derivationPaths.ed25519?.(3, 7)).toBe(
-            "m/44'/283'/3'/0/7",
-        )
+    it('declares Ed25519 and Falcon with their curve, algorithm and derivation', () => {
+        const ed25519 = {
+            curve: 'ed25519',
+            algorithm: 'eddsa',
+            derivation: 'bip32-ed25519',
+        }
+
+        expect(descriptor.signing.schemes).toEqual([
+            ed25519,
+            { curve: null, algorithm: 'falcon-1024', derivation: null },
+        ])
+        expect(descriptor.signing.rawKeySchemes).toEqual([ed25519])
+    })
+
+    it('derives BIP32-Ed25519 keys on the Algorand BIP-44 path and has no other path', () => {
+        expect(descriptor.signing.hdPaths).toEqual([
+            {
+                scheme: {
+                    curve: 'ed25519',
+                    algorithm: 'eddsa',
+                    derivation: 'bip32-ed25519',
+                },
+                purpose: 44,
+                coinType: 283,
+                segments: [
+                    {
+                        index: 'account',
+                        isHardened: true,
+                        walk: { gapLimit: 5, indexLimit: 50 },
+                    },
+                    { value: 0, isHardened: false },
+                    {
+                        index: 'keyIndex',
+                        isHardened: false,
+                        walk: { gapLimit: 5, indexLimit: 20 },
+                    },
+                ],
+            },
+        ])
         expect(
-            descriptor.signing.derivationPaths['falcon-1024'],
-        ).toBeUndefined()
+            buildHdPath(descriptor.signing.hdPaths[0]!, {
+                account: 3,
+                keyIndex: 7,
+            }),
+        ).toBe("m/44'/283'/3'/0/7")
     })
 
     it('builds explorer links from the configured base', () => {

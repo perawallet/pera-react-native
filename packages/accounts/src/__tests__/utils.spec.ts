@@ -216,6 +216,7 @@ describe('utils - authority wrappers', () => {
                 accountsDelegatedTo: vi.fn(() => []),
                 isEligibleTarget: vi.fn(() => false),
                 canSignProgram: vi.fn(() => true),
+                canSignForItself: vi.fn(() => true),
                 isAuthorityDowngrade: vi.fn(() => false),
             },
         })

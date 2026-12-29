@@ -28,6 +28,7 @@ import type {
     SourceMetadata,
 } from '@perawallet/wallet-core-signing/pipeline/types'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
+import { ALGORAND_ED25519_SCHEME } from '@perawallet/wallet-core-chain-algorand/signing-schemes'
 
 import {
     createAlgo25Account,
@@ -298,7 +299,7 @@ describe('rekeyed signer resolution conformance', () => {
 
         expect(map.get(rekeyed.address)).toEqual({
             custody: 'local',
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
         })
     })
 })

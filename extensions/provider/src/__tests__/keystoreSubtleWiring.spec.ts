@@ -37,7 +37,9 @@ vi.mock('react-native-quick-crypto', () => ({ subtle: rnqc.subtle }))
 const captured = vi.hoisted(() => ({
     keystoreOptions: undefined as { subtle?: unknown } | undefined,
 }))
-vi.mock('@algorandfoundation/react-native-keystore', () => ({
+vi.mock('@algorandfoundation/react-native-keystore', async () => ({
+    ...(await import('../keystore/migrations/__fixtures__/storageFiles'))
+        .storageFiles,
     nameInGeneration: (name: string) => name,
     WithKeyStore: (
         _provider: unknown,

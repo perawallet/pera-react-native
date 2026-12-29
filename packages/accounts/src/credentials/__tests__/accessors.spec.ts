@@ -21,6 +21,7 @@ import {
     type ChainScope,
     type StandaloneSecret,
 } from '@perawallet/wallet-core-chain-contract'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useAccountChainStateStore } from '../../store/accountChainState'
 import type { WalletAccount } from '../../models'
 import {
@@ -60,8 +61,8 @@ const registerChain = (id: string, standaloneSecret?: StandaloneSecret) =>
         {
             id,
             signing: {
-                schemes: ['ed25519'],
-                derivationPaths: {},
+                schemes: [TEST_SIGNING_SCHEMES.ed25519],
+                hdPaths: [],
                 rawKeySchemes: [],
                 ...(standaloneSecret ? { standaloneSecret } : {}),
             },

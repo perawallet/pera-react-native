@@ -284,6 +284,9 @@ class Logger {
             messageOrError instanceof Error
                 ? messageOrError.message
                 : messageOrError
+        // Redacted before the prefix goes on: a message that starts with a secret
+        // parameter only matches at the start of the text.
+        const line = `${prefix} ${redactSensitiveUrl(`${message}`)}`
 
         // A throwing getter (e.g. a native module's `code` accessor) must not
         // escape into the caller's error handler — this file's whole premise is
@@ -300,11 +303,11 @@ class Logger {
         switch (level) {
             case LogLevel.DEBUG:
             case LogLevel.INFO: {
-                console.log(`${prefix} ${message}`, ...args)
+                console.log(line, ...args)
                 break
             }
             case LogLevel.WARN: {
-                console.warn(`${prefix} ${message}`, ...args)
+                console.warn(line, ...args)
                 // Only a downgraded error reports; a plain `warn` stays
                 // console-only, so the breadcrumb trail reads as "errors we
                 // chose not to report" rather than every warning in the app.
@@ -314,12 +317,12 @@ class Logger {
                 break
             }
             case LogLevel.ERROR: {
-                this.safeConsoleError(`${prefix} ${message}`, args)
+                this.safeConsoleError(line, args)
                 this.reportError('error', messageOrError, context)
                 break
             }
             case LogLevel.CRITICAL: {
-                this.safeConsoleError(`${prefix} ${message}`, args)
+                this.safeConsoleError(line, args)
                 this.reportError('critical', messageOrError, context)
                 break
             }

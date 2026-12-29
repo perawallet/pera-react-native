@@ -394,7 +394,7 @@ Send Ether To Self With Slow Fee
     Tap    ${FEE_PRESET_TOGGLE}
     Wait Until Page Contains Element    ${FEE_PRESET_SLOW}    timeout=10s
     Tap    ${FEE_PRESET_SLOW}
-    Slide To Confirm    ${SEND_CONFIRM_SLIDE}
+    Slide To Send
     Wait Until Page Contains Element    ${SEND_SUCCESS}    timeout=60s
     Tap    ${SEND_SUCCESS_DONE}
 

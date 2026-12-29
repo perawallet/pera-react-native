@@ -113,7 +113,68 @@ const dropWebUrlQueries = (input: string): string =>
             base + (STACK_POSITION_REGEX.exec(query)?.[0] ?? ''),
     )
 
-/** Idempotent on plain strings with no query or JSON syntax. */
+const ADDRESS_FORMATS: Readonly<
+    Record<ChainFamily | 'solana' | 'bitcoin', RegExp>
+> = {
+    // Unanchored, so a longer base32 run holding an address is masked too.
+    algorand: /[A-Z2-7]{58}/,
+    // The end lookahead keeps 64-hex transaction hashes readable. Log topics
+    // and ABI arguments pad an address with 24 zeros; 8 more make it a number.
+    evm: /0x(?:0{24}(?!0{8}))?[0-9a-f]{40}(?![0-9a-f])/i,
+    solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
+    bitcoin:
+        /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
+}
+
+// A percent escape or a JSON `\n` is its own token, or it would hide the address
+// after it. `%253A` counts only when it ends in a delimiter or line break, so
+// `%25` before an address doesn't take the address's first characters.
+const ESCAPED_TOKEN =
+    /%(?:25)*(?:0[9ad]|2[0-9a-f]|3[a-f]|40|5[b-f]|7[b-e])|%[0-9a-f]{2}|\\[nrt]|[a-z0-9]+/gi
+
+// The second reading, for a stray `%25` or backslash that only looks like the
+// start of an escape.
+const PLAIN_TOKEN = /%[0-9a-f]{2}|[a-z0-9]+/gi
+
+// The Solana and Bitcoin formats are only letters and digits, which long
+// camelCase names in our stacks fit too.
+const CODE_NAME = /^[A-Z]?[a-z]+(?:[A-Z][a-z]+)*$/
+
+// A hex digest, like the md5 in a web chunk's name, passes for base58 when it
+// has no 0. The letter keeps the all-ones Solana address masked.
+const HEX_DIGEST = /^(?=\d*[a-f])[0-9a-f]{26,44}$/i
+
+// EVM call data holds addresses without their `0x`, at offsets we can't rely
+// on, so a run longer than a 32-byte hash keeps only its function selector.
+const EVM_CALL_DATA = /(0x[0-9a-f]{8})[0-9a-f]{57,}/i
+
+const maskToken = (token: string): string =>
+    Object.values(ADDRESS_FORMATS).some(format => format.test(token)) &&
+    !CODE_NAME.test(token) &&
+    !HEX_DIGEST.test(token)
+        ? '<address>'
+        : token.replace(EVM_CALL_DATA, '$1<data>')
+
+/**
+ * Replaces anything written like an address of a known format with `<address>`,
+ * and cuts long `0x` data to its first 4 bytes.
+ */
+const maskAddresses = (text: string): string =>
+    text.replace(ESCAPED_TOKEN, maskToken).replace(PLAIN_TOKEN, maskToken)
+
+// Two addresses mask to the same key, which would drop one of the entries.
+const maskedKey = (key: string, target: Record<string, unknown>): string => {
+    const masked = maskAddresses(key)
+    if (masked === key) return key
+    let candidate = masked
+    for (let n = 2; candidate in target; n++) candidate = `${masked} (${n})`
+    return candidate
+}
+
+/**
+ * Takes any text, not only a URL: drops web URL queries, redacts secrets and
+ * masks addresses. Running it twice gives the same result.
+ */
 export const redactSensitiveUrl = (input: string): string => {
     let out = input
     if (out.includes('?')) {
@@ -125,33 +186,10 @@ export const redactSensitiveUrl = (input: string): string => {
     if (out.includes('"')) {
         out = out.replace(SENSITIVE_JSON_REGEX, `$1"${REDACTED}"`)
     }
-    return out
+    // Last: WEB_URL_REGEX stops at `<`, so masking first would keep the query
+    // that follows a masked path segment.
+    return maskAddresses(out)
 }
-
-const ADDRESS_FORMATS: Readonly<
-    Record<ChainFamily | 'solana' | 'bitcoin', RegExp>
-> = {
-    // Unanchored, so a longer base32 run holding an address is masked too.
-    algorand: /[A-Z2-7]{58}/,
-    // Only the end is bounded: a double-encoded `%253A` leaves `3A` glued in
-    // front, and the lookahead keeps 64-hex transaction hashes readable.
-    evm: /0x[0-9a-f]{40}(?![0-9a-f])/i,
-    solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
-    bitcoin:
-        /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
-}
-
-// A percent escape is its own token, or the `3A` of `%3A` would join the
-// address after it and hide it from the anchored formats.
-const URL_TOKEN = /%[0-9a-f]{2}|[a-z0-9]+/gi
-
-/** Replaces anything written like an address of a known format with `<address>`. */
-export const maskAddresses = (text: string): string =>
-    text.replace(URL_TOKEN, token =>
-        Object.values(ADDRESS_FORMATS).some(format => format.test(token))
-            ? '<address>'
-            : token,
-    )
 
 // `message` and `stack` are typed as strings but a native module can set either
 // to anything; redactSensitiveUrl would throw on a non-string and cost the whole
@@ -166,13 +204,13 @@ const MAX_REDACT_DEPTH = 8
 const TRUNCATED = '[…]'
 
 /**
- * Every string value also goes through `redactSensitiveUrl`, so a stray URL
- * under a non-sensitive key still gets its query params scrubbed. An `Error`
- * found while walking becomes its `ownProperties` serialization, each field
- * walked in turn; a top-level context Error never reaches here (see
- * `redactSensitiveContext`). Typed arrays become a `[Ctor(length)]`
- * placeholder rather than being enumerated byte by byte, and cycles or depth
- * past MAX_REDACT_DEPTH short-circuit.
+ * Every string value also goes through `redactSensitiveUrl`, so a stray URL or
+ * address under a non-sensitive key is still scrubbed, and object keys get
+ * their addresses masked. An `Error` found while walking becomes its
+ * `ownProperties` serialization, each field walked in turn; a top-level context
+ * Error never reaches here (see `redactSensitiveContext`). Typed arrays become
+ * a `[Ctor(length)]` placeholder rather than being enumerated byte by byte, and
+ * cycles or depth past MAX_REDACT_DEPTH short-circuit.
  */
 const redactSensitiveValue = (
     value: unknown,
@@ -221,7 +259,7 @@ const redactSensitiveValue = (
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value)) {
         const isScopedSignData = isSignDataPayload && k.toLowerCase() === 'data'
-        out[k] =
+        out[maskedKey(k, out)] =
             isSensitiveKey(k) || isScopedSignData
                 ? REDACTED
                 : redactSensitiveValue(v, depth + 1, seen)
@@ -264,7 +302,7 @@ export const redactSensitiveContext = (context: LogContext): LogContext => {
     const seen = new WeakSet<object>()
     const out: LogContext = {}
     for (const [k, v] of Object.entries(context)) {
-        out[k] = redactedValueAt(k, v, seen)
+        out[maskedKey(k, out)] = redactedValueAt(k, v, seen)
     }
     return out
 }

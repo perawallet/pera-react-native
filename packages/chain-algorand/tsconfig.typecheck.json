@@ -1,6 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // Arc59Client.generated.ts ships unused imports and is reached through the
+    // package entry the type specs load.
+    "noUnusedLocals": false,
     "noEmit": true,
     "declaration": false,
     "emitDeclarationOnly": false

@@ -17,13 +17,14 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
+import { EVM_SIGNING_SCHEME } from '../signing-schemes'
 
 // A raw private key has no phrase; it imports through the descriptor's
 // `rawKeySchemes`, not as a key kind.
 export const ethereumLocalKeyKinds: readonly LocalKeyKind[] = [
     {
         seed: SeedScheme.Bip39,
-        signingScheme: 'secp256k1',
+        signingScheme: EVM_SIGNING_SCHEME,
         isHd: true,
         mnemonicWordCounts: [24, 12],
         typicalWordCounts: [12],

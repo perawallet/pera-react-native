@@ -17,7 +17,7 @@ export type {
     KmsDerivationRequest,
     KmsDerivedKey,
     KmsImportRequest,
-    KmsKeyScheme,
+    KmsSigningScheme,
     Secp256k1ChildRef,
     Secp256k1DerivationRequest,
     Secp256k1ImportRequest,

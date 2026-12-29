@@ -41,6 +41,7 @@ import {
     SubmissionError,
     TransportError,
     type SubmissionAttempt,
+    type IntentKey,
     type SubmissionFlow,
     type SubmissionHistoryEntry,
 } from '@perawallet/wallet-core-signing'
@@ -167,6 +168,7 @@ export type SubmitAndRecordEthereumTransactionsParams = {
     scope: ChainScope
     signedTransactions: readonly Uint8Array[]
     flow: SubmissionFlow
+    intentKey?: IntentKey
     /** Index-aligned with `signedTransactions`; a transaction without one is left out of history. */
     historyEntries: readonly SubmissionHistoryEntry[]
     /** The pending send the wallet's own speed-up or cancel re-prices; nothing else may replace a send at a held nonce. */
@@ -394,6 +396,7 @@ export const submitAndRecordEthereumTransactions = async ({
     scope,
     signedTransactions,
     flow,
+    intentKey,
     historyEntries,
     replacesTxId,
     db,
@@ -450,6 +453,7 @@ export const submitAndRecordEthereumTransactions = async ({
                 scope,
                 txIds: [hash],
                 flow,
+                intentKey,
                 sender,
                 nonce,
                 maxFee: fee,

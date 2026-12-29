@@ -14,12 +14,17 @@ import { couldBeCurvePoint, decodeAddress, isValidAddress } from 'algosdk'
 import {
     canSignDirectly,
     chainAccountOf,
+    isAccountKeyMissing,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { SigningScheme } from '@perawallet/wallet-core-chain-contract'
+import {
+    isSameSigningScheme,
+    type SigningScheme,
+} from '@perawallet/wallet-core-chain-contract'
 import type { MultisigParameters } from '@perawallet/wallet-core-multisig'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 import { algorandLocalKeyKinds } from './local-key-kinds'
 import { algorandMultisigNative } from './multisig-native'
 import { algorandAddressOf } from './vocabulary'
@@ -38,7 +43,7 @@ export const algorandMultisigOf = (
  */
 export const acceptsAlgorandParticipantScheme = (
     scheme: SigningScheme,
-): boolean => scheme === 'ed25519'
+): boolean => isSameSigningScheme(scheme, ALGORAND_ED25519_SCHEME)
 
 /**
  * A slot verifies against the address's own bytes as an Ed25519 key, whatever
@@ -54,10 +59,16 @@ export const acceptsAlgorandParticipantAddress = (address: string): boolean =>
 // custody that signs at all (a hardware key) signs Ed25519.
 const ownSchemeOf = (account: WalletAccount): SigningScheme => {
     const { custody } = account
-    if (custody.kind !== 'local') return 'ed25519'
+    if (custody.kind !== 'local') return ALGORAND_ED25519_SCHEME
     const kind = algorandLocalKeyKinds.find(({ seed }) => seed === custody.seed)
-    return kind?.signingScheme ?? 'ed25519'
+    return kind?.signingScheme ?? ALGORAND_ED25519_SCHEME
 }
+
+const heldAt = (
+    address: string,
+    accounts: readonly WalletAccount[],
+): Optional<WalletAccount> =>
+    accounts.find(account => algorandAddressOf(account) === address)
 
 /**
  * The held account at `address` when it can contribute its own subsignature.
@@ -69,12 +80,11 @@ export const signableParticipantAt = (
     address: string,
     accounts: readonly WalletAccount[],
 ): Optional<WalletAccount> => {
-    const participant = accounts.find(
-        account => algorandAddressOf(account) === address,
-    )
+    const participant = heldAt(address, accounts)
     return participant &&
         acceptsAlgorandParticipantScheme(ownSchemeOf(participant)) &&
-        canSignDirectly(participant)
+        canSignDirectly(participant) &&
+        !isAccountKeyMissing(participant, ALGORAND_CHAIN_ID)
         ? participant
         : undefined
 }
@@ -97,4 +107,21 @@ export const hasLocalCoSigner = (
     return (
         !!parameters && canSignViaParticipants(parameters.addresses, accounts)
     )
+}
+
+/**
+ * {@link hasLocalCoSigner}, and the slots whose key isn't known to be lost
+ * still reach the threshold. A slot this wallet doesn't hold counts as reachable.
+ */
+export const canReachThreshold = (
+    multisig: WalletAccount,
+    accounts: readonly WalletAccount[],
+): boolean => {
+    const parameters = algorandMultisigOf(multisig)
+    if (!parameters || !hasLocalCoSigner(multisig, accounts)) return false
+    const reachable = parameters.addresses.filter(address => {
+        const held = heldAt(address, accounts)
+        return !held || !isAccountKeyMissing(held, ALGORAND_CHAIN_ID)
+    })
+    return reachable.length >= parameters.threshold
 }

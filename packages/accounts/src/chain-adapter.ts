@@ -108,6 +108,11 @@ export type AccountAuthorityOps = {
         accounts: WalletAccount[],
         scope: ChainScope,
     ): boolean
+    /**
+     * Whether something held could sign for the account if it were its own
+     * authority, whatever it is delegated to now.
+     */
+    canSignForItself(account: WalletAccount, accounts: WalletAccount[]): boolean
     /** Whether the account can produce a usable delegated program signature. */
     canSignProgram(account: WalletAccount, scope: ChainScope): boolean
     /**
@@ -450,7 +455,7 @@ export interface AccountsChainAdapter {
      * and it must equal the `keyPairId` the chain's `KeyDerivation` returns.
      */
     hdKeyPairId(seedKeyId: string, index: HdIndex): string
-    /** Throws `InvalidBip44PathError` when `hdPath` is malformed or names other coordinates. */
+    /** Throws `InvalidHdPathError` when `hdPath` is malformed or names other coordinates. */
     assertHdPathMatches(hdPath: string, index: HdIndex): void
     /** Every software key kind the chain mints, in auto-detection order. */
     readonly localKeyKinds: readonly LocalKeyKind[]

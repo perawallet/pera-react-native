@@ -28,6 +28,7 @@ import {
     registerAlgorandMultisigAdapter,
     seedAuthority,
 } from '@test-utils/algorandAccountsAdapter'
+import { holdKeys } from '@test-utils/heldKeys'
 
 vi.mock(import('@perawallet/wallet-core-accounts'), async importOriginal => {
     const actual = await importOriginal()
@@ -50,14 +51,18 @@ const buildAlgo25Account = (address: string): WalletAccount => ({
     id: `algo25-${address}`,
     name: '',
     custody: { kind: 'local', seed: null },
-    chains: { algorand: { address: address, keyPairId: `kp-${address}` } },
+    chains: {
+        algorand: { address: address, keyPairId: holdKeys(`kp-${address}`) },
+    },
 })
 
 const buildQuantumAccount = (address: string): WalletAccount => ({
     id: `quantum-${address}`,
     name: '',
     custody: { kind: 'local', seed: 'quantum' },
-    chains: { algorand: { address: address, keyPairId: `kp-${address}` } },
+    chains: {
+        algorand: { address: address, keyPairId: holdKeys(`kp-${address}`) },
+    },
 })
 
 const buildHardwareAccount = (address: string): WalletAccount => ({

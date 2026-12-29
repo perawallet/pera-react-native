@@ -46,6 +46,7 @@ import {
     algorandPlannerAdapter,
 } from '../../adapter'
 import { seedAuthority } from '../../../accounts/__tests__/seedAuthority'
+import { holdKeys } from '../../../__tests__/heldKeys'
 import { signMultisigGroups } from '../signMultisigGroups'
 import {
     asUnsignedAlgorandTransaction,
@@ -94,7 +95,7 @@ const makeAlgo25Account = (address: string, keyPairId = 'key'): WalletAccount =>
         chains: {
             [ALGORAND_CHAIN_ID]: {
                 address,
-                keyPairId,
+                keyPairId: holdKeys(keyPairId),
             },
         },
     }) as unknown as WalletAccount

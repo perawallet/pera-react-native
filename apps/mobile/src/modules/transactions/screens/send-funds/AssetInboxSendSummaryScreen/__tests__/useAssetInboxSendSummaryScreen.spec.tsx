@@ -71,11 +71,19 @@ vi.mock(
     }),
 )
 
+const { mockConfirmRepeatSend } = vi.hoisted(() => ({
+    mockConfirmRepeatSend: vi.fn(),
+}))
+vi.mock('../../useRepeatSendGate', () => ({
+    useRepeatSendGate: () => ({ confirmRepeatSend: mockConfirmRepeatSend }),
+}))
+
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({
         navigate: mockNavigate,
         goBack: mockGoBack,
         replace: mockReplace,
+        isFocused: () => true,
     }),
     // Focus reset is exercised at the integration level; no-op here.
     useFocusEffect: vi.fn(),
@@ -224,6 +232,7 @@ const mockSummary = {
 describe('useAssetInboxSendSummaryScreen', () => {
     beforeEach(async () => {
         vi.clearAllMocks()
+        mockConfirmRepeatSend.mockResolvedValue(true)
         recipientSafety.current = {
             ...recipientSafety.current,
             isConfirmBlocked: false,
@@ -319,6 +328,25 @@ describe('useAssetInboxSendSummaryScreen', () => {
         expect(result.current.isProcessing).toBe(false)
     })
 
+    it('stops before the inbox warning when the user backs out of a repeated send', async () => {
+        mockConfirmRepeatSend.mockResolvedValue(false)
+        const { result } = renderHook(() => useAssetInboxSendSummaryScreen())
+
+        await act(async () => {
+            result.current.handleSend()
+        })
+
+        expect(mockConfirmRepeatSend).toHaveBeenCalledWith({
+            sender: 'SENDERADDR',
+            receiver: 'RECEIVERADDR',
+            assetId: '123',
+            baseUnits: '5000',
+        })
+        expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(result.current.isProcessing).toBe(false)
+    })
+
     it('opens the asset inbox support article on handleReadMore', async () => {
         const { result } = renderHook(() => useAssetInboxSendSummaryScreen())
 
@@ -347,7 +375,7 @@ describe('useAssetInboxSendSummaryScreen', () => {
             useAssetInboxSendSummaryScreen(),
         )
         expect(mockSetAssetInboxQuote).not.toHaveBeenCalled()
-        act(() => {
+        await act(async () => {
             void result.current.handleSend()
         })
 

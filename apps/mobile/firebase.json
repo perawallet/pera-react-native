@@ -2,6 +2,7 @@
   "react-native": {
     "crashlytics_disable_auto_disabler": true,
     "crashlytics_debug_enabled": true,
+    "messaging_android_headless_task_enabled": false,
     "google_analytics_automatic_screen_reporting_enabled": false,
     "analytics_auto_collection_enabled": false,
     "analytics_idfv_collection_enabled": false,

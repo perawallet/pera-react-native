@@ -14,6 +14,7 @@ import { expect } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { keyDerivations } from '@perawallet/wallet-core-chain-contract'
 import { kmsCore, useKMS } from '@perawallet/wallet-core-kms'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import { HD_TEST_MNEMONIC_24_INDICES } from './onboarding'
 
@@ -37,7 +38,8 @@ export const ethereumAddressAt = async (
     const { address } = await keyDerivations
         .get('ethereum')
         .deriveAccount(kmsCore, rootKey.seedKey.id, account, keyIndex, {
-            scheme: 'secp256k1',
+            scheme: getProvider().chains.get('ethereum').descriptor.signing
+                .schemes[0],
             networkId: 'mainnet',
         })
     resetTestKeystore()

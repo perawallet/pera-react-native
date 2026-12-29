@@ -19,6 +19,7 @@ import type { ReactNativeKeyStore } from '@algorandfoundation/react-native-keyst
 import type { PeraKeystoreDeps } from './createKeystore'
 import { resolveEngineKey } from './engineKeySource'
 import { secp256k1Shim } from './shims/secp256k1'
+import { slip10Ed25519Shim } from './shims/slip10'
 
 /**
  * Web build of {@link createPeraKeystore}, picked by Metro's `.web.ts`
@@ -72,7 +73,11 @@ export const createPeraKeystore = (
         driver: gatedDriver,
         store: deps.store,
         hooks: deps.hooks,
-        shims: async () => [...(await createDefaultShims()), secp256k1Shim()],
+        shims: async () => [
+            ...(await createDefaultShims()),
+            secp256k1Shim(),
+            slip10Ed25519Shim(),
+        ],
     }) as unknown as ReactNativeKeyStore
 
     // A caller is free to never await `ready`; without this, a migrations

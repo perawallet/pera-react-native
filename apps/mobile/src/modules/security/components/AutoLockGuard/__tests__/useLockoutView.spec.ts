@@ -14,6 +14,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useLockoutView } from '../useLockoutView'
 
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useUnimportedLegacyAccountsQuery: () => ({
+        mayHaveUnimportedAccounts: false,
+    }),
+}))
+
 describe('useLockoutView', () => {
     it('does not reset anything when the reset is only requested', () => {
         const onResetData = vi.fn()

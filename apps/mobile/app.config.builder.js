@@ -231,8 +231,9 @@ function buildAppConfig(env) {
         // Must stay YES: react-native-screens drives the iOS status bar per
         // screen (the navigator's `statusBarStyle` option) and RNSScreenWindowTraits
         // errors out without it. The cost is that RN's imperative StatusBar API
-        // — expo-status-bar's setStatusBarStyle — errors instead; the two are
-        // mutually exclusive, so nothing may call it on iOS.
+        // (expo-status-bar's setStatusBarStyle) doesn't theme the app's screens:
+        // it styles Expo's root view controller, which react-native-screens
+        // overrides.
         UIViewControllerBasedStatusBarAppearance: true,
         // Custom fonts
         UIAppFonts: [

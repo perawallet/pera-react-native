@@ -11,13 +11,12 @@
  */
 
 import {
-    assertBip44PathMatches,
+    assertHdPathMatches,
     type HdIndex,
 } from '@perawallet/wallet-core-accounts'
-
-export const ETHEREUM_COIN_TYPE = 60
+import { EVM_HD_PATH } from '../hd-path'
 
 export const assertEthereumBip44PathMatches = (
     hdPath: string,
     index: HdIndex,
-): void => assertBip44PathMatches(hdPath, index, ETHEREUM_COIN_TYPE)
+): void => assertHdPathMatches(hdPath, index, EVM_HD_PATH)
