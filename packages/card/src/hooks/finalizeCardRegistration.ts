@@ -76,7 +76,7 @@ export const finalizeCardRegistration = async ({
     scope: ChainScope
 }): Promise<void> => {
     const tokens = await acquireCardSessionTokens({ accessToken, scope })
-    await setCardSession(tokens)
+    await setCardSession(tokens, scope)
     const store = useCardStore.getState()
     store.setOnboardingStep(OnboardingStep.Completed)
     store.clearLoginSecrets()

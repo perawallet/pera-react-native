@@ -58,6 +58,7 @@ import { runPasskeyAutofillBootstrap } from './bootstrap/passkey-autofill'
 import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
 import { updateQueryHeaders } from './bootstrap/query-headers'
 import { requireNewPinIfLost } from './bootstrap/requireNewPinIfLost'
+import { settleCardSession } from './bootstrap/settleCardSession'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 import { getEffectiveSupportedLocales } from './i18n/effectiveLocales'
 import { resolveLocale } from './i18n/locales'
@@ -330,6 +331,9 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
 
                 // Runs before the splash lifts so signing never reads an unhydrated slice.
                 await hydrateAccountChainStates()
+
+                // Before any card screen can read a session.
+                await settleCardSession()
 
                 initializeSyncService({
                     queryClient,

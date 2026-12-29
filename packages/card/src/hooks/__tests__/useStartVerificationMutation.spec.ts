@@ -99,6 +99,7 @@ describe.each(SCOPES)('useStartVerificationMutation ($chainId)', SCOPE => {
             onPending: undefined,
         })
         expect(startRegisterVerification).not.toHaveBeenCalled()
+        expect(hasCardSession).toHaveBeenCalledWith(SCOPE)
     })
 
     it('passes the pending callback on and stops the wait on unmount', async () => {

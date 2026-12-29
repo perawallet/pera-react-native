@@ -69,6 +69,16 @@ describe('discover-relay content script', () => {
         expect(ports).toHaveLength(0)
     })
 
+    it("leaves the page's own anchor alone when it scrubs the token", async () => {
+        window.history.replaceState(null, '', `/?peraBridgeToken=${TOKEN}#top`)
+        await loadScript()
+
+        handshake('req-evt', 'res-evt')
+
+        expect(window.location.search).toBe('')
+        expect(window.location.hash).toBe('#top')
+    })
+
     it('connects a port named with the token and relays page → port', async () => {
         await loadScript()
         expect(ports[0]?.name).toBe(`${WEBVIEW_BRIDGE_PORT_PREFIX}${TOKEN}`)

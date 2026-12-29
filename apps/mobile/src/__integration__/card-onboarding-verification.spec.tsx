@@ -28,6 +28,8 @@ import { CardOnboardingStatusScreen } from '@modules/card/screens/CardOnboarding
 import { CardSignInScreen } from '@modules/card/screens/CardSignInScreen'
 import { mockOauthChain } from '@perawallet/wallet-core-card/test-handlers'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const SESSION_URL = 'https://kyc.example/dev-session'
 
 // KYC entry → setup-status checklist, with sign-in as the finalize fallback.
@@ -76,10 +78,13 @@ const mockOnboardingDetails = (verificationState: string) =>
 // read from GET /v1/user.
 const signInAs = async (verificationState: string) => {
     useCardStore.getState().setOnboardingStep(OnboardingStep.Completed)
-    await setCardSession({
-        accessToken: 'test-access-token',
-        refreshToken: '',
-    })
+    await setCardSession(
+        {
+            accessToken: 'test-access-token',
+            refreshToken: '',
+        },
+        CARD_SCOPE,
+    )
     server.use(
         http.get('*/v1/user', () =>
             HttpResponse.json(
@@ -97,7 +102,7 @@ const signInAs = async (verificationState: string) => {
 describe('Flow: Card onboarding — identity verification', () => {
     beforeEach(async () => {
         // A verified login in an earlier test leaves a session behind.
-        await clearCardSession()
+        await clearCardSession(CARD_SCOPE)
         const store = useCardStore.getState()
         store.resetState()
         store.setOnboardingId('mock-onboarding-id')

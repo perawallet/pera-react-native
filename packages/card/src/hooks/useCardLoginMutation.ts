@@ -137,7 +137,7 @@ export const useCardLoginMutation = (
             // token. Null tokens mean OTP is still required or registration is
             // unfinished.
             if (result.tokens) {
-                await setCardSession(result.tokens)
+                await setCardSession(result.tokens, scope)
                 // Baanx only issues an access token once the account exists,
                 // so every form is in even if this device never finished them.
                 store.setOnboardingStep(OnboardingStep.Completed)

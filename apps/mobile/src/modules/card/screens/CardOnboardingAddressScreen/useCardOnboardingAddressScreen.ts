@@ -298,7 +298,7 @@ export const useCardOnboardingAddressScreen =
             // Back from the KYC entry screen: this step already created the
             // account, and Baanx would answer a second save with "already
             // registered", so just go forward again.
-            if (hasCardSession()) {
+            if (hasCardSession(scope)) {
                 goToNextStep({ localStep: OnboardingStep.Verification })
                 return
             }

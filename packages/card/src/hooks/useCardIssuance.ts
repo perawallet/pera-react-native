@@ -12,12 +12,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+    partialMatchKey,
     useMutationState,
     useQueryClient,
     type FetchStatus,
     type Mutation,
+    type MutationKey,
 } from '@tanstack/react-query'
-import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    toScopeKey,
+    type ChainScope,
+    type ChainScopeKey,
+} from '@perawallet/wallet-core-chain-contract'
 import type { Nullable, Optional, Maybe } from '@perawallet/wallet-core-shared'
 import { CardOrderNotVerifiedError } from '../api/card'
 import { CardStatus, VerificationState, isKycVerified } from '../models'
@@ -98,6 +104,8 @@ type OrderAttempt = {
     submittedAt: number
 }
 
+type KeyedOrderAttempt = OrderAttempt & { mutationKey: MutationKey }
+
 // `errorUpdateCount` rather than `isError`: a retry with no data resets the
 // status to pending, and the user would lose the card actions meanwhile.
 const hasFailedRead = (query: {
@@ -144,7 +152,7 @@ const isBlockingMutation = (mutation: Mutation): boolean =>
  * leaves its transient provisioning state.
  *
  * Safe to mount from several components at once: coordination runs through
- * the shared query cache and the `cardMutationKeys.order` mutation cache
+ * the shared query cache and the `cardMutationKeys.order(scope)` mutation cache
  * entry (the same cross-caller pattern as freeze/unfreeze), so concurrent
  * instances observe one shared attempt instead of firing their own.
  *
@@ -156,17 +164,22 @@ const isBlockingMutation = (mutation: Mutation): boolean =>
 export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
     const queryClient = useQueryClient()
 
-    // Every order attempt under the shared key, whichever mounted instance
-    // fired it. Cache order isn't part of TanStack's contract, so pick the
-    // newest by `submittedAt` rather than trusting position.
-    const orderAttempts = useMutationState({
-        filters: { mutationKey: cardMutationKeys.order },
-        select: (mutation): OrderAttempt => ({
+    // Every order attempt on this network, whichever mounted instance fired
+    // it. The network is matched here because `useMutationState` only re-reads
+    // its filters on a cache event, not when the scope changes. Cache order
+    // isn't part of TanStack's contract, so pick the newest by `submittedAt`.
+    const allAttempts = useMutationState({
+        filters: { mutationKey: cardMutationKeys.anyOrder },
+        select: (mutation): KeyedOrderAttempt => ({
+            mutationKey: mutation.options.mutationKey ?? [],
             status: mutation.state.status,
             error: mutation.state.error,
             submittedAt: mutation.state.submittedAt,
         }),
     })
+    const orderAttempts = allAttempts.filter(attempt =>
+        partialMatchKey(attempt.mutationKey, cardMutationKeys.order(scope)),
+    )
     const latestAttempt = orderAttempts.reduce<Optional<OrderAttempt>>(
         (newest, attempt) =>
             newest === undefined || attempt.submittedAt >= newest.submittedAt
@@ -227,32 +240,32 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
     // the user leaves VERIFIED, which breaks the pathological loop where
     // /v1/user says VERIFIED but the order endpoint keeps refusing (fire,
     // refusal, user invalidated, still VERIFIED, fire again, forever).
-    const hasFiredThisWindowRef = useRef(false)
+    const scopeKey = toScopeKey(scope)
+    const firedScopeKeyRef = useRef<Nullable<ChainScopeKey>>(null)
     useEffect(() => {
         if (!isVerified) {
-            hasFiredThisWindowRef.current = false
+            firedScopeKeyRef.current = null
             return
         }
-        if (!shouldAutoOrder || hasFiredThisWindowRef.current) return
+        if (!shouldAutoOrder || firedScopeKeyRef.current === scopeKey) return
         // Live re-check against the mutation cache: two instances mounting in
         // the same commit (dashboard shell + details tab) both pass the
         // render-time check, but only the first one finds the cache empty.
         // Also covers StrictMode's double-invoked effects.
         const hasSharedAttempt = queryClient
             .getMutationCache()
-            .findAll({ mutationKey: cardMutationKeys.order })
+            .findAll({ mutationKey: cardMutationKeys.order(scope) })
             .some(isBlockingMutation)
         if (hasSharedAttempt) return
-        hasFiredThisWindowRef.current = true
+        firedScopeKeyRef.current = scopeKey
         mutateOrder()
-    }, [isVerified, shouldAutoOrder, queryClient, mutateOrder])
+    }, [isVerified, shouldAutoOrder, scope, scopeKey, queryClient, mutateOrder])
 
     const retryOrder = useCallback(() => {
-        if (queryClient.isMutating({ mutationKey: cardMutationKeys.order })) {
-            return
-        }
+        const mutationKey = cardMutationKeys.order(scope)
+        if (queryClient.isMutating({ mutationKey })) return
         mutateOrder()
-    }, [queryClient, mutateOrder])
+    }, [scope, queryClient, mutateOrder])
 
     const card = statusQuery.data
     let state: CardIssuanceState

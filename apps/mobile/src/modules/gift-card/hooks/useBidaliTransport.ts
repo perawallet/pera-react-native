@@ -29,6 +29,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import {
     addressCodecs,
+    isTestTierScope,
     type ChainMode,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
@@ -48,6 +49,7 @@ import {
     type Nullable,
     displayUnitsToBaseUnits,
 } from '@perawallet/wallet-core-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useLanguage } from '@hooks/useLanguage'
 import { submitFailureReasonOf } from '@utils/submitFailureReason'
 import type WebView from 'react-native-webview'
@@ -88,8 +90,17 @@ const getCurrencyInfo = (
                 decimals: nativeAsset.decimals,
             }
         }
+        // The protocol name comes from the page. On mainnet the test one would
+        // be paid with real USDC.
         case 'testusdcalgorand':
         case 'usdcalgorand': {
+            if (
+                protocol === 'testusdcalgorand' &&
+                !isTestTierScope(getProvider().chains, scope)
+            ) {
+                return null
+            }
+
             const assetId = getKnownAssetId('USDC', scope)
             if (assetId === null) return null
 

@@ -51,7 +51,10 @@ const parseBalances = (raw: Nullable<string>): Record<string, string> => {
     }
 }
 
+// Both read before connecting: the relay scrubs the URL as soon as the
+// handshake reaches it.
 const searchParams = new URLSearchParams(window.location.search)
+const fragmentParams = new URLSearchParams(window.location.hash.slice(1))
 const mainChannel = connectWebviewMainChannel('bidali')
 
 if (mainChannel) {
@@ -77,7 +80,7 @@ if (mainChannel) {
         paymentCurrencies: parseCurrencies(
             searchParams.get(BIDALI_CURRENCIES_PARAM),
         ),
-        balances: parseBalances(searchParams.get(BIDALI_BALANCES_PARAM)),
+        balances: parseBalances(fragmentParams.get(BIDALI_BALANCES_PARAM)),
 
         onPaymentRequest: (req: unknown) => {
             if (req == null || typeof req !== 'object') return

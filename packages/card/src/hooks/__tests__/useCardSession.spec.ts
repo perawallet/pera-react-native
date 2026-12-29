@@ -16,19 +16,31 @@ import { renderHook, act } from '@testing-library/react'
 import { useCardSession } from '../useCardSession'
 import { useCardSessionStore } from '../../store/session-store'
 
+const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+const TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
+
 describe('useCardSession', () => {
     beforeEach(() => {
         useCardSessionStore.getState().resetState()
     })
 
-    it('reflects the session store flags', () => {
-        const { result } = renderHook(() => useCardSession())
+    it('answers for the network it is asked about', () => {
+        const { result, rerender } = renderHook(
+            ({ scope }) => useCardSession(scope),
+            {
+                initialProps: {
+                    scope: MAINNET as typeof MAINNET | typeof TESTNET,
+                },
+            },
+        )
         expect(result.current.isAuthenticated).toBe(false)
 
         act(() => {
-            useCardSessionStore.getState().setAuthenticated(true)
+            useCardSessionStore.getState().setAuthenticated(MAINNET, true)
         })
-
         expect(result.current.isAuthenticated).toBe(true)
+
+        rerender({ scope: TESTNET })
+        expect(result.current.isAuthenticated).toBe(false)
     })
 })

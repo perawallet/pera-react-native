@@ -28,6 +28,17 @@ export class CardEscrowNotConfiguredError extends AppError {
     }
 }
 
+/** The recorded card belongs to another network than the one selected. */
+export class CardEscrowOtherNetworkError extends AppError {
+    constructor() {
+        super('The card was not set up on this network', {
+            category: ErrorCategory.BLOCKCHAIN,
+            recoverable: false,
+        })
+        this.name = 'CardEscrowOtherNetworkError'
+    }
+}
+
 /**
  * The card address the backend named is not, on chain, a card the funding
  * account owns, so nothing may be stored for it or sent to it.

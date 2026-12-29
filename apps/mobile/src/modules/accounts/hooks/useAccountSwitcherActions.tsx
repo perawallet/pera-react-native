@@ -16,8 +16,10 @@ import {
     isEscrowCardApproved,
 } from '@perawallet/wallet-core-card'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { AccountSortContent } from '@modules/accounts/components/AccountSortContent'
 
@@ -46,6 +48,7 @@ export const useAccountSwitcherActions =
         const navigation = useAppNavigation()
         const { request: requestBottomSheet } = useBottomSheet()
         const canSearch = useCapability({ anyChain: 'assetSearch' })
+        const cardScope = useSelectedScope(ALGORAND_CHAIN_ID)
 
         const goToAddAccount = useCallback(() => {
             navigation.navigate('AddAccount', { screen: 'AddAccountHome' })
@@ -61,22 +64,22 @@ export const useAccountSwitcherActions =
         }, [navigation])
 
         const opensPeraCardInTab = useCallback(
-            () => hasCardSession() && isEscrowCardApproved(),
-            [],
+            () => hasCardSession(cardScope) && isEscrowCardApproved(cardScope),
+            [cardScope],
         )
 
         const openPeraCard = useCallback(() => {
             setEntryPoint('card', 'account_switcher')
             // The connected row shows off the persisted auth flag, which can
             // outlive the real session — require a live token, else log in.
-            if (!hasCardSession()) {
+            if (!hasCardSession(cardScope)) {
                 navigation.navigate('PeraCard', { screen: 'CardSignIn' })
                 return
             }
             // Baanx auth finishing doesn't mean the escrow card itself was
             // ever created/approved — send an authenticated-but-incomplete
             // user back into the setup checklist rather than the dashboard.
-            if (!isEscrowCardApproved()) {
+            if (!isEscrowCardApproved(cardScope)) {
                 navigation.navigate('PeraCard', {
                     screen: 'CardOnboarding',
                     params: { screen: 'CardOnboardingStatus', params: {} },
@@ -87,7 +90,7 @@ export const useAccountSwitcherActions =
                 screen: 'Home',
                 params: { screen: 'PeraCardAccount' },
             })
-        }, [navigation])
+        }, [navigation, cardScope])
 
         const openSort = useCallback(async () => {
             await requestBottomSheet<void>({

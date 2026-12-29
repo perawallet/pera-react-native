@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -283,4 +284,25 @@ describe('useCardCreateSigningScreen', () => {
 
         expect(mockSignOwnership).toHaveBeenCalledTimes(1)
     })
+
+    it.each(CALL_OUTCOMES.filter(([, failure]) => failure))(
+        'signs once for two taps, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mockSignOwnership)
+            const { result } = renderHook(() => useCardCreateSigningScreen())
+
+            act(() => {
+                result.current.onProceed()
+                result.current.onProceed()
+            })
+
+            expect(mockRequirePin).toHaveBeenCalledTimes(1)
+            await waitFor(() => expect(mockSignOwnership).toHaveBeenCalled())
+
+            await act(async () => held.settle(failure))
+            await proceed(result)
+
+            expect(mockRequirePin).toHaveBeenCalledTimes(2)
+        },
+    )
 })

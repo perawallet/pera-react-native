@@ -699,6 +699,42 @@ describe('useBidaliTransport', () => {
             )
         })
 
+        const requestTestUsdc = async () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            await act(async () =>
+                result.current.handleMessage(
+                    bidaliRPC('bidaliPaymentRequest', {
+                        address: VALID_ADDRESS,
+                        amount: '10',
+                        protocol: 'testusdcalgorand',
+                    }),
+                    FROM_BIDALI,
+                ),
+            )
+        }
+
+        it('takes the test USDC protocol on a test network', async () => {
+            mockNetwork = 'testnet'
+
+            await requestTestUsdc()
+
+            expect(mockBuildTransferTxs).toHaveBeenCalledWith(
+                expect.objectContaining({ assetId: '10458941' }),
+            )
+        })
+
+        it('refuses the test USDC protocol on mainnet, where it would spend real USDC', async () => {
+            await requestTestUsdc()
+
+            expect(mockBuildTransferTxs).not.toHaveBeenCalled()
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+            expect(mockTrack).toHaveBeenCalledWith('gift_card_fail', {
+                reason: 'invalid',
+            })
+        })
+
         it('passes extraId as note when provided', async () => {
             const { result } = renderHook(() =>
                 useBidaliTransport(mockAccount, emptyBalances),

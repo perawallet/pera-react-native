@@ -1,0 +1,7 @@
+{
+    "state": {
+        "authenticatedScopeKeys": ["algorand/mainnet", "algorand/testnet"],
+        "legacySession": "settled"
+    },
+    "version": 2
+}

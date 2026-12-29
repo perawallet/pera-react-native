@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
@@ -167,4 +168,26 @@ describe('useCardWithdrawStatusScreen', () => {
         await waitFor(() => expect(mocks.successToast).toHaveBeenCalled())
         expect(mocks.goBack).not.toHaveBeenCalled()
     })
+
+    it.each(CALL_OUTCOMES)(
+        'runs one of complete and cancel at a time, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mocks.complete)
+            const { result } = renderHook(() => useCardWithdrawStatusScreen())
+
+            act(() => {
+                result.current.onComplete()
+                result.current.onComplete()
+                result.current.onCancel()
+            })
+
+            expect(mocks.complete).toHaveBeenCalledTimes(1)
+            expect(mocks.cancel).not.toHaveBeenCalled()
+
+            await act(async () => held.settle(failure))
+            await act(async () => result.current.onCancel())
+
+            expect(mocks.cancel).toHaveBeenCalledTimes(1)
+        },
+    )
 })

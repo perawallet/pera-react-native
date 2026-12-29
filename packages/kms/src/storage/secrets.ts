@@ -73,6 +73,12 @@ export const hasSecret = (id: string): boolean => {
     return getKeystoreStore().state.keys.some(k => k.id === id)
 }
 
+/** Ids of the stored records starting with `prefix`, from the reactive store. */
+export const listSecretIds = (prefix: string): string[] =>
+    getKeystoreStore()
+        .state.keys.filter(k => k.id.startsWith(prefix))
+        .map(k => k.id)
+
 /**
  * Record metadata for `id`, straight from the reactive store. Metadata lives in
  * the plaintext `k/` bucket, so this needs neither the master key nor a decrypt

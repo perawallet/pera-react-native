@@ -95,7 +95,8 @@ export const cardQueryKeys = {
 export const cardMutationKeys = {
     freeze: [MODULE_PREFIX, 'freeze'] as const,
     unfreeze: [MODULE_PREFIX, 'unfreeze'] as const,
-    order: [MODULE_PREFIX, 'order'] as const,
+    order: (scope: ChainScope) => [MODULE_PREFIX, 'order', scope] as const,
+    anyOrder: [MODULE_PREFIX, 'order'] as const,
 }
 
 export const isCardQuery = (queryKey: QueryKey): boolean =>
@@ -148,7 +149,7 @@ export const resetCardCache = (
 ): void => {
     const mutationCache = queryClient.getMutationCache()
     mutationCache
-        .findAll({ mutationKey: cardMutationKeys.order })
+        .findAll({ mutationKey: cardMutationKeys.anyOrder })
         .forEach(mutation => mutationCache.remove(mutation))
     void queryClient.resetQueries({
         predicate: query =>

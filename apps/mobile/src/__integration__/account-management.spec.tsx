@@ -108,6 +108,8 @@ import {
 } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const ACCOUNT_A: WalletAccount = {
     id: 'a-1',
     custody: { kind: 'local', seed: null },
@@ -155,7 +157,7 @@ describe('Flow: Account management', () => {
         useAccountsStore.getState().setAccounts([])
         // Reset the card session so an activated state doesn't leak into other
         // tests (it flips the Pera Card row between its activate/connected forms).
-        useCardSessionStore.getState().setAuthenticated(false)
+        useCardSessionStore.getState().setAuthenticated(CARD_SCOPE, false)
         useDeviceStore.getState().resetState()
         useRemoteConfigStore.getState().resetState()
     })
@@ -724,7 +726,7 @@ describe('Flow: Account management', () => {
         useAccountsStore.getState().setSelectedAccountId(ACCOUNT_A.id)
         // An authenticated card session renders the connected (tappable)
         // row instead of the dashed Activate CTA.
-        useCardSessionStore.getState().setAuthenticated(true)
+        useCardSessionStore.getState().setAuthenticated(CARD_SCOPE, true)
         const handlePeraCardOpen = vi.fn()
 
         renderWithNavigation(
@@ -754,7 +756,7 @@ describe('Flow: Account management', () => {
         async (status, expectedLabel) => {
             useAccountsStore.getState().setAccounts([ACCOUNT_A, ACCOUNT_B])
             useAccountsStore.getState().setSelectedAccountId(ACCOUNT_A.id)
-            useCardSessionStore.getState().setAuthenticated(true)
+            useCardSessionStore.getState().setAuthenticated(CARD_SCOPE, true)
             server.use(
                 http.get('*/v1/card/status', () =>
                     HttpResponse.json({

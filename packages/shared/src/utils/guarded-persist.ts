@@ -16,6 +16,7 @@ import { createGuardedPersist } from './guarded-persist-core'
 import { logger } from './logging'
 
 export {
+    isPersistedStoreIntact,
     PersistedStateQuarantinedError,
     quarantineKeyFor,
     readQuarantine,

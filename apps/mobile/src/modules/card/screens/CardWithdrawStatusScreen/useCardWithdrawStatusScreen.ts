@@ -18,6 +18,7 @@ import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { useNetworkStatus } from '@modules/network'
 import {
     useCardErrorToast,
@@ -81,20 +82,24 @@ export const useCardWithdrawStatusScreen =
             [pendingAmount],
         )
 
+        // Shared by complete and cancel: both spend the same pending request.
+        const { run: runOnce } = useSingleFlight()
+
         // Backing out of the signing review is a normal action, not a failure.
         const runStep = useCallback(
-            async (step: () => Promise<void>, onDone: () => void) => {
-                try {
-                    await step()
-                    onDone()
-                    if (navigation.isFocused()) navigation.goBack()
-                } catch (error) {
-                    if (error instanceof UserRejectedSigningError) return
-                    logger.error('Card withdrawal step failed', { error })
-                    await showError(error)
-                }
-            },
-            [navigation, showError],
+            (step: () => Promise<void>, onDone: () => void) =>
+                runOnce(async () => {
+                    try {
+                        await step()
+                        onDone()
+                        if (navigation.isFocused()) navigation.goBack()
+                    } catch (error) {
+                        if (error instanceof UserRejectedSigningError) return
+                        logger.error('Card withdrawal step failed', { error })
+                        await showError(error)
+                    }
+                }),
+            [runOnce, navigation, showError],
         )
 
         const onComplete = useCallback(() => {

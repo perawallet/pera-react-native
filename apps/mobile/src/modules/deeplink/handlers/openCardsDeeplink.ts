@@ -15,7 +15,9 @@ import {
     isEscrowCardApproved,
     OnboardingStep,
 } from '@perawallet/wallet-core-card'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { navigationRef } from '@routes/navigationRef'
 import { navigateToScreen } from '../navigateToScreen'
 
@@ -61,7 +63,9 @@ export const openCardsDeeplink = (
     const target = getCardDeeplinkTarget(path, {
         onboardingId,
         onboardingStep,
-        hasApprovedCard: isEscrowCardApproved(),
+        hasApprovedCard: isEscrowCardApproved(
+            getSelectedScope(ALGORAND_CHAIN_ID),
+        ),
     })
     switch (target) {
         case 'onboarding-status': {

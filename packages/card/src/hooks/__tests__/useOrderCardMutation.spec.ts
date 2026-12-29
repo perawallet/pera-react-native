@@ -93,10 +93,18 @@ describe.each(SCOPES)('useOrderCardMutation ($chainId)', SCOPE => {
         await waitFor(() =>
             expect(
                 queryClient.isMutating({
-                    mutationKey: cardMutationKeys.order,
+                    mutationKey: cardMutationKeys.order(SCOPE),
                 }),
             ).toBe(1),
         )
+        expect(
+            queryClient.isMutating({
+                mutationKey: cardMutationKeys.order({
+                    ...SCOPE,
+                    networkId: 'other-net',
+                }),
+            }),
+        ).toBe(0)
         resolveOrder()
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
     })

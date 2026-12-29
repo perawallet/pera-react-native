@@ -169,7 +169,8 @@ test('account selection advances to the webview iframe with the bridge params', 
     const src = await iframe.getAttribute('src')
     expect(src).toContain('commerce.bidali.com/dapp')
     expect(src).toMatch(/[?&]key=/)
-    expect(src).toMatch(/[?&]peraBidaliBalances=/)
+    expect(src).toMatch(/#peraBidaliBalances=/)
+    expect(new URL(src!).searchParams.has('peraBidaliBalances')).toBe(false)
     // generateBridgeToken() produces 32 lowercase-hex chars
     // (handlers-shared.ts) — require a non-empty token, not just the bare
     // param name.

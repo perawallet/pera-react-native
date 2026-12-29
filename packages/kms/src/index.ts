@@ -97,6 +97,7 @@ export {
     commitSecret,
     getSecretMetadata,
     hasSecret,
+    listSecretIds,
     removeSecret,
     withSecret,
 } from './storage/secrets'

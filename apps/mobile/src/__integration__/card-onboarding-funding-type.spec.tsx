@@ -149,6 +149,8 @@ import {
     HD_TEST_ADDRESS,
 } from './__fixtures__/onboarding'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const FUNDING_ADDRESS = ALGO25_TEST_ADDRESS
 const LEDGER_ADDRESS = HD_TEST_ADDRESS
 const BAANX_USER_ID = 'mock-baanx-user-id'
@@ -291,10 +293,13 @@ describe('Flow: Card onboarding — select funding type', () => {
         // Registration done, signed in and verified, with a funding source
         // linked → the funding-type step is the active (final) one.
         store.setOnboardingStep(OnboardingStep.Completed)
-        await setCardSession({
-            accessToken: 'test-access-token',
-            refreshToken: '',
-        })
+        await setCardSession(
+            {
+                accessToken: 'test-access-token',
+                refreshToken: '',
+            },
+            CARD_SCOPE,
+        )
         store.setConnectedFundingSourceAddress(FUNDING_ADDRESS)
         useAccountsStore.getState().setAccounts([FUNDING_ACCOUNT])
         mockOnboardingDetails('VERIFIED')
@@ -317,7 +322,7 @@ describe('Flow: Card onboarding — select funding type', () => {
     afterEach(async () => {
         useAccountsStore.getState().setAccounts([])
         useAppIntegrityStore.getState().resetState()
-        await clearCardSession()
+        await clearCardSession(CARD_SCOPE)
     })
 
     it('Given funds are connected, then both funding-type options and the Create button show', async () => {
@@ -660,10 +665,13 @@ describe('Flow: Card onboarding — select funding type', () => {
     })
 
     it('Given the issued card is bound to an account outside this wallet, then its own screen replaces the checklist instead of offering a second card', async () => {
-        await setCardSession({
-            accessToken: 'test-access-token',
-            refreshToken: '',
-        })
+        await setCardSession(
+            {
+                accessToken: 'test-access-token',
+                refreshToken: '',
+            },
+            CARD_SCOPE,
+        )
         const lookup = vi.fn(() =>
             HttpResponse.json(
                 {
@@ -730,10 +738,13 @@ describe('Flow: Card onboarding — select funding type', () => {
     })
 
     it('Given the issued card is bound to an account this wallet holds, then it is restored and the card opens', async () => {
-        await setCardSession({
-            accessToken: 'test-access-token',
-            refreshToken: '',
-        })
+        await setCardSession(
+            {
+                accessToken: 'test-access-token',
+                refreshToken: '',
+            },
+            CARD_SCOPE,
+        )
         useCardStore.getState().setConnectedFundingSourceAddress(null)
         server.use(
             mockGetCardStatus({

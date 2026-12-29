@@ -21,6 +21,7 @@ import {
     CardAccountLinkedElsewhereError,
     CardAutoFundingOffUnconfirmedError,
     CardCreateInProgressError,
+    CardEscrowOtherNetworkError,
     CardCreateUnavailableError,
     CardEarlierTransactionPendingError,
     CardOwnershipProofRejectedError,
@@ -401,6 +402,15 @@ describe('resolveCardErrorCopy', () => {
         expect(resolveCardErrorCopy(error, SCOPE)).toEqual({
             titleKey: `${prefix}_title`,
             bodyKey: `${prefix}_body`,
+        })
+    })
+
+    it('says a card from another network sent nothing', () => {
+        expect(
+            resolveCardErrorCopy(new CardEscrowOtherNetworkError(), SCOPE),
+        ).toEqual({
+            titleKey: 'peraCard.escrow_other_network.title',
+            bodyKey: 'peraCard.escrow_other_network.body',
         })
     })
 

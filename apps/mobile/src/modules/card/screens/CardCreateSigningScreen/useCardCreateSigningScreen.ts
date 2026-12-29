@@ -18,6 +18,7 @@ import {
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     useCardErrorToast,
@@ -140,10 +141,12 @@ export const useCardCreateSigningScreen =
             ],
         )
 
+        const { run: runOnce } = useSingleFlight()
+
         const onProceed = useCallback(() => {
             // isComplete guards the finish window (success toast + delayed
             // navigation): a second tap must not re-prompt PIN + signature.
-            if (!connectedAccount || isProceeding || isComplete) return
+            if (!connectedAccount || isComplete) return
 
             if (stepIds[currentStepIndex] === 'autoFunding') {
                 navigation.navigate('CardOnboardingAutoFundingSigning')
@@ -162,10 +165,10 @@ export const useCardCreateSigningScreen =
                     setIsProceeding(false)
                 }
             }
-            void run()
+            void runOnce(run)
         }, [
+            runOnce,
             connectedAccount,
-            isProceeding,
             isComplete,
             stepIds,
             currentStepIndex,

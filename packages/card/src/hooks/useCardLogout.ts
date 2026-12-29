@@ -12,7 +12,7 @@
 
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { clearCardSession } from '../session'
+import { clearAllCardSessions } from '../session'
 import { useCardStore } from '../store'
 import { resetCardCache } from './querykeys'
 
@@ -24,7 +24,7 @@ export const useCardLogout = (): UseCardLogoutResult => {
     const queryClient = useQueryClient()
 
     const logout = useCallback(async () => {
-        await clearCardSession()
+        await clearAllCardSessions()
         useCardStore.getState().clearLoginSecrets()
         resetCardCache(queryClient)
     }, [queryClient])

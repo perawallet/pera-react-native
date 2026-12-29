@@ -512,6 +512,16 @@ resolved by `removeKeyTree` before its first delete), the removed-account connec
 boot. A write that throws reports a `persisted-store` `run` under `accounts-store/settle-authorities`,
 `failed` / `write-failed`, and nothing otherwise. The next launch settles again.
 
+`settleCardSession` runs right after it and decides which network the card tokens stored under the
+old ids belong to, which the v1 flag never said. The card store's escrow card names it, and failing
+that a wallet that only ever registered on mainnet. That is not proof: registration is best effort,
+so testnet use it never recorded goes unseen. A store that hasn't hydrated, has a quarantined blob,
+blocks its writes, or has a record the storage lists but won't hand out (`isPersistedStoreIntact`) is
+no evidence. Until it is settled nothing reads or sends those tokens. It never moves them: mainnet
+keeps the old ids, and tokens that can't be shown to be mainnet's are removed, which signs the user
+out once. It reports only
+`card-session-store/settle-network`, `deferred` / `not-hydrated` or `failed`.
+
 ## Accounts and keys reconciliation
 
 The accounts store and the keystore are separate blobs, so one can lose its records while the other

@@ -1893,6 +1893,10 @@
         }
     },
     "peraCard": {
+        "escrow_other_network": {
+            "title": "Diese Karte ist in einem anderen Netzwerk",
+            "body": "Es wurde nichts gesendet. Wechsle zurück zu dem Netzwerk, in dem du diese Karte eingerichtet hast, und versuche es erneut."
+        },
         "earlier_transaction_pending": {
             "title": "Noch nicht gesendet",
             "body": "Eine frühere Transaktion wird noch bestätigt. Diese wurde nicht gesendet."

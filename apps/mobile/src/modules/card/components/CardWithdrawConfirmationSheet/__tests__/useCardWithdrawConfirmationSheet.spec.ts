@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
 import { renderHook } from '@test-utils/render'
 import { act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -227,16 +228,34 @@ describe('useCardWithdrawConfirmationSheet', () => {
         },
     )
 
-    it('ignores a second tap while the first request is in flight', async () => {
+    it('shows the button busy while the request is in flight', () => {
         mocks.isRequesting = true
         const { result } = renderHook(() =>
             useCardWithdrawConfirmationSheet({ amount: new Decimal('1') }),
         )
-        await act(async () => {
-            result.current.onConfirm()
-        })
 
-        expect(mocks.request).not.toHaveBeenCalled()
         expect(result.current.isWithdrawing).toBe(true)
     })
+
+    it.each(CALL_OUTCOMES)(
+        'requests once for two taps, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mocks.request)
+            const { result } = renderHook(() =>
+                useCardWithdrawConfirmationSheet({ amount: new Decimal('1') }),
+            )
+
+            act(() => {
+                result.current.onConfirm()
+                result.current.onConfirm()
+            })
+
+            expect(mocks.request).toHaveBeenCalledTimes(1)
+
+            await act(async () => held.settle(failure))
+            await act(async () => result.current.onConfirm())
+
+            expect(mocks.request).toHaveBeenCalledTimes(2)
+        },
+    )
 })

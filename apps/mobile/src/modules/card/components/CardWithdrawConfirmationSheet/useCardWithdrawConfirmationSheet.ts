@@ -17,6 +17,7 @@ import { isCardOutcomeUnknown } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import {
     useCardErrorToast,
@@ -73,8 +74,7 @@ export const useCardWithdrawConfirmationSheet = ({
     const amountDisplay = useMemo(() => toExactAmountText(amount), [amount])
 
     const confirm = useCallback(async () => {
-        // Guard re-entry so a double-tap can't fire a second request.
-        if (isRequesting || isPendingLoading) return
+        if (isPendingLoading) return
         if (isPendingUnavailable) {
             refetchPending()
             await showError(null)
@@ -103,7 +103,6 @@ export const useCardWithdrawConfirmationSheet = ({
             if (isCardOutcomeUnknown(error)) dismiss()
         }
     }, [
-        isRequesting,
         destinationAccount,
         pending,
         isPendingLoading,
@@ -117,9 +116,11 @@ export const useCardWithdrawConfirmationSheet = ({
         showError,
     ])
 
+    const { run: runOnce } = useSingleFlight()
+
     const onConfirm = useCallback(() => {
-        void confirm()
-    }, [confirm])
+        void runOnce(confirm)
+    }, [runOnce, confirm])
 
     return {
         amountDisplay,

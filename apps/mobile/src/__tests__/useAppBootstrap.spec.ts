@@ -93,6 +93,7 @@ const mocks = vi.hoisted(() => {
         ),
         applyLaunchAccountPreference: vi.fn(),
         hydrateAccountChainStates: vi.fn(),
+        settleCardSession: vi.fn(),
         backfillAccountRecords: vi.fn(),
         requireNewPinIfLost: vi.fn(async () => undefined),
         reconcileAccountsAndKeys: vi.fn(),
@@ -170,6 +171,10 @@ vi.mock('@perawallet/wallet-core-settings', () => ({
             onFinishHydration: mocks.settingsOnFinishHydration,
         },
     },
+}))
+
+vi.mock('../bootstrap/settleCardSession', () => ({
+    settleCardSession: () => mocks.settleCardSession(),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -370,6 +375,26 @@ describe('useAppBootstrap', () => {
 
         await act(async () => {
             finishHydration()
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.bootstrapped).toBe(true)
+    })
+
+    it('settles the card session after the stores load and before the app is ready', async () => {
+        const settling = Promise.withResolvers<void>()
+        mocks.settleCardSession.mockReturnValue(settling.promise)
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(
+            mocks.hydrateAccountChainStates.mock.invocationCallOrder[0],
+        ).toBeLessThan(mocks.settleCardSession.mock.invocationCallOrder[0])
+        expect(result.current.bootstrapped).toBe(false)
+
+        await act(async () => {
+            settling.resolve()
             await vi.runAllTimersAsync()
         })
         expect(result.current.bootstrapped).toBe(true)

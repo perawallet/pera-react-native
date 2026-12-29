@@ -21,7 +21,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
 import { hasSecret, withSecret } from '@perawallet/wallet-core-kms'
-import { ACCESS_TOKEN_SECRET_ID } from '../../session/secret-ids'
+import { readableCardSessionSlot } from '../../session/session-slots'
 import type { CardTransportRequest, CardTransportResponse } from './types'
 import { parseResponse, toKyPath } from './http-helpers'
 import { logBaanxRequestError } from './baanx-error-log'
@@ -87,8 +87,9 @@ export const baanxDirectRequest = async <TData, TVars = unknown>(
             },
         })
 
-    if (req.authenticated && hasSecret(ACCESS_TOKEN_SECRET_ID)) {
-        const result = await withSecret(ACCESS_TOKEN_SECRET_ID, bytes =>
+    const slot = req.authenticated ? readableCardSessionSlot(req.scope) : null
+    if (slot && hasSecret(slot.accessTokenId)) {
+        const result = await withSecret(slot.accessTokenId, bytes =>
             // lanekeep-ignore-next-line pera/no-secret-strings reason: the Baanx Authorization header is a string
             send(`Bearer ${textDecoder.decode(bytes)}`).then(response =>
                 parseResponse<TData>(response, req.responseType),

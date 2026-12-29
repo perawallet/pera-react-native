@@ -34,7 +34,7 @@ describe('adoptSignedInUser', () => {
         queryClient.setQueryData(RECORD, { id: 'ob_b' })
         queryClient
             .getMutationCache()
-            .build(queryClient, { mutationKey: cardMutationKeys.order })
+            .build(queryClient, { mutationKey: cardMutationKeys.order(SCOPE) })
     })
 
     const orderAttempts = () => queryClient.getMutationCache().getAll()

@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { buildBidaliUrl } from '../bidali-url.web'
 
 describe('buildBidaliUrl (web)', () => {
-    it('appends the API key and URL-encoded balances', () => {
+    it('keeps the balances in the fragment, which never reaches a server', () => {
         const balances = { algorand: '12.5', usdcalgorand: '3' }
 
         const url = buildBidaliUrl({
@@ -24,7 +24,7 @@ describe('buildBidaliUrl (web)', () => {
         })
 
         expect(url).toBe(
-            `https://commerce.bidali.com/dapp?key=test-key&peraBidaliBalances=${encodeURIComponent(
+            `https://commerce.bidali.com/dapp?key=test-key#peraBidaliBalances=${encodeURIComponent(
                 JSON.stringify(balances),
             )}`,
         )
@@ -51,7 +51,7 @@ describe('buildBidaliUrl (web)', () => {
         })
 
         expect(url).toBe(
-            'https://commerce.bidali.com/dapp?key=test-key&peraBidaliBalances=%7B%7D',
+            'https://commerce.bidali.com/dapp?key=test-key#peraBidaliBalances=%7B%7D',
         )
     })
 
@@ -73,8 +73,7 @@ describe('buildBidaliUrl (web)', () => {
             balances,
         })
 
-        const [, query] = url.split('?')
-        const parsed = new URLSearchParams(query)
+        const parsed = new URLSearchParams(new URL(url).hash.slice(1))
         const raw = parsed.get('peraBidaliBalances')
 
         expect(raw).not.toBeNull()
