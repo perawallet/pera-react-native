@@ -111,10 +111,15 @@ export const summarizeLegacyStore = (
         account.hdWalletId
             ? (wallets.get(account.hdWalletId) ?? 'absent')
             : account.secretKey.status
-    // Importing one of these as a watch account would be the bug, so nothing is expected of it.
-    const readable = accounts.filter(
-        account => materialOf(account) !== 'failed',
-    )
+    // Only algo25 and hd accounts import with a key. Importing one as a watch
+    // account after a failed read would be the bug, so nothing is expected of it.
+    const readable = accounts.filter(account => {
+        const kind = kindOf(account)
+        return !(
+            (kind === 'algo25' || kind === 'hd') &&
+            materialOf(account) === 'failed'
+        )
+    })
 
     // LocalNet does not know a mainnet rekey, so a rekeyed account cannot be judged by signing.
     const signsWithOwnKey = new Set(

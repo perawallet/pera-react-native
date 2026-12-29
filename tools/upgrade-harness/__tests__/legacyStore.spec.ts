@@ -121,6 +121,28 @@ describe('summarizeLegacyStore', () => {
         ])
     })
 
+    it('keeps an account that needs no key when its key read failed', () => {
+        expect(
+            summaryOf([
+                account('WATCH', { type: 'watch', secretKey: failed }),
+                account('LEDGER', {
+                    type: 'ledger',
+                    ledger: {},
+                    secretKey: failed,
+                }),
+                account('JOINT', {
+                    type: 'joint',
+                    joint: { threshold: 1, participants: ['OTHER'] },
+                    secretKey: failed,
+                }),
+            ]),
+        ).toEqual([
+            { address: 'WATCH', kind: 'watch', canSign: false },
+            { address: 'LEDGER', kind: 'ledger', canSign: false },
+            { address: 'JOINT', kind: 'joint', canSign: false },
+        ])
+    })
+
     it('does not expect a rekeyed account to sign', () => {
         expect(
             summaryOf([
