@@ -161,4 +161,24 @@ describe('planFaultRuns', () => {
             ),
         ).toEqual(['sqlite/x'])
     })
+
+    it('leaves a site a direct upgrade reaches to it, whatever a stepped set holds', () => {
+        const traces: SetTrace[] = [
+            {
+                set: {
+                    ...set('a-stepped', ['hd', 'algo25', 'watch']),
+                    from: 'v7.2.3',
+                },
+                points: [point('write', 'w1'), point('write', 'w2')],
+            },
+            { set: set('b-direct', ['hd']), points: [point('write', 'w1')] },
+        ]
+
+        const runs = planFaultRuns(traces, OPTIONS)
+
+        expect(runs.map(run => `${run.site} ${run.setId}`)).toEqual([
+            'w1 b-direct',
+            'w2 a-stepped',
+        ])
+    })
 })

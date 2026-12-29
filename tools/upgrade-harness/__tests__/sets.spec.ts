@@ -169,9 +169,10 @@ describe('listUpgradeFixtureSets', () => {
             dir: join(root, 'pera6', 'android', 'any-state'),
             kinds: ['hd'],
         })
-        expect(sets[1].dir).toBe(
-            join(root, 'stepped', 'v7.2.3-to-v8.0.0', 'ios', 'watch'),
-        )
+        expect(sets[1]).toMatchObject({
+            dir: join(root, 'stepped', 'v7.2.3-to-v8.0.0', 'ios', 'watch'),
+            from: 'v7.2.3',
+        })
     })
 
     it('lists the committed stepped set', () => {

@@ -29,6 +29,8 @@ export interface UpgradeFixtureSet {
     /** Absolute directory holding the set's fixture files. */
     dir: string
     kinds: readonly AccountKind[]
+    /** The older tag a stepped set started on; absent for every other set. */
+    from?: string
 }
 
 const STEPPED_DIR = 'stepped'
@@ -51,11 +53,13 @@ const releaseSets = (
     release: string,
 ): UpgradeFixtureSet[] => {
     const dir = join(setsRoot, release)
-    return parseManifest(readManifest(dir)).sets.map(set => ({
+    const { from, sets } = parseManifest(readManifest(dir))
+    return sets.map(set => ({
         id: `${release}/${set.platform}/${set.scenario}`,
         platform: set.platform,
         dir: join(dir, set.platform, set.scenario),
         kinds: set.present,
+        ...(from !== undefined && { from }),
     }))
 }
 

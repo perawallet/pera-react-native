@@ -50,7 +50,7 @@ The first two are captured with `tools/release-fixtures`. Pera 6 has no tag to c
 - MMKV, Keychain and SQLite writes
 - every `await` in migration-scope code, where the process stops there and the stored state at that moment is booted again
 
-Migration scope is the file list the `no-outcome-logs-in-migrations` override in `.oxlintrc.json` names. The run is bounded to one fault per distinct site (and reason), in the set that reaches it with the most account kinds.
+Migration scope is the file list the `no-outcome-logs-in-migrations` override in `.oxlintrc.json` names. The run is bounded to one fault per distinct site (and reason), in the set that reaches it with the most account kinds. A stepped set only takes the sites no other set reaches, so the direct upgrades keep their runs.
 
 A faulted boot is followed by a clean recovery boot unless the faulted state already equals the undisturbed one (`absorbed`). Checks: no secret is deleted, no transient failure becomes a recorded decision, the next clean launch converges to the undisturbed upgrade with every key signing, and a failure that stopped a step is reported. A twin clean boot excludes locations that differ by random draw; `stateDiff.ts` lists the volatile ones with their reason.
 
