@@ -18,7 +18,8 @@ import { accountsOf } from '../release-fixtures/accountKinds.js'
 import type { AccountKind } from '../release-fixtures/drivers/contract.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
 import { advancedMarkers } from './markers.js'
-import { removedSecretIds } from './stateDiff.js'
+import { diffSnapshots, isVolatile, removedSecretIds } from './stateDiff.js'
+import { summarizeSnapshot } from './summary.js'
 import type { UpgradeSummary } from './summary.js'
 
 export type UpgradeInvariant =
@@ -27,6 +28,10 @@ export type UpgradeInvariant =
     | 'still-signs'
     | 'proved-deletes'
     | 'outcome-reported'
+    | 'second-boot-idempotent'
+
+/** The invariants one boot can be judged on; the other compares two boots. */
+export type BootInvariant = Exclude<UpgradeInvariant, 'second-boot-idempotent'>
 
 export const INVARIANT_TEXT: Record<UpgradeInvariant, string> = {
     boots: 'the app boots',
@@ -35,6 +40,7 @@ export const INVARIANT_TEXT: Record<UpgradeInvariant, string> = {
     'still-signs': 'every account that could sign before signs after',
     'proved-deletes': 'no secret deleted without a gate event carrying proof',
     'outcome-reported': 'every mechanism emitted an outcome event',
+    'second-boot-idempotent': 'a second boot changes nothing',
 }
 
 export interface InvariantViolation {
@@ -50,7 +56,7 @@ export interface BootResult {
     output: BootOutput
 }
 
-export const ALL_INVARIANTS: readonly UpgradeInvariant[] = [
+export const ALL_INVARIANTS: readonly BootInvariant[] = [
     'boots',
     'same-accounts',
     'still-signs',
@@ -142,6 +148,7 @@ const stillSigns = (
 }
 
 const provedDeletes = (
+    before: UpgradeSummary,
     seed: CapturedSnapshot,
     boot: BootResult,
 ): InvariantViolation[] => {
@@ -153,13 +160,17 @@ const provedDeletes = (
         )
         .reduce((sum, event) => sum + (event.proved ?? 0), 0)
     if (removed.length <= proved) return []
-    return [
-        {
-            invariant: 'proved-deletes',
-            kind: 'unattributed',
-            detail: `${removed.length} secrets removed (${removed.join(', ')}), ${proved} proved`,
-        },
-    ]
+    // A proof carries a count and no ids, so every kind among the removed is suspect.
+    const byKind = new Map<InvariantViolation['kind'], string[]>()
+    for (const id of removed) {
+        const kind = before.secretKinds[id] ?? 'unattributed'
+        byKind.set(kind, [...(byKind.get(kind) ?? []), id])
+    }
+    return [...byKind].map(([kind, ids]) => ({
+        invariant: 'proved-deletes',
+        kind,
+        detail: `${removed.length} secrets removed, ${proved} proved; of this kind: ${ids.join(', ')}`,
+    }))
 }
 
 const outcomeReported = (
@@ -188,7 +199,7 @@ export const checkBoot = (input: {
     before: UpgradeSummary
     seed: CapturedSnapshot
     boot: BootResult
-    invariants: readonly UpgradeInvariant[]
+    invariants: readonly BootInvariant[]
 }): InvariantViolation[] => {
     const { before, seed, boot, invariants } = input
     return invariants.flatMap(invariant => {
@@ -203,13 +214,45 @@ export const checkBoot = (input: {
                 return stillSigns(before, boot)
             }
             case 'proved-deletes': {
-                return provedDeletes(seed, boot)
+                return provedDeletes(before, seed, boot)
             }
             case 'outcome-reported': {
                 return outcomeReported(seed, boot)
             }
         }
     })
+}
+
+const KEY_RECORD_LOCATION = /^mmkv\/keystore\/[km]\/(.+)$/
+
+export const checkSecondBoot = (input: {
+    first: BootResult
+    second: BootResult
+}): InvariantViolation[] => {
+    const { first, second } = input
+    const before = summarizeSnapshot(first.state)
+    const changed = diffSnapshots(first.state, second.state)
+        .filter(({ location }) => !isVolatile(location))
+        .map(({ location, change }): InvariantViolation => {
+            const recordId = KEY_RECORD_LOCATION.exec(location)?.[1]
+            return {
+                invariant: 'second-boot-idempotent',
+                kind:
+                    (recordId === undefined
+                        ? undefined
+                        : before.secretKinds[recordId]) ?? 'unattributed',
+                detail: `${location} was ${change}`,
+            }
+        })
+    return [
+        ...checkBoot({
+            before,
+            seed: first.state,
+            boot: second,
+            invariants: ALL_INVARIANTS,
+        }),
+        ...changed,
+    ]
 }
 
 export const formatViolation = (

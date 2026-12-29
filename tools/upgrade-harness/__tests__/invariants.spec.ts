@@ -24,6 +24,7 @@ import {
     ALL_INVARIANTS,
     INVARIANT_TEXT,
     checkBoot,
+    checkSecondBoot,
     formatViolation,
 } from '../invariants'
 import type { BootResult } from '../invariants'
@@ -153,7 +154,8 @@ describe('checkBoot', () => {
         expect(check(boot(drop))).toEqual([
             expect.objectContaining({
                 invariant: 'proved-deletes',
-                kind: 'unattributed',
+                kind: 'hd',
+                detail: expect.stringContaining(split.id),
             }),
         ])
         expect(
@@ -170,6 +172,48 @@ describe('checkBoot', () => {
                 }),
             ),
         ).toEqual([])
+    })
+
+    it('names the kind of every account whose secret was deleted', () => {
+        const algo25 = before.accounts.find(
+            account => account.kind === 'algo25',
+        )!
+        const result = boot(state => {
+            delete state.mmkv.keystore[`m/${algo25.keyPairId}`]
+            delete state.mmkv.keystore['m/01a21d93-7220-75d6-8d3e-59910e48f2cf']
+            delete state.keychain['app-secret']
+        })
+
+        const deletes = check(result).filter(
+            violation => violation.invariant === 'proved-deletes',
+        )
+
+        // Without its master key every record is unreadable, so all of them are gone.
+        expect(deletes.map(violation => violation.kind).sort()).toEqual([
+            'algo25',
+            'hd',
+            'passkey',
+            'unattributed',
+        ])
+    })
+
+    it('names algo25 for a dropped algo25 record', () => {
+        const algo25 = before.accounts.find(
+            account => account.kind === 'algo25',
+        )!
+
+        const violations = check(
+            boot(state => {
+                delete state.mmkv.keystore[`m/${algo25.keyPairId}`]
+            }),
+        )
+
+        expect(violations).toEqual([
+            expect.objectContaining({
+                invariant: 'proved-deletes',
+                kind: 'algo25',
+            }),
+        ])
     })
 
     it('flags a marker that advanced with no run event', () => {
@@ -214,5 +258,101 @@ describe('formatViolation', () => {
         ).toBe(
             `v8.0.0/ios/mix: ${INVARIANT_TEXT['still-signs']}: hd: ADDR: nope`,
         )
+    })
+})
+
+describe('checkSecondBoot', () => {
+    const second = (change?: Parameters<typeof boot>[0]) =>
+        checkSecondBoot({ first: boot(), second: boot(change) })
+
+    it('finds nothing when the second boot changed nothing', () => {
+        expect(second()).toEqual([])
+    })
+
+    it('ignores a location that changes on every boot', () => {
+        expect(
+            second(state => {
+                state.mmkv.keystore['snapshot::launches'] = 2
+            }),
+        ).toEqual([])
+    })
+
+    it('names every other location it changed', () => {
+        const violations = second(state => {
+            state.mmkv['mmkv.default'].theme = 'dark'
+        })
+
+        expect(violations).toEqual([
+            {
+                invariant: 'second-boot-idempotent',
+                kind: 'unattributed',
+                detail: 'mmkv/mmkv.default/theme was added',
+            },
+        ])
+        expect(formatViolation('v8.0.0/ios/mix', violations[0])).toBe(
+            'v8.0.0/ios/mix: a second boot changes nothing: unattributed: mmkv/mmkv.default/theme was added',
+        )
+    })
+
+    it('names the kind of the account whose key record it rewrote', () => {
+        const algo25 = before.accounts.find(
+            account => account.kind === 'algo25',
+        )!
+
+        const violations = second(state => {
+            // Same content, different bytes.
+            const location = `k/${algo25.keyPairId}`
+            state.mmkv.keystore[location] =
+                `${state.mmkv.keystore[location] as string} `
+        })
+
+        expect(violations).toContainEqual({
+            invariant: 'second-boot-idempotent',
+            kind: 'algo25',
+            detail: `mmkv/keystore/k/${algo25.keyPairId} was changed`,
+        })
+    })
+
+    it('holds the second boot to what the first one left, not to the fixture', () => {
+        const dropWatch = (state: CapturedSnapshot): void => {
+            const raw = JSON.parse(
+                state.mmkv['mmkv.default']['accounts-store'] as string,
+            )
+            raw.state.accounts = raw.state.accounts.filter(
+                (account: { custody: { kind: string } }) =>
+                    account.custody.kind !== 'watch',
+            )
+            state.mmkv['mmkv.default']['accounts-store'] = JSON.stringify(raw)
+        }
+
+        expect(
+            checkSecondBoot({
+                first: boot(dropWatch),
+                second: boot(dropWatch),
+            }),
+        ).toEqual([])
+    })
+
+    it('compares a set with no keys, which has nothing to sign', () => {
+        const watch = readSnapshot(resolve(SET, '../watch'))
+        const output: BootOutput = {
+            initError: null,
+            events: [],
+            signed: [],
+            probe: { points: [], firedAtEvent: null, events: [] },
+        }
+        const booted = (state: CapturedSnapshot): BootResult => ({
+            request: {} as BootResult['request'],
+            state,
+            output,
+        })
+        const changed = clone(watch)
+        changed.mmkv['mmkv.default'].theme = 'dark'
+
+        expect(
+            checkSecondBoot({ first: booted(watch), second: booted(changed) }),
+        ).toEqual([
+            expect.objectContaining({ invariant: 'second-boot-idempotent' }),
+        ])
     })
 })

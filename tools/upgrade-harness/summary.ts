@@ -16,6 +16,7 @@ import {
     accountsOf,
     readAccountsBlob,
 } from '../release-fixtures/accountKinds.js'
+import type { CapturedAccount } from '../release-fixtures/accountKinds.js'
 import type { AccountKind } from '../release-fixtures/drivers/contract.js'
 import { readSnapshotRecords } from '../release-fixtures/keystoreRecords.js'
 import type { KeystoreRecord } from '../release-fixtures/keystoreRecords.js'
@@ -35,10 +36,52 @@ export interface UpgradeSummary {
     passkeyIds: string[]
     /** Keystore record ids that hold secret material. */
     secretIds: string[]
+    /** The account kind each secret belongs to, keyed by secret id. A secret no account owns has none. */
+    secretKinds: Record<string, AccountKind>
 }
 
 const holdsMaterial = (record: KeystoreRecord | undefined): boolean =>
     record?.secret !== undefined && record.secret.length > 0
+
+const isPasskey = (record: KeystoreRecord): boolean =>
+    record.type !== undefined && PASSKEY_KEY_TYPES.includes(record.type)
+
+const topAncestorOf = (
+    id: string,
+    byId: ReadonlyMap<string, KeystoreRecord>,
+): string => {
+    const seen = new Set<string>()
+    let current = id
+    while (!seen.has(current)) {
+        seen.add(current)
+        const parent = byId.get(current)?.metadata.parentKeyId
+        if (typeof parent !== 'string') break
+        current = parent
+    }
+    return current
+}
+
+// An account owns every key in the tree its own key belongs to: the seed or
+// entropy above it, and whatever else was derived from them.
+const secretKindsOf = (
+    secrets: readonly KeystoreRecord[],
+    byId: ReadonlyMap<string, KeystoreRecord>,
+    accounts: readonly CapturedAccount[],
+): Record<string, AccountKind> => {
+    const kindByAncestor = new Map<string, AccountKind>()
+    for (const account of accounts) {
+        if (account.keyPairId === null) continue
+        kindByAncestor.set(topAncestorOf(account.keyPairId, byId), account.kind)
+    }
+    const kinds: Record<string, AccountKind> = {}
+    for (const record of secrets) {
+        const kind = isPasskey(record)
+            ? 'passkey'
+            : kindByAncestor.get(topAncestorOf(record.id, byId))
+        if (kind !== undefined) kinds[record.id] = kind
+    }
+    return kinds
+}
 
 interface MultisigShape {
     threshold: number
@@ -120,15 +163,11 @@ export const summarizeSnapshot = (
         }
     })
 
+    const secrets = records.filter(holdsMaterial)
     return {
         accounts,
-        passkeyIds: records
-            .filter(
-                record =>
-                    record.type !== undefined &&
-                    PASSKEY_KEY_TYPES.includes(record.type),
-            )
-            .map(record => record.id),
-        secretIds: records.filter(holdsMaterial).map(record => record.id),
+        passkeyIds: records.filter(isPasskey).map(record => record.id),
+        secretIds: secrets.map(record => record.id),
+        secretKinds: secretKindsOf(secrets, byId, captured),
     }
 }

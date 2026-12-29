@@ -28,6 +28,7 @@ import type {
 } from '../../apps/mobile/src/__upgrade__/bootContract.js'
 import type { FaultReadReason } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
 import type {
+    BrokenMigrationName,
     KnownBugName,
     SourcePatchName,
 } from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
@@ -46,6 +47,7 @@ export interface ReplayOptions {
     faults: boolean
     readReasons: FaultReadReason[]
     knownBug: Nullable<KnownBugName>
+    breakName: Nullable<BrokenMigrationName>
     pointFilter: Nullable<string>
     reportPath: Nullable<string>
 }

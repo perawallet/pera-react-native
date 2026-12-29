@@ -17,6 +17,7 @@
  *   pnpm test:upgrade [--sets <dir>] [--set <id prefix>] [--concurrency <n>]
  *                     [--faults] [--read-reasons a,b] [--known-bug <name>]
  *                     [--point <site substring>] [--report <file>]
+ *                     [--break <name>]
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,8 +26,15 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FAULT_READ_REASONS } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
 import type { FaultReadReason } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
-import { KNOWN_BUG_NAMES } from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
-import type { KnownBugName } from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
+import { BOOT_STATE_DIR } from '../../apps/mobile/src/__upgrade__/bootContract.js'
+import {
+    BROKEN_MIGRATION_NAMES,
+    KNOWN_BUG_NAMES,
+} from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
+import type {
+    BrokenMigrationName,
+    KnownBugName,
+} from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
 import { readSnapshot } from '../release-fixtures/snapshot.js'
 import {
     bootRequestFor,
@@ -38,12 +46,13 @@ import type { ReplayOptions, RunContext } from './boot.js'
 import { runFaultInjection } from './faults/runFaults.js'
 import type { SetTrace } from './faults/plan.js'
 import { formatFaultReport } from './faults/report.js'
-import { formatViolation, checkBoot, INVARIANT_TEXT } from './invariants.js'
-import type {
-    BootResult,
-    InvariantViolation,
-    UpgradeInvariant,
+import {
+    ALL_INVARIANTS,
+    checkBoot,
+    checkSecondBoot,
+    formatViolation,
 } from './invariants.js'
+import type { BootResult, InvariantViolation } from './invariants.js'
 import { assertLocalNetReachable, fundSignableAddresses } from './localnet.js'
 import { listUpgradeFixtureSets } from './sets.js'
 import type { UpgradeFixtureSet } from './sets.js'
@@ -51,9 +60,6 @@ import { summarizeSnapshot } from './summary.js'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..')
 const FUNDING_MICRO_ALGOS = 5_000_000n
-export const ALL_INVARIANTS: readonly UpgradeInvariant[] = Object.keys(
-    INVARIANT_TEXT,
-) as UpgradeInvariant[]
 
 export class UsageError extends Error {}
 
@@ -71,6 +77,7 @@ export const parseReplayArgs = (argv: readonly string[]): ReplayOptions => {
         faults: false,
         readReasons: [...FAULT_READ_REASONS],
         knownBug: null,
+        breakName: null,
         pointFilter: null,
         reportPath: null,
     }
@@ -133,6 +140,20 @@ export const parseReplayArgs = (argv: readonly string[]): ReplayOptions => {
                 options.faults = true
                 break
             }
+            case '--break': {
+                const name = value(index++, flag)
+                if (
+                    !(BROKEN_MIGRATION_NAMES as readonly string[]).includes(
+                        name,
+                    )
+                ) {
+                    throw new UsageError(
+                        `unknown broken migration ${name}; expected ${BROKEN_MIGRATION_NAMES.join(', ')}`,
+                    )
+                }
+                options.breakName = name as BrokenMigrationName
+                break
+            }
             case '--point': {
                 options.pointFilter = value(index++, flag)
                 break
@@ -145,6 +166,15 @@ export const parseReplayArgs = (argv: readonly string[]): ReplayOptions => {
                 throw new UsageError(`unknown argument ${flag}`)
             }
         }
+    }
+    // Both would patch the same boot, and fault runs assume the first boot is sound.
+    if (
+        options.breakName !== null &&
+        (options.faults || options.knownBug !== null)
+    ) {
+        throw new UsageError(
+            '--break cannot be used with --faults or --known-bug',
+        )
     }
     return options
 }
@@ -165,7 +195,7 @@ export const replaySet = async (
             seedDir: null,
             signers: signersOf(before),
             probe: { dumpStops: options.faults, fault: null },
-            patch: null,
+            patch: options.breakName,
         }),
     )
     const violations = checkBoot({
@@ -174,6 +204,21 @@ export const replaySet = async (
         boot: clean,
         invariants: ALL_INVARIANTS,
     })
+    // A second boot from a state that already failed would only repeat it.
+    if (violations.length === 0) {
+        const second = await runBoot(
+            bootRequestFor({
+                set,
+                context,
+                name: 'second',
+                seedDir: join(clean.request.outDir, BOOT_STATE_DIR),
+                signers: signersOf(summarizeSnapshot(clean.state)),
+                probe: { dumpStops: false, fault: null },
+                patch: options.breakName,
+            }),
+        )
+        violations.push(...checkSecondBoot({ first: clean, second }))
+    }
     return {
         report: {
             setId: set.id,
