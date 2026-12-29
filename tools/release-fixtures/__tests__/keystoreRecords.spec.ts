@@ -17,6 +17,7 @@ import {
     masterKeyOf,
     openSealed,
     readKeystoreRecords,
+    readSnapshotRecords,
 } from '../keystoreRecords'
 
 const masterKey = Uint8Array.from(randomBytes(32))
@@ -49,6 +50,13 @@ const sealLegacy = (plaintext: string): string => {
 }
 
 describe('keystoreRecords', () => {
+    // A boot opens the store before any key exists to seal in it.
+    it('has no records in an empty store with no master key', () => {
+        expect(
+            readSnapshotRecords({ mmkv: { keystore: {} }, keychain: {} }),
+        ).toEqual([])
+    })
+
     it('reads the master key from the app-secret Keychain entry', () => {
         const key = masterKeyOf({
             'app-secret': {
