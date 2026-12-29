@@ -20,7 +20,11 @@ import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { registerFakeCardAdapter } from '../../__tests__/fakeCardAdapter'
 import { useCardStore } from '../../store'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
-import { useCardAutoDraw } from '../useCardAutoDraw'
+import {
+    CardAutoFundingOffUnconfirmedError,
+    useCardAutoDraw,
+} from '../useCardAutoDraw'
+import { isCardOutcomeUnknown } from '../useSubmitAndConfirmMutation'
 import { cardQueryKeys } from '../querykeys'
 
 const SCOPES: ChainScope[] = [
@@ -71,16 +75,39 @@ describe.each(SCOPES)('useCardAutoDraw ($chainId)', SCOPE => {
         const key = cardQueryKeys.autoDrawEnabled(SCOPE, 'FUNDING')
         queryClient.setQueryData(key, true)
         disableAutoDraw.mockRejectedValueOnce(
-            new SubmissionError(['TX'], 'unknown-outcome', new Error('late')),
+            new SubmissionError(
+                ['TX'],
+                'unknown-outcome',
+                Object.assign(new Error('late'), { code: 'late' }),
+                { isUnanswered: true },
+            ),
         )
         const { result } = renderHook(() => useCardAutoDraw(SCOPE), { wrapper })
 
-        await expect(result.current.disableAutoDraw(account)).rejects.toThrow(
-            SubmissionError,
-        )
+        const error = await result.current
+            .disableAutoDraw(account)
+            .catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(CardAutoFundingOffUnconfirmedError)
+        expect(error).toMatchObject({ txIds: ['TX'], isUnanswered: true })
+        expect(isCardOutcomeUnknown(error)).toBe(true)
 
         expect(queryClient.getQueryData(key)).toBe(true)
         expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+    })
+
+    it('passes on a refused kill as it is', async () => {
+        const refused = new SubmissionError(
+            ['TX'],
+            'rejected-by-node',
+            Object.assign(new Error('overspend'), { code: 'overspend' }),
+        )
+        disableAutoDraw.mockRejectedValueOnce(refused)
+        const { result } = renderHook(() => useCardAutoDraw(SCOPE), { wrapper })
+
+        await expect(result.current.disableAutoDraw(account)).rejects.toBe(
+            refused,
+        )
     })
 
     it('records the switch of the account that changed, not the connected one', async () => {

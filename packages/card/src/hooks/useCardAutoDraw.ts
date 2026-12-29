@@ -17,9 +17,13 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 import { cardAdapterFor } from '../chain-adapter'
 import { cardQueryKeys } from './querykeys'
 import { isCardOutcomeUnknown } from './useSubmitAndConfirmMutation'
+
+/** The switch-off may never land, so unlike other sends the user has to check and repeat it. */
+export class CardAutoFundingOffUnconfirmedError extends SubmissionError {}
 
 export type UseCardAutoDrawResult = {
     /** Registers the delegation, then switches auto-draw on chain. */
@@ -27,7 +31,7 @@ export type UseCardAutoDrawResult = {
         account: WalletAccount,
         cardAddress: string,
     ) => Promise<void>
-    /** Resolves once off on chain; rejects with an unknown outcome while it may still land. */
+    /** Resolves once off on chain; rejects with a `CardAutoFundingOffUnconfirmedError` while it may still land. */
     disableAutoDraw: (account: WalletAccount) => Promise<void>
 }
 
@@ -68,12 +72,16 @@ export const useCardAutoDraw = (scope: ChainScope): UseCardAutoDrawResult => {
             try {
                 await operations.disableAutoDraw(account, scope)
             } catch (error) {
-                if (isCardOutcomeUnknown(error)) {
-                    void queryClient.invalidateQueries({
-                        queryKey: switchKeyOf(account),
-                    })
-                }
-                throw error
+                if (!isCardOutcomeUnknown(error)) throw error
+                void queryClient.invalidateQueries({
+                    queryKey: switchKeyOf(account),
+                })
+                throw new CardAutoFundingOffUnconfirmedError(
+                    error.txIds,
+                    error.classification,
+                    error.nodeError,
+                    { isUnanswered: error.isUnanswered },
+                )
             }
             recordSwitch(account, false)
         },
