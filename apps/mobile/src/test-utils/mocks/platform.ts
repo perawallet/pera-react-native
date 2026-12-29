@@ -92,6 +92,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 addChangeListener: vi.fn(() => vi.fn()),
             },
             monotonicClock,
+            webViewData: { clear: vi.fn().mockResolvedValue(undefined) },
             deviceInfo: {
                 getDevicePlatform: () => 'ios',
                 getDeviceModel: () => 'iPhone',
@@ -260,6 +261,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         // No reading: the PIN lockout falls back to the wall clock, which
         // fake timers drive.
         monotonicClock: { now: () => null },
+        webViewData: { clear: vi.fn().mockResolvedValue(undefined) },
         deviceInfo: {
             getDevicePlatform: () => 'ios',
             getDeviceModel: () => 'iPhone',

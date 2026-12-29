@@ -224,6 +224,7 @@ const buildServices = (): PlatformServices => {
         cloudFileStorage,
         monotonicClock: new MemoryMonotonicClockService(),
         secureItem: new MemorySecureItemService(),
+        webViewData: { clear: async () => {} },
     }
 }
 

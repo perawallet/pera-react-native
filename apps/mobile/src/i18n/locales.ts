@@ -10,35 +10,46 @@
  limitations under the License
  */
 
-import de from './locales/de.json'
 import en from './locales/en.json'
-import es from './locales/es.json'
-import fr from './locales/fr.json'
-import ptBR from './locales/pt-BR.json'
-import tr from './locales/tr.json'
 
+type TranslationBundle = Record<string, unknown>
+
+/* eslint-disable @typescript-eslint/no-require-imports -- an import would build every bundle at launch */
 /**
  * Every locale this app has an actual translation bundle for. Add a real
- * locale here (plus its JSON import) — this is the single place both
+ * locale here (plus its JSON require) — this is the single place both
  * i18n/index.ts (building i18next's resources) and the locale-tour deeplink
  * parser (validating `locale=`) read from. Adding a locale only in
  * index.ts's resources map, without adding it here too, is exactly the
  * mistake this file exists to make impossible: the deeplink would keep
  * silently rejecting that locale as unrecognized.
  *
+ * Getters, so a launch builds only the languages it shows: reading a value
+ * (`Object.values` and `Object.entries` too) builds that bundle.
+ *
  * Side-effect free on purpose (a JSON import has none): non-i18n code can
  * consult `SUPPORTED_LOCALES` without pulling in i18next initialization.
  */
-export const TRANSLATION_BUNDLES: Readonly<
-    Record<string, Record<string, unknown>>
-> = {
-    en,
-    de,
-    es,
-    fr,
-    tr,
-    'pt-BR': ptBR,
-}
+export const TRANSLATION_BUNDLES: Readonly<Record<string, TranslationBundle>> =
+    {
+        en,
+        get de(): TranslationBundle {
+            return require('./locales/de.json')
+        },
+        get es(): TranslationBundle {
+            return require('./locales/es.json')
+        },
+        get fr(): TranslationBundle {
+            return require('./locales/fr.json')
+        },
+        get tr(): TranslationBundle {
+            return require('./locales/tr.json')
+        },
+        get 'pt-BR'(): TranslationBundle {
+            return require('./locales/pt-BR.json')
+        },
+    }
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 export const BASE_LOCALE = 'en'
 

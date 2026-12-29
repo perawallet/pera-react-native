@@ -10,9 +10,9 @@
  limitations under the License
  */
 
-import { File, Paths } from 'expo-file-system'
 import Share from 'react-native-share'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { keepStagedFile, stageFile, unstageFile } from './stagedFiles'
 
 export type ShareFileResult = 'shared' | 'cancelled'
 
@@ -29,10 +29,11 @@ export const shareFile = async (
     contents: string | Uint8Array<ArrayBuffer>,
     { mimeType, saveToFiles = false }: ShareFileOptions,
 ): Promise<ShareFileResult> => {
-    const staged = new File(Paths.cache, fileName)
-    staged.create({ overwrite: true })
-    await staged.write(contents)
+    const staged = stageFile(fileName)
+    let isBeingRead = false
     try {
+        staged.create()
+        await staged.write(contents)
         const { success } = await Share.open({
             url: staged.uri,
             filename: fileName,
@@ -40,6 +41,9 @@ export const shareFile = async (
             saveToFiles,
             failOnCancel: false,
         })
+        // Android resolves once a target app is picked, before it reads the
+        // file; only Save to Files has copied it by now.
+        isBeingRead = !saveToFiles
         return success ? 'shared' : 'cancelled'
     } catch (error) {
         // Save to Files rejects on cancel even with failOnCancel off.
@@ -51,8 +55,7 @@ export const shareFile = async (
         }
         throw error
     } finally {
-        // Android resolves once a target app is picked, before it reads the
-        // file; only Save to Files has copied it by now.
-        if (saveToFiles && staged.exists) staged.delete()
+        if (isBeingRead) keepStagedFile(staged)
+        else unstageFile(staged)
     }
 }

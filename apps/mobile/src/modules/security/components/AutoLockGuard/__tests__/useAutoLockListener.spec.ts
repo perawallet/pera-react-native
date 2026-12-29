@@ -18,6 +18,7 @@ import { usePinCode } from '@perawallet/wallet-core-security'
 import {
     clearAccountsStore,
     readPendingWipe,
+    retryWebViewDataClear,
     useDeleteAllData,
 } from '@hooks/useDeleteAllData'
 import { useWipeRecoveryStore } from '@hooks/useWipeRecoveryStore'
@@ -45,6 +46,7 @@ vi.mock('@hooks/useDeleteAllData', () => ({
     useDeleteAllData: vi.fn(),
     clearAccountsStore: vi.fn(),
     readPendingWipe: vi.fn(() => null),
+    retryWebViewDataClear: vi.fn(),
 }))
 
 const mockPerformDuressWipe = vi.hoisted(() => vi.fn())
@@ -162,6 +164,18 @@ describe('useAutoLockListener', () => {
 
             expect(mockDeleteAllData).toHaveBeenCalledTimes(2)
             expect(result.current.isWipeRecoveryRequired).toBe(false)
+        })
+
+        it('retries the in-app browser data in the background when no wipe is pending', async () => {
+            vi.mocked(retryWebViewDataClear).mockReturnValue(
+                new Promise(() => {}),
+            )
+
+            const { result } = renderHook(() => useAutoLockListener())
+            await act(async () => {})
+
+            expect(retryWebViewDataClear).toHaveBeenCalledTimes(1)
+            expect(result.current.isChecking).toBe(false)
         })
 
         it('resumes a duress wipe into the decoy', async () => {

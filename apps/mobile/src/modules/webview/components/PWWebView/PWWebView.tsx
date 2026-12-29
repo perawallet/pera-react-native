@@ -29,6 +29,7 @@ export const PWWebView = (props: PWWebViewProps) => {
         onCloseRequested,
         loadState,
         renderWebView,
+        isSuspended,
         showControls,
         showFooterBar,
         favorite,
@@ -60,7 +61,7 @@ export const PWWebView = (props: PWWebViewProps) => {
                 style={styles.flex}
                 contentContainerStyle={styles.scrollContent}
             >
-                {renderWebView()}
+                {!isSuspended && renderWebView()}
                 {loadState.showOfflineView && (
                     <WebViewErrorOverlay
                         title={t('common.webview.offline_title')}

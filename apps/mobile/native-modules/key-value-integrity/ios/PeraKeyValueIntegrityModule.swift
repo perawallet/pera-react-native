@@ -12,6 +12,7 @@
 
 import ExpoModulesCore
 import Foundation
+import WebKit
 
 /// Contract consumed by key-value-file-integrity.ts. The check mirrors MMKVCore
 /// 2.4's own validity check; see this module's README for the file layout.
@@ -36,6 +37,15 @@ public class PeraKeyValueIntegrityModule: Module {
     Function("discardPreserved") { (id: String) throws in
       try Self.discardPreserved(id: id)
     }
+
+    // react-native-webview keeps every page in the default store.
+    AsyncFunction("clearWebViewData") { (promise: Promise) in
+      WKWebsiteDataStore.default().removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
+      ) {
+        promise.resolve()
+      }
+    }.runOnQueue(.main)
   }
 
   // The directory react-native-mmkv's HybridMMKVPlatformContext resolves.

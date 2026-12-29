@@ -28,14 +28,25 @@ export const registerStore = (entry: RegisteredStore): void => {
 
 /**
  * Clears persisted data and resets in-memory state for all registered stores.
- * Used during logout / "delete all data" flows.
+ * Used during logout / "delete all data" flows. A store that fails does not
+ * keep the others from being cleared.
+ * @throws {AggregateError} once every store was tried, if any of them failed.
  */
 export const clearAllStores = (options?: { skip?: string[] }): void => {
     const skip = options?.skip
+    const failures: unknown[] = []
     for (const store of registry) {
         if (skip?.includes(store.name)) continue
-        store.clearStorage()
-        store.resetState()
+        for (const clear of [store.clearStorage, store.resetState]) {
+            try {
+                clear()
+            } catch (error) {
+                failures.push(error)
+            }
+        }
+    }
+    if (failures.length > 0) {
+        throw new AggregateError(failures, 'Some stores could not be cleared')
     }
 }
 
