@@ -10,8 +10,15 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { decodePrivateKeyBytes } from '../decode-key-bytes'
+
+vi.mock('@perawallet/wallet-core-kms', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('@perawallet/wallet-core-kms')>()
+    return { ...actual, zeroBytes: vi.fn(actual.zeroBytes) }
+})
 
 const base64Of = (bytes: number[]): string =>
     Buffer.from(Uint8Array.from(bytes)).toString('base64')
@@ -84,5 +91,27 @@ describe('decodePrivateKeyBytes — legacy comma-separated', () => {
         const values = Array.from({ length: 32 }, () => '1')
         values[0] = '1.5'
         expect(decodePrivateKeyBytes(values.join(','), opts)).toBeNull()
+    })
+})
+
+describe('decodePrivateKeyBytes — rejected input', () => {
+    beforeEach(() => {
+        vi.mocked(zeroBytes).mockClear()
+    })
+
+    const csv = (length: number, last: string) =>
+        [...Array.from({ length: length - 1 }, () => '1'), last].join(',')
+
+    it.each([
+        ['a base64 key of the wrong length', base64Of([1, 2, 3]), 3],
+        ['a comma list with a bad value', csv(32, '300'), 32],
+    ])('wipes the bytes it read from %s', (_case, raw, length) => {
+        const result = decodePrivateKeyBytes(raw, {
+            allowCommaSeparated: true,
+        })
+
+        expect(result).toBeNull()
+        const wiped = vi.mocked(zeroBytes).mock.calls.flat()
+        expect(wiped).toContainEqual(new Uint8Array(length))
     })
 })

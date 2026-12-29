@@ -87,12 +87,21 @@ const backupAccount = (address: string): SecureBackupAccount => ({
 const loadPayload = (...addresses: string[]): SecureBackupPayload => {
     const payload: SecureBackupPayload = {
         accounts: addresses.map(backupAccount),
+        unreadableAccountCount: 0,
         providerName: null,
         deviceId: null,
     }
     useAsbImportFlowStore.getState().setPayload(payload)
     return payload
 }
+
+const loadPartialPayload = (
+    unreadableAccountCount: number,
+    ...addresses: string[]
+): void =>
+    useAsbImportFlowStore
+        .getState()
+        .setPayload({ ...loadPayload(...addresses), unreadableAccountCount })
 
 const select = (...addresses: string[]): void =>
     useAsbImportFlowStore.getState().setSelection(addresses)
@@ -208,6 +217,64 @@ describe('useAsbImportSelectAccountsScreen', () => {
             skippedDuplicateCount: 0,
             failedCount: 0,
         })
+    })
+
+    it('reports the rows the backup could not give as failed', async () => {
+        loadPartialPayload(2, 'A')
+        const { result } = renderScreen()
+        expect(result.current.unreadableCount).toBe(2)
+
+        await act(() => result.current.handleContinue())
+
+        expect(mocks.replace).toHaveBeenCalledWith('AsbImportResult', {
+            importedCount: 1,
+            skippedDuplicateCount: 0,
+            failedCount: 2,
+        })
+    })
+
+    it('still says rows could not be read when every other account is already imported', () => {
+        mocks.alreadyImported = new Set(['A'])
+        loadPartialPayload(1, 'A')
+
+        const { result } = renderScreen()
+
+        expect(result.current.areAllImported).toBe(true)
+        expect(result.current.canContinue).toBe(false)
+        expect(result.current.unreadableCount).toBe(1)
+    })
+
+    it('counts unreadable rows on top of the ones an interruption left out', async () => {
+        loadPartialPayload(1, 'A', 'B')
+        mocks.importAccount.mockImplementationOnce(async () => {
+            appStateListener()('background')
+        })
+        const { result } = renderScreen()
+
+        await act(() => result.current.handleContinue())
+
+        expect(mocks.replace).toHaveBeenCalledWith('AsbImportResult', {
+            importedCount: 1,
+            skippedDuplicateCount: 0,
+            failedCount: 2,
+        })
+    })
+
+    it('reports no funnel failure when the only failures are unreadable rows', async () => {
+        loadPartialPayload(1, 'A')
+        mocks.importAccount.mockRejectedValueOnce(
+            new DuplicateAccountError('A'),
+        )
+        const { result } = renderScreen()
+
+        await act(() => result.current.handleContinue())
+
+        expect(mocks.replace).toHaveBeenCalledWith('AsbImportResult', {
+            importedCount: 0,
+            skippedDuplicateCount: 1,
+            failedCount: 1,
+        })
+        expect(mockFunnel.failed).not.toHaveBeenCalled()
     })
 
     it('counts duplicates as skipped and other failures as failed', async () => {

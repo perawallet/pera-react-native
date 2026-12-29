@@ -126,6 +126,18 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
                 mnemonicIndices,
                 ALGORAND_CHAIN_ID,
             )
+            if (
+                payload.accounts.length === 0 &&
+                payload.unreadableAccountCount > 0
+            ) {
+                accountFunnel.failed('import_backup', undefined, 'invalid')
+                navigation.replace('AsbImportResult', {
+                    importedCount: 0,
+                    skippedDuplicateCount: 0,
+                    failedCount: payload.unreadableAccountCount,
+                })
+                return
+            }
             setPayload(payload)
             // `replace` (not `push`) so the Key screen unmounts on success: the
             // input hook wipes the typed words on unmount, and back-navigating

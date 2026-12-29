@@ -82,12 +82,13 @@ export const useImportResultView = ({
                 body: t(copy.partialBody),
             }
         }
-        // No accounts imported. Could be all-already-imported or all-failed.
-        if (failedCount === 0 && skippedDuplicateCount > 0) {
+        if (skippedDuplicateCount > 0) {
             return {
                 variant: 'warning',
                 title: t(copy.nothingNewTitle),
-                body: t(copy.nothingNewBody),
+                body: t(
+                    failedCount > 0 ? copy.partialBody : copy.nothingNewBody,
+                ),
             }
         }
         return {
@@ -103,9 +104,19 @@ export const useImportResultView = ({
 
     const handleDone = useCallback(() => {
         onReset()
-        if (variant === 'error') exitFailedAccountFlow()
+        // The extension's scan tab announces success on the normal exit.
+        const isFailure =
+            variant === 'error' || (importedCount === 0 && failedCount > 0)
+        if (isFailure) exitFailedAccountFlow()
         else exitAccountFlow()
-    }, [onReset, variant, exitAccountFlow, exitFailedAccountFlow])
+    }, [
+        onReset,
+        variant,
+        importedCount,
+        failedCount,
+        exitAccountFlow,
+        exitFailedAccountFlow,
+    ])
 
     return {
         variant,

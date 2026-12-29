@@ -15,6 +15,7 @@ import {
     decodeBoundedBase64,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
+import { isValidAlgorandAddress } from '../../blockchain/utils/addresses'
 import { algo25AddressOfKey, decodePrivateKeyBytes } from '../decode-key-bytes'
 import { backupIndicesToKey, generateBackupCipherKey } from './asb-crypto'
 import {
@@ -56,38 +57,58 @@ type ParsedAccount = {
     isRebound: boolean
 }
 
-const parseAccount = (raw: unknown): Nullable<ParsedAccount> => {
+/** A row that should have been an account and couldn't be read. */
+type UnreadableRow = { declaredAddress: Nullable<string> }
+
+const isParsedAccount = (
+    row: ParsedAccount | UnreadableRow,
+): row is ParsedAccount => 'account' in row
+
+/** Null for a row that is left out on purpose. */
+const parseAccount = (
+    raw: unknown,
+): Nullable<ParsedAccount | UnreadableRow> => {
     if (!isPlainObject(raw)) return null
 
     const { address, account_type, name, private_key } = raw
+    const declaredAddress = isNonEmptyString(address) ? address : null
+    if (!declaredAddress && !isNonEmptyString(private_key)) return null
+    // A type this format doesn't carry, as opposed to a missing one.
     if (
-        !isNonEmptyString(address) ||
+        isNonEmptyString(account_type) &&
         !isSecureBackupAccountKind(account_type)
     ) {
         return null
     }
 
+    const unreadable = { declaredAddress }
+    if (!declaredAddress || !isSecureBackupAccountKind(account_type)) {
+        return unreadable
+    }
+
     let privateKey: Nullable<Uint8Array> = null
-    let keyAddress = address
+    let keyAddress = declaredAddress
     if (account_type === SecureBackupAccountKind.Single) {
-        if (!isNonEmptyString(private_key)) return null
+        if (!isNonEmptyString(private_key)) return unreadable
         // ARC-35 always emits base64; we don't pass
         // `allowCommaSeparated: true` since that legacy format was
         // Pera-Web-specific.
         const decoded = decodePrivateKeyBytes(private_key)
-        if (!decoded) return null
+        if (!decoded) return unreadable
         try {
             keyAddress = algo25AddressOfKey(decoded)
             privateKey = decoded.slice()
         } finally {
             zeroBytes(decoded)
         }
+    } else if (!isValidAlgorandAddress(declaredAddress)) {
+        return unreadable
     }
 
     // A legacy Android rekeyed account kept its auth key under the rekeyed
     // address. The selection screen shows `address`, so such a row is listed
     // as the account its key imports, without the name it declared.
-    const isRebound = keyAddress !== address
+    const isRebound = keyAddress !== declaredAddress
     return {
         account: {
             address: keyAddress,
@@ -122,10 +143,9 @@ const withoutDuplicateRebounds = (
  * phrase. Throws `SecureBackupImportError` for every user-fixable failure mode
  * so the UI can map a single error type to localized copy.
  *
- * Account-level shape errors (missing fields, unknown `account_type`, malformed
- * base64 key) are silently dropped: a single broken row should not block
- * recovery of the rest of the wallet. Empty result is reported as
- * `MalformedPayload`.
+ * A broken row is left out so it doesn't block recovery of the rest of the
+ * wallet, and counted in `unreadableAccountCount`. `MalformedPayload` only when
+ * there is neither an account nor a count.
  *
  * Secure-memory contract:
  *   - `seed`, `cipherKey`, and `plaintext` are zeroed in `finally`. These are
@@ -192,11 +212,14 @@ export const decryptBackupPayload = (
             )
         }
 
-        const accounts = withoutDuplicateRebounds(
-            parsed.accounts.flatMap(row => parseAccount(row) ?? []),
-        )
+        const rows = parsed.accounts.flatMap(row => parseAccount(row) ?? [])
+        const accounts = withoutDuplicateRebounds(rows.filter(isParsedAccount))
+        const listed = new Set<Nullable<string>>(accounts.map(a => a.address))
+        const unreadableAccountCount = rows.filter(
+            row => !isParsedAccount(row) && !listed.has(row.declaredAddress),
+        ).length
 
-        if (accounts.length === 0) {
+        if (accounts.length === 0 && unreadableAccountCount === 0) {
             throw new SecureBackupImportError(
                 SecureBackupErrorReason.MalformedPayload,
             )
@@ -209,7 +232,7 @@ export const decryptBackupPayload = (
             ? parsed.device_id
             : null
 
-        return { accounts, providerName, deviceId }
+        return { accounts, unreadableAccountCount, providerName, deviceId }
     } finally {
         // Best-effort wipe. The base64 private-key strings inside `parsed`
         // are out of reach (immutable), but the binary buffers we owned

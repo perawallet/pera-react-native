@@ -58,6 +58,8 @@ type UsePeraWebImportLoadingScreenResult = {
  *   - Decryption fails           → typed `PeraWebImportError` toast + back
  *   - Per-account import errors  → counted as `failed`, surfaced on the
  *                                  result screen rather than blocking
+ *   - Unreadable rows            → counted with `failed`; with no readable
+ *                                  row, straight to the result screen
  */
 export const usePeraWebImportLoadingScreen =
     (): UsePeraWebImportLoadingScreenResult => {
@@ -131,8 +133,9 @@ export const usePeraWebImportLoadingScreen =
         // fails non-fatally), so the in-memory window is one iteration rather
         // than the lifetime of the result screen.
         const importAll = useCallback(async () => {
-            const accounts =
-                usePeraWebImportFlowStore.getState().payload?.accounts ?? []
+            const payload = usePeraWebImportFlowStore.getState().payload
+            const accounts = payload?.accounts ?? []
+            const unreadable = payload?.unreadableAccountCount ?? 0
             const before = getAllAccounts()
             let firstError: unknown
             let imported = 0
@@ -179,7 +182,7 @@ export const usePeraWebImportLoadingScreen =
             navigationRef.current.replace('PeraWebImportResult', {
                 importedCount: imported,
                 skippedDuplicateCount: skipped,
-                failedCount: failed,
+                failedCount: failed + unreadable,
             })
         }, [])
 
@@ -272,6 +275,21 @@ export const usePeraWebImportLoadingScreen =
                 }
 
                 if (cancelledRef.current) return
+                if (
+                    payload.accounts.length === 0 &&
+                    payload.unreadableAccountCount > 0
+                ) {
+                    // Nothing to review, so there is no import to interrupt.
+                    importStartedRef.current = true
+                    accountFunnel.failed('import_web', undefined, 'invalid')
+                    resetRef.current()
+                    navigationRef.current.replace('PeraWebImportResult', {
+                        importedCount: 0,
+                        skippedDuplicateCount: 0,
+                        failedCount: payload.unreadableAccountCount,
+                    })
+                    return
+                }
                 setPayloadRef.current(payload)
                 setReviewAccounts(
                     payload.accounts.map(({ address, name }) => ({

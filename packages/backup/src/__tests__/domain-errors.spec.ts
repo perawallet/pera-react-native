@@ -261,5 +261,8 @@ describe('backup domain errors', () => {
         expect(
             isExpectedError(new CloudBackupRestoreError('INVALID_CREDENTIALS')),
         ).toBe(false)
+        expect(
+            isExpectedError(new CloudBackupRestoreError('ALREADY_CONFIGURED')),
+        ).toBe(false)
     })
 })

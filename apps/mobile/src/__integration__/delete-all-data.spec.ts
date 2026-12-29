@@ -147,6 +147,7 @@ describe('delete-all-data', () => {
                     privateKey,
                 },
             ],
+            unreadableAccountCount: 0,
             providerName: null,
             deviceId: null,
         })

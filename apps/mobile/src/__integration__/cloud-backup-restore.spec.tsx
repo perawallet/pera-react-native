@@ -234,6 +234,57 @@ describe('Flow: Cloud backup → Restore', () => {
         await expectRestoreLandedOnOverview()
     })
 
+    it('Given a backup was configured on this device meanwhile, when the user restores another, then it is refused and the configured keys are kept', async () => {
+        const { backupId, encryptionKey, itemKey } = await deriveBackupKeys({
+            mnemonic: BACKUP_MNEMONIC,
+            salt: BACKUP_SALT,
+        })
+        server.use(
+            ...buildRestoreHandlers({
+                backupId,
+                encryptionKey,
+                items: algo25BackupItems(createItemKeyHasher(itemKey)),
+            }),
+        )
+        const configuredKey = new Uint8Array(32).fill(9)
+
+        renderCloudBackupFlow()
+        await enterRestoreCredentials()
+        await screen.findByTestId('cloud_backup_restore_accounts_button')
+
+        await persistBackupKeys({
+            encryptionKey: configuredKey.slice(),
+            authSecretKey: new Uint8Array(64).fill(4),
+            itemKey: new Uint8Array(32).fill(6),
+            mnemonic: BACKUP_MNEMONIC,
+        })
+        act(() => {
+            useCloudBackupStore.getState().setConfigured({
+                backupId: 'did:pera:configured',
+                salt: BACKUP_SALT,
+                deviceId: 'test-device-id',
+                credentialsConfirmed: true,
+            })
+        })
+        await confirmRestoreAccounts()
+
+        await waitFor(() => {
+            const titles = vi
+                .mocked(Notifier.showNotification)
+                .mock.calls.map(call => call[0].title)
+            expect(titles).toContain(
+                'onboarding.import_account_options.cloud_backup_already_enabled_title',
+            )
+        })
+        expect(useCloudBackupStore.getState().backupId).toBe(
+            'did:pera:configured',
+        )
+        expect(
+            await withBackupEncryptionKey(bytes => Array.from(bytes)),
+        ).toEqual(Array.from(configuredKey))
+        expect(useAccountsStore.getState().accounts).toHaveLength(0)
+    })
+
     it('Given an HD backup (hdWallet items + an hdSeed secret), when the user restores, then the seed is reconstructed and all HD accounts are imported', async () => {
         const { backupId, encryptionKey, authSecretKey, itemKey } =
             await deriveBackupKeys({

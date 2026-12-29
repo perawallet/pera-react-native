@@ -24,7 +24,6 @@ import {
     SecureBackupImportError,
     type SecureBackupEnvelope,
 } from '@perawallet/wallet-core-backup'
-import { AsbErrorReason, AsbImportError } from '@perawallet/wallet-core-backup'
 import { decryptBackupPayload } from '../decrypt-backup-payload'
 
 const RECOVERY_MNEMONIC =
@@ -148,6 +147,96 @@ describe('decryptBackupPayload', () => {
         const result = decryptBackupPayload(envelope, RECOVERY_INDICES)
         expect(result.accounts).toHaveLength(1)
         expect(result.accounts[0].kind).toBe(SecureBackupAccountKind.Single)
+        expect(result.unreadableAccountCount).toBe(0)
+    })
+
+    const usableRow = {
+        address: SEED_7_ADDRESS,
+        account_type: 'single',
+        private_key: encodeToBase64(new Uint8Array(32).fill(7)),
+    }
+    const seedKey = encodeToBase64(new Uint8Array(32).fill(3))
+    const unreadableRows: [string, object][] = [
+        ['no address', { account_type: 'single', private_key: seedKey }],
+        ['no key', { address: SEED_3_ADDRESS, account_type: 'single' }],
+        [
+            'an empty key',
+            {
+                address: SEED_3_ADDRESS,
+                account_type: 'single',
+                private_key: '',
+            },
+        ],
+        [
+            'an undecodable key',
+            {
+                address: SEED_3_ADDRESS,
+                account_type: 'single',
+                private_key: 'not-a-key',
+            },
+        ],
+        [
+            'a key of the wrong length',
+            {
+                address: SEED_3_ADDRESS,
+                account_type: 'single',
+                private_key: encodeToBase64(new Uint8Array(31).fill(3)),
+            },
+        ],
+        ['no account type', { address: SEED_3_ADDRESS, private_key: seedKey }],
+        [
+            'a watched address that is not valid',
+            { address: 'NOT_AN_ADDRESS', account_type: 'watch' },
+        ],
+    ]
+
+    it.each(unreadableRows)('counts a row with %s', (_case, row) => {
+        const envelope = buildEnvelope(
+            { accounts: [usableRow, row] },
+            RECOVERY_INDICES,
+        )
+
+        const result = decryptBackupPayload(envelope, RECOVERY_INDICES)
+
+        expect(result.accounts.map(a => a.address)).toEqual([SEED_7_ADDRESS])
+        expect(result.unreadableAccountCount).toBe(1)
+    })
+
+    const skippedRows: [string, unknown][] = [
+        ['is not an object', 'row'],
+        ['has neither an address nor a key', { name: 'Empty' }],
+        [
+            'has an account type this format does not carry',
+            { address: SEED_3_ADDRESS, account_type: 'ledger' },
+        ],
+        [
+            'is a broken copy of an account that was read',
+            { address: SEED_7_ADDRESS, account_type: 'single' },
+        ],
+    ]
+
+    it.each(skippedRows)('does not count a row that %s', (_case, row) => {
+        const envelope = buildEnvelope(
+            { accounts: [usableRow, row] },
+            RECOVERY_INDICES,
+        )
+
+        const result = decryptBackupPayload(envelope, RECOVERY_INDICES)
+
+        expect(result.accounts).toHaveLength(1)
+        expect(result.unreadableAccountCount).toBe(0)
+    })
+
+    it('returns no accounts and the count when every row is unreadable', () => {
+        const envelope = buildEnvelope(
+            { accounts: unreadableRows.map(([, row]) => row) },
+            RECOVERY_INDICES,
+        )
+
+        const result = decryptBackupPayload(envelope, RECOVERY_INDICES)
+
+        expect(result.accounts).toEqual([])
+        expect(result.unreadableAccountCount).toBe(unreadableRows.length)
     })
 
     it('lists a single row under the address its key derives, without its declared name', () => {
@@ -202,6 +291,7 @@ describe('decryptBackupPayload', () => {
             address: SEED_7_ADDRESS,
             name: 'Auth',
         })
+        expect(result.unreadableAccountCount).toBe(0)
     })
 
     it('reports InvalidRecoveryKey when the recovery key is malformed', () => {

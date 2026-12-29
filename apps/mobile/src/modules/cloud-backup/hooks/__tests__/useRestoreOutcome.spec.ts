@@ -114,6 +114,21 @@ describe('useRestoreOutcome', () => {
         })
     })
 
+    it('explains that a Cloud Backup is already on', () => {
+        restoreErrorCategoryOfMock.mockReturnValueOnce('ALREADY_CONFIGURED')
+        const { result: hook } = renderHook(() =>
+            useRestoreOutcome({ clearDraft: vi.fn(), onDone: vi.fn() }),
+        )
+
+        hook.current.onError(new Error('nope'))
+
+        expect(showToastMock).toHaveBeenCalledWith({
+            title: 'onboarding.import_account_options.cloud_backup_already_enabled_title',
+            body: 'onboarding.import_account_options.cloud_backup_already_enabled_body',
+            type: 'error',
+        })
+    })
+
     test('says nothing about a restore the app stopped', () => {
         isRestoreStoppedMock.mockReturnValueOnce(true)
         const { result: hook } = renderHook(() =>

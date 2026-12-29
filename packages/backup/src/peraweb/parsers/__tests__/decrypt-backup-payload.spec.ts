@@ -119,6 +119,56 @@ describe('decryptPeraWebBackupPayload', () => {
         expect(result.accounts[0].address).toBe(
             'EGRJQ7DXMIJ577UUN6AFOIUZY6CNSFKLMGFHQNTC5US5TRC23LK6DGQRDM',
         )
+        expect(result.unreadableAccountCount).toBe(1)
+    })
+
+    const seedKey = encodeToBase64(new Uint8Array(32).fill(1))
+    const usableRow = { address: 'B', privateKey: seedKey }
+
+    it.each([
+        ['no address', { privateKey: seedKey }],
+        ['no key', { address: 'A', accountType: 'single' }],
+        ['no key and no account type', { address: 'A' }],
+    ])('counts a row with %s', (_case, row) => {
+        const response = responseFor([usableRow, row])
+
+        const result = decryptPeraWebBackupPayload(response, KEY, CHAIN)
+
+        expect(result.accounts.map(a => a.address)).toEqual(['B'])
+        expect(result.unreadableAccountCount).toBe(1)
+    })
+
+    it.each([
+        ['is not an object', 'row'],
+        ['has neither an address nor a key', { name: 'Empty' }],
+        ['only watches an address', { address: 'A', accountType: 'watch' }],
+        ['is a broken copy of an account that was read', { address: 'B' }],
+    ])('neither lists nor counts a row that %s', (_case, row) => {
+        const response = responseFor([usableRow, row])
+
+        const result = decryptPeraWebBackupPayload(response, KEY, CHAIN)
+
+        expect(result.accounts.map(a => a.address)).toEqual(['B'])
+        expect(result.unreadableAccountCount).toBe(0)
+    })
+
+    it('returns no accounts and the count when every row is unreadable', () => {
+        const response = responseFor([
+            { address: 'A' },
+            { privateKey: seedKey },
+        ])
+
+        const result = decryptPeraWebBackupPayload(response, KEY, CHAIN)
+
+        expect(result).toEqual({ accounts: [], unreadableAccountCount: 2 })
+    })
+
+    it('reports MalformedPayload when the only rows are watched addresses', () => {
+        const response = responseFor([{ address: 'A', accountType: 'watch' }])
+
+        expect(() => decryptPeraWebBackupPayload(response, KEY, CHAIN)).toThrow(
+            PeraWebImportErrorReason.MalformedPayload,
+        )
     })
 
     it('decodes each key through the chain adapter, allowing the legacy comma form', () => {
@@ -147,6 +197,7 @@ describe('decryptPeraWebBackupPayload', () => {
         const result = decryptPeraWebBackupPayload(response, KEY, CHAIN)
 
         expect(result.accounts.map(a => a.address)).toEqual(['B'])
+        expect(result.unreadableAccountCount).toBe(1)
     })
 
     it('reports EmptyContent when the API response is empty', () => {

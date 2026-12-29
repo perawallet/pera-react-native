@@ -44,6 +44,8 @@ export type SecureBackupAccount = {
 
 export type SecureBackupPayload = {
     accounts: SecureBackupAccount[]
+    /** Rows that should have been accounts and couldn't be read. */
+    unreadableAccountCount: number
     providerName: Nullable<string>
     deviceId: Nullable<string>
 }
