@@ -327,7 +327,6 @@ describe('useCardAutoFundingSigningScreen', () => {
         await act(async () => result.current.handleApprove())
         expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(true)
 
-        // The screen stays mounted under the dashboard it redirects to.
         redirect.isRedirecting = false
         rerender()
         expect(result.current.isComplete).toBe(true)
