@@ -1140,7 +1140,7 @@ describe('Ethereum broadcaster adapter', () => {
                     responses: {
                         eth_sendRawTransaction: new EvmRpcErrorFixture(
                             -32000,
-                            'transaction underpriced',
+                            'insufficient funds',
                         ),
                     },
                 }),
@@ -1153,6 +1153,7 @@ describe('Ethereum broadcaster adapter', () => {
             ).rejects.toMatchObject({
                 classification: 'unknown-outcome',
                 isUnanswered: true,
+                nodeError: { code: EvmErrorCode.INSUFFICIENT_FUNDS },
             })
         })
 
