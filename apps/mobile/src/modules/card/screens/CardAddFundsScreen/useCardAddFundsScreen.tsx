@@ -203,10 +203,13 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         if (isUsdc) {
             if (!fundingAccount) return
 
-            const hasConsentHeld = watchConsent()
-            cardFunnel.depositStarted('direct', amountDecimal)
-            void runOnce(() =>
-                deposit({ account: fundingAccount, amount: amountDecimal })
+            void runOnce(() => {
+                const hasConsentHeld = watchConsent()
+                cardFunnel.depositStarted('direct', amountDecimal)
+                return deposit({
+                    account: fundingAccount,
+                    amount: amountDecimal,
+                })
                     .then(() => {
                         if (hasConsentHeld())
                             cardFunnel.depositCompleted('direct')
@@ -226,8 +229,8 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
                         await showDepositError(error)
                         // Left open, the same amount would count as a retry of this one.
                         if (isCardOutcomeUnknown(error)) navigation.goBack()
-                    }),
-            )
+                    })
+            })
             return
         }
 

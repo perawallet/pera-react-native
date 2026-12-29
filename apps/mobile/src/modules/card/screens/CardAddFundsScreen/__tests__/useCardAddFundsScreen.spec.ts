@@ -395,6 +395,7 @@ describe('useCardAddFundsScreen', () => {
             })
 
             expect(mockDeposit).toHaveBeenCalledTimes(1)
+            expect(mockFunnel.depositStarted).toHaveBeenCalledTimes(1)
 
             await act(async () => held.settle(failure))
             await act(async () => result.current.handleDeposit())
