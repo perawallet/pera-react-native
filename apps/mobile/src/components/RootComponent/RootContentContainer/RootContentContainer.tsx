@@ -20,7 +20,7 @@ import ErrorBoundary from 'react-native-error-boundary'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { logger } from '@perawallet/wallet-core-shared'
 import { useNetworkStatusListener } from '@modules/network'
-import { WebViewOverlay } from '@modules/webview/shell'
+import { UndeliveredReplyNotice, WebViewOverlay } from '@modules/webview/shell'
 import { PromptContainer } from '@modules/prompts'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNetworkLabel } from '@hooks/useNetworkLabel'
@@ -74,6 +74,7 @@ export const RootContentContainer = ({
                 <PWView style={styles.content}>
                     <MainRoutes />
                     <WebViewOverlay />
+                    <UndeliveredReplyNotice />
                     {/* After WebViewOverlay so a deep-link pairing scrim
                         paints above the in-app browser too. */}
                     <PairingProgressOverlay />

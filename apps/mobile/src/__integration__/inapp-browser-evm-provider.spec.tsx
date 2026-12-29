@@ -67,6 +67,14 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 import { ConnectionsProvider } from '@modules/connections/shell'
 import { SigningOverlays } from '@modules/signing/shell'
 import { webViewDappTransport } from '@modules/webview'
+import { useEip1193Bridge } from '@modules/webview/components/PWWebView/useEip1193Bridge'
+import { UndeliveredReplyNotice } from '@modules/webview/components/UndeliveredReplyNotice'
+import { useUndeliveredReplyStore } from '@modules/webview/hooks/useUndeliveredReplyStore'
+import {
+    claimReplyReceipt,
+    createReplyReceipt,
+    type ReplyReceipt,
+} from '@modules/webview/utils/replyReceipts'
 
 const { RPC_URL } = vi.hoisted(() => ({
     RPC_URL: 'https://mainnet.rpc.test/',
@@ -90,6 +98,22 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
                 : actual.chainEndpointsFor(chainId),
     }
 })
+
+vi.mock('@modules/webview/utils/replyReceipts', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@modules/webview/utils/replyReceipts')
+        >()
+    return { ...actual, createReplyReceipt: vi.fn(actual.createReplyReceipt) }
+})
+
+/** Settles only once the receipt is claimed; a lost one reads false in the end. */
+const expectReceiptClaimed = async () => {
+    const receipt = vi.mocked(createReplyReceipt).mock.results.at(-1)
+        ?.value as ReplyReceipt
+    await expect(receipt.arrived).resolves.toBe(true)
+    await act(async () => {})
+}
 
 const ORIGIN = 'https://app.uniswap.org'
 const CONNECTION_ID = `dapp-eip1193:${ORIGIN}`
@@ -129,7 +153,24 @@ const CaptureRegistry = () => {
 }
 
 const inject = vi.fn()
-const page = { currentUrl: () => `${ORIGIN}/swap`, inject }
+const page = {
+    currentUrl: () => `${ORIGIN}/swap`,
+    inject,
+    reportAnswer: vi.fn(),
+}
+
+// The browser's own wiring, for the requests whose answer it must account for.
+const bridgeInject = vi.fn()
+const bridgeWebview = { current: { injectJavaScript: bridgeInject } } as never
+const bridge: { current?: ReturnType<typeof useEip1193Bridge> } = {}
+const BrowserBridge = () => {
+    bridge.current = useEip1193Bridge({
+        webview: bridgeWebview,
+        bridgeToken: 'unused',
+        isEnabled: true,
+    })
+    return null
+}
 
 // The once-per-device request FAQ is pre-acknowledged so it cannot open a
 // competing sheet.
@@ -145,7 +186,9 @@ const ConnectionsWithSigning = () => {
     return (
         <ConnectionsProvider>
             <CaptureRegistry />
+            <BrowserBridge />
             <SigningOverlays />
+            <UndeliveredReplyNotice />
         </ConnectionsProvider>
     )
 }
@@ -203,9 +246,52 @@ const request = (
                 hasUserActivation,
                 request: { jsonrpc: '2.0', id, method, params },
             },
-            `${ORIGIN}/swap`,
+            { sourceUrl: `${ORIGIN}/swap` },
         )
     })
+
+/** Runs what the bridge injected in a page still on the site, listing answers. */
+const answersOnLivePage = (): unknown[] => {
+    const delivered: unknown[] = []
+    for (const [script] of bridgeInject.mock.calls) {
+        new Function('window', 'location', String(script))(
+            {
+                __peraEip1193Deliver: (answer: unknown) =>
+                    delivered.push(answer),
+                ReactNativeWebView: {
+                    postMessage: (message: string) =>
+                        claimReplyReceipt(JSON.parse(message)),
+                },
+            },
+            { origin: ORIGIN },
+        )
+    }
+    return delivered
+}
+
+/** Asks for a signature through the bridge and waits for its review. */
+const askToSign = async (hasPageLeft: () => boolean) => {
+    act(() => {
+        bridge.current!.handleMessage(
+            {
+                provider: 'eip1193',
+                token: 'unused',
+                hasUserActivation: true,
+                request: {
+                    jsonrpc: '2.0',
+                    id: 'sign',
+                    method: 'personal_sign',
+                    params: [HELLO_WORLD_HEX, SENDER],
+                },
+            },
+            { sourceUrl: `${ORIGIN}/swap`, hasPageLeft },
+        )
+    })
+    await waitFor(
+        () => expect(screen.getByTestId(CONFIRM_SLIDE)).toBeTruthy(),
+        { timeout: 15_000 },
+    )
+}
 
 const connect = async () => {
     request('connect', 'eth_requestAccounts')
@@ -239,6 +325,7 @@ describe('Flow: an EVM dApp in the in-app browser', () => {
         useSigningStore.getState().resetState()
         resetTestKeystore()
         useAccountsStore.getState().setAccounts([ETHEREUM_ACCOUNT])
+        useUndeliveredReplyStore.getState().clearNotices()
         await getProvider().connections.store.clear()
         resetConnectionPairingStateForTesting()
         vi.clearAllMocks()
@@ -324,6 +411,65 @@ describe('Flow: an EVM dApp in the in-app browser', () => {
         fireEvent.click(screen.getByTestId(CONFIRM_SLIDE))
 
         expect((await answerOf('sign')).result).toBe(VIEM_HELLO_WORLD)
+    })
+
+    it('Given the page has left during a personal_sign review, when the user confirms, then it is signed and the user is told', async () => {
+        await connect()
+        let hasLeft = false
+        await askToSign(() => hasLeft)
+        hasLeft = true
+
+        fireEvent.click(screen.getByTestId(CONFIRM_SLIDE))
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('undelivered-reply-notice'),
+                ).toBeTruthy()
+            },
+            { timeout: 15_000 },
+        )
+        expect(kmsCore.sign).toHaveBeenCalled()
+        expect(bridgeInject).not.toHaveBeenCalled()
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([
+            expect.objectContaining({
+                kind: 'signature',
+                reviewSheetId: expect.any(String),
+            }),
+        ])
+    })
+
+    it('Given the page is still there, when the user confirms a personal_sign, then it is answered and no notice is shown', async () => {
+        await connect()
+        await askToSign(() => false)
+
+        fireEvent.click(screen.getByTestId(CONFIRM_SLIDE))
+
+        await waitFor(() => expect(bridgeInject).toHaveBeenCalled(), {
+            timeout: 15_000,
+        })
+        expect(answersOnLivePage()).toEqual([
+            expect.objectContaining({ id: 'sign', result: VIEM_HELLO_WORLD }),
+        ])
+        await expectReceiptClaimed()
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([])
+        expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
+    }, 30_000)
+
+    it('Given the page has left during a personal_sign review, when the user rejects, then no notice is shown', async () => {
+        await connect()
+        let hasLeft = false
+        await askToSign(() => hasLeft)
+        hasLeft = true
+
+        fireEvent.click(screen.getByTestId('message-signing-reject-button'))
+
+        await waitFor(
+            () => expect(screen.queryByTestId(CONFIRM_SLIDE)).toBeNull(),
+            { timeout: 15_000 },
+        )
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([])
+        expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
     })
 
     describe('wallet_watchAsset', () => {

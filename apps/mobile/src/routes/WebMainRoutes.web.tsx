@@ -64,6 +64,7 @@ import { fullScreenLayout } from '@layouts/index'
 import { headeredScreen } from './screen-options'
 import { ConnectionsProvider } from '@modules/connections/shell'
 import { SigningOverlays } from '@modules/signing/shell'
+import { UndeliveredReplyNotice } from '@modules/webview/web'
 import { MultisigOverlays } from '@modules/multisig/shell'
 import { OverlayErrorFallback } from '@components/RootComponent/OverlayErrorFallback'
 import { navigationRef } from './navigationRef'
@@ -303,6 +304,7 @@ export const WebMainRoutes = ({
                 FallbackComponent={OverlayErrorFallback}
             >
                 <SigningOverlays />
+                <UndeliveredReplyNotice />
                 <MultisigOverlays />
             </ErrorBoundary>
         </NavigationContainer>

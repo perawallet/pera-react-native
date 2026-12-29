@@ -1473,7 +1473,19 @@
             "offline_title": "Vous êtes hors ligne",
             "offline_body": "Cette page ne peut pas se charger sans connexion Internet. Elle se rechargera automatiquement dès votre retour en ligne.",
             "unknown_host": "Site inconnu",
-            "connected_account_a11y": "Compte connecté, touchez pour changer"
+            "connected_account_a11y": "Compte connecté, touchez pour changer",
+            "undelivered": {
+                "signature_title": "La page à l’origine de la demande n’est plus là",
+                "signature_body": "Vous avez approuvé la signature, mais la page qui l’a demandée n’est plus là et ne l’a pas reçue.",
+                "transaction_sent_title": "Votre transaction a été envoyée",
+                "transaction_sent_body": "La page qui l’a demandée n’est plus là et n’a pas reçu la réponse. Votre transaction a quand même été envoyée, ne l’envoyez pas une deuxième fois.",
+                "transaction_unknown_body": "Nous n’avons pas pu confirmer si votre transaction a abouti et la page n’a pas reçu de réponse. Ne l’envoyez pas à nouveau avant d’avoir vérifié votre historique de transactions.",
+                "payment_sent_title": "Votre paiement a été envoyé",
+                "payment_sent_body": "La page de la carte cadeau n’est plus là et n’a pas reçu la réponse. Votre paiement a quand même été envoyé, ne payez pas une deuxième fois.",
+                "gift_card_gone_title": "La page de la carte cadeau n’est plus là",
+                "payment_failed_body": "Votre paiement n’a pas abouti et la page n’a pas reçu la réponse.",
+                "payment_unknown_body": "Nous n’avons pas pu confirmer si votre paiement a abouti et la page n’a pas reçu de réponse. Ne payez pas à nouveau avant d’avoir vérifié votre historique de transactions."
+            }
         },
         "done": "Terminé",
         "save": "Enregistrer",

@@ -11,7 +11,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSettingsHandlers } from '../useSettingsHandlers'
@@ -22,6 +22,7 @@ import {
     lastMessage,
     languageMockValue,
 } from './fixtures'
+import { useUndeliveredReplyStore } from '../../useUndeliveredReplyStore'
 
 vi.mock('react-native-webview', () => ({ default: {} }))
 
@@ -94,6 +95,23 @@ describe('useSettingsHandlers', () => {
                     typeof useLanguage
                 >,
             )
+
+    it.each(['getSettings', 'getPublicSettings'] as const)(
+        'raises no notice when the %s reply is dropped, the person having approved nothing',
+        async method => {
+            const webview = createMockWebview()
+            const { result } = renderHook(() => useSettingsHandlers(webview))
+
+            result.current[method](bridgeMessage('5', method), {
+                ...TRUSTED,
+                hasPageLeft: () => true,
+            })
+            await act(async () => {})
+
+            expect(webview.injectJavaScript).not.toHaveBeenCalled()
+            expect(useUndeliveredReplyStore.getState().notices).toEqual([])
+        },
+    )
 
     describe('getSettings', () => {
         it('answers with the app, device and preference payload', () => {

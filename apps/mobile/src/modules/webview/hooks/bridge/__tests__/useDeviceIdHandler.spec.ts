@@ -23,6 +23,7 @@ import {
     runInPage,
     type MockWebview,
 } from './fixtures'
+import { useUndeliveredReplyStore } from '../../useUndeliveredReplyStore'
 
 vi.mock('react-native-webview', () => ({ default: {} }))
 
@@ -83,6 +84,20 @@ describe('useDeviceIdHandler', () => {
             JSON.stringify({ action: 'getDeviceId', payload: 'device-id' }),
         ])
         expect(pushedTo(webview, 'https://evil.example')).toEqual([])
+    })
+
+    it('raises no notice when the reply is dropped, the person having approved nothing', async () => {
+        const webview = createMockWebview()
+        const { result } = renderHook(() => useDeviceIdHandler(webview, true))
+
+        result.current(bridgeMessage('gd-left', 'getDeviceId'), {
+            ...TRUSTED,
+            hasPageLeft: () => true,
+        })
+        await act(async () => {})
+
+        expect(webview.injectJavaScript).not.toHaveBeenCalled()
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([])
     })
 
     it('answers only the page that asked', () => {

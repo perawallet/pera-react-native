@@ -688,10 +688,14 @@ const enqueueSendTransactionRequest = (
                     deps,
                     () => signRequest,
                 )
-                const answerWithTxId = (txId: string): Promise<void> =>
+                const answerWithTxId = (
+                    txId: string,
+                    details?: { isUnconfirmed: true },
+                ): Promise<void> =>
                     answerSubmitted(deps, message, {
                         type: 'send-transaction',
                         txId,
+                        ...details,
                     })
                 const signRequest: UnsignedTransactionSignRequest = {
                     id: generateOrderedUniqueId(),
@@ -743,17 +747,17 @@ const enqueueSendTransactionRequest = (
                             rejectInBackground(lifecycleMessage, error)
                             return
                         }
-                        await answerWithTxId(txId).catch(
-                            (deliveryError: unknown) => {
-                                logger.warn(
-                                    '[connections] answering an unconfirmed send failed',
-                                    {
-                                        connectionId: message.connectionId,
-                                        error: deliveryError,
-                                    },
-                                )
-                            },
-                        )
+                        await answerWithTxId(txId, {
+                            isUnconfirmed: true,
+                        }).catch((deliveryError: unknown) => {
+                            logger.warn(
+                                '[connections] answering an unconfirmed send failed',
+                                {
+                                    connectionId: message.connectionId,
+                                    error: deliveryError,
+                                },
+                            )
+                        })
                     },
                 }
                 addSignRequest(signRequest)

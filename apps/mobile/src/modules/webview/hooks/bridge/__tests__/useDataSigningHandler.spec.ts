@@ -11,7 +11,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import {
     canSignArbitraryData,
     useAllAccounts,
@@ -26,6 +26,7 @@ import {
 } from '@perawallet/wallet-core-signing'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useDataSigningHandler } from '../useDataSigningHandler'
+import { useUndeliveredReplyStore } from '../../useUndeliveredReplyStore'
 import {
     TRUSTED,
     bridgeMessage,
@@ -452,6 +453,51 @@ describe('useDataSigningHandler', () => {
             expect(injectedScript(webview)).toContain(
                 '"error":{"code":-32603,"message":"An error occurred during signing"}',
             )
+        })
+
+        const answerOnPageThatLeft = async (
+            answer: (request: ArbitraryDataSignRequest) => Promise<unknown>,
+        ) => {
+            let hasLeft = false
+            useUndeliveredReplyStore.getState().clearNotices()
+            const { handle } = render()
+            handle(bridgeMessage('gone', 'requestDataSigning', params), {
+                ...TRUSTED,
+                hasPageLeft: () => hasLeft,
+            })
+            hasLeft = true
+            const request = lastSignRequest<ArbitraryDataSignRequest>()
+            await act(async () => {
+                await answer(request)
+            })
+            return request
+        }
+
+        it('raises a notice, held behind the review sheet, when an approval cannot reach the page', async () => {
+            const request = await answerOnPageThatLeft(r =>
+                r.approve!([
+                    { signature: new Uint8Array([4]), signer: 'addr1' },
+                ]),
+            )
+
+            expect(useUndeliveredReplyStore.getState().notices).toEqual([
+                {
+                    id: expect.any(String),
+                    kind: 'signature',
+                    reviewSheetId: request.id,
+                },
+            ])
+        })
+
+        it.each<
+            [string, (request: ArbitraryDataSignRequest) => Promise<unknown>]
+        >([
+            ['reject', r => r.reject!()],
+            ['failure', r => r.error!(new Error('boom'))],
+        ])('raises no notice for a %s', async (_name, answer) => {
+            await answerOnPageThatLeft(answer)
+
+            expect(useUndeliveredReplyStore.getState().notices).toEqual([])
         })
 
         it.each<

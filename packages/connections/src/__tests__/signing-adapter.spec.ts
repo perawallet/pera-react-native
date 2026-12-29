@@ -2093,8 +2093,31 @@ describe('useConnectionSigningAdapter', () => {
                 expect(message.respond).toHaveBeenCalledExactlyOnceWith({
                     type: 'send-transaction',
                     txId: '0xhash',
+                    isUnconfirmed: true,
                 })
                 expect(message.reject).not.toHaveBeenCalled()
+            })
+
+            it('keeps saying the send is unconfirmed when the answer is replayed', async () => {
+                const message = sendMessage()
+                message.respond.mockRejectedValueOnce(new Error('unreachable'))
+                const adapter = mount()
+                adapter.send(message)
+                await vi.waitFor(() =>
+                    expect(mockAddSignRequest).toHaveBeenCalled(),
+                )
+                await addedRequest().error(unknownOutcome(['0xhash']))
+
+                adapter.send(message)
+
+                await vi.waitFor(() =>
+                    expect(message.respond).toHaveBeenCalledTimes(2),
+                )
+                expect(message.respond).toHaveBeenLastCalledWith({
+                    type: 'send-transaction',
+                    txId: '0xhash',
+                    isUnconfirmed: true,
+                })
             })
 
             it('answers with the error, not a user decline, when no hash is known', async () => {

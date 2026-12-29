@@ -19,18 +19,22 @@
 // re-dispatches this exact envelope onto window.bidaliProvider[event]().
 import type WebView from 'react-native-webview'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { WebviewRecipient } from '@modules/webview'
 import { asBridgeTransport } from '@modules/webview/web'
 
-export const sendBidaliEvent = (
+export const sendBidaliEvent = async (
     webviewRef: React.RefObject<Nullable<WebView>>,
     event: 'paymentSent' | 'paymentCancelled',
-) => {
+    recipient: WebviewRecipient,
+): Promise<boolean> => {
+    const transport = asBridgeTransport(webviewRef.current)
     // Deliberately no `id` field: this is a fire-and-forget JSON-RPC
     // notification (mirroring native's one-way injectJavaScript call) — the
     // content-script listener must not attempt request/response correlation.
-    asBridgeTransport(webviewRef.current)?.postToWebview({
+    transport?.postToWebview({
         jsonrpc: '2.0',
         method: 'bidaliEvent',
         params: { event },
     })
+    return transport !== null && !recipient.hasPageLeft?.()
 }

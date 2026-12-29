@@ -17,7 +17,10 @@ import { RootContentContainer } from '../RootContentContainer'
 const mockDeployment = vi.fn()
 
 vi.mock('@routes/index', () => ({ MainRoutes: () => null }))
-vi.mock('@modules/webview/shell', () => ({ WebViewOverlay: () => null }))
+vi.mock('@modules/webview/shell', () => ({
+    WebViewOverlay: () => null,
+    UndeliveredReplyNotice: () => <div data-testid='notice-mount' />,
+}))
 vi.mock('@modules/walletconnect/shell', () => ({
     PairingProgressOverlay: () => null,
 }))
@@ -50,6 +53,15 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
 describe('RootContentContainer', () => {
     beforeEach(() => {
         mockDeployment.mockReset()
+    })
+
+    // Without it a reply the page never got goes unmentioned on a phone.
+    it('mounts the notice for an undelivered reply', () => {
+        mockDeployment.mockReturnValue('live')
+
+        render(<RootContentContainer fcmToken={null} />)
+
+        expect(screen.getByTestId('notice-mount')).toBeTruthy()
     })
 
     it('shows the network bar when the deployment is not live', () => {

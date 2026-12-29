@@ -585,7 +585,12 @@ describe('useConnectionsProvider', () => {
         renderHook(() => useConnectionsProvider())
         const listener = vi.fn()
         const stop = webViewDappTransport.onRequest(listener)
-        const page = { currentUrl: () => 'https://a.example', inject: vi.fn() }
+        const page = {
+            currentUrl: () => 'https://a.example',
+            inject: vi.fn(),
+            reportAnswer: vi.fn(),
+        }
+        const recipient = { sourceUrl: 'https://a.example' }
         const message = {
             provider: 'eip1193' as const,
             token: 't',
@@ -598,9 +603,9 @@ describe('useConnectionsProvider', () => {
         }
 
         useSecurityStore.getState().setAppLockActive(true)
-        webViewDappTransport.receive(page, message, 'https://a.example')
+        webViewDappTransport.receive(page, message, recipient)
         useSecurityStore.getState().setAppLockActive(false)
-        webViewDappTransport.receive(page, message, 'https://a.example')
+        webViewDappTransport.receive(page, message, recipient)
         stop()
 
         expect(listener.mock.calls.map(([ctx]) => ctx.isWalletLocked)).toEqual([

@@ -1465,7 +1465,19 @@
             "offline_title": "Du bist offline",
             "offline_body": "Diese Seite kann ohne Internet\u00ADverbindung nicht geladen werden. Sie wird automatisch neu geladen, sobald du wieder online bist.",
             "unknown_host": "Unbekannte Website",
-            "connected_account_a11y": "Verbundenes Konto, tippe zum Ändern"
+            "connected_account_a11y": "Verbundenes Konto, tippe zum Ändern",
+            "undelivered": {
+                "signature_title": "Die anfragende Seite ist nicht mehr da",
+                "signature_body": "Du hast die Signatur bestätigt, aber die Seite, die sie angefordert hat, ist nicht mehr da und hat sie nicht erhalten.",
+                "transaction_sent_title": "Deine Transaktion wurde gesendet",
+                "transaction_sent_body": "Die Seite, die sie angefordert hat, ist nicht mehr da und hat keine Antwort erhalten. Deine Transaktion wurde trotzdem gesendet, also sende sie nicht noch einmal.",
+                "transaction_unknown_body": "Wir konnten nicht bestätigen, ob deine Transaktion durchgegangen ist, und die Seite hat keine Antwort erhalten. Sende sie nicht noch einmal, bevor du deinen Transaktions\u00ADverlauf geprüft hast.",
+                "payment_sent_title": "Deine Zahlung wurde gesendet",
+                "payment_sent_body": "Die Geschenkkarten\u00ADseite ist nicht mehr da und hat keine Antwort erhalten. Deine Zahlung wurde trotzdem gesendet, also zahle nicht noch einmal.",
+                "gift_card_gone_title": "Die Geschenkkarten\u00ADseite ist nicht mehr da",
+                "payment_failed_body": "Deine Zahlung wurde nicht ausgeführt, und die Seite hat keine Antwort erhalten.",
+                "payment_unknown_body": "Wir konnten nicht bestätigen, ob deine Zahlung durchgegangen ist, und die Seite hat keine Antwort erhalten. Zahle nicht noch einmal, bevor du deinen Transaktions\u00ADverlauf geprüft hast."
+            }
         },
         "done": "Fertig",
         "save": "Speichern",

@@ -41,7 +41,11 @@ export const INVALID_PARAMS_CODE = -32_602
 export const runInPage = (script: string, origin: string): unknown[] => {
     const posted: unknown[] = []
     new Function('window', 'location', script)(
-        { postMessage: (message: unknown) => posted.push(message) },
+        {
+            postMessage: (message: unknown) => posted.push(message),
+            // Receipts go back to native, never to the page's listeners.
+            ReactNativeWebView: { postMessage: () => {} },
+        },
         { origin },
     )
     return posted

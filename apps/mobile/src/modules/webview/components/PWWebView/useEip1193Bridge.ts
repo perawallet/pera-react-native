@@ -15,6 +15,10 @@ import type WebView from 'react-native-webview'
 import { useChainCapabilityCheck } from '@perawallet/wallet-core-chain-shared'
 import { eip155ChainIds } from '@perawallet/wallet-core-dapp'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { isSignRequestPending } from '@perawallet/wallet-core-signing'
+import { useBottomSheetStore } from '@modules/bottom-sheet'
+import type { WebviewRecipient } from '../../hooks/handlers-shared'
+import { createUndeliveredReplyReporter } from '../../utils/undeliveredReplyReporter'
 import {
     isEip1193PageMessage,
     webViewDappTransport,
@@ -36,7 +40,7 @@ export type UseEip1193BridgeResult = {
     /** Undefined when the page gets no EVM provider: disabled, or no EVM chain accepts dApp connections. */
     injectedScript: Optional<WebViewScript>
     /** True when `data` was an EIP-1193 page message, so the caller must not route it elsewhere. */
-    handleMessage: (data: unknown, sourceUrl: string) => boolean
+    handleMessage: (data: unknown, recipient: WebviewRecipient) => boolean
     trackNavigation: (url: string) => void
 }
 
@@ -59,6 +63,16 @@ export const useEip1193Bridge = ({
             // Re-joined so the lint rule sees a serializer-built script at the sink.
             inject: script =>
                 webview.current?.injectJavaScript(joinWebViewScripts(script)),
+            reportAnswer: (kind, delivered) => {
+                const review = useBottomSheetStore
+                    .getState()
+                    .requests.find(sheet => isSignRequestPending(sheet.id))
+                void createUndeliveredReplyReporter()(
+                    kind,
+                    delivered,
+                    review?.id,
+                )
+            },
         }),
         [webview],
     )
@@ -74,12 +88,12 @@ export const useEip1193Bridge = ({
     )
 
     const handleMessage = useCallback(
-        (data: unknown, sourceUrl: string): boolean => {
+        (data: unknown, recipient: WebviewRecipient): boolean => {
             if (!isEip1193PageMessage(data)) return false
-            urlRef.current = sourceUrl
+            urlRef.current = recipient.sourceUrl ?? ''
             // Forwarded even once the capability is off: the handler then
             // answers 4900, so a page injected before that never hangs.
-            if (isEnabled) webViewDappTransport.receive(page, data, sourceUrl)
+            if (isEnabled) webViewDappTransport.receive(page, data, recipient)
             return true
         },
         [isEnabled, page],

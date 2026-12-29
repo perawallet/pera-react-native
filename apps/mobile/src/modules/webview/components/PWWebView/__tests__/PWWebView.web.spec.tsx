@@ -171,6 +171,7 @@ describe('PWWebView.web', () => {
         expect(handleMessage).toHaveBeenCalledWith(message, {
             securedConnection: true,
             sourceUrl: DISCOVER,
+            hasPageLeft: expect.any(Function),
         })
     })
 
@@ -213,6 +214,7 @@ describe('PWWebView.web', () => {
         expect(handleMessage).toHaveBeenCalledWith(message, {
             securedConnection: true,
             sourceUrl: DISCOVER,
+            hasPageLeft: expect.any(Function),
         })
         expect(showToast).not.toHaveBeenCalled()
     })
@@ -232,6 +234,7 @@ describe('PWWebView.web', () => {
             {
                 securedConnection: true,
                 sourceUrl: DISCOVER,
+                hasPageLeft: expect.any(Function),
                 isAuthenticatedFrame: true,
             },
         )

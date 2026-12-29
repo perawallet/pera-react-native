@@ -153,6 +153,12 @@ const { getAllPressables, isElementDisabled } = await import('@test-utils/rnw')
 const { ConnectionsProvider } = await import('@modules/connections/shell')
 const { SigningOverlays } = await import('@modules/signing/shell')
 const { webViewDappTransport } = await import('@modules/webview')
+const { useEip1193Bridge } =
+    await import('@modules/webview/components/PWWebView/useEip1193Bridge')
+const { UndeliveredReplyNotice } =
+    await import('@modules/webview/components/UndeliveredReplyNotice')
+const { useUndeliveredReplyStore } =
+    await import('@modules/webview/hooks/useUndeliveredReplyStore')
 const { eip1193ConnectionIdOf } = await import('@perawallet/wallet-core-dapp')
 
 const ORIGIN = 'https://app.uniswap.org'
@@ -178,7 +184,24 @@ const ACCOUNT = {
 }
 
 const inject = vi.fn()
-const page = { currentUrl: () => `${ORIGIN}/swap`, inject }
+const page = {
+    currentUrl: () => `${ORIGIN}/swap`,
+    inject,
+    reportAnswer: vi.fn(),
+}
+
+// The browser's own wiring, for the sends whose answer it must account for.
+const bridgeInject = vi.fn()
+const bridgeWebview = { current: { injectJavaScript: bridgeInject } } as never
+const bridge: { current?: ReturnType<typeof useEip1193Bridge> } = {}
+const BrowserBridge = () => {
+    bridge.current = useEip1193Bridge({
+        webview: bridgeWebview,
+        bridgeToken: 'unused',
+        isEnabled: true,
+    })
+    return null
+}
 
 const ConnectionsWithSigning = () => {
     const { setPreference } = usePreferences()
@@ -191,7 +214,9 @@ const ConnectionsWithSigning = () => {
 
     return (
         <ConnectionsProvider>
+            <BrowserBridge />
             <SigningOverlays />
+            <UndeliveredReplyNotice />
         </ConnectionsProvider>
     )
 }
@@ -239,7 +264,7 @@ const request = (
                 request: { jsonrpc: '2.0', id, method, params },
                 ...(icons ? { icons } : {}),
             },
-            `${ORIGIN}/swap`,
+            { sourceUrl: `${ORIGIN}/swap` },
         )
     })
 
@@ -298,6 +323,7 @@ describe('Flow: an EVM dApp on a chain other than Ethereum', () => {
         __resetSigningActorRegistryForTests()
         useSigningStore.getState().resetState()
         resetTestKeystore()
+        useUndeliveredReplyStore.getState().clearNotices()
         simulationPaths.length = 0
         broadcasts.length = 0
         useAccountsStore.getState().setAccounts([ACCOUNT])
@@ -401,6 +427,103 @@ describe('Flow: an EVM dApp on a chain other than Ethereum', () => {
             expect(answer.result).toBeDefined()
         },
     )
+
+    /** Has the bridge ask for a send, then takes the page away under review. */
+    const sendThenLeave = async () => {
+        let hasLeft = false
+        request('connect', 'eth_requestAccounts')
+        await pressWhenEnabled('common.connect.label')
+        expect((await answerOf('connect')).result).toEqual([SENDER])
+        act(() => {
+            bridge.current!.handleMessage(
+                {
+                    provider: 'eip1193',
+                    token: 'unused',
+                    hasUserActivation: true,
+                    request: {
+                        jsonrpc: '2.0',
+                        id: 'send',
+                        method: 'eth_sendTransaction',
+                        params: [
+                            {
+                                from: SENDER,
+                                to: ROUTER,
+                                value: ONE_COIN,
+                                data: SWAP_DATA,
+                            },
+                        ],
+                    },
+                },
+                {
+                    sourceUrl: `${ORIGIN}/swap`,
+                    hasPageLeft: () => hasLeft,
+                },
+            )
+        })
+        await waitFor(
+            () =>
+                expect(
+                    isElementDisabled(screen.getByTestId(TRANSACTION_SLIDE)),
+                ).toBe(false),
+            { timeout: 15_000 },
+        )
+        hasLeft = true
+    }
+
+    const noticeText = (key: string) =>
+        screen.queryByText(`common.webview.undelivered.${key}`)
+
+    it('Given the page has left during a send review, when the user confirms, then it is broadcast and the user is told it was sent', async () => {
+        await sendThenLeave()
+
+        fireEvent.click(screen.getByTestId(TRANSACTION_SLIDE))
+
+        await waitFor(
+            () => expect(noticeText('transaction_sent_body')).toBeTruthy(),
+            { timeout: 15_000 },
+        )
+        expect(broadcasts).toHaveLength(1)
+        expect(bridgeInject).not.toHaveBeenCalled()
+    }, 60_000)
+
+    it('Given the page has left, when the send gets no answer and the user leaves the review, then the notice does not say it was sent', async () => {
+        const submit = vi.fn()
+        server.use(
+            http.post(rpcUrlOf('ethereum'), async ({ request: sent }) => {
+                const { method } = (await sent.clone().json()) as {
+                    method?: string
+                }
+                if (method !== 'eth_sendRawTransaction') return undefined
+                submit()
+                return HttpResponse.error()
+            }),
+        )
+        await sendThenLeave()
+
+        fireEvent.click(screen.getByTestId(TRANSACTION_SLIDE))
+        // A retryable failure leaves the review up, and leaving it is what
+        // answers the page with the hash of a send that may still land.
+        await waitFor(
+            () => {
+                expect(submit).toHaveBeenCalled()
+                expect(
+                    isElementDisabled(
+                        screen.getByTestId('signing_reject_button'),
+                    ),
+                ).toBe(false)
+            },
+            { timeout: 30_000 },
+        )
+        fireEvent.click(screen.getByTestId('signing_reject_button'))
+
+        await waitFor(
+            () => expect(noticeText('transaction_unknown_body')).toBeTruthy(),
+            { timeout: 15_000 },
+        )
+        expect(submit).toHaveBeenCalled()
+        expect(noticeText('transaction_sent_body')).toBeNull()
+        expect(noticeText('transaction_sent_title')).toBeNull()
+    }, 60_000)
 
     it("Given a site that bridged on Base, when it switches to Ethereum and sends the swap step as Uniswap's async submission does, then Pera reviews and broadcasts it on Ethereum", async () => {
         const reviewAndConfirm = async (

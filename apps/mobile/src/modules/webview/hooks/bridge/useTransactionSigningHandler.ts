@@ -15,6 +15,7 @@ import type WebView from 'react-native-webview'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     type SignRequestSource,
+    type TransactionSignRequest,
     useDappSignRequestResolver,
     useEnqueueDappSignRequest,
 } from '@perawallet/wallet-core-signing'
@@ -24,9 +25,11 @@ import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     JsonRpcErrorCode,
+    sendAnswerToWebview,
     sendErrorToWebview,
     sendMessageToWebview,
 } from '../handlers'
+import { createUndeliveredReplyReporter } from '../../utils/undeliveredReplyReporter'
 import type { BridgeHandler } from './types'
 import { useRequiredParams } from './useRequiredParams'
 
@@ -57,6 +60,9 @@ export const useTransactionSigningHandler = (
                     },
                 })
 
+                const report = createUndeliveredReplyReporter()
+                let request: Nullable<TransactionSignRequest> = null
+
                 // Fire-and-forget despite `enqueueSignRequest` being async:
                 // the dispatcher wants a void handler, `resolveSignRequest`'s throw
                 // must reach the catch below synchronously, and the enqueue
@@ -69,13 +75,29 @@ export const useTransactionSigningHandler = (
                     // page can't assert it, so it's what gates the
                     // verification badge.
                     verifiedOrigin: security.sourceUrl ?? undefined,
-                    respondWithResult: result =>
-                        sendMessageToWebview(
-                            message.id,
-                            result,
-                            webview,
-                            security,
-                        ),
+                    respondWithResult: result => {
+                        // No request means nothing to sign, so the person saw
+                        // no review and has nothing to be told about.
+                        if (!request) {
+                            sendMessageToWebview(
+                                message.id,
+                                result,
+                                webview,
+                                security,
+                            )
+                            return
+                        }
+                        void report(
+                            'signature',
+                            sendAnswerToWebview(
+                                message.id,
+                                result,
+                                webview,
+                                security,
+                            ),
+                            request.id,
+                        )
+                    },
                     respondWithReject: () =>
                         sendErrorToWebview(
                             message.id,
@@ -94,6 +116,8 @@ export const useTransactionSigningHandler = (
                         )
                         return true
                     },
+                }).then(enqueued => {
+                    request = enqueued
                 })
             } catch (e) {
                 // Logged at the transport boundary, like the WalletConnect

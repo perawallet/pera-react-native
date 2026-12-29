@@ -1473,7 +1473,19 @@
             "offline_title": "Çevrimdışısın",
             "offline_body": "Bu sayfa internet bağlantısı olmadan yüklenemez. Yeniden çevrimiçi olduğunda kendiliğinden yüklenecek.",
             "unknown_host": "Bilinmeyen site",
-            "connected_account_a11y": "Bağlı hesap, değiştirmek için dokun"
+            "connected_account_a11y": "Bağlı hesap, değiştirmek için dokun",
+            "undelivered": {
+                "signature_title": "İsteği gönderen sayfa artık açık değil",
+                "signature_body": "İmzayı onayladın, ancak imzayı isteyen sayfa artık açık değil ve imzayı almadı.",
+                "transaction_sent_title": "İşlemin gönderildi",
+                "transaction_sent_body": "İşlemi isteyen sayfa artık açık değil ve yanıtı almadı. İşlemin yine de gönderildi, bu yüzden tekrar gönderme.",
+                "transaction_unknown_body": "İşleminin gerçekleşip gerçekleşmediğini doğrulayamadık ve sayfa yanıt almadı. İşlem geçmişini kontrol etmeden tekrar gönderme.",
+                "payment_sent_title": "Ödemen gönderildi",
+                "payment_sent_body": "Hediye kartı sayfası artık açık değil ve yanıtı almadı. Ödemen yine de gönderildi, bu yüzden tekrar ödeme yapma.",
+                "gift_card_gone_title": "Hediye kartı sayfası artık açık değil",
+                "payment_failed_body": "Ödemen gerçekleşmedi ve sayfa yanıtı almadı.",
+                "payment_unknown_body": "Ödemenin gerçekleşip gerçekleşmediğini doğrulayamadık ve sayfa yanıt almadı. İşlem geçmişini kontrol etmeden tekrar ödeme yapma."
+            }
         },
         "done": "Bitti",
         "save": "Kaydet",

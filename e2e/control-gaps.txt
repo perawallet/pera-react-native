@@ -817,6 +817,7 @@ walletconnect: wc_connection_success_return
 walletconnect: wc_connection_url
 walletconnect: wc_evm_account_row
 walletconnect: wc_requested_networks_toggle
+webview: undelivered-reply-done
 webview: webview_account_chip
 webview: webview_back_button
 webview: webview_favorite_button

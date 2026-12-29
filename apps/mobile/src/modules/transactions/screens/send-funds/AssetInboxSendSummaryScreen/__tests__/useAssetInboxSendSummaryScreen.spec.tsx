@@ -162,6 +162,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         isIntegrityRequiredError: (error: unknown) =>
             error instanceof IntegrityRequiredError,
         generateOrderedUniqueId: vi.fn(() => 'webview-id'),
+        registerStore: vi.fn(),
         logger: {
             debug: vi.fn(),
             info: vi.fn(),

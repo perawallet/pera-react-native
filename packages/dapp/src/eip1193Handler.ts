@@ -73,6 +73,7 @@ import {
     type DappAccount,
     type DappRequestContext,
     type DappRespond,
+    type DappResponseDetails,
     type DappTransport,
     type Eip1193Connection,
     type SiteWarningLevel,
@@ -319,8 +320,9 @@ export const createEip1193ConnectionHandler = (
     const deliver = (
         respond: DappRespond,
         response: JsonRpcResponse,
+        details?: DappResponseDetails,
     ): Promise<void> =>
-        respond(response).catch((error: unknown) => {
+        respond(response, details).catch((error: unknown) => {
             logger.warn('[eip1193] response never reached the page', {
                 error,
             })
@@ -682,19 +684,21 @@ export const createEip1193ConnectionHandler = (
     const answerQueued = (
         entry: QueuedRequest,
         response: JsonRpcResponse,
+        details?: DappResponseDetails,
     ): Promise<void> => {
         if (entry.isAnswered) return Promise.resolve()
         entry.isAnswered = true
         disarm(entry)
-        return deliver(entry.respond, response)
+        return deliver(entry.respond, response, details)
     }
 
     const finishQueued = (
         entry: QueuedRequest,
         response: JsonRpcResponse,
+        details?: DappResponseDetails,
     ): Promise<void> => {
         if (entry.isAnswered) return Promise.resolve()
-        const delivered = answerQueued(entry, response)
+        const delivered = answerQueued(entry, response, details)
         if (removeQueued(entry)) void raiseHead(entry.ctx.origin)
         return delivered
     }
@@ -962,7 +966,13 @@ export const createEip1193ConnectionHandler = (
                     )
                     return
                 }
-                await finishQueued(entry, jsonRpcResult(request.id, wire))
+                await finishQueued(
+                    entry,
+                    jsonRpcResult(request.id, wire),
+                    result.type === 'send-transaction' && result.isUnconfirmed
+                        ? { isUnconfirmed: true }
+                        : undefined,
+                )
             },
             reject: async error => {
                 if (isDappUserRejection(error)) {
@@ -1476,7 +1486,7 @@ export const createEip1193ConnectionHandler = (
     ): void => {
         // Params stay out: they carry addresses, calldata and messages to sign.
         // A relayed node's message is its own text and can echo an argument.
-        const respond: DappRespond = response => {
+        const respond: DappRespond = (response, details) => {
             if ('error' in response) {
                 logger.debug('[eip1193] request rejected', {
                     method: request.method,
@@ -1484,7 +1494,7 @@ export const createEip1193ConnectionHandler = (
                     message: response.error.message,
                 })
             }
-            return pageRespond(response)
+            return pageRespond(response, details)
         }
         void dispatch(ctx, request, respond).catch((error: unknown) => {
             // A request that threw between claiming the site's slot and handing

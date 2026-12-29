@@ -1473,7 +1473,19 @@
             "offline_title": "You're offline",
             "offline_body": "This page can't load without an internet connection. It will reload automatically when you're back online.",
             "unknown_host": "Unknown site",
-            "connected_account_a11y": "Connected account, tap to change"
+            "connected_account_a11y": "Connected account, tap to change",
+            "undelivered": {
+                "signature_title": "The page that asked is gone",
+                "signature_body": "You approved the signature, but the page that asked for it is gone and didn't get it.",
+                "transaction_sent_title": "Your transaction was sent",
+                "transaction_sent_body": "The page that asked for it is gone and didn't get the answer. Your transaction was still sent, so don't send it again.",
+                "transaction_unknown_body": "We couldn't confirm whether your transaction went through, and the page didn't get an answer. Don't send it again until you've checked your transaction history.",
+                "payment_sent_title": "Your payment was sent",
+                "payment_sent_body": "The gift card page is gone and didn't get the answer. Your payment was still sent, so don't pay again.",
+                "gift_card_gone_title": "The gift card page is gone",
+                "payment_failed_body": "Your payment didn't go through, and the page didn't get the answer.",
+                "payment_unknown_body": "We couldn't confirm whether your payment went through, and the page didn't get an answer. Don't pay again until you've checked your transaction history."
+            }
         },
         "done": "Done",
         "save": "Save",

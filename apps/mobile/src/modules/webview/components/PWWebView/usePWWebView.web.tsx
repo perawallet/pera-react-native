@@ -178,6 +178,9 @@ export const usePWWebView = ({
 
     const hostRef =
         useRef<Nullable<ReturnType<typeof createDiscoverBridgeHost>>>(null)
+    // Counts the documents the frame has held. With no script in the iframe to
+    // send a receipt, a new one is how a reply knows its asker has gone.
+    const pageGenerationRef = useRef(0)
     const transport = useMemo<WebviewBridgeTransport>(
         () => ({ postToWebview: data => hostRef.current?.post(data) }),
         [],
@@ -217,7 +220,12 @@ export const usePWWebView = ({
     const handleBridgeMessage = (data: unknown): void => {
         // The iframe's origin is fixed for the mount, and the bridge host has
         // already checked the port's origin against it.
-        const security = { securedConnection: isSecure, sourceUrl: url }
+        const generation = pageGenerationRef.current
+        const security = {
+            securedConnection: isSecure,
+            sourceUrl: url,
+            hasPageLeft: () => pageGenerationRef.current !== generation,
+        }
         if (onCustomMessage) {
             onCustomMessage(data, { ...security, isAuthenticatedFrame: true })
             return
@@ -276,6 +284,7 @@ export const usePWWebView = ({
             trustedOrigins,
             onMessage: data => handleBridgeMessageRef.current(data),
             onDisconnect: () => {
+                pageGenerationRef.current += 1
                 if (!isMountedRef.current) return
 
                 const now = Date.now()
@@ -301,6 +310,7 @@ export const usePWWebView = ({
         })
         hostRef.current = host
         return () => {
+            pageGenerationRef.current += 1
             hostRef.current = null
             host.dispose()
         }

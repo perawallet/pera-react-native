@@ -15,7 +15,12 @@ import type {
     JsonRpcRequest,
     JsonRpcResponse,
 } from '../codec'
-import type { DappRequestContext, DappRespond, DappTransport } from '../models'
+import type {
+    DappRequestContext,
+    DappRespond,
+    DappResponseDetails,
+    DappTransport,
+} from '../models'
 
 type Listener = (
     ctx: DappRequestContext,
@@ -30,6 +35,8 @@ export class FakeDappTransport implements DappTransport {
         origin: string
         notification: JsonRpcNotification
     }> = []
+    /** What the wallet said about an answer beyond what the page receives. */
+    readonly details: Array<DappResponseDetails | undefined> = []
     private readonly unreachable = new Set<string>()
     private seq = 0
 
@@ -73,11 +80,12 @@ export class FakeDappTransport implements DappTransport {
         }
         return new Promise<JsonRpcResponse>(resolve => {
             let delivered = false
-            const respond: DappRespond = async response => {
+            const respond: DappRespond = async (response, details) => {
                 if (this.unreachable.has(origin)) {
                     throw new Error(`page at ${origin} is unreachable`)
                 }
                 if (!delivered) {
+                    this.details.push(details)
                     delivered = true
                     resolve(response)
                 }

@@ -25,10 +25,12 @@ const makeWebviewRef = () => {
     return { ref, posts }
 }
 
+const asker = { sourceUrl: 'https://giftcards.bidali.com/checkout' }
+
 describe('bidali-events.web sendBidaliEvent', () => {
     it('posts the bidaliEvent envelope for paymentSent', () => {
         const { ref, posts } = makeWebviewRef()
-        sendBidaliEvent(ref, 'paymentSent')
+        void sendBidaliEvent(ref, 'paymentSent', asker)
         expect(posts).toEqual([
             {
                 jsonrpc: '2.0',
@@ -40,7 +42,7 @@ describe('bidali-events.web sendBidaliEvent', () => {
 
     it('posts the bidaliEvent envelope for paymentCancelled', () => {
         const { ref, posts } = makeWebviewRef()
-        sendBidaliEvent(ref, 'paymentCancelled')
+        void sendBidaliEvent(ref, 'paymentCancelled', asker)
         expect(posts).toEqual([
             {
                 jsonrpc: '2.0',
@@ -50,10 +52,29 @@ describe('bidali-events.web sendBidaliEvent', () => {
         ])
     })
 
-    it('does not throw and posts nothing when the ref is null', () => {
+    it.each([
+        ['there', false, true],
+        ['gone', true, false],
+    ])(
+        'says whether a page that is %s got the event',
+        async (_name, hasLeft, isDelivered) => {
+            const { ref } = makeWebviewRef()
+
+            await expect(
+                sendBidaliEvent(ref, 'paymentSent', {
+                    ...asker,
+                    hasPageLeft: () => hasLeft,
+                }),
+            ).resolves.toBe(isDelivered)
+        },
+    )
+
+    it('counts a null ref as undelivered', async () => {
         const ref = {
             current: null,
         } as React.RefObject<Nullable<WebView>>
-        expect(() => sendBidaliEvent(ref, 'paymentCancelled')).not.toThrow()
+        await expect(
+            sendBidaliEvent(ref, 'paymentCancelled', asker),
+        ).resolves.toBe(false)
     })
 })

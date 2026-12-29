@@ -21,6 +21,7 @@ import {
     type JsonRpcErrorCode,
     type WebviewRecipient,
 } from './handlers-shared'
+import { createReplyReceipt } from '../utils/replyReceipts'
 import { webViewScript } from '../utils/webViewScript'
 
 // Every script compares the origin itself: the page can be replaced between a
@@ -39,6 +40,41 @@ export const sendMessageToWebview = (
     webview?.injectJavaScript(
         webViewScript`if (location.origin === ${origin}) { window.postMessage(${response}); }true;`,
     )
+}
+
+// react-native-webview drops a script's result, so only a receipt posted from
+// inside the origin branch says the asker was there.
+
+/** Answers an approved request; resolves whether the asker got the answer. */
+export const sendAnswerToWebview = async (
+    id: string,
+    payload: unknown,
+    webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
+): Promise<boolean> => {
+    const origin = deliverableOrigin('response', recipient)
+    if (!origin || !webview) return false
+    const response = { id, jsonrpc: '2.0', result: payload }
+    const receipt = createReplyReceipt()
+    logger.debug('Sending webview interface response')
+    webview.injectJavaScript(
+        webViewScript`if (location.origin === ${origin}) { try { window.postMessage(${response}); } finally { window.ReactNativeWebView.postMessage(${receipt.message}); } }true;`,
+    )
+    return receipt.arrived
+}
+
+/** Whether the asker is still there, telling it nothing. */
+export const checkAskingPage = async (
+    webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
+): Promise<boolean> => {
+    const origin = deliverableOrigin('page check', recipient)
+    if (!origin || !webview) return false
+    const receipt = createReplyReceipt()
+    webview.injectJavaScript(
+        webViewScript`if (location.origin === ${origin}) { window.ReactNativeWebView.postMessage(${receipt.message}); }true;`,
+    )
+    return receipt.arrived
 }
 
 export const sendNotificationToWebview = (

@@ -20,6 +20,7 @@ import { usePeraWebviewInterface } from '@modules/webview/hooks/usePeraWebviewIn
 import type { WebviewMessageSecurity } from '@modules/webview/hooks/handlers'
 import { suspendWebViews } from '@modules/webview/hooks/webViewSuspension'
 import { usePWWebView, type PWWebViewProps } from '../usePWWebView'
+import { createReplyReceipt } from '../../../utils/replyReceipts'
 
 const mocks = vi.hoisted(() => ({
     removeWebView: vi.fn(),
@@ -130,6 +131,37 @@ describe('usePWWebView', () => {
         act(() => resume())
         expect(result.current.isSuspended).toBe(false)
     })
+
+    it.each([
+        ['a custom message handler', { onCustomMessage: vi.fn() }],
+        ['the Pera bridge', { enablePeraConnect: true }],
+    ])(
+        'claims a delivery receipt before it can reach %s',
+        async (_name, overrides) => {
+            const receipt = createReplyReceipt()
+            const { result } = renderHook(() =>
+                usePWWebView({ ...baseProps, ...overrides }),
+            )
+            const { onMessage } = result.current.renderWebView().props as {
+                onMessage: (event: unknown) => void
+            }
+
+            act(() => {
+                onMessage({
+                    nativeEvent: {
+                        data: receipt.message,
+                        url: 'https://good.xyz/',
+                    },
+                })
+            })
+
+            await expect(receipt.arrived).resolves.toBe(true)
+            expect(mocks.handleMessage).not.toHaveBeenCalled()
+            if ('onCustomMessage' in overrides) {
+                expect(overrides.onCustomMessage).not.toHaveBeenCalled()
+            }
+        },
+    )
 
     it('hands a custom message over with the posting frame it came from', () => {
         const onCustomMessage = vi.fn()

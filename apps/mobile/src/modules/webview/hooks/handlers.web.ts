@@ -24,6 +24,7 @@ import {
     createRequireSecure,
     sanitizeErrorForWebview,
     type JsonRpcErrorCode,
+    type WebviewRecipient,
 } from './handlers-shared'
 
 export * from './handlers-shared'
@@ -57,6 +58,24 @@ export const sendMessageToWebview = (
         result: payload,
     })
 }
+
+// No script runs in the iframe to send a receipt, so the host's own record of
+// the frame's documents decides.
+export const sendAnswerToWebview = async (
+    messageId: string,
+    payload: unknown,
+    webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
+): Promise<boolean> => {
+    if (!webview) return false
+    sendMessageToWebview(messageId, payload, webview)
+    return !recipient.hasPageLeft?.()
+}
+
+export const checkAskingPage = async (
+    webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
+): Promise<boolean> => !!webview && !recipient.hasPageLeft?.()
 
 export const sendNotificationToWebview = (
     method: string,

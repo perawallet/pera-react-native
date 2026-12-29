@@ -38,10 +38,11 @@ import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     JsonRpcErrorCode,
+    sendAnswerToWebview,
     sendErrorToWebview,
-    sendMessageToWebview,
     type WebviewRecipient,
 } from '../handlers'
+import { createUndeliveredReplyReporter } from '../../utils/undeliveredReplyReporter'
 import type { BridgeHandler } from './types'
 import { useRequiredParams } from './useRequiredParams'
 
@@ -51,38 +52,47 @@ const webviewDataSignRequestBase = (
     messageId: string,
     webview: Nullable<WebView>,
     recipient: WebviewRecipient,
-) => ({
-    id: generateOrderedUniqueId(),
-    chainId,
-    transport: 'callback' as const,
-    sourceType: 'webview' as const,
-    transportId: messageId,
-    approve: async (signed: PeraArbitraryDataSignResult[]) => {
-        sendMessageToWebview(
-            messageId,
-            signed.map(s => encodeToBase64(s.signature)),
-            webview,
-            recipient,
-        )
-    },
-    reject: async () => {
-        sendErrorToWebview(
-            messageId,
-            JsonRpcErrorCode.InternalError,
-            'User rejected',
-            webview,
-            recipient,
-        )
-    },
-    error: async (err: Error) =>
-        sendErrorToWebview(
-            messageId,
-            JsonRpcErrorCode.InternalError,
-            err,
-            webview,
-            recipient,
-        ),
-})
+) => {
+    const id = generateOrderedUniqueId()
+    const report = createUndeliveredReplyReporter()
+    return {
+        id,
+        chainId,
+        transport: 'callback' as const,
+        sourceType: 'webview' as const,
+        transportId: messageId,
+        approve: async (signed: PeraArbitraryDataSignResult[]) => {
+            // Not awaited: a receipt can take seconds and signing is done.
+            void report(
+                'signature',
+                sendAnswerToWebview(
+                    messageId,
+                    signed.map(s => encodeToBase64(s.signature)),
+                    webview,
+                    recipient,
+                ),
+                id,
+            )
+        },
+        reject: async () => {
+            sendErrorToWebview(
+                messageId,
+                JsonRpcErrorCode.InternalError,
+                'User rejected',
+                webview,
+                recipient,
+            )
+        },
+        error: async (err: Error) =>
+            sendErrorToWebview(
+                messageId,
+                JsonRpcErrorCode.InternalError,
+                err,
+                webview,
+                recipient,
+            ),
+    }
+}
 
 export const useDataSigningHandler = (
     webview: Nullable<WebView>,

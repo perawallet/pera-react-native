@@ -11,9 +11,10 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import type { ExternalSignTxnTransport } from '@perawallet/wallet-core-signing'
 import { useTransactionSigningHandler } from '../useTransactionSigningHandler'
+import { useUndeliveredReplyStore } from '../../useUndeliveredReplyStore'
 import {
     TRUSTED,
     bridgeMessage,
@@ -51,6 +52,8 @@ describe('useTransactionSigningHandler', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockResolve.mockReturnValue({ resolved: true })
+        mockEnqueue.mockResolvedValue({ id: 'sign-request-1' })
+        useUndeliveredReplyStore.getState().clearNotices()
     })
 
     const render = () => {
@@ -215,6 +218,96 @@ describe('useTransactionSigningHandler', () => {
 
         expect(mockResolve).not.toHaveBeenCalled()
         expect(injectedScript(webview)).toContain('"code":-32602')
+    })
+
+    const handleOnPageThatLeft = async () => {
+        let hasLeft = false
+        const rendered = render()
+        rendered.handle(
+            bridgeMessage('13-gone', 'requestTransactionSigning', {
+                txns,
+                metadata,
+            }),
+            { ...TRUSTED, hasPageLeft: () => hasLeft },
+        )
+        hasLeft = true
+        // Lets the handler take the request the enqueue resolves to.
+        await act(async () => {})
+        return rendered
+    }
+
+    const notices = () => useUndeliveredReplyStore.getState().notices
+
+    it('raises one notice, held behind the review sheet, when an approval cannot reach the page', async () => {
+        await handleOnPageThatLeft()
+
+        await act(async () => {
+            await lastTransport().respondWithResult(['c2lnbmVk'])
+        })
+
+        expect(notices()).toEqual([
+            {
+                id: expect.any(String),
+                kind: 'signature',
+                reviewSheetId: 'sign-request-1',
+            },
+        ])
+    })
+
+    it.each<[string, (transport: ExternalSignTxnTransport) => unknown]>([
+        ['reject', t => t.respondWithReject()],
+        ['failure', t => t.respondWithError(new Error('boom'))],
+    ])('raises no notice for a %s', async (_name, answer) => {
+        await handleOnPageThatLeft()
+
+        await act(async () => {
+            answer(lastTransport())
+        })
+
+        expect(notices()).toEqual([])
+    })
+
+    it('raises no notice when there was nothing to sign, which the person never saw', async () => {
+        mockEnqueue.mockImplementation(
+            async (_resolved, transport: ExternalSignTxnTransport) => {
+                await transport.respondWithResult([null])
+                return null
+            },
+        )
+        const { webview, handle } = render()
+
+        handle(
+            bridgeMessage('13-empty', 'requestTransactionSigning', {
+                txns,
+                metadata,
+            }),
+            { ...TRUSTED, hasPageLeft: () => true },
+        )
+        await act(async () => {})
+
+        expect(webview.injectJavaScript).not.toHaveBeenCalled()
+        expect(notices()).toEqual([])
+    })
+
+    it('answers a request with nothing to sign without asking for a receipt', async () => {
+        mockEnqueue.mockImplementation(
+            async (_resolved, transport: ExternalSignTxnTransport) => {
+                await transport.respondWithResult([null])
+                return null
+            },
+        )
+        const { webview, handle } = render()
+
+        handle(
+            bridgeMessage('13-nothing', 'requestTransactionSigning', {
+                txns,
+                metadata,
+            }),
+            TRUSTED,
+        )
+
+        expect(injectedScript(webview)).toContain('"result":[null]')
+        expect(injectedScript(webview)).not.toContain('peraReceipt')
     })
 
     it.each<[string, (transport: ExternalSignTxnTransport) => unknown]>([

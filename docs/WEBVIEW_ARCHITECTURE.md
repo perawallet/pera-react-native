@@ -52,7 +52,9 @@ sent `version=5` as a query param; RN does not) and not off the injected
   only while the page is on the origin it is meant for. The injected script
   compares `location.origin` itself, because the page can be replaced between a
   check in the app and the script running. A `targetOrigin` on `postMessage`
-  would not do, since a page can replace `window.postMessage` and read it.
+  would not do, since a page can replace `window.postMessage` and read it. What
+  the person is told when an approved reply is not delivered is in
+  [When the asking page is gone](#when-the-asking-page-is-gone).
 - No camera, microphone or location for a page on Android: the
   `react-native-webview` patch refuses the request, because the library has no
   per-site prompt there. iOS prompts per site. Flows that need the camera, such
@@ -66,6 +68,52 @@ sent `version=5` as a query param; RN does not) and not off the injected
   only if the library gains a real hook; the controls above are what bound the
   exposure meanwhile, and a MITM gets read access to addresses and the device
   id, never silent signing.
+
+## When the asking page is gone
+
+An approval can outlive the page that asked for it. The signature is still made
+and a gift card payment is still sent, so the person is told the page never heard
+back, and for money, whether it was sent, so that they do not pay twice. This
+covers the in-app browser's signing requests, its EVM signing and transaction
+requests, and the gift card checkout.
+
+On a phone the app learns this from a receipt: the delivery script posts back a
+one-time value, from inside the origin check, so only the asker's origin ever
+holds it. Navigation events cannot answer the question. iOS fires `onLoadStart`
+before a navigation is allowed, has no commit event and never reports an
+abandoned one, a page can trigger the finish events with `pushState`, and none
+of them is ordered against `injectJavaScript`. A receipt still missing after a
+timeout means the page is gone, but never while the app is in the background,
+where a webview may not run the script until the app is back. The extension
+cannot run a script in its iframe, so there it counts the documents the frame
+has held.
+
+- Nothing a page posts can open a notice or choose its text; it can only confirm
+  a delivery.
+- A notice needs an approval. Rejections, expiries, refusals and automatic
+  answers never open one.
+- "Sent" comes from what the app knows about the submission, never from the page.
+- The notice is a sheet mounted at the root, so closing the webview does not
+  lose it. It waits for the review sheet to close, which after a failed
+  submission is when the person leaves it.
+
+Because silence is the evidence, a page silent past the timeout is treated as
+gone. That is why the signature text never suggests signing again.
+
+An EVM send of unknown outcome is still answered with its hash, so the answer
+carries that it is unconfirmed, and the notice never calls it sent.
+
+Not covered:
+
+- On a phone, a reload or a move to another page of the same site counts as
+  still there. In the extension both normally drop the port, so they count as
+  gone.
+- The app being closed before the notice opens.
+- Connection and network switch approvals, `wallet_watchAsset`, WalletConnect
+  pairings opened from a page (they answer over the relay), and dApps the
+  extension serves in real tabs.
+- In the extension, a same-site reload that reconnects before the old port
+  disconnects, and a page that leaves just as the reply is posted.
 
 ## Method inventory
 

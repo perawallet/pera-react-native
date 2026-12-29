@@ -85,6 +85,12 @@ describe('WebMainRoutes registration', () => {
         expect(registeredRoutes.has('BannersCarouselModal')).toBe(true)
     })
 
+    // The extension's iframe can move to another site while a request is under
+    // review, so the notice for that has to be mounted here too.
+    it('mounts the notice for a reply the framed page never got', () => {
+        expect(webRoutesSource).toMatch(/^\s+<UndeliveredReplyNotice \/>$/m)
+    })
+
     // SwapOverlays, which mounts it on native, never renders on web.
     it('mounts the rule that keeps Swap on the selected account', () => {
         expect(webRoutesSource).toMatch(

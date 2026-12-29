@@ -37,6 +37,7 @@ import { useSelectedChainMode } from '@perawallet/wallet-core-chain-shared'
 import { track, watchConsent } from '@perawallet/wallet-core-device'
 import {
     broadcasterChainAdapters,
+    isSignRequestPastApproval,
     isUnknownOutcomeError,
     useSigningRequest,
 } from '@perawallet/wallet-core-signing'
@@ -54,6 +55,8 @@ import { submitFailureReasonOf } from '@utils/submitFailureReason'
 import type WebView from 'react-native-webview'
 import { Decimal } from 'decimal.js'
 import {
+    checkAskingPage,
+    createUndeliveredReplyReporter,
     generateBridgeToken,
     hasValidBridgeToken,
     isTrustedWebviewOrigin,
@@ -252,6 +255,17 @@ export const useBidaliTransport = (
         track('gift_card_fail', { reason: 'invalid' })
     }, [])
 
+    // Nothing was paid, so a checkout that misses this needs no notice.
+    const tellCancelled = useCallback(
+        (security: WebviewMessageSecurity) =>
+            sendBidaliEvent(webviewRef, 'paymentCancelled', security).catch(
+                (error: unknown) => {
+                    logger.warn('Bidali: payment event not sent', { error })
+                },
+            ),
+        [],
+    )
+
     const handlePaymentRequest = useCallback(
         async (
             params: Record<string, unknown>,
@@ -331,8 +345,18 @@ export const useBidaliTransport = (
                         allowFeeReview: true,
                     })
 
+                const requestId = generateOrderedUniqueId()
+                const report = createUndeliveredReplyReporter()
+                // Not awaited, like every report: a receipt can take seconds.
+                const reportSent = () =>
+                    void report(
+                        'paymentSent',
+                        sendBidaliEvent(webviewRef, 'paymentSent', security),
+                        requestId,
+                    )
+
                 addSignRequest({
-                    id: generateOrderedUniqueId(),
+                    id: requestId,
                     type: 'transactions',
                     transport: 'network',
                     sourceType: 'gift-card',
@@ -342,38 +366,49 @@ export const useBidaliTransport = (
                         description: t('giftCard.signing.source_description'),
                         url: getPeraServicesConfig(scope).bidaliBaseUrl,
                     },
-                    approve: async () => {
-                        sendBidaliEvent(webviewRef, 'paymentSent', security)
-                    },
+                    approve: async () => reportSent(),
                     reject: async () => {
-                        sendBidaliEvent(
-                            webviewRef,
-                            'paymentCancelled',
-                            security,
-                        )
+                        void tellCancelled(security)
                     },
                     error: async error => {
                         if (!isUnknownOutcomeError(error)) {
-                            sendBidaliEvent(
-                                webviewRef,
-                                'paymentCancelled',
-                                security,
+                            // A request that fails validation was never
+                            // approved, so there is no payment to speak of.
+                            if (!isSignRequestPastApproval(requestId)) {
+                                void tellCancelled(security)
+                                return
+                            }
+                            void report(
+                                'paymentFailed',
+                                sendBidaliEvent(
+                                    webviewRef,
+                                    'paymentCancelled',
+                                    security,
+                                ),
+                                requestId,
                             )
                             return
                         }
                         // The checkout stays open: told it was cancelled, it
                         // could take a second payment while this one lands.
-                        if (error.txIds.length === 0) return
-                        try {
-                            await broadcasterChainAdapters
-                                .get(scope.chainId)
-                                .waitForConfirmation(scope, error.txIds)
-                            sendBidaliEvent(webviewRef, 'paymentSent', security)
-                        } catch (cause) {
-                            logger.warn('Bidali: payment not confirmed', {
-                                error: cause,
-                            })
+                        if (error.txIds.length > 0) {
+                            try {
+                                await broadcasterChainAdapters
+                                    .get(scope.chainId)
+                                    .waitForConfirmation(scope, error.txIds)
+                                reportSent()
+                                return
+                            } catch (cause) {
+                                logger.warn('Bidali: payment not confirmed', {
+                                    error: cause,
+                                })
+                            }
                         }
+                        void report(
+                            'paymentUnknown',
+                            checkAskingPage(webviewRef.current, security),
+                            requestId,
+                        )
                     },
                 })
                 if (hasConsentHeld()) {
@@ -388,10 +423,18 @@ export const useBidaliTransport = (
                 logger.error('Bidali: failed to build transaction', {
                     error: e,
                 })
-                sendBidaliEvent(webviewRef, 'paymentCancelled', security)
+                void tellCancelled(security)
             }
         },
-        [account, nativeAsset, addSignRequest, t, scope, reportInvalid],
+        [
+            account,
+            nativeAsset,
+            addSignRequest,
+            t,
+            scope,
+            reportInvalid,
+            tellCancelled,
+        ],
     )
 
     const handleOpenUrl = useCallback((params: Record<string, unknown>) => {

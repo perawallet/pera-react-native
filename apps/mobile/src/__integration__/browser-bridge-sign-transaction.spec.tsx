@@ -27,6 +27,7 @@ import {
     type MockInstance,
 } from 'vitest'
 import { decodeSignedTransaction } from 'algosdk'
+import { act } from '@testing-library/react'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import {
     mockAlgodAccountInformation,
@@ -41,6 +42,13 @@ import {
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { SigningOverlays } from '@modules/signing/shell'
+import { UndeliveredReplyNotice } from '@modules/webview/components/UndeliveredReplyNotice'
+import { useUndeliveredReplyStore } from '@modules/webview/hooks/useUndeliveredReplyStore'
+import {
+    claimReplyReceipt,
+    createReplyReceipt,
+    type ReplyReceipt,
+} from '@modules/webview/utils/replyReceipts'
 import { useTransactionSigningHandler } from '@modules/webview/hooks/bridge/useTransactionSigningHandler'
 import {
     bridgeMessage,
@@ -71,6 +79,22 @@ import {
 import type { WebviewMessageSecurity } from '@modules/webview'
 import type { BridgeHandler } from '@modules/webview/hooks/bridge/types'
 
+vi.mock('@modules/webview/utils/replyReceipts', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@modules/webview/utils/replyReceipts')
+        >()
+    return { ...actual, createReplyReceipt: vi.fn(actual.createReplyReceipt) }
+})
+
+/** Settles only once the receipt is claimed; a lost one reads false in the end. */
+const expectReceiptClaimed = async () => {
+    const receipt = vi.mocked(createReplyReceipt).mock.results.at(-1)
+        ?.value as ReplyReceipt
+    await expect(receipt.arrived).resolves.toBe(true)
+    await act(async () => {})
+}
+
 const PAGE_URL = 'https://discover-mobile.perawallet.app/'
 // The in-memory keystore signs with 64 zero bytes, which the canonical
 // encoding drops; a visible signature survives delivery.
@@ -90,7 +114,12 @@ const renderBrowserBridge = (webview: MockWebview) => {
             prepared.current = true
             setPreference('hasSeenTransactionRequestFAQ', true)
         }, [setPreference])
-        return <SigningOverlays />
+        return (
+            <>
+                <SigningOverlays />
+                <UndeliveredReplyNotice />
+            </>
+        )
     }
     renderWithNavigation(Host, 'BrowserBridgeHost')
     return handle
@@ -108,6 +137,24 @@ const answerTo = (webview: MockWebview, id: string): unknown => {
         }
     }
     return undefined
+}
+
+/** A webview whose page is still the asker: injected scripts run as they land. */
+const createLiveWebview = (): MockWebview => {
+    const webview = createMockWebview()
+    webview.injectJavaScript.mockImplementation((script: string) => {
+        new Function('window', 'location', script)(
+            {
+                postMessage: () => {},
+                ReactNativeWebView: {
+                    postMessage: (message: string) =>
+                        claimReplyReceipt(JSON.parse(message)),
+                },
+            },
+            { origin: new URL(PAGE_URL).origin },
+        )
+    })
+    return webview
 }
 
 const requestedPayment = (): string =>
@@ -152,6 +199,7 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
     })
 
     beforeEach(async () => {
+        useUndeliveredReplyStore.getState().clearNotices()
         drainPendingSignRequests()
         await resetTestDatabase()
         await seedAlgoAsset('mainnet')
@@ -175,7 +223,7 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
 
     it('Given a page asks to sign a payment, when the user confirms the review, then the page is answered with that payment signed', async () => {
         await seedAlgo25Signer()
-        const webview = createMockWebview()
+        const webview = createLiveWebview()
         const handle = renderBrowserBridge(webview)
         const requested = requestedPayment()
 
@@ -192,9 +240,15 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
         const signed = decodeSignedTransaction(decodeFromBase64(slot))
         expect(encodeToBase64(encodeTransactionRaw(signed.txn))).toBe(requested)
         expect(signed.sig).toEqual(VISIBLE_SIGNATURE)
-    })
+        await waitFor(() => {
+            expect(screen.queryByTestId('sign-request-view')).toBeNull()
+        })
+        await expectReceiptClaimed()
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([])
+        expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
+    }, 30_000)
 
-    it('Given the page moved on during the review, when the user confirms, then nothing is posted and no failure is shown', async () => {
+    it('Given the page moved on during the review, when the user confirms, then it is signed, nothing is posted and the user is told', async () => {
         await seedAlgo25Signer()
         const webview = createMockWebview()
         const handle = renderBrowserBridge(webview)
@@ -220,6 +274,36 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
         expect(signSpy).toHaveBeenCalled()
         expect(webview.injectJavaScript).not.toHaveBeenCalled()
         expect(screen.queryByTestId('sign_request_failure_done')).toBeNull()
+        await waitFor(() => {
+            expect(screen.getByTestId('undelivered-reply-notice')).toBeTruthy()
+        })
+        fireEvent.click(screen.getByTestId('undelivered-reply-done'))
+        await waitFor(() => {
+            expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
+        })
         warnSpy.mockRestore()
+    })
+
+    it('Given the page moved on during the review, when the user rejects, then no notice is shown', async () => {
+        await seedAlgo25Signer()
+        const webview = createMockWebview()
+        const handle = renderBrowserBridge(webview)
+        let hasLeft = false
+
+        await askToSign(handle, requestedPayment(), {
+            hasPageLeft: () => hasLeft,
+        })
+        hasLeft = true
+        fireEvent.click(screen.getByTestId('signing_reject_button'))
+
+        await waitFor(
+            () => {
+                expect(screen.queryByTestId('sign-request-view')).toBeNull()
+            },
+            { timeout: 10_000 },
+        )
+        expect(signSpy).not.toHaveBeenCalled()
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([])
+        expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
     })
 })
