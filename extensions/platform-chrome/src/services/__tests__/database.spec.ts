@@ -310,6 +310,56 @@ describe('ChromeDatabaseService', () => {
         expect(execCallCount).toBe(2)
     })
 
+    const runAgainstDeafFirstExec = async (statement: string) => {
+        const sent: string[] = []
+        fake.messageListeners.add((message, _sender, sendResponse) => {
+            const msg = message as DbMessage
+            if (msg?.scope !== DB_SCOPE) return undefined
+            if (msg.kind === 'ping') {
+                sendResponse({ ok: true, ready: true })
+                return undefined
+            }
+            if (msg.kind === 'exec') {
+                sent.push(msg.sql)
+                if (sent.length === 1) return true
+                sendResponse({ ok: true, rows: [] })
+            }
+            return undefined
+        })
+        const service = new ChromeDatabaseService({
+            execTimeoutMs: 20,
+            readyPollIntervalMs: 5,
+            readyWaitTimeoutMs: 500,
+        })
+        const db = await service.getDatabase('pera.db')
+        const outcome = await db.run(sql.raw(statement)).then(
+            () => 'ran',
+            (error: Error & { cause?: Error }) => error.cause?.message,
+        )
+        return { sent, outcome }
+    }
+
+    it.each([
+        'DELETE FROM "accounts"',
+        'delete from "accounts"',
+        'DELETE FROM accounts;',
+    ])('does not resend a whole-table delete: %s', async statement => {
+        const { sent, outcome } = await runAgainstDeafFirstExec(statement)
+
+        expect(sent).toEqual([statement])
+        expect(outcome).toBe('db exec timed out')
+    })
+
+    it.each([
+        'DELETE FROM "accounts" WHERE "address" = 1',
+        'delete from "accounts" where "address" = 1',
+    ])('resends a delete that names its rows: %s', async statement => {
+        const { sent, outcome } = await runAgainstDeafFirstExec(statement)
+
+        expect(sent).toEqual([statement, statement])
+        expect(outcome).toBe('ran')
+    })
+
     it('marshals Uint8Array and bigint through the wire (encode before send, decode on the way back)', async () => {
         const bytesParam = new Uint8Array([1, 2, 3, 4])
         const bigintParam = 9_007_199_254_740_993n // beyond Number precision

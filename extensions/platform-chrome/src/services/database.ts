@@ -44,6 +44,10 @@ const READY_POLL_INTERVAL_MS = 250
 // only avoids hammering the service worker every poll tick.
 const ENSURE_OFFSCREEN_RETRY_MS = 3000
 
+// No WHERE: a resend arrives seconds later and would also take the rows that
+// another page wrote in between, such as a new wallet's.
+const WHOLE_TABLE_DELETE = /^\s*delete\s+from\s+("[^"]+"|`[^`]+`|\w+)\s*;?\s*$/i
+
 const READY_WAIT_TIMEOUT_MS = 15_000
 // Longer than the poll interval: a host busy with a statement answers late.
 const PING_TIMEOUT_MS = 2000
@@ -110,7 +114,8 @@ class DatabaseHostUnavailableError extends AppError {
  * short-circuits messaging and executes locally.
  *
  * Error posture (per the design spec): exec has a timeout with ONE retry
- * after asking the service worker to (re)create the offscreen document.
+ * after asking the service worker to (re)create the offscreen document, except
+ * for a delete of a whole table.
  */
 export class ChromeDatabaseService implements DatabaseService {
     private readonly execTimeoutMs: number
@@ -189,8 +194,13 @@ export class ChromeDatabaseService implements DatabaseService {
             //
             // A timeout is ambiguous — the write may already have landed
             // host-side — but every schema here upserts idempotently, so
-            // retrying one is safe.
-            if (error instanceof DbExecFailedError) throw error
+            // repeating one of those is safe.
+            if (
+                error instanceof DbExecFailedError ||
+                WHOLE_TABLE_DELETE.test(sql)
+            ) {
+                throw error
+            }
             await this.ensureHostAvailable()
             return this.execOnce(name, sql, params, method)
         }
