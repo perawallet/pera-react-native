@@ -10,8 +10,18 @@
  limitations under the License
  */
 
-import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { useEffect, useRef, type ReactNode } from 'react'
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
+import { http, HttpResponse } from 'msw'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
     act,
@@ -24,6 +34,12 @@ import {
 import { server } from '@test-utils/msw-server'
 import { createTestQueryClient } from '@test-utils/render'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
+import {
+    resetTestDatabase,
+    seedAlgoAsset,
+    setupTestDatabase,
+    teardownTestDatabase,
+} from '@test-utils/database-setup'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     useAccountsStore,
@@ -31,12 +47,24 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { usePreferences } from '@perawallet/wallet-core-settings'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
-import { mockAlgodTransactionParams } from '@perawallet/wallet-core-chain-algorand/test-handlers'
+import {
+    mockAlgodAccountInformation,
+    mockAlgodPendingTransaction,
+    mockAlgodSendRawTransaction,
+    mockAlgodStatus,
+    mockAlgodTransactionParams,
+} from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { BidaliAccountSelectionScreen } from '@modules/gift-card/screens/BidaliAccountSelectionScreen'
 import { useBidali } from '@modules/gift-card/hooks/useBidali'
 import { useBidaliTransport } from '@modules/gift-card/hooks/useBidaliTransport'
 import { useGiftCardScope } from '@modules/gift-card/hooks/useGiftCardScope'
+import { SigningOverlays } from '@modules/signing/shell'
+import { UndeliveredReplyNotice } from '@modules/webview/components/UndeliveredReplyNotice'
+import { useUndeliveredReplyStore } from '@modules/webview/hooks/useUndeliveredReplyStore'
+import { claimReplyReceipt } from '@modules/webview/utils/replyReceipts'
 
 import { closestPressable } from '@test-utils/rnw'
 import {
@@ -44,6 +72,11 @@ import {
     registerEthereumChain,
     restoreAlgorandOnlyChains,
 } from '@test-utils/chain-fixtures'
+import {
+    REVIEW_RECEIVER_ADDRESS,
+    REVIEW_SIGNER_ADDRESS,
+    seedAlgo25Signer,
+} from '@test-utils/signing-review'
 import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
 
@@ -289,4 +322,241 @@ describe('Flow: Gift card (Bidali)', () => {
             })
         },
     )
+})
+
+describe('Flow: Gift card (Bidali) payment approved after the checkout left', () => {
+    const paymentSent = vi.fn()
+    const paymentCancelled = vi.fn()
+
+    const checkoutOrigin = (account: WalletAccount): string => {
+        const { result } = renderHook(() => useGiftCardScope(account))
+        return new URL(getPeraServicesConfig(result.current).bidaliBaseUrl)
+            .origin
+    }
+
+    /** Mounts the checkout's bridge and asks it for a payment. */
+    const askToPay = async ({
+        pageOrigin,
+        hasPageLeft,
+    }: {
+        pageOrigin?: string
+        hasPageLeft?: () => boolean
+    } = {}) => {
+        const account = await seedAlgo25Signer()
+        const origin = checkoutOrigin(account)
+        const injectJavaScript = vi.fn((script: string) => {
+            new Function('window', 'location', script)(
+                {
+                    bidaliProvider: { paymentSent, paymentCancelled },
+                    ReactNativeWebView: {
+                        postMessage: (message: string) =>
+                            claimReplyReceipt(JSON.parse(message)),
+                    },
+                },
+                { origin: pageOrigin ?? origin },
+            )
+        })
+        const checkout: {
+            current?: ReturnType<typeof useBidaliTransport>
+        } = {}
+
+        const Checkout = () => {
+            const { setPreference } = usePreferences()
+            const prepared = useRef(false)
+            checkout.current = useBidaliTransport(account, EMPTY_BALANCES)
+            checkout.current.webviewRef.current = {
+                injectJavaScript,
+            } as never
+            useEffect(() => {
+                if (prepared.current) return
+                prepared.current = true
+                setPreference('hasSeenTransactionRequestFAQ', true)
+            }, [setPreference])
+            return (
+                <>
+                    <SigningOverlays />
+                    <UndeliveredReplyNotice />
+                </>
+            )
+        }
+        renderWithNavigation(Checkout, 'BidaliCheckoutHost')
+
+        await act(async () => {
+            checkout.current!.handleMessage(
+                bidaliRPC('bidaliPaymentRequest', {
+                    address: REVIEW_RECEIVER_ADDRESS,
+                    amount: '1.5',
+                    protocol: 'algorand',
+                }),
+                {
+                    securedConnection: false,
+                    sourceUrl: origin,
+                    hasPageLeft,
+                },
+            )
+        })
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByTestId('signing-confirm-slide'),
+                ).toBeTruthy(),
+            { timeout: 10_000 },
+        )
+        return { injectJavaScript }
+    }
+
+    const submit = vi.fn()
+    const nodeAnswers = (respond: () => Response) => {
+        submit.mockImplementation(respond)
+        server.use(http.post('*/v2/transactions', () => submit()))
+    }
+
+    const confirm = () =>
+        fireEvent.click(screen.getByTestId('signing-confirm-slide'))
+
+    const noticeShown = () =>
+        waitFor(
+            () =>
+                expect(
+                    screen.getByTestId('undelivered-reply-notice'),
+                ).toBeTruthy(),
+            { timeout: 30_000 },
+        )
+
+    /** The review sheet keeps a failed submission on screen until dismissed. */
+    const dismissFailure = async () => {
+        const done = await screen.findByTestId(
+            'sign_request_failure_done',
+            {},
+            { timeout: 30_000 },
+        )
+        expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
+        fireEvent.click(done)
+    }
+
+    const expectText = (title: string, body: string) => {
+        expect(
+            screen.getByText(`common.webview.undelivered.${title}`),
+        ).toBeTruthy()
+        expect(
+            screen.getByText(`common.webview.undelivered.${body}`),
+        ).toBeTruthy()
+    }
+
+    beforeAll(setupTestDatabase)
+    afterAll(teardownTestDatabase)
+
+    beforeEach(async () => {
+        drainSigningRequests()
+        await resetTestDatabase()
+        await seedAlgoAsset('mainnet')
+        resetTestKeystore()
+        useAccountsStore.getState().setAccounts([])
+        useUndeliveredReplyStore.getState().clearNotices()
+        vi.clearAllMocks()
+        vi.spyOn(getProvider().key.store, 'sign').mockResolvedValue(
+            new Uint8Array(64).fill(7),
+        )
+        server.use(
+            mockAlgodTransactionParams({ response: { fee: 1000 } }),
+            mockAlgodAccountInformation({
+                address: REVIEW_SIGNER_ADDRESS,
+                response: { amount: 5_000_000, 'min-balance': 100_000 },
+            }),
+            mockAlgodStatus({ response: { 'last-round': 100 } }),
+            mockAlgodSendRawTransaction(),
+        )
+    })
+
+    afterEach(() => {
+        vi.restoreAllMocks()
+        drainSigningRequests()
+        useAccountsStore.getState().setAccounts([])
+    })
+
+    it('Given the checkout moved to another site, when the user confirms, then the payment is submitted once and the user is told it was sent', async () => {
+        nodeAnswers(() => HttpResponse.json({ txId: 'TESTTXID' }))
+        await askToPay({ pageOrigin: 'https://elsewhere.test' })
+
+        confirm()
+
+        await noticeShown()
+        expectText('payment_sent_title', 'payment_sent_body')
+        expect(submit).toHaveBeenCalledTimes(1)
+        expect(paymentSent).not.toHaveBeenCalled()
+        expect(getPendingSignRequests()).toHaveLength(0)
+    }, 180_000)
+
+    it('Given the checkout is still there, when the user confirms, then it is told and no notice is shown', async () => {
+        nodeAnswers(() => HttpResponse.json({ txId: 'TESTTXID' }))
+        await askToPay()
+
+        confirm()
+
+        await waitFor(() => expect(paymentSent).toHaveBeenCalledTimes(1), {
+            timeout: 15_000,
+        })
+        await waitFor(() => {
+            expect(screen.queryByTestId('sign-request-view')).toBeNull()
+        })
+        expect(useUndeliveredReplyStore.getState().notices).toEqual([])
+        expect(screen.queryByTestId('undelivered-reply-notice')).toBeNull()
+    }, 30_000)
+
+    it('Given the checkout has left, when the node refuses the payment, then the notice says it did not go through', async () => {
+        nodeAnswers(() =>
+            HttpResponse.json(
+                {
+                    message:
+                        'TransactionPool.Remember: transaction ABC: overspend',
+                },
+                { status: 400 },
+            ),
+        )
+        let hasLeft = false
+        await askToPay({ hasPageLeft: () => hasLeft })
+        hasLeft = true
+
+        confirm()
+        await dismissFailure()
+
+        await noticeShown()
+        expectText('gift_card_gone_title', 'payment_failed_body')
+        expect(submit).toHaveBeenCalled()
+    }, 60_000)
+
+    it('Given the checkout has left, when the submission gets no answer and the user leaves the review, then the notice does not say it was sent', async () => {
+        nodeAnswers(() => HttpResponse.error())
+        // Dropped from the pool, so the check that follows finds nothing.
+        server.use(
+            mockAlgodPendingTransaction({
+                status: 200,
+                response: { 'pool-error': 'overspend' },
+            }),
+        )
+        let hasLeft = false
+        await askToPay({ hasPageLeft: () => hasLeft })
+        hasLeft = true
+
+        confirm()
+        // A retryable failure leaves the review up, and leaving it is what
+        // hands the unknown outcome back to the checkout.
+        await waitFor(
+            () => {
+                const cancel = screen.queryByText('common.cancel.label')
+                if (cancel) fireEvent.click(cancel)
+                expect(
+                    screen.getByTestId('undelivered-reply-notice'),
+                ).toBeTruthy()
+            },
+            { timeout: 30_000, interval: 500 },
+        )
+
+        expectText('gift_card_gone_title', 'payment_unknown_body')
+        expect(
+            screen.queryByText('common.webview.undelivered.payment_sent_body'),
+        ).toBeNull()
+        expect(paymentSent).not.toHaveBeenCalled()
+        expect(submit).toHaveBeenCalledTimes(1)
+    }, 60_000)
 })
