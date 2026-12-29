@@ -1890,6 +1890,10 @@
         }
     },
     "peraCard": {
+        "escrow_other_network": {
+            "title": "Bu kart başka bir ağda",
+            "body": "Hiçbir şey gönderilmedi. Bu kartı kurduğun ağa geri dön ve tekrar dene."
+        },
         "earlier_transaction_pending": {
             "title": "Henüz gönderilmedi",
             "body": "Önceki bir işlem hâlâ onaylanıyor. Bu işlem gönderilmedi."

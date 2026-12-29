@@ -14,6 +14,7 @@ export {
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
     CardEscrowNotConfiguredError,
+    CardEscrowOtherNetworkError,
     CardOwnerMismatchError,
     CardOwnerUnconfirmedError,
 } from './errors'

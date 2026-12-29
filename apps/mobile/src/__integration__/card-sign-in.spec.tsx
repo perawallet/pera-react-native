@@ -90,9 +90,10 @@ describe('Flow: Card sign in', () => {
         useCardStore.getState().setEscrowCard({
             cardAddress: 'ESCROW_CARD_ADDR',
             ownerAddress: 'FUNDING_ADDR',
+            // The network the app is on: a card from another one doesn't count.
             scope: {
                 chainId: ALGORAND_CHAIN_ID,
-                networkId: 'testnet',
+                networkId: 'mainnet',
             } as const,
             txId: 'TX',
         })

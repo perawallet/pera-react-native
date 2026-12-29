@@ -18,7 +18,10 @@ import {
     useCardStatusQuery,
     useCardStore,
 } from '@perawallet/wallet-core-card'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import type { CardOnboardingStackParamList } from '../../routes/card-onboarding/types'
 
 export type UseStatusCardOnOtherAccountResult = {
@@ -37,7 +40,9 @@ export const useStatusCardOnOtherAccount = (
 ): UseStatusCardOnOtherAccountResult => {
     const { isAuthenticated } = useCardSession(scope)
     const hasEscrowCard = useCardStore(
-        state => state.escrowCardAddress !== null,
+        state =>
+            state.escrowCardAddress !== null &&
+            state.escrowCardScopeKey === toScopeKey(scope),
     )
     const shouldLookForCard = isAuthenticated && !hasEscrowCard
     // The status key is per scope, not per user, and logout only invalidates

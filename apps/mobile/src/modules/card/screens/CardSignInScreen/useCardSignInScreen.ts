@@ -174,7 +174,7 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
     // resume the checklist so the card gets created and bound, unless the
     // backend already holds one made on another device.
     const finishSignIn = useCallback(async () => {
-        let hasEscrowCard = isEscrowCardCreated()
+        let hasEscrowCard = isEscrowCardCreated(scope)
         if (!hasEscrowCard) {
             try {
                 hasEscrowCard =
@@ -219,6 +219,7 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
             params: { screen: 'PeraCardAccount' },
         })
     }, [
+        scope,
         restoreEscrowCardAsync,
         accounts,
         navigation,

@@ -64,7 +64,7 @@ export const useAccountSwitcherActions =
         }, [navigation])
 
         const opensPeraCardInTab = useCallback(
-            () => hasCardSession(cardScope) && isEscrowCardApproved(),
+            () => hasCardSession(cardScope) && isEscrowCardApproved(cardScope),
             [cardScope],
         )
 
@@ -79,7 +79,7 @@ export const useAccountSwitcherActions =
             // Baanx auth finishing doesn't mean the escrow card itself was
             // ever created/approved — send an authenticated-but-incomplete
             // user back into the setup checklist rather than the dashboard.
-            if (!isEscrowCardApproved()) {
+            if (!isEscrowCardApproved(cardScope)) {
                 navigation.navigate('PeraCard', {
                     screen: 'CardOnboarding',
                     params: { screen: 'CardOnboardingStatus', params: {} },

@@ -10,15 +10,19 @@
  limitations under the License
  */
 
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { SubmitAndConfirmParams } from '@perawallet/wallet-core-card'
+import {
+    CardEscrowOtherNetworkError,
+    useCardStore,
+    type SubmitAndConfirmParams,
+} from '@perawallet/wallet-core-card'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
 
 const mocks = vi.hoisted(() => ({
-    escrowCardAddress: 'CARD' as string | null,
     owner: { chains: { algorand: { address: 'OWNER' } } } as unknown,
     pending: null as unknown,
     waitTimeSeconds: 20 as number | null,
@@ -34,9 +38,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@perawallet/wallet-core-card', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-card')),
-    useCardStore: (
-        selector: (state: { escrowCardAddress: string | null }) => unknown,
-    ) => selector({ escrowCardAddress: mocks.escrowCardAddress }),
     useEscrowWithdrawal: () => ({
         buildRequest: mocks.buildRequest,
         buildWithdraw: mocks.buildWithdraw,
@@ -107,7 +108,13 @@ beforeEach(() => {
 describe('useCardWithdraw', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mocks.escrowCardAddress = 'CARD'
+        useCardStore.setState({
+            escrowCardAddress: 'CARD',
+            escrowCardScopeKey: toScopeKey({
+                chainId: 'algorand',
+                networkId: 'testnet',
+            }),
+        })
         mocks.owner = { chains: { algorand: { address: 'OWNER' } } }
         mocks.pending = null
         mocks.waitTimeSeconds = 20
@@ -243,6 +250,31 @@ describe('useCardWithdraw', () => {
         unmount()
         expect(mocks.onLedgerChange).toBeUndefined()
     })
+
+    it.each(['request', 'complete', 'cancel'] as const)(
+        'builds nothing to %s on a card recorded on another network',
+        async step => {
+            useCardStore.setState({
+                escrowCardScopeKey: toScopeKey({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                }),
+            })
+            mocks.pending = pendingCreatedAt(nowSeconds() - 60)
+            const { result } = renderHook(() => useCardWithdraw())
+
+            await act(async () => {
+                await expect(
+                    result.current[step](new Decimal('0.25')),
+                ).rejects.toBeInstanceOf(CardEscrowOtherNetworkError)
+            })
+
+            expect(mocks.submit).not.toHaveBeenCalled()
+            expect(mocks.buildRequest).not.toHaveBeenCalled()
+            expect(mocks.buildWithdraw).not.toHaveBeenCalled()
+            expect(mocks.buildCancel).not.toHaveBeenCalled()
+        },
+    )
 
     it('refuses every step without a card owner in the wallet', async () => {
         mocks.owner = null

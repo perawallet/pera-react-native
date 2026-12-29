@@ -12,6 +12,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import {
+    assertEscrowCardOnScope,
     AutoDrawDelegationRejectedError,
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
@@ -30,6 +31,7 @@ import {
 } from '@modules/card/hooks'
 import { cardFunnel } from '../../utils/cardFunnel'
 import { findCardAccount } from '../../utils/cardAccountAddress'
+import { useCardScope } from '../../hooks/useCardScope'
 
 /**
  * True when the failure is the user declining a signing prompt rather than
@@ -68,6 +70,7 @@ export type UseCardAutoFundingSigningScreenResult = {
  */
 export const useCardAutoFundingSigningScreen =
     (): UseCardAutoFundingSigningScreenResult => {
+        const scope = useCardScope()
         const connectedAddress = useCardStore(
             state => state.connectedFundingSourceAddress,
         )
@@ -105,6 +108,7 @@ export const useCardAutoFundingSigningScreen =
                             'Missing connected account or escrow card address',
                         )
                     }
+                    assertEscrowCardOnScope(scope)
                     await enableAutoDraw(connectedAccount, escrowCardAddress)
                     finish(FundingType.Auto, false)
                 } catch (err) {
@@ -139,6 +143,7 @@ export const useCardAutoFundingSigningScreen =
             }
             void run()
         }, [
+            scope,
             connectedAccount,
             escrowCardAddress,
             isPending,

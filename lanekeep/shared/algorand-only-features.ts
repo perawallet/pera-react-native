@@ -138,6 +138,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/card/screens/CardCreateSigningScreen/useCardCreateSigningScreen.ts',
         'apps/mobile/src/modules/card/screens/CardSignInScreen/useCardSignInScreen.ts',
         'apps/mobile/src/modules/card/screens/PeraCardAccountScreen/usePeraCardAccountScreen.ts',
+        'apps/mobile/src/modules/deeplink/handlers/openCardsDeeplink.ts',
         'apps/mobile/src/modules/onboarding/screens/AddAccountScreen/useAddAccountScreen.ts',
     ]),
     ...entries(BACKUP_FORMAT, [

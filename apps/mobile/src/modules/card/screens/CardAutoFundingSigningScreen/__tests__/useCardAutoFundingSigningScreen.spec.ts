@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -17,7 +18,9 @@ import {
     AutoDrawDelegationRejectedError,
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
+    CardEscrowOtherNetworkError,
     FundingType,
+    useCardStore,
 } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
@@ -44,8 +47,11 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     >('@perawallet/wallet-core-card')
     return {
         ...actual,
-        useCardStore: (selector: (state: typeof cardStoreState) => unknown) =>
-            selector(cardStoreState),
+        useCardStore: Object.assign(
+            (selector: (state: typeof cardStoreState) => unknown) =>
+                selector(cardStoreState),
+            actual.useCardStore,
+        ),
     }
 })
 
@@ -75,6 +81,8 @@ describe('useCardAutoFundingSigningScreen', () => {
         vi.clearAllMocks()
         cardStoreState.connectedFundingSourceAddress = 'ADDR1'
         cardStoreState.escrowCardAddress = 'CARD1'
+        // The network check reads the real store, not the selector above.
+        useCardStore.setState({ escrowCardAddress: null })
         accountsState.accounts = [CONNECTED_ACCOUNT]
         mockEnableAutoDraw.mockResolvedValue(undefined)
     })
@@ -92,6 +100,29 @@ describe('useCardAutoFundingSigningScreen', () => {
             'CARD1',
         )
         expect(mockFinish).toHaveBeenCalledWith(FundingType.Auto, false)
+    })
+
+    it('signs nothing for a card recorded on another network', async () => {
+        useCardStore.setState({
+            escrowCardAddress: 'CARD1',
+            escrowCardScopeKey: toScopeKey({
+                chainId: 'algorand',
+                networkId: 'testnet',
+            }),
+        })
+        const { result } = renderHook(() => useCardAutoFundingSigningScreen())
+
+        act(() => {
+            result.current.handleApprove()
+        })
+
+        await waitFor(() =>
+            expect(mockShowCardError).toHaveBeenCalledWith(
+                expect.any(CardEscrowOtherNetworkError),
+            ),
+        )
+        expect(mockEnableAutoDraw).not.toHaveBeenCalled()
+        expect(mockFinish).not.toHaveBeenCalled()
     })
 
     it('surfaces a failure and lets the user retry', async () => {

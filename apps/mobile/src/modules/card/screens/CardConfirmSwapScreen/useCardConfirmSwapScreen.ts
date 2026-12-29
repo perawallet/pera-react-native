@@ -29,6 +29,7 @@ import {
     type DisplayableAsset,
 } from '@perawallet/wallet-core-assets'
 import {
+    assertEscrowCardOnScope,
     getCardSettlementAssetId,
     isCardConfirmationPending,
     isCardOutcomeUnknown,
@@ -406,18 +407,19 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     const handleConfirm = useCallback(() => {
         const run = async () => {
             setStep('swapping')
-            if (accountAddress) {
-                try {
+            try {
+                // Checked before the swap: USDC bought for a card on another
+                // network couldn't be deposited.
+                assertEscrowCardOnScope(scope)
+                if (accountAddress) {
                     balanceBeforeRef.current =
                         await readUsdcBalance(accountAddress)
-                } catch (error) {
-                    setStep('idle')
-                    logger.error('Card balance read before swap failed', {
-                        error,
-                    })
-                    await showSwapError(error)
-                    return
                 }
+            } catch (error) {
+                setStep('idle')
+                logger.error('Card swap could not start', { error })
+                await showSwapError(error)
+                return
             }
             creditedRef.current = null
             hasConsentHeldRef.current = watchConsent()
@@ -466,6 +468,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         }
         void run()
     }, [
+        scope,
         accountAddress,
         readUsdcBalance,
         executeSwap,

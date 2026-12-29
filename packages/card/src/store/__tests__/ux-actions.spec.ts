@@ -13,7 +13,9 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { FundingType, OnboardingStep } from '../../models'
 import { useCardStore } from '../ux-store'
+import { CardEscrowOtherNetworkError } from '../../api/escrow'
 import {
+    assertEscrowCardOnScope,
     getCardFundingType,
     getCardOnboardingProgress,
     isEscrowCardApproved,
@@ -33,6 +35,14 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
 })
 
 const state = () => useCardStore.getState()
+
+const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+const TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
+
+const onMainnet = {
+    escrowCardAddress: 'ESCROW',
+    escrowCardScopeKey: 'algorand/mainnet',
+} as const
 
 describe('card store readers and actions', () => {
     beforeEach(() => {
@@ -65,13 +75,45 @@ describe('card store readers and actions', () => {
         expect(getCardFundingType()).toBe(FundingType.Auto)
     })
 
-    test('an escrow card is created once it has an address', () => {
-        expect(isEscrowCardCreated()).toBe(false)
+    test('an escrow card is created on the network recorded with it', () => {
+        expect(isEscrowCardCreated(MAINNET)).toBe(false)
 
-        useCardStore.setState({ escrowCardAddress: 'ESCROW' })
+        useCardStore.setState(onMainnet)
 
-        expect(isEscrowCardCreated()).toBe(true)
+        expect(isEscrowCardCreated(MAINNET)).toBe(true)
+        expect(isEscrowCardCreated(TESTNET)).toBe(false)
     })
+
+    test('a recorded card with no network counts for none', () => {
+        useCardStore.setState({
+            escrowCardAddress: 'ESCROW',
+            escrowCardScopeKey: null,
+        })
+
+        expect(isEscrowCardCreated(MAINNET)).toBe(false)
+    })
+
+    test("assertEscrowCardOnScope passes on the card's network and with no card", () => {
+        expect(() => assertEscrowCardOnScope(TESTNET)).not.toThrow()
+
+        useCardStore.setState(onMainnet)
+
+        expect(() => assertEscrowCardOnScope(MAINNET)).not.toThrow()
+    })
+
+    test.each(['algorand/mainnet', null] as const)(
+        'assertEscrowCardOnScope refuses a card recorded on %s',
+        escrowCardScopeKey => {
+            useCardStore.setState({
+                escrowCardAddress: 'ESCROW',
+                escrowCardScopeKey,
+            })
+
+            expect(() => assertEscrowCardOnScope(TESTNET)).toThrow(
+                CardEscrowOtherNetworkError,
+            )
+        },
+    )
 
     test.each([
         { onboardingStep: OnboardingStep.Completed },
@@ -85,21 +127,19 @@ describe('card store readers and actions', () => {
         expect(isCardKnownOnDevice()).toBe(true)
     })
 
-    test('isEscrowCardApproved needs both an address and the approval flag', () => {
+    test('isEscrowCardApproved needs a card on the network and the approval flag', () => {
         useCardStore.setState({
             escrowCardAddress: null,
             escrowCardApproved: true,
         })
-        expect(isEscrowCardApproved()).toBe(false)
+        expect(isEscrowCardApproved(MAINNET)).toBe(false)
 
-        useCardStore.setState({
-            escrowCardAddress: 'ESCROW',
-            escrowCardApproved: false,
-        })
-        expect(isEscrowCardApproved()).toBe(false)
+        useCardStore.setState({ ...onMainnet, escrowCardApproved: false })
+        expect(isEscrowCardApproved(MAINNET)).toBe(false)
 
         useCardStore.setState({ escrowCardApproved: true })
-        expect(isEscrowCardApproved()).toBe(true)
+        expect(isEscrowCardApproved(MAINNET)).toBe(true)
+        expect(isEscrowCardApproved(TESTNET)).toBe(false)
     })
 
     test('the setters write the fields they name', () => {

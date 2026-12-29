@@ -10,11 +10,16 @@
  limitations under the License
  */
 
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { Decimal } from 'decimal.js'
-import { CardEarlierTransactionPendingError } from '@perawallet/wallet-core-card'
+import {
+    CardEarlierTransactionPendingError,
+    CardEscrowOtherNetworkError,
+    useCardStore,
+} from '@perawallet/wallet-core-card'
 import {
     SubmissionError,
     UserRejectedSigningError,
@@ -198,6 +203,13 @@ describe('useCardConfirmSwapScreen', () => {
         setLateResultsAllowed(true)
         vi.clearAllMocks()
         mockNetwork = 'mainnet'
+        useCardStore.setState({
+            escrowCardAddress: 'CARD',
+            escrowCardScopeKey: toScopeKey({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            }),
+        })
         mockSwapParams.current = undefined
         mockSwap.quote = null
         mockSwap.isQuoteFetching = false
@@ -311,6 +323,26 @@ describe('useCardConfirmSwapScreen', () => {
         unmount()
         expect(mockSwapFunnel.leave).toHaveBeenCalledTimes(1)
     })
+
+    it.each([toScopeKey({ chainId: 'algorand', networkId: 'testnet' }), null])(
+        'swaps nothing for a card recorded on %s',
+        async escrowCardScopeKey => {
+            useCardStore.setState({ escrowCardScopeKey })
+            mockSwap.quote = QUOTE
+            const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+            act(() => result.current.handleConfirm())
+
+            await waitFor(() =>
+                expect(mockDepositError).toHaveBeenCalledExactlyOnceWith(
+                    expect.any(CardEscrowOtherNetworkError),
+                ),
+            )
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(mockReadBalance).not.toHaveBeenCalled()
+            expect(result.current.step).toBe('idle')
+        },
+    )
 
     it('says so and stays ready when the balance read before the swap fails', async () => {
         mockSwap.quote = QUOTE
