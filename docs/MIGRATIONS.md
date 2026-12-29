@@ -541,7 +541,8 @@ compares them:
   mark on a used one. The pass removes a marked seed that no account, preserved record, passkey
   credential or stored accounts blob names, and only unmarks the rest. It removes none while the blob
   is quarantined or damaged, since that hydrates as an empty store. The extension removes none: its
-  storage writes can be lost unseen, leaving the mark and not the account.
+  storage writes can be lost unseen, leaving the mark and not the account. It marks HD imports all the
+  same, so the seed of one abandoned there stays, and is not offered as a found wallet.
 - Removal writes a tombstone, then drops the record, then the keys. An interruption leaves a key the
   tombstone lets the next boot delete through `deleteVerified`, so a removed account is never offered
   back.
