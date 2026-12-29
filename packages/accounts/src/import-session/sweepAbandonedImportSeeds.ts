@@ -56,7 +56,7 @@ export const sweepAbandonedImportSeeds = async (
         if (seedId === useHDImportSessionStore.getState().pending?.walletKeyId)
             continue
         try {
-            // Taken only when no other extension context is still making it.
+            // Skipped while whoever is making the seed still holds its lock.
             await withLockIfFree(provisionalSeedLockName(seedId), async () => {
                 // Saved or cancelled since the list was read, or a draft
                 // still on screen here.
