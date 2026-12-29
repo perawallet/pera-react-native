@@ -178,7 +178,11 @@ const ACCOUNT = {
 }
 
 const inject = vi.fn()
-const page = { currentUrl: () => `${ORIGIN}/swap`, inject }
+const page = {
+    currentUrl: () => `${ORIGIN}/swap`,
+    inject,
+    reportAnswer: vi.fn(),
+}
 
 const ConnectionsWithSigning = () => {
     const { setPreference } = usePreferences()
@@ -239,7 +243,7 @@ const request = (
                 request: { jsonrpc: '2.0', id, method, params },
                 ...(icons ? { icons } : {}),
             },
-            `${ORIGIN}/swap`,
+            { sourceUrl: `${ORIGIN}/swap` },
         )
     })
 
