@@ -85,6 +85,16 @@ import {
 import { BASE, ETHEREUM, evmScopeOf } from '../../__tests__/evm-chains'
 import { opStackOracleResponder, unsignedEncodingOf } from './op-stack-oracle'
 
+// Without a key the client leaves Pera's proxy out of its URLs.
+vi.mock('@perawallet/wallet-core-config', async importOriginal => {
+    const original =
+        await importOriginal<typeof import('@perawallet/wallet-core-config')>()
+    return {
+        ...original,
+        config: { ...original.config, backendAPIKey: 'test-api-key' },
+    }
+})
+
 const SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const BYTES = hexToBytes(VIEM_TRANSFER_NONCE_0)
 const HASH = keccak256(VIEM_TRANSFER_NONCE_0)
@@ -1361,6 +1371,52 @@ describe('Ethereum broadcaster adapter', () => {
                 isUnanswered: false,
                 nodeError: { code: EvmErrorCode.INSUFFICIENT_FUNDS },
             })
+        })
+
+        const PROXY_RPC = 'https://mainnet.api.perawallet.app/api/v3/evm/1/rpc'
+        const submitOver = (...urls: string[]) =>
+            submitEthereumTransactions(
+                createEvmClient(
+                    SCOPE,
+                    {
+                        ...testChainContext(),
+                        getEndpoints: () => ({ mainnet: urls }),
+                    },
+                    ETHEREUM,
+                ),
+                [BYTES],
+                ETHEREUM,
+            )
+        const refuseAtProxy = (status: number) =>
+            http.post(PROXY_RPC, () => new HttpResponse(null, { status }))
+
+        it.each([401, 403])(
+            'is answered when the Pera proxy refuses the request with %i',
+            async status => {
+                server.use(refuseAtProxy(status))
+
+                await expect(submitOver(PROXY_RPC)).rejects.toMatchObject({
+                    isUnanswered: false,
+                    nodeError: { code: EvmErrorCode.UNKNOWN },
+                })
+            },
+        )
+
+        it('is unanswered when the Pera proxy refuses after another node never replied', async () => {
+            failWith(() => HttpResponse.error())
+            server.use(refuseAtProxy(403))
+
+            await expect(
+                submitOver(TEST_RPC_URL, PROXY_RPC),
+            ).rejects.toMatchObject({ isUnanswered: true })
+        })
+
+        it('is unanswered when a public node answers 403', async () => {
+            failWith(() => new HttpResponse(null, { status: 403 }))
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({ isUnanswered: true })
         })
 
         it('is answered when the node refused the transaction', async () => {

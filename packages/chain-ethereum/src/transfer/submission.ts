@@ -51,6 +51,7 @@ import {
     evmErrorCodeOf,
     toEvmError,
 } from '../blockchain/errors'
+import { leavesOutcomeOpen } from '../blockchain/utils/evmHttpTransport'
 import {
     hasNodeVerdict,
     isAfterUnconfirmedAttempt,
@@ -163,7 +164,8 @@ export const submitEthereumTransactions = async (
                         classification === 'unknown-outcome' &&
                         (hasLookupFailed ||
                             isAfterUnconfirmedAttempt(error) ||
-                            UNJUDGED_CODES.includes(nodeError.code)),
+                            (leavesOutcomeOpen(error) &&
+                                UNJUDGED_CODES.includes(nodeError.code))),
                 })
             }
         }

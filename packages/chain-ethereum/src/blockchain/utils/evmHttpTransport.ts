@@ -87,6 +87,19 @@ export const isPeraRpcUrl = (url: string): boolean => {
     )
 }
 
+/**
+ * Whether a failed broadcast may still have reached a node. A request that never
+ * left the device or was refused at the door (the proxy's API key and integrity
+ * guard) leaves nothing open.
+ */
+export const leavesOutcomeOpen = (error: unknown): boolean =>
+    !isNotSent(error) &&
+    !(
+        error instanceof HttpRequestError &&
+        isPeraRpcUrl(error.url) &&
+        (error.status === 401 || error.status === 403)
+    )
+
 // Built per request: the integrity token expires and renews while a client lives.
 const fetchWithPeraHeaders = async (
     input: string | URL | Request,
