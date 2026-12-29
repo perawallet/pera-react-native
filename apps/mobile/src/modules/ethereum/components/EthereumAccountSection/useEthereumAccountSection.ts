@@ -11,7 +11,10 @@
  */
 
 import { useCallback, useMemo } from 'react'
+import { hdPathOn } from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { hasPeraService } from '@perawallet/wallet-core-config'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { SheetOption } from '@components/SheetOptionRow'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
@@ -20,17 +23,24 @@ import type { AccountChainSectionProps } from '@modules/accounts'
 
 export type UseEthereumAccountSectionResult = {
     options: SheetOption[]
+    derivationPath: Optional<string>
 }
 
 // The list needs no signer: a watch account can see its approvals, just not revoke them.
 // Hidden where the backend doesn't serve approvals, since the list can't load there.
-export const useHasEthereumAccountSection = ({
-    scope,
-}: AccountChainSectionProps): boolean => {
+const useHasTokenApprovals = (scope: ChainScope): boolean => {
     const hasCapability = useCapability({
         chain: { chainId: scope.chainId, capability: 'tokenApprovals' },
     })
     return hasCapability && hasPeraService(scope, 'approvals')
+}
+
+export const useHasEthereumAccountSection = ({
+    account,
+    scope,
+}: AccountChainSectionProps): boolean => {
+    const hasTokenApprovals = useHasTokenApprovals(scope)
+    return hasTokenApprovals || hdPathOn(account, scope.chainId) !== undefined
 }
 
 export const useEthereumAccountSection = ({
@@ -40,6 +50,7 @@ export const useEthereumAccountSection = ({
 }: AccountChainSectionProps): UseEthereumAccountSectionResult => {
     const { t } = useLanguage()
     const navigation = useAppNavigation()
+    const hasTokenApprovals = useHasTokenApprovals(scope)
 
     const handleOpenTokenApprovals = useCallback(() => {
         onClose()
@@ -47,16 +58,19 @@ export const useEthereumAccountSection = ({
     }, [onClose, navigation, account.id, scope])
 
     const options = useMemo(
-        (): SheetOption[] => [
-            {
-                id: 'token-approvals',
-                icon: 'shield-check',
-                title: t('account_options.token_approvals'),
-                onPress: handleOpenTokenApprovals,
-            },
-        ],
-        [t, handleOpenTokenApprovals],
+        (): SheetOption[] =>
+            hasTokenApprovals
+                ? [
+                      {
+                          id: 'token-approvals',
+                          icon: 'shield-check',
+                          title: t('account_options.token_approvals'),
+                          onPress: handleOpenTokenApprovals,
+                      },
+                  ]
+                : [],
+        [hasTokenApprovals, t, handleOpenTokenApprovals],
     )
 
-    return { options }
+    return { options, derivationPath: hdPathOn(account, scope.chainId) }
 }

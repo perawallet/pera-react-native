@@ -811,7 +811,9 @@
         "rekey_signer_shared": "uma conta compartilhada",
         "rekey_signer_quantum": "uma conta Quantum",
         "type_no_auth": "Sem autorização",
-        "type_unknown": "Conta desconhecida"
+        "type_unknown": "Conta desconhecida",
+        "derivation_path": "Caminho de derivação",
+        "derivation_path_help_evm": "Se outra wallet não mostrar o endereço 0x desta conta depois que você importar sua passphrase de recuperação, use este caminho para encontrá-lo nela. Nem toda wallet permite definir um caminho. O caminho não é secreto e não faz parte da sua passphrase."
     },
     "account_type_info": {
         "standard_title": "Conta Algo25",
@@ -867,7 +869,7 @@
         },
         "compatibility": {
             "title": "Usar esta passphrase em outras wallets",
-            "evm": "Redes compatíveis com Ethereum: wallets BIP39 padrão, como MetaMask, Uniswap ou Rabby, podem importar estas palavras, e o endereço da sua primeira conta será o mesmo. Depois da importação, talvez você veja apenas esse primeiro endereço. Algumas wallets mostram seus outros endereços assim que eles são usados; em outras, você precisará adicioná-los manualmente. Eles aparecem na ordem em que você os criou na Pera.",
+            "evm": "Redes compatíveis com Ethereum: wallets BIP39 padrão, como MetaMask, Uniswap ou Rabby, podem importar estas palavras, e o endereço da sua primeira conta será o mesmo. As outras contas desta Universal Wallet talvez não apareçam, porque muitas wallets usam outro caminho de derivação para elas. Estas palavras continuam controlando essas contas. Para abrir uma delas em outra wallet, essa wallet precisa permitir que você defina o caminho. Para ver o caminho de uma conta, abra as opções dela na Pera e expanda uma rede compatível com Ethereum.",
             "algorand": "Algorand: funciona na Pera e em outras wallets compatíveis com wallets HD de Algorand de 24 palavras. Wallets de Algorand antigas, de 25 palavras, não conseguem importá-la.",
             "algorand_twelve_word": "Algorand: funciona na Pera. Outras wallets de Algorand podem aceitar apenas passphrases de 24 palavras, então confirme que uma wallet aceita 12 palavras antes de depender dela. Wallets de Algorand antigas, de 25 palavras, não conseguem importá-la.",
             "warning": "Qualquer pessoa que tenha estas palavras controla seus fundos em todas as redes. Nunca as digite em um site nem as compartilhe com ninguém."

@@ -174,8 +174,9 @@ capability on as safely as off.
 App code never branches on a chain; it asks the chain's UI for a slot. `ChainUi`
 (`apps/mobile/src/modules/chain-ui/types.ts`) is one family's set: `transactionDetails`,
 `assetDetails`, `collectibleDetails`, `sendConfirmation`, `customNode`, `familyLabel`,
-`accountOptions`, `watchAccountCopy`, `wrongNetworkAddress`, `passphraseCompatibilityKey` and
-`addressSearchPlaceholder`. Each slot is optional, and a reader handles its absence.
+`accountOptions`, `watchAccountCopy`, `wrongNetworkAddress`, `passphraseCompatibilityKey`,
+`derivationPathHelpKey` and `addressSearchPlaceholder`. Each slot is optional, and a reader handles
+its absence.
 
 A single chain may replace only the slots in `ChainUiOverride` (`assetDetails`, `collectibleDetails`,
 `sendConfirmation`, `customNode`, `accountOptions`), since only their readers always hold a chain id.

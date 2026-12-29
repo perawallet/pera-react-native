@@ -811,7 +811,9 @@
         "rekey_signer_shared": "einem Gemeinschafts\u00ADkonto",
         "rekey_signer_quantum": "einem Quantum-Konto",
         "type_no_auth": "Keine Auth",
-        "type_unknown": "Unbekanntes Konto"
+        "type_unknown": "Unbekanntes Konto",
+        "derivation_path": "Ableitungspfad",
+        "derivation_path_help_evm": "Wenn ein anderes Wallet die 0x-Adresse dieses Kontos nach dem Import deiner Wiederherstellungs\u00ADphrase nicht anzeigt, kannst du sie dort mit diesem Pfad finden. Nicht jedes Wallet lässt dich einen Pfad festlegen. Der Pfad ist nicht geheim und gehört nicht zu deiner Wiederherstellungs\u00ADphrase."
     },
     "account_type_info": {
         "standard_title": "Algo25-Konto",
@@ -867,7 +869,7 @@
         },
         "compatibility": {
             "title": "Passphrase in anderen Wallets verwenden",
-            "evm": "Ethereum-kompatible Netzwerke: Standard-BIP39-Wallets wie MetaMask, Uniswap oder Rabby können diese Wörter importieren, und die Adresse deines ersten Kontos stimmt überein. Nach dem Import siehst du eventuell nur diese erste Adresse. Manche Wallets zeigen deine weiteren Adressen an, sobald sie verwendet wurden; in anderen musst du sie manuell hinzufügen. Sie erscheinen in der Reihenfolge, in der du sie in Pera erstellt hast.",
+            "evm": "Ethereum-kompatible Netzwerke: Standard-BIP39-Wallets wie MetaMask, Uniswap oder Rabby können diese Wörter importieren, und die Adresse deines ersten Kontos stimmt überein. Andere Konten in diesem Universal Wallet erscheinen dort möglicherweise nicht, weil viele Wallets dafür einen anderen Ableitungspfad verwenden. Diese Wörter kontrollieren diese Konten weiterhin. Um eines davon in einem anderen Wallet zu öffnen, muss es dich den Pfad festlegen lassen. Den Pfad eines Kontos siehst du in Pera, wenn du seine Optionen öffnest und ein Ethereum-kompatibles Netzwerk aufklappst.",
             "algorand": "Algorand: funktioniert in Pera und anderen Wallets, die Algorand-HD-Wallets mit 24 Wörtern unterstützen. Ältere Algorand-Wallets mit 25 Wörtern können sie nicht importieren.",
             "algorand_twelve_word": "Algorand: funktioniert in Pera. Andere Algorand-Wallets akzeptieren möglicherweise nur Passphrasen mit 24 Wörtern. Prüfe daher, ob ein Wallet 12 Wörter unterstützt, bevor du dich darauf verlässt. Ältere Algorand-Wallets mit 25 Wörtern können sie nicht importieren.",
             "warning": "Wer diese Wörter hat, kontrolliert dein Guthaben in allen Netzwerken. Gib sie niemals auf einer Website ein und teile sie mit niemandem."

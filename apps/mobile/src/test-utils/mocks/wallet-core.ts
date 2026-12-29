@@ -881,6 +881,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                 ? account.custody.hd
                 : undefined,
         ),
+        hdPathOn: vi.fn(() => undefined),
         hardwareDeviceOf: vi.fn((account: any) =>
             account?.custody?.kind === 'hardware'
                 ? {
