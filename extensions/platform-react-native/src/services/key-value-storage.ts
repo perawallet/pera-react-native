@@ -19,6 +19,7 @@ import { createMMKV, type MMKV } from 'react-native-mmkv'
 import {
     checkKeyValueFile,
     DEFAULT_MMKV_ID,
+    forgetKeyValueFileDamage,
     reportKeyValueFileIntegrity,
 } from './key-value-file-integrity'
 
@@ -29,15 +30,22 @@ export class RNKeyValueStorageService implements KeyValueStorageService {
         // The check copies a damaged file aside before MMKV opens it, since
         // MMKV rewrites the file in place. What it reads back depends on the
         // file's history (docs/MIGRATIONS.md, Key-value file); the copy doesn't.
-        const integrity = checkKeyValueFile(DEFAULT_MMKV_ID)
+        const integrity = checkKeyValueFile(DEFAULT_MMKV_ID, true)
         this.mmkv = createMMKV({
             id: DEFAULT_MMKV_ID,
             recoveryStrategy: 'recover-on-error',
         })
         // Recovery can bring back a provisional mark and lose the account
         // saved after it, and the next pass would delete that account's seed.
-        if (integrity === 'preserved' || integrity === 'unpreserved') {
+        if (integrity !== 'intact' && integrity !== 'absent') {
             this.mmkv.remove(PROVISIONAL_SEEDS_STORAGE_KEY)
+        }
+        // Only now: a launch killed before this has to see the damage again.
+        if (
+            integrity === 'preserved' &&
+            this.mmkv.getString(PROVISIONAL_SEEDS_STORAGE_KEY) === undefined
+        ) {
+            forgetKeyValueFileDamage(DEFAULT_MMKV_ID)
         }
         reportKeyValueFileIntegrity(DEFAULT_MMKV_ID, integrity)
     }

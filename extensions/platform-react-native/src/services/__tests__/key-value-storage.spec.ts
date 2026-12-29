@@ -16,18 +16,28 @@ import type { KeyValueFileIntegrity } from '../key-value-file-integrity'
 const mocks = vi.hoisted(() => ({
     integrity: 'intact' as string,
     file: new Map<string, string>(),
+    isRemovalLost: false,
+    check: vi.fn(),
+    forget: vi.fn(),
 }))
 
 vi.mock('../key-value-file-integrity', () => ({
     DEFAULT_MMKV_ID: 'mmkv.default',
-    checkKeyValueFile: () => mocks.integrity,
+    checkKeyValueFile: (id: string, isRemembered: boolean) => {
+        mocks.check(id, isRemembered)
+        return mocks.integrity
+    },
+    forgetKeyValueFileDamage: (id: string) =>
+        mocks.forget(id, mocks.file.has('kms-provisional-seeds')),
     reportKeyValueFileIntegrity: () => {},
 }))
 
 vi.mock('react-native-mmkv', () => ({
     createMMKV: () => ({
         getString: (key: string) => mocks.file.get(key),
-        remove: (key: string) => void mocks.file.delete(key),
+        remove: (key: string) => {
+            if (!mocks.isRemovalLost) mocks.file.delete(key)
+        },
     }),
 }))
 
@@ -37,13 +47,15 @@ const MARKS_KEY = 'kms-provisional-seeds'
 
 describe('RNKeyValueStorageService provisional seed marks', () => {
     beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isRemovalLost = false
         mocks.file.clear()
         mocks.file.set(MARKS_KEY, '["seed-1"]')
         mocks.file.set('accounts-store', '{}')
     })
 
-    it.each<KeyValueFileIntegrity>(['preserved', 'unpreserved'])(
-        'drops the marks after MMKV recovers a damaged file (%s)',
+    it.each<KeyValueFileIntegrity>(['preserved', 'unpreserved', 'unchecked'])(
+        'drops the marks unless the file is known to be good (%s)',
         integrity => {
             mocks.integrity = integrity
 
@@ -54,7 +66,7 @@ describe('RNKeyValueStorageService provisional seed marks', () => {
         },
     )
 
-    it.each<KeyValueFileIntegrity>(['intact', 'absent', 'unchecked'])(
+    it.each<KeyValueFileIntegrity>(['intact', 'absent'])(
         'keeps the marks of a file that is %s',
         integrity => {
             mocks.integrity = integrity
@@ -62,6 +74,36 @@ describe('RNKeyValueStorageService provisional seed marks', () => {
             const storage = new RNKeyValueStorageService()
 
             expect(storage.getItem(MARKS_KEY)).toBe('["seed-1"]')
+            expect(mocks.forget).not.toHaveBeenCalled()
         },
     )
+
+    it('has the damage remembered for the launches after this one', () => {
+        new RNKeyValueStorageService()
+
+        expect(mocks.check).toHaveBeenCalledExactlyOnceWith(
+            'mmkv.default',
+            true,
+        )
+    })
+
+    it('forgets the damage only once the marks are gone', () => {
+        mocks.integrity = 'preserved'
+
+        new RNKeyValueStorageService()
+
+        expect(mocks.forget).toHaveBeenCalledExactlyOnceWith(
+            'mmkv.default',
+            false,
+        )
+    })
+
+    it('keeps the damage note while the marks are still there', () => {
+        mocks.integrity = 'preserved'
+        mocks.isRemovalLost = true
+
+        new RNKeyValueStorageService()
+
+        expect(mocks.forget).not.toHaveBeenCalled()
+    })
 })
