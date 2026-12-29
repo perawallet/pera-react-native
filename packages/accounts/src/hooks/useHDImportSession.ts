@@ -89,7 +89,7 @@ export const useHDImportSession = (
     const setAccounts = useAccountsStore(state => state.setAccounts)
 
     // Not surfaced: a failed removal keeps the provisional mark, so the launch
-    // sweep (`sweepAbandonedImportSeeds`) retries it.
+    // sweep (`sweepAbandonedImportSeeds`) retries it, where one runs.
     const discardSeed = useCallback(
         (walletKeyId: string) =>
             discardUnclaimedImportSeed(walletKeyId, removeKeyAndChildren).catch(
@@ -354,8 +354,10 @@ export const useHDImportSession = (
             }
             const existing = useAccountsStore.getState().accounts
             const next = [...existing, ...committed]
-            setAccounts(next)
+            // Cleared first, with nothing awaited in between: a kill here
+            // leaves an unused seed, never a mark on a saved account's seed.
             clearProvisionalSeed(pending.walletKeyId)
+            setAccounts(next)
             // The store named each account on the way in.
             const stored = useAccountsStore.getState().accounts
             const saved = committed.map(account => ({

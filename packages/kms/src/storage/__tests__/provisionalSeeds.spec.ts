@@ -26,6 +26,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 import {
     clearProvisionalSeed,
+    isSeedMarkedInThisContext,
     markSeedProvisional,
     provisionalSeedLockName,
     readProvisionalSeeds,
@@ -76,6 +77,18 @@ describe('provisional seeds', () => {
         expect(held.has(lockName)).toBe(false)
     })
 
+    it('knows which seeds were marked here and not yet cleared', async () => {
+        await markSeedProvisional('seed-1')
+        items.set('kms-provisional-seeds', ['seed-1', 'from-another-launch'])
+
+        expect(isSeedMarkedInThisContext('seed-1')).toBe(true)
+        expect(isSeedMarkedInThisContext('from-another-launch')).toBe(false)
+
+        clearProvisionalSeed('seed-1')
+
+        expect(isSeedMarkedInThisContext('seed-1')).toBe(false)
+    })
+
     it('reads a malformed record as empty', () => {
         items.set('kms-provisional-seeds', { not: 'a list' })
 
@@ -100,5 +113,6 @@ describe('provisional seeds', () => {
         clearAllStores()
 
         expect(readProvisionalSeeds()).toEqual([])
+        expect(isSeedMarkedInThisContext('seed-1')).toBe(false)
     })
 })

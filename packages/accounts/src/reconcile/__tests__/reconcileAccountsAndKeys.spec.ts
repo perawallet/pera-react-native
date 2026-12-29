@@ -68,6 +68,12 @@ vi.mock('../foundAccounts', () => ({
     buildFoundAccounts: vi.fn(),
 }))
 
+const sweep = vi.hoisted(() => vi.fn())
+
+vi.mock('../../import-session/sweepAbandonedImportSeeds', () => ({
+    sweepAbandonedImportSeeds: sweep,
+}))
+
 const writeBlocked = vi.hoisted(() => ({ value: false }))
 
 vi.mock('../../store', async importOriginal => {
@@ -227,6 +233,7 @@ describe('reconcileAccountsAndKeys', () => {
         kms.provisional = []
         writeBlocked.value = false
         kms.removeKeyTree.mockResolvedValue(undefined)
+        sweep.mockResolvedValue(undefined)
         setKeystore(['seed'], ['key-a', 'seed'])
         // The store waits for its first read, which the app triggers at boot.
         await rehydrateAccountsStore()
@@ -507,6 +514,61 @@ describe('reconcileAccountsAndKeys', () => {
                 reason: 'threw',
             },
         ])
+    })
+
+    test('removes the abandoned seeds before judging which keys are unused', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['abandoned'])
+        sweep.mockImplementation(async remove => {
+            await remove('abandoned')
+            setKeystore(['seed'], ['key-a', 'seed'])
+        })
+
+        const result = await reconcileAccountsAndKeys({
+            undecodableKeyRecordCount: 0,
+        })
+
+        expect(kms.removeKeyTree).toHaveBeenCalledExactlyOnceWith(
+            'abandoned',
+            expect.any(Function),
+        )
+        expect(result?.foundAccounts).toEqual([])
+    })
+
+    test('sweeps only after the interrupted removals are finished', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['raw-1'])
+        useAccountRemovalTombstoneStore.setState({
+            tombstones: [{ accountId: 'x', keyIds: ['raw-1'], seedIds: [] }],
+        })
+        let keysAtSweep: string[] = []
+        sweep.mockImplementation(async () => {
+            keysAtSweep = keyIds()
+        })
+
+        await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+
+        expect(keysAtSweep).toEqual(['seed', 'key-a'])
+    })
+
+    test.each([
+        ['the accounts store cannot be trusted', true, 0],
+        ['keystore records could not be decoded', false, 1],
+    ])('sweeps nothing while %s', async (_label, isBlocked, count) => {
+        writeBlocked.value = isBlocked
+
+        await reconcileAccountsAndKeys({ undecodableKeyRecordCount: count })
+
+        expect(sweep).not.toHaveBeenCalled()
+    })
+
+    test('still reconciles when the sweep fails', async () => {
+        sweep.mockRejectedValue(new Error('keystore busy'))
+        setKeystore(['seed'], ['key-a', 'seed'], ['raw-1'])
+
+        const result = await reconcileAccountsAndKeys({
+            undecodableKeyRecordCount: 0,
+        })
+
+        expect(result?.foundAccounts).toHaveLength(1)
     })
 
     test('does not offer a key a preserved record still names', async () => {

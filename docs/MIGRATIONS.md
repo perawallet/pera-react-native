@@ -351,7 +351,9 @@ A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify
 Discarded secrets are the one authority besides a proof, and are left out of `secrets`: keys of an
 account the user removed in the app (`removedKeyAddresses` in
 `packages/migrate/src/store/migrationGateStore.ts`, and `useAccountRemovalTombstoneStore` in
-`packages/accounts`, which names what `reconcileAccountsAndKeys` finishes deleting). Any other secret
+`packages/accounts`, which names what `reconcileAccountsAndKeys` finishes deleting). A seed saved
+before the user confirmed it, still marked provisional and held by nothing, is removed by that pass
+outside the gate, on native only. Any other secret
 with no replacement refuses with `no-replacement`. A file missing from disk is never a reason to
 delete: the orphan path needs the same persisted import results and proofs as the store path.
 
@@ -533,6 +535,14 @@ compares them:
   offered on the `FoundWallets` screen. Declining offers them again next launch.
 - An account whose key is missing from the keystore is marked, and its screen says to restore it from
   the recovery passphrase.
+- On native, a new wallet's seed is saved before it is named, and an HD import may save one before the
+  user picks addresses, so both are marked provisional first (`kms-provisional-seeds`). The mark is
+  cleared just before the account is written: a kill in between leaves an unused seed rather than a
+  mark on a used one. The pass removes a marked seed that no account, preserved record, passkey
+  credential or stored accounts blob names, and only unmarks the rest. It removes none while the blob
+  is quarantined or damaged, since that hydrates as an empty store. The extension removes none: its
+  storage writes can be lost unseen, leaving the mark and not the account. It marks HD imports all the
+  same, so the seed of one abandoned there stays, and is not offered as a found wallet.
 - Removal writes a tombstone, then drops the record, then the keys. An interruption leaves a key the
   tombstone lets the next boot delete through `deleteVerified`, so a removed account is never offered
   back.
@@ -621,6 +631,11 @@ The keystore package opens its files on import, so its patch owns the check for 
 opens one goes through its `openStorageFile`, never `createMMKV`. The passkey credential service and
 the iOS AutoFill extension open `keystore` too, possibly before the app has run. They refuse a damaged
 file instead, so no passkey is offered until the app has opened and repaired it.
+
+Unless the check finds `mmkv.default` intact or absent, its provisional seed marks are removed once
+it is open. Recovery can bring back a mark while losing the account written after it, and the
+reconciliation pass would then remove that account's seed. The check remembers the damage until the
+marks are gone, so a launch killed in between removes them at the next one.
 
 A recovered keystore can hold the keys but not the PIN record, or one that no longer opens. The app
 asks for the device passcode or a biometric and then for a new PIN (`requireNewPinIfLost`). A note keeps

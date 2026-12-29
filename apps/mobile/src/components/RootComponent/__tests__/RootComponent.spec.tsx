@@ -132,7 +132,6 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: vi.fn(() => [{ address: 'ACCOUNT_1' }]),
     useHasAccounts: vi.fn(() => true),
     useSyncNewAccounts: vi.fn(),
-    useAbandonedImportSeedSweep: vi.fn(),
     useHiddenTokensInvalidation: vi.fn(),
     useRegisteredChainIds: vi.fn(() => ['algorand']),
     WIPE_IN_PROGRESS_KEY: 'wipe-in-progress',

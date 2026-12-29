@@ -19,7 +19,11 @@ import { RNKeyValueStorageService } from '../services/key-value-storage'
 
 const nativeIntegrity = vi.hoisted(() => ({
     current: null as {
-        preserveIfDamaged: (id: string) => { status: string }
+        preserveIfDamaged: (
+            id: string,
+            isRemembered: boolean,
+        ) => { status: string }
+        forgetDamage?: (id: string) => void
         discardPreserved: (id: string) => void
     } | null,
     order: [] as string[],
@@ -189,6 +193,35 @@ describe('RNKeyValueStorageService', () => {
 
             expect(createMMKV).toHaveBeenCalledOnce()
             expect(sink).not.toHaveBeenCalled()
+        })
+
+        it('has the native check remember the damage until it is forgotten', () => {
+            const native = {
+                ...useNative('preserved'),
+                forgetDamage: vi.fn(),
+            }
+            nativeIntegrity.current = native
+
+            new RNKeyValueStorageService()
+
+            expect(native.preserveIfDamaged).toHaveBeenCalledExactlyOnceWith(
+                'mmkv.default',
+                true,
+            )
+            expect(native.forgetDamage).toHaveBeenCalledExactlyOnceWith(
+                'mmkv.default',
+            )
+        })
+
+        it('still opens when the damage cannot be forgotten', () => {
+            nativeIntegrity.current = {
+                ...useNative('preserved'),
+                forgetDamage: () => {
+                    throw new Error('busy')
+                },
+            }
+
+            expect(() => new RNKeyValueStorageService()).not.toThrow()
         })
 
         it('removes the preserved copies when all data is reset', () => {

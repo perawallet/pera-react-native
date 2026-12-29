@@ -36,7 +36,8 @@ export type KeyValueFileIntegrity =
     | 'unchecked'
 
 interface NativePeraKeyValueIntegrity {
-    preserveIfDamaged(id: string): { status: string }
+    preserveIfDamaged(id: string, isRemembered: boolean): { status: string }
+    forgetDamage(id: string): void
     discardPreserved(id: string): void
 }
 
@@ -47,9 +48,14 @@ const loadNativeModule = (): Nullable<NativePeraKeyValueIntegrity> =>
 
 /**
  * Copies the file aside when MMKV's own validity check would reject it. Must
- * run before MMKV opens the file: recovery rewrites it in place.
+ * run before MMKV opens the file: recovery rewrites it in place. With
+ * `isRemembered` a damaged file stays `preserved` at later launches, until
+ * {@link forgetKeyValueFileDamage}.
  */
-export const checkKeyValueFile = (id: string): KeyValueFileIntegrity => {
+export const checkKeyValueFile = (
+    id: string,
+    isRemembered: boolean,
+): KeyValueFileIntegrity => {
     const native = loadNativeModule()
     if (!native) {
         logger.warn('PeraKeyValueIntegrity native module is missing', {
@@ -59,7 +65,7 @@ export const checkKeyValueFile = (id: string): KeyValueFileIntegrity => {
     }
     let status: unknown
     try {
-        status = native.preserveIfDamaged(id).status
+        status = native.preserveIfDamaged(id, isRemembered).status
     } catch {
         // No error object: its message could quote a path.
         logger.warn('PeraKeyValueIntegrity could not preserve the file', {
@@ -90,6 +96,17 @@ export const reportKeyValueFileIntegrity = (
             ? ({ outcome: 'deferred', reason: 'corrupt' } as const)
             : ({ outcome: 'failed', reason: 'write-failed' } as const)),
     })
+}
+
+/** Never throws: a note that stays only repeats the check at the next launch. */
+export const forgetKeyValueFileDamage = (id: string): void => {
+    try {
+        loadNativeModule()?.forgetDamage(id)
+    } catch {
+        logger.warn('PeraKeyValueIntegrity could not forget the damage', {
+            source: LOG_SOURCE,
+        })
+    }
 }
 
 export const discardPreservedKeyValueFiles = (id: string): void => {

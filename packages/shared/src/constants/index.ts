@@ -18,3 +18,6 @@ export const ALGO_ASSET_NAME = 'ALGO'
 
 /** ALGO's decimals: 1 ALGO = 10^6 microAlgos. A chain invariant, not asset metadata. */
 export const ALGO_DECIMALS = 6
+
+/** Key-value key holding the ids of seeds saved before the user confirmed them. */
+export const PROVISIONAL_SEEDS_STORAGE_KEY = 'kms-provisional-seeds'

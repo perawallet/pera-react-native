@@ -863,7 +863,7 @@ describe('useHDImportSession', () => {
             expect(provisionalMock.clear).not.toHaveBeenCalled()
         })
 
-        test('unmarks the seed once a commit stores the accounts that use it', async () => {
+        test('unmarks the seed before a commit stores the accounts that use it', async () => {
             setUpChains({ [BASE]: [familyHdAddress('evm', 2, 0)] })
             const { result } = renderHook(() => useHDImportSession(MAINNET))
             await prepare(result)
@@ -881,7 +881,8 @@ describe('useHDImportSession', () => {
             })
 
             expect(provisionalMock.clear).toHaveBeenCalledExactlyOnceWith('w-1')
-            expect(accountsAtClear).toBe(1)
+            expect(accountsAtClear).toBe(0)
+            expect(useAccountsStore.getState().accounts).toHaveLength(1)
         })
 
         test('unmarks the seed only once cancelImport has removed it', async () => {

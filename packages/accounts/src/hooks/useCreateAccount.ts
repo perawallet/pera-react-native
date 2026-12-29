@@ -11,7 +11,13 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { KeyNotFoundError, useKMS } from '@perawallet/wallet-core-kms'
+import {
+    clearProvisionalSeed,
+    KeyNotFoundError,
+    markSeedProvisional,
+    readProvisionalSeeds,
+    useKMS,
+} from '@perawallet/wallet-core-kms'
 import {
     generateOrderedUniqueId,
     type Optional,
@@ -26,8 +32,9 @@ import {
 import type { WalletAccount } from '../models'
 import { NoHdSeedError } from '../errors'
 import { buildAccount } from '../credentials'
-import { accountKeyIds } from '../credentials/keyAncestry'
+import { accountKeyIds, keyAncestors } from '../credentials/keyAncestry'
 import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
+import { isSeedSweepSupported } from '../import-session/isSeedSweepSupported'
 import {
     accountsChainAdapters,
     deriveHdAccount,
@@ -41,6 +48,25 @@ import {
     waitForRunningRollbacks,
 } from '../store/pendingAccountCreation'
 
+// A seed that could not be removed keeps its mark, for the next launch to retry.
+const clearMarkIfRemoved = (seedId: string): void => {
+    const isListed = getKeystoreStore().state.keys.some(
+        key => key.id === seedId,
+    )
+    if (!isListed) clearProvisionalSeed(seedId)
+}
+
+// Only this account's seeds: another draft's mark has to stay.
+const clearSavedSeedMarks = (account: WalletAccount): void => {
+    const marked = readProvisionalSeeds()
+    if (marked.length === 0) return
+    const saved = keyAncestors(
+        accountKeyIds([account]),
+        getKeystoreStore().state.keys,
+    )
+    marked.filter(seedId => saved.has(seedId)).forEach(clearProvisionalSeed)
+}
+
 export const useCreateAccount = (scope: ChainScope) => {
     const setAccounts = useAccountsStore(state => state.setAccounts)
     // Every removal here rolls back a seed minted moments ago that no account
@@ -51,6 +77,14 @@ export const useCreateAccount = (scope: ChainScope) => {
         getPasskeyAnchorSeedIds,
     })
 
+    const removeNewSeed = async (seedId: string): Promise<void> => {
+        try {
+            await removeKeyAndChildren(seedId)
+        } finally {
+            clearMarkIfRemoved(seedId)
+        }
+    }
+
     // Returns the stored record, which the store named if `newAccount` had no name.
     const saveAndUpdateAccounts = async (
         newAccount: WalletAccount,
@@ -58,6 +92,9 @@ export const useCreateAccount = (scope: ChainScope) => {
         // We get the state fresh to avoid stale captures
         const currentAccounts = useAccountsStore.getState().accounts
         const nextAccounts = [...currentAccounts, newAccount]
+        // Cleared first, with nothing awaited in between: a kill here leaves
+        // an unused seed, never a mark on the seed of a saved account.
+        clearSavedSeedMarks(newAccount)
         setAccounts(nextAccounts)
         clearPendingAccountRollback()
         return (
@@ -117,8 +154,11 @@ export const useCreateAccount = (scope: ChainScope) => {
         const rootWalletId = walletId ?? generateOrderedUniqueId()
         let seedKeyId: Optional<string> = getKey(rootWalletId)?.id
         let createdNewSeed = false
+        // A wallet the caller named may already hold accounts.
+        const isMarked = walletId === undefined && isSeedSweepSupported()
 
         try {
+            if (isMarked) await markSeedProvisional(rootWalletId)
             if (!seedKeyId) {
                 const result = await createHDWalletKey({ id: rootWalletId })
                 seedKeyId = result.seedKey.id
@@ -144,9 +184,7 @@ export const useCreateAccount = (scope: ChainScope) => {
                 id => !earlierKeyIds.has(id),
             )
             if (createdNewSeed) {
-                setPendingAccountRollback(() =>
-                    removeKeyAndChildren(rootWalletId),
-                )
+                setPendingAccountRollback(() => removeNewSeed(rootWalletId))
             } else if (addedKeyIds.length > 0) {
                 setPendingAccountRollback(() =>
                     removeUnclaimedKeys(addedKeyIds),
@@ -156,7 +194,9 @@ export const useCreateAccount = (scope: ChainScope) => {
             return newAccount
         } catch (error) {
             if (createdNewSeed) {
-                await removeKeyAndChildren(rootWalletId).catch(() => {})
+                await removeNewSeed(rootWalletId).catch(() => {})
+            } else if (isMarked) {
+                clearMarkIfRemoved(rootWalletId)
             }
             throw error
         }
@@ -170,13 +210,29 @@ export const useCreateAccount = (scope: ChainScope) => {
         seed: LocalKeySeed
         id?: string
     }): Promise<WalletAccount> => {
-        const minted = await requireSingleKeyAccounts(
+        const singleKeyAccounts = requireSingleKeyAccounts(
             accountsChainAdapters.get(scope.chainId),
-        ).create({ seed, id }, scope)
-        if (minted.isNewSeed) {
-            setPendingAccountRollback(() =>
-                removeKeyAndChildren(minted.seedKeyId),
+        )
+        // Named here so it can be marked before the chain saves it. A passed
+        // id may name a seed accounts already use.
+        const markedId =
+            id === undefined && isSeedSweepSupported()
+                ? generateOrderedUniqueId()
+                : undefined
+        if (markedId !== undefined) await markSeedProvisional(markedId)
+        let minted
+        try {
+            minted = await singleKeyAccounts.create(
+                { seed, id: id ?? markedId },
+                scope,
             )
+        } catch (error) {
+            if (markedId !== undefined) clearMarkIfRemoved(markedId)
+            throw error
+        }
+        if (minted.isNewSeed) {
+            const { seedKeyId } = minted
+            setPendingAccountRollback(() => removeNewSeed(seedKeyId))
         }
         return minted.account
     }
@@ -205,10 +261,12 @@ export const useCreateAccount = (scope: ChainScope) => {
         account: WalletAccount,
     ): Promise<void> => {
         await assertKeysHeld(account)
-        setAccounts(
-            withWatchReplaced(useAccountsStore.getState().accounts, account)
-                .accounts,
-        )
+        const nextAccounts = withWatchReplaced(
+            useAccountsStore.getState().accounts,
+            account,
+        ).accounts
+        clearSavedSeedMarks(account)
+        setAccounts(nextAccounts)
         clearPendingAccountRollback()
     }
 

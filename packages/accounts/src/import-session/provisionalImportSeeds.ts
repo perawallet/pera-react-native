@@ -13,12 +13,17 @@
 import { clearProvisionalSeed } from '@perawallet/wallet-core-kms'
 import {
     getKeystoreStore,
+    getProvider,
     isPasskeyCredentialType,
 } from '@perawallet/wallet-extension-provider'
 import { AccountsStorageUnavailableError } from '../errors'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import { heldKeyIds, keyAncestors } from '../credentials/keyAncestry'
-import { isAccountsStoreTrustedForDeletion, useAccountsStore } from '../store'
+import {
+    ACCOUNTS_STORE_NAME,
+    isAccountsStoreTrustedForDeletion,
+    useAccountsStore,
+} from '../store'
 
 const heldSeedIds = (keys: KeystoreSnapshot): ReadonlySet<string> =>
     heldKeyIds(
@@ -51,6 +56,14 @@ export const requirePasskeyAnchorSeedIds = (
     return heldSeedIds(keys)
 }
 
+// Read around the store, which can hold less than what is on disk. A seed's
+// child key ids start with its own, so this also finds an account whose key
+// record is gone.
+const isNamedByStoredAccounts = (seedId: string): boolean =>
+    getProvider()
+        .keyValueStorage.getItem(ACCOUNTS_STORE_NAME)
+        ?.includes(seedId) === true
+
 /** True when rollback removed the seed and a retry must save it again. */
 export const discardUnclaimedImportSeed = async (
     seedId: string,
@@ -65,7 +78,8 @@ export const discardUnclaimedImportSeed = async (
         .map(key => key.id)
     const claimed =
         heldKeyIds(useAccountsStore.getState(), keys).has(seedId) ||
-        keyAncestors(credentialIds, keys).has(seedId)
+        keyAncestors(credentialIds, keys).has(seedId) ||
+        isNamedByStoredAccounts(seedId)
     if (!claimed) await removeKeyAndChildren(seedId)
     clearProvisionalSeed(seedId)
     return !claimed
