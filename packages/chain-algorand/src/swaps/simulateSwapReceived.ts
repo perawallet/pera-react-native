@@ -50,6 +50,9 @@ const simulatePayouts = async (
     swapper: string,
     scope: ChainScope,
 ): Promise<Nullable<PeraDisplayableTransaction[]>> => {
+    if (!groups.some(group => canPay(group, swapper))) {
+        throw new Error('no group of the order can pay the account')
+    }
     let inner: PeraDisplayableTransaction[] = []
     for (const [index, group] of groups.entries()) {
         if (!canPay(group, swapper)) continue
@@ -79,7 +82,8 @@ const simulatePayouts = async (
  * Base units of the quoted output asset the order would pay to its destination.
  * Counts what arrives and never offsets it with a fee paid in the same asset.
  * Zero when a program refuses the order's first group: nothing before it could
- * change that. Rejects when that group fails for any other reason, which a node
+ * change that. Rejects when no group could pay the account, as in an order paid
+ * out later; when the first group fails for any other reason, which a node
  * that is behind also gives; when the node gives no answer; and when a later
  * group fails both alone and run as one with those before it, which can't tell
  * a bad swap from a dependent one.

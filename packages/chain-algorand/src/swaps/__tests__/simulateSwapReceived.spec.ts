@@ -263,6 +263,20 @@ describe('simulateSwapReceived', () => {
         ).rejects.toThrow('logic eval error')
     })
 
+    it('has no answer for an order made only of transfers out of the account', async () => {
+        await expect(
+            received('999', [pay(ME, POOL, 100n)], feeGroup()),
+        ).rejects.toThrow('no group of the order can pay the account')
+        expect(simulate).not.toHaveBeenCalled()
+    })
+
+    it('receives nothing when a simulated group pays nothing, even beside a transfers-only group', async () => {
+        await expect(
+            received('999', [pay(ME, POOL, 100n)], swapGroup()),
+        ).resolves.toBe('0')
+        expect(simulate).toHaveBeenCalledTimes(1)
+    })
+
     it('has no answer when the node does not answer', async () => {
         simulate.mockImplementation(() => {
             throw new Error('algod down')

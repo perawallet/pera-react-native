@@ -1418,7 +1418,7 @@ describe('useSwapExecution', () => {
         [
             { phase: 'prepare', reason: 'below-minimum', step: 'swap' },
             false,
-            'swap.execution.below_minimum_single_body',
+            'swap.execution.below_minimum_after_approval_single_body',
             'swap.execution.failed_title.swap',
         ],
     ] as const)(

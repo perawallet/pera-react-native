@@ -26,7 +26,6 @@ import React, { useEffect, useRef } from 'react'
 import { renderHook } from '@testing-library/react'
 import { onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
-import { Decimal } from 'decimal.js'
 
 import { server } from '@test-utils/msw-server'
 import { createQueryClientWrapper } from '@test-utils/render'
@@ -38,6 +37,8 @@ import {
     teardownTestDatabase,
 } from '@test-utils/database-setup'
 import {
+    buildApplicationCallTransaction,
+    buildPaymentTransaction,
     seedAlgo25Signer,
     waitFor,
     REVIEW_RECEIVER_ADDRESS,
@@ -49,6 +50,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     mockAlgodAccountInformation,
+    mockAlgodSimulate,
     mockAlgodTransactionParams,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { NoConnectionError } from '@perawallet/wallet-core-shared'
@@ -71,6 +73,7 @@ import { addressOf } from './__fixtures__/accounts'
 import {
     ALGORAND_MAINNET_CAIP2,
     buildRouterSwapQuote,
+    mockAlgorandSwapOrder,
     mockSwapOrderWithPayment,
     spyOnSwapSubmissionAndReports,
 } from './__fixtures__/swapRouter'
@@ -176,7 +179,7 @@ describe('Flow: Swap execute (order → sign → submit → report)', () => {
                             destination_asset: routerAsset('31566704', 'USDC'),
                             source_amount: '1000000',
                             destination_amount_expected: '300000',
-                            destination_amount_minimum: null,
+                            destination_amount_minimum: '297000',
                             source_amount_usd_value: null,
                             destination_amount_usd_value: null,
                             fees: [],
@@ -250,14 +253,18 @@ describe('Flow: Swap execute (order → sign → submit → report)', () => {
     it('Given an order that simulates paying out less than the quoted minimum, when the swap runs, then it refuses before signing and reports the order cancelled', async () => {
         const sender = await startSwapHost()
         fund(sender)
-        server.use(mockAlgodTransactionParams())
-        mockSwapOrderWithPayment({ sender, receiver: REVIEW_RECEIVER_ADDRESS })
+        // The simulated app call pays the account nothing.
+        server.use(mockAlgodTransactionParams(), mockAlgodSimulate())
+        mockAlgorandSwapOrder([
+            buildPaymentTransaction({
+                sender,
+                receiver: REVIEW_RECEIVER_ADDRESS,
+            }),
+            buildApplicationCallTransaction({ sender }),
+        ])
         const { algodBodies, reports } = spyOnSwapSubmissionAndReports()
 
-        const outcome = await executeSwap!({
-            ...buildRouterSwapQuote(sender),
-            minimumAmountOut: new Decimal(297_000),
-        })
+        const outcome = await executeSwap!(buildRouterSwapQuote(sender))
 
         expect(outcome).toMatchObject({
             kind: 'error',
