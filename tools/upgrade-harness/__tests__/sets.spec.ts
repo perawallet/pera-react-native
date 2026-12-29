@@ -19,6 +19,7 @@ import {
     serializeManifest,
 } from '../../release-fixtures/manifest'
 import type { ReleaseFixtureManifest } from '../../release-fixtures/manifest'
+import { serializePera6Manifest } from '../../release-fixtures/pera6Manifest'
 import { listUpgradeFixtureSets } from '../sets'
 
 const HASH = 'a'.repeat(64)
@@ -126,5 +127,50 @@ describe('listUpgradeFixtureSets', () => {
 
         expect(sets.map(set => set.id)).toContain('v8.0.0/ios/mix')
         expect(sets.map(set => set.id)).toContain('v7.2.3/android/hd')
+    })
+
+    it('lists stepped and Pera 6 sets beside the tags', () => {
+        const root = treeWith({
+            'v8.0.0': manifestFor('v8.0.0', ['hd']),
+            'stepped/v7.2.3-to-v8.0.0': {
+                ...manifestFor('v8.0.0', ['watch']),
+                from: 'v7.2.3',
+            },
+            'stepped/notes': manifestFor('v9.9.9', ['hd']),
+        })
+        mkdirSync(join(root, 'pera6'))
+        writeFileSync(
+            join(root, 'pera6', 'manifest.json'),
+            serializePera6Manifest({
+                formatVersion: 1,
+                source: 'written by this spec',
+                sets: [
+                    {
+                        platform: 'android',
+                        state: 'any-state',
+                        present: ['hd'],
+                        absent: ALL.filter(kind => kind !== 'hd'),
+                        files: {},
+                    },
+                ],
+            }),
+        )
+
+        const sets = listUpgradeFixtureSets(root)
+
+        expect(sets.map(set => set.id)).toEqual([
+            'pera6/android/any-state',
+            'stepped/v7.2.3-to-v8.0.0/ios/watch',
+            'v8.0.0/ios/hd',
+        ])
+        expect(sets[0]).toEqual({
+            id: 'pera6/android/any-state',
+            platform: 'android',
+            dir: join(root, 'pera6', 'android', 'any-state'),
+            kinds: ['hd'],
+        })
+        expect(sets[1].dir).toBe(
+            join(root, 'stepped', 'v7.2.3-to-v8.0.0', 'ios', 'watch'),
+        )
     })
 })

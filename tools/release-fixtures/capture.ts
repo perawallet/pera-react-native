@@ -47,7 +47,7 @@ import {
 } from './drivers/contract.js'
 import type { CaptureRequest, RunOutput } from './drivers/contract.js'
 import { readSnapshotRecords } from './keystoreRecords.js'
-import { serializeManifest } from './manifest.js'
+import { STABLE_TAG_PATTERN, serializeManifest } from './manifest.js'
 import type { ManifestSet, ReleaseFixtureManifest } from './manifest.js'
 import { SCENARIOS } from './scenarios.js'
 import { dumpSqlite } from './sqlDump.js'
@@ -63,7 +63,6 @@ import { testSeedViolations } from './testSeedMaterial.js'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..')
 const DEFAULT_OUT = 'release-fixtures'
-const TAG_PATTERN = /^v\d+\.\d+\.\d+$/
 
 export class CaptureArgsError extends Error {
     constructor(message: string) {
@@ -136,7 +135,7 @@ export const parseCaptureArgs = (argv: readonly string[]): CaptureOptions => {
     if (tag === undefined) {
         throw new CaptureArgsError('--tag vX.Y.Z is required')
     }
-    if (!TAG_PATTERN.test(tag)) {
+    if (!STABLE_TAG_PATTERN.test(tag)) {
         throw new CaptureArgsError(
             `--tag must be a stable release tag like v8.0.0, got ${tag}`,
         )

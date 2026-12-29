@@ -44,6 +44,22 @@ const parseWith = (change: (value: Record<string, any>) => void): string => {
 }
 
 describe('manifest', () => {
+    it('keeps the tag a stepped set started from', () => {
+        const stepped = { ...manifest(), from: 'v7.2.3' }
+
+        expect(parseManifest(serializeManifest(stepped))).toEqual(stepped)
+    })
+
+    it('rejects a from that is not an older stable tag', () => {
+        for (const from of ['v8.0.0', 'v8.0.1', 'v10.0.0', 'v7.2.3-rc1', 7]) {
+            const raw = parseWith(value => {
+                value.from = from
+            })
+
+            expect(() => parseManifest(raw)).toThrow(/from/)
+        }
+    })
+
     it('round-trips through serialize and parse', () => {
         const text = serializeManifest(manifest())
 

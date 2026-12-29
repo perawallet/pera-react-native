@@ -1,0 +1,212 @@
+{
+    "accounts": [
+        {
+            "address": "RP35URKAEVP6PA3WIJGDGA3FZKNV76E7Y2QZPEJ4TDLV72T326B3IOFX7A",
+            "authAddress": null,
+            "hdWalletId": "sample-wallet",
+            "isBackedUp": true,
+            "joint": null,
+            "ledger": null,
+            "name": "HD",
+            "preferredOrder": 0,
+            "secretKey": {
+                "status": "absent"
+            },
+            "type": "standard"
+        },
+        {
+            "address": "IWHBSVOHIBLLFNOGX463D6ZU4YHF4IVG3P6LIMID2ISHF45MLD4WK2S7IQ",
+            "authAddress": null,
+            "hdWalletId": null,
+            "isBackedUp": true,
+            "joint": null,
+            "ledger": null,
+            "name": "Algo25",
+            "preferredOrder": 1,
+            "secretKey": {
+                "status": "read",
+                "value": "Jhf97GcDlpzi8Me/AafcENdtZsnPLllm22GHCZ7jHy5FjhlVx0BWsrXGvz2x+zTmDl4iptv8tDED0iRy86xY+Q=="
+            },
+            "type": "standard"
+        },
+        {
+            "address": "SE3DEKH5K3WJX4ULS4UXUSSUOSAPNQNLTCULWWA2LLYAFFXJXCR3XXQ27Y",
+            "authAddress": null,
+            "hdWalletId": null,
+            "isBackedUp": true,
+            "joint": null,
+            "ledger": null,
+            "name": "Watch",
+            "preferredOrder": 2,
+            "secretKey": {
+                "status": "absent"
+            },
+            "type": "watch"
+        },
+        {
+            "address": "BDB4LLM3GUIPLBMVOQX6WWDIDZTIS67UQLE2LBVEUWTI5KBT57JNVI5QKU",
+            "authAddress": null,
+            "hdWalletId": null,
+            "isBackedUp": true,
+            "joint": null,
+            "ledger": {
+                "bluetoothAddress": "00000000-0000-0000-0000-000000000000",
+                "bluetoothName": "Nano X",
+                "positionInLedger": 0
+            },
+            "name": "Ledger",
+            "preferredOrder": 3,
+            "secretKey": {
+                "status": "absent"
+            },
+            "type": "ledger"
+        },
+        {
+            "address": "ULDPPRABOJZ2OWJE2EHPPUPBM5JFTKH3ANOB75C5FLKG7ADVKCUBCYNOUI",
+            "authAddress": null,
+            "hdWalletId": null,
+            "isBackedUp": true,
+            "joint": {
+                "participants": [
+                    "RP35URKAEVP6PA3WIJGDGA3FZKNV76E7Y2QZPEJ4TDLV72T326B3IOFX7A",
+                    "BDB4LLM3GUIPLBMVOQX6WWDIDZTIS67UQLE2LBVEUWTI5KBT57JNVI5QKU"
+                ],
+                "threshold": 1,
+                "version": 1
+            },
+            "ledger": null,
+            "name": "Joint",
+            "preferredOrder": 4,
+            "secretKey": {
+                "status": "absent"
+            },
+            "type": "joint"
+        }
+    ],
+    "auth": {
+        "pin": {
+            "status": "absent"
+        }
+    },
+    "contacts": [],
+    "deviceIdentifiers": {
+        "lastSeenNotificationId": null,
+        "mainnetDeviceId": null,
+        "notificationUserId": null,
+        "testnetDeviceId": null
+    },
+    "hdWallets": [
+        {
+            "entropy": {
+                "status": "read",
+                "value": "Jhf97GcDlpzi8Me/AafcENdtZsnPLllm22GHCZ7jHy4="
+            },
+            "keys": [
+                {
+                    "account": 0,
+                    "address": "RP35URKAEVP6PA3WIJGDGA3FZKNV76E7Y2QZPEJ4TDLV72T326B3IOFX7A",
+                    "change": 0,
+                    "derivationType": 9,
+                    "keyIndex": 0,
+                    "privateKey": {
+                        "status": "absent"
+                    }
+                }
+            ],
+            "name": "Wallet #1",
+            "walletId": "sample-wallet"
+        }
+    ],
+    "notificationFilters": [],
+    "passkeys": [],
+    "preferences": {
+        "accountSortPreference": "manual",
+        "appAtBackgroundMs": "1700000000000",
+        "applicationOpenCount": 10,
+        "arc59ExpressSendWarningEnabled": true,
+        "assetFilterDisplayNFT": true,
+        "assetFilterDisplayOptedInNFT": true,
+        "assetFilterZeroBalance": false,
+        "assetSortPreference": "alphabeticalAsc",
+        "biometricEnabled": false,
+        "collectibleFilterNotOwned": false,
+        "collectibleSortPreference": "titleAsc",
+        "copyAddressCount": 3,
+        "currency": "USD",
+        "lockAttemptCount": 0,
+        "lockPenaltyRemainingMs": "0",
+        "nftFilterDisplayWatchAccountNFTs": false,
+        "nftListingViewType": "grid",
+        "notificationRefreshTimestampMs": null,
+        "privacyMode": false,
+        "rawFlags": {},
+        "rekeySupport": true,
+        "swapLastUsedAddress": null,
+        "swapSlippageTolerance": 50,
+        "swapTermsAccepted": true,
+        "swapUseLocalCurrency": false,
+        "termsAcceptedVersion": 1,
+        "theme": "dark"
+    },
+    "reads": {
+        "accounts": {
+            "status": "read",
+            "value": 5
+        },
+        "android": {
+            "databases": [
+                {
+                    "dbName": "address_database",
+                    "schemaVersion": {
+                        "status": "read",
+                        "value": 7
+                    }
+                },
+                {
+                    "dbName": "algorand-db",
+                    "schemaVersion": {
+                        "status": "absent"
+                    }
+                }
+            ],
+            "notificationFilters": {
+                "status": "absent"
+            },
+            "preSixxAccounts": {
+                "status": "absent"
+            },
+            "skippedAccountRows": {
+                "addressDatabase": 0,
+                "hdSeeds": 0,
+                "preSixxBlob": 0
+            }
+        },
+        "contacts": {
+            "status": "read",
+            "value": 0
+        },
+        "passkeys": {
+            "status": "read",
+            "value": 0
+        },
+        "selectedStore": null,
+        "skippedRows": {
+            "contacts": 0,
+            "passkeys": 0,
+            "walletConnectV1": 0
+        },
+        "storeCandidates": [],
+        "walletConnectHistory": {
+            "status": "absent"
+        },
+        "walletConnectV1": {
+            "status": "read",
+            "value": 0
+        }
+    },
+    "schemaVersion": 1,
+    "sourcePlatform": "android",
+    "walletConnectHistoryBlob": null,
+    "walletConnectV1": [],
+    "walletConnectV2": []
+}

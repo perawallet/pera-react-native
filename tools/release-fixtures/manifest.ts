@@ -37,6 +37,8 @@ export interface ReleaseFixtureManifest {
     tag: string
     /** The tag without its `v`. */
     version: string
+    /** The older tag whose set this one was upgraded from; absent for a set the tag created itself. */
+    from?: string
     commit: string
     capture: {
         command: 'pnpm capture:release-fixtures'
@@ -51,6 +53,18 @@ export class ManifestError extends Error {
         super(`manifest ${field}: ${reason}`)
         this.name = 'ManifestError'
     }
+}
+
+export const STABLE_TAG_PATTERN = /^v\d+\.\d+\.\d+$/
+
+export const isOlderTag = (tag: string, than: string): boolean => {
+    const partsOf = (value: string): number[] =>
+        value.slice(1).split('.').map(Number)
+    const theirs = partsOf(than)
+    for (const [index, part] of partsOf(tag).entries()) {
+        if (part !== theirs[index]) return part < theirs[index]
+    }
+    return false
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -81,21 +95,17 @@ const parseKinds = (value: unknown, path: string): AccountKind[] => {
     })
 }
 
-const parseSet = (value: unknown, index: number): ManifestSet => {
-    const path = `sets[${index}]`
+/** The part of a set every manifest kind shares; `path` names it in errors. */
+export const parseSetBase = (
+    value: unknown,
+    path: string,
+): Omit<ManifestSet, 'scenario'> => {
     if (!isRecord(value)) throw new ManifestError(path, 'must be an object')
     const platform = requireString(value, 'platform', `${path}.platform`)
     if (!CAPTURE_PLATFORMS.includes(platform as CapturePlatform)) {
         throw new ManifestError(
             `${path}.platform`,
             `unknown platform ${platform}`,
-        )
-    }
-    const scenario = requireString(value, 'scenario', `${path}.scenario`)
-    if (!SCENARIO_IDS.includes(scenario as ScenarioId)) {
-        throw new ManifestError(
-            `${path}.scenario`,
-            `unknown scenario ${scenario}`,
         )
     }
     const present = parseKinds(value.present, `${path}.present`)
@@ -123,14 +133,31 @@ const parseSet = (value: unknown, index: number): ManifestSet => {
     }
     return {
         platform: platform as CapturePlatform,
-        scenario: scenario as ScenarioId,
         present,
         absent,
         files,
     }
 }
 
-export const parseManifest = (raw: string): ReleaseFixtureManifest => {
+const parseSet = (value: unknown, index: number): ManifestSet => {
+    const path = `sets[${index}]`
+    const base = parseSetBase(value, path)
+    const scenario = requireString(
+        value as Record<string, unknown>,
+        'scenario',
+        `${path}.scenario`,
+    )
+    if (!SCENARIO_IDS.includes(scenario as ScenarioId)) {
+        throw new ManifestError(
+            `${path}.scenario`,
+            `unknown scenario ${scenario}`,
+        )
+    }
+    return { ...base, scenario: scenario as ScenarioId }
+}
+
+/** The JSON object of a manifest of the one format version there is. */
+export const parseManifestRoot = (raw: string): Record<string, unknown> => {
     let parsed: unknown
     try {
         parsed = JSON.parse(raw)
@@ -142,6 +169,26 @@ export const parseManifest = (raw: string): ReleaseFixtureManifest => {
     if (parsed.formatVersion !== 1) {
         throw new ManifestError('formatVersion', 'must be 1')
     }
+    return parsed
+}
+
+const parseFrom = (value: unknown, tag: string): string | undefined => {
+    if (value === undefined) return undefined
+    const isOlder =
+        typeof value === 'string' &&
+        STABLE_TAG_PATTERN.test(value) &&
+        isOlderTag(value, tag)
+    if (!isOlder) {
+        throw new ManifestError(
+            'from',
+            `must be a stable release tag older than ${tag}`,
+        )
+    }
+    return value
+}
+
+export const parseManifest = (raw: string): ReleaseFixtureManifest => {
+    const parsed = parseManifestRoot(raw)
     const tag = requireString(parsed, 'tag')
     const version = requireString(parsed, 'version')
     if (tag !== `v${version}`) {
@@ -150,6 +197,7 @@ export const parseManifest = (raw: string): ReleaseFixtureManifest => {
             `must be the tag without its "v" (${tag})`,
         )
     }
+    const from = parseFrom(parsed.from, tag)
     const commit = requireString(parsed, 'commit')
     if (!/^[0-9a-f]{40}$/.test(commit)) {
         throw new ManifestError('commit', 'must be 40 hex characters')
@@ -177,6 +225,7 @@ export const parseManifest = (raw: string): ReleaseFixtureManifest => {
         formatVersion: 1,
         tag,
         version,
+        ...(from === undefined ? {} : { from }),
         commit,
         capture: {
             command: 'pnpm capture:release-fixtures',
