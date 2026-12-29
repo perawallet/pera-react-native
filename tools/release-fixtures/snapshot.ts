@@ -97,7 +97,10 @@ const readJson = <T>(dir: string, relative: string): T =>
 
 const readStores = (dir: string): CapturedSnapshot => {
     const mmkv: CapturedSnapshot['mmkv'] = {}
-    for (const name of readdirSync(join(dir, MMKV_DIR)).sort()) {
+    const instances = join(dir, MMKV_DIR)
+    // A state with no instance writes no directory.
+    const names = existsSync(instances) ? readdirSync(instances).sort() : []
+    for (const name of names) {
         if (!name.endsWith('.json')) continue
         const id = decodeURIComponent(name.slice(0, -'.json'.length))
         mmkv[id] = readJson(dir, `${MMKV_DIR}/${name}`)

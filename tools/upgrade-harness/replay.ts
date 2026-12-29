@@ -24,6 +24,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { FAULT_READ_REASONS } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
 import type { FaultReadReason } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
 import { BOOT_STATE_DIR } from '../../apps/mobile/src/__upgrade__/bootContract.js'
@@ -60,6 +61,11 @@ import { summarizeSnapshot } from './summary.js'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..')
 const FUNDING_MICRO_ALGOS = 5_000_000n
+// The sample stands in for Pera 6 sets until captured ones are committed.
+export const DEFAULT_SETS_ROOTS: readonly string[] = [
+    join(REPO_ROOT, 'release-fixtures'),
+    join(REPO_ROOT, 'tools/upgrade-harness/__fixtures__/pera6-sample'),
+]
 
 export class UsageError extends Error {}
 
@@ -71,7 +77,7 @@ export interface SetReport {
 
 export const parseReplayArgs = (argv: readonly string[]): ReplayOptions => {
     const options: ReplayOptions = {
-        setsRoot: join(REPO_ROOT, 'release-fixtures'),
+        setsRoots: [...DEFAULT_SETS_ROOTS],
         setFilter: null,
         concurrency: 2,
         faults: false,
@@ -92,7 +98,7 @@ export const parseReplayArgs = (argv: readonly string[]): ReplayOptions => {
         const flag = argv[index]
         switch (flag) {
             case '--sets': {
-                options.setsRoot = resolve(value(index++, flag))
+                options.setsRoots = [resolve(value(index++, flag))]
                 break
             }
             case '--set': {
@@ -183,10 +189,16 @@ export const replaySet = async (
     set: UpgradeFixtureSet,
     options: ReplayOptions,
     context: RunContext,
-): Promise<{ report: SetReport; clean: BootResult; trace: SetTrace }> => {
+): Promise<{
+    report: SetReport
+    clean: BootResult
+    /** Null for a Pera 6 set: the fault runs do not inject into its import. */
+    trace: Nullable<SetTrace>
+}> => {
     const startedAt = Date.now()
     const seed = readSnapshot(set.dir)
     const before = summarizeSnapshot(seed)
+    const isTraced = seed.legacy === undefined
     const clean = await runBoot(
         bootRequestFor({
             set,
@@ -194,7 +206,7 @@ export const replaySet = async (
             name: 'clean',
             seedDir: null,
             signers: signersOf(before),
-            probe: { dumpStops: options.faults, fault: null },
+            probe: { dumpStops: options.faults && isTraced, fault: null },
             patch: options.breakName,
         }),
     )
@@ -226,7 +238,7 @@ export const replaySet = async (
             elapsedMs: Date.now() - startedAt,
         },
         clean,
-        trace: { set, points: clean.output.probe.points },
+        trace: isTraced ? { set, points: clean.output.probe.points } : null,
     }
 }
 
@@ -247,10 +259,13 @@ const main = async (): Promise<number> => {
         return 2
     }
 
-    const sets = listUpgradeFixtureSets(options.setsRoot).filter(
-        set =>
-            options.setFilter === null || set.id.startsWith(options.setFilter),
-    )
+    const sets = options.setsRoots
+        .flatMap(listUpgradeFixtureSets)
+        .filter(
+            set =>
+                options.setFilter === null ||
+                set.id.startsWith(options.setFilter),
+        )
     if (sets.length === 0) {
         console.error('no fixture sets match')
         return 2
@@ -285,8 +300,13 @@ const main = async (): Promise<number> => {
         console.log(`${sets.length} sets, ${Date.now() - startedAt} ms`)
 
         if (options.faults) {
+            const traces = replayed.flatMap(item => item.trace ?? [])
+            const skipped = replayed.length - traces.length
+            if (skipped > 0) {
+                console.log(`${skipped} Pera 6 sets left out of the fault runs`)
+            }
             const report = await runFaultInjection({
-                traces: replayed.map(item => item.trace),
+                traces,
                 cleanBoots: new Map(
                     replayed.map(item => [item.report.setId, item.clean]),
                 ),

@@ -41,7 +41,7 @@ const MOBILE_ROOT = join(resolve(import.meta.dirname, '../..'), 'apps/mobile')
 const STDERR_TAIL_CHARS = 2048
 
 export interface ReplayOptions {
-    setsRoot: string
+    setsRoots: string[]
     setFilter: Nullable<string>
     concurrency: number
     faults: boolean

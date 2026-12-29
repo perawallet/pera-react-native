@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BootRequest } from '../../../apps/mobile/src/__upgrade__/bootContract.js'
 import {
@@ -21,7 +21,13 @@ import { readSnapshot } from '../../release-fixtures/snapshot.js'
 import { mapWithConcurrency, runBoot } from '../boot.js'
 import type { RunContext } from '../boot.js'
 import type { BootResult } from '../invariants.js'
-import { parseReplayArgs, replaySet, UsageError } from '../replay.js'
+import {
+    DEFAULT_SETS_ROOTS,
+    parseReplayArgs,
+    replaySet,
+    UsageError,
+} from '../replay.js'
+import { listUpgradeFixtureSets } from '../sets.js'
 
 vi.mock('../boot.js', async importOriginal => ({
     ...(await importOriginal<typeof import('../boot.js')>()),
@@ -94,6 +100,21 @@ describe('replaySet', () => {
         ])
     })
 
+    it('keeps no trace of a Pera 6 set, which the fault runs leave out', async () => {
+        const pera6 = DEFAULT_SETS_ROOTS.flatMap(listUpgradeFixtureSets).find(
+            set => set.id === 'pera6/ios/sample',
+        )!
+
+        const { trace } = await replaySet(
+            pera6,
+            parseReplayArgs(['--faults']),
+            CONTEXT,
+        )
+
+        expect(trace).toBeNull()
+        expect(requests()[0].probe).toEqual({ dumpStops: false, fault: null })
+    })
+
     it('reports only the first boot when it already broke an invariant', async () => {
         vi.mocked(runBoot).mockImplementation(async request => {
             const boot = await cleanBoot(request)
@@ -151,6 +172,17 @@ describe('parseReplayArgs', () => {
             pointFilter: 'migrator',
             reportPath: expect.stringMatching(/out\.json$/),
         })
+    })
+
+    it('replays the release sets and the Pera 6 sample, or only the directory named', () => {
+        expect(parseReplayArgs([]).setsRoots).toEqual([...DEFAULT_SETS_ROOTS])
+        expect(DEFAULT_SETS_ROOTS.map(root => root.split(sep).at(-1))).toEqual([
+            'release-fixtures',
+            'pera6-sample',
+        ])
+        expect(parseReplayArgs(['--sets', 'elsewhere']).setsRoots).toEqual([
+            resolve('elsewhere'),
+        ])
     })
 
     it('reads --break', () => {

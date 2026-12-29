@@ -30,9 +30,11 @@ import {
     type SignCheck,
 } from './bootContract'
 import { probe } from './faults/probe'
+import { runLegacyImport } from './legacyImport'
 import { replayWrapper, runSignChecks } from './signing'
 import { statementCount } from './standIns/expoSqlite'
 import { writeSerial as keychainSerial } from './standIns/keychain'
+import { isPera6Set } from './standIns/legacyMigration'
 import { writeSerial as mmkvSerial } from './standIns/mmkv'
 import { dumpSnapshot } from './standIns/snapshot'
 import { requestsInFlight } from './upgrade.setup'
@@ -89,6 +91,7 @@ it('boots the current app from the seeded state', async () => {
             },
             { timeout: 60_000, interval: POLL_MS },
         )
+        if (initError === null && isPera6Set()) await runLegacyImport()
         await settle({ quietMs: 500, timeoutMs: 120_000 })
     } catch (error) {
         initError ??= toError(error).message

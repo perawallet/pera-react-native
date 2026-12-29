@@ -16,6 +16,7 @@
 
 import { afterAll, beforeAll, vi } from 'vitest'
 import { readBootRequest } from './bootContract'
+import { isPera6Set, legacyMigrationModule } from './standIns/legacyMigration'
 import '../test-utils/mocks/dom-style'
 import '../test-utils/mocks/react-native'
 import '../test-utils/mocks/expo'
@@ -80,10 +81,14 @@ vi.mock('@joe-p/react-native-falcon', () => {
     throw new Error('Falcon is not available in an upgrade replay')
 })
 
-// No native modules, so no Pera 6 data to import. `doMock` registers after the
-// imports above, which replace `expo` with a stub that lacks this export.
+// No native modules, save the Pera 6 one for a set upgraded from it. `doMock`
+// registers after the imports above, which replace `expo` with a stub that lacks
+// this export.
 vi.doMock('expo', () => ({
-    requireOptionalNativeModule: () => null,
+    requireOptionalNativeModule: (name: string) =>
+        name === 'LegacyMigration' && isPera6Set()
+            ? legacyMigrationModule()
+            : null,
     // Only passkey autofill asks for one. The service in front of it no-ops what
     // the module doesn't define, so an empty module keeps the real service.
     requireNativeModule: () => ({ addListener: () => ({ remove: () => {} }) }),

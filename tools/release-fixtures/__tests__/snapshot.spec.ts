@@ -98,6 +98,13 @@ describe('writeSnapshot and readSnapshot', () => {
         expect(readSnapshot(dir)).toEqual({ ...snapshot, legacy })
     })
 
+    it('reads back a snapshot with no MMKV instance', () => {
+        const empty = { ...snapshot, mmkv: {} }
+        writeSnapshot(dir, empty)
+
+        expect(readSnapshot(dir)).toEqual(empty)
+    })
+
     it('reads a directory holding only a Pera 6 store as empty app stores', () => {
         mkdirSync(join(dir, 'legacy'))
         writeFileSync(
