@@ -33,7 +33,11 @@ const mocks = vi.hoisted(() => ({
     useAccountBalancesQuery: vi.fn(),
     useOnChainAccountStateQuery: vi.fn(),
     canSignWith: vi.fn<() => boolean>(),
+    sheetNotifier: { showNotification: vi.fn(), hideNotification: vi.fn() },
 }))
+
+// The send flow is a sheet, so a refusal has to land on the sheet's notifier.
+const ON_SHEET = { notifier: mocks.sheetNotifier }
 
 const RECEIVER = 'R'.repeat(58)
 const UNSETTLED = {
@@ -44,6 +48,10 @@ const UNSETTLED = {
     isPaused: false,
 }
 const NOT_OPTED_IN = { data: { holdings: [] }, isSuccess: true }
+
+vi.mock('@components/core', () => ({
+    bottomSheetNotifier: { current: mocks.sheetNotifier },
+}))
 
 vi.mock('@modules/transactions/hooks', () => ({
     useSendScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
@@ -140,6 +148,7 @@ describe('useSendDestinationRouter', () => {
         expect(mocks.errorToast).toHaveBeenCalledWith(
             'send_funds.destination.invalid_address_title',
             expect.any(String),
+            ON_SHEET,
         )
     })
 
@@ -154,6 +163,7 @@ describe('useSendDestinationRouter', () => {
         expect(mocks.errorToast).toHaveBeenCalledExactlyOnceWith(
             'send_funds.destination.zero_address_title',
             'send_funds.destination.zero_address_body',
+            ON_SHEET,
         )
         expect(mocks.screenRecipient).not.toHaveBeenCalled()
         expect(mocks.navigate).not.toHaveBeenCalled()
@@ -266,6 +276,7 @@ describe('useSendDestinationRouter', () => {
             expect(mocks.errorToast).toHaveBeenCalledExactlyOnceWith(
                 title,
                 expect.any(String),
+                ON_SHEET,
             )
         },
     )
@@ -305,6 +316,7 @@ describe('useSendDestinationRouter', () => {
         expect(mocks.errorToast).toHaveBeenCalledWith(
             'send_funds.destination.inbox_unavailable_title',
             'send_funds.destination.inbox_unavailable_body',
+            ON_SHEET,
         )
     })
 

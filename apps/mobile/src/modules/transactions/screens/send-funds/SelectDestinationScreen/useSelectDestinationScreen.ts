@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { bottomSheetNotifier } from '@components/core'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
@@ -142,7 +143,9 @@ export const useSelectDestinationScreen = () => {
                     nameServiceOf(scope),
                     verification,
                 )
-                errorToast(t(titleKey, { name }), t(bodyKey, { name }))
+                errorToast(t(titleKey, { name }), t(bodyKey, { name }), {
+                    notifier: bottomSheetNotifier.current ?? undefined,
+                })
             } catch (error) {
                 if (controller.signal.aborted) return
                 throw error
