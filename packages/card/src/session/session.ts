@@ -112,7 +112,12 @@ export const clearAllCardSessions = (): Promise<void> =>
         for (const id of ids) {
             await removeSecret(id)
         }
-        useCardSessionStore.getState().resetState()
+        // Not back to `unknown`: removeSecret swallows its errors, and the
+        // next launch only removes a leftover it knows was signed out.
+        useCardSessionStore.setState({
+            authenticatedScopeKeys: [],
+            legacySession: 'signed-out',
+        })
     })
 
 // A timeout, an outage or a proxy's 403 says nothing about the refresh token.

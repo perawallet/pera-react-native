@@ -472,6 +472,18 @@ describe('card session', () => {
             ])
             expect(signedInScopeKeys()).toEqual([])
         })
+
+        it('leaves a token it could not remove as a sign-out leftover', async () => {
+            await signInBoth()
+            removeSecret.mockImplementationOnce(async () => {})
+
+            await clearAllCardSessions()
+
+            expect(useCardSessionStore.getState().legacySession).toBe(
+                'signed-out',
+            )
+            expect(hasCardSession(ALGORAND_MAINNET)).toBe(false)
+        })
     })
 
     describe('while the old slot is not known to be mainnet', () => {
