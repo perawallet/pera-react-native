@@ -10,10 +10,11 @@
  limitations under the License
  */
 
-import { mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { readCaptureRequest } from '../../contract'
+import { RUN_DATABASE_FILE, readCaptureRequest } from '../../contract'
+import { captureSeed } from './seed'
 
 type BindValue = string | number | boolean | Uint8Array | null
 
@@ -30,8 +31,14 @@ let changes = 0
 const handleFor = (name: string): DatabaseSync => {
     let handle = handles.get(name)
     if (handle === undefined) {
-        handle = new DatabaseSync(join(files(), name))
+        const path = join(files(), name)
+        const fresh = !existsSync(path)
+        handle = new DatabaseSync(path)
         handles.set(name, handle)
+        const databaseSql = captureSeed()?.databaseSql ?? ''
+        if (fresh && name === RUN_DATABASE_FILE && databaseSql !== '') {
+            handle.exec(databaseSql)
+        }
     }
     return handle
 }

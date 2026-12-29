@@ -10,7 +10,14 @@
  limitations under the License
  */
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -76,6 +83,45 @@ describe('writeSnapshot and readSnapshot', () => {
         writeSnapshot(dir, snapshot)
 
         expect(readSnapshot(dir)).toEqual(snapshot)
+    })
+
+    const legacy = {
+        data: { schemaVersion: 1, accounts: [] },
+        plans: [{ step: 'accounts' }],
+    }
+
+    it('round-trips the Pera 6 store beside the other stores', () => {
+        const written = writeSnapshot(dir, { ...snapshot, legacy })
+
+        expect(written).toContain('legacy/getLegacyData.json')
+        expect(written).toContain('legacy/getMigrationPlans.json')
+        expect(readSnapshot(dir)).toEqual({ ...snapshot, legacy })
+    })
+
+    it('reads back a snapshot with no MMKV instance', () => {
+        const empty = { ...snapshot, mmkv: {} }
+        writeSnapshot(dir, empty)
+
+        expect(readSnapshot(dir)).toEqual(empty)
+    })
+
+    it('reads a directory holding only a Pera 6 store as empty app stores', () => {
+        mkdirSync(join(dir, 'legacy'))
+        writeFileSync(
+            join(dir, 'legacy', 'getLegacyData.json'),
+            serializeJson(legacy.data),
+        )
+        writeFileSync(
+            join(dir, 'legacy', 'getMigrationPlans.json'),
+            serializeJson(legacy.plans),
+        )
+
+        expect(readSnapshot(dir)).toEqual({
+            mmkv: {},
+            keychain: {},
+            databaseSql: '',
+            legacy,
+        })
     })
 
     it('returns the written paths sorted and relative, one MMKV file per instance', () => {

@@ -1,0 +1,3 @@
+{
+  "@algorandfoundation/provider-migrations": "{\"com.perawallet.wallet/keystore-preflight\":{\"id\":4,\"name\":\"adopt-material-less-records\",\"appliedAt\":\"2026-11-13T09:41:36.000Z\"},\"@algorandfoundation/react-native-keystore\":{\"id\":2,\"name\":\"adopt-flat-records\",\"appliedAt\":\"2026-11-13T09:41:36.000Z\"},\"com.perawallet.wallet/keystore-repairs\":{\"id\":5,\"name\":\"url-safe-passkey-user-id\",\"appliedAt\":\"2026-11-13T09:41:36.000Z\"}}"
+}

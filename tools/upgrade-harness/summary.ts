@@ -16,10 +16,13 @@ import {
     accountsOf,
     readAccountsBlob,
 } from '../release-fixtures/accountKinds.js'
+import type { CapturedAccount } from '../release-fixtures/accountKinds.js'
 import type { AccountKind } from '../release-fixtures/drivers/contract.js'
 import { readSnapshotRecords } from '../release-fixtures/keystoreRecords.js'
 import type { KeystoreRecord } from '../release-fixtures/keystoreRecords.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
+import { summarizeLegacyStore } from './legacyStore.js'
+import { readRecords } from './stateDiff.js'
 
 export interface HeldAccount {
     address: string
@@ -35,10 +38,65 @@ export interface UpgradeSummary {
     passkeyIds: string[]
     /** Keystore record ids that hold secret material. */
     secretIds: string[]
+    /** The account kind each secret belongs to, keyed by secret id. A secret no account owns has none. */
+    secretKinds: Record<string, AccountKind>
 }
 
 const holdsMaterial = (record: KeystoreRecord | undefined): boolean =>
     record?.secret !== undefined && record.secret.length > 0
+
+const isPasskey = (record: KeystoreRecord): boolean =>
+    record.type !== undefined && PASSKEY_KEY_TYPES.includes(record.type)
+
+const topAncestorOf = (
+    id: string,
+    byId: ReadonlyMap<string, KeystoreRecord>,
+): string => {
+    const seen = new Set<string>()
+    let current = id
+    while (!seen.has(current)) {
+        seen.add(current)
+        const parent = byId.get(current)?.metadata.parentKeyId
+        if (typeof parent !== 'string') break
+        current = parent
+    }
+    return current
+}
+
+// An account owns every key in the tree its own key belongs to: the seed or
+// entropy above it, and whatever else was derived from them.
+const kindsOf = (
+    records: readonly KeystoreRecord[],
+    byId: ReadonlyMap<string, KeystoreRecord>,
+    accounts: readonly CapturedAccount[],
+): Record<string, AccountKind> => {
+    const kindByAncestor = new Map<string, AccountKind>()
+    for (const account of accounts) {
+        if (account.keyPairId === null) continue
+        kindByAncestor.set(topAncestorOf(account.keyPairId, byId), account.kind)
+    }
+    const kinds: Record<string, AccountKind> = {}
+    for (const record of records) {
+        const kind = isPasskey(record)
+            ? 'passkey'
+            : kindByAncestor.get(topAncestorOf(record.id, byId))
+        if (kind !== undefined) kinds[record.id] = kind
+    }
+    return kinds
+}
+
+/**
+ * The account kind each keystore record belongs to, keyed by record id. Wider
+ * than `secretKinds`, since a derived key holds no material and is still an
+ * account's. Empty for a keystore nothing opens.
+ */
+export const recordKindsOf = (
+    snapshot: CapturedSnapshot,
+): Record<string, AccountKind> => {
+    const records = readRecords(snapshot)
+    const byId = new Map(records.map(record => [record.id, record]))
+    return kindsOf(records, byId, accountsOf(snapshot))
+}
 
 interface MultisigShape {
     threshold: number
@@ -70,9 +128,7 @@ const multisigOf = (
     return null
 }
 
-export const summarizeSnapshot = (
-    snapshot: CapturedSnapshot,
-): UpgradeSummary => {
+const summarizeStores = (snapshot: CapturedSnapshot): UpgradeSummary => {
     const records = readSnapshotRecords(snapshot)
     const byId = new Map(records.map(record => [record.id, record]))
     const roots = records.filter(
@@ -120,15 +176,34 @@ export const summarizeSnapshot = (
         }
     })
 
+    const secrets = records.filter(holdsMaterial)
     return {
         accounts,
-        passkeyIds: records
-            .filter(
-                record =>
-                    record.type !== undefined &&
-                    PASSKEY_KEY_TYPES.includes(record.type),
-            )
-            .map(record => record.id),
-        secretIds: records.filter(holdsMaterial).map(record => record.id),
+        passkeyIds: records.filter(isPasskey).map(record => record.id),
+        secretIds: secrets.map(record => record.id),
+        secretKinds: kindsOf(secrets, byId, captured),
+    }
+}
+
+// A device part-way through a Pera 6 upgrade holds accounts in both places.
+export const summarizeSnapshot = (
+    snapshot: CapturedSnapshot,
+): UpgradeSummary => {
+    const stored = summarizeStores(snapshot)
+    if (snapshot.legacy === undefined) return stored
+    const legacy = summarizeLegacyStore(snapshot.legacy)
+    const storedAddresses = new Set(
+        stored.accounts.map(account => account.address),
+    )
+    return {
+        accounts: [
+            ...stored.accounts,
+            ...legacy.accounts.filter(
+                account => !storedAddresses.has(account.address),
+            ),
+        ],
+        passkeyIds: [...new Set([...stored.passkeyIds, ...legacy.passkeyIds])],
+        secretIds: [...stored.secretIds, ...legacy.secretIds],
+        secretKinds: { ...stored.secretKinds, ...legacy.secretKinds },
     }
 }

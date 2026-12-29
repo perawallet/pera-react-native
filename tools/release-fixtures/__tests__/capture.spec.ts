@@ -28,6 +28,7 @@ import {
     parseCaptureArgs,
     publishSet,
     sanitizedEnv,
+    setPathOf,
 } from '../capture'
 import { compareSets } from '../compareSets'
 import { UnsupportedTagError, driverForTag } from '../drivers/index'
@@ -36,9 +37,27 @@ describe('parseCaptureArgs', () => {
     it('reads the tag and defaults to a capture into release-fixtures', () => {
         expect(parseCaptureArgs(['--tag', 'v8.0.0'])).toEqual({
             tag: 'v8.0.0',
+            from: null,
             isVerify: false,
             outRoot: 'release-fixtures',
         })
+    })
+
+    it('takes the older tag a stepped set starts from', () => {
+        expect(
+            parseCaptureArgs(['--tag', 'v8.0.0', '--from', 'v7.2.3']),
+        ).toMatchObject({ tag: 'v8.0.0', from: 'v7.2.3' })
+    })
+
+    it('rejects a --from that is not an older stable tag', () => {
+        for (const from of ['v8.0.0', 'v8.1.0', 'v7.2.3-rc.1']) {
+            expect(() =>
+                parseCaptureArgs(['--tag', 'v8.0.0', '--from', from]),
+            ).toThrow(CaptureArgsError)
+        }
+        expect(() => parseCaptureArgs(['--tag', 'v8.0.0', '--from'])).toThrow(
+            /--from needs a value/,
+        )
     })
 
     it('takes --verify and --out', () => {
@@ -50,7 +69,12 @@ describe('parseCaptureArgs', () => {
                 '--out',
                 'elsewhere',
             ]),
-        ).toEqual({ tag: 'v8.0.0', isVerify: true, outRoot: 'elsewhere' })
+        ).toEqual({
+            tag: 'v8.0.0',
+            from: null,
+            isVerify: true,
+            outRoot: 'elsewhere',
+        })
     })
 
     it('rejects a missing tag, a pre-release tag and an unknown flag', () => {
@@ -60,6 +84,15 @@ describe('parseCaptureArgs', () => {
         )
         expect(() => parseCaptureArgs(['--tag', 'v8.0.0', '--force'])).toThrow(
             /unknown argument/,
+        )
+    })
+})
+
+describe('setPathOf', () => {
+    it('names a tag set by its tag and a stepped set by both tags', () => {
+        expect(setPathOf({ tag: 'v8.0.0', from: null })).toBe('v8.0.0')
+        expect(setPathOf({ tag: 'v8.0.0', from: 'v7.2.3' })).toBe(
+            'stepped/v7.2.3-to-v8.0.0',
         )
     })
 })
@@ -108,7 +141,12 @@ describe('captureRelease before any worktree exists', () => {
 
     it('fails on a tag no driver covers', async () => {
         await expect(
-            captureRelease({ tag: 'v9.9.9', isVerify: false, outRoot: root }),
+            captureRelease({
+                tag: 'v9.9.9',
+                from: null,
+                isVerify: false,
+                outRoot: root,
+            }),
         ).rejects.toThrow(UnsupportedTagError)
     })
 
@@ -118,15 +156,36 @@ describe('captureRelease before any worktree exists', () => {
         writeFileSync(join(set, 'manifest.json'), '{}')
 
         await expect(
-            captureRelease({ tag: 'v8.0.0', isVerify: false, outRoot: root }),
+            captureRelease({
+                tag: 'v8.0.0',
+                from: null,
+                isVerify: false,
+                outRoot: root,
+            }),
         ).rejects.toThrow(ExistingSetError)
         expect(readdirSync(set)).toEqual(['manifest.json'])
     })
 
     it('has nothing to verify without a committed set', async () => {
         await expect(
-            captureRelease({ tag: 'v8.0.0', isVerify: true, outRoot: root }),
+            captureRelease({
+                tag: 'v8.0.0',
+                from: null,
+                isVerify: true,
+                outRoot: root,
+            }),
         ).rejects.toThrow(CaptureArgsError)
+    })
+
+    it('cannot step from a tag that has no committed set', async () => {
+        await expect(
+            captureRelease({
+                tag: 'v8.0.0',
+                from: 'v7.0.0',
+                isVerify: false,
+                outRoot: root,
+            }),
+        ).rejects.toThrow(/v7\.0\.0.*not captured/)
     })
 })
 

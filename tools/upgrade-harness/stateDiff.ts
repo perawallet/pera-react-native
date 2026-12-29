@@ -16,9 +16,10 @@ import {
 } from '../release-fixtures/keystoreRecords.js'
 import type { KeystoreRecord } from '../release-fixtures/keystoreRecords.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
+import { legacySecretsOf } from './legacyStore.js'
 
 export interface StateChange {
-    /** `mmkv/<instance>/<key>`, `keychain/<service>` or `sqlite/<table>`. */
+    /** `mmkv/<instance>/<key>`, `keychain/<service>`, `sqlite/<table>` or `legacy/<native method>`. */
     location: string
     change: 'added' | 'removed' | 'changed'
 }
@@ -70,6 +71,11 @@ const flatten = (snapshot: CapturedSnapshot): Map<string, string> => {
     for (const [table, text] of sqliteTables(snapshot.databaseSql)) {
         flat.set(`sqlite/${table}`, text)
     }
+    if (snapshot.legacy !== undefined) {
+        const { data, plans } = snapshot.legacy
+        flat.set('legacy/getLegacyData', JSON.stringify(data))
+        flat.set('legacy/getMigrationPlans', JSON.stringify(plans))
+    }
     return flat
 }
 
@@ -92,7 +98,7 @@ export const diffSnapshots = (
     return changes.sort((a, b) => (a.location < b.location ? -1 : 1))
 }
 
-const readRecords = (snapshot: CapturedSnapshot): KeystoreRecord[] => {
+export const readRecords = (snapshot: CapturedSnapshot): KeystoreRecord[] => {
     try {
         return readSnapshotRecords(snapshot)
     } catch (error) {
@@ -109,10 +115,16 @@ const secretRecordIds = (records: readonly KeystoreRecord[]): Set<string> =>
             .map(record => record.id),
     )
 
+const legacySecretIds = (snapshot: CapturedSnapshot): string[] =>
+    snapshot.legacy === undefined
+        ? []
+        : legacySecretsOf(snapshot.legacy).map(secret => secret.id)
+
 /**
  * Keystore record ids that held secret material in `before` and hold none in
- * `after` (a record that moved between layouts keeps its id), and
- * `keychain/<service>` for every Keychain entry that is gone.
+ * `after` (a record that moved between layouts keeps its id),
+ * `keychain/<service>` for every Keychain entry that is gone, and the id of
+ * every Pera 6 secret the store no longer holds.
  */
 export const removedSecretIds = (
     before: CapturedSnapshot,
@@ -125,5 +137,7 @@ export const removedSecretIds = (
     for (const service of Object.keys(before.keychain)) {
         if (!(service in after.keychain)) removed.push(`keychain/${service}`)
     }
+    const legacyKept = new Set(legacySecretIds(after))
+    removed.push(...legacySecretIds(before).filter(id => !legacyKept.has(id)))
     return removed.sort()
 }

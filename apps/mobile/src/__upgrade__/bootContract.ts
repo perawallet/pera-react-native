@@ -19,7 +19,7 @@ import type {
     AccountKind,
     CapturePlatform,
 } from '../../../../tools/release-fixtures/drivers/contract'
-import type { KnownBugName } from './faults/knownBugs'
+import type { SourcePatchName } from './faults/knownBugs'
 import type { ProbeOutput, ProbeRequest } from './faults/contract'
 
 export const BOOT_REQUEST_ENV = 'UPGRADE_BOOT_REQUEST'
@@ -43,7 +43,7 @@ export interface BootRequest {
     probe: ProbeRequest
     /** Fixed wall clock of every boot in one invocation, in ms since the epoch. */
     clockEpochMs: number
-    knownBug: Nullable<KnownBugName>
+    patch: Nullable<SourcePatchName>
 }
 
 export interface SignCheck {

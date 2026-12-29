@@ -27,6 +27,8 @@ const DEFAULT_INSTANCE = 'mmkv.default'
 const LEDGER_INSTANCE = 'pera-provider-migrations'
 const LEDGER_KEY = '@algorandfoundation/provider-migrations'
 const DRIZZLE_TABLE = '__drizzle_migrations'
+// Mirrors `MIGRATION_STEPS_KEY` in the platform extension.
+const LEGACY_STEPS_KEY = 'legacy-migration-steps'
 
 // Mirrors `keystoreRevisionId` in the provider's moduleIds.ts, which the tools
 // cannot import (it needs the app's package graph). A module missing here
@@ -87,9 +89,20 @@ const ledgerRevisions = (snapshot: CapturedSnapshot): Map<string, number> => {
     return revisions
 }
 
+const legacyStepVersions = (snapshot: CapturedSnapshot): [string, number][] => {
+    const record = parseJson(
+        snapshot.mmkv[DEFAULT_INSTANCE]?.[LEGACY_STEPS_KEY],
+    )
+    if (!isRecord(record)) return []
+    return Object.entries(record).filter(
+        (entry): entry is [string, number] => typeof entry[1] === 'number',
+    )
+}
+
 /**
  * Every migration marker `after` holds past `before`: a SQLite migration row,
- * a persisted store whose version rose, a keystore revision the ledger gained.
+ * a persisted store whose version rose, a keystore revision the ledger gained,
+ * a Pera 6 import step recorded, the Pera 6 store gone.
  */
 export const advancedMarkers = (
     before: CapturedSnapshot,
@@ -127,6 +140,22 @@ export const advancedMarkers = (
                 migrationId: `${prefix}/${id}`,
             })
         }
+    }
+
+    const wasSteps = new Map(legacyStepVersions(before))
+    for (const [step, version] of legacyStepVersions(after)) {
+        if (version > (wasSteps.get(step) ?? 0)) {
+            markers.push({
+                mechanism: 'legacy-import',
+                migrationId: `legacy-import/${step}/v${version}`,
+            })
+        }
+    }
+    if (before.legacy !== undefined && after.legacy === undefined) {
+        markers.push({
+            mechanism: 'legacy-wipe',
+            migrationId: 'legacy-wipe/store',
+        })
     }
     return markers
 }

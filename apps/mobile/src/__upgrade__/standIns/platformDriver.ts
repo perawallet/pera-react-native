@@ -11,15 +11,34 @@
  */
 
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type {
-    PlatformExtensionFn,
-    PlatformServices,
+import {
+    RemoteConfigKeys,
+    type PlatformExtensionFn,
+    type PlatformServices,
 } from '@perawallet/wallet-extension-platform'
 import { getPlatformServices as getTestServices } from '../../test-utils/platform-driver-test'
 import { RNDatabaseService } from '../../../../../extensions/platform-react-native/src/services/database'
 import { RNKeyValueStorageService } from '../../../../../extensions/platform-react-native/src/services/key-value-storage'
 import { RNMigrationService } from '../../../../../extensions/platform-react-native/src/services/migration'
 import { readBootRequest } from '../bootContract'
+import { isPera6Set } from './legacyMigration'
+
+// The remote flags that switch on the Pera 6 import and the wipe after it.
+const PERA6_FLAGS = new Set<string>([
+    RemoteConfigKeys.pera_7_migration,
+    RemoteConfigKeys.pera_7_legacy_wipe,
+])
+
+const remoteConfigFor = (
+    test: PlatformServices['remoteConfig'],
+): PlatformServices['remoteConfig'] =>
+    isPera6Set()
+        ? {
+              ...test,
+              getBooleanValue: (key, fallback) =>
+                  PERA6_FLAGS.has(key) || test.getBooleanValue(key, fallback),
+          }
+        : test
 
 // The only platform services that write MMKV or SQLite run for real; the rest
 // are the test services, so nothing else can reach a device API.
@@ -32,6 +51,7 @@ const build = (): PlatformServices => {
         keyValueStorage,
         database: new RNDatabaseService(),
         migration: new RNMigrationService(keyValueStorage),
+        remoteConfig: remoteConfigFor(test.remoteConfig),
         deviceInfo: {
             ...test.deviceInfo,
             getDevicePlatform: () =>

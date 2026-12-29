@@ -54,6 +54,20 @@ describe('summarizeSnapshot', () => {
         expect(summary.accounts).toHaveLength(5)
     })
 
+    it('names the account kind of every secret', () => {
+        const prefix = '01a21d93-7220-75d6-8d3e-'
+
+        expect(summary.secretKinds).toEqual({
+            [`${prefix}59910e48f2cf`]: 'hd',
+            // The passkey main key and the HD entropy sit under the HD root.
+            [`${prefix}59910e48f2cf-passkey-main`]: 'hd',
+            [`${prefix}c39dfaab7d85`]: 'hd',
+            [`${prefix}c793c70eb30a`]: 'algo25',
+            [`${prefix}c793c70eb30a-ed25519`]: 'algo25',
+            [summary.passkeyIds[0]]: 'passkey',
+        })
+    })
+
     it('holds no signable account for a watch-only set', () => {
         const watch = summarizeSnapshot(
             readSnapshot(resolve(SETS_ROOT, 'v8.0.0/ios/watch')),

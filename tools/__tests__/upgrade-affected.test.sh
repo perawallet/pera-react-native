@@ -125,6 +125,10 @@ change migrations.lock 'sqlite 0099_x abc'
 run_case "the migration lock" 0 "affected=true" "migrations.lock (harness)"
 
 new_repo "$SCOPE_OXLINTRC"
+change packages/accounts/src/store/backfillAccountRecords.ts 'export const backfill = 1'
+run_case "the account backfill a broken migration patches" 0 "affected=true" "backfillAccountRecords.ts (harness)"
+
+new_repo "$SCOPE_OXLINTRC"
 change apps/mobile/src/bootstrap/preReact.ts 'export const initRuntime = () => {}'
 run_case "the boot path the harness runs" 0 "affected=true" "preReact.ts (harness)"
 

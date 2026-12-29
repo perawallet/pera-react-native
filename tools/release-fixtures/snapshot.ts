@@ -10,19 +10,36 @@
  limitations under the License
  */
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { KeychainEntry, MmkvValue } from './drivers/contract.js'
+
+/** What Pera 6's native module returns, before the app decodes it. */
+export interface CapturedLegacyStore {
+    data: unknown
+    plans: unknown
+}
 
 export interface CapturedSnapshot {
     mmkv: Record<string, Record<string, MmkvValue>>
     keychain: Record<string, KeychainEntry>
     databaseSql: string
+    /** Absent once the store is wiped, and on a device Pera 6 never ran on. */
+    legacy?: CapturedLegacyStore
 }
 
 const MMKV_DIR = 'mmkv'
 const KEYCHAIN_FILE = 'keychain.json'
 const DATABASE_FILE = 'database.sql'
+const LEGACY_DIR = 'legacy'
+const LEGACY_DATA_FILE = `${LEGACY_DIR}/getLegacyData.json`
+const LEGACY_PLANS_FILE = `${LEGACY_DIR}/getMigrationPlans.json`
 
 const sortKeys = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(sortKeys)
@@ -65,23 +82,47 @@ export const writeSnapshot = (
             ),
         )
     }
+    if (snapshot.legacy !== undefined) {
+        const { data, plans } = snapshot.legacy
+        written.push(
+            write(dir, LEGACY_DATA_FILE, serializeJson(data)),
+            write(dir, LEGACY_PLANS_FILE, serializeJson(plans)),
+        )
+    }
     return written.sort()
 }
 
-export const readSnapshot = (dir: string): CapturedSnapshot => {
+const readJson = <T>(dir: string, relative: string): T =>
+    JSON.parse(readFileSync(join(dir, relative), 'utf8')) as T
+
+const readStores = (dir: string): CapturedSnapshot => {
     const mmkv: CapturedSnapshot['mmkv'] = {}
-    for (const name of readdirSync(join(dir, MMKV_DIR)).sort()) {
+    const instances = join(dir, MMKV_DIR)
+    // A state with no instance writes no directory.
+    const names = existsSync(instances) ? readdirSync(instances).sort() : []
+    for (const name of names) {
         if (!name.endsWith('.json')) continue
         const id = decodeURIComponent(name.slice(0, -'.json'.length))
-        mmkv[id] = JSON.parse(
-            readFileSync(join(dir, MMKV_DIR, name), 'utf8'),
-        ) as Record<string, MmkvValue>
+        mmkv[id] = readJson(dir, `${MMKV_DIR}/${name}`)
     }
     return {
         mmkv,
-        keychain: JSON.parse(
-            readFileSync(join(dir, KEYCHAIN_FILE), 'utf8'),
-        ) as Record<string, KeychainEntry>,
+        keychain: readJson(dir, KEYCHAIN_FILE),
         databaseSql: readFileSync(join(dir, DATABASE_FILE), 'utf8'),
+    }
+}
+
+export const readSnapshot = (dir: string): CapturedSnapshot => {
+    if (!existsSync(join(dir, LEGACY_DIR))) return readStores(dir)
+    // A device still on Pera 6 has no app stores yet.
+    const stores = existsSync(join(dir, KEYCHAIN_FILE))
+        ? readStores(dir)
+        : { mmkv: {}, keychain: {}, databaseSql: '' }
+    return {
+        ...stores,
+        legacy: {
+            data: readJson(dir, LEGACY_DATA_FILE),
+            plans: readJson(dir, LEGACY_PLANS_FILE),
+        },
     }
 }

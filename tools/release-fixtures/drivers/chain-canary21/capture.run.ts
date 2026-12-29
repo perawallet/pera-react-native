@@ -11,7 +11,8 @@
  */
 
 // Runs inside the release tag: boots the app's own bootstrap, creates the
-// scenario's accounts and writes what the stand-ins recorded.
+// scenario's accounts and writes what the stand-ins recorded. A seeded run
+// creates none: it records what this release makes of an older one's state.
 
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -81,7 +82,7 @@ it('captures the scenario', async () => {
         { timeout: 60_000, interval: POLL_MS },
     )
 
-    await createScenarioAccounts(request)
+    if (request.seedDir === undefined) await createScenarioAccounts(request)
     await settle({ quietMs: 500, timeoutMs: 120_000 })
     closeAllDatabases()
 

@@ -153,3 +153,33 @@ describe('removedSecretIds', () => {
         )
     })
 })
+
+describe('a Pera 6 store', () => {
+    const read = { status: 'read', value: 'AQID' }
+    const legacy = {
+        data: {
+            accounts: [{ address: 'A', secretKey: read }],
+            hdWallets: [{ walletId: 'w1', entropy: { status: 'failed' } }],
+            passkeys: [],
+        },
+        plans: [],
+    }
+    const imported = readSnapshot(SET)
+    const before = { ...imported, legacy }
+
+    it('lists every secret of a wiped store as removed, read or not', () => {
+        expect(removedSecretIds(before, imported)).toEqual([
+            'legacy/account-key/A',
+            'legacy/hd-wallet/w1',
+        ])
+        expect(removedSecretIds(before, clone(before))).toEqual([])
+    })
+
+    it('reports both of its files as locations', () => {
+        expect(diffSnapshots(before, imported)).toEqual([
+            { location: 'legacy/getLegacyData', change: 'removed' },
+            { location: 'legacy/getMigrationPlans', change: 'removed' },
+        ])
+        expect(diffSnapshots(imported, imported)).toEqual([])
+    })
+})

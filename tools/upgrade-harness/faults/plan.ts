@@ -43,9 +43,17 @@ const compare = (a: string, b: string): number => {
     return a > b ? 1 : 0
 }
 
+// A stepped set takes only the sites no other set reaches, so that adding one
+// leaves the direct upgrades' runs as they were.
+const byPreference = (a: UpgradeFixtureSet, b: UpgradeFixtureSet): number =>
+    Number(a.from !== undefined) - Number(b.from !== undefined) ||
+    b.kinds.length - a.kinds.length ||
+    compare(a.id, b.id)
+
 /**
  * One run per distinct kind and site (and read reason), in the set that
- * reached it with the most account kinds (ties: lowest id). Awaits that share
+ * reached it with the most account kinds (ties: lowest id), a stepped set only
+ * when no other reached it. Awaits that share
  * a stop state share one run, since a boot from the same bytes tells nothing
  * new; an await with no stop (nothing was written before it) has no state to
  * stop at and is not planned.
@@ -68,12 +76,12 @@ export const planFaultRuns = (
             }
             const key = `${point.kind}\u0000${point.site}`
             const current = best.get(key)
-            const isBetter =
+            if (
                 current === undefined ||
-                trace.set.kinds.length > current.trace.set.kinds.length ||
-                (trace.set.kinds.length === current.trace.set.kinds.length &&
-                    trace.set.id < current.trace.set.id)
-            if (isBetter) best.set(key, { trace, point })
+                byPreference(trace.set, current.trace.set) < 0
+            ) {
+                best.set(key, { trace, point })
+            }
         }
     }
 

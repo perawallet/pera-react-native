@@ -189,6 +189,7 @@ export const readSnapshotRecords = (snapshot: {
     keychain: Record<string, KeychainEntry>
 }): KeystoreRecord[] => {
     const instance = snapshot.mmkv.keystore
-    if (instance === undefined) return []
+    // A boot opens the store before the master key exists, leaving it empty.
+    if (instance === undefined || Object.keys(instance).length === 0) return []
     return readKeystoreRecords(instance, masterKeyOf(snapshot.keychain))
 }

@@ -18,6 +18,7 @@ import {
 import { dumpSqlite } from '../../../../../tools/release-fixtures/sqlDump'
 import { closeAllDatabases, databasePath } from './expoSqlite'
 import { keychainState } from './keychain'
+import { legacyState } from './legacyMigration'
 import { seedSnapshot } from './seed'
 import { mmkvState } from './mmkv'
 
@@ -34,6 +35,7 @@ export const dumpSnapshot = (): CapturedSnapshot => {
         mmkv: mmkvState(),
         keychain: keychainState(),
         databaseSql: databaseSql(),
+        legacy: legacyState(),
     }
 }
 
@@ -47,5 +49,6 @@ export const captureStopState = (dir: string): void => {
         mmkv: mmkvState(),
         keychain: keychainState(),
         databaseSql: databaseSql(),
+        legacy: legacyState(),
     })
 }

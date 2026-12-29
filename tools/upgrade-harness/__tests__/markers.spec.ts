@@ -91,3 +91,46 @@ describe('advancedMarkers', () => {
         ).toEqual([])
     })
 })
+
+const legacy = {
+    data: { accounts: [], hdWallets: [], passkeys: [] },
+    plans: [],
+}
+
+const withSteps = (
+    steps: Record<string, number>,
+    state: CapturedSnapshot = snapshot({}),
+): CapturedSnapshot => ({
+    ...state,
+    mmkv: {
+        ...state.mmkv,
+        'mmkv.default': { 'legacy-migration-steps': JSON.stringify(steps) },
+    },
+})
+
+describe('advancedMarkers of a Pera 6 import', () => {
+    it('reports each import step whose version rose', () => {
+        const before = withSteps({ accounts: 2, contacts: 2 })
+        const after = withSteps({ accounts: 3, contacts: 2, auth: 1 })
+
+        expect(advancedMarkers(before, after)).toEqual([
+            {
+                mechanism: 'legacy-import',
+                migrationId: 'legacy-import/accounts/v3',
+            },
+            {
+                mechanism: 'legacy-import',
+                migrationId: 'legacy-import/auth/v1',
+            },
+        ])
+    })
+
+    it('reports the store wipe once the store is gone', () => {
+        const before = { ...snapshot({}), legacy }
+
+        expect(advancedMarkers(before, snapshot({}))).toEqual([
+            { mechanism: 'legacy-wipe', migrationId: 'legacy-wipe/store' },
+        ])
+        expect(advancedMarkers(before, before)).toEqual([])
+    })
+})

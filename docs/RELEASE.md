@@ -31,7 +31,15 @@ pnpm lock:migrations --fixture release-fixtures/vX.Y.Z/manifest.json
 pnpm capture:release-fixtures --tag vX.Y.Z --verify
 ```
 
-The capture boots the tag's own code headless in a temporary worktree and writes `release-fixtures/<tag>/` (the persisted MMKV, Keychain and SQLite state for every platform and account-kind scenario). The tag must exist locally. The lock command pins the set's manifest, which in turn pins every file by hash. `--verify` captures again and lists every file that differs from the committed set; run it before committing. Commit `release-fixtures/<tag>/` together with its new `migrations.lock` line.
+Then capture the same tag over the previous stable tag's set, for the devices that installed both:
+
+```sh
+pnpm capture:release-fixtures --tag vX.Y.Z --from vA.B.C
+pnpm lock:migrations --fixture release-fixtures/stepped/vA.B.C-to-vX.Y.Z/manifest.json
+pnpm capture:release-fixtures --tag vX.Y.Z --from vA.B.C --verify
+```
+
+The capture boots the tag's own code headless in a temporary worktree and writes `release-fixtures/<tag>/` (the persisted MMKV, Keychain and SQLite state for every platform and account-kind scenario). The tag must exist locally. The lock command pins the set's manifest, which in turn pins every file by hash. `--verify` captures again and lists every file that differs from the committed set; run it before committing. Commit both directories together with their new `migrations.lock` lines.
 
 A committed set is never overwritten. A later edit to its manifest fails `pera/shipped-migrations-unchanged`, and an edit to any other captured file fails `tools/release-fixtures/__tests__/releaseFixtureSets.spec.ts`. A tag no driver lists is refused. Add it to that driver's `tags` in `tools/release-fixtures/drivers/index.ts` when the driver still boots it, or write a new driver; `tools/release-fixtures/README.md` covers both.
 

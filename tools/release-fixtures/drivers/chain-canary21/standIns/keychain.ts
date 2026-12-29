@@ -12,6 +12,7 @@
 
 import type { KeychainEntry } from '../../contract'
 import { recordKeychain } from './recorder'
+import { captureSeed } from './seed'
 
 // The enums are plain constants the keystore reads (`ACCESS_CONTROL`,
 // `ACCESSIBLE`), so the real module serves them.
@@ -20,7 +21,9 @@ export * from 'react-native-keychain/lib/module/enums.js'
 type Options = { service?: string } & Record<string, unknown>
 
 const DEFAULT_SERVICE = 'default'
-const entries = new Map<string, KeychainEntry>()
+const entries = new Map<string, KeychainEntry>(
+    Object.entries(captureSeed()?.keychain ?? {}),
+)
 
 const serviceOf = (options?: Options): string =>
     options?.service ?? DEFAULT_SERVICE

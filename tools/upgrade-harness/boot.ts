@@ -27,7 +27,11 @@ import type {
     SignTarget,
 } from '../../apps/mobile/src/__upgrade__/bootContract.js'
 import type { FaultReadReason } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
-import type { KnownBugName } from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
+import type {
+    BrokenMigrationName,
+    KnownBugName,
+    SourcePatchName,
+} from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
 import { readSnapshot } from '../release-fixtures/snapshot.js'
 import type { BootResult } from './invariants.js'
 import type { UpgradeFixtureSet } from './sets.js'
@@ -37,12 +41,13 @@ const MOBILE_ROOT = join(resolve(import.meta.dirname, '../..'), 'apps/mobile')
 const STDERR_TAIL_CHARS = 2048
 
 export interface ReplayOptions {
-    setsRoot: string
+    setsRoots: string[]
     setFilter: Nullable<string>
     concurrency: number
     faults: boolean
     readReasons: FaultReadReason[]
     knownBug: Nullable<KnownBugName>
+    breakName: Nullable<BrokenMigrationName>
     pointFilter: Nullable<string>
     reportPath: Nullable<string>
 }
@@ -115,7 +120,7 @@ export const bootRequestFor = (input: {
     seedDir: Nullable<string>
     signers: SignTarget[]
     probe: BootRequest['probe']
-    knownBug: Nullable<KnownBugName>
+    patch: Nullable<SourcePatchName>
 }): BootRequest => ({
     setId: input.set.id,
     platform: input.set.platform,
@@ -129,7 +134,7 @@ export const bootRequestFor = (input: {
     signers: input.signers,
     probe: input.probe,
     clockEpochMs: input.context.clockEpochMs,
-    knownBug: input.knownBug,
+    patch: input.patch,
 })
 
 export const mapWithConcurrency = async <T, R>(

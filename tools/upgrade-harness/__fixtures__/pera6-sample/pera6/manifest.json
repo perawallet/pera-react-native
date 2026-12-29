@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "sets": [
+    {
+      "absent": [
+        "passkey"
+      ],
+      "files": {
+        "ios/sample/legacy/getLegacyData.json": "57782eec4ba7d23ad54ea2533b6d66409799324514a15a718acecd209859333d",
+        "ios/sample/legacy/getMigrationPlans.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "platform": "ios",
+      "present": [
+        "hd",
+        "algo25",
+        "watch",
+        "ledger",
+        "joint"
+      ],
+      "state": "sample"
+    },
+    {
+      "absent": [
+        "passkey"
+      ],
+      "files": {
+        "android/sample/legacy/getLegacyData.json": "f4fef48e69626a42b7301daf21f0ffacb9f5c577543c597ad362bfda58e34a71",
+        "android/sample/legacy/getMigrationPlans.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "platform": "android",
+      "present": [
+        "hd",
+        "algo25",
+        "watch",
+        "ledger",
+        "joint"
+      ],
+      "state": "sample"
+    }
+  ],
+  "source": "Written by hand from the public test seed, in the shape the native LegacyMigration module returns. No Pera 6 app produced it."
+}
