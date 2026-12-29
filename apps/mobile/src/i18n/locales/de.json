@@ -167,6 +167,9 @@
                 "title": "Entsperre dein Gerät",
                 "body": "Pera kann die Schlüssel deiner Wallets nicht lesen, solange dieses Gerät gesperrt ist. Entsperre dein Gerät und tippe dann auf „Erneut versuchen“.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel deiner Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
             },
+            "pin_lost": {
+                "prompt": "Bestätige deine Identität, um eine neue PIN festzulegen"
+            },
             "keystore_missing": {
                 "title": "Wallet-Schlüssel nicht gefunden",
                 "body": "Der Schlüssel, der deine Wallets entsperrt, fehlt auf diesem Gerät. Das kann nach dem Umzug auf ein neues Telefon passieren. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht.\n\nWenn Pera auf deinem alten Telefon noch funktioniert, behalte es, setze es nicht zurück und schreibe dir dort deine Wiederherstellungs\u00ADphrasen auf.",

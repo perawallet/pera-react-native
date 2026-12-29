@@ -321,6 +321,8 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         hasKeyMaterial: vi.fn(() => false),
         isEarlierKeystoreReadable: vi.fn().mockResolvedValue(false),
         isReplacementKeystore: vi.fn(() => false),
+        isMoreThanDeviceSecretSealed: vi.fn(() => false),
+        forgetKeystoreDamage: vi.fn(),
         nameInKeystore: (name: string) => name,
         namesInEveryKeystore: (name: string) => [name],
         returnToEarlierKeystore: vi.fn().mockResolvedValue(false),

@@ -59,11 +59,15 @@ export {
 } from './keystore/keystoreMigrationModules'
 export {
     compactKeystoreStorage,
+    forgetKeystoreDamage,
     hasKeyMaterial,
     isEarlierKeystoreReadable,
+    isKeyMaterialDamaged,
     isMasterKeyReadError,
     isReplacementKeystore,
     masterKeyDeferReason,
+    isMoreThanDeviceSecretSealed,
+    mayHaveLostKeyMaterial,
     nameInKeystore,
     namesInEveryKeystore,
     returnToEarlierKeystore,

@@ -16,7 +16,8 @@ import type { MigrationModule } from '@algorandfoundation/provider-migrations'
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 // The package root runs native Keychain/Nitro bindings at import time.
-vi.mock('@algorandfoundation/react-native-keystore', () => ({
+vi.mock('@algorandfoundation/react-native-keystore', async () => ({
+    ...(await import('../migrations/__fixtures__/storageFiles')).storageFiles,
     nameInGeneration: (name: string) => name,
     readMasterKey: vi.fn(),
     storage: {

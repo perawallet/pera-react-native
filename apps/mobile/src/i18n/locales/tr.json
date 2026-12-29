@@ -167,6 +167,9 @@
                 "title": "Cihazınızın kilidini açın",
                 "body": "Bu cihaz kilitliyken Pera cüzdanlarınızın anahtarlarını okuyamaz. Cihazınızın kilidini açın, ardından “Tekrar dene”ye dokunun.\n\nUygulamayı silmeyin veya yeniden yüklemeyin ve verilerini temizlemeyin: cüzdanlarınızın anahtarları bu cihazda saklanır ve kaybolabilir."
             },
+            "pin_lost": {
+                "prompt": "Yeni bir PIN belirlemek için kimliğini doğrula"
+            },
             "keystore_missing": {
                 "title": "Cüzdan anahtarları bulunamadı",
                 "body": "Cüzdanlarının kilidini açan anahtar bu cihazda yok. Bu, yeni bir telefona geçtikten sonra olabilir. Uygulamayı silme, yeniden yükleme ve verilerini temizleme.\n\nPera eski telefonunda hâlâ açılıyorsa o telefonu sakla, sıfırlama ve kurtarma passphrase’lerini görüp not almak için kullan.",

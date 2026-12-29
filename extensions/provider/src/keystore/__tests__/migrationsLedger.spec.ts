@@ -27,6 +27,8 @@ import {
 vi.mock('@algorandfoundation/react-native-keystore', async () => {
     const { createMMKV } = await import('react-native-mmkv')
     return {
+        ...(await import('../migrations/__fixtures__/storageFiles'))
+            .storageFiles,
         nameInGeneration: (name: string) => name,
         storage: createMMKV({ id: 'keystore' }),
     }

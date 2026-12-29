@@ -31,6 +31,7 @@ import {
     clearKeystoreStorage,
     discardUnreadableMasterKey,
     hasSealedMaterial,
+    isKeystoreFileUnopened,
     isOnlyDeviceSecretSealed,
     isReplacementKeystore,
     openReplacementKeystore,
@@ -716,6 +717,7 @@ export const runKeystoreMaintenance = async (
         // id. Re-scan the metadata bucket with the tolerant reader to name the
         // records that caused it; when none are undecodable the failure has
         // some other cause (migration, shim) and must surface untranslated.
+        if (isKeystoreFileUnopened()) throw new KeystoreHydrationError([], err)
         const { failedIds } = readPersistedKeys()
         if (failedIds.length > 0) {
             throw new KeystoreHydrationError(failedIds, err)

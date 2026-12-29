@@ -167,6 +167,9 @@
                 "title": "Déverrouillez votre appareil",
                 "body": "Pera ne peut pas lire les clés de vos portefeuilles tant que cet appareil est verrouillé. Déverrouillez votre appareil, puis appuyez sur « Réessayer ».\n\nNe supprimez pas et ne réinstallez pas l’application, et n’effacez pas ses données : les clés de vos portefeuilles sont stockées sur cet appareil et pourraient être perdues."
             },
+            "pin_lost": {
+                "prompt": "Confirmez votre identité pour définir un nouveau code PIN"
+            },
             "keystore_missing": {
                 "title": "Clés du wallet introuvables",
                 "body": "La clé qui déverrouille vos wallets est absente de cet appareil. Cela peut arriver après un changement de téléphone. Ne supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données.\n\nSi Pera s’ouvre encore sur votre ancien téléphone, gardez-le, ne l’effacez pas et utilisez-le pour afficher et noter vos passphrases de récupération.",

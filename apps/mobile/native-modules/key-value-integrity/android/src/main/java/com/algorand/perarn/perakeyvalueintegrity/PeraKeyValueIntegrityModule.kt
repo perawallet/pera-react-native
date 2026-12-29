@@ -15,9 +15,7 @@ package com.algorand.perarn.perakeyvalueintegrity
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.zip.CRC32
+import java.io.RandomAccessFile
 
 /**
  * Contract consumed by key-value-file-integrity.ts. The check mirrors MMKVCore
@@ -27,8 +25,12 @@ class PeraKeyValueIntegrityModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PeraKeyValueIntegrity")
 
-    Function("preserveIfDamaged") { id: String ->
-      mapOf("status" to preserveIfDamaged(id))
+    Function("preserveIfDamaged") { id: String, isRemembered: Boolean? ->
+      mapOf("status" to preserveIfDamaged(id, isRemembered ?: false))
+    }
+
+    Function("forgetDamage") { id: String ->
+      forgetDamage(id)
     }
 
     Function("discardPreserved") { id: String ->
@@ -42,40 +44,65 @@ class PeraKeyValueIntegrityModule : Module() {
     return File(context.filesDir, "mmkv")
   }
 
-  private fun preserveIfDamaged(id: String): String {
+  private fun preserveIfDamaged(id: String, isRemembered: Boolean): String {
     val directory = directory()
     val dataFile = File(directory, id)
-    if (!dataFile.exists()) return "absent"
-    val data = try {
-      dataFile.readBytes()
-    } catch (error: Exception) {
-      throw IllegalStateException(FILE_UNREADABLE)
-    }
-    if (data.isEmpty()) return "absent"
     val metaFile = File(directory, "$id.crc")
-    if (!isDamaged(data, metaFile)) return "intact"
+    val note = damageNote(id)
+    var data = read(dataFile) ?: return "absent"
+    if (data.isEmpty()) return "absent"
+    if (KeyValueFile.isDamaged(data, read(metaFile))) {
+      // The credential service may be mid-write: the data and its CRC sit in two files.
+      Thread.sleep(WRITE_WINDOW_MS)
+      data = read(dataFile) ?: ByteArray(0)
+    }
+    val meta = read(metaFile)
+    if (!KeyValueFile.isDamaged(data, meta)) return if (note.exists()) "preserved" else "intact"
     copyAside(id, dataFile, metaFile, directory)
+    if (isRemembered) writeNote(note)
+    repair(data, meta, dataFile, metaFile)
     return "preserved"
   }
 
-  private fun isDamaged(data: ByteArray, metaFile: File): Boolean {
-    val meta = try {
-      metaFile.readBytes()
+  // Without the lock iOS takes: MMKV's is flock(), which the JVM can't call. The credential
+  // service runs in this process and refuses to open a damaged file, so the only writer to race
+  // has a healthy file open and was caught mid-write. The bytes have moved on since, and the
+  // file is left to it.
+  private fun repair(data: ByteArray, meta: ByteArray?, dataFile: File, metaFile: File) {
+    if (meta == null) return
+    val repair = KeyValueFile.repair(data, meta) ?: return
+    try {
+      if (!dataFile.readBytes().contentEquals(data) || !metaFile.readBytes().contentEquals(meta)) return
+      // In place: the credential service may have the file mapped.
+      RandomAccessFile(metaFile, "rwd").use { it.write(KeyValueFile.repairedMeta(meta, repair)) }
     } catch (error: Exception) {
-      return true
+      // Still damaged, and MMKV recovers what it can.
     }
-    if (meta.size < 32) return true
-    val crc = readUInt32(meta, 0)
-    val version = readUInt32(meta, 4)
-    val actualSize = when {
-      version >= 3 -> readUInt32(meta, 28)
-      data.size >= 4 -> readUInt32(data, 0)
-      else -> return true
+  }
+
+  private fun read(file: File): ByteArray? {
+    if (!file.exists()) return null
+    return try {
+      file.readBytes()
+    } catch (error: Exception) {
+      throw IllegalStateException(FILE_UNREADABLE)
     }
-    if (actualSize + 4 > data.size) return true
-    val digest = CRC32()
-    digest.update(data, 4, actualSize.toInt())
-    return digest.value != crc
+  }
+
+  private fun damageNote(id: String): File = File(File(directory(), "preserved"), "$id.damaged")
+
+  // On disk before the repair, which leaves nothing else to tell the damage by.
+  private fun writeNote(note: File) {
+    try {
+      RandomAccessFile(note, "rwd").use { it.write(1) }
+    } catch (error: Exception) {
+      throw IllegalStateException(COPY_FAILED)
+    }
+  }
+
+  private fun forgetDamage(id: String) {
+    val note = damageNote(id)
+    if (note.exists() && !note.delete()) throw IllegalStateException(DISCARD_FAILED)
   }
 
   private fun copyAside(id: String, dataFile: File, metaFile: File, directory: File) {
@@ -105,10 +132,9 @@ class PeraKeyValueIntegrityModule : Module() {
     }
   }
 
-  private fun readUInt32(bytes: ByteArray, offset: Int): Long =
-    ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(offset).toLong() and 0xFFFFFFFFL
-
   private companion object {
+    const val WRITE_WINDOW_MS = 50L
+
     // Constant messages: a path or an error message must not travel into a report.
     const val DIRECTORY_UNAVAILABLE = "The MMKV directory is not available"
     const val FILE_UNREADABLE = "The MMKV file could not be read"

@@ -168,7 +168,58 @@ describe('deleteAccountKeys', () => {
         )
     })
 
+    test.each(['seed-ed25519', 'lost-acc1-idx0-dt9'])(
+        'keeps a seed that may derive a missing key (%s)',
+        async missingId => {
+            const isFinished = await deleteAccountKeys(
+                { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+                holders([accountOf('b', missingId)]),
+            )
+
+            expect(isFinished).toBe(false)
+            expect(keyRemoval()).toHaveBeenCalledWith('key-a')
+            expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+        },
+    )
+
+    test.each(['ed25519', 'quantum-pqk1', 'acc0-idx1-dt9', 'eth-acc0-idx1'])(
+        "deletes a seed while the missing key is another seed's (%s)",
+        async suffix => {
+            setKeystore(['seed'], ['key-a', 'seed'], ['other'])
+
+            await deleteAccountKeys(
+                { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+                holders([accountOf('b', `other-${suffix}`)]),
+            )
+
+            expect(removeKeyTreeSpy).toHaveBeenCalled()
+        },
+    )
+
+    test('keeps a seed that may derive a listed key whose own seed is gone', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['lost-acc1-idx0-dt9', 'lost'])
+
+        const isFinished = await deleteAccountKeys(
+            { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+            holders([accountOf('b', 'lost-acc1-idx0-dt9')]),
+        )
+
+        expect(isFinished).toBe(false)
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+    })
+
+    test('deletes a seed while the missing key is one no seed derives', async () => {
+        const isFinished = await deleteAccountKeys(
+            { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+            holders([accountOf('b', 'standalone-id')]),
+        )
+
+        expect(isFinished).toBe(true)
+        expect(removeKeyTreeSpy).toHaveBeenCalled()
+    })
+
     test('forgets the copies before the delete and compacts after it', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['key-b', 'seed-b'])
         await deleteAccountKeys(
             {
                 accountId: 'a',
@@ -331,6 +382,28 @@ describe('finishAccountRemovals', () => {
 
         await finishAccountRemovals(AUTHORIZATION, [first])
 
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
+            [],
+        )
+    })
+
+    test('keeps the tombstone without failing while a seed is kept, and clears it once the key is back', async () => {
+        const removal = { accountId: 'a', keyIds: [], seedIds: ['seed'] }
+        const missing = 'seed-acc1-idx0-dt9'
+        setKeystore(['seed'])
+        useAccountsStore.setState({ accounts: [accountOf('c', missing)] })
+        useAccountRemovalTombstoneStore.setState({ tombstones: [removal] })
+
+        await finishAccountRemovals(AUTHORIZATION, [removal])
+
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual([
+            removal,
+        ])
+
+        setKeystore(['seed'], [missing, 'seed'])
+        await finishAccountRemovals(AUTHORIZATION, [removal])
+
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
         expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
             [],
         )
