@@ -27,6 +27,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 import {
     dropRestoredIntegrityToken,
+    getRestoredTokenDeployment,
     INTEGRITY_RENEWAL_MARGIN_MS,
     INTEGRITY_RESTORE_TIMEOUT_MS,
     restoreIntegrityToken,
@@ -164,6 +165,17 @@ describe('restoreIntegrityToken', () => {
         providerMock.secureItem.remove.mockClear()
         dropRestoredIntegrityToken()
         expect(providerMock.secureItem.remove).not.toHaveBeenCalled()
+    })
+
+    it("names the restored token's deployment until it is dropped", async () => {
+        await saveIntegrityToken('developer', savedToken(30 * DAY_MS))
+        await restoreIntegrityToken('developer')
+
+        expect(getRestoredTokenDeployment()).toBe('developer')
+
+        dropRestoredIntegrityToken()
+
+        expect(getRestoredTokenDeployment()).toBeUndefined()
     })
 
     it('leaves a token minted since the restore alone', async () => {

@@ -17,7 +17,10 @@ import {
     setOnIntegrityRefused,
 } from '@perawallet/wallet-core-shared'
 import { startAppIntegrity } from '../services/registerAppIntegrity'
-import { dropRestoredIntegrityToken } from '../services/restoreIntegrityToken'
+import {
+    dropRestoredIntegrityToken,
+    getRestoredTokenDeployment,
+} from '../services/restoreIntegrityToken'
 import { useAppIntegrityStore } from '../store'
 
 // Re-register when within this margin of expiry.
@@ -42,8 +45,13 @@ export const useAppIntegrityBootstrap = (): void => {
 
     useEffect(
         () =>
-            setOnIntegrityRefused(({ code }) => {
-                if (code === INTEGRITY_TOKEN_INVALID_CODE) {
+            setOnIntegrityRefused(({ code, deployment: refusedBy }) => {
+                // After a network mode switch the other deployment gets this
+                // token too, and always calls it invalid.
+                if (
+                    code === INTEGRITY_TOKEN_INVALID_CODE &&
+                    refusedBy === getRestoredTokenDeployment()
+                ) {
                     dropRestoredIntegrityToken()
                 }
             }),

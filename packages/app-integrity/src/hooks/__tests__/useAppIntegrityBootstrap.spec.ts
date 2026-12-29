@@ -31,14 +31,20 @@ vi.mock('../../services/registerAppIntegrity', () => ({
 const dropMock = vi.fn()
 vi.mock('../../services/restoreIntegrityToken', () => ({
     dropRestoredIntegrityToken: () => dropMock(),
+    getRestoredTokenDeployment: () => 'live',
 }))
 
 import { useAppIntegrityBootstrap } from '../useAppIntegrityBootstrap'
 import { useAppIntegrityStore } from '../../store'
 
-const refuse = (code: string) =>
+const refuse = (code: string, deployment: 'live' | 'developer' = 'live') =>
     notifyIntegrityRefused(
-        new IntegrityRequiredError({ code, status: 403, hadToken: true }),
+        new IntegrityRequiredError({
+            code,
+            status: 403,
+            hadToken: true,
+            deployment,
+        }),
     )
 
 describe('useAppIntegrityBootstrap', () => {
@@ -76,6 +82,15 @@ describe('useAppIntegrityBootstrap', () => {
         refuse('APP_INTEGRITY_TOKEN_INVALID')
 
         expect(dropMock).toHaveBeenCalledOnce()
+        unmount()
+    })
+
+    it('keeps the token when the other deployment calls it invalid', () => {
+        const { unmount } = renderHook(() => useAppIntegrityBootstrap())
+
+        refuse('APP_INTEGRITY_TOKEN_INVALID', 'developer')
+
+        expect(dropMock).not.toHaveBeenCalled()
         unmount()
     })
 

@@ -16,6 +16,7 @@ import {
     logger,
     withTimeout,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useAppIntegrityStore } from '../store'
 import {
@@ -73,6 +74,9 @@ export const restoreIntegrityToken = async (
         return 'none'
     }
 }
+
+export const getRestoredTokenDeployment = (): Optional<WalletMode> =>
+    restored?.deployment
 
 /**
  * For a token the backend refused. Only a restored one is dropped: dropping one

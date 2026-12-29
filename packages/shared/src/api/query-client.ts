@@ -345,6 +345,13 @@ const refuseWithoutToken = (
     throw refusal
 }
 
+const deploymentOfRequest = (
+    requestConfig: RequestConfiguration<unknown>,
+): Optional<WalletMode> =>
+    requestConfig.backend === 'backup'
+        ? undefined
+        : (requestConfig.deployment ?? peraDeploymentOf(requestConfig.scope))
+
 const deviceSecretFor = async (
     requestConfig: RequestConfiguration<unknown>,
 ): Promise<Nullable<string>> => {
@@ -352,8 +359,7 @@ const deviceSecretFor = async (
     if (typeof requestConfig.deviceSecret === 'object') {
         return requestConfig.deviceSecret.text
     }
-    const deployment =
-        requestConfig.deployment ?? peraDeploymentOf(requestConfig.scope)
+    const deployment = deploymentOfRequest(requestConfig)
     if (!deployment) return null
     try {
         return await readDeviceSecret(deployment)
@@ -528,6 +534,7 @@ const createFetchClient = () => {
                             code: normalized.backendCode,
                             status: normalized.status ?? 401,
                             hadToken: true,
+                            deployment: deploymentOfRequest(requestConfig),
                         },
                         normalized,
                     ),

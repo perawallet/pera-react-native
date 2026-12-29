@@ -1366,6 +1366,29 @@ describe('queryClient', () => {
                 code: 'APP_INTEGRITY_TOKEN_INVALID',
                 status: 403,
                 hadToken: true,
+                deployment: 'live',
+            })
+        })
+
+        it('names the deployment that refused a request addressed to one', async () => {
+            const { queryClient, setOnIntegrityRefused, scopedConfig } =
+                await load()
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = false
+            const handler = vi.fn()
+            const unsubscribe = setOnIntegrityRefused(handler)
+            mockKy.mockRejectedValueOnce(
+                refusal(403, { code: 'APP_INTEGRITY_TOKEN_INVALID' }),
+            )
+
+            await queryClient({
+                ...peraRequest(),
+                scope: undefined,
+                deployment: 'developer',
+            }).catch(() => {})
+            unsubscribe()
+
+            expect(handler.mock.calls[0][0]).toMatchObject({
+                deployment: 'developer',
             })
         })
 

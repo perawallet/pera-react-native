@@ -80,6 +80,7 @@ const { fetchAndPersistPrices, nativeAssetFor, upsertAssets } =
     await import('@perawallet/wallet-core-assets')
 const { useAppIntegrityBootstrap, useAppIntegrityStore } =
     await import('@perawallet/wallet-core-app-integrity')
+const { queryClient } = await import('@perawallet/wallet-core-shared')
 const { getProvider } = await import('@perawallet/wallet-extension-provider')
 const { MemorySecureItemService } =
     await import('@perawallet/wallet-extension-platform/test-utils')
@@ -221,4 +222,45 @@ describe('Flow: EVM fiat on an Android launch where Play Integrity fails', () =>
         expect(screen.queryByText('---')).toBeNull()
         expect(attest).toHaveBeenCalled()
     })
+
+    it.each([
+        { deployment: 'live', outcome: 'forgotten', isKept: false },
+        { deployment: 'developer', outcome: 'kept', isKept: true },
+    ] as const)(
+        'Given a restored live token, when the $deployment deployment calls it invalid, then the saved token is $outcome',
+        async ({ deployment, isKept }) => {
+            const refused = vi.fn()
+            server.use(
+                http.get('*/api/v1/probe/', () => {
+                    refused()
+                    return HttpResponse.json(
+                        { code: 'APP_INTEGRITY_TOKEN_INVALID' },
+                        { status: 403 },
+                    )
+                }),
+            )
+            renderHook(() => useAppIntegrityBootstrap())
+            await waitFor(() =>
+                expect(useAppIntegrityStore.getState().integrityToken).toBe(
+                    'saved-token',
+                ),
+            )
+
+            await queryClient({
+                backend: 'pera',
+                deployment,
+                method: 'GET',
+                url: '/api/v1/probe/',
+            }).catch(() => {})
+
+            expect(refused).toHaveBeenCalled()
+            await waitFor(async () =>
+                expect(
+                    (await getProvider().secureItem.read(
+                        'pera.integrityToken.live',
+                    )) !== null,
+                ).toBe(isKept),
+            )
+        },
+    )
 })
