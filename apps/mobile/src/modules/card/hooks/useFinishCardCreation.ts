@@ -55,12 +55,13 @@ export const useFinishCardCreation = (): UseFinishCardCreationResult => {
             setIsRedirecting(true)
             schedule(() => {
                 setIsRedirecting(false)
-                // Popping the root back to the tab bar also dismisses the
-                // onboarding stack this runs from.
-                navigation.navigate('TabBar', {
-                    screen: 'Home',
-                    params: { screen: 'PeraCardAccount' },
-                })
+                // Without `pop` this pushes a second tab bar and leaves the
+                // finished onboarding screens behind it.
+                navigation.navigate(
+                    'TabBar',
+                    { screen: 'Home', params: { screen: 'PeraCardAccount' } },
+                    { pop: true },
+                )
                 // Shown after the pop: fired before it, the toast spent most of
                 // its 3s default under the screen transition and was unreadable.
                 if (autoFundingDegraded) {

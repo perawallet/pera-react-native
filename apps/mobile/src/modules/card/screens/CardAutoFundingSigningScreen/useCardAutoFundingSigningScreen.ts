@@ -104,8 +104,7 @@ export const useCardAutoFundingSigningScreen =
         const { run: runOnce } = useSingleFlight()
 
         // Back would cancel the redirect and let a remounted screen authorize
-        // again. Not `isComplete`: the redirect leaves this screen mounted, so
-        // that would hold back for the rest of the app.
+        // again.
         useBlockHardwareBack(isPending || isRedirecting)
 
         const complete = useCallback(

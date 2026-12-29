@@ -104,10 +104,11 @@ describe('useFinishCardCreation', () => {
 
         runScheduled()
 
-        expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
-            screen: 'Home',
-            params: { screen: 'PeraCardAccount' },
-        })
+        expect(mockNavigate).toHaveBeenCalledWith(
+            'TabBar',
+            { screen: 'Home', params: { screen: 'PeraCardAccount' } },
+            { pop: true },
+        )
         expect(mockSuccessToast).toHaveBeenCalledTimes(1)
         expect(mockShowToast).not.toHaveBeenCalled()
     })
@@ -120,10 +121,11 @@ describe('useFinishCardCreation', () => {
 
         runScheduled()
 
-        expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
-            screen: 'Home',
-            params: { screen: 'PeraCardAccount' },
-        })
+        expect(mockNavigate).toHaveBeenCalledWith(
+            'TabBar',
+            { screen: 'Home', params: { screen: 'PeraCardAccount' } },
+            { pop: true },
+        )
         expect(mockShowToast).toHaveBeenCalledWith(
             {
                 title: 'peraCard.setup_status.auto_funding_degraded_title',
