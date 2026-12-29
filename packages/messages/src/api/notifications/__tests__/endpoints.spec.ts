@@ -121,7 +121,7 @@ describe('fetchNotificationList', () => {
         [403, 'APP_INTEGRITY_TOKEN_INVALID'],
         [401, 'APP_INTEGRITY_TOKEN_INVALID'],
     ])(
-        'asks the unguarded list with the same cursor when v4 answers %i %s',
+        'asks the v2 list with the same cursor when v4 answers %i %s',
         async (status, backendCode) => {
             ;(queryClient as Mock)
                 .mockRejectedValueOnce(
@@ -154,7 +154,7 @@ describe('fetchNotificationList', () => {
             'a 403 with no integrity code',
             new PeraNetworkError('client', { status: 403 }),
         ],
-    ])('rethrows %s without asking the unguarded list', async (_, error) => {
+    ])('rethrows %s without asking the v2 list', async (_, error) => {
         ;(queryClient as Mock).mockRejectedValue(error)
 
         await expect(

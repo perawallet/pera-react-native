@@ -214,7 +214,7 @@ describe('Flow: Messages — inbox & notifications lists', () => {
         })
     })
 
-    it('Given the guarded list refuses the integrity token, when NotificationsScreen mounts, then the unguarded list renders', async () => {
+    it('Given the v4 list refuses the integrity token, when NotificationsScreen mounts, then the v2 list renders', async () => {
         server.use(
             ...UNREAD_BADGE_HANDLERS,
             mockNotificationListRefused({
@@ -250,7 +250,7 @@ describe('Flow: Messages — inbox & notifications lists', () => {
         expect(screen.queryByText('common.error.title')).toBeNull()
     })
 
-    it('Given the guarded list refuses the token and there is nothing to show, when NotificationsScreen mounts, then the empty state renders, not the error', async () => {
+    it('Given the v4 list refuses the token and there is nothing to show, when NotificationsScreen mounts, then the empty state renders, not the error', async () => {
         server.use(
             ...UNREAD_BADGE_HANDLERS,
             mockNotificationListRefused({

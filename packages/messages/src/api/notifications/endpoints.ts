@@ -34,7 +34,7 @@ const getNotificationStatusEndpoint = (deviceID: string) =>
 const getNotificationListEndpoint = (deviceID: string) =>
     `/api/v4/devices/${deviceID}/notifications/`
 
-// Same rows and cursors as the v4 list, so one parser reads both.
+// Same envelope as the v4 list, so one parser reads both.
 const getV2NotificationListEndpoint = (deviceID: string) =>
     `/v2/devices/${deviceID}/notifications/`
 

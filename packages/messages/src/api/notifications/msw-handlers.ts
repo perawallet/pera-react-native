@@ -84,7 +84,7 @@ export const mockNotificationList = ({
     )
 }
 
-/** The guarded list turning the request's integrity token down. */
+/** The v4 list turning the request's integrity token down. */
 export const mockNotificationListRefused = ({
     deviceID,
     code,

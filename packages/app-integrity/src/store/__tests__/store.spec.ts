@@ -55,8 +55,8 @@ describe('useAppIntegrityStore', () => {
         })
 
         const persisted = readPersistedState()
-        // The attestation token is a bearer credential and storage is
-        // unencrypted, so it must stay in memory only.
+        // The attestation token is a bearer credential and key-value storage
+        // is unencrypted, so it must never land there.
         expect(persisted.integrityToken).toBeUndefined()
         expect(persisted.expiresAt).toBeUndefined()
         // Non-secret identifiers are still persisted.
