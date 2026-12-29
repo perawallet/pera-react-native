@@ -25,16 +25,16 @@ import { useToast } from '@hooks/useToast'
 
 type Translate = ReturnType<typeof useLanguage>['t']
 
-const ERROR_KEYS: Record<RestoreErrorCategory, I18nKey> = {
+const ERROR_KEYS: Record<
+    Exclude<RestoreErrorCategory, 'ALREADY_CONFIGURED'>,
+    I18nKey
+> = {
     NOT_FOUND: i18nKey('cloud_backup.restore.error_not_found'),
     INVALID_CREDENTIALS: i18nKey(
         'cloud_backup.restore.error_invalid_credentials',
     ),
     INVALID_ENCRYPTION_KEY: i18nKey(
         'cloud_backup.restore.error_invalid_encryption_key',
-    ),
-    ALREADY_CONFIGURED: i18nKey(
-        'onboarding.import_account_options.cloud_backup_already_enabled_body',
     ),
     UNKNOWN: i18nKey('cloud_backup.restore.error_unknown'),
 }
@@ -86,11 +86,20 @@ const outcomeToast = (
     }
 }
 
-const failureToast = (t: Translate, category: RestoreErrorCategory) => ({
-    title: t(ERROR_KEYS[category]),
-    body: '',
-    type: 'error' as const,
-})
+const failureToast = (t: Translate, category: RestoreErrorCategory) => {
+    if (category === 'ALREADY_CONFIGURED') {
+        return {
+            title: t(
+                'onboarding.import_account_options.cloud_backup_already_enabled_title',
+            ),
+            body: t(
+                'onboarding.import_account_options.cloud_backup_already_enabled_body',
+            ),
+            type: 'error' as const,
+        }
+    }
+    return { title: t(ERROR_KEYS[category]), body: '', type: 'error' as const }
+}
 
 /** Toasts why a restore step failed. */
 export const useRestoreFailureToast = (): ((error: unknown) => void) => {

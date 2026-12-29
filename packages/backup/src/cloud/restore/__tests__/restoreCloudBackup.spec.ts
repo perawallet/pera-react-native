@@ -1242,6 +1242,25 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
             expect(deleteBackupKeysMock).not.toHaveBeenCalled()
         })
 
+        test('refuses a restore when a backup is turned on while it imports', async () => {
+            const prepared = await prepare()
+            const running = imports()
+            importAccounts.mockImplementationOnce(async () => {
+                configure()
+                return { imported: 0, skipped: 0, failed: [] }
+            })
+
+            await expect(
+                completeCloudBackupRestore({
+                    prepared,
+                    selection: 'all',
+                    ...running,
+                }),
+            ).rejects.toMatchObject({ category: 'ALREADY_CONFIGURED' })
+
+            expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+        })
+
         test('restores again once that backup is turned off', async () => {
             configure()
             await expect(prepare()).rejects.toBeInstanceOf(

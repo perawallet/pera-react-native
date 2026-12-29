@@ -99,10 +99,6 @@ describe('useRestoreOutcome', () => {
             'INVALID_ENCRYPTION_KEY',
             'cloud_backup.restore.error_invalid_encryption_key',
         ],
-        [
-            'ALREADY_CONFIGURED',
-            'onboarding.import_account_options.cloud_backup_already_enabled_body',
-        ],
     ])('toasts its own message for a %s failure', (category, title) => {
         restoreErrorCategoryOfMock.mockReturnValueOnce(category)
         const { result: hook } = renderHook(() =>
@@ -114,6 +110,21 @@ describe('useRestoreOutcome', () => {
         expect(showToastMock).toHaveBeenCalledWith({
             title,
             body: '',
+            type: 'error',
+        })
+    })
+
+    it('explains that a Cloud Backup is already on', () => {
+        restoreErrorCategoryOfMock.mockReturnValueOnce('ALREADY_CONFIGURED')
+        const { result: hook } = renderHook(() =>
+            useRestoreOutcome({ clearDraft: vi.fn(), onDone: vi.fn() }),
+        )
+
+        hook.current.onError(new Error('nope'))
+
+        expect(showToastMock).toHaveBeenCalledWith({
+            title: 'onboarding.import_account_options.cloud_backup_already_enabled_title',
+            body: 'onboarding.import_account_options.cloud_backup_already_enabled_body',
             type: 'error',
         })
     })

@@ -273,7 +273,7 @@ describe('Flow: Cloud backup → Restore', () => {
                 .mocked(Notifier.showNotification)
                 .mock.calls.map(call => call[0].title)
             expect(titles).toContain(
-                'onboarding.import_account_options.cloud_backup_already_enabled_body',
+                'onboarding.import_account_options.cloud_backup_already_enabled_title',
             )
         })
         expect(useCloudBackupStore.getState().backupId).toBe(

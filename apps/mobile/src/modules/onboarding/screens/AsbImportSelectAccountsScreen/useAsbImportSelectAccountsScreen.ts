@@ -121,9 +121,8 @@ export const useAsbImportSelectAccountsScreen =
             }
         }, [])
 
-        // Partition once per change. `unsupported` is dropped silently to
-        // match the iOS/Android flows; surfacing invalid-address rows in the
-        // selection list would just confuse the user.
+        // Partition once per change. `unsupported` rows aren't listed; the
+        // parser has already counted the ones it couldn't read.
         const { items, importableAddresses } = useMemo(() => {
             if (!payload) {
                 return {

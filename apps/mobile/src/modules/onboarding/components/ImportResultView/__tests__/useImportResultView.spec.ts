@@ -70,7 +70,7 @@ describe('useImportResultView', () => {
             'nothing new but some failed',
             [0, 2, 1],
             'warning',
-            'partialTitle',
+            'nothingNewTitle',
             0,
         ],
         ['all failed', [0, 0, 2], 'error', 'failedTitle', 0],
@@ -91,6 +91,16 @@ describe('useImportResultView', () => {
         act(() => result.current.handleDone())
 
         expect(mocks.onReset).toHaveBeenCalledOnce()
+        expect(mocks.exitFailedAccountFlow).toHaveBeenCalledOnce()
+        expect(mocks.exitAccountFlow).not.toHaveBeenCalled()
+    })
+
+    it('says accounts are missing when nothing new came in but some failed', () => {
+        const { result } = renderResult([0, 2, 1])
+
+        act(() => result.current.handleDone())
+
+        expect(result.current.body).toBe('partialBody')
         expect(mocks.exitFailedAccountFlow).toHaveBeenCalledOnce()
         expect(mocks.exitAccountFlow).not.toHaveBeenCalled()
     })

@@ -595,6 +595,8 @@ export const completeCloudBackupRestore = async ({
             isAborted,
         )
         throwIfAborted(isAborted)
+        // Another extension page can turn a backup on while this one imports.
+        throwIfConfigured()
         importSettingsSafely(importSettings, pull.settings)
 
         return {
