@@ -39,7 +39,7 @@ export type UseRemoveFundingAccountContentParams = {
 
 export type UseRemoveFundingAccountContentResult = {
     isStopping: boolean
-    /** Set when only a network that isn't selected is left: signing works on the selected one alone. */
+    /** Set when the network being asked about isn't the selected one: signing works on the selected one alone. */
     networkToSwitchTo: Optional<string>
     /** The network being asked about could not be read, so nothing says it is on there. */
     isUnread: boolean
@@ -62,17 +62,24 @@ export const useRemoveFundingAccountContent = ({
     const { isPending: isStopping, run } = useSingleFlight()
 
     const [stoppedNetworks, setStoppedNetworks] = useState<NetworkId[]>([])
-    const { isOnSelected, otherNetwork, isUnread } = useMemo(() => {
+    const { isAskingSelected, otherNetwork, isUnread } = useMemo(() => {
         const left = scopes
             .map(scope => scope.networkId)
             .filter(id => !stoppedNetworks.includes(id))
-        const isOnSelected = left.includes(networkId)
-        const otherNetwork = left.find(id => id !== networkId)
-        const asked = isOnSelected ? networkId : otherNetwork
+        const isRead = (id: NetworkId) =>
+            !unreadScopes.some(scope => scope.networkId === id)
+        const others = left.filter(id => id !== networkId)
+        const otherOn = others.find(isRead)
+        const otherNetwork = otherOn ?? others[0]
+        // "Remove anyway" skips the rest, so a network it is on goes first.
+        const isAskingSelected =
+            left.includes(networkId) &&
+            (isRead(networkId) || otherOn === undefined)
+        const asked = isAskingSelected ? networkId : otherNetwork
         return {
-            isOnSelected,
+            isAskingSelected,
             otherNetwork,
-            isUnread: unreadScopes.some(scope => scope.networkId === asked),
+            isUnread: asked !== undefined && !isRead(asked),
         }
     }, [scopes, unreadScopes, stoppedNetworks, networkId])
 
@@ -118,7 +125,7 @@ export const useRemoveFundingAccountContent = ({
 
     return {
         isStopping,
-        networkToSwitchTo: isOnSelected
+        networkToSwitchTo: isAskingSelected
             ? undefined
             : getChainDescriptor(chainId).networks.find(
                   ({ id }) => id === otherNetwork,
