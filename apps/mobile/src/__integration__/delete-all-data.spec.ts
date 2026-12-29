@@ -894,11 +894,37 @@ describe('delete-all-data over a database that cannot be fully emptied', () => {
         await seedRows()
     }
 
-    const storedKeys = () => {
+    // Every wallet has its own ids and address, and its own time of creation.
+    const withoutWalletValues = (value: string) =>
+        value
+            .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID')
+            .replace(/\b[A-Z2-7]{58}\b/g, 'ADDRESS')
+            .replace(/\b\d{13}\b/g, 'TIME')
+
+    const storedEntries = () => {
         const { store } = getProvider().keyValueStorage as unknown as {
             store: Map<string, string>
         }
-        return [...store.keys()].sort()
+        return Object.fromEntries(
+            [...store].map(([key, value]) => [key, withoutWalletValues(value)]),
+        )
+    }
+
+    /** Each drain returns the analytics calls made since the one before. */
+    const watchAnalytics = () => {
+        const { analytics } = getProvider()
+        const spies = [
+            vi.spyOn(analytics, 'logEvent'),
+            vi.spyOn(analytics, 'setCollectionEnabled'),
+        ]
+        return () =>
+            spies.map(spy => {
+                const calls = withoutWalletValues(
+                    JSON.stringify(spy.mock.calls),
+                )
+                spy.mockClear()
+                return calls
+            })
     }
 
     const launchGuard = async () => {
@@ -1060,11 +1086,18 @@ describe('delete-all-data over a database that cannot be fully emptied', () => {
     ])(
         'Given a table that cannot be emptied, when %s, then nothing tells it apart from a clean wipe',
         async (_name, run) => {
+            const drainAnalytics = watchAnalytics()
             await seedWallet()
+            drainAnalytics()
             await run()
-            const cleanKeys = storedKeys()
+            await launchGuard()
+            const clean = {
+                entries: storedEntries(),
+                analytics: drainAnalytics(),
+            }
             cleanup()
             await seedWallet()
+            drainAnalytics()
             await blockHistoryDeletes()
             const stopWatching = watchForNotices()
 
@@ -1078,7 +1111,10 @@ describe('delete-all-data over a database that cannot be fully emptied', () => {
             const { accounts } = useAccountsStore.getState()
             expect(accounts).toHaveLength(1)
             expect(accounts[0].id).not.toBe(REAL_ACCOUNT_ID)
-            expect(storedKeys()).toEqual(cleanKeys)
+            expect({
+                entries: storedEntries(),
+                analytics: drainAnalytics(),
+            }).toEqual(clean)
         },
     )
 
