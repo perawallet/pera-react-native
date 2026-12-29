@@ -26,7 +26,8 @@ export const SyncCodeDisplay = ({ code, testID }: SyncCodeDisplayProps) => {
         <PWText
             variant='h1'
             style={styles.code}
-            accessibilityLabel={code}
+            // Spaced so a screen reader reads digits, not one large number.
+            accessibilityLabel={Array.from(code).join(' ')}
             testID={testID}
         >
             {`${code.slice(0, half)} ${code.slice(half)}`}
