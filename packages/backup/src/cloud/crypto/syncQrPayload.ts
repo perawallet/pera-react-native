@@ -16,11 +16,7 @@ import {
     encodeToBase64,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import {
-    decodeBase64Salt,
-    isPositiveInteger,
-    isRecord,
-} from './argon2idConfig'
+import { decodeBase64Salt, isPositiveInteger, isRecord } from './argon2idConfig'
 
 export const BACKUP_SYNC_QR_TYPE = 'backup-sync'
 export const BACKUP_SYNC_QR_VERSION = 2

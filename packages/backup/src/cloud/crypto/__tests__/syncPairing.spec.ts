@@ -147,11 +147,7 @@ describe('backup sync pairing', () => {
             if (reply.step !== 'reply') throw new Error('not a reply')
             expect(
                 JSON.parse(
-                    openAesGcm(
-                        reply.payload,
-                        hexToBytes(REPLY_KEY),
-                        REPLY_AAD,
-                    ),
+                    openAesGcm(reply.payload, hexToBytes(REPLY_KEY), REPLY_AAD),
                 ),
             ).toEqual({
                 mnemonic: MNEMONIC,

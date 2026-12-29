@@ -282,6 +282,14 @@ const readContents = (plaintext: string): BackupSyncQrContents => {
     return { mnemonic: opened.mnemonic, backupSalt: opened.salt, argon2id }
 }
 
+const openOwnReply = (payload: string, key: Uint8Array): string => {
+    try {
+        return openAesGcm(payload, key, replyAad())
+    } catch {
+        throw new BackupSyncQrWrongAttemptError()
+    }
+}
+
 /** Throws `BackupSyncQrWrongAttemptError` for a sync QR that isn't an offer. */
 export const createBackupSyncReceiver = (
     rawOffer: string,
@@ -325,15 +333,11 @@ export const createBackupSyncReceiver = (
                 receiverKey,
                 code,
             })
-            let plaintext: string
             try {
-                plaintext = openAesGcm(qr.payload, key, replyAad())
-            } catch {
-                throw new BackupSyncQrWrongAttemptError()
+                return readContents(openOwnReply(qr.payload, key))
             } finally {
                 zeroBytes(key)
             }
-            return readContents(plaintext)
         },
 
         dispose: () => {
