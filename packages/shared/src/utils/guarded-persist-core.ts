@@ -183,11 +183,19 @@ const writeBlockedStores = new Set<string>()
 export const isPersistedStoreIntact = (
     storage: QuarantinableStorage & { getAllKeys(): string[] },
     storeName: string,
-): boolean =>
-    !writeBlockedStores.has(storeName) &&
-    readQuarantine(storage, storeName).status === 'absent' &&
-    (storage.getItem(storeName) !== null ||
-        !storage.getAllKeys().includes(storeName))
+): boolean => {
+    if (writeBlockedStores.has(storeName)) return false
+    if (readQuarantine(storage, storeName).status !== 'absent') return false
+    try {
+        return (
+            storage.getItem(storeName) !== null ||
+            !storage.getAllKeys().includes(storeName)
+        )
+    } catch {
+        // allow-swallow: a store that can't be checked can't be vouched for
+        return false
+    }
+}
 
 const writeQuarantine = (
     storage: QuarantinableStorage,

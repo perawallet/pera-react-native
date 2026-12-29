@@ -1014,6 +1014,29 @@ describe('isPersistedStoreIntact', () => {
 
         expect(isPersistedStoreIntact(rejecting, NAME)).toBe(false)
     })
+
+    it('is false, without throwing, when the blob can no longer be read', () => {
+        const throwing = {
+            ...storage,
+            getItem: (key: string) => {
+                if (key === NAME) throw new Error('locked')
+                return storage.getItem(key)
+            },
+        }
+
+        expect(isPersistedStoreIntact(throwing, NAME)).toBe(false)
+    })
+
+    it('is false, without throwing, when the keys cannot be listed', () => {
+        const throwing = {
+            ...storage,
+            getAllKeys: (): string[] => {
+                throw new Error('locked')
+            },
+        }
+
+        expect(isPersistedStoreIntact(throwing, NAME)).toBe(false)
+    })
 })
 
 describe('readQuarantine', () => {
