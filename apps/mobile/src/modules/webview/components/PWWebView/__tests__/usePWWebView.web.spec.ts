@@ -12,6 +12,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { config } from '@perawallet/wallet-core-config'
+import type { WebviewMessageSecurity } from '../../../hooks/handlers-shared'
 import { usePWWebView } from '../usePWWebView.web'
 import type { PWWebViewProps } from '../PWWebView'
 
@@ -77,6 +79,70 @@ describe('usePWWebView (web)', () => {
 
         expect(result.current.src).toContain('peraBridgeToken=')
         expect(result.current.src).toContain('good.xyz')
+    })
+
+    describe('whether the page that asked has left', () => {
+        /** A mounted frame on a bridged surface, and what the host was given. */
+        const mountBridged = () => {
+            const onCustomMessage = vi.fn()
+            const rendered = renderHook(() =>
+                usePWWebView({
+                    ...props,
+                    url: config.discoverBaseUrl,
+                    onCustomMessage,
+                }),
+            )
+            const host = () =>
+                mocks.createDiscoverBridgeHost.mock.calls.at(-1)?.[0] as {
+                    onMessage: (data: unknown) => void
+                    onDisconnect: () => void
+                }
+            /** The security a request posted by the current page carries. */
+            const ask = () => {
+                act(() => host().onMessage({ method: 'anything' }))
+                return onCustomMessage.mock.calls.at(
+                    -1,
+                )?.[1] as WebviewMessageSecurity
+            }
+            return { ...rendered, host, ask }
+        }
+
+        it('says no while the page is still there', () => {
+            const { ask } = mountBridged()
+
+            expect(ask().hasPageLeft?.()).toBe(false)
+        })
+
+        it('says yes once its port disconnects, and no for the next page', () => {
+            const { ask, host } = mountBridged()
+            const first = ask()
+
+            act(() => host().onDisconnect())
+
+            expect(first.hasPageLeft?.()).toBe(true)
+            expect(ask().hasPageLeft?.()).toBe(false)
+        })
+
+        it('still says yes once reconnecting has been given up', () => {
+            const { ask, host } = mountBridged()
+            for (let attempt = 0; attempt < 3; attempt++) {
+                act(() => host().onDisconnect())
+            }
+            const last = ask()
+
+            act(() => host().onDisconnect())
+
+            expect(last.hasPageLeft?.()).toBe(true)
+        })
+
+        it('says yes once the frame is unmounted', () => {
+            const { ask, unmount } = mountBridged()
+            const security = ask()
+
+            unmount()
+
+            expect(security.hasPageLeft?.()).toBe(true)
+        })
     })
 
     it('remounts the frame on a retry', () => {
