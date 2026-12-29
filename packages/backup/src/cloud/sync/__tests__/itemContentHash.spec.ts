@@ -49,6 +49,7 @@ describe('itemContentHash', () => {
                 ...passkeyRecord,
                 seedAddress: 'SEED',
                 userId: 'dXNlcg',
+                prf: { scheme: 'pbkdf2-p256', userHandle: 'alice' },
             }),
         ).toBe(itemContentHash(key, passkeyRecord))
     })

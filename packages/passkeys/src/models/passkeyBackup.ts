@@ -30,6 +30,11 @@ import {
     p256PrivateKeyToSpkiDer,
     p256RawPublicKeyToSpkiDer,
 } from '../crypto/derivePasskeyCredential'
+import {
+    PASSKEY_NO_PRF_SCHEME,
+    readPasskeyPrfInputs,
+    type PasskeyPrfInputs,
+} from './passkeyPrf'
 import { isMigrationFlagged, isPasskeyKey, normalizeTimestamp } from './passkey'
 
 /** Suffix `passkeyMainKeyId` appends to a seed key id. Restated rather than
@@ -63,6 +68,9 @@ export type PasskeyBackupInputs = {
     userId?: string
     userName?: string
     displayName?: string
+    /** `seedKeyId` owns the PRF root on this device; a restored record names
+     *  the seed by `seedAddress` instead. Absent when the record states none. */
+    prf?: PasskeyPrfInputs & { seedKeyId?: string }
     /** Unix ms; 0 when the record never stored one. */
     createdAt: number
     /** Raw 32-byte P-256 scalar. The caller owns it and must zero it. */
@@ -180,6 +188,26 @@ const userIdOf = (metadata: Record<string, unknown>): Optional<string> => {
     }
 }
 
+/** What a restored record was given wins: its own `scheme` and `userHandle`
+ *  are this platform's. An unstamped record states nothing, since a restore
+ *  that lost the scheme looks the same as a credential that predates it. */
+const prfInputsOf = (
+    metadata: Record<string, unknown>,
+): PasskeyBackupInputs['prf'] => {
+    const restored = readPasskeyPrfInputs(metadata.prf)
+    if (restored) return restored
+    const recorded = readPasskeyPrfInputs({
+        scheme: metadata.scheme,
+        userHandle: metadata.userHandle,
+    })
+    if (!recorded || recorded.scheme === PASSKEY_NO_PRF_SCHEME) return undefined
+    const parentKeyId = readString(metadata, 'parentKeyId')
+    if (!parentKeyId) return recorded
+    // A parent that is not a main key is an account root: the seed's own key.
+    const seedKeyId = seedKeyIdFromPasskeyMainKeyId(parentKeyId) ?? parentKeyId
+    return { ...recorded, seedKeyId }
+}
+
 /** Unix ms, or 0 when the record never stored one. Not the clock: `createdAt`
  *  is in the backup item's content hash, so a fresh value on every sweep would
  *  re-push the credential on every sync. */
@@ -240,6 +268,7 @@ export const storedPasskeyBackupInputs = (
         userId: userIdOf(metadata),
         userName: userNameOf(metadata),
         displayName: readString(metadata, 'displayName'),
+        prf: prfInputsOf(metadata),
         createdAt: createdAtOf(metadata),
         privateKey,
     }
@@ -269,10 +298,12 @@ export const passkeyBackupInputs = async (
     if (isMigrationFlagged(metadata)) return null
 
     const origin = readString(metadata, 'origin')
-    const parentKeyId = readString(metadata, 'parentKeyId')
+    const parentKeyId =
+        readString(metadata, 'derivationKeyId') ??
+        readString(metadata, 'parentKeyId')
     const storedPublicKey = key.publicKey
     // A credential the legacy importer wrote (`writeNativePasskeyEntry`
-    // without a `parentKeyId`) is excluded here rather than by name: it's
+    // without either key id) is excluded here rather than by name: it's
     // derived from a mnemonic string, not seed entropy, and feeds `userName`
     // verbatim without lowercasing, so it could never be reproduced by this
     // function even if it did carry a parent key id.
@@ -349,6 +380,7 @@ export const passkeyBackupInputs = async (
                     userId: userIdOf(metadata),
                     userName: userNameOf(metadata),
                     displayName: readString(metadata, 'displayName'),
+                    prf: prfInputsOf(metadata),
                     createdAt: createdAtOf(metadata),
                     // A copy, so the derived buffer is zeroed on every path
                     // below and the caller owns exactly what it receives.

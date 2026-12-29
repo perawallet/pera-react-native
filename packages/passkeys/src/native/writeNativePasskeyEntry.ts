@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { Key } from '@algorandfoundation/keystore-core'
 import {
     METADATA_PREFIX,
     readMasterKey,
@@ -20,6 +21,11 @@ import {
     toNativeByteArray,
 } from './nativeProviderRecord'
 import { notifyPasskeyChanged } from './passkeyChanges'
+import {
+    PASSKEY_NO_PRF_SCHEME,
+    passkeyPrfAwaitingRoot,
+    type PasskeyPrfInputs,
+} from '../models/passkeyPrf'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import {
     toUrlSafeBase64,
@@ -29,6 +35,7 @@ import {
 import {
     getProvider,
     keystoreSubtle,
+    PASSKEY_MAIN_KEY_SCHEME,
     writePasskeyCredential,
 } from '@perawallet/wallet-extension-provider'
 
@@ -77,12 +84,24 @@ export type WriteNativePasskeyEntryParams = {
      */
     identity?: string
     /**
-     * The owning seed's passkey-main key id (`passkeyMainKeyId(seedKeyId)`).
-     * Without it a written credential can never be proven reproducible again —
-     * `passkeyBackupInputs` reads the seed key id back out of it — so a
-     * restored passkey would report as unsupported on the restoring device.
+     * The root the native provider computes the PRF secret from: the owning
+     * seed's passkey-main key id, or the seed's own id for an account root.
+     * Dropped when this device can't reproduce the secret.
      */
     parentKeyId?: string
+    /**
+     * The passkey-main key id (`passkeyMainKeyId(seedKeyId)`) a credential was
+     * re-derived from. `passkeyBackupInputs` needs it to prove the credential
+     * again when its stored key can't be read, and `parentKeyId` can't carry
+     * it: the native providers read that one as the PRF root.
+     */
+    derivationKeyId?: string
+    /**
+     * The credential's recorded PRF inputs. `null` when its root is known to be
+     * lost; `undefined` when nothing says what it was, which leaves the record
+     * unstamped and its PRF secret on the account root.
+     */
+    prf?: Nullable<PasskeyPrfInputs>
     /**
      * The derivation counter fed to `derivePasskeyCredential`, NOT the WebAuthn
      * signature counter above. Stored separately because the two diverge as
@@ -96,10 +115,51 @@ export type WriteNativePasskeyEntryParams = {
     createdAtMs?: number
 }
 
-const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
+const nativeUserFields = ({
+    userId: rawUserId,
+    userName,
+}: Pick<WriteNativePasskeyEntryParams, 'userId' | 'userName'>) => {
     const isAndroid = getProvider().deviceInfo.getDevicePlatform() === 'android'
     // Android's provider decodes userId as URL-safe; iOS writes the standard alphabet.
-    const userId = isAndroid ? toUrlSafeBase64(params.userId) : params.userId
+    const userId = isAndroid ? toUrlSafeBase64(rawUserId) : rawUserId
+    // userHandle is platform-overloaded: Android's picker renders it as the
+    // label (assertion reads userId) so it must be user.name; iOS uses it as
+    // the assertion id (display reads userName).
+    return { userId, userHandle: isAndroid ? (userName ?? userId) : userId }
+}
+
+/** Whether this platform's record carries the handle the PRF secret was
+ *  recorded with. The native providers feed the lowercased handle into it. */
+export const reproducesPasskeyPrfHandle = (
+    params: Pick<WriteNativePasskeyEntryParams, 'prf' | 'userId' | 'userName'>,
+): boolean =>
+    params.prf != null &&
+    params.prf.userHandle.toLowerCase() ===
+        nativeUserFields(params).userHandle.toLowerCase()
+
+/** The scheme to stamp, or none for a record that never stated one. */
+const prfSchemeOf = (
+    params: WriteNativePasskeyEntryParams,
+): Optional<string> => {
+    const { prf, parentKeyId } = params
+    if (prf === undefined) return undefined
+    const isReproducible =
+        prf !== null &&
+        reproducesPasskeyPrfHandle(params) &&
+        // An unnamed account root predates the seed reference and is left to
+        // the provider; a named root must be on this device.
+        ((prf.scheme !== PASSKEY_MAIN_KEY_SCHEME &&
+            prf.seedAddress === undefined) ||
+            parentKeyId !== undefined)
+    return isReproducible ? prf.scheme : PASSKEY_NO_PRF_SCHEME
+}
+
+const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
+    const { userId, userHandle } = nativeUserFields(params)
+    const scheme = prfSchemeOf(params)
+    // Android fails the whole sign-in when a named parent has another scheme.
+    const parentKeyId =
+        scheme === PASSKEY_NO_PRF_SCHEME ? undefined : params.parentKeyId
     return {
         id: params.credentialId,
         type: 'hd-derived-p256',
@@ -112,14 +172,14 @@ const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
         metadata: {
             origin: params.origin,
             ...(params.identity != null ? { identity: params.identity } : {}),
-            ...(params.parentKeyId != null
-                ? { parentKeyId: params.parentKeyId }
+            ...(parentKeyId != null ? { parentKeyId } : {}),
+            ...(params.derivationKeyId != null
+                ? { derivationKeyId: params.derivationKeyId }
                 : {}),
+            ...(scheme != null ? { scheme } : {}),
+            ...(params.prf ? { prf: params.prf } : {}),
             ...(params.counter != null ? { counter: params.counter } : {}),
-            // userHandle is platform-overloaded: Android's picker renders it as the
-            // label (assertion reads userId) so it must be user.name; iOS uses it as
-            // the assertion id (display reads userName).
-            userHandle: isAndroid ? (params.userName ?? userId) : userId,
+            userHandle,
             userId,
             ...(params.userName != null ? { userName: params.userName } : {}),
             ...(params.displayName != null
@@ -132,6 +192,35 @@ const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
                 : {}),
         },
     }
+}
+
+type ProviderRecord = Record<string, unknown> & {
+    id: string
+    privateKey: Uint8Array
+    publicKey: Uint8Array
+}
+
+const writeProviderRecord = async (
+    subtle: SubtleCrypto,
+    masterKey: Uint8Array,
+    record: ProviderRecord,
+): Promise<void> => {
+    if (getProvider().deviceInfo.getDevicePlatform() === 'android') {
+        // The Android provider lists `k/` without decrypting and opens `m/`
+        // only after the user picks the credential.
+        await writePasskeyCredential(masterKey, record.id, record)
+        return
+    }
+
+    storage.set(
+        record.id,
+        await sealNativeProviderRecord(subtle, masterKey, {
+            ...record,
+            privateKey: toNativeByteArray(record.privateKey),
+            publicKey: toNativeByteArray(record.publicKey),
+        }),
+    )
+    notifyPasskeyChanged()
 }
 
 export type NativePasskeyWriter = ((
@@ -173,27 +262,12 @@ export const createNativePasskeyWriter = (
         return masterKeyPromise
     }
 
-    const write: NativePasskeyWriter = async params => {
-        const masterKey = await resolveMasterKey()
-        const record = buildKeystoreKeyData(params)
-
-        if (getProvider().deviceInfo.getDevicePlatform() === 'android') {
-            // The Android provider lists `k/` without decrypting and opens `m/`
-            // only after the user picks the credential.
-            await writePasskeyCredential(masterKey, params.credentialId, record)
-            return
-        }
-
-        storage.set(
-            params.credentialId,
-            await sealNativeProviderRecord(subtle, masterKey, {
-                ...record,
-                privateKey: toNativeByteArray(record.privateKey),
-                publicKey: toNativeByteArray(record.publicKey),
-            }),
+    const write: NativePasskeyWriter = async params =>
+        writeProviderRecord(
+            subtle,
+            await resolveMasterKey(),
+            buildKeystoreKeyData(params),
         )
-        notifyPasskeyChanged()
-    }
 
     write.dispose = (): Promise<void> => {
         const pending = masterKeyPromise
@@ -218,4 +292,34 @@ export const writeNativePasskeyEntry = async (
     } finally {
         await write.dispose()
     }
+}
+
+/**
+ * Stamps a restored credential with the PRF root its backup recorded, once
+ * `parentKeyId` (that root, resolved from the recorded seed) is on this device.
+ * Resolves to whether it wrote: only a record `passkeyPrfAwaitingRoot` accepts
+ * is touched. `privateKey` stays the caller's to zero.
+ */
+export const restoreNativePasskeyPrfRoot = async (
+    key: Key,
+    privateKey: Uint8Array,
+    parentKeyId: string,
+    subtle: SubtleCrypto = keystoreSubtle,
+): Promise<boolean> => {
+    const metadata = (key.metadata ?? {}) as Record<string, unknown>
+    const prf = passkeyPrfAwaitingRoot(metadata)
+    if (prf === null || !key.publicKey) return false
+
+    const masterKey = await readMasterKey()
+    try {
+        await writeProviderRecord(subtle, masterKey, {
+            ...key,
+            privateKey,
+            publicKey: key.publicKey,
+            metadata: { ...metadata, scheme: prf.scheme, parentKeyId },
+        })
+    } finally {
+        zeroBytes(masterKey)
+    }
+    return true
 }

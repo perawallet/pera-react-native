@@ -26,10 +26,9 @@ export const isPasskeyMainKey = (key: Key): boolean =>
         PASSKEY_MAIN_KEY_SCHEME
 
 /**
- * The device's passkey main key, or `null`. Not scoped to a seed: the native
- * credential providers pick the first `pbkdf2-p256` root they find
- * (`selectParentKey`, `PasskeyCredentialStore.swift:99`), so a second one would
- * be ambiguous rather than additive.
+ * The first passkey main key found, or `null`. Not scoped to a seed: a saved
+ * wallet mints one only when the device has none. A Cloud Backup restore can
+ * add one per seed, for the restored passkeys whose PRF secret is pinned to it.
  */
 export const findPasskeyMainKey = (): Nullable<Key> =>
     getKeystoreStore().state.keys.find(isPasskeyMainKey) ?? null

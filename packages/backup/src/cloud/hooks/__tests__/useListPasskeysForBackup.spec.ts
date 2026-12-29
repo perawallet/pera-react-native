@@ -35,12 +35,18 @@ vi.mock('../../../chain-adapter', async importOriginal => ({
         backupSeedReferenceMock(seedKeyId),
 }))
 
-const { KeyAccessError } = vi.hoisted(() => ({
-    KeyAccessError: class extends Error {},
-}))
+const { InvalidKeyError, KeyAccessError, KeyNotFoundError } = vi.hoisted(
+    () => ({
+        InvalidKeyError: class extends Error {},
+        KeyAccessError: class extends Error {},
+        KeyNotFoundError: class extends Error {},
+    }),
+)
 vi.mock('@perawallet/wallet-core-kms', () => ({
     BACKUP_ACCESS_DOMAIN: 'backup-flow',
+    InvalidKeyError,
     KeyAccessError,
+    KeyNotFoundError,
     kmsCore: {
         withSeedEntropy: (seedKeyId: string, domain: string) =>
             withSeedEntropyMock(seedKeyId, domain),
@@ -51,6 +57,13 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => ({ state: { keys: keystoreKeys() } }),
     keystoreSubtle: {},
+    PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
+}))
+
+const isSeedOfScheme = vi.fn<(seedKeyId: string, scheme: string) => boolean>()
+vi.mock('../useResolveSeedEntropyForBackup', () => ({
+    isBackupSeedOfScheme: (seedKeyId: string, scheme: string) =>
+        isSeedOfScheme(seedKeyId, scheme),
 }))
 
 vi.mock('@perawallet/wallet-core-passkeys', () => ({
@@ -113,6 +126,116 @@ describe('useListPasskeysForBackup', () => {
         expect(backupSeedReferenceMock).toHaveBeenCalledWith('seed-1')
         expect(passkey.seedAddress).toBe('SEED-REF')
         expect('seedKeyId' in passkey).toBe(false)
+    })
+
+    it('names the seed of a PRF root by its first-derived address', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        inputsFor.mockResolvedValue({
+            ...derivedInputs(),
+            seedKeyId: undefined,
+            prf: {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'alice',
+                seedKeyId: 'seed-1',
+            },
+        })
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(passkey.prf).toEqual({
+            scheme: 'pbkdf2-p256',
+            userHandle: 'alice',
+            seedAddress: 'SEED-REF',
+        })
+        expect(passkey.seedAddress).toBeUndefined()
+    })
+
+    const prfOfAccountRoot = () => ({
+        ...derivedInputs(),
+        seedKeyId: undefined,
+        prf: { scheme: 'bip39', userHandle: 'alice', seedKeyId: 'seed-1' },
+    })
+
+    it('names the seed of an account root the PRF secret derives from', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        isSeedOfScheme.mockReturnValue(true)
+        inputsFor.mockResolvedValue(prfOfAccountRoot())
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(isSeedOfScheme).toHaveBeenCalledWith('seed-1', 'bip39')
+        expect(passkey.prf).toEqual({
+            scheme: 'bip39',
+            userHandle: 'alice',
+            seedAddress: 'SEED-REF',
+        })
+    })
+
+    it('names no seed for a PRF parent that is not a wallet root of its scheme', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        isSeedOfScheme.mockReturnValue(false)
+        inputsFor.mockResolvedValue(prfOfAccountRoot())
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(passkey.prf).toEqual({ scheme: 'bip39', userHandle: 'alice' })
+        expect(backupSeedReferenceMock).not.toHaveBeenCalled()
+    })
+
+    const prfOfMainKey = () => ({
+        ...derivedInputs(),
+        seedKeyId: undefined,
+        prf: {
+            scheme: 'pbkdf2-p256',
+            userHandle: 'alice',
+            seedKeyId: 'seed-1',
+        },
+    })
+
+    it.each([
+        ['is gone', new KeyNotFoundError()],
+        ['names no seed', new InvalidKeyError()],
+    ])(
+        'backs up a credential with its PRF scheme but no seed when the seed of its PRF root %s',
+        async (_, error) => {
+            keystoreKeys.mockReturnValue([{ id: 'a' }])
+            backupSeedReferenceMock.mockRejectedValue(error)
+            inputsFor.mockResolvedValue(prfOfMainKey())
+
+            const { result } = renderHook(() =>
+                useListPasskeysForBackup('algorand'),
+            )
+            const [passkey] = await result.current()
+
+            expect(passkey.credentialId).toBe('a')
+            expect(passkey.prf).toEqual({
+                scheme: 'pbkdf2-p256',
+                userHandle: 'alice',
+            })
+        },
+    )
+
+    it('leaves a credential for the next sweep when the seed of its PRF root cannot be read right now', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        backupSeedReferenceMock.mockRejectedValue(new Error('locked'))
+        const inputs = prfOfMainKey()
+        inputsFor.mockResolvedValue(inputs)
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+
+        expect(await result.current()).toEqual([])
+        expect(zeroBytesMock).toHaveBeenCalledWith(inputs.privateKey)
     })
 
     it('caches the result in the proven-passkeys store', async () => {

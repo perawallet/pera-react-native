@@ -56,6 +56,7 @@ import {
     seedKeyIdFromPasskeyMainKeyId,
     storedPasskeyBackupInputs,
 } from '../passkeyBackup'
+import { PASSKEY_NO_PRF_SCHEME } from '../passkeyPrf'
 
 const subtle = webcrypto.subtle as unknown as SubtleCrypto
 const ENTROPY = new Uint8Array(32).fill(7)
@@ -521,6 +522,83 @@ describe('storedPasskeyBackupInputs', () => {
 
         expect(inputs?.userName).toBeUndefined()
     })
+
+    it('reports the recorded PRF root and handle with the seed that owns the root', async () => {
+        const derived = await derive()
+
+        const inputs = storedPasskeyBackupInputs(
+            recordFor(derived.publicKeySpkiDer, {
+                userHandle: 'Alice',
+                parentKeyId: 'seed-1-passkey-main',
+                scheme: 'pbkdf2-p256',
+            }),
+            derived.privateKey,
+        )
+
+        expect(inputs?.prf).toEqual({
+            scheme: 'pbkdf2-p256',
+            userHandle: 'Alice',
+            seedKeyId: 'seed-1',
+        })
+        expect(inputs?.seedKeyId).toBeUndefined()
+    })
+
+    it('names an account root as the seed of the PRF secret it roots', async () => {
+        const derived = await derive()
+
+        const inputs = storedPasskeyBackupInputs(
+            recordFor(derived.publicKeySpkiDer, {
+                userHandle: 'Alice',
+                parentKeyId: 'seed-1',
+                scheme: 'bip39',
+            }),
+            derived.privateKey,
+        )
+
+        expect(inputs?.prf).toEqual({
+            scheme: 'bip39',
+            userHandle: 'Alice',
+            seedKeyId: 'seed-1',
+        })
+    })
+
+    it('hands on the PRF inputs a restored record was given', async () => {
+        const derived = await derive()
+        const prf = {
+            scheme: 'pbkdf2-p256',
+            userHandle: 'Alice',
+            seedAddress: 'SEED',
+        }
+
+        const inputs = storedPasskeyBackupInputs(
+            recordFor(derived.publicKeySpkiDer, {
+                userHandle: 'dXNlcg==',
+                scheme: PASSKEY_NO_PRF_SCHEME,
+                prf,
+            }),
+            derived.privateKey,
+        )
+
+        expect(inputs?.prf).toEqual(prf)
+    })
+
+    it.each([undefined, PASSKEY_NO_PRF_SCHEME])(
+        'claims no PRF inputs for a record whose scheme is %s',
+        async scheme => {
+            const derived = await derive()
+
+            const inputs = storedPasskeyBackupInputs(
+                recordFor(derived.publicKeySpkiDer, {
+                    userHandle: 'Alice',
+                    scheme,
+                }),
+                derived.privateKey,
+            )
+
+            expect(inputs).not.toBeNull()
+            expect(inputs?.prf).toBeUndefined()
+        },
+    )
 
     it('carries a stored identity and derivation counter through', async () => {
         const derived = await derive()

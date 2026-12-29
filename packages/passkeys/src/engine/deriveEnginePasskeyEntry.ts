@@ -11,7 +11,10 @@
  */
 
 import type { Key } from '@algorandfoundation/keystore-core'
-import { entropyChildIdOf } from '@perawallet/wallet-core-kms'
+import {
+    entropyChildIdOf,
+    generatePasskeyMainKey,
+} from '@perawallet/wallet-core-kms'
 import { bytesEqual, toUrlSafeBase64 } from '@perawallet/wallet-core-shared'
 import {
     getKeystore,
@@ -20,10 +23,7 @@ import {
     PASSKEY_MAIN_KEY_SCHEME,
 } from '@perawallet/wallet-extension-provider'
 import { isPasskeyKey } from '../models/passkey'
-import {
-    passkeyMainKeyIdFromSeedKeyId,
-    passkeyPublicKeyToSpkiDer,
-} from '../models/passkeyBackup'
+import { passkeyPublicKeyToSpkiDer } from '../models/passkeyBackup'
 
 /*
  * The browser extension's keystore engine holds no passkey material: it
@@ -83,7 +83,7 @@ export const enginePasskeyEntryExists = (
 
 /** Matched on its parent rather than taken as the device's one main key: a
  *  credential only re-derives under the seed that minted it. */
-const ensureSeedMainKey = async (seedKeyId: string): Promise<string> => {
+export const ensureSeedMainKey = async (seedKeyId: string): Promise<string> => {
     const keys = getKeystoreStore().state.keys
     const entropyChildId = entropyChildIdOf(seedKeyId, keys)
     if (!entropyChildId) {
@@ -100,18 +100,7 @@ const ensureSeedMainKey = async (seedKeyId: string): Promise<string> => {
     )
     if (existing) return existing.id
 
-    return getKeystore().generate({
-        // `algorithm: 'P256'` routes this to the PBKDF2 main key rather than
-        // the XHD root; both are `hd-root-key`.
-        type: 'hd-root-key',
-        algorithm: 'P256',
-        extractable: false,
-        keyUsages: ['deriveBits', 'deriveKey'],
-        params: {
-            parentKeyId: entropyChildId,
-            id: passkeyMainKeyIdFromSeedKeyId(seedKeyId),
-        },
-    })
+    return generatePasskeyMainKey(getKeystore(), seedKeyId, entropyChildId)
 }
 
 export const deriveEnginePasskeyEntry = async (

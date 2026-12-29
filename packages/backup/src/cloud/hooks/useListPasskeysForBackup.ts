@@ -15,7 +15,9 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     BACKUP_ACCESS_DOMAIN,
     handOffSecret,
+    InvalidKeyError,
     KeyAccessError,
+    KeyNotFoundError,
     kmsCore,
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
@@ -32,8 +34,10 @@ import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     getKeystoreStore,
     keystoreSubtle,
+    PASSKEY_MAIN_KEY_SCHEME,
 } from '@perawallet/wallet-extension-provider'
 import { backupSeedReference } from '../../chain-adapter'
+import { isBackupSeedOfScheme } from './useResolveSeedEntropyForBackup'
 import { useProvenPasskeysStore } from '../store/provenPasskeysStore'
 import type { BackupPasskey, LocalPasskey } from '../sync/types'
 
@@ -111,7 +115,7 @@ type KeystoreKey = ReturnType<typeof getKeystoreStore>['state']['keys'][number]
  *
  * Deduped by id, store first: it is already decrypted.
  */
-const collectCandidateKeys = async (): Promise<KeystoreKey[]> => {
+export const collectCandidateKeys = async (): Promise<KeystoreKey[]> => {
     const storeKeys = getKeystoreStore().state.keys
     const seen = new Set(storeKeys.map(key => key.id))
 
@@ -166,6 +170,39 @@ const zeroPrivateKeys = (passkeys: readonly { privateKey: Uint8Array }[]) => {
     for (const passkey of passkeys) zeroBytes(passkey.privateKey)
 }
 
+/** Left without a seed rather than dropped when the seed is gone: a restore
+ *  then stamps the credential as having no secret, where a missing `prf`
+ *  would let it take a different one from the account root. Any other
+ *  failure may pass, so it throws and the credential waits for the next run. */
+const prfForBackup = async (
+    prf: PasskeyBackupInputs['prf'],
+    chainId: ChainId,
+): Promise<BackupPasskey['prf']> => {
+    if (prf?.seedKeyId === undefined) return prf
+    const { seedKeyId, ...inputs } = prf
+    // Only a main key names its seed in its id; another parent is checked.
+    if (
+        inputs.scheme !== PASSKEY_MAIN_KEY_SCHEME &&
+        !isBackupSeedOfScheme(seedKeyId, inputs.scheme)
+    ) {
+        return inputs
+    }
+    try {
+        return {
+            ...inputs,
+            seedAddress: await backupSeedReference(seedKeyId, chainId),
+        }
+    } catch (error) {
+        if (
+            error instanceof KeyNotFoundError ||
+            error instanceof InvalidKeyError
+        ) {
+            return inputs
+        }
+        throw error
+    }
+}
+
 const sweepPasskeys = async (chainId: ChainId): Promise<LocalPasskey[]> => {
     const keys = await collectCandidateKeys()
 
@@ -195,7 +232,7 @@ const sweepPasskeys = async (chainId: ChainId): Promise<LocalPasskey[]> => {
     })
 
     const passkeys: LocalPasskey[] = []
-    for (const { seedKeyId, ...rest } of resolved) {
+    for (const { seedKeyId, prf: prfInputs, ...rest } of resolved) {
         try {
             // The same dedup key `useResolveHdSeedForBackup` derives, joining
             // to the seed's own `secrets/` backup item.
@@ -203,7 +240,8 @@ const sweepPasskeys = async (chainId: ChainId): Promise<LocalPasskey[]> => {
                 seedKeyId === undefined
                     ? undefined
                     : await backupSeedReference(seedKeyId, chainId)
-            passkeys.push({ ...rest, seedAddress })
+            const prf = await prfForBackup(prfInputs, chainId)
+            passkeys.push({ ...rest, seedAddress, ...(prf ? { prf } : {}) })
         } catch (error) {
             logSkippedPasskey(rest.credentialId, error)
             zeroBytes(rest.privateKey)

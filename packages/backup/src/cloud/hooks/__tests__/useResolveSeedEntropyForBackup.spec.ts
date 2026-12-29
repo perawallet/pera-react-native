@@ -16,6 +16,7 @@ import { renderHook } from '@testing-library/react'
 import { backupChainAdapters } from '../../../chain-adapter'
 import { fakeBackupAdapter } from '../../../__tests__/fakeBackupAdapter'
 import {
+    isBackupSeedOfScheme,
     resolveBackupSeedKeyId,
     useResolveSeedEntropyForBackup,
 } from '../useResolveSeedEntropyForBackup'
@@ -267,5 +268,34 @@ describe('resolveBackupSeedKeyId', () => {
         keystoreKeys.mockReturnValue([seedWithEntropy[0]])
 
         expect(await resolveBackupSeedKeyId('ADDR-9', 'algorand')).toBeNull()
+    })
+})
+
+describe('isBackupSeedOfScheme', () => {
+    beforeEach(() => {
+        keystoreKeys.mockReturnValue([
+            {
+                id: 'seed-1',
+                type: 'hd-root-key',
+                metadata: { scheme: 'bip39' },
+            },
+            {
+                id: 'seed-1-passkey-main',
+                type: 'derived-key',
+                metadata: { scheme: 'bip39' },
+            },
+        ])
+    })
+
+    it('accepts a wallet root that roots the scheme', () => {
+        expect(isBackupSeedOfScheme('seed-1', 'bip39')).toBe(true)
+    })
+
+    it.each([
+        ['a root of another scheme', 'seed-1', 'bip32-ed25519'],
+        ['a key that is not a wallet root', 'seed-1-passkey-main', 'bip39'],
+        ['a key that is not here', 'seed-2', 'bip39'],
+    ])('rejects %s', (_, seedKeyId, scheme) => {
+        expect(isBackupSeedOfScheme(seedKeyId, scheme)).toBe(false)
     })
 })

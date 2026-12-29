@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import type { Maybe, Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     BACKUP_ACCOUNT_RECORDS_KEY_PREFIX,
     BACKUP_ACCOUNTS_KEY_PREFIX,
@@ -26,16 +26,23 @@ import {
     isNewerAccountRecord,
     isNewerContactRecord,
     isItemOfKinds,
+    isPasskeyItemKey,
     isSecretsItemKey,
+    type PasskeyBackupPayload,
     type SyncItemState,
     type SyncState,
 } from '../models'
 import { isImportRetryDue } from './importRetry'
 import { itemContentHash } from './itemContentHash'
+import { passkeyPrfState } from './passkeyPrfState'
 import { WATCH_KINDS } from './serializeAccountItems'
 import type { LocalItem, LocalSnapshot } from './types'
 
 type SyncItems = Record<string, SyncItemState>
+
+/** An older build drops the PRF inputs each time it syncs, so sending them back
+ *  at once would have the two devices upload at each other on every sync. */
+const PRF_RESEND_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 const trackNewItem = (item: LocalItem, now: number): SyncItemState => ({
     type: item.type,
@@ -47,6 +54,7 @@ const trackNewItem = (item: LocalItem, now: number): SyncItemState => ({
     localContentHash: item.contentHash,
     localUpdatedAt: now,
     ...identifiersOf(item),
+    ...prfSent(item, now),
 })
 
 /** Whether this edit puts an account with its own custody over the backup's
@@ -77,6 +85,7 @@ const markChanged = (
     localContentHash: item.contentHash,
     localUpdatedAt: now,
     ...identifiersOf(item),
+    ...prfSent(item, now),
 })
 
 /** A record also caches every chain address and the content written, which
@@ -91,6 +100,34 @@ const identifiersOf = (item: LocalItem): Partial<SyncItemState> => ({
           }
         : {}),
 })
+
+const prfStateOf = (item: LocalItem): Optional<boolean> =>
+    isPasskeyItemKey(item.key)
+        ? passkeyPrfState((item.payload as PasskeyBackupPayload).prf)
+        : undefined
+
+const prfSent = (item: LocalItem, now: number): Partial<SyncItemState> => {
+    const hasRemotePrf = prfStateOf(item)
+    return hasRemotePrf === undefined ? {} : { hasRemotePrf, prfSentAt: now }
+}
+
+const isPrfDue = (
+    tracked: SyncItemState,
+    item: LocalItem,
+    now: number,
+): boolean => {
+    const local = prfStateOf(item)
+    const remote = tracked.hasRemotePrf
+    if (local === undefined || remote === true) return false
+    // Inputs without their seed go only where there are none, and are
+    // replaced at once by a device that can name it.
+    if (remote === false) return local
+    return (
+        // Either way round: a clock set back must not hold it for good.
+        tracked.prfSentAt === undefined ||
+        Math.abs(now - tracked.prfSentAt) >= PRF_RESEND_INTERVAL_MS
+    )
+}
 
 /** A hash an older version stored can cover fields no longer hashed, so a
  *  mismatch counts only when the cached record differs too: a false edit gets a
@@ -210,7 +247,7 @@ export const reconcile = (
                 !isSecretOfLeftOutAccount(items, item.key, item.accountType)
             )
                 items[item.key] = trackNewItem(item, now)
-        } else if (hasChanged(tracked, item))
+        } else if (hasChanged(tracked, item) || isPrfDue(tracked, item, now))
             items[item.key] = {
                 ...markChanged(tracked, item, now),
                 ...(isWatchReplaced(state, tracked, item) && {
