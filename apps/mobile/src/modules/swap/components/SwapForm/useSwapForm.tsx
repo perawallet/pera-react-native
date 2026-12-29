@@ -64,6 +64,7 @@ import {
 import { useSwapQuotes } from '../../hooks/useSwapQuotes'
 import { useSwapReceiveTarget } from '../../hooks/useSwapReceiveTarget'
 import { useSwapSourceChains } from '../../hooks/useSwapSourceChains'
+import { staleQuoteBodyKey } from '../../utils/staleQuoteBodyKey'
 import {
     SwapAssetSelectionContent,
     type SwapAssetSelection,
@@ -153,7 +154,6 @@ export const useSwapForm = (
         resetAssetPair,
     } = useSwaps(scope)
     const [payAmount, setPayAmount] = useState<Nullable<Decimal>>(null)
-    const [receiveAmount, setReceiveAmount] = useState<Nullable<Decimal>>(null)
     const [selectedProviderName, setSelectedProviderName] =
         useState<Nullable<string>>(null)
     const { request: requestBottomSheet } = useBottomSheet()
@@ -287,21 +287,22 @@ export const useSwapForm = (
         if (!matchExists) setSelectedProviderName(null)
     }, [allQuotes, selectedProviderName])
 
-    useEffect(() => {
-        if (!selectedQuote?.amountOut) {
-            setReceiveAmount(null)
-            return
-        }
-        const receiveDecimals = selectedQuote.assetOut.decimals ?? 0
-        setReceiveAmount(
-            baseUnitsToDisplayUnits(selectedQuote.amountOut, receiveDecimals),
-        )
-    }, [selectedQuote])
+    // Derived, not copied into state: a copy lags a render behind the quote,
+    // and a flip in that window would carry the old pair's figure across.
+    const receiveAmount = useMemo<Nullable<Decimal>>(
+        () =>
+            selectedQuote?.amountOut
+                ? baseUnitsToDisplayUnits(
+                      selectedQuote.amountOut,
+                      selectedQuote.assetOut.decimals ?? 0,
+                  )
+                : null,
+        [selectedQuote],
+    )
 
     const resetAmounts = useCallback(() => {
         isPercentageFillRef.current = false
         setPayAmount(null)
-        setReceiveAmount(null)
         setSelectedProviderName(null)
         resetQuotes()
     }, [resetQuotes])
@@ -448,7 +449,6 @@ export const useSwapForm = (
                 !isDecimalEqual(amount, payAmount)
             ) {
                 resetQuotes()
-                setReceiveAmount(null)
             }
         },
         [payAmount, quotedAmount, resetQuotes, fromAsset, scope.chainId],
@@ -487,7 +487,6 @@ export const useSwapForm = (
         setFromAsset(toAsset)
         setToAsset(fromAsset)
         setPayAmount(receiveAmount)
-        setReceiveAmount(null)
         setSelectedProviderName(null)
         resetQuotes()
     }, [
@@ -613,7 +612,6 @@ export const useSwapForm = (
             return
         }
         setPayAmount(baseUnitsToDisplayUnits(ceiling.floor(), decimals))
-        setReceiveAmount(null)
         resetQuotes()
     }, [
         payAmount,
@@ -750,7 +748,6 @@ export const useSwapForm = (
         )
             return
         setToAsset(selection.assetId, selection.scope)
-        setReceiveAmount(null)
         setSelectedProviderName(null)
         resetQuotes()
     }, [
@@ -873,9 +870,7 @@ export const useSwapForm = (
             refreshQuotes()
             infoToast(
                 t('swap.quote.refreshed_title'),
-                result.isApprovalSent
-                    ? t('swap.quote.refreshed_after_approval_body')
-                    : t('swap.quote.refreshed_body'),
+                t(staleQuoteBodyKey(result)),
             )
             return
         }

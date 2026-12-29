@@ -60,6 +60,7 @@ import {
     formatSwapFee,
     hasHighPriceImpact,
     type SwapQuoteErrorProps,
+    staleQuoteBodyKey,
 } from '@modules/swap'
 import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -435,7 +436,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
                 refreshQuote()
                 infoToast(
                     t('swap.quote.refreshed_title'),
-                    t('swap.quote.refreshed_body'),
+                    t(staleQuoteBodyKey(outcome)),
                 )
             } else if (outcome.kind === 'verifying') {
                 // Nothing was signed or broadcast — say so rather than leaving

@@ -58,7 +58,7 @@ type CardAddFundsSwapOutcome =
     | { kind: 'verifying' }
     // The quote outlived its TTL before Confirm; nothing ran. The caller
     // refreshes and asks the user to confirm the new rate.
-    | { kind: 'stale-quote' }
+    | { kind: 'stale-quote'; hasHigherFee?: boolean }
 
 type UseCardAddFundsSwapParams = {
     account: Nullable<WalletAccount>
@@ -144,7 +144,10 @@ export const useCardAddFundsSwap = ({
                 return { kind: 'pending-cosign' }
             }
             if (outcome.kind === 'stale-quote') {
-                return { kind: 'stale-quote' }
+                return {
+                    kind: 'stale-quote',
+                    ...(outcome.hasHigherFee && { hasHigherFee: true }),
+                }
             }
             if (outcome.kind === 'verifying-previous') {
                 return { kind: 'verifying' }

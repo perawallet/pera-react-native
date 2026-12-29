@@ -14,6 +14,7 @@ import { useState, useCallback, useRef } from 'react'
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
 import {
+    chargesHigherFee,
     isQuoteFresh,
     isSwapQuoteOrdered,
     pickRefreshedQuote,
@@ -88,8 +89,9 @@ export type SwapExecutionOutcome =
     // The quote outlived its client TTL (e.g. the app sat offline between
     // quote and confirm) — the swap never executed; the caller re-quotes.
     // `isApprovalSent`: a token approval already landed, and the swap needs a
-    // fresh confirm.
-    | { kind: 'stale-quote'; isApprovalSent?: boolean }
+    // fresh confirm. `hasHigherFee`: the re-quote was refused because a Pera or
+    // provider fee went up.
+    | { kind: 'stale-quote'; isApprovalSent?: boolean; hasHigherFee?: boolean }
     // An earlier attempt for this swap is still open — no swap was signed or
     // broadcast; the user should retry once it resolves.
     | { kind: 'verifying-previous' }
@@ -128,6 +130,8 @@ type UseSwapExecutionResult = {
 }
 
 type DisplayedFailure = { message: string; title: string }
+
+type RefreshedQuote = { quote: Nullable<SwapQuote>; hasHigherFee: boolean }
 
 const FAILED_TITLE_KEY_BY_STEP: Record<SwapFailureStep, I18nKey> = {
     prepare: i18nKey('swap.execution.failed_title.prepare'),
@@ -444,14 +448,24 @@ export const useSwapExecution = ({
     )
 
     const refreshQuote = useCallback(
-        async (confirmed: SwapQuote): Promise<Nullable<SwapQuote>> => {
+        async (confirmed: SwapQuote): Promise<RefreshedQuote> => {
             const offers = await createQuotes(confirmed.request).catch(
                 (error: unknown): SwapQuote[] => {
                     logger.warn('Swap re-quote failed', { error })
                     return []
                 },
             )
-            return pickRefreshedQuote(confirmed, offers)
+            const picked = pickRefreshedQuote(confirmed, offers)
+            return {
+                quote: picked,
+                hasHigherFee:
+                    !picked &&
+                    offers.some(
+                        offer =>
+                            offer.provider === confirmed.provider &&
+                            chargesHigherFee(confirmed, offer),
+                    ),
+            }
         },
         [createQuotes],
     )
@@ -526,12 +540,15 @@ export const useSwapExecution = ({
                     setStatus('idle')
                     return { kind: 'cancelled' }
                 }
-                if (!refreshed) {
+                if (!refreshed.quote) {
                     run.stopped('quote_expired')
                     setStatus('idle')
-                    return { kind: 'stale-quote' }
+                    return {
+                        kind: 'stale-quote',
+                        ...(refreshed.hasHigherFee && { hasHigherFee: true }),
+                    }
                 }
-                quoteToRun = refreshed
+                quoteToRun = refreshed.quote
             }
 
             const progress: { current: SwapExecutionProgress } = {
@@ -565,6 +582,7 @@ export const useSwapExecution = ({
                     isCancelled: () => cancelRequestedRef.current,
                 })
             let isApprovalSent = false
+            let hasHigherFee = false
             let result: ExecuteSwapResult
             try {
                 result = await executeQuote(quoteToRun)
@@ -582,13 +600,13 @@ export const useSwapExecution = ({
                         setStatus('idle')
                         return { kind: 'cancelled' }
                     }
-                    if (refreshed) {
-                        quoteToRun = refreshed
+                    if (refreshed.quote) {
+                        quoteToRun = refreshed.quote
                         result = await executeQuote(
-                            refreshed,
+                            refreshed.quote,
                             result.approvalTxId,
                         )
-                    }
+                    } else hasHigherFee = refreshed.hasHigherFee
                 }
             } catch (error) {
                 const phase = ERROR_PHASE_BY_PROGRESS[progress.current]
@@ -689,7 +707,11 @@ export const useSwapExecution = ({
                 result.kind === 'stale-quote' &&
                 (isApprovalSent || result.isApprovalSent)
             ) {
-                return { kind: 'stale-quote', isApprovalSent: true }
+                return {
+                    kind: 'stale-quote',
+                    isApprovalSent: true,
+                    ...(hasHigherFee && { hasHigherFee: true }),
+                }
             }
             return { kind: result.kind }
         },

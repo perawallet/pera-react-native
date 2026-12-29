@@ -4822,6 +4822,8 @@
             "refreshed_title": "Quote refreshed",
             "refreshed_body": "That quote had expired, so we fetched a fresh rate. Review it and confirm again.",
             "refreshed_after_approval_body": "Your token approval went through, but the quote expired while it was being confirmed. Review the new rate and confirm again.",
+            "refreshed_higher_fee_body": "That quote had expired and its fees have gone up since, so we fetched a new one. Review it and confirm again.",
+            "refreshed_higher_fee_after_approval_body": "Your token approval went through, but the quote expired while it was being confirmed and its fees have gone up since. Review the new quote and confirm again.",
             "rate": "Rate",
             "price_impact": "Price Impact",
             "slippage_tolerance": "Slippage Tolerance",

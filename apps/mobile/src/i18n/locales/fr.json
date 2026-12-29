@@ -4822,6 +4822,8 @@
             "refreshed_title": "Cotation actualisée",
             "refreshed_body": "Cette cotation avait expiré, nous avons donc récupéré un nouveau taux. Vérifiez-le et confirmez à nouveau.",
             "refreshed_after_approval_body": "L’approbation du jeton a été effectuée, mais la cotation a expiré pendant sa confirmation. Vérifiez le nouveau taux et confirmez à nouveau.",
+            "refreshed_higher_fee_body": "Cette cotation avait expiré et ses frais ont augmenté depuis, nous en avons donc récupéré une nouvelle. Vérifiez-la et confirmez à nouveau.",
+            "refreshed_higher_fee_after_approval_body": "L’approbation du jeton a été effectuée, mais la cotation a expiré pendant sa confirmation et ses frais ont augmenté depuis. Vérifiez la nouvelle cotation et confirmez à nouveau.",
             "rate": "Taux",
             "price_impact": "Impact sur le prix",
             "slippage_tolerance": "Tolérance de slippage",

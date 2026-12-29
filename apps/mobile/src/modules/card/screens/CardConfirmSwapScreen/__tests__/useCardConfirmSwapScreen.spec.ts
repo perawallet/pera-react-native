@@ -517,6 +517,23 @@ describe('useCardConfirmSwapScreen', () => {
         expect(mockGoBack).not.toHaveBeenCalled()
     })
 
+    it('says the fees went up when that is why the quote was refused', async () => {
+        mockSwap.quote = QUOTE
+        mockExecuteSwap.mockResolvedValue({
+            kind: 'stale-quote',
+            hasHigherFee: true,
+        })
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        act(() => result.current.handleConfirm())
+
+        await waitFor(() => expect(mockRefreshQuote).toHaveBeenCalled())
+        expect(mockInfoToast).toHaveBeenCalledWith(
+            'swap.quote.refreshed_title',
+            'swap.quote.refreshed_higher_fee_body',
+        )
+    })
+
     it('toasts the error and stays on the screen when the swap fails', async () => {
         mockSwap.quote = QUOTE
         mockExecuteSwap.mockResolvedValue({ kind: 'error', message: 'boom' })
