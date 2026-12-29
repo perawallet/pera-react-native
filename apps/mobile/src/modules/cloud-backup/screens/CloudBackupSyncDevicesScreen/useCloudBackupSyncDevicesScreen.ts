@@ -73,7 +73,8 @@ export const useCloudBackupSyncDevicesScreen =
         const isPinGateResolved = usePinGatedScreen()
         const backupSalt = useCloudBackupStore(state => state.salt)
         const sessionRef = useRef<Nullable<BackupSyncSender>>(null)
-        const isSealingRef = useRef(false)
+        // The code entry reports on a delay, so a code can land after its step.
+        const isAwaitingCodeRef = useRef(false)
         const hasFailedRef = useRef(false)
         const [step, setStep] = useState<Nullable<SyncDevicesStep>>(null)
         const [hasCodeError, setHasCodeError] = useState(false)
@@ -100,7 +101,7 @@ export const useCloudBackupSyncDevicesScreen =
             sessionRef.current?.dispose()
             const session = createBackupSyncSender()
             sessionRef.current = session
-            isSealingRef.current = false
+            isAwaitingCodeRef.current = false
             setHasCodeError(false)
             handleCloseScanner()
             setStep({ name: 'offer', qr: session.offer })
@@ -129,6 +130,7 @@ export const useCloudBackupSyncDevicesScreen =
                 if (!session) return
                 try {
                     const code = session.receiveRequest(raw)
+                    isAwaitingCodeRef.current = true
                     handleCloseScanner()
                     setStep({ name: 'code', code })
                 } catch (error) {
@@ -147,7 +149,7 @@ export const useCloudBackupSyncDevicesScreen =
         const handleCheckCode = useCallback(
             async (checkCode: string) => {
                 const session = sessionRef.current
-                if (!session || isSealingRef.current) return
+                if (!session || !isAwaitingCodeRef.current) return
 
                 const result = session.confirmCheckCode(checkCode)
                 if (result === 'retry') {
@@ -158,12 +160,12 @@ export const useCloudBackupSyncDevicesScreen =
                     )
                     return
                 }
+                isAwaitingCodeRef.current = false
                 if (result === 'rejected') {
                     setStep({ name: 'mismatch' })
                     return
                 }
 
-                isSealingRef.current = true
                 try {
                     if (!backupSalt) {
                         throw new Error(

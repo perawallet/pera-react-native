@@ -345,6 +345,20 @@ describe('useCloudBackupSyncDevicesScreen', () => {
         expect(showErrorMock).not.toHaveBeenCalled()
     })
 
+    // The code entry reports a full code on a short delay.
+    test('ignores a check code that lands after starting over', async () => {
+        const { result } = renderSender()
+        const { checkCode } = scanNewDevice(result)
+        const { handleCheckCode } = result.current
+        act(() => result.current.handleRestart())
+
+        await act(() => handleCheckCode(checkCode))
+
+        expect(withIndicesMock).not.toHaveBeenCalled()
+        expect(showErrorMock).not.toHaveBeenCalled()
+        expect(result.current.step?.name).toBe('offer')
+    })
+
     test('leaves for the overview when done', () => {
         const { result } = renderSender()
 
