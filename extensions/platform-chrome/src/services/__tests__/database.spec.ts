@@ -350,6 +350,44 @@ describe('ChromeDatabaseService', () => {
         expect(outcome).toBe('db exec timed out')
     })
 
+    it('brings the host back for a whole-table delete it will not resend', async () => {
+        let isHostUp = true
+        const sent: string[] = []
+        fake.messageListeners.add((message, _sender, sendResponse) => {
+            const msg = message as {
+                scope?: string
+                kind?: string
+                sql?: string
+            }
+            if (msg.scope === DB_CONTROL_SCOPE) {
+                isHostUp = true
+                sendResponse({ ok: true })
+                return undefined
+            }
+            if (msg.scope !== DB_SCOPE) return undefined
+            if (msg.kind === 'ping') {
+                sendResponse({ ok: true, ready: isHostUp })
+                return undefined
+            }
+            sent.push(msg.sql!)
+            isHostUp = false
+            sendResponse({ ok: false, code: 'not-ready', error: 'booting' })
+            return undefined
+        })
+        const service = new ChromeDatabaseService({
+            readyPollIntervalMs: 5,
+            readyWaitTimeoutMs: 500,
+        })
+        const db = await service.getDatabase('pera.db')
+
+        await expect(
+            db.run(sql.raw('DELETE FROM "accounts"')),
+        ).rejects.toThrow()
+
+        expect(sent).toEqual(['DELETE FROM "accounts"'])
+        expect(isHostUp).toBe(true)
+    })
+
     it.each([
         'DELETE FROM "accounts" WHERE "address" = 1',
         'delete from "accounts" where "address" = 1',

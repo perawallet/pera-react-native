@@ -195,13 +195,10 @@ export class ChromeDatabaseService implements DatabaseService {
             // A timeout is ambiguous — the write may already have landed
             // host-side — but every schema here upserts idempotently, so
             // repeating one of those is safe.
-            if (
-                error instanceof DbExecFailedError ||
-                WHOLE_TABLE_DELETE.test(sql)
-            ) {
-                throw error
-            }
+            if (error instanceof DbExecFailedError) throw error
             await this.ensureHostAvailable()
+            // After the line above, so later statements still find a host.
+            if (WHOLE_TABLE_DELETE.test(sql)) throw error
             return this.execOnce(name, sql, params, method)
         }
     }
