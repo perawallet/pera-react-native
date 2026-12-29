@@ -42,6 +42,28 @@ const messageOf = (
 const injectedOf = (inject: ReturnType<typeof vi.fn>): string =>
     inject.mock.calls.map(call => String(call[0])).join('\n')
 
+/** What the injected scripts hand a page on `origin`. */
+const deliveredOn = (
+    inject: ReturnType<typeof vi.fn>,
+    origin: string,
+): unknown[] => {
+    const delivered: unknown[] = []
+    const window = {
+        [EIP1193_DELIVER_GLOBAL]: (message: unknown) => delivered.push(message),
+    }
+    for (const [script] of inject.mock.calls) {
+        new Function('window', 'location', String(script))(window, { origin })
+    }
+    return delivered
+}
+
+const OVERSIZED: Eip1193PageMessage['request'] = {
+    jsonrpc: '2.0',
+    id: 'r1',
+    method: 'eth_sendTransaction',
+    params: ['x'.repeat(1_100_000)],
+}
+
 describe('webViewDappTransport', () => {
     afterEach(() => {
         vi.restoreAllMocks()
@@ -166,6 +188,41 @@ describe('webViewDappTransport', () => {
         expect(listener).not.toHaveBeenCalled()
         expect(injectedOf(inject)).toContain('-32602')
     })
+
+    it.each<[number, string, Partial<Eip1193PageMessage>, boolean]>([
+        [4100, 'http://plain.example', {}, true],
+        [-32_602, ORIGIN, { request: OVERSIZED }, true],
+        [4900, ORIGIN, {}, false],
+    ])(
+        'hands a %s refusal to the asking origin only',
+        (code, origin, overrides, isListening) => {
+            const transport = createWebViewDappTransport()
+            const { page, inject } = pageAt(origin)
+            if (isListening) transport.onRequest(vi.fn())
+
+            transport.receive(page, messageOf(overrides), `${origin}/swap`)
+
+            expect(deliveredOn(inject, origin)).toEqual([
+                expect.objectContaining({
+                    id: 'r1',
+                    error: expect.objectContaining({ code }),
+                }),
+            ])
+            expect(deliveredOn(inject, 'https://other.example')).toEqual([])
+        },
+    )
+
+    it.each(['about:blank', 'data:text/html,x', 'null', ''])(
+        'injects no refusal for the asker %j',
+        sourceUrl => {
+            const transport = createWebViewDappTransport()
+            const { page, inject } = pageAt(ORIGIN)
+
+            transport.receive(page, messageOf(), sourceUrl)
+
+            expect(inject).not.toHaveBeenCalled()
+        },
+    )
 
     it('logs the method and code of a request it refuses, never its params', () => {
         const debug = vi.spyOn(logger, 'debug')
