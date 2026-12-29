@@ -16,12 +16,12 @@ import {
     isEscrowCardApproved,
 } from '@perawallet/wallet-core-card'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { AccountSortContent } from '@modules/accounts/components/AccountSortContent'
-import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 export type UseAccountSwitcherActionsResult = {
     canSearch: boolean

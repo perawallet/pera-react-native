@@ -31,14 +31,14 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useCardSession, useCardStore } from '@perawallet/wallet-core-card'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { PWFlatList } from '@components/core'
 import { isAndroid } from '@utils/platform'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { AccountMenuProps } from './AccountMenu'
-import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 export type AccountMenuListItem =
     | { kind: 'account'; account: WalletAccount }
