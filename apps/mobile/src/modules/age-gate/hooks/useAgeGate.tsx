@@ -18,7 +18,12 @@ import {
     useAgeGateStore,
     type AgeGateStatus,
 } from '@perawallet/wallet-core-device'
-import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    toError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { useHasStalled } from '@hooks/useHasStalled'
 import { useIsAnimationVisible } from '@hooks/useIsAnimationVisible'
 import { useRunAfterDelay } from '@hooks/useRunAfterDelay'
@@ -62,9 +67,8 @@ export const useAgeGate = (): UseAgeGateResult => {
     const [retryCount, setRetryCount] = useState(0)
     const latestAttempt = useRef(0)
     const askedAttempt = useRef<Nullable<number>>(null)
-    // Only the gate that asked may close the question: another one can hold a
-    // stored minor, and so not be checking, while this one still is.
-    const hasOpenQuestion = useRef(false)
+    // Read by the ask effect: a decision can land after the render it runs for.
+    const isQuestionWanted = useRef(false)
 
     // A stored minor is only checked again when the user asks for it.
     const isChecking =
@@ -77,10 +81,27 @@ export const useAgeGate = (): UseAgeGateResult => {
         setAttempt(latestAttempt.current)
     }, [])
 
+    const setQuestionDue = useCallback((isDue: boolean) => {
+        isQuestionWanted.current = isDue
+        setIsDeclarationDue(isDue)
+    }, [])
+
     const finishCheck = useCallback(() => {
         setIsRechecking(false)
+        setQuestionDue(false)
         nextAttempt()
-    }, [nextAttempt])
+    }, [nextAttempt, setQuestionDue])
+
+    // A subscription rather than the rendered status: a decision can repeat the
+    // stored value.
+    useEffect(
+        () =>
+            useAgeGateStore.subscribe(({ status: decided }) => {
+                // A null status is a reset, not a decision.
+                if (decided) finishCheck()
+            }),
+        [finishCheck],
+    )
 
     // Once per attempt: losing visibility while a check runs must not repeat
     // it, or coming back from the system prompt would ask twice.
@@ -94,12 +115,12 @@ export const useAgeGate = (): UseAgeGateResult => {
             const result = await resolveAgeGate(
                 isRechecking ? { force: true } : {},
             )
-            // A decision counts even from a replaced attempt: the resolver has
-            // already dropped the outdated ones.
+            // A replaced attempt's decision reaches the subscription; an
+            // outdated answer must not end the newer check.
+            if (latestAttempt.current !== attempt) return
             if (result.kind === 'resolved') finishCheck()
-            else if (latestAttempt.current !== attempt) return
             else if (result.kind === 'needs-declaration') {
-                setIsDeclarationDue(true)
+                setQuestionDue(true)
             } else schedule(nextAttempt, DEFERRED_RECHECK_DELAY_MS)
         }
         check().catch(logFailure)
@@ -111,16 +132,11 @@ export const useAgeGate = (): UseAgeGateResult => {
         isRechecking,
         nextAttempt,
         schedule,
+        setQuestionDue,
     ])
 
     useEffect(() => {
-        if (!isDeclarationDue) return
-        // Another gate got the answer first.
-        if (!isChecking) {
-            setIsDeclarationDue(false)
-            finishCheck()
-            return
-        }
+        if (!isDeclarationDue || !isQuestionWanted.current) return
         // Read the store, not the render: another gate may have asked in this
         // same commit.
         if (
@@ -129,48 +145,51 @@ export const useAgeGate = (): UseAgeGateResult => {
         ) {
             return
         }
-        setIsDeclarationDue(false)
+        setQuestionDue(false)
 
         const ask = async () => {
-            hasOpenQuestion.current = true
-            const answer = await request<boolean>({
-                id: AGE_DECLARATION_SHEET_ID,
-                contents: <AgeDeclarationContent />,
-                options: {
-                    size: 'auto',
-                    enablePanDownToClose: false,
-                    enableCloseOnBackdropPress: false,
-                },
+            // Watched by the question, not the gate: the sheet outlives a gate
+            // that unmounts, and a reply must not overwrite a decision.
+            let isWithdrawn = false
+            const unwatch = useAgeGateStore.subscribe(({ status: decided }) => {
+                if (!decided) return
+                isWithdrawn = true
+                dismiss(AGE_DECLARATION_SHEET_ID)
             })
-            const isWithdrawn = !hasOpenQuestion.current
-            hasOpenQuestion.current = false
-            // Withdrawn, or closed from outside, e.g. torn down with the
-            // sheets: there is no reply to store.
-            if (isWithdrawn || answer === undefined) {
-                setIsDeclarationDue(true)
+            let answer: Optional<boolean>
+            try {
+                answer = await request<boolean>({
+                    id: AGE_DECLARATION_SHEET_ID,
+                    contents: <AgeDeclarationContent />,
+                    options: {
+                        size: 'auto',
+                        enablePanDownToClose: false,
+                        enableCloseOnBackdropPress: false,
+                    },
+                })
+            } finally {
+                // Not .finally(): its extra ticks let a second gate ask first.
+                unwatch()
+            }
+            if (isWithdrawn) return
+            // Closed from outside, e.g. torn down with the sheets: there is no
+            // reply to store.
+            if (answer === undefined) {
+                setQuestionDue(true)
                 return
             }
             applyDeclaration(answer)
-            finishCheck()
         }
         ask().catch(logFailure)
-    }, [canAsk, finishCheck, isChecking, isDeclarationDue, request])
-
-    // The platform can answer while our question is up, and a reply would
-    // overwrite that answer.
-    useEffect(() => {
-        if (isChecking || !hasOpenQuestion.current) return
-        hasOpenQuestion.current = false
-        dismiss(AGE_DECLARATION_SHEET_ID)
-    }, [dismiss, isChecking])
+    }, [canAsk, dismiss, isDeclarationDue, request, setQuestionDue])
 
     const retry = useCallback(() => {
         cancel()
-        setIsDeclarationDue(false)
+        setQuestionDue(false)
         setIsRechecking(true)
         setRetryCount(count => count + 1)
         nextAttempt()
-    }, [cancel, nextAttempt])
+    }, [cancel, nextAttempt, setQuestionDue])
 
     return {
         status,
