@@ -11,34 +11,20 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { SubmissionError } from '@perawallet/wallet-core-signing'
-import { toAlgodError, waitForTransactionConfirmation } from '../blockchain'
+import { waitForTransactionConfirmation } from '../blockchain'
 import { algorandNetworkOf } from '../network-id'
 import { cardAlgorandClient } from './client'
 
-// algosdk's waitForConfirmation throws a plain Error for a pool error; only the
-// text sets it apart from a failed status read or running out of rounds.
-const isPoolRejection = (error: unknown): boolean =>
-    error instanceof Error && error.message.startsWith('Transaction Rejected:')
-
-/** Rejects with a `rejected-by-node` SubmissionError only when it can't land any more. */
+/**
+ * Resolves once the transaction is in a block. A rejection, a pool error
+ * included, leaves the outcome unknown: it can still land until lastValid.
+ */
 export const awaitCardConfirmation = async (
     scope: ChainScope,
     txId: string,
 ): Promise<void> => {
-    try {
-        await waitForTransactionConfirmation(
-            cardAlgorandClient(algorandNetworkOf(scope)).client.algod,
-            txId,
-        )
-    } catch (error) {
-        if (isPoolRejection(error)) {
-            throw new SubmissionError(
-                [txId],
-                'rejected-by-node',
-                toAlgodError(error),
-            )
-        }
-        throw error
-    }
+    await waitForTransactionConfirmation(
+        cardAlgorandClient(algorandNetworkOf(scope)).client.algod,
+        txId,
+    )
 }

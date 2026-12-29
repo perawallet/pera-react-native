@@ -244,28 +244,23 @@ describe('useAlgorandCardAutoDraw.disableAutoDraw', () => {
     })
 
     it.each([
-        ['no answer', 'not confirmed', true],
-        ['a pool rejection', 'Transaction Rejected: overspend', false],
-    ])(
-        'tells %s on the kill apart from the other outcome',
-        async (_, message, isUnknown) => {
-            autoDraw.isEnabled.mockResolvedValue(true)
-            waitForTransactionConfirmation.mockRejectedValue(new Error(message))
+        ['no answer', 'not confirmed'],
+        ['a pool error', 'Transaction Rejected: overspend'],
+    ])('reports a kill as still unconfirmed after %s', async (_, message) => {
+        autoDraw.isEnabled.mockResolvedValue(true)
+        waitForTransactionConfirmation.mockRejectedValue(new Error(message))
 
-            const error = await render()
-                .current.disableAutoDraw(account, TESTNET)
-                .catch((e: unknown) => e)
+        const error = await render()
+            .current.disableAutoDraw(account, TESTNET)
+            .catch((e: unknown) => e)
 
-            expect(error).toBeInstanceOf(SubmissionError)
-            expect(error).toMatchObject({
-                txIds: ['TX1'],
-                classification: isUnknown
-                    ? 'unknown-outcome'
-                    : 'rejected-by-node',
-            })
-            expect(isCardConfirmationPending(error)).toBe(isUnknown)
-        },
-    )
+        expect(error).toBeInstanceOf(SubmissionError)
+        expect(error).toMatchObject({
+            txIds: ['TX1'],
+            classification: 'unknown-outcome',
+        })
+        expect(isCardConfirmationPending(error)).toBe(true)
+    })
 
     // Covers the retry and a persisted Auto choice whose enable never ran:
     // switching to Manual must succeed rather than revert ALREADY_DISABLED.

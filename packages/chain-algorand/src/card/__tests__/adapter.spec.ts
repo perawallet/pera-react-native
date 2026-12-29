@@ -142,21 +142,15 @@ describe('algorandCardAdapter chain reads', () => {
         )
     })
 
-    it('names a pool rejection as definite, and leaves any other wait failure as it is', async () => {
-        waitForTransactionConfirmation.mockRejectedValueOnce(
-            new Error('Transaction Rejected: overspend'),
-        )
-        await expect(
-            adapter.awaitConfirmation(TESTNET, 'TX1'),
-        ).rejects.toMatchObject({
-            classification: 'rejected-by-node',
-            txIds: ['TX1'],
-        })
+    it.each([
+        ['a pool error', 'Transaction Rejected: overspend'],
+        ['a timeout', 'Transaction not confirmed after 10 rounds'],
+    ])('leaves the outcome unknown after %s', async (_case, message) => {
+        const failure = new Error(message)
+        waitForTransactionConfirmation.mockRejectedValueOnce(failure)
 
-        const timeout = new Error('Transaction not confirmed after 10 rounds')
-        waitForTransactionConfirmation.mockRejectedValueOnce(timeout)
         await expect(adapter.awaitConfirmation(TESTNET, 'TX1')).rejects.toBe(
-            timeout,
+            failure,
         )
     })
 

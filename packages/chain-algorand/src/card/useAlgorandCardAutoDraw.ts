@@ -14,7 +14,6 @@ import { useCallback, useMemo } from 'react'
 import {
     cardUnconfirmedError,
     DEFAULT_CARD_CURRENCY,
-    isCardRejectedByNode,
     postAutoDrawDelegation,
     type CardAutoDrawOperations,
 } from '@perawallet/wallet-core-card'
@@ -184,7 +183,10 @@ export const useAlgorandCardAutoDraw = (): CardAutoDrawOperations => {
             try {
                 await awaitCardConfirmation(scope, txIds[0])
             } catch (error) {
-                if (isCardRejectedByNode(error)) throw error
+                logger.warn('Card auto-draw kill not confirmed', {
+                    error,
+                    txIds,
+                })
                 throw cardUnconfirmedError({ txIds, wasAccepted: true })
             }
         },
