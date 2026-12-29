@@ -267,8 +267,8 @@ const CANCELLED = {
     report: { status: 'cancelled' },
 }
 
-const attempt = (status: SubmissionAttempt['status']) =>
-    ({ status }) as unknown as SubmissionAttempt
+const attempt = (status: SubmissionAttempt['status'], txId = '0xother') =>
+    ({ status, txIds: [txId] }) as unknown as SubmissionAttempt
 
 const flushCancelReport = () => new Promise(resolve => setTimeout(resolve))
 
@@ -488,7 +488,11 @@ describe('executeEvmSwap', () => {
 
         const result = await run(context)
 
-        expect(result).toEqual({ kind: 'stale-quote' })
+        const [approveHash] = [...node.sent.keys()]
+        expect(result).toEqual({
+            kind: 'stale-quote',
+            approvalTxId: approveHash,
+        })
         expect(node.sentCount()).toBe(1)
         await flushCancelReport()
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
@@ -506,7 +510,11 @@ describe('executeEvmSwap', () => {
 
         const result = await run(context, inputOf({ quote }))
 
-        expect(result).toEqual({ kind: 'stale-quote' })
+        const [approveHash] = [...node.sent.keys()]
+        expect(result).toEqual({
+            kind: 'stale-quote',
+            approvalTxId: approveHash,
+        })
         expect(node.sentCount()).toBe(1)
         await flushCancelReport()
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
@@ -544,6 +552,30 @@ describe('executeEvmSwap', () => {
         expect(result).toEqual({ kind: 'stale-quote' })
         expect(context.signed.map(tx => tx.summary?.kind)).toEqual(['swap'])
         expect(node.sentCount()).toBe(0)
+        expect(context.onOrderSubmitting).not.toHaveBeenCalled()
+        await flushCancelReport()
+        expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+    })
+
+    it('says the approval went out when the order expires while the swap is signed', async () => {
+        const node = fakeNode({ balance: RICH })
+        const order = {
+            ...orderOf([APPROVE_TX, SWAP_TX]),
+            expiresAt: Date.now() + 60_000,
+        }
+        const context = contextOf(order, async request => {
+            const [unsigned] = request.txs as UnsignedTransaction[]
+            if (unsigned.summary?.kind === 'swap') {
+                order.expiresAt = Date.now() - 1
+            }
+            await signs(request)
+        })
+
+        const result = await run(context)
+
+        expect(result).toEqual({ kind: 'stale-quote', isApprovalSent: true })
+        expect(context.signed).toHaveLength(2)
+        expect(node.sentCount()).toBe(1)
         expect(context.onOrderSubmitting).not.toHaveBeenCalled()
         await flushCancelReport()
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
@@ -884,6 +916,124 @@ describe('executeEvmSwap', () => {
             baseScope,
             baseScope,
         ])
+    })
+
+    describe('with an approval an earlier run landed', () => {
+        const APPROVAL_HASH = '0xapproval'
+
+        it('signs and sends only the swap while that approval is still open', async () => {
+            const node = fakeNode({
+                balance: RICH,
+                callResult: allowance(AMOUNT),
+            })
+            vi.mocked(getOpenSubmissionAttempts).mockResolvedValueOnce([
+                attempt('submitted', APPROVAL_HASH),
+            ])
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+
+            const result = await run(
+                context,
+                inputOf({ approvalTxId: APPROVAL_HASH }),
+            )
+
+            expect(result.kind).toBe('success')
+            expect(context.signed.map(tx => tx.summary?.kind)).toEqual(['swap'])
+            expect(node.sentCount()).toBe(1)
+        })
+
+        it('is still held up by any other open attempt', async () => {
+            fakeNode({ balance: RICH, callResult: allowance(AMOUNT) })
+            vi.mocked(getOpenSubmissionAttempts).mockResolvedValueOnce([
+                attempt('submitted', APPROVAL_HASH),
+                attempt('submitted'),
+            ])
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+
+            const result = await run(
+                context,
+                inputOf({ approvalTxId: APPROVAL_HASH }),
+            )
+
+            expect(result).toEqual({ kind: 'verifying-previous' })
+            expect(context.addSignRequest).not.toHaveBeenCalled()
+        })
+
+        it('signs nothing when the new order needs an approval for another contract', async () => {
+            const node = fakeNode({ balance: RICH, callResult: allowance(0n) })
+            const approveStranger = encodeCall(
+                TOKEN,
+                encodeFunctionData({
+                    abi: erc20Abi,
+                    functionName: 'approve',
+                    args: [STRANGER, AMOUNT],
+                }),
+            )
+            const context = contextOf(
+                orderOf([approveStranger, encodeCall(STRANGER, '0x3593564c')]),
+            )
+
+            const result = await run(
+                context,
+                inputOf({ approvalTxId: APPROVAL_HASH }),
+            )
+
+            expect(result).toStrictEqual({ kind: 'stale-quote' })
+            expect(context.addSignRequest).not.toHaveBeenCalled()
+            expect(node.sentCount()).toBe(0)
+            await flushCancelReport()
+            expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+        })
+
+        it('refuses a swap that pays less than the refreshed minimum, as after an approval', async () => {
+            const node = fakeNode({
+                balance: RICH,
+                callResult: allowance(AMOUNT),
+            })
+            vi.mocked(fetchEvmTransactionSimulation).mockResolvedValue(
+                simulatedAs([
+                    [TOKEN, -AMOUNT],
+                    [NATIVE, 99n],
+                ]),
+            )
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+
+            const result = await run(
+                context,
+                inputOf({
+                    approvalTxId: APPROVAL_HASH,
+                    quote: {
+                        ...quoteOf(),
+                        minimumAmountOut: new Decimal(100),
+                    },
+                }),
+            )
+
+            expect(result).toEqual({
+                kind: 'failed',
+                failure: {
+                    phase: 'prepare',
+                    reason: 'below-minimum',
+                    step: 'swap',
+                },
+            })
+            expect(node.sentCount()).toBe(0)
+        })
+
+        it('retries a swap whose first simulation reverts', async () => {
+            fakeNode({ balance: RICH, callResult: allowance(AMOUNT) })
+            const simulate = vi.mocked(fetchEvmTransactionSimulation)
+            simulate.mockResolvedValue(simulatedAs([[TOKEN, -AMOUNT]]))
+            simulate.mockResolvedValueOnce({ status: 'reverted' })
+            const context = contextOf(orderOf([SWAP_TX]))
+
+            const result = await run(
+                context,
+                inputOf({ approvalTxId: APPROVAL_HASH }),
+            )
+
+            expect(result.kind).toBe('success')
+            expect(simulate).toHaveBeenCalledTimes(2)
+        }, 15_000)
     })
 
     describe('simulation', () => {

@@ -1770,6 +1770,51 @@ describe('useSwapForm', () => {
             await waitFor(() => expect(mockCreateQuotes).toHaveBeenCalled())
         })
 
+        it.each([
+            [
+                'keeps the confirmed provider after an approval',
+                true,
+                'swap.quote.refreshed_after_approval_body',
+                'tinyman',
+            ],
+            [
+                'leaves Auto on when nothing was sent',
+                undefined,
+                'swap.quote.refreshed_body',
+                'vestige-v4',
+            ],
+        ])(
+            'asks to confirm a stale quote again and %s',
+            async (_, isApprovalSent, body, provider) => {
+                const result = await selectAQuote()
+                mockRequestBottomSheet.mockResolvedValueOnce({
+                    kind: 'stale-quote',
+                    isApprovalSent,
+                })
+                mockCreateQuotes.mockResolvedValue([
+                    ALGO_USDC_QUOTE,
+                    {
+                        ...ALGO_USDC_QUOTE,
+                        provider: 'vestige-v4',
+                        amountOut: new Decimal('8000000'),
+                    },
+                ])
+
+                await act(async () => {
+                    await result.current.handleOpenConfirm()
+                })
+
+                expect(mockInfoToast).toHaveBeenCalledExactlyOnceWith(
+                    'swap.quote.refreshed_title',
+                    body,
+                )
+                await waitFor(() =>
+                    expect(result.current.canChooseProvider).toBe(true),
+                )
+                expect(result.current.selectedQuote?.provider).toBe(provider)
+            },
+        )
+
         it('opens one sheet when Swap is tapped twice in the same tick', async () => {
             const result = await selectAQuote()
             let closeSheet: (value: unknown) => void = () => undefined

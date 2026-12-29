@@ -119,9 +119,16 @@ export type ExecuteSwapResult =
     | { kind: 'user-rejected' }
     // Shared-account swap proposed; the cosign resolver submits it later.
     | { kind: 'pending-cosign' }
-    // The quote outlived its client TTL — never executed; the caller re-quotes.
-    | { kind: 'stale-quote' }
-    // An earlier attempt for this sender is still open — nothing was signed or
+    // The quote outlived its client TTL — the swap was never executed; the
+    // caller re-quotes.
+    | {
+          kind: 'stale-quote'
+          /** This run's approval, swap unsigned: a fresh quote can run on it. */
+          approvalTxId?: string
+          /** This run's approval, swap signed: the user has to confirm again. */
+          isApprovalSent?: boolean
+      }
+    // An earlier attempt for this sender is still open — no swap was signed or
     // broadcast.
     | { kind: 'verifying-previous' }
     | { kind: 'failed'; failure: SwapExecutionFailure }
@@ -144,6 +151,11 @@ export type ExecuteSwapParams = {
      * it passes, the caller may already have closed.
      */
     isCancelled: () => boolean
+    /**
+     * The approval an earlier run of this confirmation landed. The run must not
+     * send another: an order that needs one comes back as `stale-quote`.
+     */
+    approvalTxId?: string
 }
 
 export type ReportSwapOrderFn = (params: {

@@ -30,9 +30,10 @@ export type SwapConfirmationResult =
     // from their inbox before it submits. The form shows an informational
     // toast rather than the swap-completed one.
     | { kind: 'pending-cosign' }
-    // The quote outlived its TTL before confirm — nothing executed; the
-    // form re-quotes and asks the user to confirm the fresh rate.
-    | { kind: 'stale-quote' }
+    // The quote outlived its TTL — the swap never executed; the form
+    // re-quotes and asks the user to confirm the fresh rate. `isApprovalSent`:
+    // a token approval already landed.
+    | { kind: 'stale-quote'; isApprovalSent?: boolean }
     // title is only set for a resolved submission-phase failure; other
     // phases fall back to the caller's default title.
     | {

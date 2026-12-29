@@ -15,7 +15,7 @@ import { Decimal } from 'decimal.js'
 import { server } from '@test-utils/msw-server'
 import { buildPaymentTransaction } from '@test-utils/signing-review'
 import { encodeTransaction } from '@perawallet/wallet-core-chain-algorand/blockchain'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { encodeToBase64, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     mockCreateSwapOrder,
     mockReportSwapOrder,
@@ -38,14 +38,17 @@ const USDC = {
     assetId: '31566704',
 } as const
 
-/** An order whose one step carries `transactions` on Ethereum mainnet. */
-export const mockEthereumSwapOrder = (transactions: string[]): void => {
+/** An order whose one step carries `transactions` on Ethereum mainnet. `expiresAt` is ISO 8601. */
+export const mockEthereumSwapOrder = (
+    transactions: string[],
+    { expiresAt = null }: { expiresAt?: Nullable<string> } = {},
+): void => {
     server.use(
         mockCreateSwapOrder({
             response: {
                 order_id: SWAP_ORDER_ID,
                 status: 'pending',
-                expires_at: null,
+                expires_at: expiresAt,
                 steps: [
                     {
                         kind: 'sign_transactions',
