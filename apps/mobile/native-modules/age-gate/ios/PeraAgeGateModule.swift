@@ -76,6 +76,8 @@ public class PeraAgeGateModule: Module {
   }
 
   // The controller the system prompt can be presented from right now, or nil.
+  // Only the root will do: Apple's call never returns when its anchor is closed
+  // before the prompt shows.
   // Not gated on `transitionCoordinator`: a navigation push is still presentable.
   @MainActor
   private static func presentableViewController() -> UIViewController? {
@@ -90,12 +92,13 @@ public class PeraAgeGateModule: Module {
       return nil
     }
 
-    var top = window.rootViewController
-    while let controller = top {
-      if controller.isBeingPresented || controller.isBeingDismissed { return nil }
-      guard let presented = controller.presentedViewController else { break }
-      top = presented
+    guard
+      let root = window.rootViewController,
+      root.presentedViewController == nil,
+      root.viewIfLoaded?.window === window
+    else {
+      return nil
     }
-    return top?.viewIfLoaded?.window === window ? top : nil
+    return root
   }
 }

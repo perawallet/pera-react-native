@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { render, screen } from '@test-utils/render'
+import { fireEvent, render, screen } from '@test-utils/render'
 import { Text } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -19,25 +19,26 @@ vi.mock('@modules/age-gate/hooks/useAgeGate', () => ({
     useAgeGate: () => useAgeGate(),
 }))
 
-let isFocused = true
-vi.mock('@react-navigation/native', async importOriginal => ({
-    ...(await importOriginal<typeof import('@react-navigation/native')>()),
-    useIsFocused: () => isFocused,
-}))
-
 import { AgeGated } from '../AgeGated'
 
 const baseHook = {
     status: 'unknown' as const,
     isAdult: false,
-    ensureChecked: vi.fn(),
+    isChecking: false,
+    hasStalled: false,
     retry: vi.fn(),
 }
+
+const renderGate = () =>
+    render(
+        <AgeGated>
+            <Text>gated content</Text>
+        </AgeGated>,
+    )
 
 describe('AgeGated', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        isFocused = true
     })
 
     it('renders children when adult', () => {
@@ -46,56 +47,44 @@ describe('AgeGated', () => {
             status: 'adult',
             isAdult: true,
         })
-        render(
-            <AgeGated>
-                <Text>gated content</Text>
-            </AgeGated>,
-        )
+
+        renderGate()
+
         expect(screen.getByText('gated content')).toBeTruthy()
     })
 
-    it('renders the fallback when minor', () => {
+    it('renders the restricted fallback when minor', () => {
         useAgeGate.mockReturnValue({ ...baseHook, status: 'minor' })
-        render(
-            <AgeGated>
-                <Text>gated content</Text>
-            </AgeGated>,
-        )
+
+        renderGate()
+
         expect(screen.queryByText('gated content')).toBeNull()
         expect(screen.getByTestId('age-gate-retry')).toBeTruthy()
     })
 
-    it('renders the fallback when status is unknown', () => {
-        useAgeGate.mockReturnValue({ ...baseHook, status: 'unknown' })
-        render(
-            <AgeGated>
-                <Text>gated content</Text>
-            </AgeGated>,
-        )
+    it('shows loading, not the restricted fallback, while there is no decision', () => {
+        useAgeGate.mockReturnValue({ ...baseHook, isChecking: true })
+
+        renderGate()
+
         expect(screen.queryByText('gated content')).toBeNull()
-        expect(screen.getByTestId('age-gate-retry')).toBeTruthy()
+        expect(screen.getByTestId('age-gate-loading')).toBeTruthy()
+        expect(screen.queryByTestId('age-gate-retry')).toBeNull()
+        expect(screen.queryByTestId('age-gate-loading-retry')).toBeNull()
     })
 
-    it('calls ensureChecked on mount when focused', () => {
-        const ensureChecked = vi.fn()
-        useAgeGate.mockReturnValue({ ...baseHook, ensureChecked })
-        render(
-            <AgeGated>
-                <Text>gated content</Text>
-            </AgeGated>,
-        )
-        expect(ensureChecked).toHaveBeenCalled()
-    })
+    it('offers a retry on the loading screen once the check has stalled', () => {
+        const retry = vi.fn()
+        useAgeGate.mockReturnValue({
+            ...baseHook,
+            isChecking: true,
+            hasStalled: true,
+            retry,
+        })
 
-    it('does not call ensureChecked when the screen is not focused', () => {
-        isFocused = false
-        const ensureChecked = vi.fn()
-        useAgeGate.mockReturnValue({ ...baseHook, ensureChecked })
-        render(
-            <AgeGated>
-                <Text>gated content</Text>
-            </AgeGated>,
-        )
-        expect(ensureChecked).not.toHaveBeenCalled()
+        renderGate()
+        fireEvent.click(screen.getByTestId('age-gate-loading-retry'))
+
+        expect(retry).toHaveBeenCalledTimes(1)
     })
 })

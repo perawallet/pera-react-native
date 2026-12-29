@@ -96,6 +96,18 @@ describe('useIsAnimationVisible', () => {
         expect(result.current).toBe(false)
     })
 
+    it('sees the app becoming active before it has subscribed', () => {
+        appState.currentState = 'background'
+
+        const { result } = renderHook(() => {
+            const isVisible = useIsAnimationVisible()
+            appState.currentState = 'active'
+            return isVisible
+        })
+
+        expect(result.current).toBe(true)
+    })
+
     it('follows its screen losing and regaining focus', () => {
         const { navigation, emit } = createNavigation(true)
         const wrapper = ({ children }: PropsWithChildren) => (

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
     applyDeclaration,
@@ -18,71 +18,165 @@ import {
     useAgeGateStore,
     type AgeGateStatus,
 } from '@perawallet/wallet-core-device'
-import { useBottomSheet } from '@modules/bottom-sheet'
+import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
+import { useHasStalled } from '@hooks/useHasStalled'
+import { useIsAnimationVisible } from '@hooks/useIsAnimationVisible'
+import { useRunAfterDelay } from '@hooks/useRunAfterDelay'
+import { useBottomSheet, useBottomSheetStore } from '@modules/bottom-sheet'
 import { AgeDeclarationContent } from '@modules/age-gate/components/AgeDeclarationContent'
+
+export const DEFERRED_RECHECK_DELAY_MS = 1000
+export const AGE_DECLARATION_SHEET_ID = 'age-declaration'
 
 type UseAgeGateResult = {
     status: AgeGateStatus
     isAdult: boolean
     isChecking: boolean
-    ensureChecked: () => void
+    hasStalled: boolean
     retry: () => void
 }
 
+const isDeclaration = ({ id }: { id: string }): boolean =>
+    id === AGE_DECLARATION_SHEET_ID
+
+const logFailure = (error: unknown): void => {
+    logger.error(toError(error), { step: 'useAgeGate' })
+}
+
+/**
+ * Asks the user's age, but only while the gate is on screen: the app in the
+ * foreground, its screen focused and no lock overlay over it.
+ */
 export const useAgeGate = (): UseAgeGateResult => {
     const status = useAgeGateStore(state => state.status) ?? 'unknown'
-    const { request } = useBottomSheet()
-
-    // True while a platform age check / declaration is in flight. Seeded true
-    // when the status is still unresolved so the gate shows the loading screen
-    // from the first frame (the platform check can take a few seconds) instead
-    // of briefly flashing the restricted fallback.
-    const [isChecking, setIsChecking] = useState(
-        status !== 'adult' && status !== 'minor',
+    const isDeclarationOpen = useBottomSheetStore(state =>
+        state.requests.some(isDeclaration),
     )
+    const { request, dismiss } = useBottomSheet()
+    const isVisible = useIsAnimationVisible()
+    const { schedule, cancel } = useRunAfterDelay()
 
-    const run = useCallback(
-        async (force: boolean) => {
-            setIsChecking(true)
-            try {
-                const result = await resolveAgeGate(
-                    force ? { force: true } : {},
-                )
-                if (result.kind === 'needs-declaration') {
-                    // confirm => 'I am 18 or older' (true); cancel => 'I am under
-                    // 18' resolves undefined. Anything not affirmative => minor
-                    // (no bypass).
-                    const answer = await request<boolean>({
-                        contents: <AgeDeclarationContent />,
-                        options: {
-                            size: 'auto',
-                            enablePanDownToClose: false,
-                            enableCloseOnBackdropPress: false,
-                        },
-                    })
-                    applyDeclaration(answer === true)
-                }
-            } finally {
-                setIsChecking(false)
+    const [isRechecking, setIsRechecking] = useState(false)
+    const [isDeclarationDue, setIsDeclarationDue] = useState(false)
+    const [attempt, setAttempt] = useState(0)
+    const [retryCount, setRetryCount] = useState(0)
+    const latestAttempt = useRef(0)
+    const askedAttempt = useRef<Nullable<number>>(null)
+    // Only the gate that asked may close the question: another one can hold a
+    // stored minor, and so not be checking, while this one still is.
+    const hasOpenQuestion = useRef(false)
+
+    // A stored minor is only checked again when the user asks for it.
+    const isChecking =
+        status !== 'adult' && (isRechecking || status !== 'minor')
+    const canAsk = isChecking && isVisible && !isDeclarationOpen
+    const hasStalled = useHasStalled(canAsk, retryCount)
+
+    const nextAttempt = useCallback(() => {
+        latestAttempt.current += 1
+        setAttempt(latestAttempt.current)
+    }, [])
+
+    const finishCheck = useCallback(() => {
+        setIsRechecking(false)
+        nextAttempt()
+    }, [nextAttempt])
+
+    // Once per attempt: losing visibility while a check runs must not repeat
+    // it, or coming back from the system prompt would ask twice.
+    useEffect(() => {
+        if (!canAsk || isDeclarationDue || askedAttempt.current === attempt) {
+            return
+        }
+        askedAttempt.current = attempt
+
+        const check = async () => {
+            const result = await resolveAgeGate(
+                isRechecking ? { force: true } : {},
+            )
+            // A decision counts even from a replaced attempt: the resolver has
+            // already dropped the outdated ones.
+            if (result.kind === 'resolved') finishCheck()
+            else if (latestAttempt.current !== attempt) return
+            else if (result.kind === 'needs-declaration') {
+                setIsDeclarationDue(true)
+            } else schedule(nextAttempt, DEFERRED_RECHECK_DELAY_MS)
+        }
+        check().catch(logFailure)
+    }, [
+        attempt,
+        canAsk,
+        finishCheck,
+        isDeclarationDue,
+        isRechecking,
+        nextAttempt,
+        schedule,
+    ])
+
+    useEffect(() => {
+        if (!isDeclarationDue) return
+        // Another gate got the answer first.
+        if (!isChecking) {
+            setIsDeclarationDue(false)
+            finishCheck()
+            return
+        }
+        // Read the store, not the render: another gate may have asked in this
+        // same commit.
+        if (
+            !canAsk ||
+            useBottomSheetStore.getState().requests.some(isDeclaration)
+        ) {
+            return
+        }
+        setIsDeclarationDue(false)
+
+        const ask = async () => {
+            hasOpenQuestion.current = true
+            const answer = await request<boolean>({
+                id: AGE_DECLARATION_SHEET_ID,
+                contents: <AgeDeclarationContent />,
+                options: {
+                    size: 'auto',
+                    enablePanDownToClose: false,
+                    enableCloseOnBackdropPress: false,
+                },
+            })
+            const isWithdrawn = !hasOpenQuestion.current
+            hasOpenQuestion.current = false
+            // Withdrawn, or closed from outside, e.g. torn down with the
+            // sheets: there is no reply to store.
+            if (isWithdrawn || answer === undefined) {
+                setIsDeclarationDue(true)
+                return
             }
-        },
-        [request],
-    )
+            applyDeclaration(answer)
+            finishCheck()
+        }
+        ask().catch(logFailure)
+    }, [canAsk, finishCheck, isChecking, isDeclarationDue, request])
 
-    const ensureChecked = useCallback(() => {
-        if (status === 'adult' || status === 'minor') return
-        void run(false)
-    }, [run, status])
+    // The platform can answer while our question is up, and a reply would
+    // overwrite that answer.
+    useEffect(() => {
+        if (isChecking || !hasOpenQuestion.current) return
+        hasOpenQuestion.current = false
+        dismiss(AGE_DECLARATION_SHEET_ID)
+    }, [dismiss, isChecking])
 
     const retry = useCallback(() => {
-        void run(true)
-    }, [run])
+        cancel()
+        setIsDeclarationDue(false)
+        setIsRechecking(true)
+        setRetryCount(count => count + 1)
+        nextAttempt()
+    }, [cancel, nextAttempt])
 
     return {
         status,
         isAdult: status === 'adult',
         isChecking,
-        ensureChecked,
+        hasStalled,
         retry,
     }
 }
