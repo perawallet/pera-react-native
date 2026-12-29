@@ -351,7 +351,9 @@ A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify
 Discarded secrets are the one authority besides a proof, and are left out of `secrets`: keys of an
 account the user removed in the app (`removedKeyAddresses` in
 `packages/migrate/src/store/migrationGateStore.ts`, and `useAccountRemovalTombstoneStore` in
-`packages/accounts`, which names what `reconcileAccountsAndKeys` finishes deleting). Any other secret
+`packages/accounts`, which names what `reconcileAccountsAndKeys` finishes deleting). A seed saved
+before the user confirmed it, still marked provisional and held by nothing, is removed by that pass
+outside the gate. Any other secret
 with no replacement refuses with `no-replacement`. A file missing from disk is never a reason to
 delete: the orphan path needs the same persisted import results and proofs as the store path.
 
@@ -533,6 +535,12 @@ compares them:
   offered on the `FoundWallets` screen. Declining offers them again next launch.
 - An account whose key is missing from the keystore is marked, and its screen says to restore it from
   the recovery passphrase.
+- A new wallet's seed is saved before it is named, and an HD import may save one before the user picks
+  addresses, so both are marked provisional first (`kms-provisional-seeds`). The mark is cleared just
+  before the account is written: a kill in between leaves an unused seed rather than a mark on a used
+  one. The pass removes a marked seed that no account, preserved record, passkey credential or stored
+  accounts blob names, and only unmarks the rest. It removes none while the blob is quarantined or
+  damaged, since that hydrates as an empty store.
 - Removal writes a tombstone, then drops the record, then the keys. An interruption leaves a key the
   tombstone lets the next boot delete through `deleteVerified`, so a removed account is never offered
   back.
@@ -558,7 +566,8 @@ Found and keyless counts go out as `applied` with `counts.failed > 0` because th
 sink record a non-fatal: they are what a lost wallet looks like.
 
 The extension runs the pass after the vault unlock, and only in a page that is the sole one open: a
-key another page has saved but not yet stored an account for would look unused. With another page
+key another page has saved but not yet stored an account for would look unused. It also waits until
+the accounts, tombstones and provisional marks it has cached match what is stored. With another page
 open it is left to a later boot, with no event (`reconcileIfOnlyPage.web.ts`). Records the vault key
 cannot open count as undecodable there. The offer is a state of the shell, not a route, since the
 extension mounts onboarding and the main routes separately.
@@ -621,6 +630,10 @@ The keystore package opens its files on import, so its patch owns the check for 
 opens one goes through its `openStorageFile`, never `createMMKV`. The passkey credential service and
 the iOS AutoFill extension open `keystore` too, possibly before the app has run. They refuse a damaged
 file instead, so no passkey is offered until the app has opened and repaired it.
+
+A damaged `mmkv.default` also has its provisional seed marks removed once it is open. Recovery can
+bring back a mark while losing the account written after it, and the reconciliation pass would then
+remove that account's seed.
 
 A recovered keystore can hold the keys but not the PIN record, or one that no longer opens. The app
 asks for the device passcode or a biometric and then for a new PIN (`requireNewPinIfLost`). A note keeps
