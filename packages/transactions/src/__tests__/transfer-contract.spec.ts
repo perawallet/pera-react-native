@@ -88,6 +88,7 @@ const fixtureTransferAdapter: TransferChainAdapter = {
         }
         return [transaction]
     },
+    isZeroAddress: address => address === 'zero',
     getFeeEstimate: async (intent, ctx) => {
         assertOwnScope(intent, ctx)
         return { assetRef: NATIVE, amount: new Decimal(21) }
@@ -126,6 +127,7 @@ transferContractTests(() => fixtureTransferAdapter, {
         assetRef: TOKEN,
         amount: new Decimal(7),
     },
+    zeroAddress: 'zero',
     spendable: {
         account: SENDER,
         nativeBalance: new Decimal(1_000),

@@ -72,6 +72,7 @@ describe('useFillNonceGapMutation', () => {
         vi.clearAllMocks()
         transferChainAdapters.reset()
         transferChainAdapters.register({
+            isZeroAddress: () => false,
             chainId: SCOPE.chainId,
             build: vi.fn(),
             getFeeEstimate: vi.fn(),

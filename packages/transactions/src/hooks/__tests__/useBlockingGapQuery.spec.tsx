@@ -74,6 +74,7 @@ describe('useBlockingGapQuery', () => {
         mocks.ledgerListeners.clear()
         transferChainAdapters.reset()
         transferChainAdapters.register({
+            isZeroAddress: () => false,
             chainId: 'ethereum',
             build: vi.fn(),
             getFeeEstimate: vi.fn(),

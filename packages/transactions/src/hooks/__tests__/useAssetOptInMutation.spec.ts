@@ -101,6 +101,7 @@ describe('useAssetOptInMutation', () => {
         })
         transferChainAdapters.reset()
         transferChainAdapters.register({
+            isZeroAddress: () => false,
             chainId: 'algorand',
             build: vi.fn(),
             getFeeEstimate: vi.fn(),

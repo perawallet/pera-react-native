@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { ALGORAND_ZERO_ADDRESS_STRING } from 'algosdk'
 import { Decimal } from 'decimal.js'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { readAlgorandTransaction } from '../signing/planner'
@@ -94,6 +95,7 @@ export const algorandTransferAdapter: TransferChainAdapter = {
     chainId: ALGORAND_CHAIN_ID,
     build: buildAlgorandTransfer,
     getFeeEstimate: estimateAlgorandTransferFee,
+    isZeroAddress: address => address === ALGORAND_ZERO_ADDRESS_STRING,
     spendableBalance: readAlgorandSpendableBalance,
     recipientWarning: readAlgorandRecipientWarning,
     holdingReserve: algorandHoldingReserve,
