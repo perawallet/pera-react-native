@@ -35,7 +35,7 @@ export const sendMessageToWebview = (
     const origin = deliverableOrigin('response', recipient)
     if (!origin) return
     const response = { id, jsonrpc: '2.0', result: payload }
-    logger.debug('Sending webview interface response', { id })
+    logger.debug('Sending webview interface response')
     webview?.injectJavaScript(
         webViewScript`if (location.origin === ${origin}) { window.postMessage(${response}); }true;`,
     )
@@ -97,7 +97,7 @@ export const sendErrorToWebview = (
                     : sanitizeErrorForWebview(error),
         },
     }
-    logger.debug('Sending webview interface error', { id })
+    logger.debug('Sending webview interface error')
     webview?.injectJavaScript(
         webViewScript`if (location.origin === ${origin}) { window.postMessage(${response}); }true;`,
     )

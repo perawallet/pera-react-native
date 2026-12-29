@@ -62,6 +62,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => ({
 const ASKER_ORIGIN = 'https://asker.example'
 const asker = { sourceUrl: `${ASKER_ORIGIN}/swap?session=s3cret` }
 const SECRET = 'signed-bytes'
+const PAGE_ID = 'page-chosen-id'
 
 vi.mock('react-native-webview', () => ({ default: {} }))
 
@@ -187,14 +188,14 @@ describe.each<
         'sendMessageToWebview',
         'response',
         (webview, recipient) =>
-            sendMessageToWebview('1', SECRET, webview, recipient),
+            sendMessageToWebview(PAGE_ID, SECRET, webview, recipient),
     ],
     [
         'sendErrorToWebview',
         'error',
         (webview, recipient) =>
             sendErrorToWebview(
-                '1',
+                PAGE_ID,
                 JsonRpcErrorCode.InternalError,
                 SECRET,
                 webview,
@@ -276,13 +277,14 @@ describe.each<
         )
     })
 
-    it('keeps the payload and the asking URL out of the debug lines', () => {
+    it('keeps the payload, id and asking URL out of the debug lines', () => {
         sent(asker)
 
         const logged = JSON.stringify(mockLogger.debug.mock.calls)
         expect(mockLogger.debug).toHaveBeenCalled()
         expect(logged).not.toContain(SECRET)
         expect(logged).not.toContain('s3cret')
+        expect(logged).not.toContain(PAGE_ID)
     })
 })
 
