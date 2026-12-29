@@ -30,6 +30,7 @@ const providerMock = {
         isSupported: vi.fn().mockResolvedValue(true),
         attest: vi.fn(),
     },
+    secureItem: new MemorySecureItemService(),
     // Importing the real store triggers zustand persist hydration via
     // getProvider().keyValueStorage, so this stub must exist.
     keyValueStorage: {
@@ -56,6 +57,7 @@ import {
     isExpectedError,
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
+import { MemorySecureItemService } from '../../../../../extensions/platform/src/test-utils/secure-item'
 import {
     isPlayIntegrityInternalError,
     isPlayIntegrityNetworkError,
@@ -68,6 +70,11 @@ import {
     PlayIntegrityInternalError,
     PlayStoreUnavailableError,
 } from '../../errors'
+import {
+    readSavedIntegrityToken,
+    removeSavedIntegrityTokens,
+    saveIntegrityToken,
+} from '../savedIntegrityToken'
 import { useAppIntegrityStore } from '../../store'
 
 const nativeIntegrityError = (code: string): Error =>
@@ -654,7 +661,10 @@ describe('ensureIntegrityRegistration', () => {
         vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
         await ensureIntegrityRegistration()
 
-        expect(loggerMocks.error).toHaveBeenCalledOnce()
+        expect(loggerMocks.error).toHaveBeenCalledTimes(2)
+        expect(loggerMocks.error.mock.calls[1][0]).toMatchObject({
+            name: 'IntegrityTokenMissingError',
+        })
         expect(loggerMocks.warn).toHaveBeenCalledOnce()
     })
 
@@ -725,12 +735,21 @@ describe('ensureIntegrityRegistration', () => {
         vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
         await ensureIntegrityRegistration()
 
-        expect(loggerMocks.error).toHaveBeenCalledOnce()
-        expect(loggerMocks.error).toHaveBeenCalledWith(
+        expect(loggerMocks.error).toHaveBeenCalledTimes(2)
+        expect(loggerMocks.error).toHaveBeenNthCalledWith(
+            1,
             expect.objectContaining({
                 metadata: expect.objectContaining({ expected: true }),
             }),
             { step: 'registerAppIntegrity' },
+        )
+        expect(loggerMocks.error).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({ name: 'IntegrityTokenMissingError' }),
+            expect.objectContaining({
+                reason: 'ERR_APP_INTEGRITY_SOMETHING_NEW',
+            }),
+            { force: true },
         )
         expect(loggerMocks.warn).toHaveBeenCalledOnce()
         expect(loggerMocks.warn).toHaveBeenCalledWith(
@@ -752,9 +771,12 @@ describe('ensureIntegrityRegistration', () => {
             await done
         }
 
+        // The missing-token report has specs of its own.
         const nonExpectedErrors = () =>
             loggerMocks.error.mock.calls.filter(
-                ([logged]) => !isExpectedError(logged),
+                ([logged]) =>
+                    !isExpectedError(logged) &&
+                    logged.name !== 'IntegrityTokenMissingError',
             )
 
         beforeEach(() => {
@@ -918,6 +940,59 @@ describe('ensureIntegrityRegistration', () => {
         expect(store.getState().integrityToken).toBe('jwt')
     })
 
+    it('reports the missing token when registrations keep hanging', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+            INTEGRITY_REGISTRATION_HANG_MS,
+        } = await load()
+        loggerMocks.error.mockReset()
+        providerMock.appIntegrity.attest.mockReturnValue(new Promise(() => {}))
+        void register({ deployment: 'live' })
+        await vi.advanceTimersByTimeAsync(INTEGRITY_REGISTRATION_HANG_MS)
+        await ensureIntegrityRegistration()
+        expect(loggerMocks.error).not.toHaveBeenCalled()
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        void ensureIntegrityRegistration()
+        await vi.advanceTimersByTimeAsync(INTEGRITY_REGISTRATION_HANG_MS)
+        await ensureIntegrityRegistration()
+
+        expect(loggerMocks.error).toHaveBeenCalledOnce()
+        expect(loggerMocks.error.mock.calls[0][0]).toMatchObject({
+            name: 'IntegrityTokenMissingError',
+        })
+    })
+
+    it('counts a registration that rejects after being given up on only once', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+            INTEGRITY_REGISTRATION_HANG_MS,
+        } = await load()
+        loggerMocks.error.mockReset()
+        let reject: (reason: Error) => void = () => {}
+        providerMock.appIntegrity.attest.mockReturnValueOnce(
+            new Promise((_, rejectAttest) => {
+                reject = rejectAttest
+            }),
+        )
+        const registration = register({ deployment: 'live' })
+        await vi.advanceTimersByTimeAsync(INTEGRITY_REGISTRATION_HANG_MS)
+        await ensureIntegrityRegistration()
+
+        reject(new Error('denied'))
+        await registration
+
+        expect(loggerMocks.error).not.toHaveBeenCalled()
+        // Still the first cooldown, so the streak is one failure long.
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
+    })
+
     it('stops holding a request once the attestation it started runs past the wait cap', async () => {
         const {
             ensureIntegrityRegistration,
@@ -962,5 +1037,128 @@ describe('ensureIntegrityRegistration', () => {
         await wait
 
         expect(providerMock.appIntegrity.attest).toHaveBeenCalledOnce()
+    })
+})
+
+describe('startAppIntegrity', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000
+
+    const load = async () => {
+        vi.resetModules()
+        const registration = await import('../registerAppIntegrity')
+        const restore = await import('../restoreIntegrityToken')
+        const { useAppIntegrityStore: store } = await import('../../store')
+        return { ...registration, ...restore, store }
+    }
+
+    const saveToken = (remainingMs: number) =>
+        saveIntegrityToken('live', {
+            integrityToken: 'saved-jwt',
+            expiresAt: new Date(Date.now() + remainingMs).toISOString(),
+            deviceInstallationId: 'device-1',
+        })
+
+    beforeEach(async () => {
+        vi.useFakeTimers()
+        await removeSavedIntegrityTokens()
+        loggerMocks.error.mockReset()
+        loggerMocks.warn.mockReset()
+        requestChallengeMock.mockReset().mockResolvedValue('challenge-1')
+        attestDeviceMock.mockReset().mockResolvedValue({
+            integrityToken: 'jwt',
+            expiresAt: new Date(Date.now() + 30 * DAY_MS).toISOString(),
+        })
+        providerMock.deviceInfo.getDevicePlatform.mockReturnValue('android')
+        providerMock.deviceInfo.getAppEnvironment.mockReturnValue('production')
+        providerMock.appIntegrity.isSupported.mockResolvedValue(true)
+        providerMock.appIntegrity.attest
+            .mockReset()
+            .mockResolvedValue({ attestation: 'play-token' })
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('does not attest when the saved token is fresh', async () => {
+        const { startAppIntegrity, ensureIntegrityRegistration, store } =
+            await load()
+        await saveToken(30 * DAY_MS)
+
+        const start = startAppIntegrity({ deployment: 'live' })
+        await ensureIntegrityRegistration()
+        await start
+
+        expect(store.getState().integrityToken).toBe('saved-jwt')
+        expect(providerMock.appIntegrity.attest).not.toHaveBeenCalled()
+    })
+
+    it('holds the saved token while it renews, and keeps it when that fails', async () => {
+        const { startAppIntegrity, waitForIntegrityRegistration, store } =
+            await load()
+        await saveToken(DAY_MS)
+        providerMock.appIntegrity.attest.mockRejectedValue(new Error('denied'))
+
+        await startAppIntegrity({ deployment: 'live' })
+        expect(store.getState().integrityToken).toBe('saved-jwt')
+        await waitForIntegrityRegistration()
+
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledOnce()
+        expect(store.getState().integrityToken).toBe('saved-jwt')
+    })
+
+    it('attests once with nothing saved, even with a request waiting', async () => {
+        const { startAppIntegrity, ensureIntegrityRegistration, store } =
+            await load()
+
+        const start = startAppIntegrity({ deployment: 'live' })
+        const wait = ensureIntegrityRegistration()
+        await start
+        await wait
+
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledOnce()
+        expect(store.getState().integrityToken).toBe('jwt')
+    })
+
+    it('saves the token it mints', async () => {
+        const { startAppIntegrity, waitForIntegrityRegistration } = await load()
+
+        await startAppIntegrity({ deployment: 'live' })
+        await waitForIntegrityRegistration()
+
+        await expect(readSavedIntegrityToken('live')).resolves.toMatchObject({
+            integrityToken: 'jwt',
+            deviceInstallationId: 'device-1',
+        })
+    })
+
+    it('attests for the next guarded request once a refused token is dropped', async () => {
+        const {
+            startAppIntegrity,
+            ensureIntegrityRegistration,
+            dropRestoredIntegrityToken,
+            store,
+        } = await load()
+        await saveToken(30 * DAY_MS)
+        await startAppIntegrity({ deployment: 'live' })
+
+        dropRestoredIntegrityToken()
+        await ensureIntegrityRegistration()
+
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledOnce()
+        expect(store.getState().integrityToken).toBe('jwt')
+    })
+
+    it('restores the token on an offline launch and reports nothing', async () => {
+        const { startAppIntegrity, waitForIntegrityRegistration, store } =
+            await load()
+        await saveToken(DAY_MS)
+        requestChallengeMock.mockRejectedValue(new PeraNetworkError('offline'))
+
+        await startAppIntegrity({ deployment: 'live' })
+        await waitForIntegrityRegistration()
+
+        expect(store.getState().integrityToken).toBe('saved-jwt')
+        expect(loggerMocks.error).not.toHaveBeenCalled()
     })
 })

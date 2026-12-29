@@ -74,10 +74,10 @@ export const hasIntegrityRegistrationFailed = (): boolean => {
 }
 
 /**
- * The headers for a guarded request. The native token is memory-only and minted
- * by attestation, so a production build without one holds for the attestation
- * (capped), running it again if the last one left no token, rather than going
- * out refused; dev and staging send the bypass and never wait.
+ * The headers for a guarded request. The native token is minted by attestation,
+ * so a production build without one holds for the launch's saved token or the
+ * attestation (capped), running it again if the last one left no token, rather
+ * than going out refused; dev and staging send the bypass and never wait.
  */
 export const buildIntegrityHeadersWhenReady = async (): Promise<
     Record<string, string>

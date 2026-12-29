@@ -11,10 +11,16 @@
  */
 
 import { isHTTPError } from 'ky'
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import {
+    i18nKey,
+    type WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
 import { readBearerExpiry } from '../utils/jwt'
 import type { Optional } from '../utils/types'
 import { AppError, ErrorCategory, ErrorSeverity } from './base'
+
+export const INTEGRITY_TOKEN_REQUIRED_CODE = 'APP_INTEGRITY_TOKEN_REQUIRED'
+export const INTEGRITY_TOKEN_INVALID_CODE = 'APP_INTEGRITY_TOKEN_INVALID'
 
 const INTEGRITY_CODE_PREFIX = 'APP_INTEGRITY_'
 const PLATFORM_NOT_ALLOWED_CODE = 'APP_INTEGRITY_PLATFORM_NOT_ALLOWED'
@@ -37,6 +43,8 @@ type IntegrityRefusal = {
     hadToken: boolean
     /** Epoch ms from the refused bearer's `exp` claim, naming which token was refused; null when unreadable. */
     tokenExpiresAt?: number | null
+    /** The deployment that refused. Only native refusals name it. */
+    deployment?: WalletMode
 }
 
 /**
@@ -49,9 +57,16 @@ export class IntegrityRequiredError extends AppError {
     public readonly status: number
     public readonly hadToken: boolean
     public readonly tokenExpiresAt: number | null
+    public readonly deployment: Optional<WalletMode>
 
     constructor(
-        { code, status, hadToken, tokenExpiresAt = null }: IntegrityRefusal,
+        {
+            code,
+            status,
+            hadToken,
+            tokenExpiresAt = null,
+            deployment,
+        }: IntegrityRefusal,
         originalError?: Error,
     ) {
         super(
@@ -70,6 +85,7 @@ export class IntegrityRequiredError extends AppError {
         this.status = status
         this.hadToken = hadToken
         this.tokenExpiresAt = tokenExpiresAt
+        this.deployment = deployment
     }
 }
 

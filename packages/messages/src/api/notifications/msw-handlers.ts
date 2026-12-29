@@ -84,6 +84,33 @@ export const mockNotificationList = ({
     )
 }
 
+/** The v4 list turning the request's integrity token down. */
+export const mockNotificationListRefused = ({
+    deviceID,
+    code,
+}: {
+    deviceID: string
+    code: string
+}): HttpHandler =>
+    http.get(`*/api/v4/devices/${deviceID}/notifications/`, () =>
+        HttpResponse.json({ code }, { status: 403 }),
+    )
+
+export const mockUnguardedNotificationList = ({
+    deviceID,
+    response,
+    status = 200,
+}: MockNotificationListParams): HttpHandler => {
+    validateMockResponse(
+        notificationsListResponseSchema,
+        response,
+        'mockUnguardedNotificationList',
+    )
+    return http.get(`*/v2/devices/${deviceID}/notifications/`, () =>
+        HttpResponse.json(response, { status }),
+    )
+}
+
 export type MockUpdateLastSeenNotificationParams = {
     deviceID: string
     status?: number

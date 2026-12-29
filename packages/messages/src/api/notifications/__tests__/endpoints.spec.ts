@@ -17,9 +17,12 @@ import {
     fetchMessageStatus,
     updateLastSeenNotification,
 } from '../endpoints'
-import { queryClient } from '@perawallet/wallet-core-shared'
+import { PeraNetworkError, queryClient } from '@perawallet/wallet-core-shared'
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     queryClient: vi.fn(),
 }))
 
@@ -109,7 +112,55 @@ describe('fetchNotificationList', () => {
             deviceSecret: 'ifReadable',
             params: { cursor: undefined },
             headers: { 'x-app-integrity-token': 'token' },
+            expectedErrorCodes: ['APP_INTEGRITY_TOKEN_REQUIRED'],
         })
+    })
+
+    test.each([
+        [403, 'APP_INTEGRITY_TOKEN_REQUIRED'],
+        [403, 'APP_INTEGRITY_TOKEN_INVALID'],
+        [401, 'APP_INTEGRITY_TOKEN_INVALID'],
+    ])(
+        'asks the v2 list with the same cursor when v4 answers %i %s',
+        async (status, backendCode) => {
+            ;(queryClient as Mock)
+                .mockRejectedValueOnce(
+                    new PeraNetworkError('client', { status, backendCode }),
+                )
+                .mockResolvedValueOnce({ data: validResponse })
+
+            const result = await fetchNotificationList(
+                'developer',
+                DEVICE_ID,
+                'cursor-abc',
+            )
+
+            expect(result).toEqual(validResponse)
+            expect(queryClient).toHaveBeenLastCalledWith({
+                backend: 'pera',
+                deployment: 'developer',
+                method: 'GET',
+                url: `/v2/devices/${DEVICE_ID}/notifications/`,
+                deviceSecret: 'ifReadable',
+                params: { cursor: 'cursor-abc' },
+            })
+        },
+    )
+
+    test.each([
+        ['a 500', new PeraNetworkError('server', { status: 500 })],
+        ['a 404', new PeraNetworkError('client', { status: 404 })],
+        [
+            'a 403 with no integrity code',
+            new PeraNetworkError('client', { status: 403 }),
+        ],
+    ])('rethrows %s without asking the v2 list', async (_, error) => {
+        ;(queryClient as Mock).mockRejectedValue(error)
+
+        await expect(
+            fetchNotificationList('developer', DEVICE_ID),
+        ).rejects.toBe(error)
+        expect(queryClient).toHaveBeenCalledOnce()
     })
 
     test('passes cursor when provided', async () => {

@@ -1341,6 +1341,77 @@ describe('queryClient', () => {
             expect(isPeraNetworkError(error)).toBe(true)
         })
 
+        it('tells the realm when a native build has its token refused, and keeps the network error', async () => {
+            const {
+                queryClient,
+                setOnIntegrityRefused,
+                isPeraNetworkError,
+                scopedConfig,
+            } = await load()
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = false
+            const handler = vi.fn()
+            const unsubscribe = setOnIntegrityRefused(handler)
+            mockKy.mockRejectedValueOnce(
+                refusal(403, { code: 'APP_INTEGRITY_TOKEN_INVALID' }),
+            )
+
+            const error = await queryClient(peraRequest()).catch(
+                (thrown: unknown) => thrown,
+            )
+            unsubscribe()
+
+            expect(isPeraNetworkError(error)).toBe(true)
+            expect(handler).toHaveBeenCalledOnce()
+            expect(handler.mock.calls[0][0]).toMatchObject({
+                code: 'APP_INTEGRITY_TOKEN_INVALID',
+                status: 403,
+                hadToken: true,
+                deployment: 'live',
+            })
+        })
+
+        it('names the deployment that refused a request addressed to one', async () => {
+            const { queryClient, setOnIntegrityRefused, scopedConfig } =
+                await load()
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = false
+            const handler = vi.fn()
+            const unsubscribe = setOnIntegrityRefused(handler)
+            mockKy.mockRejectedValueOnce(
+                refusal(403, { code: 'APP_INTEGRITY_TOKEN_INVALID' }),
+            )
+
+            await queryClient({
+                ...peraRequest(),
+                scope: undefined,
+                deployment: 'developer',
+            }).catch(() => {})
+            unsubscribe()
+
+            expect(handler.mock.calls[0][0]).toMatchObject({
+                deployment: 'developer',
+            })
+        })
+
+        it.each([
+            ['a missing token', 'pera', 'APP_INTEGRITY_TOKEN_REQUIRED'],
+            ['the backup backend', 'backup', 'APP_INTEGRITY_TOKEN_INVALID'],
+        ] as const)(
+            'tells a native realm nothing about %s',
+            async (_, backend, code) => {
+                const { queryClient, setOnIntegrityRefused, scopedConfig } =
+                    await load()
+                vi.mocked(scopedConfig).webIntegrityBearerEnabled = false
+                const handler = vi.fn()
+                const unsubscribe = setOnIntegrityRefused(handler)
+                mockKy.mockRejectedValueOnce(refusal(403, { code }))
+
+                await queryClient({ ...peraRequest(), backend }).catch(() => {})
+                unsubscribe()
+
+                expect(handler).not.toHaveBeenCalled()
+            },
+        )
+
         it('keeps a backup 401 a network error: that service signs its own requests', async () => {
             const {
                 queryClient,

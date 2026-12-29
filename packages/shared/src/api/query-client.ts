@@ -57,6 +57,7 @@ import {
 } from '../errors/network'
 import { PeraServiceUnavailableError } from '../errors/pera-service'
 import {
+    INTEGRITY_TOKEN_INVALID_CODE,
     IntegrityRequiredError,
     isIntegrityRequiredError,
     toIntegrityRequiredError,
@@ -344,6 +345,13 @@ const refuseWithoutToken = (
     throw refusal
 }
 
+const deploymentOfRequest = (
+    requestConfig: RequestConfiguration<unknown>,
+): Optional<WalletMode> =>
+    requestConfig.backend === 'backup'
+        ? undefined
+        : (requestConfig.deployment ?? peraDeploymentOf(requestConfig.scope))
+
 const deviceSecretFor = async (
     requestConfig: RequestConfiguration<unknown>,
 ): Promise<Nullable<string>> => {
@@ -351,8 +359,7 @@ const deviceSecretFor = async (
     if (typeof requestConfig.deviceSecret === 'object') {
         return requestConfig.deviceSecret.text
     }
-    const deployment =
-        requestConfig.deployment ?? peraDeploymentOf(requestConfig.scope)
+    const deployment = deploymentOfRequest(requestConfig)
     if (!deployment) return null
     try {
         return await readDeviceSecret(deployment)
@@ -514,6 +521,25 @@ const createFetchClient = () => {
                 error,
                 requestConfig.expectedErrorCodes,
             )
+            // Native keeps the network error, but its token's holder has to
+            // hear that it was turned down.
+            if (
+                !config.webIntegrityBearerEnabled &&
+                requestConfig.backend !== 'backup' &&
+                normalized.backendCode === INTEGRITY_TOKEN_INVALID_CODE
+            ) {
+                notifyIntegrityRefused(
+                    new IntegrityRequiredError(
+                        {
+                            code: normalized.backendCode,
+                            status: normalized.status ?? 401,
+                            hadToken: true,
+                            deployment: deploymentOfRequest(requestConfig),
+                        },
+                        normalized,
+                    ),
+                )
+            }
             const { scope } = requestConfig
             if (scope && isChainRefusedError(normalized)) {
                 // From here on the scope has no Pera services, so its adapters

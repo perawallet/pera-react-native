@@ -261,12 +261,18 @@ bakes no key; there a refused Pera call throws `IntegrityRequiredError` and a gu
 to the realm's bound for a token still on its way. A call to an integrity-guarded route (the
 card, fee-delegation and EVM routes) also passes `headers: await buildIntegrityHeadersWhenReady()`
 from `@perawallet/wallet-core-app-integrity`, which carries the native token and the staging bypass.
-The native token lives in memory only, so every launch attests again; a production build's guarded
-call waits, capped, for that attestation instead of going out refused. A guarded call that still
-holds no valid token, because the attestation failed or the token expired while the app stayed
-open, runs the attestation again and waits for it the same way. Reattempts are spaced by a cooldown
-that doubles with each failure in a row up to a ceiling, so a device that can never attest does not
-spend the platform's attestation quota, and a registration the device skipped is never run again.
+The native token is kept across launches in the platform's secure storage, per deployment and bound
+to the device installation id, so a launch where attestation fails still holds the last one. A
+launch restores it and attests only when it is missing or close to expiry. A restored token its own
+deployment calls invalid is dropped, never one minted this launch, which would attest in a loop. A
+production build's guarded call waits, capped, for the restore or the attestation instead of going
+out refused. A guarded call that still holds no valid token, because the attestation failed or the
+token expired while the app stayed open, runs the attestation again and waits for it the same way.
+Reattempts are spaced by a cooldown that doubles with each failure in a row up to a ceiling, so a
+device that can never attest does not spend the platform's attestation quota, and a registration the
+device skipped is never run again. A launch that keeps failing with no token held reports
+`app_integrity.token_missing`. When the token is refused, the notification list is read from the v2
+list instead.
 
 `queryClient` serves the Pera and backup backends only, never a chain's nodes, so a Pera credential
 cannot reach a third-party node. Each chain builds its own node clients from the `ChainContext` it

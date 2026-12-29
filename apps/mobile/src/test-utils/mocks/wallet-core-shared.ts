@@ -642,6 +642,8 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         isPeraNetworkError,
         isChainRefusedError,
         isDeviceAttestationRefusedError,
+        INTEGRITY_TOKEN_REQUIRED_CODE: 'APP_INTEGRITY_TOKEN_REQUIRED',
+        INTEGRITY_TOKEN_INVALID_CODE: 'APP_INTEGRITY_TOKEN_INVALID',
         IntegrityRequiredError,
         isIntegrityRequiredError,
         PeraServiceUnavailableError,

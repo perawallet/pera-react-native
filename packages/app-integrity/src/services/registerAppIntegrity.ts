@@ -27,6 +27,10 @@ import {
     PlayIntegrityInternalError,
     PlayStoreUnavailableError,
 } from '../errors'
+import { getValidIntegrityToken } from './getValidIntegrityToken'
+import { reportMissingIntegrityToken } from './reportMissingIntegrityToken'
+import { restoreIntegrityToken } from './restoreIntegrityToken'
+import { saveIntegrityToken } from './savedIntegrityToken'
 
 export type RegisterAppIntegrityParams = {
     deployment: WalletMode
@@ -41,7 +45,16 @@ export type RegisterAppIntegrityResult = {
 /** The longest a guarded request holds for the launch's attestation. */
 export const INTEGRITY_REGISTRATION_WAIT_MS = 10_000
 
-let inFlight: Nullable<{ promise: Promise<unknown>; startedAt: number }> = null
+// Shared with its run, so one given up on knows its failure is already counted.
+type Attempt = { isGivenUpOn: boolean }
+
+let inFlight: Nullable<{
+    promise: Promise<unknown>
+    startedAt: number
+    attempt: Attempt
+}> = null
+// Set while the launch reads its saved token; a guarded request waits for it.
+let restoring: Nullable<Promise<void>> = null
 
 /**
  * The soonest a settled registration is run again for a request that still has
@@ -168,10 +181,10 @@ export const waitForIntegrityRegistration = (
     })
 }
 
-const runRegistration = async ({
-    deployment,
-    signal,
-}: RegisterAppIntegrityParams): Promise<RegisterAppIntegrityResult> => {
+const runRegistration = async (
+    { deployment, signal }: RegisterAppIntegrityParams,
+    attempt: Attempt,
+): Promise<RegisterAppIntegrityResult> => {
     const store = useAppIntegrityStore.getState()
     const { deviceInfo, appIntegrity } = getProvider()
 
@@ -237,18 +250,33 @@ const runRegistration = async ({
             keyId: payload.platform === 'ios' ? payload.keyId : null,
             deviceInstallationId,
         })
+        void saveIntegrityToken(deployment, {
+            integrityToken,
+            expiresAt,
+            deviceInstallationId,
+        })
         failureStreak = 0
         streakOpenedOnInternalError = false
         return { status: 'success' }
     } catch (error) {
         const message = toError(error).message
-        if (isConnectivityError(error) || isPlayIntegrityNetworkError(error)) {
+        const isOffline =
+            isConnectivityError(error) || isPlayIntegrityNetworkError(error)
+        if (isOffline) {
             // The launch's handshake races the network coming up; the next
             // guarded request runs it again, so an offline device needs no
             // attention. The status still goes to the store for the UI.
             logger.warn('App integrity registration skipped: device offline', {
                 step: 'registerAppIntegrity',
             })
+        } else if (attempt.isGivenUpOn) {
+            logger.warn(
+                'App integrity registration failed after being given up',
+                {
+                    step: 'registerAppIntegrity',
+                    error: message,
+                },
+            )
         } else if (failureStreak === 0) {
             // Report the error itself rather than a fixed string. A constant
             // message collapses every distinct cause — native attestation
@@ -277,6 +305,13 @@ const runRegistration = async ({
             })
             failureStreak += 1
         }
+        if (!isOffline && !attempt.isGivenUpOn) {
+            reportMissingIntegrityToken({
+                error,
+                nativeCode: readNativeIntegrityCode(error),
+                failureStreak,
+            })
+        }
         store.setError(message)
         return { status: 'error', error: message }
     }
@@ -285,8 +320,9 @@ const runRegistration = async ({
 export const registerAppIntegrity = (
     params: RegisterAppIntegrityParams,
 ): Promise<RegisterAppIntegrityResult> => {
-    const registration = runRegistration(params)
-    const entry = { promise: registration, startedAt: Date.now() }
+    const attempt = { isGivenUpOn: false }
+    const registration = runRegistration(params, attempt)
+    const entry = { promise: registration, startedAt: Date.now(), attempt }
     inFlight = entry
     lastDeployment = params.deployment
     const settle = (status: AppIntegrityStatus) => {
@@ -303,6 +339,26 @@ export const registerAppIntegrity = (
     return registration
 }
 
+/**
+ * The launch's start: restores the saved token, then attests unless that token
+ * is far from expiry. Resolves once the restore is done and the registration, if
+ * any, is in flight.
+ */
+export const startAppIntegrity = ({
+    deployment,
+}: {
+    deployment: WalletMode
+}): Promise<void> => {
+    lastDeployment = deployment
+    const start = restoreIntegrityToken(deployment).then(result => {
+        restoring = null
+        // Started before this resolves, so a waiting request joins it.
+        if (result !== 'fresh') void registerAppIntegrity({ deployment })
+    })
+    restoring = start
+    return start
+}
+
 const giveUpOnHungRegistration = (): void => {
     if (
         !inFlight ||
@@ -310,23 +366,37 @@ const giveUpOnHungRegistration = (): void => {
     ) {
         return
     }
+    inFlight.attempt.isGivenUpOn = true
     inFlight = null
     lastSettledAt = Date.now()
     lastStatus = 'error'
     failureStreak += 1
-    useAppIntegrityStore.getState().setError('App integrity registration hung')
+    const error = new Error('App integrity registration hung')
+    reportMissingIntegrityToken({
+        error,
+        nativeCode: undefined,
+        failureStreak,
+    })
+    useAppIntegrityStore.getState().setError(error.message)
 }
 
 /**
- * For a guarded request that holds no valid token. The token is memory-only and
- * expires, and the launch's attestation can fail, so without this the request
- * and every retry of it would go out refused until the app restarts. Joins the
- * registration in flight, or runs it again once the last one has cooled down,
+ * For a guarded request that holds no valid token. The token expires, and the
+ * launch's attestation can fail, so without this the request and every retry of
+ * it would go out refused until the app restarts. Waits for the launch's restore,
+ * then joins the registration in flight, or runs it again once the last one has cooled down,
  * and waits as {@link waitForIntegrityRegistration} does. A registration the
  * device skipped is not run again: its answer can't change while the app runs.
  * Never rejects.
  */
 export const ensureIntegrityRegistration = (): Promise<void> => {
+    if (restoring) {
+        return restoring.then(() =>
+            getValidIntegrityToken() === null
+                ? ensureIntegrityRegistration()
+                : undefined,
+        )
+    }
     giveUpOnHungRegistration()
     if (
         !inFlight &&

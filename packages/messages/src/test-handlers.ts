@@ -16,6 +16,8 @@ export {
     mockNotificationStatus,
     mockMessageStatus,
     mockNotificationList,
+    mockNotificationListRefused,
+    mockUnguardedNotificationList,
     mockUpdateLastSeenNotification,
     type MockNotificationStatusParams,
     type MockMessageStatusParams,

@@ -41,3 +41,17 @@ export class PlayIntegrityInternalError extends AppError {
         )
     }
 }
+
+// Guarded routes are down for this launch: attestation keeps failing and no earlier token is held.
+export class IntegrityTokenMissingError extends AppError {
+    constructor(originalError: Error) {
+        super(
+            originalError.message,
+            {
+                severity: ErrorSeverity.HIGH,
+                reportCode: 'app_integrity.token_missing',
+            },
+            originalError,
+        )
+    }
+}

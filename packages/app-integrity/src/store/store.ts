@@ -18,6 +18,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { AppIntegrityStore } from '../models'
+import { removeSavedIntegrityTokens } from '../services/savedIntegrityToken'
 
 const STORE_NAME = 'app-integrity-store'
 
@@ -53,6 +54,15 @@ export const useAppIntegrityStore: UseBoundStore<
                     lastError: null,
                     lastSuccessAt: new Date().toISOString(),
                 }),
+            restoreToken: ({ integrityToken, expiresAt }) =>
+                set({
+                    integrityToken,
+                    expiresAt,
+                    status: 'success',
+                    lastError: null,
+                }),
+            clearToken: () =>
+                set({ integrityToken: null, expiresAt: null, status: 'idle' }),
             setStatus: status => set({ status }),
             setError: message => set({ status: 'error', lastError: message }),
             setLastAttemptAt: iso => set({ lastAttemptAt: iso }),
@@ -64,11 +74,10 @@ export const useAppIntegrityStore: UseBoundStore<
             // `integrityToken` and `expiresAt` are intentionally NOT persisted:
             // the token is a bearer-style attestation credential and the
             // platform key-value storage is unencrypted (plaintext MMKV on RN).
-            // Keeping them in memory and re-attesting on boot (via
-            // useAppIntegrityBootstrap, which re-runs whenever no valid token is
-            // present) avoids writing the token to disk. `keyId`/`deviceInstallationId` are
-            // non-secret identifiers and are kept so iOS can reuse its App
-            // Attest key across launches.
+            // It is kept across launches in the platform's secure storage
+            // instead, see `services/savedIntegrityToken`. `keyId` and
+            // `deviceInstallationId` are non-secret identifiers and are kept
+            // here so iOS can reuse its App Attest key across launches.
             partialize: state => ({
                 keyId: state.keyId,
                 deviceInstallationId: state.deviceInstallationId,
@@ -83,11 +92,13 @@ export const useAppIntegrityStore: UseBoundStore<
 
 registerStore({
     name: STORE_NAME,
-    clearStorage: () =>
-        (
+    clearStorage: () => {
+        void removeSavedIntegrityTokens()
+        ;(
             useAppIntegrityStore as unknown as {
                 persist: { clearStorage: () => void }
             }
-        ).persist.clearStorage(),
+        ).persist.clearStorage()
+    },
     resetState: () => useAppIntegrityStore.getState().resetState(),
 })
