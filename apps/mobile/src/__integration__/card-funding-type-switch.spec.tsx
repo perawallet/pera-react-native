@@ -87,6 +87,8 @@ import { PeraCardOverview } from '@modules/card/components/PeraCardOverview'
 import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const ACCOUNT: WalletAccount = {
     id: 'funding-account',
     custody: { kind: 'local', seed: null },
@@ -140,7 +142,7 @@ describe('Flow: Card funding type switch', () => {
             } as const,
             txId: 'CARD_TX_ID',
         })
-        useCardSessionStore.getState().setAuthenticated(true)
+        useCardSessionStore.getState().setAuthenticated(CARD_SCOPE, true)
         server.use(activeCardStatus)
         chain.isEnabled = undefined
         chain.updatedAt = 0

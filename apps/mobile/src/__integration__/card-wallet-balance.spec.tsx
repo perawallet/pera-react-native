@@ -29,6 +29,8 @@ import { CardWalletBalanceScreen } from '@modules/card/screens/CardWalletBalance
 import { CardWalletBalanceWithdrawScreen } from '@modules/card/screens/CardWalletBalanceWithdrawScreen'
 import { isElementDisabled } from '@test-utils/rnw'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const walletHandler = (
     kind: CardWalletKind,
     { isWithdrawable = true, balance = '42.50' } = {},
@@ -67,7 +69,7 @@ describe('Flow: card wallet balance claim', () => {
     beforeEach(() => {
         vi.mocked(Notifier.showNotification).mockClear()
         // The wallet queries are gated on the card session.
-        useCardSessionStore.getState().setAuthenticated(true)
+        useCardSessionStore.getState().setAuthenticated(CARD_SCOPE, true)
     })
 
     // Rewards and refunds share one screen and one contract; every case runs

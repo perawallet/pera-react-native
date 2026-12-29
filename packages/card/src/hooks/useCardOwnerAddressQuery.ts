@@ -38,7 +38,7 @@ export const useCardOwnerAddressQuery = (
     scope: ChainScope,
     options?: UseCardOwnerAddressQueryOptions,
 ): UseCardOwnerAddressQueryResult => {
-    const { isAuthenticated } = useCardSession()
+    const { isAuthenticated } = useCardSession(scope)
     const query = useQuery({
         queryKey: cardQueryKeys.cardOwner(scope),
         queryFn: async ({ signal }) => {

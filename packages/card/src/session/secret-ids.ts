@@ -10,9 +10,36 @@
  limitations under the License
  */
 
+import {
+    scopeFromNetworkColumn,
+    toScopeKey,
+    type ChainScope,
+    type ChainScopeKey,
+} from '@perawallet/wallet-core-chain-contract'
+
 // KMS keystore ids for the Baanx tokens and the onboarding password. They live
 // ONLY in the encrypted keystore; they are read on demand via `withSecret` at
 // the point of use.
 export const ACCESS_TOKEN_SECRET_ID = 'baanx-access-token'
 export const REFRESH_TOKEN_SECRET_ID = 'baanx-refresh-token'
 export const LOGIN_PASSWORD_SECRET_ID = 'baanx-onboarding-password'
+
+/** The network whose slot predates per-network sessions. */
+export const LEGACY_SESSION_SCOPE_KEY: ChainScopeKey = toScopeKey(
+    scopeFromNetworkColumn('mainnet'),
+)
+
+export type CardSessionSlot = {
+    accessTokenId: string
+    refreshTokenId: string
+}
+
+/** Where a network's tokens are stored. The legacy network keeps the bare ids. */
+export const cardSessionSlotFor = (scope: ChainScope): CardSessionSlot => {
+    const key = toScopeKey(scope)
+    const suffix = key === LEGACY_SESSION_SCOPE_KEY ? '' : `/${key}`
+    return {
+        accessTokenId: `${ACCESS_TOKEN_SECRET_ID}${suffix}`,
+        refreshTokenId: `${REFRESH_TOKEN_SECRET_ID}${suffix}`,
+    }
+}

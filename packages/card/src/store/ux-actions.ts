@@ -10,7 +10,12 @@
  limitations under the License
  */
 
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { CardEscrowOtherNetworkError } from '../api/escrow/errors'
 import { OnboardingStep, type CardUxState, type FundingType } from '../models'
 import { useCardStore } from './ux-store'
 
@@ -43,11 +48,28 @@ export const getCardOnboardingProgress = (): CardOnboardingProgress => {
 export const getCardFundingType = (): Nullable<FundingType> =>
     useCardStore.getState().selectedFundingType
 
-export const isEscrowCardCreated = (): boolean =>
-    useCardStore.getState().escrowCardAddress !== null
+export const isEscrowCardCreated = (scope: ChainScope): boolean => {
+    const { escrowCardAddress, escrowCardScopeKey } = useCardStore.getState()
+    return (
+        escrowCardAddress !== null && escrowCardScopeKey === toScopeKey(scope)
+    )
+}
 
-export const isEscrowCardApproved = (): boolean =>
-    isEscrowCardCreated() && useCardStore.getState().escrowCardApproved
+export const isEscrowCardApproved = (scope: ChainScope): boolean =>
+    isEscrowCardCreated(scope) && useCardStore.getState().escrowCardApproved
+
+/**
+ * Before anything is signed for the recorded card: its address means nothing on
+ * another network. Passes when there is no card.
+ *
+ * @throws CardEscrowOtherNetworkError
+ */
+export const assertEscrowCardOnScope = (scope: ChainScope): void => {
+    const hasCard = useCardStore.getState().escrowCardAddress !== null
+    if (hasCard && !isEscrowCardCreated(scope)) {
+        throw new CardEscrowOtherNetworkError()
+    }
+}
 
 /**
  * A card account was signed in or set up on this device. A reinstall or a

@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Decimal } from 'decimal.js'
 import {
+    assertEscrowCardOnScope,
     getCardSettlementAssetId,
     useCardPendingWithdrawalQuery,
     useCardStore,
@@ -179,6 +180,7 @@ export const useCardWithdraw = (): UseCardWithdrawResult => {
     const [isCancelling, setIsCancelling] = useState(false)
 
     const requireCard = useCallback(() => {
+        assertEscrowCardOnScope(scope)
         const ownerAddress =
             owner === null ? undefined : addressOn(owner, scope)
         if (ownerAddress === undefined || escrowCardAddress === null) {

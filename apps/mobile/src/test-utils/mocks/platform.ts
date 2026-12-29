@@ -112,6 +112,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
             },
             keyValueStorage: {
                 getItem: (key: string) => store.get(key) ?? null,
+                getAllKeys: () => [...store.keys()],
                 setItem: (key: string, value: string) => store.set(key, value),
                 getJSON,
                 setJSON,
@@ -160,6 +161,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
         getPlatformServices: () => ({
             keyValueStorage: {
                 getItem: (key: string) => store.get(key) ?? null,
+                getAllKeys: () => [...store.keys()],
                 setItem: (key: string, value: string) => store.set(key, value),
                 getJSON,
                 setJSON,
@@ -276,6 +278,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         },
         keyValueStorage: {
             getItem: (key: string) => store.get(key) ?? null,
+            getAllKeys: () => [...store.keys()],
             setItem: (key: string, value: string) => store.set(key, value),
             getJSON,
             setJSON,

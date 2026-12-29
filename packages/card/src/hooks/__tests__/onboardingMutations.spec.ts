@@ -376,10 +376,13 @@ describe.each(SCOPES)('onboarding mutation hooks ($chainId)', SCOPE => {
             scope: SCOPE,
         })
         expect(session.setCardSession).toHaveBeenCalledTimes(1)
-        expect(session.setCardSession).toHaveBeenCalledWith({
-            accessToken: 'oauth-access',
-            refreshToken: 'oauth-refresh',
-        })
+        expect(session.setCardSession).toHaveBeenCalledWith(
+            {
+                accessToken: 'oauth-access',
+                refreshToken: 'oauth-refresh',
+            },
+            SCOPE,
+        )
         expect(useCardStore.getState().onboardingStep).toBe(
             OnboardingStep.Completed,
         )
@@ -402,10 +405,13 @@ describe.each(SCOPES)('onboarding mutation hooks ($chainId)', SCOPE => {
         result.current.mutate(address)
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
-        expect(session.setCardSession).toHaveBeenCalledWith({
-            accessToken: 'tok',
-            refreshToken: '',
-        })
+        expect(session.setCardSession).toHaveBeenCalledWith(
+            {
+                accessToken: 'tok',
+                refreshToken: '',
+            },
+            SCOPE,
+        )
         expect(useCardStore.getState().onboardingStep).toBe(
             OnboardingStep.Completed,
         )

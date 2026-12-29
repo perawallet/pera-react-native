@@ -88,5 +88,6 @@ export {
 } from './api/verification-session'
 export {
     CardEscrowNotConfiguredError,
+    CardEscrowOtherNetworkError,
     CardOwnerMismatchError,
 } from './api/escrow'

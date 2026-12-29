@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -17,7 +19,9 @@ import {
     AutoDrawDelegationRejectedError,
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
+    CardEscrowOtherNetworkError,
     FundingType,
+    useCardStore,
 } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
@@ -27,6 +31,8 @@ const {
     mockEnableAutoDraw,
     mockFinish,
     mockShowCardError,
+    redirect,
+    mockBlockHardwareBack,
 } = vi.hoisted(() => ({
     cardStoreState: {
         connectedFundingSourceAddress: 'ADDR1' as string | null,
@@ -36,6 +42,12 @@ const {
     mockEnableAutoDraw: vi.fn(),
     mockFinish: vi.fn(),
     mockShowCardError: vi.fn(),
+    redirect: { isRedirecting: false },
+    mockBlockHardwareBack: vi.fn(),
+}))
+
+vi.mock('@hooks/useBlockHardwareBack', () => ({
+    useBlockHardwareBack: mockBlockHardwareBack,
 }))
 
 vi.mock('@perawallet/wallet-core-card', async () => {
@@ -44,8 +56,11 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     >('@perawallet/wallet-core-card')
     return {
         ...actual,
-        useCardStore: (selector: (state: typeof cardStoreState) => unknown) =>
-            selector(cardStoreState),
+        useCardStore: Object.assign(
+            (selector: (state: typeof cardStoreState) => unknown) =>
+                selector(cardStoreState),
+            actual.useCardStore,
+        ),
     }
 })
 
@@ -58,7 +73,7 @@ vi.mock('@modules/card/hooks', () => ({
     useAutoDrawSwitch: () => ({
         enableAutoDraw: mockEnableAutoDraw,
     }),
-    useFinishCardCreation: () => ({ finish: mockFinish }),
+    useFinishCardCreation: () => ({ finish: mockFinish, ...redirect }),
     useCardErrorToast: () => mockShowCardError,
 }))
 
@@ -75,8 +90,11 @@ describe('useCardAutoFundingSigningScreen', () => {
         vi.clearAllMocks()
         cardStoreState.connectedFundingSourceAddress = 'ADDR1'
         cardStoreState.escrowCardAddress = 'CARD1'
+        // The network check reads the real store, not the selector above.
+        useCardStore.setState({ escrowCardAddress: null })
         accountsState.accounts = [CONNECTED_ACCOUNT]
         mockEnableAutoDraw.mockResolvedValue(undefined)
+        redirect.isRedirecting = false
     })
 
     it('approves: registers the LSig + enables on-chain, then finishes with Auto funding', async () => {
@@ -92,6 +110,29 @@ describe('useCardAutoFundingSigningScreen', () => {
             'CARD1',
         )
         expect(mockFinish).toHaveBeenCalledWith(FundingType.Auto, false)
+    })
+
+    it('signs nothing for a card recorded on another network', async () => {
+        useCardStore.setState({
+            escrowCardAddress: 'CARD1',
+            escrowCardScopeKey: toScopeKey({
+                chainId: 'algorand',
+                networkId: 'testnet',
+            }),
+        })
+        const { result } = renderHook(() => useCardAutoFundingSigningScreen())
+
+        act(() => {
+            result.current.handleApprove()
+        })
+
+        await waitFor(() =>
+            expect(mockShowCardError).toHaveBeenCalledWith(
+                expect.any(CardEscrowOtherNetworkError),
+            ),
+        )
+        expect(mockEnableAutoDraw).not.toHaveBeenCalled()
+        expect(mockFinish).not.toHaveBeenCalled()
     })
 
     it('surfaces a failure and lets the user retry', async () => {
@@ -139,6 +180,9 @@ describe('useCardAutoFundingSigningScreen', () => {
 
         act(() => {
             result.current.handleReject()
+        })
+        act(() => {
+            result.current.handleApprove()
         })
 
         expect(mockEnableAutoDraw).not.toHaveBeenCalled()
@@ -202,4 +246,125 @@ describe('useCardAutoFundingSigningScreen', () => {
         expect(mockShowCardError).not.toHaveBeenCalled()
         expect(result.current.error).toBeNull()
     })
+
+    it.each(CALL_OUTCOMES.filter(([, failure]) => failure !== undefined))(
+        'authorizes once for two taps, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mockEnableAutoDraw)
+            const { result } = renderHook(() =>
+                useCardAutoFundingSigningScreen(),
+            )
+
+            act(() => {
+                result.current.handleApprove()
+                result.current.handleApprove()
+            })
+
+            expect(mockEnableAutoDraw).toHaveBeenCalledTimes(1)
+
+            await act(async () => held.settle(failure))
+            await act(async () => result.current.handleApprove())
+
+            expect(mockEnableAutoDraw).toHaveBeenCalledTimes(2)
+        },
+    )
+
+    it.each([
+        ['succeeded', undefined, FundingType.Auto, false],
+        [
+            'degraded to Manual',
+            new AutoDrawTealUnverifiedError(),
+            FundingType.Manual,
+            true,
+        ],
+    ])(
+        'takes no further answer once authorization %s',
+        async (_outcome, failure, fundingType, isDegraded) => {
+            const held = holdNextCall(mockEnableAutoDraw)
+            const { result } = renderHook(() =>
+                useCardAutoFundingSigningScreen(),
+            )
+            act(() => {
+                result.current.handleApprove()
+                result.current.handleApprove()
+            })
+            await act(async () => held.settle(failure))
+
+            await act(async () => result.current.handleApprove())
+            act(() => result.current.handleReject())
+
+            expect(result.current.isComplete).toBe(true)
+            expect(mockEnableAutoDraw).toHaveBeenCalledTimes(1)
+            expect(mockFinish).toHaveBeenCalledExactlyOnceWith(
+                fundingType,
+                isDegraded,
+            )
+        },
+    )
+
+    it('holds the Android back button while authorization is in flight', async () => {
+        const held = holdNextCall(mockEnableAutoDraw)
+        const { result } = renderHook(() => useCardAutoFundingSigningScreen())
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
+
+        act(() => {
+            result.current.handleApprove()
+        })
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(true)
+
+        await act(async () => held.settle(new Error('sign boom')))
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
+    })
+
+    it('holds the Android back button until the redirect, and no longer', async () => {
+        mockFinish.mockImplementationOnce(() => {
+            redirect.isRedirecting = true
+        })
+        const { result, rerender } = renderHook(() =>
+            useCardAutoFundingSigningScreen(),
+        )
+
+        await act(async () => result.current.handleApprove())
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(true)
+
+        redirect.isRedirecting = false
+        rerender()
+        expect(result.current.isComplete).toBe(true)
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
+    })
+
+    it.each([
+        ['approving', undefined, 'handleApprove'],
+        [
+            'degrading to Manual',
+            new AutoDrawTealUnverifiedError(),
+            'handleApprove',
+        ],
+        ['declining', undefined, 'handleReject'],
+    ] as const)(
+        'takes another answer when saving fails while %s',
+        async (_case, signingFailure, answer) => {
+            if (signingFailure) {
+                mockEnableAutoDraw.mockRejectedValueOnce(signingFailure)
+            }
+            const saveError = new Error('disk full')
+            mockFinish.mockImplementationOnce(() => {
+                throw saveError
+            })
+            const { result } = renderHook(() =>
+                useCardAutoFundingSigningScreen(),
+            )
+
+            await act(async () => result.current[answer]())
+
+            expect(result.current.isComplete).toBe(false)
+            expect(result.current.isPending).toBe(false)
+            expect(result.current.error).toBe(saveError)
+            expect(mockShowCardError).toHaveBeenCalledExactlyOnceWith(saveError)
+
+            await act(async () => result.current[answer]())
+
+            expect(result.current.isComplete).toBe(true)
+        },
+    )
 })

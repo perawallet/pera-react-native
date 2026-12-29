@@ -46,6 +46,7 @@ import { useShowOnboarding } from '@hooks/useShowOnboarding'
 import { queryClient } from '@providers/QueryProvider'
 import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
 import { reconcileIfOnlyPage } from './bootstrap/reconcileIfOnlyPage.web'
+import { settleCardSession } from './bootstrap/settleCardSession'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 
 // Past it this launch backfills nothing and the next one retries; see
@@ -175,6 +176,7 @@ export const useWebAppShell = (): UseWebAppShellResult => {
             useDatabaseReadinessStore.getState().setReadiness('ready')
             await seedNativeAssets(getDatabase())
             await hydrateAccountChainStates()
+            await settleCardSession()
             initializeSyncService({
                 queryClient,
                 stores: createSyncStorePorts(),

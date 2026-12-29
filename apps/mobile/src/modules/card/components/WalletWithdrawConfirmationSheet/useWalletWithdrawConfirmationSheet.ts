@@ -17,6 +17,7 @@ import {
     useCardWalletBalanceQuery,
     useWithdrawWalletBalanceMutation,
 } from '@perawallet/wallet-core-card'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useCardScope } from '../../hooks/useCardScope'
 import { useCardErrorToast } from '../../hooks'
@@ -63,8 +64,6 @@ export const useWalletWithdrawConfirmationSheet = ({
     )
 
     const confirm = useCallback(async () => {
-        // Guard re-entry so a double-tap can't fire a second withdrawal.
-        if (withdraw.isPending) return
         // Re-check against the freshest balance the sheet's subscriber saw.
         if (
             !wallet ||
@@ -85,9 +84,11 @@ export const useWalletWithdrawConfirmationSheet = ({
         }
     }, [withdraw, wallet, amount, showError, resolve])
 
+    const { run: runOnce } = useSingleFlight()
+
     const onConfirm = useCallback(() => {
-        void confirm()
-    }, [confirm])
+        void runOnce(confirm)
+    }, [runOnce, confirm])
 
     return {
         copy: CARD_WALLET_PRESENTATION[kind].copy,

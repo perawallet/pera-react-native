@@ -17,14 +17,24 @@ import {
     type WithPersist,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import type { CardSessionState } from '../models'
+import { LEGACY_SESSION_SCOPE_KEY } from '../session/secret-ids'
+import { migrateCardSessionState } from './card-session-store.v2.migration'
 
 const STORE_NAME = 'card-session-store'
 
-// Only a non-sensitive auth flag lives here. Tokens are stored in the
+// Only non-sensitive sign-in flags live here. Tokens are stored in the
 // encrypted KMS keystore (see session/session.ts), never in this store.
-const initialState = {
-    isAuthenticated: false,
+const initialState: Pick<
+    CardSessionState,
+    'authenticatedScopeKeys' | 'legacySession'
+> = {
+    authenticatedScopeKeys: [],
+    legacySession: 'unknown',
 }
 
 export const useCardSessionStore: UseBoundStore<
@@ -33,16 +43,33 @@ export const useCardSessionStore: UseBoundStore<
     guardedPersist(
         set => ({
             ...initialState,
-            setAuthenticated: (isAuthenticated: boolean) =>
-                set({ isAuthenticated }),
+            setAuthenticated: (scope: ChainScope, isAuthenticated: boolean) =>
+                set(state => {
+                    const key = toScopeKey(scope)
+                    const others = state.authenticatedScopeKeys.filter(
+                        other => other !== key,
+                    )
+                    return {
+                        authenticatedScopeKeys: isAuthenticated
+                            ? [...others, key]
+                            : others,
+                        // Signing in or out on the legacy network says who
+                        // owns its slot.
+                        ...(key === LEGACY_SESSION_SCOPE_KEY && {
+                            legacySession: 'settled' as const,
+                        }),
+                    }
+                }),
             resetState: () => set(initialState),
         }),
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            version: 1,
+            version: 2,
+            migrate: migrateCardSessionState,
             partialize: state => ({
-                isAuthenticated: state.isAuthenticated,
+                authenticatedScopeKeys: state.authenticatedScopeKeys,
+                legacySession: state.legacySession,
             }),
         },
     ),

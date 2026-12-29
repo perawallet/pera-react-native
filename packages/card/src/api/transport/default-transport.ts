@@ -35,7 +35,7 @@ export const setRefreshHandler = (handler: Nullable<RefreshHandler>): void => {
 }
 
 /** Drops the stored session once a freshly refreshed token is still rejected. */
-type SessionLostHandler = () => Promise<void>
+type SessionLostHandler = (scope: ChainScope) => Promise<void>
 
 let sessionLostHandler: Nullable<SessionLostHandler> = null
 
@@ -110,7 +110,7 @@ export const defaultTransport: CardTransport = {
                         // token: keeping it would leave every screen stuck on
                         // 401s, so drop it and let the UI route to sign-in.
                         if (isUnauthorized(retryError)) {
-                            await sessionLostHandler?.()
+                            await sessionLostHandler?.(req.scope)
                         }
                         throw retryError
                     }

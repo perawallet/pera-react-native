@@ -16,14 +16,14 @@ import { renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 
-const { clearCardSession } = vi.hoisted(() => ({ clearCardSession: vi.fn() }))
-vi.mock('../../session', () => ({ clearCardSession }))
-
-import { useCardStore } from '../../store'
+import { setCardSession } from '../../session'
+import { hasCardSession } from '../../session/session-slots'
+import { useCardSessionStore, useCardStore } from '../../store'
 import { cardMutationKeys, cardQueryKeys } from '../querykeys'
 import { useCardLogout } from '../useCardLogout'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+const TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
 
 describe('useCardLogout', () => {
     let queryClient: QueryClient
@@ -31,7 +31,7 @@ describe('useCardLogout', () => {
     beforeEach(() => {
         queryClient = new QueryClient()
         vi.clearAllMocks()
-        clearCardSession.mockResolvedValue(undefined)
+        useCardSessionStore.getState().resetState()
     })
 
     const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -41,13 +41,20 @@ describe('useCardLogout', () => {
             children,
         )
 
-    it('clears the session and the in-memory password', async () => {
-        useCardStore.getState().setPassword('pw')
+    it('signs out every network and drops the password', async () => {
+        const tokens = { accessToken: 'a', refreshToken: 'r' }
+        await setCardSession(tokens, SCOPE)
+        await setCardSession(tokens, TESTNET)
+        await useCardStore.getState().setPassword('pw')
 
         const { result } = renderHook(() => useCardLogout(), { wrapper })
         await result.current.logout()
 
-        expect(clearCardSession).toHaveBeenCalledTimes(1)
+        expect(hasCardSession(SCOPE)).toBe(false)
+        expect(hasCardSession(TESTNET)).toBe(false)
+        expect(useCardSessionStore.getState().authenticatedScopeKeys).toEqual(
+            [],
+        )
         expect(useCardStore.getState().hasPassword).toBe(false)
     })
 
@@ -61,7 +68,10 @@ describe('useCardLogout', () => {
         queryClient.setQueryData(accountsKey, ['kept'])
         const mutationCache = queryClient.getMutationCache()
         mutationCache.build(queryClient, {
-            mutationKey: cardMutationKeys.order,
+            mutationKey: cardMutationKeys.order(SCOPE),
+        })
+        mutationCache.build(queryClient, {
+            mutationKey: cardMutationKeys.order(TESTNET),
         })
         mutationCache.build(queryClient, { mutationKey: ['accounts', 'save'] })
 

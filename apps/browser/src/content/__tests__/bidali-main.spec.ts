@@ -46,12 +46,16 @@ const captureHandshake = (): { handshake?: DiscoverChannelHandshake } => {
     return captured
 }
 
-const setUrl = (params: Record<string, string> = {}): void => {
+const setUrl = (
+    params: Record<string, string> = {},
+    fragment: Record<string, string> = {},
+): void => {
     const search = new URLSearchParams({
         peraBridgeToken: TOKEN,
         ...params,
     }).toString()
-    window.history.replaceState(null, '', `/?${search}`)
+    const hash = new URLSearchParams(fragment).toString()
+    window.history.replaceState(null, '', `/?${search}#${hash}`)
 }
 
 const listenForRequests = (
@@ -137,15 +141,31 @@ describe('bidali-main content script', () => {
 
     it('parses balances from peraBidaliBalances', async () => {
         const balances = { algorand: '12.5', usdcalgorand: '3' }
-        setUrl({ peraBidaliBalances: JSON.stringify(balances) })
+        setUrl({}, { peraBidaliBalances: JSON.stringify(balances) })
         await loadScript()
         expect(window.bidaliProvider?.balances).toEqual(balances)
     })
 
     it('falls back to {} balances when peraBidaliBalances is malformed', async () => {
-        setUrl({ peraBidaliBalances: '{not-json' })
+        setUrl({}, { peraBidaliBalances: '{not-json' })
         await loadScript()
         expect(window.bidaliProvider?.balances).toEqual({})
+    })
+
+    // The relay scrubs the URL as soon as the handshake reaches it, which can
+    // be while this script is still connecting.
+    it('still has the balances when the relay scrubs the URL during the handshake', async () => {
+        const balances = { algorand: '12.5' }
+        setUrl({}, { peraBidaliBalances: JSON.stringify(balances) })
+        window.addEventListener(
+            '__pera_discover_handshake__',
+            () => window.history.replaceState(null, '', '/'),
+            { once: true },
+        )
+
+        await loadScript()
+
+        expect(window.bidaliProvider?.balances).toEqual(balances)
     })
 
     it('falls back to {} balances when peraBidaliBalances is absent', async () => {

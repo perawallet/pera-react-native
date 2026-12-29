@@ -99,7 +99,7 @@ export const useCardOnboardingMailingAddressScreen =
         const submitForm = handleSubmit(async values => {
             // Back from the KYC entry screen: this step already created the
             // account, so a second save has nothing to do.
-            if (hasCardSession()) {
+            if (hasCardSession(scope)) {
                 goToNextStep({ localStep: OnboardingStep.Verification })
                 return
             }

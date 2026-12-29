@@ -98,7 +98,7 @@ export const useOnboardingKycPoll = (
     const isRegistrationComplete = useCardStore(
         state => state.onboardingStep === OnboardingStep.Completed,
     )
-    const { isAuthenticated } = useCardSession()
+    const { isAuthenticated } = useCardSession(scope)
     const [hasPollTimedOut, setHasPollTimedOut] = useState(false)
     const pollStartedAtRef = useRef(Date.now())
     const verifiedSinceRef = useRef<Nullable<number>>(null)

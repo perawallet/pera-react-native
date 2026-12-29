@@ -23,6 +23,8 @@ import { isElementDisabled } from '@test-utils/rnw'
 import { CardOnboardingAddressScreen } from '@modules/card/screens/CardOnboardingAddressScreen'
 import { useWebViewStore } from '@modules/webview'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const CARD_TERMS_TEXT = 'I accept the Card Issue '
 const PLATFORM_TERMS_TEXT = "I accept Pera's "
 
@@ -84,7 +86,7 @@ describe('Flow: Card onboarding address, terms checkboxes with inline links', ()
     })
 
     beforeEach(async () => {
-        await clearCardSession()
+        await clearCardSession(CARD_SCOPE)
         const store = useCardStore.getState()
         store.resetState()
         store.setEmail('john@example.com')

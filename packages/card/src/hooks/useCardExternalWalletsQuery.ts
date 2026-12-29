@@ -47,7 +47,7 @@ export const useCardExternalWalletsQuery = (
     params: UseCardExternalWalletsQueryParams,
 ): UseCardExternalWalletsQueryResult => {
     const { address, enabled = true } = params
-    const { isAuthenticated } = useCardSession()
+    const { isAuthenticated } = useCardSession(scope)
 
     const query = useQuery({
         queryKey: cardQueryKeys.externalWallets(scope),

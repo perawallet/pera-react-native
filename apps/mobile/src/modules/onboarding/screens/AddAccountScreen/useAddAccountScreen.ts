@@ -17,9 +17,11 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
 import { useCapability } from '@hooks/useCapability'
 import { useLanguage } from '@hooks/useLanguage'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { config, isDebug, isStaging } from '@perawallet/wallet-core-config'
 import { useCardSession } from '@perawallet/wallet-core-card'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
 import type { IconName } from '@components/core'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
@@ -52,7 +54,8 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
     // debug + staging builds so the sandbox flow stays re-testable; the signed
     // prod release keeps the real gating. Swap this session proxy for a real
     // hasCard check (useCardStatusQuery gated on isAuthenticated) once wired.
-    const { isAuthenticated } = useCardSession()
+    const cardScope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const { isAuthenticated } = useCardSession(cardScope)
     const hasCardSession = isDebug || isStaging ? false : isAuthenticated
     const isPeraCardEnabled = useIsPeraCardEnabled()
     const canAddWatchAccount = useCapability({ anyChain: 'watchAccounts' })

@@ -243,6 +243,8 @@ empty balance. The claim flow, screens and query keys are parametrized by
 - Both durable tokens live only in the encrypted KMS keystore. They are
   read on demand, never cached in app memory, and the decoded byte buffers are
   zeroed after use.
+- Tokens are kept per network and only ever sent to the one that issued them. Switching networks
+  keeps each session; signing out clears all of them.
 
 ## Feature gate
 

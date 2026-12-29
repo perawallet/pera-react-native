@@ -212,7 +212,7 @@ describe('defaultTransport', () => {
             }),
         ).rejects.toBe(unauthorized)
         expect(baanxDirectRequest).toHaveBeenCalledTimes(2)
-        expect(sessionLost).toHaveBeenCalledTimes(1)
+        expect(sessionLost).toHaveBeenCalledExactlyOnceWith(ALGORAND_MAINNET)
     })
 
     it('keeps the session when the retry after a refresh fails for another reason', async () => {

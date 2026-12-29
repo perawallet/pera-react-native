@@ -239,6 +239,31 @@ describe.each(SCOPES)('useCardIssuance ($chainId)', SCOPE => {
         expect(orderCard).toHaveBeenCalledTimes(2)
     })
 
+    it("doesn't let a failed order on one network block the order on another", async () => {
+        const otherScope: ChainScope = { ...SCOPE, networkId: 'other-net' }
+        fetchCardStatus.mockResolvedValue(null)
+        fetchUser.mockResolvedValue(user(VerificationState.Verified))
+        orderCard.mockRejectedValueOnce(
+            baanxError(500, { message: 'Internal error' }),
+        )
+        orderCard.mockResolvedValue(undefined)
+        const { result, rerender } = renderHook(
+            ({ scope }) => useCardIssuance(scope),
+            { wrapper, initialProps: { scope: SCOPE } },
+        )
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.OrderFailed),
+        )
+
+        rerender({ scope: otherScope })
+
+        await waitFor(() => expect(orderCard).toHaveBeenCalledTimes(2))
+        expect(orderCard).toHaveBeenLastCalledWith({ scope: otherScope })
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.Issuing),
+        )
+    })
+
     it('holds the order back and reports TAX_ID_REQUIRED while no tax ID is on file', async () => {
         fetchCardStatus.mockResolvedValue(null)
         fetchUser.mockResolvedValue({

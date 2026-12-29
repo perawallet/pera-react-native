@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useStatusCardOnOtherAccount } from '../useStatusCardOnOtherAccount'
@@ -18,6 +19,7 @@ const SCOPE = { chainId: 'algorand', networkId: 'testnet' } as const
 const ISSUED_CARD = { id: 'card-1', status: 'ACTIVE', panLast4: '4680' }
 
 let mockIsAuthenticated = true
+let mockEscrowCardScopeKey: string | null = null
 let mockEscrowCardAddress: string | null = null
 let mockCard: typeof ISSUED_CARD | null | undefined = ISSUED_CARD
 let mockIsFetchedAfterMount = true
@@ -33,8 +35,15 @@ vi.mock('@perawallet/wallet-core-card', async () => {
         ...actual,
         useCardSession: () => ({ isAuthenticated: mockIsAuthenticated }),
         useCardStore: (
-            selector: (state: { escrowCardAddress: string | null }) => unknown,
-        ) => selector({ escrowCardAddress: mockEscrowCardAddress }),
+            selector: (state: {
+                escrowCardAddress: string | null
+                escrowCardScopeKey: string | null
+            }) => unknown,
+        ) =>
+            selector({
+                escrowCardAddress: mockEscrowCardAddress,
+                escrowCardScopeKey: mockEscrowCardScopeKey,
+            }),
         useCardStatusQuery: (...args: unknown[]) => {
             mockCardStatusQuery(...args)
             return {
@@ -59,6 +68,7 @@ describe('useStatusCardOnOtherAccount', () => {
         vi.clearAllMocks()
         mockIsAuthenticated = true
         mockEscrowCardAddress = null
+        mockEscrowCardScopeKey = toScopeKey(SCOPE)
         mockCard = ISSUED_CARD
         mockIsFetchedAfterMount = true
         mockIsFocused = true
@@ -128,6 +138,15 @@ describe('useStatusCardOnOtherAccount', () => {
 
         expect(result.current.isCardLookupPending).toBe(false)
         expect(result.current.isCardOnOtherAccount).toBe(false)
+    })
+
+    it('still looks for a card when the recorded one is on another network', () => {
+        mockEscrowCardAddress = 'ESCROWCARD'
+        mockEscrowCardScopeKey = 'algorand/other-net'
+
+        const { result } = renderHook(() => useStatusCardOnOtherAccount(SCOPE))
+
+        expect(result.current.isCardOnOtherAccount).toBe(true)
     })
 
     it('skips the card lookup when this device already holds the escrow card', () => {

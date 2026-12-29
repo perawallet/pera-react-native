@@ -12,6 +12,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import {
+    assertEscrowCardOnScope,
     AutoDrawDelegationRejectedError,
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
@@ -22,6 +23,8 @@ import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useBlockHardwareBack } from '@hooks/useBlockHardwareBack'
+import { useSingleFlight } from '@hooks/useSingleFlight'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     useAutoDrawSwitch,
@@ -30,6 +33,7 @@ import {
 } from '@modules/card/hooks'
 import { cardFunnel } from '../../utils/cardFunnel'
 import { findCardAccount } from '../../utils/cardAccountAddress'
+import { useCardScope } from '../../hooks/useCardScope'
 
 /**
  * True when the failure is the user declining a signing prompt rather than
@@ -48,6 +52,8 @@ const isUnrecoverableAutoDrawFailure = (error: unknown): boolean =>
 
 export type UseCardAutoFundingSigningScreenResult = {
     isPending: boolean
+    /** Funding is decided; the success toast and navigation are on their way. */
+    isComplete: boolean
     error: Nullable<Error>
     handleApprove: () => void
     handleReject: () => void
@@ -68,6 +74,7 @@ export type UseCardAutoFundingSigningScreenResult = {
  */
 export const useCardAutoFundingSigningScreen =
     (): UseCardAutoFundingSigningScreenResult => {
+        const scope = useCardScope()
         const connectedAddress = useCardStore(
             state => state.connectedFundingSourceAddress,
         )
@@ -80,7 +87,7 @@ export const useCardAutoFundingSigningScreen =
         )
 
         const { enableAutoDraw } = useAutoDrawSwitch()
-        const { finish } = useFinishCardCreation()
+        const { finish, isRedirecting } = useFinishCardCreation()
         // Generic authorization copy, not the raw failure: the inline notice
         // and this toast both stay human-readable, and the real error goes to
         // the logger below.
@@ -91,10 +98,35 @@ export const useCardAutoFundingSigningScreen =
         })
 
         const [isPending, setIsPending] = useState(false)
+        const [isComplete, setIsComplete] = useState(false)
         const [error, setError] = useState<Nullable<Error>>(null)
 
+        const { run: runOnce } = useSingleFlight()
+
+        // Back would cancel the redirect and let a remounted screen authorize
+        // again.
+        useBlockHardwareBack(isPending || isRedirecting)
+
+        const complete = useCallback(
+            (fundingType: FundingType, isDegraded: boolean) => {
+                try {
+                    finish(fundingType, isDegraded)
+                    // Only once saved: finish writes the card store first, and
+                    // a failed write must leave the screen answerable.
+                    setIsComplete(true)
+                } catch (err) {
+                    logger.error('Card funding type could not be saved', {
+                        error: err,
+                    })
+                    setError(toError(err))
+                    void showError(err)
+                }
+            },
+            [finish, showError],
+        )
+
         const handleApprove = useCallback(() => {
-            if (isPending) return
+            if (isComplete) return
 
             const run = async () => {
                 setIsPending(true)
@@ -105,8 +137,9 @@ export const useCardAutoFundingSigningScreen =
                             'Missing connected account or escrow card address',
                         )
                     }
+                    assertEscrowCardOnScope(scope)
                     await enableAutoDraw(connectedAccount, escrowCardAddress)
-                    finish(FundingType.Auto, false)
+                    complete(FundingType.Auto, false)
                 } catch (err) {
                     cardFunnel.failed('signing', err)
                     // An unverified program or template never succeeds on retry,
@@ -118,7 +151,7 @@ export const useCardAutoFundingSigningScreen =
                             'Auto funding cannot be enabled, degrading to Manual funding',
                             { error: err },
                         )
-                        finish(FundingType.Manual, true)
+                        complete(FundingType.Manual, true)
                         return
                     }
                     const normalizedError = toError(err)
@@ -137,21 +170,24 @@ export const useCardAutoFundingSigningScreen =
                     setIsPending(false)
                 }
             }
-            void run()
+            void runOnce(run)
         }, [
+            isComplete,
+            runOnce,
+            scope,
             connectedAccount,
             escrowCardAddress,
-            isPending,
             enableAutoDraw,
-            finish,
+            complete,
             showError,
         ])
 
         const handleReject = useCallback(() => {
+            if (isComplete) return
             // The card was already created in Step 2, so declining here
             // degrades to Manual funding rather than discarding it.
-            finish(FundingType.Manual, true)
-        }, [finish])
+            complete(FundingType.Manual, true)
+        }, [isComplete, complete])
 
-        return { isPending, error, handleApprove, handleReject }
+        return { isPending, isComplete, error, handleApprove, handleReject }
     }

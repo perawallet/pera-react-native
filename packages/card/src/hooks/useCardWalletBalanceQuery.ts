@@ -36,7 +36,7 @@ export const useCardWalletBalanceQuery = (
     scope: ChainScope,
     kind: CardWalletKind,
 ): UseCardWalletBalanceQueryResult => {
-    const { isAuthenticated } = useCardSession()
+    const { isAuthenticated } = useCardSession(scope)
 
     const query = useQuery({
         queryKey: cardQueryKeys.walletBalance(scope, kind),

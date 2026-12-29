@@ -66,6 +66,7 @@ import {
     commitSecret,
     getSecretMetadata,
     hasSecret,
+    listSecretIds,
     removeSecret,
     withSecret,
 } from '../secrets'
@@ -286,6 +287,27 @@ describe('secrets', () => {
 
         test('returns false when the id is not in the store', () => {
             expect(hasSecret('missing')).toBe(false)
+        })
+    })
+
+    describe('listSecretIds', () => {
+        test('lists the stored ids starting with the prefix', () => {
+            setKeys([
+                { id: 'token' },
+                { id: 'token/algorand/testnet' },
+                { id: 'other-token' },
+            ])
+
+            expect(listSecretIds('token')).toEqual([
+                'token',
+                'token/algorand/testnet',
+            ])
+        })
+
+        test('is empty when nothing matches', () => {
+            setKeys([{ id: 'other' }])
+
+            expect(listSecretIds('token')).toEqual([])
         })
     })
 

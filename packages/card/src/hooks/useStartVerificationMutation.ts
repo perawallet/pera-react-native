@@ -51,7 +51,7 @@ export const useStartVerificationMutation = (
             const controller = new AbortController()
             abortRef.current = controller
             const { signal } = controller
-            if (hasCardSession()) {
+            if (hasCardSession(scope)) {
                 return fetchVerificationSession({ scope, signal, onPending })
             }
             if (onboardingId === null) {

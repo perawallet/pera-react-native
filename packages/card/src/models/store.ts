@@ -201,10 +201,21 @@ export type CardUxState = BaseStoreState & {
 }
 
 /**
+ * Whose the token slot from before per-network sessions is. `unknown`,
+ * `signed-in` and `signed-out` carry over the old flag until boot settles it.
+ */
+export type LegacyCardSession =
+    | 'unknown'
+    | 'signed-in'
+    | 'signed-out'
+    | 'settled'
+
+/**
  * Non-sensitive auth flag only — a convenience for the UI to gate on. Tokens
  * live only in the KMS keystore; this never holds anything sensitive.
  */
 export type CardSessionState = BaseStoreState & {
-    isAuthenticated: boolean
-    setAuthenticated: (isAuthenticated: boolean) => void
+    authenticatedScopeKeys: ChainScopeKey[]
+    legacySession: LegacyCardSession
+    setAuthenticated: (scope: ChainScope, isAuthenticated: boolean) => void
 }

@@ -10,20 +10,20 @@
  limitations under the License
  */
 
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { assertOnline, NoConnectionError } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
+    CardEscrowOtherNetworkError,
     CardOwnerMismatchError,
+    useCardStore,
     type SubmitAndConfirmParams,
 } from '@perawallet/wallet-core-card'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
 
-const mocks = vi.hoisted(() => ({
-    escrowCardAddress: null as string | null,
-}))
 const { mockBuildDeposit, mockSettlementAsset } = vi.hoisted(() => ({
     mockBuildDeposit: vi.fn(),
     mockSettlementAsset: vi.fn(),
@@ -34,9 +34,6 @@ const mockInvalidateQueries = vi.fn()
 
 vi.mock('@perawallet/wallet-core-card', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-card')),
-    useCardStore: (
-        selector: (state: { escrowCardAddress: string | null }) => unknown,
-    ) => selector({ escrowCardAddress: mocks.escrowCardAddress }),
     useSubmitAndConfirmMutation: () => ({ mutateAsync: mockSubmit }),
     buildCardManualDeposit: mockBuildDeposit,
     getCardSettlementAssetId: mockSettlementAsset,
@@ -74,7 +71,13 @@ const ESCROW = 'ESCROWCARDADDR'
 describe('useCardManualDeposit', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mocks.escrowCardAddress = ESCROW
+        useCardStore.setState({
+            escrowCardAddress: ESCROW,
+            escrowCardScopeKey: toScopeKey({
+                chainId: 'algorand',
+                networkId: 'testnet',
+            }),
+        })
         mockSettlementAsset.mockReturnValue('10458941')
         mockBuildDeposit.mockResolvedValue(['TXN'])
         mockAssignFeeToGroup.mockResolvedValue({ transactions: ['FEED_TXN'] })
@@ -161,7 +164,7 @@ describe('useCardManualDeposit', () => {
     })
 
     it('refuses to deposit when no card has been created', async () => {
-        mocks.escrowCardAddress = null
+        useCardStore.setState({ escrowCardAddress: null })
         const { result } = renderHook(() => useCardManualDeposit())
 
         await expect(
@@ -169,6 +172,20 @@ describe('useCardManualDeposit', () => {
         ).rejects.toBeInstanceOf(CardEscrowUnavailableError)
         expect(mockSubmit).not.toHaveBeenCalled()
     })
+
+    it.each([toScopeKey({ chainId: 'algorand', networkId: 'mainnet' }), null])(
+        'builds nothing for a card recorded on %s',
+        async escrowCardScopeKey => {
+            useCardStore.setState({ escrowCardScopeKey })
+            const { result } = renderHook(() => useCardManualDeposit())
+
+            await expect(
+                result.current.deposit({ account, amount: new Decimal('1') }),
+            ).rejects.toBeInstanceOf(CardEscrowOtherNetworkError)
+            expect(mockBuildDeposit).not.toHaveBeenCalled()
+            expect(mockSubmit).not.toHaveBeenCalled()
+        },
+    )
 
     it('never assigns fees when the card owner check refuses the stored address', async () => {
         const mismatch = new CardOwnerMismatchError()

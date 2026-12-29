@@ -1890,6 +1890,10 @@
         }
     },
     "peraCard": {
+        "escrow_other_network": {
+            "title": "Este cartão está em outra rede",
+            "body": "Nada foi enviado. Volte para a rede em que você configurou este cartão e tente novamente."
+        },
         "earlier_transaction_pending": {
             "title": "Ainda não enviada",
             "body": "Uma transação anterior ainda está sendo confirmada. Esta não foi enviada."

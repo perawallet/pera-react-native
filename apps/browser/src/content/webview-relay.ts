@@ -34,20 +34,23 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 // Referer headers would otherwise keep seeing the bridge token for the life of
 // the document. A reload then comes up without the token, so the host's
 // port-death recovery remounts the frame with a fresh one.
-const scrubUrlParams = (names: readonly string[]): void => {
+const scrubUrlParams = (fragmentParams: readonly string[]): void => {
     const url = new URL(window.location.href)
-    const present = names.filter(name => url.searchParams.has(name))
-    if (present.length === 0) return
-    present.forEach(name => url.searchParams.delete(name))
+    const hasToken = url.searchParams.has(WEBVIEW_BRIDGE_TOKEN_PARAM)
+    // Split by hand so whatever else the page keeps in its fragment stays
+    // byte for byte.
+    const fragment = url.hash.slice(1).split('&')
+    const kept = fragment.filter(
+        part => !fragmentParams.includes(part.split('=')[0]),
+    )
+    if (!hasToken && kept.length === fragment.length) return
+    url.searchParams.delete(WEBVIEW_BRIDGE_TOKEN_PARAM)
+    url.hash = kept.join('&')
     window.history.replaceState(window.history.state, '', url.toString())
 }
 
-/**
- * `extraUrlParams` names the pair's own URL-borne params (Bidali's balances)
- * to scrub alongside the bridge token once the handshake lands.
- */
 export const runWebviewRelay = (
-    extraUrlParams: readonly string[] = [],
+    fragmentParams: readonly string[] = [],
 ): void => {
     const token = new URLSearchParams(window.location.search).get(
         WEBVIEW_BRIDGE_TOKEN_PARAM,
@@ -71,7 +74,7 @@ export const runWebviewRelay = (
                 .detail
             if (!detail?.requestEventName) return
             channel = detail
-            scrubUrlParams([WEBVIEW_BRIDGE_TOKEN_PARAM, ...extraUrlParams])
+            scrubUrlParams(fragmentParams)
             window.addEventListener(channel.requestEventName, requestEvent => {
                 port.postMessage((requestEvent as CustomEvent).detail)
             })

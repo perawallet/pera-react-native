@@ -79,6 +79,8 @@ import {
     ALGO25_TEST_MNEMONIC_INDICES,
 } from './__fixtures__/onboarding'
 
+const CARD_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 // The card chain ids are empty in the test env and the escrow hooks fail
 // closed without them.
 vi.mock('@perawallet/wallet-core-config', async () => {
@@ -283,7 +285,7 @@ describe('Flow: Card withdraw', () => {
         resetTestKeystore()
         box = { pendingAmount: null, createdAt: 0, requestedNames: [] }
         // The status and credit queries are gated on the card session.
-        useCardSessionStore.getState().setAuthenticated(true)
+        useCardSessionStore.getState().setAuthenticated(CARD_SCOPE, true)
         useCardStore.getState().setEscrowCard({
             cardAddress: CARD_ADDRESS,
             ownerAddress: ALGO25_TEST_ADDRESS,

@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
     hydrateAccountChainStates: vi
         .fn<() => Promise<void>>()
         .mockResolvedValue(undefined),
+    settleCardSession: vi.fn<() => Promise<void>>(),
     backfillAccountRecords: vi.fn(),
     reconcileIfOnlyPage: vi
         .fn<(count: number) => Promise<void>>()
@@ -83,6 +84,10 @@ vi.mock('@modules/vault', () => ({
 
 vi.mock('@hooks/useShowOnboarding', () => ({
     useShowOnboarding: () => mocks.showOnboarding,
+}))
+
+vi.mock('../bootstrap/settleCardSession', () => ({
+    settleCardSession: () => mocks.settleCardSession(),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
@@ -555,6 +560,9 @@ describe('useWebAppShell', () => {
         mocks.hydrateAccountChainStates.mockImplementation(async () => {
             callOrder.push('hydrateAccountChainStates')
         })
+        mocks.settleCardSession.mockImplementation(async () => {
+            callOrder.push('settleCardSession')
+        })
         // Reads the keystore, and writes the keys offscreen can't open itself.
         mocks.backfillAccountRecords.mockImplementation(() => {
             callOrder.push('backfillAccountRecords')
@@ -571,6 +579,7 @@ describe('useWebAppShell', () => {
             'initializeDatabase',
             'seedNativeAssets',
             'hydrateAccountChainStates',
+            'settleCardSession',
         ])
         expect(mocks.seedNativeAssets).toHaveBeenCalledWith(
             mocks.getDatabase.mock.results[0]?.value,

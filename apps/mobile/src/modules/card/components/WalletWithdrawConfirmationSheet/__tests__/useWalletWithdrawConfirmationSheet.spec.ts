@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { CALL_OUTCOMES, holdNextCall } from '@test-utils/heldCall'
 import { renderHook } from '@test-utils/render'
 import { act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -197,4 +198,29 @@ describe('useWalletWithdrawConfirmationSheet', () => {
         expect(mocks.resolve).not.toHaveBeenCalled()
         expect(mocks.errorToast).toHaveBeenCalled()
     })
+
+    it.each(CALL_OUTCOMES)(
+        'withdraws once for two taps, and takes another after one that %s',
+        async (_outcome, failure) => {
+            const held = holdNextCall(mocks.withdrawMutateAsync)
+            const { result } = renderHook(() =>
+                useWalletWithdrawConfirmationSheet({
+                    kind: CardWalletKind.Reward,
+                    amount: new Decimal('1'),
+                }),
+            )
+
+            act(() => {
+                result.current.onConfirm()
+                result.current.onConfirm()
+            })
+
+            expect(mocks.withdrawMutateAsync).toHaveBeenCalledTimes(1)
+
+            await act(async () => held.settle(failure))
+            await act(async () => result.current.onConfirm())
+
+            expect(mocks.withdrawMutateAsync).toHaveBeenCalledTimes(2)
+        },
+    )
 })

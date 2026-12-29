@@ -14,6 +14,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { Decimal } from 'decimal.js'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+    assertEscrowCardOnScope,
     buildCardManualDeposit,
     getCardSettlementAssetId,
     useCardStore,
@@ -89,6 +90,7 @@ export const useCardManualDeposit = (): UseCardManualDepositResult => {
             account,
             amount,
         }: CardManualDepositParams): Promise<{ txIds: string[] }> => {
+            assertEscrowCardOnScope(scope)
             const sender = addressOn(account, scope)
             if (
                 escrowCardAddress === null ||

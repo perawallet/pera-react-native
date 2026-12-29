@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { create } from 'zustand'
 import {
     guardedPersist,
+    isPersistedStoreIntact,
     quarantineKeyFor,
     readQuarantine,
     readQuarantinedStates,
@@ -46,6 +47,7 @@ type ItemsState = {
 
 const createMemoryStorage = (): QuarantinableStorage & {
     data: Map<string, string>
+    getAllKeys: () => string[]
 } => {
     const data = new Map<string, string>()
     return {
@@ -57,6 +59,7 @@ const createMemoryStorage = (): QuarantinableStorage & {
         removeItem: key => {
             data.delete(key)
         },
+        getAllKeys: () => [...data.keys()],
     }
 }
 
@@ -707,9 +710,9 @@ describe('guardedPersist writes blocked', () => {
         const raw = stored({ items: ['a'] }, 2)
         storage.setItem(NAME, raw)
         let isReadable = false
-        const flaky: QuarantinableStorage = {
+        const flaky = {
             ...storage,
-            getItem: key => {
+            getItem: (key: string) => {
                 if (key === NAME && !isReadable) throw new Error('locked')
                 return storage.getItem(key)
             },
@@ -940,6 +943,99 @@ describe('guardedPersist run reporting', () => {
         )
 
         expect(store.getState().items).toEqual(['a'])
+    })
+})
+
+describe('isPersistedStoreIntact', () => {
+    let storage: ReturnType<typeof createMemoryStorage>
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        storage = createMemoryStorage()
+    })
+
+    it.each([
+        ['nothing is stored', null],
+        ['the blob restores', stored({ items: ['a'] }, 2)],
+    ])('is true when %s', (_case, raw) => {
+        if (raw !== null) storage.setItem(NAME, raw)
+
+        createItemsStore(storage, {})
+
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(true)
+    })
+
+    it('stays false after a quarantine, when later launches hydrate cleanly on defaults', async () => {
+        storage.setItem(NAME, '{not json')
+        const store = createItemsStore(storage, {})
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
+
+        store.getState().add('fresh')
+        await store.persist.rehydrate()
+
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
+    })
+
+    it('is false while writes are blocked, until a hydration reads the blob', async () => {
+        storage.setItem(NAME, stored({ items: ['a'] }, 2))
+        let isReadable = false
+        const flaky = {
+            ...storage,
+            getItem: (key: string) => {
+                if (key === NAME && !isReadable) throw new Error('locked')
+                return storage.getItem(key)
+            },
+        }
+        const store = createItemsStore(flaky, {})
+        expect(isPersistedStoreIntact(flaky, NAME)).toBe(false)
+
+        isReadable = true
+        await store.persist.rehydrate()
+
+        expect(isPersistedStoreIntact(flaky, NAME)).toBe(true)
+    })
+
+    it('is false when the quarantine record cannot be read', () => {
+        storage.setItem(quarantineKeyFor(NAME), 'garbage')
+
+        expect(isPersistedStoreIntact(storage, NAME)).toBe(false)
+    })
+
+    // A storage that verifies its records reads a rejected one as absent.
+    it('is false when the blob is listed but reads as absent', () => {
+        storage.setItem(NAME, stored({ items: ['a'] }, 2))
+        const rejecting = {
+            ...storage,
+            getItem: (key: string) =>
+                key === NAME ? null : storage.getItem(key),
+        }
+
+        createItemsStore(rejecting, {})
+
+        expect(isPersistedStoreIntact(rejecting, NAME)).toBe(false)
+    })
+
+    it('is false, without throwing, when the blob can no longer be read', () => {
+        const throwing = {
+            ...storage,
+            getItem: (key: string) => {
+                if (key === NAME) throw new Error('locked')
+                return storage.getItem(key)
+            },
+        }
+
+        expect(isPersistedStoreIntact(throwing, NAME)).toBe(false)
+    })
+
+    it('is false, without throwing, when the keys cannot be listed', () => {
+        const throwing = {
+            ...storage,
+            getAllKeys: (): string[] => {
+                throw new Error('locked')
+            },
+        }
+
+        expect(isPersistedStoreIntact(throwing, NAME)).toBe(false)
     })
 })
 

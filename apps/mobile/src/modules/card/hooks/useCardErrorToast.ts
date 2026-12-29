@@ -21,6 +21,7 @@ import {
     CardCreateUnavailableError,
     CardEarlierTransactionPendingError,
     CardEscrowNotConfiguredError,
+    CardEscrowOtherNetworkError,
     CardOwnershipProofRejectedError,
     CardSetupIncompleteError,
     describeCardChainError,
@@ -190,6 +191,12 @@ export const resolveCardErrorCopy = (
             bodyKey: i18nKey(
                 'peraCard.setup_status.create_card_unavailable_body',
             ),
+        }
+    }
+    if (error instanceof CardEscrowOtherNetworkError) {
+        return {
+            titleKey: i18nKey('peraCard.escrow_other_network.title'),
+            bodyKey: i18nKey('peraCard.escrow_other_network.body'),
         }
     }
     if (
