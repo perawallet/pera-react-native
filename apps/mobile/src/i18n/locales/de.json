@@ -981,7 +981,8 @@
     "camera_tab": {
         "account_imported_title": "Konto importiert",
         "backup_restored_title": "Backup wiederhergestellt",
-        "body": "Du kannst diesen Tab schließen und zur Erweiterung zurückkehren."
+        "body": "Du kannst diesen Tab schließen und zur Erweiterung zurückkehren.",
+        "device_synced_title": "Auf diesem Gerät ist alles erledigt"
     },
     "chart": {
         "one_day": {
@@ -1117,15 +1118,21 @@
         },
         "sync_devices": {
             "title": "Mit anderen Geräten synchronisieren",
-            "description": "Scanne diesen QR-Code mit deinem anderen Gerät und gib dann den soeben gewählten Code ein, um mit der Synchronisierung zu beginnen.",
-            "warning": "Ein Foto dieses QR-Codes lässt sich mit genug Zeit knacken. Lass niemanden ihn fotografieren und teile deinen 6-stelligen Code nicht.",
+            "offer_description": "Wähle auf deinem neuen Gerät, ein Backup per QR-Code wieder\u00ADherzustellen, und scanne dann diesen.",
+            "offer_button": "Neues Gerät scannen",
+            "no_camera_hint": "Wenn eines deiner Geräte keine Kamera hat, stelle das Backup auf dem neuen Gerät stattdessen mit deiner Passphrase und deinem Backup-Schlüssel wieder her.",
+            "code_title": "Gib diesen Code auf deinem neuen Gerät ein",
+            "code_description": "Tippe danach den 6-stelligen Code ein, den dein neues Gerät anzeigt. Fahre nur fort, wenn dieses Gerät dir gehört und vor dir liegt.",
+            "code_error": "Dieser Code stimmt nicht. Prüfe ihn auf deinem neuen Gerät und versuche es erneut.",
+            "reply_title": "Scanne dies mit deinem neuen Gerät",
+            "reply_description": "Dieser letzte QR-Code schließt die Einrichtung ab. Er funktioniert nur auf dem Gerät, das du gerade bestätigt hast.",
+            "mismatch_title": "Die Codes stimmen nicht überein",
+            "mismatch_body": "Es wurde nichts gesendet. Möglicherweise versucht ein anderes Gerät, an dein Backup zu kommen. Beginne von vorn und scanne nur Codes, die deine eigenen Geräte anzeigen.",
+            "restart_button": "Neu beginnen",
+            "invalid_request_body": "Scanne den QR-Code, den dein neues Gerät anzeigt.",
+            "wrong_attempt_title": "Dieser QR-Code stammt aus einem anderen Versuch",
+            "wrong_attempt_body": "Beginne auf deinem neuen Gerät von vorn und scanne den ersten QR-Code, der hier angezeigt wird.",
             "error": "Auf diesem Gerät konnte kein QR-Code zur Synchronisierung erstellt werden."
-        },
-        "encryption_code": {
-            "setup_title": "Einmal-Code erstellen",
-            "confirm_title": "Code erneut eingeben",
-            "setup_description": "Dieser 6-stellige Code schützt nur diesen QR-Code und ist nicht deine Pera-PIN. Behalte ihn für dich; du gibst ihn nach dem Scannen auf dem anderen Gerät ein.",
-            "confirm_description": "Gib dieselben 6 Ziffern noch einmal ein, um sie zu bestätigen."
         },
         "accounts": {
             "title": "Konten",
@@ -1329,7 +1336,19 @@
             "invalid_qr_body": "Scanne den Code, den „Mit anderen Geräten synchronisieren“ auf deinem anderen Gerät anzeigt.",
             "unsupported_version_title": "Aktualisiere Pera, um fortzufahren",
             "unsupported_version_body": "Dieser QR-Code wurde mit einer neueren Version von Pera erstellt.",
-            "code_description": "Gib den Einmal-Code ein, der auf dem Gerät mit dem QR-Code erstellt wurde, nicht deine Pera-PIN."
+            "code_description": "Tippe den Code ein, den dein anderes Gerät anzeigt. Es ist nicht deine Pera-PIN.",
+            "request_title": "Zeige dies deinem anderen Gerät",
+            "request_description": "Tippe auf deinem anderen Gerät auf „Neues Gerät scannen“ und scanne diesen QR-Code. Danach zeigt es einen 6-stelligen Code an.",
+            "request_button": "Code eingeben",
+            "check_title": "Gib diesen Code auf deinem anderen Gerät ein",
+            "check_description": "Fahre erst fort, wenn dein anderes Gerät ihn akzeptiert und einen neuen QR-Code anzeigt. Wenn dort steht, dass die Codes nicht übereinstimmen, beginne von vorn.",
+            "check_button": "Letzten Code scannen",
+            "check_retry_button": "Code erneut eingeben",
+            "restart_button": "Neu beginnen",
+            "wrong_attempt_title": "Dieser QR-Code stammt aus einem anderen Versuch",
+            "wrong_attempt_body": "Beginne auf beiden Geräten von vorn.",
+            "outdated_version_title": "Aktualisiere Pera auf deinem anderen Gerät",
+            "outdated_version_body": "Dieser QR-Code wurde mit einer älteren Version von Pera erstellt. Aktualisiere Pera auf dem Gerät, das ihn anzeigt, und versuche es dann erneut."
         },
         "intro": {
             "badge": "CLOUD-BACKUP",

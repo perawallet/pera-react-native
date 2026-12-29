@@ -196,8 +196,7 @@ export const createBackupSyncSender = (): BackupSyncSender => {
             // One key per session, or a second could be picked to fit the code.
             if (receiverKey) throw new BackupSyncPairingStateError()
             receiverKey = qr.receiverKey
-            // Drawn only now that both keys are fixed, so neither can be
-            // searched for one that fits it.
+            // Drawn after the keys are fixed, so neither can be picked to fit.
             code = toCode(uniformIntBelow(CODE_SPACE))
             return code
         },

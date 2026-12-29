@@ -10,67 +10,70 @@
  limitations under the License
  */
 
-import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import {
-    BackupSyncQrError,
-    BackupSyncQrUnsupportedVersionError,
     CloudBackupRestoreError,
+    createBackupSyncSender,
+    parseBackupSyncQr,
+    type BackupSyncReceiver,
 } from '@perawallet/wallet-core-backup'
 
 vi.mock('@utils/accountFunnel', () => ({ accountFunnel: { failed: vi.fn() } }))
 
+// The pairing sessions under test are real, sealing and opening included.
+vi.unmock('@perawallet/wallet-core-kms')
+
 const {
-    parseMock,
-    requestSheetMock,
+    receivers,
     restoreMock,
     setMnemonicMock,
     clearDraftMock,
     showToastMock,
     navigateMock,
     requirePinMock,
-    openMock,
-    closeMock,
-    modalRef,
     scannerNotifier,
-} = vi.hoisted(() => {
-    const modalRef = { setIsOpen: null as null | ((value: boolean) => void) }
-    return {
-        parseMock: vi.fn(),
-        requestSheetMock: vi.fn(),
-        restoreMock: vi.fn(),
-        setMnemonicMock: vi.fn(),
-        clearDraftMock: vi.fn(),
-        showToastMock: vi.fn(),
-        navigateMock: vi.fn(),
-        requirePinMock: vi.fn(),
-        modalRef,
-        openMock: vi.fn(() => modalRef.setIsOpen?.(true)),
-        closeMock: vi.fn(() => modalRef.setIsOpen?.(false)),
-        scannerNotifier: { current: null as unknown },
-    }
-})
+} = vi.hoisted(() => ({
+    receivers: [] as BackupSyncReceiver[],
+    restoreMock: vi.fn(),
+    setMnemonicMock: vi.fn(),
+    clearDraftMock: vi.fn(),
+    showToastMock: vi.fn(),
+    navigateMock: vi.fn(),
+    requirePinMock: vi.fn(),
+    scannerNotifier: { current: null as unknown },
+}))
 
 let restoreCallbacks: {
     onSuccess: () => void
     onError: (error: unknown) => void
 }
 
-vi.mock('@perawallet/wallet-core-backup', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    parseBackupSyncQrEnvelope: parseMock,
-    useCloudBackupRestoreDraftStore: (selector: (state: unknown) => unknown) =>
-        selector({
-            setMnemonic: setMnemonicMock,
-            clearDraft: clearDraftMock,
-        }),
-    usePrepareCloudBackupRestoreMutation: (
-        options: typeof restoreCallbacks,
-    ) => {
-        restoreCallbacks = options
-        return { mutate: restoreMock, isPending: false }
-    },
-}))
+vi.mock('@perawallet/wallet-core-backup', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('@perawallet/wallet-core-backup')>()
+    return {
+        ...actual,
+        createBackupSyncReceiver: (raw: string) => {
+            const session = actual.createBackupSyncReceiver(raw)
+            vi.spyOn(session, 'dispose')
+            receivers.push(session)
+            return session
+        },
+        useCloudBackupRestoreDraftStore: (
+            selector: (state: unknown) => unknown,
+        ) =>
+            selector({
+                setMnemonic: setMnemonicMock,
+                clearDraft: clearDraftMock,
+            }),
+        usePrepareCloudBackupRestoreMutation: (
+            options: typeof restoreCallbacks,
+        ) => {
+            restoreCallbacks = options
+            return { mutate: restoreMock, isPending: false }
+        },
+    }
+})
 vi.mock('@components/QRScannerView', () => ({ scannerNotifier }))
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({ navigate: navigateMock }),
@@ -83,26 +86,6 @@ vi.mock('@modules/security', () => ({
         requirePinVerification: requirePinMock,
     }),
 }))
-// Real state, spied entry points: the close must be observably ordered against
-// the sheet request, which a plain `isOpen` assertion cannot see.
-vi.mock('@hooks/useModalState', async () => {
-    const { useState } = await import('react')
-    return {
-        useModalState: (initialOpen = false) => {
-            const [isOpen, setIsOpen] = useState(initialOpen)
-            modalRef.setIsOpen = setIsOpen
-            return {
-                isOpen,
-                open: openMock,
-                close: closeMock,
-                toggle: () => setIsOpen(current => !current),
-            }
-        },
-    }
-})
-vi.mock('@modules/bottom-sheet', () => ({
-    useBottomSheet: () => ({ request: requestSheetMock }),
-}))
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({ showToast: showToastMock }),
 }))
@@ -112,59 +95,79 @@ vi.mock('@hooks/useLanguage', () => ({
             options ? `${key}:${JSON.stringify(options)}` : key,
     }),
 }))
-vi.mock('../../../components/BackupCodeSheet', () => ({
-    BackupCodeSheet: () => null,
-}))
 
 import { useCloudBackupRestoreScanScreen } from '../useCloudBackupRestoreScanScreen'
 
+const SALT = 'q311Z4ReDNWpMVuH8XdvSw=='
 const ARGON2ID = {
     timeCost: 3,
     memoryCost: 256,
     parallelism: 1,
     outputLength: 32,
 }
-
-const CONTENTS = {
-    mnemonic: 'w1 w2 w3',
-    backupSalt: 'SALT',
-    argon2id: ARGON2ID,
-}
-
 const restartScanning = vi.fn()
 
 const renderScanScreen = () =>
     renderHook(() => useCloudBackupRestoreScanScreen())
+type Screen = ReturnType<typeof renderScanScreen>['result']
+
+const scan = async (result: Screen, raw: string) => {
+    act(() => result.current.handleOpenScanner())
+    await act(() => result.current.handleScanned(raw, restartScanning))
+}
+
+const requestOf = (result: Screen): string => {
+    const { step } = result.current
+    if (step.name !== 'request') throw new Error(`on step ${step.name}`)
+    return step.qr
+}
+
+/** Runs the exchange up to the check step, with the old device confirmed. */
+const reachCheckStep = async (result: Screen) => {
+    const sender = createBackupSyncSender()
+    await scan(result, sender.offer)
+    const code = sender.receiveRequest(requestOf(result))
+    act(() => result.current.handleEnterCode())
+    act(() => result.current.handleCodeComplete(code))
+    const { step } = result.current
+    if (step.name !== 'check') throw new Error(`on step ${step.name}`)
+    expect(sender.confirmCheckCode(step.checkCode)).toBe('confirmed')
+    return {
+        sender,
+        reply: sender.sealReply({
+            mnemonic: 'w1 w2 w3',
+            backupSalt: SALT,
+        }),
+    }
+}
 
 describe('useCloudBackupRestoreScanScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        receivers.length = 0
         scannerNotifier.current = null
-        parseMock.mockReturnValue({ version: 1 })
-        requestSheetMock.mockResolvedValue(CONTENTS)
         requirePinMock.mockResolvedValue(true)
     })
 
     test('keeps the camera closed until the user asks for it, so the instructions are readable', () => {
         const { result } = renderScanScreen()
 
+        expect(result.current.step).toEqual({ name: 'start' })
         expect(result.current.isScannerVisible).toBe(false)
 
         act(() => result.current.handleOpenScanner())
-
         expect(result.current.isScannerVisible).toBe(true)
+
+        act(() => result.current.handleCloseScanner())
+        expect(result.current.isScannerVisible).toBe(false)
     })
 
     test('toasts over the live camera and keeps scanning for a non-backup QR', async () => {
         const notifier = { showNotification: vi.fn() }
         scannerNotifier.current = notifier
-        parseMock.mockImplementation(() => {
-            throw new BackupSyncQrError()
-        })
         const { result } = renderScanScreen()
-        act(() => result.current.handleOpenScanner())
 
-        await act(() => result.current.handleScanned('junk', restartScanning))
+        await scan(result, 'junk')
 
         expect(showToastMock).toHaveBeenCalledWith(
             {
@@ -175,88 +178,136 @@ describe('useCloudBackupRestoreScanScreen', () => {
             { notifier },
         )
         expect(restartScanning).toHaveBeenCalled()
-        expect(requestSheetMock).not.toHaveBeenCalled()
         expect(result.current.isScannerVisible).toBe(true)
+        expect(result.current.step).toEqual({ name: 'start' })
     })
 
-    test('names an unsupported version distinctly', async () => {
-        parseMock.mockImplementation(() => {
-            throw new BackupSyncQrUnsupportedVersionError(99)
-        })
+    test('asks to update the other device for a version 1 QR, without asking for a code', async () => {
         const { result } = renderScanScreen()
+        const released = JSON.stringify({
+            v: 1,
+            t: 'backup-sync',
+            kdf: { salt: SALT },
+            payload: 'c2VhbGVk',
+        })
 
-        await act(() => result.current.handleScanned('newer', restartScanning))
+        await scan(result, released)
 
         expect(showToastMock).toHaveBeenCalledWith(
             expect.objectContaining({
-                title: 'cloud_backup.restore_scan.unsupported_version_title',
-                body: 'cloud_backup.restore_scan.unsupported_version_body',
+                title: 'cloud_backup.restore_scan.outdated_version_title',
+                body: 'cloud_backup.restore_scan.outdated_version_body',
             }),
             expect.anything(),
         )
-        expect(restartScanning).toHaveBeenCalled()
+        expect(result.current.step).toEqual({ name: 'start' })
+        expect(requirePinMock).not.toHaveBeenCalled()
     })
 
-    test('verifies the PIN, then writes the phrase before restoring with the envelope salt and config', async () => {
+    test('answers an offer with a request and closes the camera', async () => {
         const { result } = renderScanScreen()
-        act(() => result.current.handleOpenScanner())
 
-        await act(() =>
-            result.current.handleScanned('ENVELOPE', restartScanning),
-        )
+        await scan(result, createBackupSyncSender().offer)
 
+        expect(parseBackupSyncQr(requestOf(result)).step).toBe('request')
+        expect(result.current.isScannerVisible).toBe(false)
+    })
+
+    test('verifies the PIN, then writes the phrase before restoring with the sealed salt and config', async () => {
+        const { result } = renderScanScreen()
+        const { reply } = await reachCheckStep(result)
+
+        await scan(result, reply)
+
+        expect(result.current.isScannerVisible).toBe(false)
         expect(requirePinMock).toHaveBeenCalledTimes(1)
         expect(setMnemonicMock).toHaveBeenCalledWith(['w1', 'w2', 'w3'])
-        // The envelope's own config, not the build default: a backup made
-        // under other parameters derives a different backupId otherwise.
         expect(restoreMock).toHaveBeenCalledWith({
-            salt: 'SALT',
+            salt: SALT,
             argon2id: ARGON2ID,
             credentialsConfirmed: false,
         })
         expect(setMnemonicMock.mock.invocationCallOrder[0]).toBeLessThan(
             restoreMock.mock.invocationCallOrder[0]!,
         )
-        expect(result.current.isScannerVisible).toBe(false)
-    })
-
-    // The sheet renders below the camera's own OS window, so asking for the
-    // code before the camera is gone leaves the user staring at a live frame.
-    test('closes the camera before asking for the code', async () => {
-        const { result } = renderScanScreen()
-        act(() => result.current.handleOpenScanner())
-
-        await act(() =>
-            result.current.handleScanned('ENVELOPE', restartScanning),
-        )
-
-        expect(closeMock.mock.invocationCallOrder[0]!).toBeLessThan(
-            requestSheetMock.mock.invocationCallOrder[0]!,
-        )
     })
 
     test('neither keeps the phrase nor restores when the PIN is not verified', async () => {
         requirePinMock.mockResolvedValue(false)
         const { result } = renderScanScreen()
+        const { reply } = await reachCheckStep(result)
 
-        await act(() =>
-            result.current.handleScanned('ENVELOPE', restartScanning),
-        )
+        await scan(result, reply)
 
         expect(setMnemonicMock).not.toHaveBeenCalled()
         expect(restoreMock).not.toHaveBeenCalled()
+        expect(result.current.step.name).toBe('check')
     })
 
-    test('resumes scanning and does not restore when the code sheet is cancelled', async () => {
-        requestSheetMock.mockResolvedValue(undefined)
+    test('opens the same reply again after a restore fails', async () => {
         const { result } = renderScanScreen()
-
-        await act(() =>
-            result.current.handleScanned('ENVELOPE', restartScanning),
+        const { reply } = await reachCheckStep(result)
+        await scan(result, reply)
+        act(() =>
+            restoreCallbacks.onError(new CloudBackupRestoreError('UNKNOWN')),
         )
 
-        expect(restoreMock).not.toHaveBeenCalled()
+        await scan(result, reply)
+
+        expect(restoreMock).toHaveBeenCalledTimes(2)
+        expect(receivers[0]!.dispose).not.toHaveBeenCalled()
+    })
+
+    test('keeps scanning on the check step for a QR that is not the reply', async () => {
+        const { result } = renderScanScreen()
+        await reachCheckStep(result)
+
+        await scan(result, 'junk')
+
+        expect(restartScanning).toHaveBeenCalled()
         expect(result.current.isScannerVisible).toBe(true)
+        expect(result.current.step.name).toBe('check')
+    })
+
+    test('starts over with new keys when the check step scans an offer', async () => {
+        const { result } = renderScanScreen()
+        await reachCheckStep(result)
+
+        await scan(result, createBackupSyncSender().offer)
+
+        expect(result.current.step.name).toBe('request')
+        expect(receivers).toHaveLength(2)
+        expect(receivers[0]!.dispose).toHaveBeenCalled()
+    })
+
+    test('lets the code be entered again from the check step', async () => {
+        const { result } = renderScanScreen()
+        await reachCheckStep(result)
+
+        act(() => result.current.handleEnterCode())
+
+        expect(result.current.step).toEqual({ name: 'code' })
+    })
+
+    test('goes back to the start on restart', async () => {
+        const { result } = renderScanScreen()
+        await scan(result, createBackupSyncSender().offer)
+
+        act(() => result.current.handleRestart())
+
+        expect(result.current.step).toEqual({ name: 'start' })
+        expect(receivers[0]!.dispose).toHaveBeenCalled()
+    })
+
+    test('disposes the session and clears the draft on unmount', async () => {
+        const { result, unmount } = renderScanScreen()
+        await scan(result, createBackupSyncSender().offer)
+        expect(clearDraftMock).not.toHaveBeenCalled()
+
+        unmount()
+
+        expect(receivers[0]!.dispose).toHaveBeenCalled()
+        expect(clearDraftMock).toHaveBeenCalled()
     })
 
     test('opens the account choice once the backup is downloaded', () => {

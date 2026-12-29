@@ -38,6 +38,7 @@ describe('useFinishCameraTab (web)', () => {
         ['scan', 'account-imported'],
         ['backup-restore-scan', 'backup-restored'],
         ['backup-setup', 'backup-enabled'],
+        ['backup-sync-devices', 'device-synced'],
         ['recover-qr', 'account-imported'],
     ])('in a %s tab, shows the %s result', (flow, expected) => {
         consumedFlow.current = flow

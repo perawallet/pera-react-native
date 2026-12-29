@@ -981,7 +981,8 @@
     "camera_tab": {
         "account_imported_title": "Hesap içe aktarıldı",
         "backup_restored_title": "Yedekleme geri yüklendi",
-        "body": "Bu sekmeyi kapatıp eklentiye dönebilirsin."
+        "body": "Bu sekmeyi kapatıp eklentiye dönebilirsin.",
+        "device_synced_title": "Bu cihazdaki işlem tamam"
     },
     "paste_link": {
         "title": "Bağlantı yapıştır",
@@ -1125,15 +1126,21 @@
         },
         "sync_devices": {
             "title": "Diğer cihazlarla eşitle",
-            "description": "Bu QR kodunu diğer cihazınla tara, sonra eşitlemeye başlamak için az önce belirlediğin kodu gir.",
-            "warning": "Bu QR kodunun fotoğrafı yeterli zamanla kırılabilir. Kimsenin fotoğrafını çekmesine izin verme ve 6 haneli kodunu paylaşma.",
+            "offer_description": "Yeni cihazında, bir yedeklemeyi QR kodu tarayarak geri yüklemeyi seç, ardından bu kodu tara.",
+            "offer_button": "Yeni cihazı tara",
+            "no_camera_hint": "Cihazlarından birinde kamera yoksa, yeni cihazda yedekleme ifaden ve şifreleme anahtarınla geri yükle.",
+            "code_title": "Bu kodu yeni cihazına gir",
+            "code_description": "Sonra yeni cihazının gösterdiği 6 haneli kodu yaz. Yalnızca o cihaz seninse ve önündeyse devam et.",
+            "code_error": "Bu kod eşleşmiyor. Yeni cihazından kontrol et ve tekrar dene.",
+            "reply_title": "Bunu yeni cihazınla tara",
+            "reply_description": "Bu son QR kodu kurulumu tamamlar. Yalnızca az önce onayladığın cihazda çalışır.",
+            "mismatch_title": "Kodlar eşleşmiyor",
+            "mismatch_body": "Hiçbir şey gönderilmedi. Başka bir cihaz yedeklemeni ele geçirmeye çalışıyor olabilir. Baştan başla ve yalnızca kendi cihazlarında gösterilen kodları tara.",
+            "restart_button": "Baştan başla",
+            "invalid_request_body": "Yeni cihazında gösterilen QR kodunu tara.",
+            "wrong_attempt_title": "Bu QR kodu başka bir denemeye ait",
+            "wrong_attempt_body": "Yeni cihazında baştan başla ve burada gösterilen ilk QR kodunu tara.",
             "error": "Bu cihazda eşitleme QR kodu oluşturulamadı."
-        },
-        "encryption_code": {
-            "setup_title": "Tek kullanımlık kod",
-            "confirm_title": "Kodunu tekrar gir",
-            "setup_description": "Bu 6 haneli kod yalnızca bu QR kodunu korur; Pera PIN kodun değildir. Kimseyle paylaşma, taramadan sonra diğer cihazda bu kodu gireceksin.",
-            "confirm_description": "Onaylamak için aynı 6 haneyi tekrar gir."
         },
         "accounts": {
             "title": "Hesaplar",
@@ -1337,7 +1344,19 @@
             "invalid_qr_body": "Diğer cihazında “Diğer cihazlarla eşitle” seçeneğinin gösterdiği kodu tara.",
             "unsupported_version_title": "Devam etmek için Pera’yı güncelle",
             "unsupported_version_body": "Bu QR kodu, Pera’nın daha yeni bir sürümüyle oluşturulmuş.",
-            "code_description": "QR kodunu gösteren cihazda oluşturulan tek kullanımlık kodu gir, Pera PIN kodunu değil."
+            "code_description": "Diğer cihazında gösterilen kodu yaz. Bu, Pera PIN kodun değil.",
+            "request_title": "Bunu diğer cihazına göster",
+            "request_description": "Diğer cihazında “Yeni cihazı tara” seçeneğine dokun ve bu QR kodunu tara. Ardından 6 haneli bir kod gösterir.",
+            "request_button": "Kodu gir",
+            "check_title": "Bu kodu diğer cihazına gir",
+            "check_description": "Yalnızca diğer cihazın kodu kabul edip yeni bir QR kodu gösterdiğinde devam et. Kodların eşleşmediğini söylüyorsa baştan başla.",
+            "check_button": "Son kodu tara",
+            "check_retry_button": "Kodu tekrar gir",
+            "restart_button": "Baştan başla",
+            "wrong_attempt_title": "Bu QR kodu başka bir denemeye ait",
+            "wrong_attempt_body": "Her iki cihazda da baştan başla.",
+            "outdated_version_title": "Diğer cihazındaki Pera’yı güncelle",
+            "outdated_version_body": "Bu QR kodu, Pera’nın daha eski bir sürümüyle oluşturulmuş. Kodu gösteren cihazda Pera’yı güncelle, sonra tekrar dene."
         },
         "intro": {
             "badge": "BULUT YEDEKLEME",

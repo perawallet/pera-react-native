@@ -10,7 +10,4 @@
  limitations under the License
  */
 
-export {
-    SyncDevicesQrSheet,
-    type SyncDevicesQrSheetProps,
-} from './SyncDevicesQrSheet'
+export { SyncQrCode, type SyncQrCodeProps } from './SyncQrCode'

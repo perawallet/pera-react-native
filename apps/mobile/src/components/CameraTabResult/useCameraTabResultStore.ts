@@ -17,6 +17,7 @@ export type CameraTabResult =
     | 'account-imported'
     | 'backup-restored'
     | 'backup-enabled'
+    | 'device-synced'
     | 'import-failed'
 
 type CameraTabResultState = {

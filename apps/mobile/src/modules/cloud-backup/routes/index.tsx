@@ -35,6 +35,7 @@ import { CloudBackupPasskeysReviewScreen } from '../screens/CloudBackupPasskeysR
 import { CloudBackupRestorePassphraseScreen } from '../screens/CloudBackupRestorePassphraseScreen'
 import { CloudBackupRestoreEncryptionKeyScreen } from '../screens/CloudBackupRestoreEncryptionKeyScreen'
 import { CloudBackupRestoreScanScreen } from '../screens/CloudBackupRestoreScanScreen'
+import { CloudBackupSyncDevicesScreen } from '../screens/CloudBackupSyncDevicesScreen'
 import { useCloudBackupInitialRoute } from '../hooks/useCloudBackupInitialRoute'
 import type { CloudBackupStackParamList } from './types'
 import { CloudBackupRestoreSelectAccountsRoute } from './CloudBackupRestoreSelectAccountsRoute'
@@ -102,6 +103,13 @@ export const CloudBackupStackNavigator = () => {
                     title: 'cloud_backup.overview.title',
                 }}
                 component={CloudBackupOverviewScreen}
+            />
+            <CloudBackupStack.Screen
+                name='CloudBackupSyncDevices'
+                options={{
+                    title: '',
+                }}
+                component={CloudBackupSyncDevicesScreen}
             />
             <CloudBackupStack.Screen
                 name='CloudBackupConfirmCredentials'
