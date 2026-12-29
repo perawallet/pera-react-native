@@ -97,13 +97,17 @@ has held.
   lose it. It waits for the review sheet to close, which after a failed
   submission is when the person leaves it.
 
-Because silence is the evidence, a page frozen past the timeout, or one that
-suppresses its receipt, gets a notice it should not have. That is why the
-signature text never suggests signing again.
+Because silence is the evidence, a page silent past the timeout is treated as
+gone. That is why the signature text never suggests signing again.
+
+An EVM send of unknown outcome is still answered with its hash, so the answer
+carries that it is unconfirmed, and the notice never calls it sent.
 
 Not covered:
 
-- A reload, or a move to another page of the same site, counts as still there.
+- On a phone, a reload or a move to another page of the same site counts as
+  still there. In the extension both normally drop the port, so they count as
+  gone.
 - The app being closed before the notice opens.
 - Connection and network switch approvals, `wallet_watchAsset`, WalletConnect
   pairings opened from a page (they answer over the relay), and dApps the
