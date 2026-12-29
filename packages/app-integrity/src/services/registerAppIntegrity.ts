@@ -13,6 +13,7 @@
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
+    type AppError,
     deferToNextCycle,
     isConnectivityError,
     logger,
@@ -25,6 +26,7 @@ import { useAppIntegrityStore } from '../store'
 import type { AppIntegrityStatus, AttestPayload } from '../models'
 import {
     PlayIntegrityInternalError,
+    PlayIntegrityServiceDiedError,
     PlayStoreUnavailableError,
 } from '../errors'
 import { getValidIntegrityToken } from './getValidIntegrityToken'
@@ -76,11 +78,11 @@ let lastSettledAt = 0
 let lastStatus: Nullable<AppIntegrityStatus> = null
 // Failures in a row that spent an attestation; an offline attempt spends none.
 let failureStreak = 0
-// A -100 opening a streak is logged as expected; the next failure of that streak is the "keeps failing" report.
-let streakOpenedOnInternalError = false
+// A transient Play failure opening a streak is logged as expected; the next failure of that streak is the "keeps failing" report.
+let streakOpenedOnTransientError = false
 
-/** Wait before the one retry of a Play Integrity -100. */
-export const PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS = 1000
+/** Wait before the one retry of a transient Play failure. */
+export const PLAY_INTEGRITY_RETRY_DELAY_MS = 1000
 
 // Play Integrity -2 and -9, as `@expo/app-integrity` codes them.
 const PLAY_STORE_UNAVAILABLE_CODES: readonly string[] = [
@@ -90,6 +92,8 @@ const PLAY_STORE_UNAVAILABLE_CODES: readonly string[] = [
 
 const PLAY_INTEGRITY_NETWORK_ERROR_CODE = 'ERR_APP_INTEGRITY_NETWORK_ERROR'
 const PLAY_INTEGRITY_INTERNAL_ERROR_CODE = 'ERR_APP_INTEGRITY_INTERNAL_ERROR'
+const PLAY_INTEGRITY_UNKNOWN_CODE = 'ERR_APP_INTEGRITY_UNKNOWN'
+const PLAY_SERVICE_DIED_MESSAGE = 'Binder has died'
 
 const readNativeIntegrityCode = (error: unknown): Optional<string> => {
     if (!(error instanceof Error)) return undefined
@@ -119,35 +123,59 @@ export const isPlayIntegrityNetworkError = (error: unknown): boolean =>
 export const isPlayIntegrityInternalError = (error: unknown): boolean =>
     readNativeIntegrityCode(error) === PLAY_INTEGRITY_INTERNAL_ERROR_CODE
 
+/**
+ * The Play Store process died while the call was pending. Play rejects with a
+ * plain RemoteException, which gets the catch-all code that iOS uses too, so
+ * only the message tells it apart.
+ */
+export const isPlayIntegrityServiceDiedError = (error: unknown): boolean => {
+    if (readNativeIntegrityCode(error) !== PLAY_INTEGRITY_UNKNOWN_CODE) {
+        return false
+    }
+    const { message } = error as { message?: unknown }
+    return (
+        typeof message === 'string' &&
+        message.includes(PLAY_SERVICE_DIED_MESSAGE)
+    )
+}
+
+const toTransientPlayIntegrityError = (error: unknown): Optional<AppError> => {
+    if (isPlayIntegrityInternalError(error))
+        return new PlayIntegrityInternalError(toError(error))
+    if (isPlayIntegrityServiceDiedError(error))
+        return new PlayIntegrityServiceDiedError(toError(error))
+    return undefined
+}
+
 // The challenge is only hashed into the request on Android and isn't consumed until attestDevice, so it can be attested again as is.
-const withInternalErrorRetry = async <T>(
+const withTransientErrorRetry = async <T>(
     attempt: () => Promise<T>,
 ): Promise<T> => {
     try {
         return await attempt()
     } catch (error) {
-        if (!isPlayIntegrityInternalError(error)) throw error
-        logger.error(new PlayIntegrityInternalError(toError(error)), {
+        const transientError = toTransientPlayIntegrityError(error)
+        if (!transientError) throw error
+        logger.error(transientError, {
             step: 'registerAppIntegrity',
             isRetrying: true,
         })
-        return deferToNextCycle(
-            attempt,
-            PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS,
-        )
+        return deferToNextCycle(attempt, PLAY_INTEGRITY_RETRY_DELAY_MS)
     }
 }
 
 const toFailureReport = (
     error: unknown,
     message: string,
-    isInternalErrorExpected: boolean,
+    isTransientExpected: boolean,
 ): Error | string => {
     const code = readPlayStoreUnavailableCode(error)
     if (code !== undefined)
         return new PlayStoreUnavailableError(code, toError(error))
-    if (isInternalErrorExpected && isPlayIntegrityInternalError(error))
-        return new PlayIntegrityInternalError(toError(error))
+    const transientError = isTransientExpected
+        ? toTransientPlayIntegrityError(error)
+        : undefined
+    if (transientError) return transientError
     return error instanceof Error ? error : message
 }
 
@@ -219,7 +247,7 @@ const runRegistration = async (
             signal,
         })
 
-        const { attestation, keyId } = await withInternalErrorRetry(() =>
+        const { attestation, keyId } = await withTransientErrorRetry(() =>
             appIntegrity.attest(challenge),
         )
 
@@ -256,7 +284,7 @@ const runRegistration = async (
             deviceInstallationId,
         })
         failureStreak = 0
-        streakOpenedOnInternalError = false
+        streakOpenedOnTransientError = false
         return { status: 'success' }
     } catch (error) {
         const message = toError(error).message
@@ -285,15 +313,16 @@ const runRegistration = async (
             logger.error(toFailureReport(error, message, true), {
                 step: 'registerAppIntegrity',
             })
-            streakOpenedOnInternalError = isPlayIntegrityInternalError(error)
+            streakOpenedOnTransientError =
+                toTransientPlayIntegrityError(error) !== undefined
             failureStreak = 1
-        } else if (streakOpenedOnInternalError) {
-            // -100 kept failing across registrations, so it's no longer Google's blip.
+        } else if (streakOpenedOnTransientError) {
+            // Still failing on a later registration, so it's no longer a blip.
             logger.error(toFailureReport(error, message, false), {
                 step: 'registerAppIntegrity',
                 failureStreak,
             })
-            streakOpenedOnInternalError = false
+            streakOpenedOnTransientError = false
             failureStreak += 1
         } else {
             // A device that cannot attest fails every reattempt the same way;

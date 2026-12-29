@@ -61,13 +61,15 @@ import { MemorySecureItemService } from '../../../../../extensions/platform/src/
 import {
     isPlayIntegrityInternalError,
     isPlayIntegrityNetworkError,
-    PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS,
+    isPlayIntegrityServiceDiedError,
+    PLAY_INTEGRITY_RETRY_DELAY_MS,
     readPlayStoreUnavailableCode,
     registerAppIntegrity,
     waitForIntegrityRegistration,
 } from '../registerAppIntegrity'
 import {
     PlayIntegrityInternalError,
+    PlayIntegrityServiceDiedError,
     PlayStoreUnavailableError,
 } from '../../errors'
 import {
@@ -77,8 +79,24 @@ import {
 } from '../savedIntegrityToken'
 import { useAppIntegrityStore } from '../../store'
 
-const nativeIntegrityError = (code: string): Error =>
-    Object.assign(new Error(`[ExpoAppIntegrity]: ${code}`), { code })
+const nativeIntegrityError = (
+    code: string,
+    message = `[ExpoAppIntegrity]: ${code}`,
+): Error => Object.assign(new Error(message), { code })
+
+const SERVICE_DIED_MESSAGE =
+    '[ExpoAppIntegrity]: ExpressIntegrityService : Binder has died.'
+
+const internalError = (): Error =>
+    nativeIntegrityError('ERR_APP_INTEGRITY_INTERNAL_ERROR')
+
+const serviceDiedError = (): Error =>
+    nativeIntegrityError('ERR_APP_INTEGRITY_UNKNOWN', SERVICE_DIED_MESSAGE)
+
+const TRANSIENT_FAILURES = [
+    ['Play Integrity -100', internalError, PlayIntegrityInternalError],
+    ['a Play service death', serviceDiedError, PlayIntegrityServiceDiedError],
+] as const
 
 describe('readPlayStoreUnavailableCode', () => {
     it.each([
@@ -158,6 +176,45 @@ describe.each([
 
         expect(() => classify(error)).not.toThrow()
         expect(classify(error)).toBe(false)
+    })
+})
+
+describe('isPlayIntegrityServiceDiedError', () => {
+    it('is true for the catch-all code with the dead binder message', () => {
+        expect(isPlayIntegrityServiceDiedError(serviceDiedError())).toBe(true)
+    })
+
+    it.each([
+        ['another message', nativeIntegrityError('ERR_APP_INTEGRITY_UNKNOWN')],
+        ['the message without a code', new Error(SERVICE_DIED_MESSAGE)],
+        [
+            'the message with another code',
+            nativeIntegrityError(
+                'ERR_APP_INTEGRITY_NETWORK_ERROR',
+                SERVICE_DIED_MESSAGE,
+            ),
+        ],
+        [
+            'a non-string message',
+            Object.assign(nativeIntegrityError('ERR_APP_INTEGRITY_UNKNOWN'), {
+                message: undefined,
+            }),
+        ],
+        ['a string rejection', SERVICE_DIED_MESSAGE],
+    ])('is false for %s', (_, error) => {
+        expect(isPlayIntegrityServiceDiedError(error)).toBe(false)
+    })
+
+    it('is false when reading the code throws', () => {
+        const error = new Error(SERVICE_DIED_MESSAGE)
+        Object.defineProperty(error, 'code', {
+            get: () => {
+                throw new Error('accessor failed')
+            },
+        })
+
+        expect(() => isPlayIntegrityServiceDiedError(error)).not.toThrow()
+        expect(isPlayIntegrityServiceDiedError(error)).toBe(false)
     })
 })
 
@@ -301,17 +358,22 @@ describe('registerAppIntegrity', () => {
         },
     )
 
-    it('still logs an unknown code as an error', async () => {
-        const native = nativeIntegrityError('ERR_APP_INTEGRITY_SOMETHING_NEW')
-        providerMock.appIntegrity.attest.mockRejectedValueOnce(native)
+    it.each(['ERR_APP_INTEGRITY_SOMETHING_NEW', 'ERR_APP_INTEGRITY_UNKNOWN'])(
+        'still logs %s with an unknown message as an error',
+        async code => {
+            const native = nativeIntegrityError(code)
+            providerMock.appIntegrity.attest.mockRejectedValueOnce(native)
 
-        await registerAppIntegrity({ deployment: 'live' })
+            await registerAppIntegrity({ deployment: 'live' })
 
-        expect(loggerMocks.error).toHaveBeenCalledWith(native, {
-            step: 'registerAppIntegrity',
-        })
-        expect(isExpectedError(loggerMocks.error.mock.calls[0][0])).toBe(false)
-    })
+            expect(loggerMocks.error).toHaveBeenCalledWith(native, {
+                step: 'registerAppIntegrity',
+            })
+            expect(isExpectedError(loggerMocks.error.mock.calls[0][0])).toBe(
+                false,
+            )
+        },
+    )
 
     it('treats Play Integrity -3 as the device being offline', async () => {
         providerMock.appIntegrity.attest.mockRejectedValueOnce(
@@ -328,10 +390,7 @@ describe('registerAppIntegrity', () => {
         )
     })
 
-    describe('Play Integrity -100', () => {
-        const internalError = () =>
-            nativeIntegrityError('ERR_APP_INTEGRITY_INTERNAL_ERROR')
-
+    describe('transient Play failures', () => {
         beforeEach(() => {
             vi.useFakeTimers()
         })
@@ -343,78 +402,126 @@ describe('registerAppIntegrity', () => {
         const settle = async (
             registration: ReturnType<typeof registerAppIntegrity>,
         ) => {
-            await vi.advanceTimersByTimeAsync(
-                PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS,
-            )
+            await vi.advanceTimersByTimeAsync(PLAY_INTEGRITY_RETRY_DELAY_MS)
             return registration
         }
 
-        it('is attested again with the same challenge after the delay, and logs the first failure as expected', async () => {
-            providerMock.appIntegrity.attest.mockRejectedValueOnce(
-                internalError(),
-            )
+        describe.each(TRANSIENT_FAILURES)(
+            '%s',
+            (_, transientError, ExpectedError) => {
+                it('is attested again with the same challenge after the delay, and logs the first failure as expected', async () => {
+                    providerMock.appIntegrity.attest.mockRejectedValueOnce(
+                        transientError(),
+                    )
 
-            const registration = registerAppIntegrity({ deployment: 'live' })
-            await vi.advanceTimersByTimeAsync(
-                PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS - 1,
-            )
-            expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(1)
-            const result = await settle(registration)
+                    const registration = registerAppIntegrity({
+                        deployment: 'live',
+                    })
+                    await vi.advanceTimersByTimeAsync(
+                        PLAY_INTEGRITY_RETRY_DELAY_MS - 1,
+                    )
+                    expect(
+                        providerMock.appIntegrity.attest,
+                    ).toHaveBeenCalledTimes(1)
+                    const result = await settle(registration)
 
-            expect(result.status).toBe('success')
-            expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
-            expect(providerMock.appIntegrity.attest).toHaveBeenNthCalledWith(
-                2,
-                'challenge-1',
-            )
-            expect(requestChallengeMock).toHaveBeenCalledOnce()
-            expect(loggerMocks.error).toHaveBeenCalledOnce()
-            const logged = loggerMocks.error.mock.calls[0][0]
-            expect(logged).toBeInstanceOf(PlayIntegrityInternalError)
-            expect(isExpectedError(logged)).toBe(true)
-        })
+                    expect(result.status).toBe('success')
+                    expect(
+                        providerMock.appIntegrity.attest,
+                    ).toHaveBeenCalledTimes(2)
+                    expect(
+                        providerMock.appIntegrity.attest,
+                    ).toHaveBeenNthCalledWith(2, 'challenge-1')
+                    expect(requestChallengeMock).toHaveBeenCalledOnce()
+                    expect(loggerMocks.error).toHaveBeenCalledOnce()
+                    const logged = loggerMocks.error.mock.calls[0][0]
+                    expect(logged).toBeInstanceOf(ExpectedError)
+                    expect(isExpectedError(logged)).toBe(true)
+                })
 
-        it('fails the registration after one retry, with only expected entries', async () => {
-            providerMock.appIntegrity.attest.mockRejectedValue(internalError())
+                it('fails the registration after one retry, with only expected entries', async () => {
+                    const native = transientError()
+                    providerMock.appIntegrity.attest.mockRejectedValue(native)
+
+                    const result = await settle(
+                        registerAppIntegrity({ deployment: 'live' }),
+                    )
+
+                    expect(result).toEqual({
+                        status: 'error',
+                        error: native.message,
+                    })
+                    expect(
+                        providerMock.appIntegrity.attest,
+                    ).toHaveBeenCalledTimes(2)
+                    expect(loggerMocks.error).toHaveBeenCalledTimes(2)
+                    for (const [logged] of loggerMocks.error.mock.calls) {
+                        expect(logged).toBeInstanceOf(ExpectedError)
+                        expect(isExpectedError(logged)).toBe(true)
+                    }
+                })
+
+                it('treats a -3 on the retry as offline, spending no streak', async () => {
+                    providerMock.appIntegrity.attest
+                        .mockRejectedValueOnce(transientError())
+                        .mockRejectedValueOnce(
+                            nativeIntegrityError(
+                                'ERR_APP_INTEGRITY_NETWORK_ERROR',
+                            ),
+                        )
+
+                    const result = await settle(
+                        registerAppIntegrity({ deployment: 'live' }),
+                    )
+
+                    expect(result.status).toBe('error')
+                    expect(loggerMocks.warn).toHaveBeenCalledWith(
+                        'App integrity registration skipped: device offline',
+                        { step: 'registerAppIntegrity' },
+                    )
+                    expect(loggerMocks.error).toHaveBeenCalledOnce()
+                    expect(
+                        isExpectedError(loggerMocks.error.mock.calls[0][0]),
+                    ).toBe(true)
+
+                    const denied = new Error('denied')
+                    providerMock.appIntegrity.attest.mockRejectedValueOnce(
+                        denied,
+                    )
+                    await registerAppIntegrity({ deployment: 'live' })
+
+                    expect(loggerMocks.error).toHaveBeenLastCalledWith(denied, {
+                        step: 'registerAppIntegrity',
+                    })
+                })
+            },
+        )
+
+        it('makes no third attempt when the retry after a service death hits -100', async () => {
+            const native = internalError()
+            providerMock.appIntegrity.attest
+                .mockRejectedValueOnce(serviceDiedError())
+                .mockRejectedValueOnce(native)
 
             const result = await settle(
                 registerAppIntegrity({ deployment: 'live' }),
             )
 
-            expect(result.status).toBe('error')
+            expect(result).toEqual({ status: 'error', error: native.message })
             expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
             expect(loggerMocks.error).toHaveBeenCalledTimes(2)
             for (const [logged] of loggerMocks.error.mock.calls) {
                 expect(isExpectedError(logged)).toBe(true)
             }
         })
-
-        it('treats a -3 on the retry as offline', async () => {
-            providerMock.appIntegrity.attest
-                .mockRejectedValueOnce(internalError())
-                .mockRejectedValueOnce(
-                    nativeIntegrityError('ERR_APP_INTEGRITY_NETWORK_ERROR'),
-                )
-
-            const result = await settle(
-                registerAppIntegrity({ deployment: 'live' }),
-            )
-
-            expect(result.status).toBe('error')
-            expect(loggerMocks.warn).toHaveBeenCalledWith(
-                'App integrity registration skipped: device offline',
-                { step: 'registerAppIntegrity' },
-            )
-            expect(
-                loggerMocks.error.mock.calls.every(([logged]) =>
-                    isExpectedError(logged),
-                ),
-            ).toBe(true)
-        })
     })
 
     it.each([
         ['-2', nativeIntegrityError('ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND')],
+        [
+            'the catch-all code with another message',
+            nativeIntegrityError('ERR_APP_INTEGRITY_UNKNOWN'),
+        ],
         ['a plain error', new Error('denied')],
     ])('does not retry %s', async (_, error) => {
         providerMock.appIntegrity.attest.mockRejectedValue(error)
@@ -758,16 +865,11 @@ describe('ensureIntegrityRegistration', () => {
         )
     })
 
-    describe('when Play Integrity -100 keeps failing', () => {
-        const internalError = () =>
-            nativeIntegrityError('ERR_APP_INTEGRITY_INTERNAL_ERROR')
-
-        // A registration that hits -100 only settles once the retry delay passes.
+    describe('when a transient Play failure keeps failing', () => {
+        // A registration that hits one only settles once the retry delay passes.
         const settleAfterRetryDelay = async (start: () => Promise<unknown>) => {
             const done = start()
-            await vi.advanceTimersByTimeAsync(
-                PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS,
-            )
+            await vi.advanceTimersByTimeAsync(PLAY_INTEGRITY_RETRY_DELAY_MS)
             await done
         }
 
@@ -784,71 +886,101 @@ describe('ensureIntegrityRegistration', () => {
             loggerMocks.warn.mockReset()
         })
 
-        it('reports it as an error once on the second registration, then only warns', async () => {
+        describe.each(TRANSIENT_FAILURES)('%s', (_, transientError) => {
+            it('reports it as an error once on the second registration, then only warns', async () => {
+                const {
+                    ensureIntegrityRegistration,
+                    registerAppIntegrity: register,
+                    INTEGRITY_REATTEMPT_COOLDOWN_MS,
+                } = await load()
+                const native = transientError()
+                providerMock.appIntegrity.attest.mockRejectedValue(native)
+
+                await settleAfterRetryDelay(() =>
+                    register({ deployment: 'live' }),
+                )
+                expect(nonExpectedErrors()).toHaveLength(0)
+
+                vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+                await settleAfterRetryDelay(ensureIntegrityRegistration)
+                expect(nonExpectedErrors()).toHaveLength(1)
+                expect(nonExpectedErrors()[0][0]).toBe(native)
+
+                vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS * 2)
+                await settleAfterRetryDelay(ensureIntegrityRegistration)
+                expect(nonExpectedErrors()).toHaveLength(1)
+                expect(loggerMocks.warn).toHaveBeenCalledWith(
+                    'App integrity registration failed again',
+                    expect.objectContaining({ step: 'registerAppIntegrity' }),
+                )
+            })
+
+            it('reports a different cause that follows as an error', async () => {
+                const {
+                    ensureIntegrityRegistration,
+                    registerAppIntegrity: register,
+                    INTEGRITY_REATTEMPT_COOLDOWN_MS,
+                } = await load()
+                const denied = new Error('denied')
+                providerMock.appIntegrity.attest
+                    .mockRejectedValueOnce(transientError())
+                    .mockRejectedValueOnce(transientError())
+                    .mockRejectedValueOnce(denied)
+                await settleAfterRetryDelay(() =>
+                    register({ deployment: 'live' }),
+                )
+
+                vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+                await ensureIntegrityRegistration()
+
+                expect(nonExpectedErrors()).toHaveLength(1)
+                expect(nonExpectedErrors()[0][0]).toBe(denied)
+            })
+
+            it('starts as expected again after a success', async () => {
+                const {
+                    ensureIntegrityRegistration,
+                    registerAppIntegrity: register,
+                    INTEGRITY_REATTEMPT_COOLDOWN_MS,
+                } = await load()
+                providerMock.appIntegrity.attest
+                    .mockRejectedValueOnce(transientError())
+                    .mockRejectedValueOnce(transientError())
+                    .mockResolvedValueOnce({ attestation: 'play-token' })
+                await settleAfterRetryDelay(() =>
+                    register({ deployment: 'live' }),
+                )
+                vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+                await ensureIntegrityRegistration()
+                providerMock.appIntegrity.attest.mockRejectedValue(
+                    transientError(),
+                )
+
+                vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+                await settleAfterRetryDelay(ensureIntegrityRegistration)
+
+                expect(nonExpectedErrors()).toHaveLength(0)
+            })
+        })
+
+        it('counts a -100 after a service death as the same failure still going', async () => {
             const {
                 ensureIntegrityRegistration,
                 registerAppIntegrity: register,
                 INTEGRITY_REATTEMPT_COOLDOWN_MS,
             } = await load()
             const native = internalError()
-            providerMock.appIntegrity.attest.mockRejectedValue(native)
-
+            providerMock.appIntegrity.attest
+                .mockRejectedValueOnce(serviceDiedError())
+                .mockRejectedValueOnce(serviceDiedError())
+                .mockRejectedValue(native)
             await settleAfterRetryDelay(() => register({ deployment: 'live' }))
-            expect(nonExpectedErrors()).toHaveLength(0)
 
             vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
             await settleAfterRetryDelay(ensureIntegrityRegistration)
+
             expect(nonExpectedErrors()).toHaveLength(1)
             expect(nonExpectedErrors()[0][0]).toBe(native)
-
-            vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS * 2)
-            await settleAfterRetryDelay(ensureIntegrityRegistration)
-            expect(nonExpectedErrors()).toHaveLength(1)
-            expect(loggerMocks.warn).toHaveBeenCalledWith(
-                'App integrity registration failed again',
-                expect.objectContaining({ step: 'registerAppIntegrity' }),
-            )
-        })
-
-        it('reports a different cause that follows as an error', async () => {
-            const {
-                ensureIntegrityRegistration,
-                registerAppIntegrity: register,
-                INTEGRITY_REATTEMPT_COOLDOWN_MS,
-            } = await load()
-            const denied = new Error('denied')
-            providerMock.appIntegrity.attest
-                .mockRejectedValueOnce(internalError())
-                .mockRejectedValueOnce(internalError())
-                .mockRejectedValueOnce(denied)
-            await settleAfterRetryDelay(() => register({ deployment: 'live' }))
-
-            vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
-            await ensureIntegrityRegistration()
-
-            expect(nonExpectedErrors()).toHaveLength(1)
-            expect(nonExpectedErrors()[0][0]).toBe(denied)
-        })
-
-        it('starts as expected again after a success', async () => {
-            const {
-                ensureIntegrityRegistration,
-                registerAppIntegrity: register,
-                INTEGRITY_REATTEMPT_COOLDOWN_MS,
-            } = await load()
-            providerMock.appIntegrity.attest
-                .mockRejectedValueOnce(internalError())
-                .mockRejectedValueOnce(internalError())
-                .mockResolvedValueOnce({ attestation: 'play-token' })
-            await settleAfterRetryDelay(() => register({ deployment: 'live' }))
-            vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
-            await ensureIntegrityRegistration()
-            providerMock.appIntegrity.attest.mockRejectedValue(internalError())
-
-            vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
-            await settleAfterRetryDelay(ensureIntegrityRegistration)
-
-            expect(nonExpectedErrors()).toHaveLength(0)
         })
     })
 

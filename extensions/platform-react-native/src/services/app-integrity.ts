@@ -35,7 +35,7 @@ const computeRequestHash = (challenge: string): string =>
 /** Deadline for the whole Android attest (prepare + request). */
 export const PLAY_INTEGRITY_ATTEST_TIMEOUT_MS = 15_000
 
-// Play's API gives no callback when its service dies mid-call, so a call that never answers is the only sign of it.
+// When its service dies mid-call Play either rejects with "Binder has died" or never answers; the deadline is for the second case.
 export class PlayIntegrityUnresponsiveError extends AppError {
     constructor() {
         super('Play Integrity did not answer the attest in time', {
