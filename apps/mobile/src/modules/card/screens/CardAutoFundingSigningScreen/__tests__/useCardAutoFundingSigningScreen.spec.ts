@@ -333,4 +333,39 @@ describe('useCardAutoFundingSigningScreen', () => {
         expect(result.current.isComplete).toBe(true)
         expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
     })
+
+    it.each([
+        ['approving', undefined, 'handleApprove'],
+        [
+            'degrading to Manual',
+            new AutoDrawTealUnverifiedError(),
+            'handleApprove',
+        ],
+        ['declining', undefined, 'handleReject'],
+    ] as const)(
+        'takes another answer when saving fails while %s',
+        async (_case, signingFailure, answer) => {
+            if (signingFailure) {
+                mockEnableAutoDraw.mockRejectedValueOnce(signingFailure)
+            }
+            const saveError = new Error('disk full')
+            mockFinish.mockImplementationOnce(() => {
+                throw saveError
+            })
+            const { result } = renderHook(() =>
+                useCardAutoFundingSigningScreen(),
+            )
+
+            await act(async () => result.current[answer]())
+
+            expect(result.current.isComplete).toBe(false)
+            expect(result.current.isPending).toBe(false)
+            expect(result.current.error).toBe(saveError)
+            expect(mockShowCardError).toHaveBeenCalledExactlyOnceWith(saveError)
+
+            await act(async () => result.current[answer]())
+
+            expect(result.current.isComplete).toBe(true)
+        },
+    )
 })

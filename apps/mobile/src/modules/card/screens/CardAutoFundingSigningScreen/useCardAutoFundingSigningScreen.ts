@@ -110,10 +110,20 @@ export const useCardAutoFundingSigningScreen =
 
         const complete = useCallback(
             (fundingType: FundingType, isDegraded: boolean) => {
-                setIsComplete(true)
-                finish(fundingType, isDegraded)
+                try {
+                    finish(fundingType, isDegraded)
+                    // Only once saved: finish writes the card store first, and
+                    // a failed write must leave the screen answerable.
+                    setIsComplete(true)
+                } catch (err) {
+                    logger.error('Card funding type could not be saved', {
+                        error: err,
+                    })
+                    setError(toError(err))
+                    void showError(err)
+                }
             },
-            [finish],
+            [finish, showError],
         )
 
         const handleApprove = useCallback(() => {
