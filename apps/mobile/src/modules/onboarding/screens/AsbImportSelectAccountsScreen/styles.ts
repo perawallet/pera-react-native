@@ -16,6 +16,10 @@ export const useStyles = makeStyles(theme => ({
     content: {
         flex: 1,
     },
+    unreadable: {
+        color: theme.colors.textGray,
+        marginBottom: theme.spacing.md,
+    },
     headerRow: {
         flexDirection: 'row',
         alignItems: 'center',

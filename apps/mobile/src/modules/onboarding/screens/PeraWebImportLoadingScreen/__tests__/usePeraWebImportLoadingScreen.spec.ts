@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { DuplicateAccountError } from '@perawallet/wallet-core-accounts'
 import { act, renderHook, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { AppState } from 'react-native'
@@ -46,6 +47,10 @@ vi.mock('@hooks/useToast', () => ({
 }))
 
 vi.mock('@hooks/useLanguage')
+
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<object>()),
+}))
 
 const mockFetchPeraWebBackup = vi.fn()
 const mockDecryptPeraWebBackupPayload = vi.fn()
@@ -85,7 +90,10 @@ describe('usePeraWebImportLoadingScreen', () => {
             backupId: 'backup-1',
             encryptionKey,
         })
-        mockDecryptPeraWebBackupPayload.mockReturnValue({ accounts: [] })
+        mockDecryptPeraWebBackupPayload.mockReturnValue({
+            accounts: [],
+            unreadableAccountCount: 0,
+        })
     })
 
     afterEach(() => {
@@ -146,6 +154,7 @@ describe('usePeraWebImportLoadingScreen', () => {
                     metadata: null,
                 },
             ],
+            unreadableAccountCount: 0,
         })
         mockImportAccount.mockResolvedValue(undefined)
 
@@ -183,7 +192,10 @@ describe('usePeraWebImportLoadingScreen', () => {
         const account = accountFromBackup('ADDRESS_A')
         const seed = account.privateKey
         mockFetchPeraWebBackup.mockResolvedValue({ encryptedContent: 'x' })
-        mockDecryptPeraWebBackupPayload.mockReturnValue({ accounts: [account] })
+        mockDecryptPeraWebBackupPayload.mockReturnValue({
+            accounts: [account],
+            unreadableAccountCount: 0,
+        })
         const { result } = renderHook(() => usePeraWebImportLoadingScreen())
         await waitFor(() =>
             expect(result.current.reviewAccounts).toHaveLength(1),
@@ -213,7 +225,10 @@ describe('usePeraWebImportLoadingScreen', () => {
         const account = accountFromBackup('ADDRESS_A')
         const seed = account.privateKey
         mockFetchPeraWebBackup.mockResolvedValue({ encryptedContent: 'x' })
-        mockDecryptPeraWebBackupPayload.mockReturnValue({ accounts: [account] })
+        mockDecryptPeraWebBackupPayload.mockReturnValue({
+            accounts: [account],
+            unreadableAccountCount: 0,
+        })
         const { result } = renderHook(() => usePeraWebImportLoadingScreen())
         await waitFor(() =>
             expect(result.current.reviewAccounts).toHaveLength(1),
@@ -247,6 +262,7 @@ describe('usePeraWebImportLoadingScreen', () => {
         mockFetchPeraWebBackup.mockResolvedValue({ encryptedContent: 'x' })
         mockDecryptPeraWebBackupPayload.mockReturnValue({
             accounts: [first, second],
+            unreadableAccountCount: 1,
         })
         let finishImport = () => {}
         mockImportAccount.mockImplementationOnce(
@@ -270,12 +286,85 @@ describe('usePeraWebImportLoadingScreen', () => {
         expect(mockReplace).toHaveBeenCalledWith('PeraWebImportResult', {
             importedCount: 1,
             skippedDuplicateCount: 0,
-            failedCount: 1,
+            failedCount: 2,
         })
 
         act(() => onChange('active'))
 
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    const confirmImport = async (
+        accounts: ReturnType<typeof accountFromBackup>[],
+        unreadableAccountCount: number,
+    ) => {
+        mockFetchPeraWebBackup.mockResolvedValue({ encryptedContent: 'x' })
+        mockDecryptPeraWebBackupPayload.mockReturnValue({
+            accounts,
+            unreadableAccountCount,
+        })
+        const { result } = renderHook(() => usePeraWebImportLoadingScreen())
+        await waitFor(() =>
+            expect(result.current.reviewAccounts).toHaveLength(accounts.length),
+        )
+        await act(async () => result.current.handleConfirm())
+    }
+
+    it('reports the rows the backup could not give as failed', async () => {
+        mockImportAccount.mockResolvedValue(undefined)
+
+        await confirmImport([accountFromBackup('ADDRESS_A')], 2)
+
+        await waitFor(() =>
+            expect(mockReplace).toHaveBeenCalledWith('PeraWebImportResult', {
+                importedCount: 1,
+                skippedDuplicateCount: 0,
+                failedCount: 2,
+            }),
+        )
+    })
+
+    it('reports no funnel failure when the only failures are unreadable rows', async () => {
+        mockImportAccount.mockRejectedValue(
+            new DuplicateAccountError('ADDRESS_A'),
+        )
+
+        await confirmImport([accountFromBackup('ADDRESS_A')], 1)
+
+        await waitFor(() =>
+            expect(mockReplace).toHaveBeenCalledWith('PeraWebImportResult', {
+                importedCount: 0,
+                skippedDuplicateCount: 1,
+                failedCount: 1,
+            }),
+        )
+        expect(mockFunnel.failed).not.toHaveBeenCalled()
+    })
+
+    it('goes straight to the result when no row could be read', async () => {
+        mockFetchPeraWebBackup.mockResolvedValue({ encryptedContent: 'x' })
+        mockDecryptPeraWebBackupPayload.mockReturnValue({
+            accounts: [],
+            unreadableAccountCount: 2,
+        })
+
+        const { result } = renderHook(() => usePeraWebImportLoadingScreen())
+
+        await waitFor(() =>
+            expect(mockReplace).toHaveBeenCalledWith('PeraWebImportResult', {
+                importedCount: 0,
+                skippedDuplicateCount: 0,
+                failedCount: 2,
+            }),
+        )
+        expect(result.current.reviewAccounts).toBeNull()
+        expect(usePeraWebImportFlowStore.getState().qr).toBeNull()
+        expect(mockImportAccount).not.toHaveBeenCalled()
+        expect(mockFunnel.failed).toHaveBeenCalledExactlyOnceWith(
+            'import_web',
+            undefined,
+            'invalid',
+        )
     })
 })

@@ -14,6 +14,7 @@ import { decodeFromBase64, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     ALGO25_SEED_LENGTH,
     algo25PublicKeyFromSeed,
+    zeroBytes,
 } from '@perawallet/wallet-core-kms'
 import { encodeAlgorandAddress } from '../blockchain/utils/addresses'
 
@@ -56,6 +57,7 @@ export const decodePrivateKeyBytes = (
     if (asBase64 && ALLOWED_LENGTHS.has(asBase64.length)) {
         return asBase64
     }
+    zeroBytes(asBase64)
 
     if (options?.allowCommaSeparated && raw.includes(',')) {
         const parts = raw.split(',')
@@ -64,6 +66,7 @@ export const decodePrivateKeyBytes = (
             for (let i = 0; i < parts.length; i++) {
                 const n = Number(parts[i].trim())
                 if (!Number.isInteger(n) || n < 0 || n > 255) {
+                    zeroBytes(bytes)
                     return null
                 }
                 bytes[i] = n

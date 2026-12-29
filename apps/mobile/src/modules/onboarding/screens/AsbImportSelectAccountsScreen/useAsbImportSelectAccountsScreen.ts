@@ -43,6 +43,8 @@ type UseAsbImportSelectAccountsScreenResult = {
     isAllSelected: boolean
     areAllImported: boolean
     importableCount: number
+    /** Backup rows that couldn't be read, so none of them is listed. */
+    unreadableCount: number
     toggleSelection: (address: string) => void
     toggleSelectAll: () => void
     handleContinue: () => Promise<void>
@@ -119,9 +121,8 @@ export const useAsbImportSelectAccountsScreen =
             }
         }, [])
 
-        // Partition once per change. `unsupported` is dropped silently to
-        // match the iOS/Android flows; surfacing invalid-address rows in the
-        // selection list would just confuse the user.
+        // Partition once per change. `unsupported` rows aren't listed; the
+        // parser has already counted the ones it couldn't read.
         const { items, importableAddresses } = useMemo(() => {
             if (!payload) {
                 return {
@@ -158,6 +159,7 @@ export const useAsbImportSelectAccountsScreen =
         }, [selected, importableAddresses])
 
         const importableCount = importableAddresses.size
+        const unreadableCount = payload?.unreadableAccountCount ?? 0
         const areAllImported = importableCount === 0 && items.length > 0
         const isAllSelected =
             importableCount > 0 && selectedSet.size === importableCount
@@ -236,7 +238,7 @@ export const useAsbImportSelectAccountsScreen =
                 navigation.replace('AsbImportResult', {
                     importedCount,
                     skippedDuplicateCount,
-                    failedCount,
+                    failedCount: failedCount + payload.unreadableAccountCount,
                 })
             } catch (e) {
                 logger.error('ASB import batch failed unexpectedly', {
@@ -267,6 +269,7 @@ export const useAsbImportSelectAccountsScreen =
             isAllSelected,
             areAllImported,
             importableCount,
+            unreadableCount,
             toggleSelection: toggle,
             toggleSelectAll,
             handleContinue,

@@ -11,7 +11,7 @@
  */
 
 // @vitest-environment jsdom
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { webcrypto } from 'node:crypto'
 import {
@@ -1185,6 +1185,96 @@ describe('prepareCloudBackupRestore and completeCloudBackupRestore', () => {
 
         expect(persistBackupKeysMock).not.toHaveBeenCalled()
         expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+    })
+
+    describe('while this device has a backup configured', () => {
+        const configure = () =>
+            useCloudBackupStore.setState({ backupId: 'did:pera:other' })
+        const prepare = () => {
+            const { mnemonic, salt, deviceId } = params()
+            return prepareCloudBackupRestore({ mnemonic, salt, deviceId })
+        }
+
+        beforeEach(() => {
+            useCloudBackupStore.getState().resetState()
+        })
+        afterEach(() => {
+            useCloudBackupStore.getState().resetState()
+        })
+
+        test.each([
+            ['before the restore starts', false],
+            ['while the keys are derived', true],
+        ])(
+            'refuses one configured %s, leaving its keys as they were',
+            async (_label, isDuringDerivation) => {
+                if (isDuringDerivation) {
+                    deriveBackupKeysMock.mockImplementation(async () => {
+                        configure()
+                        return keys()
+                    })
+                } else {
+                    configure()
+                }
+
+                await expect(prepare()).rejects.toMatchObject({
+                    category: 'ALREADY_CONFIGURED',
+                })
+
+                expect(persistBackupKeysMock).not.toHaveBeenCalled()
+                expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+            },
+        )
+
+        test('refuses to complete a restore prepared before it', async () => {
+            const prepared = await prepare()
+            configure()
+
+            await expect(
+                completeCloudBackupRestore({
+                    prepared,
+                    selection: 'all',
+                    ...imports(),
+                }),
+            ).rejects.toMatchObject({ category: 'ALREADY_CONFIGURED' })
+
+            expect(importAccounts).not.toHaveBeenCalled()
+            expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+        })
+
+        test('refuses a restore when a backup is turned on while it imports', async () => {
+            const prepared = await prepare()
+            const running = imports()
+            importAccounts.mockImplementationOnce(async () => {
+                configure()
+                return SUMMARY
+            })
+
+            await expect(
+                completeCloudBackupRestore({
+                    prepared,
+                    selection: 'all',
+                    ...running,
+                }),
+            ).rejects.toMatchObject({ category: 'ALREADY_CONFIGURED' })
+
+            expect(importSettings).not.toHaveBeenCalled()
+            expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+        })
+
+        test('restores again once that backup is turned off', async () => {
+            configure()
+            await expect(prepare()).rejects.toBeInstanceOf(
+                CloudBackupRestoreError,
+            )
+
+            useCloudBackupStore.getState().resetState()
+
+            await expect(prepare()).resolves.toMatchObject({
+                backupId: 'did:pera:abc',
+            })
+            expect(persistBackupKeysMock).toHaveBeenCalledTimes(1)
+        })
     })
 
     test('removes the stored keys when the user backs out before choosing', async () => {
