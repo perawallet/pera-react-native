@@ -757,6 +757,29 @@ export const resetTestKeystore = (): void => {
     reactiveStoreRef?.setState((s: KeyStoreState) => ({ ...s, keys: [] }))
 }
 
+export type TestKeystoreSnapshot = { data: KeyData[]; keys: Key[] }
+
+const cloneKey = (key: Key): Key =>
+    JSON.parse(JSON.stringify(key, replaceUint8Array), reviveUint8Array) as Key
+
+/** What a process dying now would leave on disk, for a spec to relaunch from. */
+export const snapshotTestKeystore = (): TestKeystoreSnapshot => ({
+    data: [...keyData.values()].map(cloneKeyData),
+    keys: (reactiveStoreRef?.state.keys ?? []).map(cloneKey),
+})
+
+export const restoreTestKeystore = ({
+    data,
+    keys,
+}: TestKeystoreSnapshot): void => {
+    keyData.clear()
+    for (const entry of data) keyData.set(entry.id, cloneKeyData(entry))
+    reactiveStoreRef?.setState((s: KeyStoreState) => ({
+        ...s,
+        keys: keys.map(cloneKey),
+    }))
+}
+
 // Tracked separately because `WithKeyStore` is the only place we have
 // access to the reactive store; capture it on first init so the reset
 // helper above can wipe it without a Provider re-bootstrap.
