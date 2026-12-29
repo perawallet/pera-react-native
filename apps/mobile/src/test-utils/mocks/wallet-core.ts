@@ -1030,6 +1030,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                 hasSigningKeys(account),
         ),
         isMultisigUnsignable: vi.fn(() => false),
+        canSignForItself: vi.fn(() => true),
         isAuthorityDowngrade: vi.fn(() => false),
         getDelegatedAccount: vi.fn(() => null),
         getSignerFor: vi.fn(
@@ -1192,6 +1193,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             dismiss: vi.fn(),
         })),
         countKeylessAccounts: vi.fn(() => 0),
+        isAccountKeyMissing: vi.fn(() => false),
         useIsAccountKeyMissing: vi.fn(() => false),
     }
 })

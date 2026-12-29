@@ -214,6 +214,19 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
     useRequiresMnemonicBackup: () => mockRequiresMnemonicBackup(),
 }))
 
+const { mockCheckAutoFunding } = vi.hoisted(() => ({
+    mockCheckAutoFunding: vi.fn(
+        async (): Promise<{ scopes: unknown[]; unreadScopes: unknown[] }> => ({
+            scopes: [],
+            unreadScopes: [],
+        }),
+    ),
+}))
+vi.mock('@modules/card', () => ({
+    useAccountAutoFundingCheck: () => mockCheckAutoFunding,
+    RemoveFundingAccountContent: () => null,
+}))
+
 vi.mock('@modules/backup', () => ({
     useBackupFlowLauncher: () => mockLaunchBackupFlow,
     useRestorePassphraseLauncher: () => vi.fn(),
@@ -256,6 +269,11 @@ const sheetOptionsOf = (result: ReturnType<typeof useAccountOptions>) => [
     ...result.topActions,
     ...result.sharedAccountOptions,
 ]
+
+const AUTO_FUNDING_ON: { scopes: unknown[]; unreadScopes: unknown[] } = {
+    scopes: [{ chainId: 'algorand', networkId: 'mainnet' }],
+    unreadScopes: [],
+}
 
 describe('useAccountOptions', () => {
     const mockOnClose = vi.fn()
@@ -343,6 +361,10 @@ describe('useAccountOptions', () => {
         useRemoteConfigStore.getState().resetState()
         mockIsAccountEnabled.mockReturnValue(true)
         mockIsInBackup.mockReturnValue(false)
+        mockCheckAutoFunding.mockResolvedValue({
+            scopes: [],
+            unreadScopes: [],
+        })
         mockIsBackupOfAnotherHolder.mockReturnValue(false)
         mockIsCloudBackupEnabled.mockReturnValue(true)
         mockIsCoveredByCloudBackup.mockReturnValue(false)
@@ -877,7 +899,7 @@ describe('useAccountOptions', () => {
                 ],
             ] as const)(
                 'refuses removal while another account is rekeyed to its Algorand address on %s',
-                (_network, scope) => {
+                async (_network, scope) => {
                     seedAuthority('SOMEOTHERADDRESS', 'HDALGOADDRESS', scope)
                     mockAllAccounts.mockReturnValue([
                         evmFirstAccount,
@@ -891,7 +913,7 @@ describe('useAccountOptions', () => {
                     ])
                     const { result } = render(evmFirstAccount)
 
-                    act(() => result.current.handleConfirmRemove())
+                    await act(() => result.current.handleConfirmRemove())
 
                     expect(mockRemoveAccount).not.toHaveBeenCalled()
                     expect(mockErrorToast).toHaveBeenCalledWith(
@@ -1589,6 +1611,143 @@ describe('useAccountOptions', () => {
             expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
                 screen: 'Home',
             })
+        })
+
+        it('asks about auto funding before removing an account a card draws from', async () => {
+            mockCheckAutoFunding.mockResolvedValue(AUTO_FUNDING_ON)
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+
+            expect(result.current.removeConfirmView).toBe('card-auto-funding')
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+
+            await act(async () => {
+                result.current.handleConfirmAutoFunding()
+            })
+            expect(mockRemoveAccount).toHaveBeenCalledWith('acc-1')
+        })
+
+        it('says so when auto funding could not be checked, and can still remove', async () => {
+            mockCheckAutoFunding.mockResolvedValue({
+                ...AUTO_FUNDING_ON,
+                unreadScopes: AUTO_FUNDING_ON.scopes,
+            })
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+
+            expect(result.current.removeConfirmView).toBe('card-auto-funding')
+            expect(result.current.autoFunding).toEqual({
+                ...AUTO_FUNDING_ON,
+                unreadScopes: AUTO_FUNDING_ON.scopes,
+            })
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+
+            await act(async () => {
+                result.current.handleConfirmAutoFunding()
+            })
+            expect(mockRemoveAccount).toHaveBeenCalledWith('acc-1')
+        })
+
+        it('waits for the auto funding check, and removes nothing once the sheet is closed', async () => {
+            let answer: (check: typeof AUTO_FUNDING_ON) => void = () => {}
+            mockCheckAutoFunding.mockReturnValue(
+                new Promise(resolve => {
+                    answer = resolve
+                }),
+            )
+            const { result, unmount } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+            expect(result.current.isCheckingAutoFunding).toBe(true)
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+
+            unmount()
+            await act(async () => answer({ scopes: [], unreadScopes: [] }))
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+        })
+
+        it('asks about a backup written while auto funding was checked', async () => {
+            let answer: (check: typeof AUTO_FUNDING_ON) => void = () => {}
+            mockCheckAutoFunding.mockReturnValue(
+                new Promise(resolve => {
+                    answer = resolve
+                }),
+            )
+            const { result, rerender } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+            mockIsInBackup.mockReturnValue(true)
+            rerender()
+            await act(async () => answer({ scopes: [], unreadScopes: [] }))
+
+            expect(result.current.removeConfirmView).toBe('cloud-backup-delete')
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+        })
+
+        it('asks about a backup written while auto funding was stopped', async () => {
+            mockCheckAutoFunding.mockResolvedValue(AUTO_FUNDING_ON)
+            const { result, rerender } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+            const { handleConfirmAutoFunding } = result.current
+            mockIsInBackup.mockReturnValue(true)
+            rerender()
+            await act(async () => handleConfirmAutoFunding())
+
+            expect(result.current.removeConfirmView).toBe('cloud-backup-delete')
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
+        })
+
+        it('still asks about the cloud backup after the auto funding question', async () => {
+            mockCheckAutoFunding.mockResolvedValue(AUTO_FUNDING_ON)
+            mockIsInBackup.mockReturnValue(true)
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+            act(() => {
+                result.current.handleConfirmAutoFunding()
+            })
+
+            expect(result.current.removeConfirmView).toBe('cloud-backup-delete')
+            expect(mockRemoveAccount).not.toHaveBeenCalled()
         })
 
         it('asks about the cloud backup before removing a backed-up account', async () => {

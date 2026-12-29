@@ -90,6 +90,7 @@ describe('RNBiometricsService', () => {
             [{ success: false, error: 'user_cancel' }, 'cancelled'],
             [{ success: false, error: 'system_cancel' }, 'cancelled'],
             [{ success: false, error: 'passcode_not_set' }, 'no-passcode'],
+            [{ success: false, error: 'not_enrolled' }, 'no-passcode'],
             [{ success: false, error: 'lockout' }, 'failed'],
         ])('maps %o to %s', async (native, expected) => {
             authenticateAsyncMock.mockResolvedValue(native)

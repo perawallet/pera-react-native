@@ -58,10 +58,14 @@ describe('useSyncRefresh', () => {
             result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenCalledWith(ADDRESSES, {
-            chainId: 'algorand',
-            networkId: 'mainnet',
-        })
+        expect(refreshAccounts).toHaveBeenCalledWith(
+            ADDRESSES,
+            {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            },
+            { isPull: true },
+        )
         expect(invalidateQueries).not.toHaveBeenCalled()
     })
 
@@ -74,7 +78,9 @@ describe('useSyncRefresh', () => {
             result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenCalledWith(['0xabc'], ETHEREUM)
+        expect(refreshAccounts).toHaveBeenCalledWith(['0xabc'], ETHEREUM, {
+            isPull: true,
+        })
     })
 
     it('keeps pulls on two chains apart, so neither joins the other', async () => {
@@ -224,14 +230,24 @@ describe('useSyncRefresh', () => {
             b.result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenNthCalledWith(1, ['A_ADDR'], {
-            chainId: 'algorand',
-            networkId: 'mainnet',
-        })
-        expect(refreshAccounts).toHaveBeenNthCalledWith(2, ['B_ADDR'], {
-            chainId: 'algorand',
-            networkId: 'mainnet',
-        })
+        expect(refreshAccounts).toHaveBeenNthCalledWith(
+            1,
+            ['A_ADDR'],
+            {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            },
+            { isPull: true },
+        )
+        expect(refreshAccounts).toHaveBeenNthCalledWith(
+            2,
+            ['B_ADDR'],
+            {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            },
+            { isPull: true },
+        )
 
         await act(async () => {
             accountA.resolve()
@@ -252,10 +268,14 @@ describe('useSyncRefresh', () => {
             result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenCalledWith([], {
-            chainId: 'algorand',
-            networkId: 'mainnet',
-        })
+        expect(refreshAccounts).toHaveBeenCalledWith(
+            [],
+            {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            },
+            { isPull: true },
+        )
         expect(result.current.isRefreshing).toBe(false)
     })
 
@@ -302,6 +322,7 @@ describe('useSyncRefresh', () => {
 
             expect(refreshSources).toHaveBeenCalledWith(SOURCES, {
                 isUserRefresh: false,
+                isPull: true,
             })
             expect(result.current.isRefreshing).toBe(false)
         })
@@ -317,6 +338,7 @@ describe('useSyncRefresh', () => {
 
             expect(refreshSources).toHaveBeenCalledWith(SOURCES, {
                 isUserRefresh: true,
+                isPull: true,
             })
         })
 

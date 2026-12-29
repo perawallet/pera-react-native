@@ -41,6 +41,7 @@ import {
     deleteContactFromBackup,
     deleteFromBackup,
     deletePasskeyFromBackup,
+    forgetReturnedTombstones,
     importContactFromBackup,
     importFromBackup,
     importPasskeyFromBackup,
@@ -53,7 +54,7 @@ import {
     markPasskeyForBackup,
 } from '../reviewActions'
 import { BackupSyncAbortedError } from '../types'
-import type { PasskeyImportFn, PulledAccount } from '../types'
+import type { LocalItem, PasskeyImportFn, PulledAccount } from '../types'
 import { TEST_SETTINGS } from './testSettings'
 
 const hashAddress = createItemKeyHasher(new Uint8Array(32).fill(1))
@@ -2212,6 +2213,58 @@ describe('an account record on two chains', () => {
 
             expect(next.items[recordKey(0)]).toBeUndefined()
             expect(next.items[secretsKey(SEED)]).toBeUndefined()
+        })
+    })
+
+    describe('forgetReturnedTombstones', () => {
+        it('takes the seed along but leaves out the account at the seed address, which never left', () => {
+            const ignored = { status: BackupItemStatus.IGNORED }
+            const atSeed: [string, string, number] = [SEED, '0xseed', 1]
+            const state = withSeed(
+                withRecord(
+                    withRecord(createEmptySyncState('b'), CHILD, {
+                        ...ignored,
+                        heldChains: [],
+                    }),
+                    atSeed,
+                    { ...ignored, heldChains: ['algorand'] },
+                ),
+                // Deleted elsewhere before this device ever read it.
+                { ...ignored, address: undefined },
+            )
+            const recordItem = ([algorand, ethereum, keyIndex]: [
+                string,
+                string,
+                number,
+            ]): LocalItem => ({
+                key: recordKey(keyIndex),
+                type: BackupItemType.ACCOUNT,
+                contentHash: 'h',
+                payload: hdRecord(algorand, ethereum, keyIndex),
+                address: algorand,
+                addresses: [algorand, ethereum],
+                accountType: 'hdWallet',
+            })
+
+            const next = forgetReturnedTombstones(state, [
+                recordItem(CHILD),
+                recordItem(atSeed),
+                {
+                    key: secretsKey(SEED),
+                    type: BackupItemType.ACCOUNT,
+                    contentHash: 's',
+                    payload: {
+                        type: 'hdSeed',
+                        seed: 'aa',
+                        entropy: 'bb',
+                        address: SEED,
+                    },
+                    address: SEED,
+                    accountType: 'hdSeed',
+                },
+            ])
+
+            expect(Object.keys(next.items)).toEqual([recordKey(1)])
         })
     })
 })

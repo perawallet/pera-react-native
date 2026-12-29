@@ -11,6 +11,9 @@
  */
 
 import { useEffect, useState } from 'react'
+import { AppState } from 'react-native'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import { isActiveAppState } from '@utils/app-state'
 
 // Well above a slow Android keystore, where an unlock takes several seconds.
 export const STALL_LIMIT_MS = 30_000
@@ -18,16 +21,31 @@ export const STALL_LIMIT_MS = 30_000
 /**
  * True once `isPending` has held for the limit, until it clears. The work is
  * not cancelled: one that settles late still counts. Changing `waitKey` clears
- * the stall and gives the work the full limit again.
+ * the stall and gives the work the full limit again, and so does coming back
+ * from the background, where the OS suspends the work but not the clock.
  */
 export const useHasStalled = (isPending: boolean, waitKey = 0): boolean => {
     const [hasTimedOut, setHasTimedOut] = useState(false)
 
     useEffect(() => {
         if (!isPending) return
-        const timer = setTimeout(() => setHasTimedOut(true), STALL_LIMIT_MS)
-        return () => {
+        let timer: Optional<ReturnType<typeof setTimeout>>
+        const start = () => {
+            timer ??= setTimeout(() => setHasTimedOut(true), STALL_LIMIT_MS)
+        }
+        const stop = () => {
             clearTimeout(timer)
+            timer = undefined
+        }
+        if (AppState.currentState !== 'background') start()
+        // iOS 'inactive' is only an overlay, so it neither stops nor restarts it.
+        const subscription = AppState.addEventListener('change', state => {
+            if (state === 'background') stop()
+            else if (isActiveAppState(state)) start()
+        })
+        return () => {
+            subscription.remove()
+            stop()
             setHasTimedOut(false)
         }
     }, [isPending, waitKey])

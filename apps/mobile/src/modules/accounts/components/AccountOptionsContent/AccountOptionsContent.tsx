@@ -24,6 +24,7 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { DeleteFromBackupSheet } from '@modules/cloud-backup'
+import { RemoveFundingAccountContent } from '@modules/card'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { InfoCallout } from '@components/InfoCallout'
 import { SheetOptionRow } from '@components/SheetOptionRow'
@@ -62,6 +63,9 @@ export const AccountOptionsContent = ({
         isCheckingDependents,
         handleConfirmBackupWarning,
         handleConfirmRemove,
+        isCheckingAutoFunding,
+        autoFunding,
+        handleConfirmAutoFunding,
         handleDeleteFromBackup,
         handleKeepInBackup,
         pendingBackupChoice,
@@ -111,7 +115,10 @@ export const AccountOptionsContent = ({
                     confirmTestID='remove_account_confirm_button'
                     cancelTestID='remove_account_cancel_button'
                     isConfirmDisabled={isCheckingDependents}
-                    onConfirm={handleConfirmRemove}
+                    pendingAction={
+                        isCheckingAutoFunding ? 'confirm' : undefined
+                    }
+                    onConfirm={() => void handleConfirmRemove()}
                     onCancel={handleCancelRemove}
                 >
                     {removeNotice && (
@@ -124,6 +131,19 @@ export const AccountOptionsContent = ({
                         />
                     )}
                 </ConfirmActionContent>
+            </PWBottomSheetView>
+        )
+    }
+
+    if (removeConfirmView === 'card-auto-funding' && autoFunding) {
+        return (
+            <PWBottomSheetView>
+                <RemoveFundingAccountContent
+                    account={account}
+                    autoFunding={autoFunding}
+                    onContinue={handleConfirmAutoFunding}
+                    onCancel={handleCancelRemove}
+                />
             </PWBottomSheetView>
         )
     }

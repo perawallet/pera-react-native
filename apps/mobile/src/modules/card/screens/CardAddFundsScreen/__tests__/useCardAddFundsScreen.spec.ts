@@ -57,7 +57,8 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-accounts', () => ({
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<object>()),
     chainAccountOf: (
         account: { chains: Record<string, unknown> },
         chainId: string,

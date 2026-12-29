@@ -29,6 +29,7 @@ const {
     withSeedEntropyMock,
     KeyAccessErrorMock,
     platformMock,
+    gateMock,
 } = vi.hoisted(() => ({
     keystoreState: { keys: [] as Array<Record<string, unknown>> },
     accountsState: { accounts: [] as WalletAccount[] },
@@ -43,6 +44,14 @@ const {
     withSeedEntropyMock: vi.fn(),
     KeyAccessErrorMock: class extends Error {},
     platformMock: { OS: 'android' as 'android' | 'ios' },
+    gateMock: {
+        removedPasskeyIds: [] as string[],
+        markPasskeyRemovalsRecorded: vi.fn(),
+    },
+}))
+
+vi.mock('../../store', () => ({
+    useMigrationGateStore: { getState: () => gateMock },
 }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
@@ -78,6 +87,8 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 // via importActual below, depends on them); only the logger is a spy.
 vi.mock('@perawallet/wallet-core-shared', () => ({
     logger: loggerMock,
+    toUrlSafeBase64: (value: string) =>
+        value.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
     encodeToBase64: (bytes: Uint8Array) =>
         Buffer.from(bytes).toString('base64'),
     decodeFromBase64: (value: string) =>
@@ -112,7 +123,7 @@ vi.mock('@perawallet/wallet-core-passkeys', () => ({
 }))
 
 import type { LegacyPasskey } from '@perawallet/wallet-extension-platform'
-import { migratePasskeys } from '../migratePasskeys'
+import { migratePasskeys, reproduciblePasskeyIds } from '../migratePasskeys'
 
 const SEED_ID = 'seed-1'
 const DERIVED_KEY_ID = 'derived-1'
@@ -145,6 +156,7 @@ const derivedFor = (idBytes: Uint8Array) => ({
 
 beforeEach(() => {
     platformMock.OS = 'android'
+    gateMock.removedPasskeyIds = []
     loggerMock.debug.mockReset()
     loggerMock.error.mockReset()
     deriveMainKeyMock.mockReset().mockResolvedValue(new Uint8Array(64))
@@ -246,6 +258,25 @@ describe('migratePasskeys', () => {
                 lastUsedAtMs: 1_700_000_000_000,
             }),
         )
+    })
+
+    it('notes that removals are recorded from here on', async () => {
+        gateMock.markPasskeyRemovalsRecorded.mockClear()
+
+        await migratePasskeys([], 'algorand')
+
+        expect(gateMock.markPasskeyRemovalsRecorded).toHaveBeenCalledOnce()
+    })
+
+    it('leaves out a passkey the user removed here when the step runs again', async () => {
+        gateMock.removedPasskeyIds = [
+            Buffer.from(ID_BYTES).toString('base64url'),
+        ]
+
+        const result = await migratePasskeys([buildPasskey()], 'algorand')
+
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
+        expect(writeEntryMock).not.toHaveBeenCalled()
     })
 
     it('zeroes the derived private key once the credential is written', async () => {
@@ -606,5 +637,41 @@ describe('migratePasskeys', () => {
             expect.stringContaining('no WebAuthn user.id'),
             expect.objectContaining({ credentialId: CRED_ID_B64 }),
         )
+    })
+})
+
+describe('reproduciblePasskeyIds', () => {
+    it('names a passkey the derivation reproduces, writing nothing and zeroing its key', async () => {
+        const derived = derivedFor(ID_BYTES)
+        deriveCredentialMock.mockResolvedValueOnce(derived)
+
+        await expect(
+            reproduciblePasskeyIds([buildPasskey()], 'algorand'),
+        ).resolves.toEqual([CRED_ID_B64])
+        expect(writeEntryMock).not.toHaveBeenCalled()
+        expect(derived.privateKey.every(byte => byte === 0)).toBe(true)
+        expect(disposeMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves out one it derives differently or has no seed for', async () => {
+        deriveCredentialMock.mockResolvedValueOnce(
+            derivedFor(new Uint8Array(32).fill(0xaa)),
+        )
+
+        await expect(
+            reproduciblePasskeyIds(
+                [buildPasskey(), buildPasskey({ address: 'UNKNOWN' })],
+                'algorand',
+            ),
+        ).resolves.toEqual([])
+    })
+
+    it('rejects when the seed cannot be read, rather than answering no', async () => {
+        withSeedEntropyMock.mockRejectedValueOnce(new Error('locked'))
+
+        await expect(
+            reproduciblePasskeyIds([buildPasskey()], 'algorand'),
+        ).rejects.toThrow('locked')
+        expect(disposeMock).toHaveBeenCalledTimes(1)
     })
 })

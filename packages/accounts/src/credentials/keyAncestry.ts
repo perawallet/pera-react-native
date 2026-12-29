@@ -10,7 +10,9 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import type { PreservedAccountRecord, WalletAccount } from '../models'
 import { isNamedByPreservedRecord } from '../store/preservedRecords'
 import type { KeystoreSnapshot } from './credentialScheme'
@@ -73,3 +75,30 @@ export const heldKeyIds = (
         ],
         keys,
     )
+
+/**
+ * Whether the keystore lacks a key the account signs with, on `chainId` or,
+ * when it is left out, on any of its chains. Never true for
+ * hardware, watch or multisig. A key record that can't be decoded is not
+ * listed, so its account counts as missing its key.
+ */
+export const isAccountKeyMissing = (
+    account: WalletAccount,
+    chainId?: ChainId,
+    keys: KeystoreSnapshot = getKeystoreStore().state.keys,
+): boolean => {
+    if (account.custody.kind !== 'local') return false
+    const entries = chainId
+        ? [account.chains[chainId]]
+        : Object.values(account.chains)
+    return entries.some(entry => {
+        if (entry?.keyPairId === undefined) return false
+        const key = keys.find(held => held.id === entry.keyPairId)
+        if (key === undefined) return true
+        const parentKeyId = parentKeyIdOf(key)
+        return (
+            parentKeyId !== undefined &&
+            !keys.some(held => held.id === parentKeyId)
+        )
+    })
+}

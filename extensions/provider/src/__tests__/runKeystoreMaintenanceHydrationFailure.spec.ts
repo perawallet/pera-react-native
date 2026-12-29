@@ -19,17 +19,20 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
     runMaterialRepair: vi.fn(),
     readPersistedKeys: vi.fn(),
+    isKeystoreFileUnopened: vi.fn(),
     hydrationFailure: new SyntaxError('Unexpected token in JSON'),
 }))
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
-vi.mock('@algorandfoundation/react-native-keystore', () => {
+vi.mock('@algorandfoundation/react-native-keystore', async () => {
     const ready = Promise.reject(mocks.hydrationFailure)
     // The real engine attaches a handler so an un-awaited `ready` never
     // surfaces as an unhandled rejection; mirror that here.
     ready.catch(() => {})
     return {
+        ...(await import('../keystore/migrations/__fixtures__/storageFiles'))
+            .storageFiles,
         nameInGeneration: (name: string) => name,
         WithKeyStore: () => ({ key: { store: {} } }),
         createReactNativeKeyStore: () => ({ ready }),
@@ -42,6 +45,7 @@ vi.mock('../keystore/maintenance', () => ({
     discardUnreadableMasterKey: vi.fn().mockResolvedValue(false),
     runMaterialRepair: mocks.runMaterialRepair,
     readPersistedKeys: mocks.readPersistedKeys,
+    isKeystoreFileUnopened: mocks.isKeystoreFileUnopened,
     runPasskeyCredentialSplit: vi.fn(async () => ({
         split: [],
         normalized: [],
@@ -83,6 +87,18 @@ describe('runKeystoreMaintenance when hydration fails', () => {
         mocks.runMaterialRepair.mockReset()
         mocks.readPersistedKeys.mockReset()
         mocks.readPersistedKeys.mockReturnValue({ keys: [], failedIds: [] })
+        mocks.isKeystoreFileUnopened.mockReturnValue(false)
+    })
+
+    test('wraps the failure when the damaged keystore had no copy', async () => {
+        mocks.isKeystoreFileUnopened.mockReturnValue(true)
+        mocks.readPersistedKeys.mockImplementation(() => {
+            throw new Error('not opened')
+        })
+
+        await expect(runKeystoreMaintenance(deps)).rejects.toBeInstanceOf(
+            KeystoreHydrationError,
+        )
     })
 
     test('wraps the failure in KeystoreHydrationError when undecodable records explain it', async () => {

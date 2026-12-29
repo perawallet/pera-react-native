@@ -285,7 +285,7 @@ describe('buildSyncHandlers', () => {
             const res = await fetch(url(OWN_BACKUP_ID, '/manifest'))
 
             expect(res.status).toBe(410)
-            expect(await res.json()).toMatchObject({ code: 'BACKUP_DELETED' })
+            expect(await res.json()).toEqual({ error: 'BACKUP_DELETED' })
         })
 
         it('failAuth answers 401 AUTH_FAILED', async () => {
@@ -299,7 +299,7 @@ describe('buildSyncHandlers', () => {
             const res = await fetch(url(OWN_BACKUP_ID, '/manifest'))
 
             expect(res.status).toBe(401)
-            expect(await res.json()).toMatchObject({ code: 'AUTH_FAILED' })
+            expect(await res.json()).toEqual({ error: 'AUTH_FAILED' })
         })
     })
 })

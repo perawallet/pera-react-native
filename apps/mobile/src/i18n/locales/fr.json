@@ -167,6 +167,9 @@
                 "title": "Déverrouillez votre appareil",
                 "body": "Pera ne peut pas lire les clés de vos portefeuilles tant que cet appareil est verrouillé. Déverrouillez votre appareil, puis appuyez sur « Réessayer ».\n\nNe supprimez pas et ne réinstallez pas l’application, et n’effacez pas ses données : les clés de vos portefeuilles sont stockées sur cet appareil et pourraient être perdues."
             },
+            "pin_lost": {
+                "prompt": "Confirmez votre identité pour définir un nouveau code PIN"
+            },
             "keystore_missing": {
                 "title": "Clés du wallet introuvables",
                 "body": "La clé qui déverrouille vos wallets est absente de cet appareil. Cela peut arriver après un changement de téléphone. Ne supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données.\n\nSi Pera s’ouvre encore sur votre ancien téléphone, gardez-le, ne l’effacez pas et utilisez-le pour afficher et noter vos passphrases de récupération.",
@@ -358,6 +361,11 @@
             "body_recover_duplicate": "Ce compte figure déjà dans votre wallet.",
             "title_timeout": "Délai dépassé",
             "body_timeout": "La requête n’a pas abouti à temps. Vérifiez votre connexion réseau et réessayez."
+        },
+        "open_site": {
+            "title": "Ouvrir ce site ?",
+            "body": "Ce lien ouvre {{host}}, qui n’est pas un site de Pera. Ne continuez que si vous le connaissez et lui faites confiance.",
+            "confirm": "Ouvrir le site"
         },
         "select_chain": {
             "title": "Sur quelle blockchain se trouve cette adresse ?"
@@ -1561,6 +1569,7 @@
             "body": "Un problème semble être survenu. Veuillez réessayer et contacter l’assistance si le problème persiste.",
             "generic": "Une erreur est survenue lors du traitement de ce compte.",
             "no_hd_wallet": "Impossible de trouver l’Universal Wallet de ce compte.",
+            "authority_cannot_sign": "Le compte choisi ne peut pas signer sur cet appareil, rien n’a donc été modifié. Choisissez un autre compte.",
             "token_unreadable": "Pera n’a pas pu lire les informations de ce token. Vérifiez l’adresse et réessayez.",
             "storage_unavailable": "Pera n’a pas pu lire vos comptes enregistrés et ne peut donc pas en enregistrer un nouveau pour le moment. Fermez Pera, rouvrez-la, puis réessayez."
         },
@@ -1969,6 +1978,17 @@
             "issuance_tax_id_title": "Ajoutez votre numéro d’identification fiscale",
             "issuance_tax_id_body": "Votre carte pourra être émise dès que votre numéro d’identification fiscale sera ajouté.",
             "issuance_tax_id_button": "Ajouter le NIF"
+        },
+        "remove_funding_account": {
+            "title": "Le financement automatique est toujours activé",
+            "body": "Votre carte peut continuer à prélever depuis ce compte après sa suppression, et vous ne pourrez pas le désactiver sans le compte. Désactiver d’abord le financement automatique ?",
+            "unchecked_title": "Impossible de vérifier le financement automatique",
+            "unchecked_body": "Nous n’avons pas pu vérifier si une carte peut encore prélever depuis ce compte. Si c’est le cas, elle pourra continuer après la suppression du compte. Vous assurer d’abord que le financement automatique est désactivé ?",
+            "other_network_body": "Le financement automatique sur {{network}} ne peut être désactivé que lorsque {{network}} est sélectionné. Passez d’abord à {{network}}, puis supprimez ce compte. Si vous le supprimez maintenant, une carte peut continuer à y prélever.",
+            "other_network_unchecked_body": "Nous n’avons pas pu vérifier le financement automatique sur {{network}}. S’il y est activé, il ne peut être désactivé que lorsque {{network}} est sélectionné. Passez à {{network}} pour vérifier, puis supprimez ce compte. Si vous le supprimez maintenant et qu’il est activé, une carte peut continuer à y prélever.",
+            "confirm": "Désactiver et supprimer",
+            "remove_anyway": "Supprimer quand même",
+            "cancel": "Annuler"
         },
         "rewards": {
             "navigation_title": "Récompenses",
@@ -3511,6 +3531,7 @@
             "unlock_title": "Saisissez votre code PIN",
             "change_old_title": "Saisissez votre ancien\ncode PIN à 6 chiffres",
             "matches_duress_pin": "Votre nouveau code PIN doit être différent de votre code PIN de contrainte.",
+            "record_unreadable": "Le code PIN enregistré sur cet appareil est endommagé : Pera ne peut donc pas vérifier celui que vous avez saisi. Cela ne compte pas comme une tentative échouée. Ne supprimez pas l’app et contactez l’assistance.",
             "logging_in": "Connexion en cours",
             "unlock_stalled": "Cela prend plus de temps que d’habitude. Appuyez sur « Réessayer » pour redémarrer Pera. Si cela ne suffit pas, fermez complètement l’app, puis rouvrez-la."
         },
@@ -3541,6 +3562,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Envoyer à nouveau le même montant ?",
+            "body": "Vous avez déjà envoyé ce montant à cette adresse, et cette transaction n’est pas encore confirmée. Elle peut encore aboutir. Si vous envoyez à nouveau, les deux peuvent aboutir.",
+            "landed_body": "Vous avez déjà envoyé ce montant à cette adresse et la transaction a abouti. Si vous envoyez à nouveau, le destinataire le recevra deux fois.",
+            "confirm": "Envoyer à nouveau"
+        },
         "discard": {
             "title": "Abandonner cette transaction ?",
             "body": "Le montant et le destinataire que vous avez saisis seront perdus.",
@@ -3784,6 +3811,7 @@
             "remove_all_accounts": "Supprimer toutes les données et se déconnecter",
             "remove_title": "Supprimer toutes les données",
             "remove_message": "Vous êtes sur le point de supprimer toutes les données du wallet, y compris vos comptes enregistrés. Assurez-vous d’avoir conservé ailleurs les passphrases de vos comptes avant de confirmer. Sinon, vous ne pourrez pas restaurer vos comptes. Voulez-vous vraiment continuer ?",
+            "remove_unimported_warning": "Cet appareil contient aussi des wallets de la version précédente de Pera qui n’ont peut-être pas été importés. Ils seront également supprimés. Pour les conserver, importez-les d’abord ou assurez-vous d’avoir leurs passphrases de récupération.",
             "remove_confirm": "Oui, supprimer tous les comptes et se déconnecter",
             "remove_cancel": "Conserver",
             "remove_success_title": "Vos données ont été supprimées",
@@ -4816,6 +4844,8 @@
             "simulation_refused_after_approval_single_body": "Pera a vérifié le swap de ce fournisseur et il prélèverait sur votre compte plus que ce que vous échangez, seule l’approbation du jeton a donc été signée. Veuillez réessayer plus tard.",
             "unsupported_order_body": "Pera ne peut pas finaliser l’ordre de ce fournisseur, rien n’a donc été signé. Choisissez un autre fournisseur.",
             "unsupported_order_single_body": "Pera ne peut pas finaliser l’ordre de ce fournisseur, rien n’a donc été signé. Veuillez réessayer plus tard.",
+            "partly_sent_title": "Swap partiellement effectué",
+            "partly_sent_body": "Une partie de ce swap a été effectuée, mais le reste ne l’a peut-être pas été. Vérifiez votre solde avant de réessayer.",
             "signing_failed_body": "La transaction n’a pas pu être signée, elle n’a donc pas été envoyée. Veuillez réessayer.",
             "enable_network_failed_body": "Impossible d’activer le réseau {{network}} sur votre compte : le swap n’a pas été lancé.",
             "order_insufficient_balance_body": "Votre solde ne couvre pas ce montant et les frais de réseau. Essayez un montant plus faible ou ajoutez des fonds pour les frais.",

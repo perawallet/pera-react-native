@@ -242,6 +242,13 @@ describe('useTransactionSendFlow', () => {
                     name: 'send-transaction',
                     description: 'Send transaction',
                 },
+                intentKey: {
+                    kind: 'send',
+                    sender: 'A',
+                    receiver: 'B',
+                    assetId: '0',
+                    baseUnits: '1000000',
+                },
                 ...(reviewFee ? { reviewFee } : {}),
             })
         },

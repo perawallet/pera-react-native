@@ -14,7 +14,8 @@ import { useRoute, type RouteProp } from '@react-navigation/native'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
-    isWatchAccount,
+    canSignForItself,
+    useAllAccounts,
     useFindAccountByAddress,
 } from '@perawallet/wallet-core-accounts'
 import { config } from '@perawallet/wallet-core-config'
@@ -50,7 +51,9 @@ export const useUndoRekeyConfirmScreen = (): UseRekeyConfirmScreenResult => {
 
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const source = useFindAccountByAddress(sourceAddress, scope)
-    const willBecomeNoAuth = !!source && isWatchAccount(source)
+    const accounts = useAllAccounts()
+    const willBecomeNoAuth =
+        !!source && !canSignForItself(source, accounts, ALGORAND_CHAIN_ID)
 
     return useRekeyConfirmScreen({
         sourceAddress,

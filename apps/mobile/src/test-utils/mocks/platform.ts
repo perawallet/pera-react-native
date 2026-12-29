@@ -92,6 +92,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 addChangeListener: vi.fn(() => vi.fn()),
             },
             monotonicClock,
+            webViewData: { clear: vi.fn().mockResolvedValue(undefined) },
             deviceInfo: {
                 getDevicePlatform: () => 'ios',
                 getDeviceModel: () => 'iPhone',
@@ -191,6 +192,12 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
     // in the app. A spec drives a gate off through the remote-config developer
     // override, or calls `chains.reset()` to start empty.
     const chains = createChainRegistry()
+    // Starts empty, as before the keystore loads: a key's scheme falls back to
+    // its account's custody.
+    const keystoreStore = {
+        state: { keys: [] },
+        subscribe: vi.fn(() => vi.fn()),
+    }
     chains.register(
         algorandDescriptor,
         algorandCapabilityDefaults,
@@ -254,6 +261,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         // No reading: the PIN lockout falls back to the wall clock, which
         // fake timers drive.
         monotonicClock: { now: () => null },
+        webViewData: { clear: vi.fn().mockResolvedValue(undefined) },
         deviceInfo: {
             getDevicePlatform: () => 'ios',
             getDeviceModel: () => 'iPhone',
@@ -315,6 +323,8 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         hasKeyMaterial: vi.fn(() => false),
         isEarlierKeystoreReadable: vi.fn().mockResolvedValue(false),
         isReplacementKeystore: vi.fn(() => false),
+        isMoreThanDeviceSecretSealed: vi.fn(() => false),
+        forgetKeystoreDamage: vi.fn(),
         nameInKeystore: (name: string) => name,
         namesInEveryKeystore: (name: string) => [name],
         returnToEarlierKeystore: vi.fn().mockResolvedValue(false),
@@ -325,12 +335,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         // Keystore hydration completes before `RootComponent` (and so
         // `ConnectionsProvider`) mounts, so an already-resolved promise is faithful.
         getKeystore: () => ({ ready: Promise.resolve() }),
-        // Empty, as before the keystore loads: a key's scheme falls back to
-        // its account's custody.
-        getKeystoreStore: () => ({
-            state: { keys: [] },
-            subscribe: vi.fn(() => vi.fn()),
-        }),
+        getKeystoreStore: () => keystoreStore,
     }
 })
 

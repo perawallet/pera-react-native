@@ -109,9 +109,7 @@ sendFlowContractTests(() => algorandSendFlowAdapter, {
     optIn: { scope, sender: 'SENDER', assetId: '31566704' },
     optOut: {
         scope,
-        optOuts: [
-            { sender: 'SENDER', assetId: '31566704', creator: 'CREATOR' },
-        ],
+        optOuts: [{ sender: 'SENDER', assetId: '31566704' }],
     },
     delegation: {
         scope,

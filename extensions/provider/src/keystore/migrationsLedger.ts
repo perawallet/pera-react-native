@@ -10,8 +10,11 @@
  limitations under the License
  */
 
-import { nameInGeneration } from '@algorandfoundation/react-native-keystore'
-import { createMMKV, type MMKV } from 'react-native-mmkv'
+import {
+    METADATA_PREFIX,
+    nameInGeneration,
+    storage as keystoreStorage,
+} from '@algorandfoundation/react-native-keystore'
 import {
     keyValueLedger,
     type MigrationLedger,
@@ -19,6 +22,14 @@ import {
     type Revision,
 } from '@algorandfoundation/provider-migrations'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    isKeystoreFileUnopened,
+    openKeystoreFile,
+    wasKeystoreFileDamaged,
+    type KeystoreFile,
+} from './keystoreFiles'
+import { isFlatCandidate } from './migrations/flatCandidate'
+import { REPAIRS_MODULE_ID } from './migrations/moduleIds'
 
 /**
  * A dedicated instance, never the keystore's own. The keystore mints its
@@ -30,11 +41,32 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
  */
 export const PERA_MIGRATIONS_MMKV_ID = 'pera-provider-migrations'
 
-let instance: Nullable<MMKV> = null
+/** Written by the launch that repaired the keystore: the next one finds it intact. */
+export const KEYSTORE_DAMAGED_NOTE = 'keystore-damaged'
 
-const storage = (): MMKV => {
+let instance: Nullable<KeystoreFile> = null
+
+// MMKV can fall back to a state from before the layout migrations, or from the
+// middle of them. The repairs adopt what is still flat in the second case.
+const forgetUndoneMigrations = (ledger: KeystoreFile): void => {
+    const keys = keystoreStorage.getAllKeys()
+    if (!keys.some(isFlatCandidate)) return
+    if (keys.some(key => key.startsWith(METADATA_PREFIX))) {
+        resetKeystoreMigrationModule(REPAIRS_MODULE_ID)
+    } else {
+        ledger.remove(DEFAULT_LEDGER_KEY)
+    }
+}
+
+const storage = (): KeystoreFile => {
     // Per key store: a ledger or a snapshot describes the records of one store.
-    instance ??= createMMKV({ id: nameInGeneration(PERA_MIGRATIONS_MMKV_ID) })
+    if (instance === null) {
+        instance = openKeystoreFile(nameInGeneration(PERA_MIGRATIONS_MMKV_ID))
+        if (wasKeystoreFileDamaged(nameInGeneration('keystore'))) {
+            instance.set(KEYSTORE_DAMAGED_NOTE, 'true')
+            if (!isKeystoreFileUnopened()) forgetUndoneMigrations(instance)
+        }
+    }
     return instance
 }
 
@@ -43,13 +75,26 @@ const storage = (): MMKV => {
  * outlive a run without touching the keystore's instance (see
  * {@link PERA_MIGRATIONS_MMKV_ID}).
  */
-export const peraMigrationNoteStore = () => storage()
+export const peraMigrationNoteStore = (): KeystoreFile => storage()
 
-export const createPeraMigrationLedger = (): MigrationLedger =>
-    keyValueLedger({
+export const createPeraMigrationLedger = (): MigrationLedger => {
+    const ledger = keyValueLedger({
         get: key => storage().getString(key) ?? null,
         set: (key, value) => storage().set(key, value),
     })
+    return {
+        ...ledger,
+        // The runner's first step, so this stops the launch before any migration.
+        read: async () => {
+            if (isKeystoreFileUnopened()) {
+                throw new Error(
+                    'The damaged keystore file was not copied aside',
+                )
+            }
+            return ledger.read()
+        },
+    }
+}
 
 /**
  * Reads the keystore-migration ledger: module id → last applied revision.

@@ -319,6 +319,13 @@ describe('useSignAndSubmitGroup', () => {
             chainId: 'ethereum',
             networkId: 'mainnet',
         }
+        const SEND_INTENT = {
+            kind: 'send',
+            sender: '0xa',
+            receiver: '0xb',
+            assetId: 'native',
+            baseUnits: '1',
+        } as const
         let captured: Optional<UnsignedTransactionSignRequest>
         mockAddSignRequest.mockImplementation(
             (r: UnsignedTransactionSignRequest) => {
@@ -333,12 +340,14 @@ describe('useSignAndSubmitGroup', () => {
                 scope: ethereumScope,
                 unsignedTxs: [{ ...fakeTxn, scope: ethereumScope }],
                 source: { name: 'send', description: 'test' },
+                intentKey: SEND_INTENT,
             }),
         )
         await captured?.approve?.([], { txIds: ['0xhash'] })
 
         await expect(promise).resolves.toEqual({ txIds: ['0xhash'] })
         expect(captured?.transport).toBe('submit-and-answer')
+        expect(captured?.intentKey).toBe(SEND_INTENT)
         expect(captured?.sourceType).toBe('local')
         expect(mockSubmitAndAutoRefresh).not.toHaveBeenCalled()
     })

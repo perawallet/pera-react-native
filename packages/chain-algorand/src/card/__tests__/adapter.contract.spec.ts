@@ -11,8 +11,12 @@
  */
 
 // @vitest-environment jsdom
-import { vi } from 'vitest'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { beforeEach, vi } from 'vitest'
+import {
+    accountsChainAdapters,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { cardContractTests } from '@perawallet/wallet-core-card/testing'
 
 const { getAlgorandClient, submit, submitWithFeeDelegation } = vi.hoisted(
@@ -72,12 +76,6 @@ vi.mock('@perawallet/wallet-core-signing', async () => ({
 vi.mock('../../fee-delegation', () => ({
     useFeeDelegation: () => ({ submitWithFeeDelegation }),
 }))
-vi.mock('@perawallet/wallet-core-accounts', async () => ({
-    ...(await vi.importActual<object>('@perawallet/wallet-core-accounts')),
-    isDelegatedAccount: (account: WalletAccount) =>
-        account.chains.algorand?.address === REKEYED_ADDRESS,
-    canSignProgram: () => true,
-}))
 vi.mock('../../accounts/vocabulary', async () => ({
     ...(await vi.importActual<object>('../../accounts/vocabulary')),
     canSignArc60: () => true,
@@ -85,6 +83,8 @@ vi.mock('../../accounts/vocabulary', async () => ({
 
 import { ABIType } from 'algosdk'
 import { AlgodError } from '../../blockchain'
+import { algorandAccountsAdapter } from '../../accounts/adapter'
+import { seedAuthority } from '../../accounts/__tests__/seedAuthority'
 import { algorandCardAdapter } from '../adapter'
 
 const ADDRESS = 'A4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DVZ36IB4'
@@ -107,8 +107,16 @@ const arrangeClient = (client: object) =>
         ...client,
     })
 
+const TESTNET: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
+
+beforeEach(() => {
+    accountsChainAdapters.reset()
+    accountsChainAdapters.register(algorandAccountsAdapter)
+    seedAuthority(REKEYED_ADDRESS, ADDRESS, TESTNET)
+})
+
 cardContractTests(() => algorandCardAdapter, {
-    scope: { chainId: 'algorand', networkId: 'testnet' },
+    scope: TESTNET,
     unconfiguredScope: { chainId: 'algorand', networkId: 'betanet' },
     delegationApproval: {
         address: ADDRESS,

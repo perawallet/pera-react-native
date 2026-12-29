@@ -27,6 +27,7 @@ import {
     bytesEqual,
     bytesToHex,
     logger,
+    toUrlSafeBase64,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -49,6 +50,7 @@ import {
     type NativePasskeyWriter,
 } from '@perawallet/wallet-core-passkeys'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { useMigrationGateStore } from '../store'
 
 export type PasskeysMigrationResult = {
     imported: number
@@ -129,6 +131,18 @@ const resolveDerivationInputs = (
         legacyIdBytes,
     }
 }
+
+/** `null` for a row no import can use: it lacks what the credential is derived from. */
+export const importablePasskeyId = (passkey: LegacyPasskey): Nullable<string> =>
+    resolveDerivationInputs(passkey, resolvePlatformConvention().resolveOrigin)
+        ?.credentialId ?? null
+
+/** Whether the credential is on this device, or the user removed it from here. */
+export const isPasskeySettled = (credentialId: string): boolean =>
+    nativePasskeyEntryExists(credentialId) ||
+    useMigrationGateStore
+        .getState()
+        .removedPasskeyIds.includes(toUrlSafeBase64(credentialId))
 
 type MigrationContext = {
     /** Whether the passkey's owning account migrated (is present in the store). */
@@ -267,6 +281,85 @@ const persistMigratedPasskey = async (
     })
 }
 
+/**
+ * Re-derives the credential from its account's seed and hands it over only
+ * when it reproduces the relying party's id exactly. Resolves whether it did.
+ */
+const withReproducedCredential = async (
+    passkey: LegacyPasskey,
+    inputs: DerivationInputs,
+    ctx: MigrationContext,
+    onReproduced: (derivation: PasskeyDerivation) => Promise<void>,
+): Promise<boolean> => {
+    const seedKeyId = ctx.resolveSeedKeyId(passkey.address)
+    if (!seedKeyId) {
+        logger.debug('[Migration] passkey skipped: unresolved HD seed', {
+            credentialId: inputs.credentialId,
+            address: passkey.address,
+        })
+        return false
+    }
+
+    const derivedMainKey = await ctx.getMainKey(seedKeyId)
+    if (!derivedMainKey) {
+        logger.debug('[Migration] passkey skipped: seed has no entropy', {
+            credentialId: inputs.credentialId,
+            address: passkey.address,
+        })
+        return false
+    }
+
+    const derived = await deriveLegacyPasskeyCredentialFromMainKey({
+        derivedMainKey,
+        origin: inputs.origin,
+        userName: inputs.userName,
+        credentialIdBasis: ctx.convention.credentialIdBasis,
+    })
+    try {
+        const derivation: PasskeyDerivation = { passkey, inputs, derived }
+        if (!bytesEqual(derived.credentialIdBytes, inputs.legacyIdBytes)) {
+            logDerivationMismatch(derivation)
+            return false
+        }
+        await onReproduced(derivation)
+        return true
+    } finally {
+        zeroBytes(derived.privateKey)
+    }
+}
+
+/**
+ * The ids of the passkeys an import can write here, found without writing any.
+ * Rejects when a seed can't be read: that is no answer about its passkeys.
+ */
+export const reproduciblePasskeyIds = async (
+    passkeys: readonly LegacyPasskey[],
+    chainId: ChainId,
+): Promise<string[]> => {
+    if (passkeys.length === 0) return []
+    const ctx = createMigrationContext(chainId)
+    const ids: string[] = []
+    try {
+        for (const passkey of passkeys) {
+            const inputs = resolveDerivationInputs(
+                passkey,
+                ctx.convention.resolveOrigin,
+            )
+            if (!inputs) continue
+            const isReproduced = await withReproducedCredential(
+                passkey,
+                inputs,
+                ctx,
+                async () => {},
+            )
+            if (isReproduced) ids.push(inputs.credentialId)
+        }
+        return ids
+    } finally {
+        await ctx.dispose()
+    }
+}
+
 type PasskeyMigrationOutcome = 'imported' | 'skipped'
 
 /**
@@ -289,7 +382,7 @@ const migrateSinglePasskey = async (
     // alone, so they don't require the expensive derivation.
     if (
         writtenIds.has(inputs.credentialId) ||
-        nativePasskeyEntryExists(inputs.credentialId)
+        isPasskeySettled(inputs.credentialId)
     ) {
         return 'skipped'
     }
@@ -302,46 +395,15 @@ const migrateSinglePasskey = async (
         return 'skipped'
     }
 
-    const seedKeyId = ctx.resolveSeedKeyId(passkey.address)
-    if (!seedKeyId) {
-        logger.debug('[Migration] passkey skipped: unresolved HD seed', {
-            credentialId: inputs.credentialId,
-            address: passkey.address,
-        })
-        return 'skipped'
-    }
-
-    const derivedMainKey = await ctx.getMainKey(seedKeyId)
-    if (!derivedMainKey) {
-        logger.debug('[Migration] passkey skipped: seed has no entropy', {
-            credentialId: inputs.credentialId,
-            address: passkey.address,
-        })
-        return 'skipped'
-    }
-
-    const derived = await deriveLegacyPasskeyCredentialFromMainKey({
-        derivedMainKey,
-        origin: inputs.origin,
-        userName: inputs.userName,
-        credentialIdBasis: ctx.convention.credentialIdBasis,
-    })
-    try {
-        const derivation: PasskeyDerivation = { passkey, inputs, derived }
-
-        // The decisive correctness gate: only persist if our independent
-        // re-derivation reproduces the relying party's credentialId exactly.
-        if (!bytesEqual(derived.credentialIdBytes, inputs.legacyIdBytes)) {
-            logDerivationMismatch(derivation)
-            return 'skipped'
-        }
-
-        await persistMigratedPasskey(derivation, ctx.writePasskey)
-        writtenIds.add(inputs.credentialId)
-        return 'imported'
-    } finally {
-        zeroBytes(derived.privateKey)
-    }
+    const isImported = await withReproducedCredential(
+        passkey,
+        inputs,
+        ctx,
+        derivation => persistMigratedPasskey(derivation, ctx.writePasskey),
+    )
+    if (!isImported) return 'skipped'
+    writtenIds.add(inputs.credentialId)
+    return 'imported'
 }
 
 /**
@@ -363,6 +425,7 @@ export const migratePasskeys = async (
         skipped: 0,
         failed: 0,
     }
+    useMigrationGateStore.getState().markPasskeyRemovalsRecorded()
     if (passkeys.length === 0) return result
 
     const ctx = createMigrationContext(chainId)

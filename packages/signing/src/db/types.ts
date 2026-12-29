@@ -127,6 +127,13 @@ export type IntentKey =
     | { kind: 'swap'; swapId: string }
     | { kind: 'cosign'; signRequestId: string; swapId?: string }
     | { kind: 'card'; action: string; baseUnits?: string }
+    | {
+          kind: 'send'
+          sender: string
+          receiver: string
+          assetId: string
+          baseUnits: string
+      }
 
 export type SubmissionAttempt = {
     id: string

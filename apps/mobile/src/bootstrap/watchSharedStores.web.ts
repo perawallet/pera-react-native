@@ -31,6 +31,7 @@ import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { logger } from '@perawallet/wallet-core-shared'
 import { onExternalKvChange } from '@perawallet/wallet-extension-platform-chrome'
 import { refreshSharedKeys } from '@perawallet/wallet-extension-provider'
+import { queryClient } from '@providers/queryClient'
 
 // Written together with a keystore change: an account after its key is added,
 // a tombstone cleared after its keys are deleted.
@@ -75,6 +76,9 @@ export const watchSharedStores = (): (() => void) => {
     const stop = onExternalKvChange(key => {
         if (key === WIPE_IN_PROGRESS_KEY) {
             if (followWipeInProgress()) void suspendBackupSync()
+            // This page saves its whole query cache on the next change. At the
+            // end too: until the accounts are gone, open screens fill it again.
+            queryClient.clear()
             return
         }
         const isNamed = (store: {

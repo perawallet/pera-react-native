@@ -449,6 +449,12 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
                     outcome.title ?? t('peraCard.add_funds.swap_error_title'),
                     outcome.message || t('peraCard.account.error_body'),
                 )
+                if (outcome.isPartlySent) {
+                    // Add Funds still holds the amount; skip past it so the
+                    // part already sent can't be swapped again.
+                    invalidateBalances()
+                    navigation.pop(2)
+                }
             }
         }
         void run()
@@ -463,6 +469,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         errorToast,
         infoToast,
         t,
+        invalidateBalances,
         navigation,
     ])
 

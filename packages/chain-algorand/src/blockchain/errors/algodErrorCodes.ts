@@ -31,6 +31,8 @@ export const AlgodErrorCode = {
     BELOW_MIN_BALANCE: 'below_min_balance',
     /** An account involved in an asset transfer is not opted into the asset. */
     MISSING_OPT_IN: 'missing_opt_in',
+    /** A close-out would leave units of the asset in the sender's holding. */
+    ASSET_NOT_EMPTY: 'asset_not_empty',
     /** The asset holding is frozen for an account in the transfer. */
     ASSET_FROZEN: 'asset_frozen',
     /** Transaction was already committed to the ledger. */
@@ -85,6 +87,10 @@ export const ALGOD_ERROR_MESSAGE_KEYS: Record<
     missing_opt_in: {
         titleKey: i18nKey('errors.algod.missing_opt_in.title'),
         bodyKey: i18nKey('errors.algod.missing_opt_in.body'),
+    },
+    asset_not_empty: {
+        titleKey: i18nKey('errors.transaction.non_zero_balance_opt_out.title'),
+        bodyKey: i18nKey('errors.transaction.non_zero_balance_opt_out.body'),
     },
     asset_frozen: {
         titleKey: i18nKey('errors.transaction.asset_frozen.title'),
@@ -155,6 +161,9 @@ export interface AlgodErrorParamsByCode {
     }
     missing_opt_in: {
         address: string
+        assetId: bigint
+    }
+    asset_not_empty: {
         assetId: bigint
     }
     asset_frozen: {

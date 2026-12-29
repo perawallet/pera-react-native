@@ -31,6 +31,7 @@ import {
     useRemovePasskeyMutation,
     type Passkey,
 } from '@perawallet/wallet-core-passkeys'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 import { useBiometricSecurityLevel } from '@perawallet/wallet-core-security'
 import { useHasHDWallet } from '@perawallet/wallet-core-accounts'
 
@@ -101,6 +102,9 @@ export const useSettingsPasskeysScreen =
         const hasHDWallet = useHasHDWallet()
         const { request } = useBottomSheet()
         const { removePasskey } = useRemovePasskeyMutation()
+        const recordRemovedPasskey = useMigrationGateStore(
+            state => state.recordRemovedPasskey,
+        )
         const { showError } = useErrorToast()
         const { t } = useLanguage()
         const scanner = useModalState()
@@ -144,6 +148,7 @@ export const useSettingsPasskeysScreen =
                 if (!confirmed) return
                 if (!(await resolveBackupChoice(passkey))) return
                 try {
+                    recordRemovedPasskey(passkey.id)
                     await removePasskey(passkey)
                 } catch (error) {
                     // The sheet has already closed; surface the failure as a
@@ -151,7 +156,14 @@ export const useSettingsPasskeysScreen =
                     showError(error, t('settings.passkeys.error_title'))
                 }
             },
-            [request, resolveBackupChoice, removePasskey, showError, t],
+            [
+                request,
+                resolveBackupChoice,
+                removePasskey,
+                recordRemovedPasskey,
+                showError,
+                t,
+            ],
         )
 
         const onOpenProviderSettings = useCallback(async () => {

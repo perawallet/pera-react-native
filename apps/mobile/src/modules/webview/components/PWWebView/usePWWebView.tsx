@@ -44,6 +44,7 @@ import {
     type WebviewMessageSecurity,
 } from '@modules/webview/hooks/handlers'
 import { useNotifyWebViewOnContextChange } from '@modules/webview/hooks/useNotifyWebViewOnContextChange'
+import { useWebViewSuspension } from '@modules/webview/hooks/webViewSuspension'
 import {
     joinWebViewScripts,
     webViewScript,
@@ -105,6 +106,8 @@ export type UsePWWebViewResult = {
     onCloseRequested: () => void
     loadState: ReturnType<typeof usePWWebViewLoadState>
     renderWebView: () => React.ReactElement
+    /** The page must not be rendered: its site data is being cleared. */
+    isSuspended: boolean
     showControls: boolean
     showFooterBar: boolean
     favorite: Optional<WebViewFavorite>
@@ -132,6 +135,7 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
         ...rest
     } = props
     const insets = useSafeAreaInsets()
+    const isSuspended = useWebViewSuspension()
     // A bottom sheet supplies no bottom inset of its own, so the footer must
     // clear the home indicator / system nav bar itself. Outside a sheet the
     // host screen handles insets, so keep it 0 to avoid double-insetting.
@@ -555,6 +559,7 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
         onCloseRequested,
         loadState,
         renderWebView,
+        isSuspended,
         showControls,
         showFooterBar,
         favorite,

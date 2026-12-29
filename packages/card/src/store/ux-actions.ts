@@ -11,7 +11,7 @@
  */
 
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import type { CardUxState, FundingType, OnboardingStep } from '../models'
+import { OnboardingStep, type CardUxState, type FundingType } from '../models'
 import { useCardStore } from './ux-store'
 
 export type CardOnboardingProgress = Pick<
@@ -48,6 +48,20 @@ export const isEscrowCardCreated = (): boolean =>
 
 export const isEscrowCardApproved = (): boolean =>
     isEscrowCardCreated() && useCardStore.getState().escrowCardApproved
+
+/**
+ * A card account was signed in or set up on this device. A reinstall or a
+ * restored wallet forgets it, so false doesn't mean no card draws on chain.
+ */
+export const isCardKnownOnDevice = (): boolean => {
+    const { onboardingStep, cardUserId, escrowCardAddress } =
+        useCardStore.getState()
+    return (
+        onboardingStep === OnboardingStep.Completed ||
+        cardUserId !== null ||
+        escrowCardAddress !== null
+    )
+}
 
 export const setCardOnboardingStep = (step: OnboardingStep): void =>
     useCardStore.getState().setOnboardingStep(step)

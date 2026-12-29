@@ -30,6 +30,7 @@ import {
 import { Decimal } from 'decimal.js'
 import {
     act,
+    cleanup,
     fireEvent,
     renderHook,
     screen,
@@ -352,6 +353,26 @@ describe('Flow: send from an Ethereum account', () => {
         })
         expect(screen.queryByTestId('send_confirm_button')).toBeNull()
         expect(await sentRecord()).toBeDefined()
+
+        // The same send again warns before it is signed, however the address is spelled.
+        cleanup()
+        useSendFundsStore
+            .getState()
+            .setSelectedAsset({ chainId: 'ethereum', assetId: 'native' })
+        useSendFundsStore.getState().setAmount(new Decimal('0.5'))
+        useSendFundsStore.getState().setDestination(RECEIVER.toLowerCase())
+        useSendFundsStore.getState().setSendMode('normal')
+        renderSendConfirmationStack()
+        fireEvent.click(
+            await findEnabledByTestId('send_confirm_button', { timeout: 5000 }),
+        )
+        expect(
+            await screen.findByTestId(
+                'repeat_send_confirm',
+                {},
+                { timeout: 10_000 },
+            ),
+        ).toBeTruthy()
     })
 
     it('Given an ether send whose node cannot be reached while it builds, when the user confirms, then the unreachable notice shows and the flow returns to Confirm', async () => {

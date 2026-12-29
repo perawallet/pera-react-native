@@ -36,6 +36,7 @@ export const LockoutView = ({
     const {
         isConfirmingReset,
         isResetting,
+        mayHaveUnimportedAccounts,
         requestReset,
         cancelReset,
         confirmReset,
@@ -67,6 +68,15 @@ export const LockoutView = ({
                     >
                         {t('security.lockout.confirm_message')}
                     </PWText>
+                    {mayHaveUnimportedAccounts && (
+                        <PWText
+                            variant='body'
+                            style={styles.lockoutSubtitle}
+                            testID='security_lockout_unimported_warning'
+                        >
+                            {t('settings.main.remove_unimported_warning')}
+                        </PWText>
+                    )}
                     <PWText
                         variant='body'
                         style={styles.lockoutSubtitle}

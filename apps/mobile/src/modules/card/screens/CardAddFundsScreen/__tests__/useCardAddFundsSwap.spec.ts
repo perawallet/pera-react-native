@@ -116,9 +116,14 @@ describe('useCardAddFundsSwap', () => {
             kind: 'error',
             phase: 'submission',
             message: 'boom',
+            isPartlySent: true,
         })
         const failure = await result.current.executeSwap()
-        expect(failure).toEqual({ kind: 'error', message: 'boom' })
+        expect(failure).toEqual({
+            kind: 'error',
+            message: 'boom',
+            isPartlySent: true,
+        })
     })
 
     it('surfaces a refused rebuild instead of silently cancelling', async () => {

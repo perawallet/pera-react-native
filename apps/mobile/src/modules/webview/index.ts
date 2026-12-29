@@ -40,3 +40,4 @@ export {
 } from './utils/webViewScript'
 export { HARDENED_WEBVIEW_PROPS } from './components/PWWebView/hardenedWebViewProps'
 export { webViewDappTransport } from './utils/webViewDappTransport'
+export { suspendWebViews } from './hooks/webViewSuspension'

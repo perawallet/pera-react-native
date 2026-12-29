@@ -15,6 +15,7 @@ import { usePinCode, useSecurityStore } from '@perawallet/wallet-core-security'
 import {
     clearAccountsStore,
     readPendingWipe,
+    retryWebViewDataClear,
     useDeleteAllData,
 } from '@hooks/useDeleteAllData'
 import { useWipeRecoveryStore } from '@hooks/useWipeRecoveryStore'
@@ -183,6 +184,9 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
         } else if (pending) {
             await deleteAllData()
             clearAccountsStore()
+        } else {
+            // Not awaited: it must not hold the lock screen.
+            void retryWebViewDataClear()
         }
     }, [performDuressWipe, deleteAllData])
 
