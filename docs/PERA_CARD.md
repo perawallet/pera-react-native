@@ -168,9 +168,9 @@ Chosen on the setup checklist, and switchable afterwards:
   A deposit that was sent but not seen to land is reported as unconfirmed, never
   as failed. Running it again settles that transaction first, through the
   submission ledger, and sends a new one only once the first landed as a
-  different amount or expired without landing. One node dropping it settles
-  nothing. Until then another amount is refused as not sent. Withdrawals follow
-  the same rule (`useSubmitAndConfirmMutation`).
+  different amount, was refused at submit or expired without landing. One node
+  dropping it settles nothing. Until then another amount is refused as not sent.
+  Withdrawals follow the same rule (`useSubmitAndConfirmMutation`).
 - `AUTO` (AutoDraw): a delegated LogicSig lets Baanx draw from the connected
   account, never more than the card debit in the same group. Neither the program
   nor Baanx sets a per-payment maximum; Baanx enforces daily, weekly and lifetime
