@@ -196,6 +196,18 @@ describe('deleteAccountKeys', () => {
         },
     )
 
+    test('keeps a seed that may derive a listed key whose own seed is gone', async () => {
+        setKeystore(['seed'], ['key-a', 'seed'], ['lost-acc1-idx0-dt9', 'lost'])
+
+        const isFinished = await deleteAccountKeys(
+            { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+            holders([accountOf('b', 'lost-acc1-idx0-dt9')]),
+        )
+
+        expect(isFinished).toBe(false)
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+    })
+
     test('deletes a seed while the missing key is one no seed derives', async () => {
         const isFinished = await deleteAccountKeys(
             { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },

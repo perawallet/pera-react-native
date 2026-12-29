@@ -96,8 +96,8 @@ export const deleteAccountKeys = async (
     }
     const keys = getKeystoreStore().state.keys
     const held = heldKeyIds(holders, keys)
-    const isDeletable = (id: string) =>
-        keys.some(key => key.id === id) && !held.has(id)
+    const isListed = (id: string) => keys.some(key => key.id === id)
+    const isDeletable = (id: string) => isListed(id) && !held.has(id)
     const areCopiesForgotten = forgetRemovedKeys(
         [
             ...new Set([
@@ -116,8 +116,11 @@ export const deleteAccountKeys = async (
     for (const keyId of tombstone.keyIds.filter(isDeletable)) {
         await getProvider().key.store.remove(keyId)
     }
+    // A listed key whose seed is gone can't sign either.
     const missingKeyIds = accountKeyIds(holders.accounts).filter(
-        id => SEED_CHILD_ID.test(id) && !keys.some(key => key.id === id),
+        id =>
+            SEED_CHILD_ID.test(id) &&
+            !(isListed(id) && isListed(parentOfKeyId(id, keys) ?? id)),
     )
     // The seed may be the only way to derive a missing key again. A missing key
     // whose own seed is gone too counts for every seed: the same phrase may have
@@ -125,9 +128,7 @@ export const deleteAccountKeys = async (
     const mayDeriveMissingKey = (seedId: string) =>
         missingKeyIds.some(id => {
             const ownSeedId = id.replace(SEED_CHILD_ID, '')
-            return (
-                ownSeedId === seedId || !keys.some(key => key.id === ownSeedId)
-            )
+            return ownSeedId === seedId || !isListed(ownSeedId)
         })
     // A signing key's removal drops its parent link, so seeds are read from
     // the tombstone, not from the keys deleted above.

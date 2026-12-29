@@ -526,7 +526,7 @@ compares them:
   back.
 - A removal keeps the account's seed while the seed may derive a held account's missing key: the key's id
   names that seed, or names one that is gone too, since the same phrase may have been imported again
-  under another id. The tombstone stays, which isn't a failed delete, and each boot tries again until that
+  under another id. A key that is still listed counts as missing when its seed is gone. The tombstone stays, which isn't a failed delete, and each boot tries again until that
   key is back or its account is removed.
 
 The pass only reads `accounts-store::quarantine` and `accounts-store::snapshot`. It classifies nothing
