@@ -21,6 +21,7 @@ import type { AccountKind } from '../release-fixtures/drivers/contract.js'
 import { readSnapshotRecords } from '../release-fixtures/keystoreRecords.js'
 import type { KeystoreRecord } from '../release-fixtures/keystoreRecords.js'
 import type { CapturedSnapshot } from '../release-fixtures/snapshot.js'
+import { summarizeLegacyStore } from './legacyStore.js'
 
 export interface HeldAccount {
     address: string
@@ -113,9 +114,7 @@ const multisigOf = (
     return null
 }
 
-export const summarizeSnapshot = (
-    snapshot: CapturedSnapshot,
-): UpgradeSummary => {
+const summarizeStores = (snapshot: CapturedSnapshot): UpgradeSummary => {
     const records = readSnapshotRecords(snapshot)
     const byId = new Map(records.map(record => [record.id, record]))
     const roots = records.filter(
@@ -169,5 +168,28 @@ export const summarizeSnapshot = (
         passkeyIds: records.filter(isPasskey).map(record => record.id),
         secretIds: secrets.map(record => record.id),
         secretKinds: secretKindsOf(secrets, byId, captured),
+    }
+}
+
+// A device part-way through a Pera 6 upgrade holds accounts in both places.
+export const summarizeSnapshot = (
+    snapshot: CapturedSnapshot,
+): UpgradeSummary => {
+    const stored = summarizeStores(snapshot)
+    if (snapshot.legacy === undefined) return stored
+    const legacy = summarizeLegacyStore(snapshot.legacy)
+    const storedAddresses = new Set(
+        stored.accounts.map(account => account.address),
+    )
+    return {
+        accounts: [
+            ...stored.accounts,
+            ...legacy.accounts.filter(
+                account => !storedAddresses.has(account.address),
+            ),
+        ],
+        passkeyIds: [...new Set([...stored.passkeyIds, ...legacy.passkeyIds])],
+        secretIds: [...stored.secretIds, ...legacy.secretIds],
+        secretKinds: { ...stored.secretKinds, ...legacy.secretKinds },
     }
 }
