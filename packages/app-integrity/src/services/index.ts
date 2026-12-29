@@ -17,6 +17,7 @@ export {
     getValidIntegrityToken,
     getStoredIntegrityToken,
 } from './getValidIntegrityToken'
+export { removeSavedIntegrityTokens } from './savedIntegrityToken'
 export {
     buildIntegrityHeadersWhenReady,
     canCallIntegrityGuardedRoute,

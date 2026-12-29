@@ -11,8 +11,10 @@
  */
 
 import { vi } from 'vitest'
+import { MemorySecureItemService } from '../../extensions/platform/src/test-utils/secure-item'
 
 const store = new Map<string, string>()
+const secureItem = new MemorySecureItemService()
 
 // A single stable instance so tests can spy on its methods (e.g. `trim`) and
 // see the same object the store-under-test resolves via getProvider().
@@ -26,10 +28,10 @@ const keyValueStorage = {
 }
 
 vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
-    WithPlatformExtension: () => ({ keyValueStorage }),
-    getPlatformServices: () => ({ keyValueStorage }),
+    WithPlatformExtension: () => ({ keyValueStorage, secureItem }),
+    getPlatformServices: () => ({ keyValueStorage, secureItem }),
 }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
-    getProvider: () => ({ keyValueStorage }),
+    getProvider: () => ({ keyValueStorage, secureItem }),
 }))

@@ -19,6 +19,10 @@ export type IntegrityRegistration = {
     expiresAt: string
 }
 
+export type SavedIntegrityToken = IntegrityRegistration & {
+    deviceInstallationId: string
+}
+
 export type IntegrityVerification = {
     ok: boolean
     deviceInstallationId: string
@@ -67,6 +71,8 @@ export type AppIntegrityStore = BaseStoreState & {
         keyId: Nullable<string>
         deviceInstallationId: string
     }) => void
+    restoreToken: (token: IntegrityRegistration) => void
+    clearToken: () => void
     setStatus: (status: AppIntegrityStatus) => void
     setError: (message: string) => void
     setLastAttemptAt: (iso: string) => void

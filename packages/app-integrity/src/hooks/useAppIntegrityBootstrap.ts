@@ -12,7 +12,12 @@
 
 import { useEffect, useRef } from 'react'
 import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
-import { registerAppIntegrity } from '../services/registerAppIntegrity'
+import {
+    INTEGRITY_TOKEN_INVALID_CODE,
+    setOnIntegrityRefused,
+} from '@perawallet/wallet-core-shared'
+import { startAppIntegrity } from '../services/registerAppIntegrity'
+import { dropRestoredIntegrityToken } from '../services/restoreIntegrityToken'
 import { useAppIntegrityStore } from '../store'
 
 // Re-register when within this margin of expiry.
@@ -27,13 +32,23 @@ const hasValidToken = (): boolean => {
 }
 
 /**
- * Fire-and-forget startup attestation. Runs once on boot and never blocks it.
- * Attestation proceeds on distributed (staging + production) builds;
- * `registerAppIntegrity` no-ops with status `skipped` on development builds.
+ * Fire-and-forget startup: restores the saved token and attests when it has to.
+ * Runs once on boot and never blocks it. Attestation proceeds on distributed
+ * (staging + production) builds; development builds end with status `skipped`.
  */
 export const useAppIntegrityBootstrap = (): void => {
     const deployment = useWalletDeployment()
     const hasRun = useRef(false)
+
+    useEffect(
+        () =>
+            setOnIntegrityRefused(({ code }) => {
+                if (code === INTEGRITY_TOKEN_INVALID_CODE) {
+                    dropRestoredIntegrityToken()
+                }
+            }),
+        [],
+    )
 
     useEffect(() => {
         if (hasRun.current) return
@@ -41,7 +56,7 @@ export const useAppIntegrityBootstrap = (): void => {
 
         if (hasValidToken()) return
 
-        void registerAppIntegrity({ deployment })
+        void startAppIntegrity({ deployment })
         // Boot-once handshake: `hasRun` makes later mode changes a no-op, so
         // registration always uses the deployment captured on the first run.
     }, [deployment])

@@ -11,7 +11,12 @@
  */
 
 import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { getStoreRegistry } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    readSavedIntegrityToken,
+    saveIntegrityToken,
+} from '../../services/savedIntegrityToken'
 import { useAppIntegrityStore } from '../store'
 
 const STORE_NAME = 'app-integrity-store'
@@ -57,6 +62,60 @@ describe('useAppIntegrityStore', () => {
         // Non-secret identifiers are still persisted.
         expect(persisted.keyId).toBe('k1')
         expect(persisted.deviceInstallationId).toBe('d1')
+    })
+
+    it('takes a restored token without touching the identifiers', () => {
+        useAppIntegrityStore.getState().setError('boom')
+
+        useAppIntegrityStore.getState().restoreToken({
+            integrityToken: 'jwt',
+            expiresAt: '2026-07-01',
+        })
+
+        expect(useAppIntegrityStore.getState()).toMatchObject({
+            integrityToken: 'jwt',
+            expiresAt: '2026-07-01',
+            status: 'success',
+            lastError: null,
+            keyId: null,
+            deviceInstallationId: null,
+            lastSuccessAt: null,
+        })
+    })
+
+    it('clears the token and keeps the rest', () => {
+        useAppIntegrityStore.getState().setRegistration({
+            integrityToken: 'jwt',
+            expiresAt: '2026-07-01',
+            keyId: 'k1',
+            deviceInstallationId: 'd1',
+        })
+
+        useAppIntegrityStore.getState().clearToken()
+
+        const state = useAppIntegrityStore.getState()
+        expect(state).toMatchObject({
+            integrityToken: null,
+            expiresAt: null,
+            status: 'idle',
+            keyId: 'k1',
+            deviceInstallationId: 'd1',
+        })
+        expect(state.lastSuccessAt).not.toBeNull()
+    })
+
+    it('removes the saved tokens when its storage is cleared', async () => {
+        await saveIntegrityToken('live', {
+            integrityToken: 'jwt',
+            expiresAt: '2030-01-01T00:00:00.000Z',
+            deviceInstallationId: 'd1',
+        })
+
+        getStoreRegistry()
+            .find(store => store.name === STORE_NAME)
+            ?.clearStorage()
+
+        await expect(readSavedIntegrityToken('live')).resolves.toBeNull()
     })
 
     it('records errors', () => {

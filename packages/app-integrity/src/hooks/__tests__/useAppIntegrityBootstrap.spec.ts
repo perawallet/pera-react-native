@@ -13,38 +13,53 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import {
+    IntegrityRequiredError,
+    notifyIntegrityRefused,
+} from '@perawallet/wallet-core-shared'
 
 const mockMode = vi.hoisted(() => ({ current: 'live' }))
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useWalletDeployment: () => mockMode.current,
 }))
 
-const registerMock = vi.fn()
+const startMock = vi.fn()
 vi.mock('../../services/registerAppIntegrity', () => ({
-    registerAppIntegrity: (...a: unknown[]) => registerMock(...a),
+    startAppIntegrity: (...a: unknown[]) => startMock(...a),
+}))
+
+const dropMock = vi.fn()
+vi.mock('../../services/restoreIntegrityToken', () => ({
+    dropRestoredIntegrityToken: () => dropMock(),
 }))
 
 import { useAppIntegrityBootstrap } from '../useAppIntegrityBootstrap'
 import { useAppIntegrityStore } from '../../store'
 
+const refuse = (code: string) =>
+    notifyIntegrityRefused(
+        new IntegrityRequiredError({ code, status: 403, hadToken: true }),
+    )
+
 describe('useAppIntegrityBootstrap', () => {
     beforeEach(() => {
-        registerMock.mockReset().mockResolvedValue({ status: 'success' })
+        startMock.mockReset().mockResolvedValue(undefined)
+        dropMock.mockReset()
         useAppIntegrityStore.getState().resetState()
         mockMode.current = 'live'
     })
 
     it.each(['live', 'developer'])(
-        'registers on boot against the %s deployment when there is no valid token',
+        'starts on boot against the %s deployment when there is no valid token',
         deployment => {
             mockMode.current = deployment
             renderHook(() => useAppIntegrityBootstrap())
-            expect(registerMock).toHaveBeenCalledOnce()
-            expect(registerMock).toHaveBeenCalledWith({ deployment })
+            expect(startMock).toHaveBeenCalledOnce()
+            expect(startMock).toHaveBeenCalledWith({ deployment })
         },
     )
 
-    it('does not re-register when an unexpired token exists', () => {
+    it('does not start again when an unexpired token exists', () => {
         useAppIntegrityStore.getState().setRegistration({
             integrityToken: 'jwt',
             expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
@@ -52,6 +67,33 @@ describe('useAppIntegrityBootstrap', () => {
             deviceInstallationId: 'd1',
         })
         renderHook(() => useAppIntegrityBootstrap())
-        expect(registerMock).not.toHaveBeenCalled()
+        expect(startMock).not.toHaveBeenCalled()
+    })
+
+    it('drops the restored token when the backend calls it invalid', () => {
+        const { unmount } = renderHook(() => useAppIntegrityBootstrap())
+
+        refuse('APP_INTEGRITY_TOKEN_INVALID')
+
+        expect(dropMock).toHaveBeenCalledOnce()
+        unmount()
+    })
+
+    it('keeps the token on any other refusal', () => {
+        const { unmount } = renderHook(() => useAppIntegrityBootstrap())
+
+        refuse('APP_INTEGRITY_TOKEN_REQUIRED')
+
+        expect(dropMock).not.toHaveBeenCalled()
+        unmount()
+    })
+
+    it('stops listening for refusals on unmount', () => {
+        const { unmount } = renderHook(() => useAppIntegrityBootstrap())
+        unmount()
+
+        refuse('APP_INTEGRITY_TOKEN_INVALID')
+
+        expect(dropMock).not.toHaveBeenCalled()
     })
 })
