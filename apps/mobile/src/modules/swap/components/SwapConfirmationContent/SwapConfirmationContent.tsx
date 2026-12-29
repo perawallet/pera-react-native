@@ -24,7 +24,7 @@ import { SwapDetailsSection } from './SwapDetailsSection'
 import { useStyles } from './styles'
 
 export type SwapConfirmationResult =
-    | { kind: 'confirm'; isPaidOutLater: boolean }
+    | { kind: 'confirm'; isPaidOutLater: boolean; isUnconfirmed?: boolean }
     | { kind: 'cancelled' }
     // Shared-account swap proposed to the backend; the co-signer must approve
     // from their inbox before it submits. The form shows an informational
@@ -35,7 +35,12 @@ export type SwapConfirmationResult =
     | { kind: 'stale-quote' }
     // title is only set for a resolved submission-phase failure; other
     // phases fall back to the caller's default title.
-    | { kind: 'error'; message: string; title?: string }
+    | {
+          kind: 'error'
+          message: string
+          title?: string
+          isPartlySent?: boolean
+      }
 
 export type SwapConfirmationContentProps = {
     scope: ChainScope

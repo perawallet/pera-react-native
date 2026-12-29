@@ -18,3 +18,7 @@ export {
     useLegacyImportAvailabilityQuery,
     type UseLegacyImportAvailabilityQueryResult,
 } from './useLegacyImportAvailabilityQuery'
+export {
+    useUnimportedLegacyAccountsQuery,
+    type UseUnimportedLegacyAccountsQueryResult,
+} from './useUnimportedLegacyAccountsQuery'

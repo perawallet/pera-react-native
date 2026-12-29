@@ -191,6 +191,12 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
     // in the app. A spec drives a gate off through the remote-config developer
     // override, or calls `chains.reset()` to start empty.
     const chains = createChainRegistry()
+    // Starts empty, as before the keystore loads: a key's scheme falls back to
+    // its account's custody.
+    const keystoreStore = {
+        state: { keys: [] },
+        subscribe: vi.fn(() => vi.fn()),
+    }
     chains.register(
         algorandDescriptor,
         algorandCapabilityDefaults,
@@ -327,12 +333,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
         // Keystore hydration completes before `RootComponent` (and so
         // `ConnectionsProvider`) mounts, so an already-resolved promise is faithful.
         getKeystore: () => ({ ready: Promise.resolve() }),
-        // Empty, as before the keystore loads: a key's scheme falls back to
-        // its account's custody.
-        getKeystoreStore: () => ({
-            state: { keys: [] },
-            subscribe: vi.fn(() => vi.fn()),
-        }),
+        getKeystoreStore: () => keystoreStore,
     }
 })
 

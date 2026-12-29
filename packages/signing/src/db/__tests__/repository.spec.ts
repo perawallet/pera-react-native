@@ -18,6 +18,7 @@ import {
     migrations,
     type Database,
 } from '@perawallet/wallet-core-database'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import {
     recordSubmissionAttempt,
@@ -27,6 +28,7 @@ import {
     markSubmissionUnknown,
     getOpenSubmissionAttempts,
     getOpenSubmissionAttemptsForIntent,
+    getConfirmedSubmissionAttempts,
     getSubmissionAttemptsByTxIds,
     getSubmissionAttemptsAtNonce,
     getSubmissionAttemptsWithHistoryEntry,
@@ -406,6 +408,36 @@ describe('submission ledger repository', () => {
         })
 
         expect(rows.map(row => row.id)).toEqual([ethereumId])
+    })
+
+    it('reads the attempts of one scope confirmed since a moment', async () => {
+        const record = (scope: ChainScope, txId: string) =>
+            recordSubmissionAttempt({
+                db,
+                scope,
+                txIds: [txId],
+                flow: 'pipeline',
+            })
+        const elsewhere = { ...ETHEREUM, networkId: 'sepolia' } as const
+        const confirmed = await record(ETHEREUM, 'T1')
+        const failed = await record(ETHEREUM, 'T2')
+        await record(ETHEREUM, 'T3')
+        const other = await record(elsewhere, 'T4')
+        await resolveSubmissionAttempt({ db, id: failed, status: 'failed' })
+        for (const id of [confirmed, other]) {
+            await resolveSubmissionAttempt({ db, id, status: 'confirmed' })
+        }
+        const since = (resolvedAfter: number) =>
+            getConfirmedSubmissionAttempts({
+                db,
+                scope: ETHEREUM,
+                resolvedAfter,
+            })
+
+        expect((await since(Date.now() - 1000)).map(a => a.id)).toEqual([
+            confirmed,
+        ])
+        expect(await since(Date.now() + 1000)).toEqual([])
     })
 
     describe('history entry', () => {

@@ -322,6 +322,7 @@ export {
     type TransactionBatch,
     type TransactionBatchOutcome,
     type TransactionBatchState,
+    getConfirmedSubmissionAttempts,
     getOpenSubmissionAttempts,
     getOpenSubmissionAttemptsForIntent,
     getUnsyncedSubmissionSpends,

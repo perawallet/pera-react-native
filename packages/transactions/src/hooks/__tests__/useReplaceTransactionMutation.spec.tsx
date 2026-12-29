@@ -122,6 +122,40 @@ describe('useReplaceTransactionMutation', () => {
         )
     })
 
+    it.each([
+        ['speed-up', true],
+        ['cancel', false],
+    ] as const)(
+        'marks a %s as the same payment: %s',
+        async (kind, isSamePayment) => {
+            const intentKey = {
+                kind: 'send',
+                sender: 'A',
+                receiver: 'B',
+                assetId: '0',
+                baseUnits: '1',
+            }
+            mocks.getReplaceableSubmissionAttempt.mockResolvedValue({
+                id: 'attempt',
+                rawTransaction: '0x02raw',
+                nonce: 4,
+                historyEntry: null,
+                intentKey,
+            })
+            const result = renderMutation()
+
+            await result.current.replace({
+                scope: SCOPE,
+                txId: '0xpending',
+                kind,
+            })
+
+            expect(mocks.addSignRequest.mock.calls[0][0].intentKey).toEqual(
+                isSamePayment ? intentKey : undefined,
+            )
+        },
+    )
+
     it('builds without a summary when the ledger holds none', async () => {
         mocks.getReplaceableSubmissionAttempt.mockResolvedValue({
             id: 'attempt',

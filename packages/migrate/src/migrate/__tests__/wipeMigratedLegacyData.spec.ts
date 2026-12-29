@@ -20,7 +20,13 @@ const {
     keystoreMock,
     gateMock,
     wipeAllowedMock,
+    passkeyEntries,
+    reproduciblePasskeyIds,
 } = vi.hoisted(() => ({
+    reproduciblePasskeyIds: vi.fn(
+        async (_passkeys: { credentialId: string }[]): Promise<string[]> => [],
+    ),
+    passkeyEntries: new Set<string>(),
     wipeAllowedMock: vi.fn(() => true),
     accountsStoreMock: {
         accounts: [] as WalletAccount[],
@@ -39,16 +45,27 @@ const {
         ids: new Set<string>(),
         parents: new Map<string, string>(),
         entropySeeds: new Set<string>(),
+        passkeyIds: [] as string[],
+        isReplacement: false,
     },
     gateMock: {
         legacyWipeBlock: null as {
             versions: MigrationStepVersions
             addresses: string[]
             unprovenAddresses?: string[]
+            passkeys?: { credentialId: string; address: string }[]
         } | null,
         setLegacyWipeBlock: vi.fn(),
         removedAccountAddresses: [] as string[],
         removedKeyAddresses: [] as string[],
+        removedPasskeyIds: [] as string[],
+        recordRemovedPasskey: vi.fn((id: string) => {
+            gateMock.removedPasskeyIds.push(id)
+        }),
+        arePasskeyRemovalsRecorded: true,
+        markPasskeyRemovalsRecorded: vi.fn(() => {
+            gateMock.arePasskeyRemovalsRecorded = true
+        }),
         legacyImportResults: {} as Record<string, string>,
         stepsWithoutData: {} as MigrationStepVersions,
     },
@@ -64,6 +81,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         records.some(({ raw }) => raw.includes(JSON.stringify(value))),
     chainAccountOf: (account: WalletAccount, chainId: string) =>
         account.chains[chainId as 'algorand'],
+    hdIndexOf: ({ custody }: WalletAccount) =>
+        custody.kind === 'local' && custody.seed === 'bip39'
+            ? custody.hd
+            : undefined,
     isWatchAccount: (account: { custody?: { kind?: string } }) =>
         account.custody?.kind === 'watch',
 }))
@@ -79,16 +100,30 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => ({
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystore: () => ({ ready: Promise.resolve() }),
+    isReplacementKeystore: () => keystoreMock.isReplacement,
     getKeystoreStore: () => ({
         state: {
-            keys: [...keystoreMock.entropySeeds].map(seedId => ({
-                id: `entropy-${seedId}`,
-                type: 'secret-key',
-                metadata: { parentKeyId: seedId, entropyKey: true },
-            })),
+            keys: [
+                ...[...keystoreMock.entropySeeds].map(seedId => ({
+                    id: `entropy-${seedId}`,
+                    type: 'secret-key',
+                    metadata: { parentKeyId: seedId, entropyKey: true },
+                })),
+                ...keystoreMock.passkeyIds.map(id => ({ id })),
+            ],
         },
     }),
     getProvider: () => ({ deviceInfo: { getDevicePlatform: () => 'ios' } }),
+}))
+
+vi.mock('@perawallet/wallet-core-passkeys', () => ({
+    nativePasskeyEntryExists: (id: string) => passkeyEntries.has(id),
+    createNativePasskeyWriter: vi.fn(),
+}))
+
+vi.mock('../migratePasskeys', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    reproduciblePasskeyIds,
 }))
 
 vi.mock('../isLegacyWipeAllowed', () => ({
@@ -102,6 +137,7 @@ vi.mock('../../store', () => ({
 import type {
     LegacyAccount,
     LegacyMigrationData,
+    LegacyPasskey,
     LegacySecretInventory,
     MigrationService,
 } from '@perawallet/wallet-extension-platform'
@@ -116,6 +152,7 @@ import {
     readFailed,
     readValue,
     setMigrationOutcomeSink,
+    toUrlSafeBase64,
     type ReadResult,
     type MigrationOutcomeEvent,
 } from '@perawallet/wallet-core-shared'
@@ -145,6 +182,7 @@ const legacyData = (
     return {
         auth: { pin: readValue(new Uint8Array(6).fill(9)) },
         hdSeeds: [],
+        passkeys: [],
         ...overrides,
         accounts,
         undecodableAccounts,
@@ -257,10 +295,16 @@ describe('wipeMigratedLegacyData', () => {
         keystoreMock.ids = new Set(['kp-ADDR'])
         keystoreMock.parents = new Map()
         keystoreMock.entropySeeds = new Set()
+        keystoreMock.passkeyIds = []
+        keystoreMock.isReplacement = false
+        passkeyEntries.clear()
+        gateMock.arePasskeyRemovalsRecorded = true
+        reproduciblePasskeyIds.mockReset().mockResolvedValue([])
         gateMock.legacyWipeBlock = null
         gateMock.setLegacyWipeBlock.mockClear()
         gateMock.removedAccountAddresses = []
         gateMock.removedKeyAddresses = []
+        gateMock.removedPasskeyIds = []
         gateMock.legacyImportResults = { ADDR: 'carried-over-with-key' }
         gateMock.stepsWithoutData = {}
         replacements.clear()
@@ -865,6 +909,273 @@ describe('wipeMigratedLegacyData', () => {
                     { seen: 2, refused: 1 },
                 ),
             ])
+        })
+    })
+
+    describe('passkeys the import skipped', () => {
+        const IMPORTED_ID = Buffer.alloc(32, 1).toString('base64')
+        const SKIPPED_ID = Buffer.alloc(32, 2).toString('base64')
+        const passkey = (
+            overrides: Partial<LegacyPasskey> = {},
+        ): LegacyPasskey => ({
+            credentialId: SKIPPED_ID,
+            address: 'ADDR',
+            siteUrl: 'webauthn.io',
+            siteName: null,
+            userName: 'user',
+            userDisplayName: null,
+            lastUsedAtMs: null,
+            ...overrides,
+        })
+        const wipeWith = async (
+            passkeys: LegacyPasskey[],
+            data: Partial<LegacyMigrationData> = {
+                accounts: [
+                    legacyAccount({
+                        secretKey: readAbsent(),
+                        hdSeedId: 'wallet-1',
+                    }),
+                ],
+                hdSeeds: [hdWallet('wallet-1', ['ADDR'])],
+            },
+        ) => {
+            const { service } = buildService({
+                data: legacyData({ ...data, passkeys }),
+            })
+            const outcome = await wipeMigratedLegacyData(service, 'algorand')
+            return { service, outcome }
+        }
+
+        beforeEach(() => {
+            passkeyEntries.add(IMPORTED_ID)
+            accountsStoreMock.accounts = [hdAccount('ADDR')]
+            keystoreMock.ids = new Set(['kp-ADDR', WALLET_ENTROPY_SEED])
+            keystoreMock.parents = new Map([['kp-ADDR', WALLET_ENTROPY_SEED]])
+            keystoreMock.entropySeeds = new Set([WALLET_ENTROPY_SEED])
+            replacements.set('kp-ADDR', readValue(Uint8Array.from(ENTROPY)))
+        })
+
+        it('keeps the store and remembers the refusal when one of them is not on this device', async () => {
+            const { service, outcome } = await wipeWith([
+                passkey({ credentialId: IMPORTED_ID }),
+                passkey(),
+                passkey({ userName: null }),
+            ])
+
+            expect(outcome).toBe('passkeys-not-imported')
+            expect(service.wipeLegacyData).not.toHaveBeenCalled()
+            expect(gateMock.setLegacyWipeBlock).toHaveBeenCalledWith({
+                versions: MIGRATION_STEP_TARGET_VERSIONS,
+                addresses: [],
+                unprovenAddresses: [],
+                passkeys: [{ credentialId: SKIPPED_ID, address: 'ADDR' }],
+            })
+            expect(reported()).toEqual([
+                wipeEvent(
+                    { outcome: 'refused', reason: 'no-replacement' },
+                    { seen: 1, refused: 1 },
+                ),
+            ])
+        })
+
+        it.each([
+            ['is imported', { credentialId: IMPORTED_ID }],
+            ['names no user', { userName: null }],
+            ['names no site', { siteUrl: '' }],
+            ['has an unreadable credential id', { credentialId: '!' }],
+            ['belongs to no Pera 6 account', { address: 'GONE' }],
+        ])('wipes when every other one %s', async (_label, overrides) => {
+            const { outcome } = await wipeWith([
+                passkey({ credentialId: IMPORTED_ID }),
+                passkey(overrides),
+            ])
+
+            expect(outcome).toBe('wiped')
+        })
+
+        describe('on an account Pera 6 held no HD seed for', () => {
+            const standard = { accounts: [legacyAccount()] }
+
+            beforeEach(() => {
+                replacements.set('kp-ADDR', readValue(Uint8Array.from(KEY)))
+            })
+
+            it('wipes, since nothing can derive it', async () => {
+                accountsStoreMock.accounts = [localAccount('ADDR')]
+
+                expect((await wipeWith([passkey()], standard)).outcome).toBe(
+                    'wiped',
+                )
+            })
+
+            it('keeps the store when the account has a seed here now', async () => {
+                accountsStoreMock.accounts = [
+                    {
+                        ...localAccount('ADDR'),
+                        custody: {
+                            kind: 'local',
+                            seed: 'bip39',
+                            hd: { account: 0, keyIndex: 0 },
+                        },
+                    },
+                ]
+
+                expect((await wipeWith([passkey()], standard)).outcome).toBe(
+                    'passkeys-not-imported',
+                )
+            })
+        })
+
+        it('wipes when the user removed the account that owns it', async () => {
+            accountsStoreMock.accounts = []
+            gateMock.removedKeyAddresses = ['ADDR']
+
+            expect((await wipeWith([passkey()])).outcome).toBe('wiped')
+        })
+
+        it('wipes when the user removed the passkey itself', async () => {
+            gateMock.removedPasskeyIds = [toUrlSafeBase64(SKIPPED_ID)]
+
+            expect((await wipeWith([passkey()])).outcome).toBe('wiped')
+        })
+
+        it('derives nothing where removals were recorded all along', async () => {
+            expect((await wipeWith([passkey()])).outcome).toBe(
+                'passkeys-not-imported',
+            )
+            expect(reproduciblePasskeyIds).not.toHaveBeenCalled()
+        })
+
+        describe('imported before removals were recorded', () => {
+            beforeEach(() => {
+                gateMock.arePasskeyRemovalsRecorded = false
+                reproduciblePasskeyIds.mockImplementation(async passkeys =>
+                    passkeys.map(each => each.credentialId),
+                )
+            })
+
+            it('wipes when the import could have written the missing one, so the user removed it', async () => {
+                expect((await wipeWith([passkey()])).outcome).toBe('wiped')
+                expect(gateMock.removedPasskeyIds).toEqual([
+                    toUrlSafeBase64(SKIPPED_ID),
+                ])
+                expect(gateMock.arePasskeyRemovalsRecorded).toBe(true)
+            })
+
+            it('keeps the store when the keystore was replaced, which lost the passkeys', async () => {
+                keystoreMock.isReplacement = true
+
+                expect((await wipeWith([passkey()])).outcome).toBe(
+                    'passkeys-not-imported',
+                )
+                expect(reproduciblePasskeyIds).not.toHaveBeenCalled()
+                expect(gateMock.removedPasskeyIds).toEqual([])
+                expect(gateMock.arePasskeyRemovalsRecorded).toBe(false)
+            })
+
+            it('keeps the store, and derives only once, when it could not', async () => {
+                reproduciblePasskeyIds.mockResolvedValue([])
+
+                expect((await wipeWith([passkey()])).outcome).toBe(
+                    'passkeys-not-imported',
+                )
+                await wipeWith([passkey()])
+
+                expect(reproduciblePasskeyIds).toHaveBeenCalledOnce()
+                expect(gateMock.removedPasskeyIds).toEqual([])
+            })
+
+            it('keeps the store and tries again next launch when the derivation fails', async () => {
+                reproduciblePasskeyIds.mockRejectedValueOnce(
+                    new Error('keystore locked'),
+                )
+
+                const { service, outcome } = await wipeWith([passkey()])
+
+                expect(outcome).toBe('failed')
+                expect(service.wipeLegacyData).not.toHaveBeenCalled()
+                expect(gateMock.setLegacyWipeBlock).not.toHaveBeenCalled()
+                expect(gateMock.arePasskeyRemovalsRecorded).toBe(false)
+            })
+
+            it.each([
+                [
+                    'its account was removed and came back, so the import may have run without it',
+                    () => {
+                        gateMock.removedAccountAddresses = ['ADDR']
+                    },
+                ],
+                [
+                    'its account was imported without the key',
+                    () => {
+                        gateMock.legacyImportResults = {
+                            ADDR: 'carried-over-without-key',
+                        }
+                    },
+                ],
+                [
+                    'the keystore still lists it',
+                    () => {
+                        keystoreMock.passkeyIds = [SKIPPED_ID]
+                    },
+                ],
+            ])('keeps the store when %s', async (_label, arrange) => {
+                arrange()
+
+                expect((await wipeWith([passkey()])).outcome).toBe(
+                    'passkeys-not-imported',
+                )
+                expect(gateMock.removedPasskeyIds).toEqual([])
+            })
+        })
+
+        describe('once the refusal is remembered', () => {
+            const OTHER_ID = Buffer.alloc(32, 0xff).toString('base64')
+
+            beforeEach(() => {
+                gateMock.legacyWipeBlock = {
+                    versions: MIGRATION_STEP_TARGET_VERSIONS,
+                    addresses: [],
+                    unprovenAddresses: [],
+                    passkeys: [
+                        { credentialId: SKIPPED_ID, address: 'ADDR' },
+                        { credentialId: OTHER_ID, address: 'ADDR' },
+                    ],
+                }
+            })
+
+            const passkeys = [passkey(), passkey({ credentialId: OTHER_ID })]
+
+            it('stays blocked without reading Pera 6 data while one is still missing', async () => {
+                passkeyEntries.add(SKIPPED_ID)
+
+                const { service, outcome } = await wipeWith(passkeys)
+
+                expect(outcome).toBe('still-blocked')
+                expect(service.getLegacyData).not.toHaveBeenCalled()
+            })
+
+            it('wipes once one is imported and the user removed the other', async () => {
+                passkeyEntries.add(SKIPPED_ID)
+                gateMock.removedPasskeyIds = [toUrlSafeBase64(OTHER_ID)]
+
+                expect((await wipeWith(passkeys)).outcome).toBe('wiped')
+            })
+
+            it('wipes once the user removed the account that owns them', async () => {
+                accountsStoreMock.accounts = []
+                gateMock.removedKeyAddresses = ['ADDR']
+
+                expect((await wipeWith(passkeys)).outcome).toBe('wiped')
+            })
+        })
+
+        it('keeps the store when the removed account is back', async () => {
+            gateMock.removedKeyAddresses = ['ADDR']
+
+            expect((await wipeWith([passkey()])).outcome).toBe(
+                'passkeys-not-imported',
+            )
         })
     })
 

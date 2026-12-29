@@ -18,6 +18,7 @@ import {
     unsupportedActionChainOf,
 } from '@perawallet/wallet-core-deeplinks'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { isSiteOfDapp } from '@perawallet/wallet-core-site-safety'
 import {
     DeeplinkType,
     useDeepLink,
@@ -81,6 +82,8 @@ const isOsHandledScheme = (url: string): boolean =>
 const isPeraUniversalLink = (url: string): boolean =>
     url.startsWith(`${PERAWALLET_UNIVERSAL_LINK_HOST}/`)
 
+const PERA_DOMAIN = 'perawallet.app'
+
 /**
  * Decides whether the WebView follows a navigation. A dApp in Pera's own browser
  * sometimes fires a custom-scheme link to hand off to a wallet — under the
@@ -100,7 +103,9 @@ const isPeraUniversalLink = (url: string): boolean =>
  *   OS/QR-sourced deeplinks come through a different path and are unaffected.
  * - A browser deeplink from any other page loads in that page's own WebView: the
  *   page needs no tap to fire one, so opening a sheet for each would let it
- *   stack them faster than the user can close them.
+ *   stack them faster than the user can close them. A Pera page, or one not
+ *   known yet, is not a dApp choosing its own next page: a redirect there can
+ *   carry a link from outside, so the dispatcher asks first.
  * - A chain URI the chain refuses (an `ethereum:` approve) reaches the
  *   dispatcher from any origin, which only shows why it was refused.
  * - WC wake links carry no actionable URI, so they don't parse as deeplinks and
@@ -126,6 +131,8 @@ export const useWebViewNavigationGuard = ({
         telegram: false,
         discord: false,
     })
+
+    const hasAskedForUnknownPage = useRef(false)
 
     useEffect(() => {
         const probes = Object.entries(SOCIAL_MEDIA_APP_PROBES) as [
@@ -221,10 +228,15 @@ export const useWebViewNavigationGuard = ({
                     )
                     return false
                 }
+                const isBrowserLink =
+                    parsed.type === DeeplinkType.INTERNAL_BROWSER ||
+                    parsed.type === DeeplinkType.DISCOVER_BROWSER
+                const isFromDappPage =
+                    pageUrl !== '' && !isSiteOfDapp(pageUrl, PERA_DOMAIN)
                 const browserUrl =
                     !isTrusted &&
-                    (parsed.type === DeeplinkType.INTERNAL_BROWSER ||
-                        parsed.type === DeeplinkType.DISCOVER_BROWSER)
+                    (isFromDappPage || !isTopFrameNavigation) &&
+                    isBrowserLink
                         ? toValidatedBrowserUrl(parsed.url)
                         : null
                 if (browserUrl) {
@@ -245,6 +257,18 @@ export const useWebViewNavigationGuard = ({
                         )
                     }
                     return false
+                }
+                // On iOS a page can make its own url unknown by starting a
+                // navigation that never finishes, then fire links without end.
+                if (isBrowserLink && pageUrl === '') {
+                    if (hasAskedForUnknownPage.current) {
+                        logger.warn(
+                            'Dropped repeated browser deeplink from an unknown page',
+                            { type: parsed.type },
+                        )
+                        return false
+                    }
+                    hasAskedForUnknownPage.current = true
                 }
                 void handleDeepLink(url, false, 'in-app')
                 return false

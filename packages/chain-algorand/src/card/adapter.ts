@@ -12,12 +12,10 @@
 
 import { isValidAddress } from 'algosdk'
 import { toUnsignedAlgorandTransactions } from '../signing/unsignedTransaction'
-import { toAlgodError, waitForTransactionConfirmation } from '../blockchain'
+import { toAlgodError } from '../blockchain'
 import { FeeDelegationUnavailableError } from '../fee-delegation/errors'
 import {
-    canSignProgram,
     hasCustody,
-    isDelegatedAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { getKnownAssetId } from '@perawallet/wallet-core-assets'
@@ -26,7 +24,7 @@ import {
     type CardChainAdapter,
 } from '@perawallet/wallet-core-card'
 import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
-import { SubmissionError } from '@perawallet/wallet-core-signing'
+import { algorandAuthority } from '../accounts/authority'
 import {
     algorandAddressOf,
     canSignArc60,
@@ -35,6 +33,7 @@ import {
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
 import { cardAlgorandClient } from './client'
+import { awaitCardConfirmation } from './confirmation'
 import {
     algorandDelegationRequests,
     BAANX_ALGORAND_NETWORK,
@@ -60,11 +59,6 @@ const holdsCardSigningKey = (account: WalletAccount): boolean =>
     (hasCustody(account, 'hardware') ||
         (hasCustody(account, 'local') && !isQuantumAccount(account)))
 
-// algosdk's waitForConfirmation throws a plain Error for a pool error; only the
-// text sets it apart from a failed status read or running out of rounds.
-const isPoolRejection = (error: unknown): boolean =>
-    error instanceof Error && error.message.startsWith('Transaction Rejected:')
-
 const settlementAsset: CardChainAdapter['settlementAsset'] = scope =>
     getKnownAssetId('USDC', scope)
 
@@ -81,23 +75,7 @@ export const algorandCardAdapter: CardChainAdapter = {
         )
         return holding?.amount ?? 0n
     },
-    awaitConfirmation: async (scope, txId) => {
-        try {
-            await waitForTransactionConfirmation(
-                cardAlgorandClient(algorandNetworkOf(scope)).client.algod,
-                txId,
-            )
-        } catch (error) {
-            if (isPoolRejection(error)) {
-                throw new SubmissionError(
-                    [txId],
-                    'rejected-by-node',
-                    toAlgodError(error),
-                )
-            }
-            throw error
-        }
-    },
+    awaitConfirmation: awaitCardConfirmation,
     buildManualDeposit: async (params, scope) => {
         const assetId = settlementAsset(scope)
         if (assetId === null) {
@@ -114,12 +92,12 @@ export const algorandCardAdapter: CardChainAdapter = {
     // A rekeyed account's authority sits elsewhere, so the card contract can't
     // draw from it. Ledger signs the sign-in proof on-device but its firmware
     // never signs a program.
-    fundingSourceEligibility: account => ({
+    fundingSourceEligibility: (account, scope) => ({
         canFund:
             holdsCardSigningKey(account) &&
-            !isDelegatedAccount(account, ALGORAND_CHAIN_ID),
+            !algorandAuthority.isDelegated(account, scope),
         canProveOwnership: canSignArc60(account),
-        canAutoDraw: canSignProgram(account, ALGORAND_CHAIN_ID),
+        canAutoDraw: algorandAuthority.canSignProgram(account, scope),
     }),
     describeError: error => {
         if (error instanceof FeeDelegationUnavailableError) {

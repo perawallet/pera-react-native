@@ -45,6 +45,7 @@ import { http, HttpResponse, server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import { holdKeys } from '@test-utils/heldKeys'
 import { NestedNavigateRedirect } from '@test-utils/nestedNavigateRedirect'
 import {
     resetTestDatabase,
@@ -149,9 +150,8 @@ const AccountOptionsHost = ({ account }: { account: WalletAccount }) => {
 
 // Rekey-IN: a real algo25 source (its own signing keys matter for
 // `isEligibleQuantumRekeyTarget`'s "not the target" checks elsewhere), and a
-// quantum account as the candidate TARGET. A fake `keyPairId` is enough for
-// the target — `isEligibleQuantumRekeyTarget` only checks the field is
-// non-empty, and this test never signs with it.
+// quantum account as the candidate TARGET. A key that is only listed in the
+// keystore is enough for the target: this test never signs with it.
 const seedRekeyInAccounts = async (): Promise<{
     source: WalletAccount
     quantumTarget: WalletAccount
@@ -181,7 +181,7 @@ const seedRekeyInAccounts = async (): Promise<{
         chains: {
             algorand: {
                 address: QUANTUM_TEST_ADDRESS,
-                keyPairId: 'rekey-in-quantum-target-key',
+                keyPairId: holdKeys('rekey-in-quantum-target-key'),
             },
         },
         name: 'Quantum target',
@@ -201,7 +201,7 @@ const seedRekeyInAccounts = async (): Promise<{
 
 // Rekey-OUT: a quantum SOURCE and a standard (algo25) TARGET. Neither test in
 // this suite drives past the downgrade warning sheet, so signing never runs —
-// fake `keyPairId`s are enough for both accounts (mirrors the target-side
+// keys that are only listed are enough for both accounts (mirrors the target-side
 // pattern in `rekey-to-standard.spec.tsx`).
 const seedRekeyOutAccounts = async (): Promise<{
     quantumSource: WalletAccount
@@ -213,7 +213,7 @@ const seedRekeyOutAccounts = async (): Promise<{
         chains: {
             algorand: {
                 address: QUANTUM_TEST_ADDRESS,
-                keyPairId: 'rekey-out-quantum-source-key',
+                keyPairId: holdKeys('rekey-out-quantum-source-key'),
             },
         },
         name: 'Quantum source',
@@ -224,7 +224,7 @@ const seedRekeyOutAccounts = async (): Promise<{
         chains: {
             algorand: {
                 address: HD_TEST_ADDRESS,
-                keyPairId: 'rekey-out-target-key',
+                keyPairId: holdKeys('rekey-out-target-key'),
             },
         },
         name: 'Target',

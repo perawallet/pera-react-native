@@ -10,11 +10,13 @@
  limitations under the License
  */
 
+import { isAccountsStoreTrustedForDeletion } from '@perawallet/wallet-core-accounts'
 import { logger } from '@perawallet/wallet-core-shared'
 import { readItems } from '../api'
 import { decryptItemPayload } from '../crypto/itemPayload'
 import { isLegacyItemKey, type SyncState } from '../models'
 import { applyDeltas } from './applyDeltas'
+import { withGoneTombstones } from './buildLocalItems'
 import { fetchDeltaOrRebuild, fetchManifestOrNull } from './rebuildFromManifest'
 import { reconcileLocalSettings } from './reconcileSettings'
 import { BackupSyncAbortedError } from './types'
@@ -43,6 +45,9 @@ export const pullBackupDeltas = async (
     state: SyncState,
     now: number = Date.now(),
 ): Promise<SyncState> => {
+    const accounts = isAccountsStoreTrustedForDeletion()
+        ? deps.listAccounts()
+        : null
     // Fetched up front: it is the only bound on the seqs the deltas carry.
     const manifest = await fetchManifestOrNull(deps)
     const { deltas, state: fetchedState } = await fetchDeltaOrRebuild(
@@ -85,7 +90,16 @@ export const pullBackupDeltas = async (
     })
 
     // Baselines what the import just wrote, so it is not pushed back as an edit.
-    const next = reconcileLocalSettings(applied, deps, now)
+    const next = reconcileLocalSettings(
+        accounts
+            ? withGoneTombstones(applied, {
+                  items: [],
+                  skippedAccounts: accounts,
+              })
+            : applied,
+        deps,
+        now,
+    )
 
     // A device that only ever receives over the socket never runs `syncBackup`,
     // so without this it reads as never-synced with a full account list.

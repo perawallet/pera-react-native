@@ -362,6 +362,11 @@
             "title_timeout": "Tardó demasiado",
             "body_timeout": "La solicitud no se completó a tiempo. Comprueba tu conexión y vuelve a intentarlo."
         },
+        "open_site": {
+            "title": "¿Abrir este sitio?",
+            "body": "Este enlace abre {{host}}, que no es un sitio de Pera. Continúa solo si lo conoces y confías en él.",
+            "confirm": "Abrir sitio"
+        },
         "select_chain": {
             "title": "¿En qué blockchain está esta dirección?"
         }
@@ -1557,6 +1562,7 @@
             "body": "Algo salió mal. Inténtalo de nuevo y ponte en contacto con soporte si el problema continúa.",
             "generic": "Se produjo un error al procesar esta cuenta.",
             "no_hd_wallet": "No se pudo encontrar la Universal Wallet de esta cuenta.",
+            "authority_cannot_sign": "La cuenta que elegiste no puede firmar en este dispositivo, así que no se cambió nada. Elige otra cuenta.",
             "token_unreadable": "Pera no pudo leer los datos de este token. Revisa la dirección e inténtalo de nuevo.",
             "storage_unavailable": "Pera no pudo leer tus cuentas guardadas, así que ahora no puede guardar una nueva. Cierra Pera, ábrela de nuevo e inténtalo otra vez."
         },
@@ -1965,6 +1971,16 @@
             "issuance_tax_id_title": "Agrega tu número de identificación fiscal",
             "issuance_tax_id_body": "Podremos emitir tu tarjeta en cuanto agregues tu número de identificación fiscal.",
             "issuance_tax_id_button": "Agregar NIF"
+        },
+        "remove_funding_account": {
+            "title": "La financiación automática sigue activada",
+            "body": "Tu tarjeta puede seguir cobrando de esta cuenta después de que la elimines, y no podrás desactivarlo sin la cuenta. ¿Quieres desactivar primero la financiación automática?",
+            "unchecked_title": "No se pudo comprobar la financiación automática",
+            "unchecked_body": "No pudimos comprobar si una tarjeta todavía puede cobrar de esta cuenta. Si puede, seguirá haciéndolo después de que elimines la cuenta. ¿Quieres asegurarte primero de que la financiación automática esté desactivada?",
+            "other_network_body": "La financiación automática en {{network}} solo se puede desactivar con {{network}} seleccionada. Cambia primero a {{network}} y luego elimina esta cuenta. Si la eliminas ahora, una tarjeta puede seguir cobrando de ella.",
+            "confirm": "Desactivar y eliminar",
+            "remove_anyway": "Eliminar de todos modos",
+            "cancel": "Cancelar"
         },
         "rewards": {
             "navigation_title": "Recompensas",
@@ -3507,6 +3523,7 @@
             "unlock_title": "Introduce tu PIN",
             "change_old_title": "Introduce tu PIN\nanterior de 6 dígitos",
             "matches_duress_pin": "Tu nuevo PIN debe ser distinto de tu PIN de emergencia.",
+            "record_unreadable": "El PIN guardado en este dispositivo está dañado, así que Pera no puede comprobar el que has introducido. Esto no cuenta como intento fallido. No elimines la app y contacta con el soporte.",
             "logging_in": "Iniciando sesión",
             "unlock_stalled": "Está tardando más de lo habitual. Toca «Reintentar» para reiniciar Pera. Si no funciona, cierra la app por completo y vuelve a abrirla."
         },
@@ -3537,6 +3554,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "¿Enviar la misma cantidad otra vez?",
+            "body": "Ya enviaste esta cantidad a esta dirección y esa transacción aún no está confirmada. Todavía puede completarse. Si envías de nuevo, pueden completarse las dos.",
+            "landed_body": "Ya enviaste esta cantidad a esta dirección y la transacción se completó. Si envías de nuevo, el destinatario la recibirá dos veces.",
+            "confirm": "Enviar de nuevo"
+        },
         "discard": {
             "title": "¿Descartar esta transacción?",
             "body": "Se perderán el importe y el destinatario que has introducido.",
@@ -3780,6 +3803,7 @@
             "remove_all_accounts": "Eliminar todos los datos y cerrar sesión",
             "remove_title": "Eliminar todos los datos",
             "remove_message": "Estás a punto de eliminar todos los datos de la wallet, incluidas tus cuentas guardadas.  Asegúrate de tener las passphrases de tus cuentas guardadas en otro lugar antes de confirmar.  De lo contrario, no podrás restaurar tus cuentas.  ¿Seguro que quieres continuar?",
+            "remove_unimported_warning": "Este dispositivo también contiene wallets de la versión anterior de Pera que quizá no se hayan importado. También se eliminarán. Para conservarlas, impórtalas primero o asegúrate de tener sus passphrases de recuperación.",
             "remove_confirm": "Sí, eliminar todas las cuentas y cerrar sesión",
             "remove_cancel": "Conservar",
             "remove_success_title": "Tus datos se han eliminado correctamente",
@@ -4812,6 +4836,8 @@
             "simulation_refused_after_approval_single_body": "Pera revisó el swap de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que solo se firmó la aprobación del token. Inténtalo más tarde.",
             "unsupported_order_body": "Pera no puede completar la orden de este proveedor, así que no se firmó nada. Elige otro proveedor.",
             "unsupported_order_single_body": "Pera no puede completar la orden de este proveedor, así que no se firmó nada. Inténtalo más tarde.",
+            "partly_sent_title": "Swap completado en parte",
+            "partly_sent_body": "Una parte de este swap se realizó, pero es posible que el resto no. Revisa tu saldo antes de volver a intentarlo.",
             "signing_failed_body": "No se pudo firmar la transacción, así que no se envió. Inténtalo de nuevo.",
             "enable_network_failed_body": "No se pudo activar la red {{network}} en tu cuenta, así que el swap no se inició.",
             "order_insufficient_balance_body": "Tu saldo no cubre esta cantidad y la comisión de red. Prueba con una cantidad menor o añade fondos para la comisión.",

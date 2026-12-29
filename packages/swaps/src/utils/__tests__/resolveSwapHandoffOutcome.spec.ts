@@ -35,6 +35,7 @@ import {
     type MultisigHandoffCompletionDeps,
 } from '@perawallet/wallet-core-signing'
 import { useDeviceStore } from '@perawallet/wallet-core-device'
+import { SwapPartlySentError } from '../../errors'
 import type { SwapHandoffRecord } from '../../models'
 import {
     resolveSwapHandoffOutcome,
@@ -303,6 +304,153 @@ describe('resolveSwapHandoffOutcome', () => {
         expect(deps.submitGroup).not.toHaveBeenCalled()
     })
 
+    test.each([
+        [
+            'refused by the node',
+            () =>
+                deps.submitGroup
+                    .mockResolvedValueOnce(['id-a'])
+                    .mockRejectedValueOnce(
+                        new SubmissionError(
+                            ['id-b'],
+                            'rejected-by-node',
+                            nodeError('overspend'),
+                        ),
+                    ),
+            [new Uint8Array([10]), new Uint8Array([20])],
+        ],
+        [
+            'missing its signature',
+            () => deps.submitGroup.mockResolvedValueOnce(['id-a']),
+            [new Uint8Array([10])],
+        ],
+    ])(
+        'submit: says the order was partly sent when a later group is %s',
+        async (_, arrange, assembledBytes) => {
+            arrange()
+            const completionDeps = await resolve(
+                makeRecord({
+                    plan: [
+                        { slots: [{ kind: 'toSign', flatIndex: 0 }] },
+                        { slots: [{ kind: 'toSign', flatIndex: 1 }] },
+                    ],
+                }),
+            )
+
+            const error = await completionDeps
+                .submit(assembledBytes)
+                .catch((e: unknown) => e)
+
+            expect(error).toBeInstanceOf(SwapPartlySentError)
+            expect(error).toMatchObject({
+                txIds: ['id-a'],
+                metadata: { messageKey: 'swap.execution.partly_sent_body' },
+            })
+        },
+    )
+
+    describe('submit: a refused later group of a plan that says what each group moves', () => {
+        const swap = { movesFunds: true, paysOnlyPeraFee: false }
+        const fee = { movesFunds: true, paysOnlyPeraFee: true }
+        const optIn = { movesFunds: false, paysOnlyPeraFee: false }
+        const refused = new SubmissionError(
+            ['id-b'],
+            'rejected-by-node',
+            nodeError('overspend'),
+        )
+
+        const submitWith = async (
+            first: object,
+            second: object,
+            error = refused,
+        ) => {
+            deps.submitGroup
+                .mockResolvedValueOnce(['id-a'])
+                .mockRejectedValueOnce(error)
+            const completionDeps = await resolve(
+                makeRecord({
+                    plan: [
+                        {
+                            slots: [{ kind: 'toSign', flatIndex: 0 }],
+                            purpose: 'swap',
+                            ...first,
+                        },
+                        {
+                            slots: [{ kind: 'toSign', flatIndex: 1 }],
+                            purpose: 'fee',
+                            ...second,
+                        },
+                    ],
+                }),
+            )
+            return {
+                completionDeps,
+                submitted: completionDeps.submit([
+                    new Uint8Array([10]),
+                    new Uint8Array([20]),
+                ]),
+            }
+        }
+
+        test('completes with what was sent when only the Pera fee is left', async () => {
+            const { completionDeps, submitted } = await submitWith(swap, fee)
+
+            const txIds = await submitted
+            expect(txIds).toEqual(['id-a'])
+            expect(deps.markSubmissionFailed).toHaveBeenCalledWith('attempt-1')
+
+            await completionDeps.onSubmitted(txIds)
+            expect(deps.reportOrder).toHaveBeenCalledWith({
+                orderId: '42',
+                report: {
+                    status: 'sent',
+                    transactions: [
+                        {
+                            scope: {
+                                chainId: 'algorand',
+                                networkId: 'mainnet',
+                            },
+                            txHash: 'id-a',
+                            purpose: 'swap',
+                        },
+                    ],
+                },
+            })
+        })
+
+        test('is a plain failure when the sent group moved no funds', async () => {
+            const { submitted } = await submitWith(optIn, swap)
+
+            await expect(submitted).rejects.toBe(refused)
+        })
+
+        test.each([
+            ['another part of the swap', swap, swap],
+            ['the swap after its fee', fee, swap],
+        ])('is partly sent when it was %s', async (_, first, second) => {
+            const { submitted } = await submitWith(first, second)
+
+            await expect(submitted).rejects.toBeInstanceOf(SwapPartlySentError)
+        })
+
+        test('keeps an unknown outcome on the fee unknown', async () => {
+            const { submitted } = await submitWith(
+                swap,
+                fee,
+                new SubmissionError(
+                    ['id-b'],
+                    'unknown-outcome',
+                    nodeError('timeout'),
+                ),
+            )
+
+            await expect(submitted).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                txIds: ['id-a', 'id-b'],
+            })
+        })
+    })
+
     test('submit: an unknown outcome marks the attempt unknown and rethrows for the orchestrator to retain the handoff', async () => {
         deps.submitGroup.mockRejectedValueOnce(
             new SubmissionError(
@@ -480,7 +628,7 @@ describe('resolveSwapHandoffOutcome', () => {
         const completionDeps = await resolve(record)
         await expect(
             completionDeps.submit([new Uint8Array([1]), new Uint8Array([2])]),
-        ).rejects.toBeInstanceOf(SubmissionError)
+        ).rejects.toBeInstanceOf(SwapPartlySentError)
 
         await completionDeps.onFailed()
 

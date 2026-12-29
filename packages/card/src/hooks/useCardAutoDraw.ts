@@ -13,10 +13,13 @@
 import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    chainAccountOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import { cardAdapterFor } from '../chain-adapter'
-import { useCardStore } from '../store'
 import { cardQueryKeys } from './querykeys'
+import { isCardOutcomeUnknown } from './useSubmitAndConfirmMutation'
 
 export type UseCardAutoDrawResult = {
     /** Registers the delegation, then switches auto-draw on chain. */
@@ -24,6 +27,7 @@ export type UseCardAutoDrawResult = {
         account: WalletAccount,
         cardAddress: string,
     ) => Promise<void>
+    /** Resolves once off on chain; rejects with an unknown outcome while it may still land. */
     disableAutoDraw: (account: WalletAccount) => Promise<void>
 }
 
@@ -33,34 +37,47 @@ export const useCardAutoDraw = (scope: ChainScope): UseCardAutoDrawResult => {
     const operations = useAutoDraw()
     const queryClient = useQueryClient()
 
+    const switchKeyOf = useCallback(
+        (account: WalletAccount) =>
+            cardQueryKeys.autoDrawEnabled(
+                scope,
+                chainAccountOf(account, scope.chainId)?.address ?? null,
+            ),
+        [scope],
+    )
+
     // The stored funding type is reconciled against the cached switch, so the
     // cache must hold the state just confirmed. Re-reading instead can reach a
     // node that has not seen that round yet and undo the user's switch.
     const recordSwitch = useCallback(
-        (isEnabled: boolean) => {
-            const ownerAddress =
-                useCardStore.getState().connectedFundingSourceAddress
-            queryClient.setQueryData(
-                cardQueryKeys.autoDrawEnabled(scope, ownerAddress),
-                isEnabled,
-            )
+        (account: WalletAccount, isEnabled: boolean) => {
+            queryClient.setQueryData(switchKeyOf(account), isEnabled)
         },
-        [queryClient, scope],
+        [queryClient, switchKeyOf],
     )
 
     const enableAutoDraw = useCallback(
         async (account: WalletAccount, cardAddress: string) => {
             await operations.enableAutoDraw(account, cardAddress, scope)
-            recordSwitch(true)
+            recordSwitch(account, true)
         },
         [operations, scope, recordSwitch],
     )
     const disableAutoDraw = useCallback(
         async (account: WalletAccount) => {
-            await operations.disableAutoDraw(account, scope)
-            recordSwitch(false)
+            try {
+                await operations.disableAutoDraw(account, scope)
+            } catch (error) {
+                if (isCardOutcomeUnknown(error)) {
+                    void queryClient.invalidateQueries({
+                        queryKey: switchKeyOf(account),
+                    })
+                }
+                throw error
+            }
+            recordSwitch(account, false)
         },
-        [operations, scope, recordSwitch],
+        [operations, scope, recordSwitch, queryClient, switchKeyOf],
     )
 
     return useMemo(

@@ -40,6 +40,7 @@ import {
     isAccountItemKey,
     isAccountKey,
     isAccountRecordKey,
+    isSecretsItemKey,
     passkeyPartnerKey,
     secretsItemKey,
     BACKUP_ACCOUNT_RECORDS_KEY_PREFIX,
@@ -76,6 +77,7 @@ import type {
     ContactImportFn,
     ContactImportSummary,
     ImportSummary,
+    LocalItem,
     PasskeyImportFn,
     PasskeyImportSummary,
     SyncEngineDeps,
@@ -245,6 +247,65 @@ export const markAccountForBackup = (
         }
     }
     return { ...state, items }
+}
+
+/**
+ * Forgets the tombstone of an account that a sync saw gone from this device and
+ * that is here now: a fresh import, backed up like any other. One that never
+ * left stays out of the backup until the user backs it up.
+ */
+export const forgetReturnedTombstones = (
+    state: SyncState,
+    localItems: readonly LocalItem[],
+): SyncState => {
+    const isTombstone = (key: BackupItemKey): boolean =>
+        state.items[key]?.status === BackupItemStatus.IGNORED
+    const returned = localItems.filter(({ key, addresses = [] }) => {
+        if (!isAccountRecordKey(key)) return false
+        // With no record tracked, its legacy items are what hold it back.
+        const keys = state.items[key]
+            ? [key]
+            : addresses.flatMap(address =>
+                  trackedKeysUnder(state, address, BACKUP_ACCOUNTS_KEY_PREFIX),
+              )
+        return (
+            keys.length > 0 &&
+            keys.every(
+                each =>
+                    isTombstone(each) &&
+                    state.items[each]?.heldChains?.length === 0,
+            )
+        )
+    })
+    if (returned.length === 0) return state
+
+    const addresses = returned.flatMap(item => item.addresses ?? [])
+    const marked = addresses.reduce(markAccountForBackup, state)
+    // Kept apart: the account at a seed's own address may still be left out.
+    const secretOwners = new Set<Nullable<string>>([
+        ...addresses,
+        ...returned.map(({ payload }) =>
+            cachedRecordSeedReference(payload as Record<string, unknown>),
+        ),
+    ])
+    // A tombstone never read here names no address, so only its key finds it.
+    const forgotten = new Set([
+        ...returned.map(({ key }) => key),
+        ...localItems
+            .filter(
+                ({ key, address }) =>
+                    isSecretsItemKey(key) &&
+                    secretOwners.has(address) &&
+                    isTombstone(key),
+            )
+            .map(({ key }) => key),
+    ])
+    return {
+        ...marked,
+        items: Object.fromEntries(
+            Object.entries(marked.items).filter(([key]) => !forgotten.has(key)),
+        ),
+    }
 }
 
 /**
