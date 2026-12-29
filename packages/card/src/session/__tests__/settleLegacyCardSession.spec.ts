@@ -243,6 +243,16 @@ describe('settleLegacyCardSession', () => {
         expectDropped()
     })
 
+    it('signs out after developer mode when a mainnet card has no recorded user', async () => {
+        givenTokens()
+        await givenStore('signed-in')
+        givenCardOn(MAINNET, null)
+
+        await settleLegacyCardSession(BOTH)
+
+        expectDropped()
+    })
+
     it('does not read a card from another network as mainnet when its user is unknown', async () => {
         givenTokens()
         await givenStore('signed-in')
