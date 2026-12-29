@@ -12,11 +12,12 @@
 
 import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from 'viem'
-import type {
-    ChainKeyStore,
-    DeriveOpts,
-    KeyDerivationRequest,
-    KeyImportRequest,
+import {
+    buildHdPath,
+    type ChainKeyStore,
+    type DeriveOpts,
+    type KeyDerivationRequest,
+    type KeyImportRequest,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     createFakeChainKeyStore,
@@ -64,12 +65,17 @@ const FIRST_PATH = "m/44'/60'/0'/0/0"
 const SECOND_PATH = "m/44'/60'/0'/0/1"
 const FIRST_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const SECOND_ADDRESS = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+const SECOND_ACCOUNT_PATH = "m/44'/60'/1'/0/0"
+const SECOND_ACCOUNT_ADDRESS = '0x8C8d35429F74ec245F8Ef2f4Fd1e551cFF97d650'
 const PUBLIC_KEYS: Record<string, Uint8Array> = {
     [FIRST_PATH]: hexToBytes(
         '0x048318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed753547f11ca8696646f2f3acb08e31016afac23e630c5d11f59f61fef57b0d2aa5',
     ),
     [SECOND_PATH]: hexToBytes(
         '0x04ba5734d8f7091719471e7f7ed6b9df170dc70cc661ca05e688601ad984f068b0d67351e5f06073092499336ab0839ef8a521afd334e53807205fa2f08eec74f4',
+    ),
+    [SECOND_ACCOUNT_PATH]: hexToBytes(
+        '0x04037f40766fbc839e1b69a19685ce42f967a74a87d597a52ef525810484908b3303da5a99a45c7e297d121be1014502a0829ea9c327fa97caad1355f007bcc7bf',
     ),
 }
 // The private key of the second address.
@@ -149,6 +155,21 @@ describe('ethereumKeyDerivation', () => {
 
             expect(derived.address).toBe(SECOND_ADDRESS)
             expect(derived.keyPairId).toBe('seed-1-eth-acc0-idx1')
+        })
+
+        // Moving this moves the address of every account after the first.
+        it('keeps the address of account 1, index 0', async () => {
+            const { keyStore } = createVectorKeyStore()
+
+            const derived = await ethereumKeyDerivation.deriveAccount(
+                keyStore,
+                'seed-1',
+                1,
+                0,
+                MAINNET,
+            )
+
+            expect(derived.address).toBe(SECOND_ACCOUNT_ADDRESS)
         })
 
         it('derives a later account along its own hardened account segment', async () => {
@@ -270,5 +291,25 @@ describe.each(EVM_TEST_CHAINS)('$row.id key derivation', chain => {
         expect(derived.keyPairId).toBe('seed-1-eth-acc0-idx0')
         expect(derived.address).toBe(FIRST_ADDRESS)
         expect(derivations[0]?.request.path).toBe(FIRST_PATH)
+    })
+
+    // The app shows a path built from the descriptor, not from the derivation.
+    it('derives on the path its descriptor declares', async () => {
+        const kms = createFakeChainKeyStore(toUncompressedKey)
+
+        await createEvmKeyDerivation(chain).deriveAccount(
+            kms,
+            'seed-1',
+            2,
+            7,
+            MAINNET,
+        )
+
+        expect(kms.derivations[0]?.path).toBe(
+            buildHdPath(chain.descriptor.signing.hdPaths[0]!, {
+                account: 2,
+                keyIndex: 7,
+            }),
+        )
     })
 })
