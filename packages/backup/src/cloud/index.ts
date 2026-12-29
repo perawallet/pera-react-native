@@ -24,12 +24,22 @@ export {
     BACKUP_SYNC_QR_TYPE,
     BACKUP_SYNC_QR_VERSION,
     BackupSyncQrError,
+    BackupSyncQrOutdatedVersionError,
     BackupSyncQrUnsupportedVersionError,
-    encryptBackupSyncQr,
-    decryptBackupSyncQr,
-    parseBackupSyncQrEnvelope,
+    parseBackupSyncQr,
+    serializeBackupSyncQr,
 } from './crypto/syncQrPayload'
+export type { BackupSyncQr } from './crypto/syncQrPayload'
+export {
+    BACKUP_SYNC_CODE_LENGTH,
+    BackupSyncPairingStateError,
+    BackupSyncQrWrongAttemptError,
+    createBackupSyncReceiver,
+    createBackupSyncSender,
+} from './crypto/syncPairing'
 export type {
+    BackupSyncCheckResult,
     BackupSyncQrContents,
-    BackupSyncQrEnvelope,
-} from './crypto/syncQrPayload'
+    BackupSyncReceiver,
+    BackupSyncSender,
+} from './crypto/syncPairing'
