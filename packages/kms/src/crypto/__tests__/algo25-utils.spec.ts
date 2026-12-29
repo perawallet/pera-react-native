@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
     algo25PublicKeyFromSeed,
     algo25SecretKeyToIndices,
@@ -25,6 +25,24 @@ const TEST_MNEMONIC =
     'evoke unique jaguar rapid silent sister kingdom farm anger brother begin fluid brave sister mixture wedding suffer spin spatial combine ginger neutral lunch absorb upset'
 const TEST_PUBLIC_KEY_HEX =
     '9e81f2bd50de1cdd267d074526f13668d943271eb5f87f1c87d51eab49f2784d'
+
+const digests = vi.hoisted(() => [] as Uint8Array[])
+vi.mock('crypto', async importOriginal => {
+    const original = await importOriginal<typeof import('crypto')>()
+    return {
+        ...original,
+        createHash: (algorithm: string) => {
+            const hash = original.createHash(algorithm)
+            const digest = hash.digest.bind(hash)
+            hash.digest = (() => {
+                const bytes = digest()
+                digests[digests.length] = bytes
+                return bytes
+            }) as typeof hash.digest
+            return hash
+        },
+    }
+})
 
 describe('algo25SecretKeyToIndices', () => {
     it('truncates a 64-byte keypair to the 32-byte seed before encoding', () => {
@@ -68,5 +86,69 @@ describe('algo25PublicKeyFromSeed', () => {
         algo25PublicKeyFromSeed(seed)
 
         expect(seed).toEqual(new Uint8Array(32).fill(9))
+    })
+})
+
+describe('algo25SeedToIndices', () => {
+    it.each([
+        ['zeros', new Uint8Array(32), [...Array<number>(24).fill(0), 943]],
+        [
+            'ones',
+            new Uint8Array(32).fill(255),
+            [...Array<number>(23).fill(2047), 7, 24],
+        ],
+        [
+            'counting',
+            Uint8Array.from({ length: 32 }, (_, i) => i),
+            [
+                256, 64, 12, 642, 96, 14, 578, 80, 1035, 417, 1080, 7, 273,
+                1572, 1284, 168, 1814, 770, 100, 1421, 449, 1082, 1991, 0, 433,
+            ],
+        ],
+    ])('encodes the %s seed to its 25 indices', (_label, seed, expected) => {
+        expect(Array.from(algo25SeedToIndices(seed))).toEqual(expected)
+    })
+
+    it('builds no plain array of the indices, which nothing could zero', () => {
+        const seed = Uint8Array.from({ length: 32 }, (_, i) => i)
+        const push = Array.prototype.push
+        const from = Uint16Array.from
+        const pushed: unknown[] = []
+        let arraysCopied = 0
+        Array.prototype.push = function (...values) {
+            pushed[pushed.length] = values
+            return push.apply(this, values)
+        }
+        Uint16Array.from = ((...args: Parameters<typeof from>) => {
+            arraysCopied += 1
+            return from.apply(Uint16Array, args)
+        }) as typeof from
+        try {
+            algo25SeedToIndices(seed)
+        } finally {
+            Array.prototype.push = push
+            Uint16Array.from = from
+        }
+
+        expect(pushed).toEqual([])
+        expect(arraysCopied).toBe(0)
+    })
+
+    it.each([
+        ['encoding', () => algo25SeedToIndices(new Uint8Array(32).fill(9))],
+        [
+            'decoding',
+            () =>
+                indicesToAlgo25Seed(
+                    mnemonicWordsToIndices(TEST_MNEMONIC.split(' '))!,
+                ),
+        ],
+    ])('zeroes the checksum digest after %s', (_label, run) => {
+        digests.length = 0
+
+        run()
+
+        expect(digests).toHaveLength(1)
+        expect(digests[0]).toEqual(Buffer.alloc(32))
     })
 })

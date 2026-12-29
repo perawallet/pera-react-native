@@ -43,22 +43,30 @@ export const algo25SecretKeyToIndices = (
 }
 
 // Little-endian 8→11 bit repacking, identical to algokit-utils' `toUint11Array`
-// (the algo25 mnemonic is packed LSB-first, unlike BIP39's MSB-first).
-const toUint11Array = (bytes: Uint8Array): number[] => {
-    const out: number[] = []
+// (the algo25 mnemonic is packed LSB-first, unlike BIP39's MSB-first). Writes
+// into `out` so no unzeroable copy of the indices is built.
+const packUint11Groups = (bytes: Uint8Array, out: Uint16Array): void => {
     let acc = 0
     let accBits = 0
-    for (let i = 0; i < bytes.length; i++) {
+    let next = 0
+    for (let i = 0; i < bytes.length && next < out.length; i++) {
         acc |= bytes[i] << accBits
         accBits += BITS_PER_BYTE
         if (accBits >= BITS_PER_MNEMONIC_WORD) {
-            out.push(acc & MNEMONIC_WORD_INDEX_MASK)
+            out[next++] = acc & MNEMONIC_WORD_INDEX_MASK
             acc >>>= BITS_PER_MNEMONIC_WORD
             accBits -= BITS_PER_MNEMONIC_WORD
         }
     }
-    if (accBits) out.push(acc)
-    return out
+    if (accBits && next < out.length) out[next] = acc
+}
+
+const checksumIndexOf = (seed: Uint8Array): number => {
+    const digest = createHash(ALGO25_CHECKSUM_HASH).update(seed).digest()
+    const index = new Uint16Array(1)
+    packUint11Groups(digest, index)
+    zeroBytes(digest)
+    return index[0]
 }
 
 /**
@@ -74,9 +82,11 @@ export const algo25SeedToIndices = (seed: Uint8Array): Uint16Array => {
     if (seed.length !== ALGO25_SEED_LENGTH) {
         throw new RangeError(`Seed length must be ${ALGO25_SEED_LENGTH}`)
     }
-    const words = toUint11Array(seed) // 24 groups
-    const checksum = createHash(ALGO25_CHECKSUM_HASH).update(seed).digest()
-    return Uint16Array.from([...words, toUint11Array(checksum)[0]])
+    const indices = new Uint16Array(ALGO25_MNEMONIC_WORD_COUNT)
+    // The seed packs into the first 24; the checksum word takes the last.
+    packUint11Groups(seed, indices.subarray(0, -1))
+    indices[ALGO25_MNEMONIC_WORD_COUNT - 1] = checksumIndexOf(seed)
+    return indices
 }
 
 /**
@@ -125,10 +135,7 @@ export const indicesToAlgo25Seed = (indices: Uint16Array): Uint8Array => {
         throw new InvalidMnemonicError('algo25', 'encoding')
     }
 
-    const checksum = createHash(ALGO25_CHECKSUM_HASH).update(seed).digest()
-    const expected = toUint11Array(checksum)[0]
-    zeroBytes(checksum)
-    if (indices[ALGO25_MNEMONIC_WORD_COUNT - 1] !== expected) {
+    if (indices[ALGO25_MNEMONIC_WORD_COUNT - 1] !== checksumIndexOf(seed)) {
         zeroBytes(seed)
         throw new InvalidMnemonicError('algo25', 'checksum')
     }
