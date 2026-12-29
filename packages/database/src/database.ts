@@ -51,14 +51,22 @@ let instance: Nullable<Database> = null
 // batches part-way through their transactions. The phishing lists aren't user data and a resync
 // can't rebuild them; emptied, every site would read as unlisted until the
 // next refresh.
+export const PHISHING_LIST_TABLES = [
+    'phishing_list_domains',
+    'phishing_list_addresses',
+] as const
+
 export const RESET_PRESERVED_TABLES = [
     'submission_attempts',
     'transaction_batches',
     'review_approvals',
     'account_added_tokens',
-    'phishing_list_domains',
-    'phishing_list_addresses',
+    ...PHISHING_LIST_TABLES,
 ] as const
+
+// A locked database or a dead host costs seconds per statement, so after a
+// failure the remaining tables only get this long.
+const CARRY_ON_LIMIT_MS = 2000
 
 // Only the user-state tables are carried across a rebuild. The phishing lists
 // reseed from the bundled snapshot when empty, and copying them across the
@@ -354,10 +362,16 @@ export const deleteDatabase = async (
  *
  * The schema and __drizzle_migrations bookkeeping are preserved, so the
  * connection stays valid and migrations are not re-run.
+ *
+ * A table that fails doesn't keep the later ones full; the first failure is
+ * rethrown once they have been tried.
  */
 export const clearDatabase = async (
     db: Database = getDatabase(),
-    { keep = [] }: { keep?: readonly string[] } = {},
+    {
+        keep = [],
+        canContinue = () => true,
+    }: { keep?: readonly string[]; canContinue?: () => boolean } = {},
 ): Promise<void> => {
     await endDatabaseSessions()
     const tables = await db.values<[string]>(sql`
@@ -367,8 +381,18 @@ export const clearDatabase = async (
           AND name != '__drizzle_migrations'
     `)
 
+    const startedAt = Date.now()
+    // Unwrapped, because `classifyDatabaseError` reads its `cause` chain.
+    let failure: Optional<{ error: unknown }>
     for (const [name] of tables) {
         if (keep.includes(name)) continue
-        await db.run(sql.raw(`DELETE FROM "${name}"`))
+        if (failure && Date.now() - startedAt >= CARRY_ON_LIMIT_MS) break
+        if (!canContinue()) break
+        try {
+            await db.run(sql.raw(`DELETE FROM "${name}"`))
+        } catch (error) {
+            failure ??= { error }
+        }
     }
+    if (failure) throw failure.error
 }

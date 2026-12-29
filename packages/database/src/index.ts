@@ -17,6 +17,7 @@ export {
     deleteDatabase,
     clearDatabase,
     discardKeptDatabase,
+    PHISHING_LIST_TABLES,
     type Database,
     type InitializeDatabaseOptions,
 } from './database'

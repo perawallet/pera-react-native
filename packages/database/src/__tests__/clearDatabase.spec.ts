@@ -11,10 +11,16 @@
  */
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
+import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 import { createTestDatabase } from '../test-utils'
-import { RESET_PRESERVED_TABLES, clearDatabase } from '../database'
 import {
+    PHISHING_LIST_TABLES,
+    RESET_PRESERVED_TABLES,
+    clearDatabase,
+} from '../database'
+import {
+    type Database,
     DatabaseClearedError,
     migrations,
     openDatabaseSession,
@@ -26,8 +32,130 @@ import { forEachWriteChunk } from '../chunkedWrite'
 
 describe('clearDatabase', () => {
     afterEach(() => {
+        vi.restoreAllMocks()
         vi.useRealTimers()
         resumeDatabaseSessions()
+    })
+
+    const withRows = async (
+        options: Parameters<typeof createTestDatabase>[0] = {},
+    ) => {
+        const test = createTestDatabase(options)
+        for (const table of ['first', 'second', 'third']) {
+            await test.db.run(sql.raw(`CREATE TABLE ${table} (id INTEGER)`))
+            await test.db.run(sql.raw(`INSERT INTO ${table} VALUES (1)`))
+        }
+        const rowCounts = async () => {
+            const counts: number[] = []
+            for (const table of ['first', 'second', 'third']) {
+                const rows = await test.db.all(
+                    sql.raw(`SELECT * FROM ${table}`),
+                )
+                counts.push(rows.length)
+            }
+            return counts
+        }
+        return { ...test, rowCounts }
+    }
+
+    // Fails the delete of each named table with its own error object.
+    const failDeletes = (db: Database, failures: Record<string, Error>) => {
+        const run = db.run.bind(db)
+        vi.spyOn(db, 'run').mockImplementation((async (
+            query: Parameters<Database['run']>[0],
+        ) => {
+            const text = new SQLiteSyncDialect().sqlToQuery(
+                query as SQL,
+            ).sql
+            const table = /DELETE FROM "(.+)"/.exec(text)?.[1]
+            if (table && failures[table]) throw failures[table]
+            return run(query)
+        }) as Database['run'])
+    }
+
+    it('empties the other tables when one fails, then rejects with that error', async () => {
+        const { db, teardown, rowCounts } = await withRows()
+        try {
+            const failure = new Error('second is broken')
+            failDeletes(db, { second: failure })
+
+            await expect(clearDatabase(db)).rejects.toBe(failure)
+
+            expect(await rowCounts()).toEqual([0, 1, 0])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('rejects with the first failure when two tables fail', async () => {
+        const { db, teardown } = await withRows()
+        try {
+            const first = new Error('first is broken')
+            failDeletes(db, { first, third: new Error('third is broken') })
+
+            await expect(clearDatabase(db)).rejects.toBe(first)
+        } finally {
+            teardown()
+        }
+    })
+
+    it('starts no further table once a failure has taken too long', async () => {
+        let now = 0
+        vi.spyOn(Date, 'now').mockImplementation(() => now)
+        const { db, teardown, rowCounts } = await withRows({
+            beforeExec: statement => {
+                if (!statement.startsWith('DELETE FROM "first"')) return
+                now += 2000
+                throw new Error('database is locked')
+            },
+        })
+        try {
+            await expect(clearDatabase(db)).rejects.toThrow()
+
+            expect(await rowCounts()).toEqual([1, 1, 1])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('puts no time limit on a clear that has not failed', async () => {
+        let now = 0
+        vi.spyOn(Date, 'now').mockImplementation(() => now)
+        const { db, teardown, rowCounts } = await withRows({
+            beforeExec: () => {
+                now += 5000
+            },
+        })
+        try {
+            await clearDatabase(db)
+
+            expect(await rowCounts()).toEqual([0, 0, 0])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('stops before the next table once it may not continue', async () => {
+        const { db, teardown, rowCounts } = await withRows()
+        try {
+            let asked = 0
+
+            await clearDatabase(db, { canContinue: () => asked++ === 0 })
+
+            expect(await rowCounts()).toEqual([0, 1, 1])
+        } finally {
+            teardown()
+        }
+    })
+
+    it('keeps the phishing lists among the tables a recovery reset preserves', () => {
+        expect(RESET_PRESERVED_TABLES).toEqual(
+            expect.arrayContaining([...PHISHING_LIST_TABLES]),
+        )
+        expect(PHISHING_LIST_TABLES).toEqual([
+            'phishing_list_domains',
+            'phishing_list_addresses',
+        ])
     })
 
     it('does not wait forever for a write that never ends', async () => {
