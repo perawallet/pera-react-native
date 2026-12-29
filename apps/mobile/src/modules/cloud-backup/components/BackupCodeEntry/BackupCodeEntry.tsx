@@ -18,7 +18,6 @@ import { useStyles } from './styles'
 
 export type BackupCodeEntryProps = {
     onCodeComplete: (code: string) => void
-    isDisabled?: boolean
     hasError?: boolean
     onErrorAnimationComplete?: () => void
     testID?: string
@@ -26,7 +25,6 @@ export type BackupCodeEntryProps = {
 
 export const BackupCodeEntry = ({
     onCodeComplete,
-    isDisabled = false,
     hasError = false,
     onErrorAnimationComplete,
     testID,
@@ -56,7 +54,6 @@ export const BackupCodeEntry = ({
 
             <PWNumpad
                 onKeyPress={handleKeyPress}
-                isDisabled={isDisabled}
                 mode='pin'
             />
         </PWView>

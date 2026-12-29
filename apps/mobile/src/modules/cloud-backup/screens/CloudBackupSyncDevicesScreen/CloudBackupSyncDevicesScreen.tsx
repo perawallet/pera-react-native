@@ -31,7 +31,7 @@ export const CloudBackupSyncDevicesScreen = () => {
         handleOpenScanner,
         handleCloseScanner,
         handleScanSuccess,
-        handleCheckCode,
+        handleCodeComplete,
         handleCodeErrorShown,
         handleRestart,
         handleDone,
@@ -117,9 +117,7 @@ export const CloudBackupSyncDevicesScreen = () => {
                                 testID='cloud_backup_sync_code'
                             />
                             <BackupCodeEntry
-                                onCodeComplete={code =>
-                                    void handleCheckCode(code)
-                                }
+                                onCodeComplete={handleCodeComplete}
                                 hasError={hasCodeError}
                                 onErrorAnimationComplete={handleCodeErrorShown}
                                 testID='cloud_backup_sync_check_code_entry'

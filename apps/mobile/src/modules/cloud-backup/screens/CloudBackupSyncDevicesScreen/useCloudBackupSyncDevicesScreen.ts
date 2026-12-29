@@ -58,6 +58,7 @@ type UseCloudBackupSyncDevicesScreenResult = {
     handleCloseScanner: () => void
     handleScanSuccess: (raw: string, restartScanning: () => void) => void
     handleCheckCode: (checkCode: string) => Promise<void>
+    handleCodeComplete: (checkCode: string) => void
     handleCodeErrorShown: () => void
     handleRestart: () => void
     handleDone: () => void
@@ -190,6 +191,11 @@ export const useCloudBackupSyncDevicesScreen =
             [t, errorToast, backupSalt, fail],
         )
 
+        const handleCodeComplete = useCallback(
+            (checkCode: string) => void handleCheckCode(checkCode),
+            [handleCheckCode],
+        )
+
         const handleCodeErrorShown = useCallback(
             () => setHasCodeError(false),
             [],
@@ -208,6 +214,7 @@ export const useCloudBackupSyncDevicesScreen =
             handleCloseScanner,
             handleScanSuccess,
             handleCheckCode,
+            handleCodeComplete,
             handleCodeErrorShown,
             handleRestart: startSession,
             handleDone,

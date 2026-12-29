@@ -115,8 +115,8 @@ hand, not to protect the reply. That proof holds because the code is drawn after
 a session accepts one request, and every scanned offer gets a new key pair. A code drawn earlier, or
 a key that could be swapped afterwards, would let someone search for a key that passes the check.
 
-What it does not defend: X25519 is not post-quantum, so the limit above on recordings holds against
-classical computers only.
+What it does not defend: X25519 is not post-quantum, so recordings stay useless against classical
+computers only.
 
 ## Where derived keys live
 

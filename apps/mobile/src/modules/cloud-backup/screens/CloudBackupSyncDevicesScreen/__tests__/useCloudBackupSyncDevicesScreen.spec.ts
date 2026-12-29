@@ -85,9 +85,10 @@ vi.mock('@hooks/useFinishCameraTab', () => ({
 vi.mock('@hooks/usePreventScreenCapture', () => ({
     usePreventScreenCapture: preventCaptureMock,
 }))
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage', () => {
+    const t = (key: string) => key
+    return { useLanguage: () => ({ t }) }
+})
 
 import { useCloudBackupSyncDevicesScreen } from '../useCloudBackupSyncDevicesScreen'
 
@@ -357,6 +358,18 @@ describe('useCloudBackupSyncDevicesScreen', () => {
         expect(withIndicesMock).not.toHaveBeenCalled()
         expect(showErrorMock).not.toHaveBeenCalled()
         expect(result.current.step?.name).toBe('offer')
+    })
+
+    // The numpad re-renders on a new handler.
+    test('keeps one code handler while checking what it is given', async () => {
+        const { result } = renderSender()
+        const { handleCodeComplete } = result.current
+        const { checkCode } = scanNewDevice(result)
+
+        await act(async () => result.current.handleCodeComplete(checkCode))
+
+        expect(result.current.handleCodeComplete).toBe(handleCodeComplete)
+        expect(result.current.step?.name).toBe('reply')
     })
 
     test('leaves for the overview when done', () => {
