@@ -43,6 +43,7 @@ const HARNESS_PATHS = [
     'apps/mobile/vitest.{shared,aliases,realm-setup}.ts',
     'apps/mobile/src/bootstrap/**',
     'apps/mobile/src/useAppBootstrap.ts',
+    'packages/accounts/src/store/backfillAccountRecords.ts',
     // The boot drives the Pera 6 import and wipe through these hooks.
     'apps/mobile/src/modules/migration/**',
     'apps/mobile/src/providers/QueryProvider*',
