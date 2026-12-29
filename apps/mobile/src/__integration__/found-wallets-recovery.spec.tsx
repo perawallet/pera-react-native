@@ -25,6 +25,7 @@ import {
     FOUND_ACCOUNTS_SNOOZE_MS,
     reconcileAccountsAndKeys,
     rehydrateAccountsStore,
+    seedOf,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
     useAccountsStore,
@@ -32,6 +33,7 @@ import {
     useRemoveAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { keyDerivations } from '@perawallet/wallet-core-chain-contract'
 import {
     kmsCore,
     SIGNING_ACCESS_DOMAIN,
@@ -162,6 +164,26 @@ describe('Flow: wallets found on this device', () => {
 
         await waitFor(() =>
             expect(useAccountsStore.getState().accounts).toHaveLength(1),
+        )
+    })
+
+    it('Given a scan left the key of an unused address of a wallet in the list, when the app boots, then the address is not offered and its key stays on the device', async () => {
+        const hd = await mintHdAccount(HD_NAME)
+        const { keyPairId } = await keyDerivations
+            .get('algorand')
+            .deriveAccount(kmsCore, seedOf(hd)!, 0, 1, {
+                scheme: getProvider().chains.get('algorand').descriptor.signing
+                    .schemes[0],
+                networkId: 'mainnet',
+            })
+
+        const reconciliation = await reconcileAccountsAndKeys({
+            undecodableKeyRecordCount: 0,
+        })
+
+        expect(reconciliation?.foundAccounts).toEqual([])
+        expect(getKeystoreStore().state.keys.map(({ id }) => id)).toContain(
+            keyPairId,
         )
     })
 
