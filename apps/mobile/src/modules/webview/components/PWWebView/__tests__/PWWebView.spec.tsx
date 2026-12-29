@@ -431,7 +431,10 @@ describe('PWWebView EIP-1193 provider', () => {
 
         expect(mockEip1193.handleMessage).toHaveBeenCalledWith(
             expect.objectContaining({ provider: 'eip1193' }),
-            'https://good.xyz/',
+            expect.objectContaining({
+                sourceUrl: 'https://good.xyz/',
+                hasPageLeft: expect.any(Function),
+            }),
         )
         expect(mockInterfaceHandleMessage).not.toHaveBeenCalled()
     })

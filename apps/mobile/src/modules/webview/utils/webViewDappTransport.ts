@@ -12,6 +12,8 @@
 
 import {
     EIP1193_ERROR_CODE,
+    EIP1193_METHOD,
+    EIP1193_SIGNING_METHODS,
     JsonRpcErrorCode,
     isJsonRpcRequest,
     jsonRpcError,
@@ -25,8 +27,18 @@ import type {
     DappRespond,
     DappTransport,
 } from '@perawallet/wallet-core-dapp'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
-import { deliverableOrigin, safeOrigin } from '../hooks/handlers-shared'
+import {
+    logger,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import {
+    deliverableOrigin,
+    safeOrigin,
+    type WebviewRecipient,
+} from '../hooks/handlers-shared'
+import type { UndeliveredReplyKind } from '../hooks/useUndeliveredReplyStore'
+import { createReplyReceipt } from './replyReceipts'
 import { webViewScript, type WebViewScript } from './webViewScript'
 
 /** The page-side function native calls with a JSON-RPC response or notification. */
@@ -63,6 +75,10 @@ export const isEip1193PageMessage = (
 export type WebViewDappPage = {
     currentUrl: () => string
     inject: (script: WebViewScript) => void
+    reportAnswer: (
+        kind: UndeliveredReplyKind,
+        delivered: Promise<boolean>,
+    ) => void
 }
 
 export type WebViewDappTransport = DappTransport & {
@@ -70,7 +86,7 @@ export type WebViewDappTransport = DappTransport & {
     receive: (
         page: WebViewDappPage,
         message: Eip1193PageMessage,
-        sourceUrl: string,
+        recipient: WebviewRecipient,
     ) => void
     /**
      * Injected rather than imported: the security store runs `guardedPersist`
@@ -86,6 +102,21 @@ const guardedDeliverScript = (
     message: JsonRpcResponse | JsonRpcNotification,
 ): WebViewScript =>
     webViewScript`if (location.origin === ${origin}) { var deliver = window[${EIP1193_DELIVER_GLOBAL}]; if (deliver) { deliver(${message}); } }true;`
+
+const receiptedDeliverScript = (
+    origin: string,
+    message: JsonRpcResponse,
+    receipt: string,
+): WebViewScript =>
+    webViewScript`if (location.origin === ${origin}) { try { var deliver = window[${EIP1193_DELIVER_GLOBAL}]; if (deliver) { deliver(${message}); } } finally { window.ReactNativeWebView.postMessage(${receipt}); } }true;`
+
+// A result for one of these follows the person's approval. An asset watch signs
+// nothing.
+const approvalKindOf = (method: string): Optional<UndeliveredReplyKind> => {
+    if (method === EIP1193_METHOD.sendTransaction) return 'transactionSent'
+    if (method === EIP1193_METHOD.watchAsset) return undefined
+    return EIP1193_SIGNING_METHODS.includes(method) ? 'signature' : undefined
+}
 
 // Only https pages are served: the origin is also the connection's identity,
 // so a plaintext page must not be able to hold or reuse a site's grant.
@@ -133,9 +164,10 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
     const receive: WebViewDappTransport['receive'] = (
         page,
         message,
-        sourceUrl,
+        recipient,
     ) => {
         const { request } = message
+        const sourceUrl = recipient.sourceUrl ?? ''
         const origin = httpsOriginOf(sourceUrl)
         if (!origin) {
             refuse(
@@ -184,13 +216,26 @@ export const createWebViewDappTransport = (): WebViewDappTransport => {
         // The handler logs a rejection; an answer for a page that has
         // navigated away is dropped here rather than injected.
         const respond: DappRespond = async response => {
+            const kind =
+                'result' in response
+                    ? approvalKindOf(request.method)
+                    : undefined
             if (
                 !pages.has(page) ||
-                httpsOriginOf(page.currentUrl()) !== origin
+                !deliverableOrigin('eip1193 answer', recipient)
             ) {
+                if (kind) page.reportAnswer(kind, Promise.resolve(false))
                 throw new Error('The page is no longer on this origin')
             }
-            page.inject(guardedDeliverScript(origin, response))
+            if (!kind) {
+                page.inject(guardedDeliverScript(origin, response))
+                return
+            }
+            const receipt = createReplyReceipt()
+            page.reportAnswer(kind, receipt.arrived)
+            page.inject(
+                receiptedDeliverScript(origin, response, receipt.message),
+            )
         }
         listener(ctx, request, respond)
     }

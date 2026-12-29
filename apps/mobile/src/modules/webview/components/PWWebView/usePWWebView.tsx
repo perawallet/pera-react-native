@@ -50,6 +50,7 @@ import {
     webViewScript,
     type WebViewScript,
 } from '../../utils/webViewScript'
+import { claimReplyReceipt } from '../../utils/replyReceipts'
 import { useWebViewNavigationGuard } from './useWebViewNavigationGuard'
 import { useWebViewMessageSecurity } from './useWebViewMessageSecurity'
 import { usePWWebViewLoadState } from './usePWWebViewLoadState'
@@ -271,6 +272,12 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
                 return
             }
 
+            // Ahead of the token check: a receipt carries its own one-time
+            // value, and is nothing a handler should see.
+            if (claimReplyReceipt(data)) {
+                return
+            }
+
             if (onCustomMessage) {
                 onCustomMessage(data, resolveMessageSecurity(event))
                 return
@@ -293,12 +300,7 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
 
             // Answered by the dApp transport, which reads the posting frame's
             // origin itself; it never reaches the Pera bridge.
-            if (
-                eip1193.handleMessage(
-                    data,
-                    resolveMessageSecurity(event).sourceUrl ?? '',
-                )
-            ) {
+            if (eip1193.handleMessage(data, resolveMessageSecurity(event))) {
                 return
             }
             logger.debug('WebView: Received onMessage event', {
