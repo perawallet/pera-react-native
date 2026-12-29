@@ -12,7 +12,9 @@
 
 import { useCallback, useMemo } from 'react'
 import {
+    cardUnconfirmedError,
     DEFAULT_CARD_CURRENCY,
+    isCardRejectedByNode,
     postAutoDrawDelegation,
     type CardAutoDrawOperations,
 } from '@perawallet/wallet-core-card'
@@ -31,6 +33,7 @@ import { encodeToBase64, logger } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { useFeeDelegation } from '../fee-delegation'
 import { algorandNetworkOf } from '../network-id'
+import { awaitCardConfirmation } from './confirmation'
 import { autoDrawDelegationRequest } from './delegation'
 import { algorandAutoDraw } from './escrow/killswitch'
 import { compileAutoDrawProgram, resolveEscrowChainConfig } from './escrow/lsig'
@@ -168,7 +171,7 @@ export const useAlgorandCardAutoDraw = (): CardAutoDrawOperations => {
                 sender: address,
                 asset: assetId,
             })
-            await submit({
+            const { txIds } = await submit({
                 scope,
                 unsignedTxs: txns,
                 source: {
@@ -176,6 +179,14 @@ export const useAlgorandCardAutoDraw = (): CardAutoDrawOperations => {
                     description: 'Turn off auto funding',
                 },
             })
+            // Submit returns at pool acceptance; a caller may delete the only
+            // key that can kill again once this resolves.
+            try {
+                await awaitCardConfirmation(scope, txIds[0])
+            } catch (error) {
+                if (isCardRejectedByNode(error)) throw error
+                throw cardUnconfirmedError({ txIds, wasAccepted: true })
+            }
         },
         [submit],
     )

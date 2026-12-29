@@ -114,6 +114,21 @@ describe('migrationGateStore', () => {
         expect(useMigrationGateStore.getState().skipped).toBe(false)
     })
 
+    test('remembers a removed passkey once, across launches', () => {
+        useMigrationGateStore.getState().recordRemovedPasskey('cred-1')
+        useMigrationGateStore.getState().recordRemovedPasskey('cred-1')
+        useMigrationGateStore.getState().markPasskeyRemovalsRecorded()
+
+        expect(
+            useMigrationGateStore.persist
+                .getOptions()
+                .partialize?.(useMigrationGateStore.getState()),
+        ).toMatchObject({
+            removedPasskeyIds: ['cred-1'],
+            arePasskeyRemovalsRecorded: true,
+        })
+    })
+
     test('remembers the addresses of a removed key-bearing account, once each', () => {
         hasSecret.mockReturnValue(true)
         const account = {
@@ -207,6 +222,16 @@ describe('migrationGateStore', () => {
         expect(persisted()).toMatchObject({
             stepsWithoutData: { passkeys: 1 },
         })
+    })
+
+    test('keeps the skipped account rows across launches', () => {
+        useMigrationGateStore.getState().setSkippedLegacyAccountRows(2)
+
+        expect(
+            useMigrationGateStore.persist
+                .getOptions()
+                .partialize?.(useMigrationGateStore.getState()),
+        ).toMatchObject({ skippedLegacyAccountRows: 2 })
     })
 
     test('keeps the import results across launches and clears them on reset', () => {

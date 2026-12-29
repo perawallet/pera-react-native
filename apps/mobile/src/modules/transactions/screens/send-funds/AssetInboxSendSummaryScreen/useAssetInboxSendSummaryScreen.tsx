@@ -56,6 +56,7 @@ import {
 } from '@modules/transactions/hooks'
 import { AssetInboxWarningContent } from '@modules/transactions/components/send-funds/AssetInboxWarningContent'
 import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
+import { useRepeatSendGate } from '../useRepeatSendGate'
 import LightHeaderImage from '@assets/images/asset-inbox-send-light.svg'
 import DarkHeaderImage from '@assets/images/asset-inbox-send-dark.svg'
 import { useThemeMode } from '@rneui/themed'
@@ -82,7 +83,7 @@ type UseAssetInboxSendSummaryScreenResult = {
     nativeAsset: PeraAsset
     asset: Nullable<PeraAsset>
     HeaderImageComponent: FC<SvgProps>
-    handleSend: () => void
+    handleSend: () => Promise<void>
     handleReadMore: () => void
     isProcessing: boolean
 }
@@ -97,6 +98,7 @@ export const useAssetInboxSendSummaryScreen =
             useSendFunds()
         const selectedAccount = useSelectedAccount()
         const { request: requestBottomSheet } = useBottomSheet()
+        const { confirmRepeatSend } = useRepeatSendGate()
         const { pushWebView } = useWebView()
         const { mode } = useThemeMode()
 
@@ -218,11 +220,13 @@ export const useAssetInboxSendSummaryScreen =
             }, [refresh]),
         )
 
-        const handleSend = useCallback(() => {
+        const handleSend = useCallback(async () => {
             if (
                 recipientSafety.isConfirmBlocked ||
                 !summary ||
                 !spendable ||
+                !senderAddress ||
+                amountBaseUnits === undefined ||
                 spendable.max.lt(
                     (summary.fundingAmount + summary.networkFee).toString(),
                 )
@@ -234,21 +238,34 @@ export const useAssetInboxSendSummaryScreen =
             // is open and through to the processing screen; only return it to
             // idle if the user backs out (dismisses the warning).
             setIsProcessing(true)
-            void requestBottomSheet<'confirm'>({
-                contents: <AssetInboxWarningContent />,
-                options: { size: 'auto', enablePanDownToClose: true },
-            }).then(result => {
-                if (result === 'confirm') {
-                    setAssetInboxQuote(summary.quote)
-                    navigation.navigate('TransactionProcessing')
-                } else {
-                    setIsProcessing(false)
-                }
+            const isRepeatConfirmed = await confirmRepeatSend({
+                sender: senderAddress,
+                receiver: receiverAddress,
+                assetId,
+                baseUnits: amountBaseUnits.toString(),
             })
+            const result =
+                isRepeatConfirmed && navigation.isFocused()
+                    ? await requestBottomSheet<'confirm'>({
+                          contents: <AssetInboxWarningContent />,
+                          options: { size: 'auto', enablePanDownToClose: true },
+                      })
+                    : undefined
+            if (result === 'confirm') {
+                setAssetInboxQuote(summary.quote)
+                navigation.navigate('TransactionProcessing')
+            } else {
+                setIsProcessing(false)
+            }
         }, [
             recipientSafety.isConfirmBlocked,
             summary,
             spendable,
+            senderAddress,
+            receiverAddress,
+            assetId,
+            amountBaseUnits,
+            confirmRepeatSend,
             requestBottomSheet,
             setAssetInboxQuote,
             navigation,

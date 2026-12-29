@@ -47,6 +47,7 @@ import {
     getLocalParticipants,
     getProposeParticipants,
 } from '../multisigParticipants'
+import { holdKeys } from '../../../__tests__/heldKeys'
 import { algorandAddressOf } from '../../../accounts/vocabulary'
 
 const makeMultisig = (threshold: number, addresses: string[]): WalletAccount =>
@@ -69,7 +70,7 @@ const makeAccount = (address: string): WalletAccount =>
         chains: {
             [ALGORAND_CHAIN_ID]: {
                 address,
-                keyPairId: `key-${address}`,
+                keyPairId: holdKeys(`key-${address}`),
             },
         },
     }) as unknown as WalletAccount
@@ -80,7 +81,7 @@ const makeQuantumAccount = (address: string): WalletAccount =>
         chains: {
             [ALGORAND_CHAIN_ID]: {
                 address,
-                keyPairId: `key-${address}`,
+                keyPairId: holdKeys(`key-${address}`),
             },
         },
     }) as unknown as WalletAccount

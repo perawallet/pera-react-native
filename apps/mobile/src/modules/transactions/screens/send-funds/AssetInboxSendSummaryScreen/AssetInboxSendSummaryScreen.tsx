@@ -96,7 +96,7 @@ export const AssetInboxSendSummaryScreen = () => {
                     />
                     <ConfirmAction
                         title={t('common.slide_to_confirm.label')}
-                        onConfirm={handleSend}
+                        onConfirm={() => void handleSend()}
                         isLoading={isProcessing}
                         isDisabled={
                             !summary || recipientSafety.isConfirmBlocked

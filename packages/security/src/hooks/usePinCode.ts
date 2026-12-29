@@ -39,11 +39,13 @@ import {
 } from '../pinRecord'
 import { hydrateLockoutState } from '../lockoutHydration'
 import { withPinRecordLock } from '../pinRecordLock'
+import { migrateLockedPinRecordToV3 } from '../pinRecordMigration'
 import { useBiometrics } from './useBiometrics'
 import {
     DuressPinAlreadySetError,
     PinMatchesDuressPinError,
     PinMatchesRegularPinError,
+    PinRecordUnreadableError,
 } from '../errors'
 import { useKMSService, zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger } from '@perawallet/wallet-core-shared'
@@ -72,6 +74,9 @@ type UsePinCodeResult = {
      *   path is always reachable, even when failed attempts have triggered a
      *   lockout — the duress comparison also bypasses the lockout gate.
      * - `fail`: matches neither.
+     *
+     * Throws `PinRecordUnreadableError`, charging nothing, when a PIN record is
+     * stored but can't be read.
      *
      * Attempt bookkeeping is owned here, not by the caller: the attempt is
      * charged to the record before the comparison runs and refunded on
@@ -172,7 +177,10 @@ export const usePinCode = (): UsePinCodeResult => {
             if (cancelled || !lockout) return
             setFailedAttemptsInStore(lockout.failedAttempts)
             setLockoutInStore(lockout.lockout)
-        })()
+        })().catch((error: unknown) => {
+            // `verifyPin` reads the record itself and retries a failed upgrade.
+            logger.error('Reading the PIN lockout at launch failed', { error })
+        })
         return () => {
             cancelled = true
         }
@@ -300,8 +308,24 @@ export const usePinCode = (): UsePinCodeResult => {
     const verifyPin = useCallback(
         (pin: string): Promise<VerifyPinResult> =>
             withPinRecordLock(async () => {
-                const record = await loadRecord()
-                if (!record) return { kind: 'fail' as const }
+                let record = await loadRecord()
+                if (!record) {
+                    if (!(await checkPinEnabled())) {
+                        return { kind: 'fail' as const }
+                    }
+                    // A v2 record stays unparseable when its upgrade failed at launch.
+                    await migrateLockedPinRecordToV3({
+                        withSecret,
+                        commitSecret,
+                        removeSecret,
+                    })
+                    record = await loadRecord()
+                }
+                if (!record) {
+                    const error = new PinRecordUnreadableError()
+                    logger.error('The PIN record is unreadable', { error })
+                    throw error
+                }
                 // Enforce lockout from the authoritative record itself, not
                 // just the async-hydrated store flag — closes the startup race
                 // where a guess slips through before the in-memory lockout
@@ -396,6 +420,10 @@ export const usePinCode = (): UsePinCodeResult => {
             }),
         [
             loadRecord,
+            checkPinEnabled,
+            withSecret,
+            commitSecret,
+            removeSecret,
             writeRecord,
             resetFailedAttemptsInStore,
             setFailedAttemptsInStore,

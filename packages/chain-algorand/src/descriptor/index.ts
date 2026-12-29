@@ -112,7 +112,7 @@ export const algorandDescriptor: ChainDescriptor = {
         supportsRekey: true,
         hasTokenApproval: false,
         requiresAssetOptIn: true,
-        confirmsOnSubmit: true,
+        confirmsOnSubmit: false,
         maxNoteBytes: MAX_TX_NOTE_BYTES,
     },
     explorer: {

@@ -19,6 +19,7 @@ import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { registerFakeCardAdapter } from '../../__tests__/fakeCardAdapter'
 import { useCardStore } from '../../store'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 import { useCardAutoDraw } from '../useCardAutoDraw'
 import { cardQueryKeys } from '../querykeys'
 
@@ -26,7 +27,12 @@ const SCOPES: ChainScope[] = [
     { chainId: 'algorand', networkId: 'testnet' } as const,
     { chainId: 'ethereum', networkId: 'sepolia' },
 ]
-const account = { address: 'FUNDING' } as WalletAccount
+const account = {
+    chains: {
+        algorand: { address: 'FUNDING' },
+        ethereum: { address: 'FUNDING' },
+    },
+} as unknown as WalletAccount
 
 const enableAutoDraw = vi.fn(async () => undefined)
 const disableAutoDraw = vi.fn(async () => undefined)
@@ -59,6 +65,36 @@ describe.each(SCOPES)('useCardAutoDraw ($chainId)', SCOPE => {
         expect(queryClient.getQueryData(key)).toBe(false)
 
         expect(invalidate).not.toHaveBeenCalled()
+    })
+
+    it('asks the chain again when the kill may still land', async () => {
+        const key = cardQueryKeys.autoDrawEnabled(SCOPE, 'FUNDING')
+        queryClient.setQueryData(key, true)
+        disableAutoDraw.mockRejectedValueOnce(
+            new SubmissionError(['TX'], 'unknown-outcome', new Error('late')),
+        )
+        const { result } = renderHook(() => useCardAutoDraw(SCOPE), { wrapper })
+
+        await expect(result.current.disableAutoDraw(account)).rejects.toThrow(
+            SubmissionError,
+        )
+
+        expect(queryClient.getQueryData(key)).toBe(true)
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+    })
+
+    it('records the switch of the account that changed, not the connected one', async () => {
+        useCardStore.getState().setConnectedFundingSourceAddress('OTHER')
+        const { result } = renderHook(() => useCardAutoDraw(SCOPE), { wrapper })
+
+        await result.current.disableAutoDraw(account)
+
+        const switchOf = (address: string) =>
+            queryClient.getQueryData(
+                cardQueryKeys.autoDrawEnabled(SCOPE, address),
+            )
+        expect(switchOf('FUNDING')).toBe(false)
+        expect(switchOf('OTHER')).toBeUndefined()
     })
 
     it('leaves the cached switch alone when the change fails', async () => {

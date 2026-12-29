@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { isAccountsStoreTrustedForDeletion } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { config } from '@perawallet/wallet-core-config'
@@ -57,6 +58,7 @@ import {
     type BackupDeleteResult,
 } from './reviewActions'
 import { accountFingerprint } from './accountFingerprint'
+import { withGoneTombstones } from './buildLocalItems'
 import { contactsFingerprint } from './contactsFingerprint'
 import { canonicalJson } from './canonicalize'
 import { mergeSyncState } from './mergeSyncState'
@@ -479,13 +481,21 @@ export class BackupSyncManager {
     ): Promise<BackupActionOutcome> {
         const outcome = { keys: [] as BackupItemKey[], isRefused: false }
         const staged = await this.withExclusiveState(async (state, deps) => {
+            const accounts = isAccountsStoreTrustedForDeletion()
+                ? this.deps.sources.listAccounts()
+                : null
             const result = await run(state, deps)
             if (!result) {
                 outcome.isRefused = true
                 return state
             }
             outcome.keys = result.keys
-            return result.state
+            return accounts
+                ? withGoneTombstones(result.state, {
+                      items: [],
+                      skippedAccounts: accounts,
+                  })
+                : result.state
         })
         if (!staged || outcome.isRefused) return 'refused'
         return areKeysDeletedFromBackup(this.state.getSyncState(), outcome.keys)
@@ -820,7 +830,7 @@ export class BackupSyncManager {
         }
     }
 
-    /** The socket event, a sync and a pull all land here. The id guard makes
+    /** A sync and a pull both land here. The id guard makes
      *  the second report of one deletion a no-op, and keeps a late answer about
      *  an old backup from wiping a newer one set up meanwhile. */
     private async handleBackupDeleted(
@@ -963,8 +973,12 @@ export class BackupSyncManager {
                 await this.runPull()
                 break
             }
+            // Unsigned, so only a hint: the pull's signed request has to be told
+            // the same before anything is wiped.
             case 'backupDeleted': {
-                await this.handleBackupDeleted(backupId)
+                if (backupId === null || this.state.getBackupId() !== backupId)
+                    break
+                await this.runPull()
                 break
             }
             default: {

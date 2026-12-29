@@ -546,6 +546,23 @@ describe('useCardConfirmSwapScreen', () => {
         expect(mockErrorToast).toHaveBeenCalledWith('resolved.title', 'boom')
     })
 
+    it('refreshes balances and returns to the card when part of the swap was sent, so the amount cannot be swapped again', async () => {
+        mockSwap.quote = QUOTE
+        mockExecuteSwap.mockResolvedValue({
+            kind: 'error',
+            message: 'boom',
+            isPartlySent: true,
+        })
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        act(() => result.current.handleConfirm())
+
+        await waitFor(() => expect(mockPop).toHaveBeenCalledWith(2))
+        expect(mockGoBack).not.toHaveBeenCalled()
+        expect(mockInvalidate).toHaveBeenCalledOnce()
+        expect(mockErrorToast).toHaveBeenCalledOnce()
+    })
+
     it('falls back to the default title when the outcome carries none', async () => {
         mockSwap.quote = QUOTE
         mockExecuteSwap.mockResolvedValue({ kind: 'error', message: 'boom' })

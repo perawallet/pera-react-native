@@ -39,7 +39,7 @@ export const DEEPLINK_NOTIFICATION_POLICY: Record<DeeplinkType, boolean> = {
     [DeeplinkType.CARDS]: true,
     [DeeplinkType.STAKING]: true,
     [DeeplinkType.DISCOVER_PATH]: true,
-    // Scheme-gated by `isSafeBrowserUrl`; kept for campaign pushes.
+    // The user confirms any site that isn't Pera's; kept for campaign pushes.
     [DeeplinkType.DISCOVER_BROWSER]: true,
     [DeeplinkType.INTERNAL_BROWSER]: true,
     // The backend's opt-in-request push. The handler stops at a confirmation

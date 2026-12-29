@@ -143,7 +143,7 @@ export const useAssetOptInMutation = (
                     if (!(error instanceof DatabaseClearedError)) throw error
                 }
 
-                return { txIds, sender }
+                return { txIds, senders: [sender] }
             },
         })
 

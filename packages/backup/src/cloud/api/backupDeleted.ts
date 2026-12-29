@@ -12,6 +12,8 @@
 
 import {
     isPeraNetworkError,
+    type Nullable,
+    type Optional,
     type PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
 
@@ -21,10 +23,16 @@ export const BACKUP_DELETED_STATUS = 410
 /** Tells the deleted-backup 410 apart from `/delta`'s 410 `FROM_SEQ_TOO_OLD`. */
 export const BACKUP_DELETED_CODE = 'BACKUP_DELETED'
 
+/** The backup server names its refusals in `error`, which `backendCode` never reads. */
+const refusalOf = (error: PeraNetworkError): unknown =>
+    error.backendCode ??
+    (error.originalError as Optional<{ data?: Nullable<{ error?: unknown }> }>)
+        ?.data?.error
+
 /** Acting on it deletes the backup keys, so it never matches a bare 401 or an uncoded 410. */
 export const isBackupDeletedError = (
     error: unknown,
 ): error is PeraNetworkError =>
     isPeraNetworkError(error) &&
     error.status === BACKUP_DELETED_STATUS &&
-    error.backendCode === BACKUP_DELETED_CODE
+    refusalOf(error) === BACKUP_DELETED_CODE

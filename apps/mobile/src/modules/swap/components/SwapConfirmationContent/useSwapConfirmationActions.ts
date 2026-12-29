@@ -92,6 +92,14 @@ export const useSwapConfirmationActions = ({
             // Resolution starts an animation; confirm events can still arrive
             // before the sheet unmounts.
             hasFinishedRef.current = true
+            if (outcome.kind === 'success' && outcome.isUnconfirmed) {
+                resolve({
+                    kind: 'confirm',
+                    isPaidOutLater: outcome.isPaidOutLater,
+                    isUnconfirmed: true,
+                })
+                return
+            }
             if (outcome.kind === 'success') {
                 // With the sheet's confirmed state, which the same status flip renders.
                 playSuccess()
@@ -135,6 +143,7 @@ export const useSwapConfirmationActions = ({
                 kind: 'error',
                 message: outcome.message,
                 title: outcome.title,
+                isPartlySent: outcome.isPartlySent,
             })
         } finally {
             inFlightRef.current = false

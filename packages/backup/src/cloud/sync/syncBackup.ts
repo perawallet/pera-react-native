@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { isAccountsStoreTrustedForDeletion } from '@perawallet/wallet-core-accounts'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError } from '@perawallet/wallet-core-shared'
 import { batchUpsertItems, deleteItem, readItems } from '../api'
@@ -20,6 +21,7 @@ import { buildLocalContactItems } from './buildLocalContactItems'
 import {
     buildLocalItems,
     refreshRecordsForPush,
+    withGoneTombstones,
     withHeldChains,
     withTrackedRecords,
 } from './buildLocalItems'
@@ -35,7 +37,8 @@ import {
 } from './rebuildFromManifest'
 import { reconcile } from './reconcile'
 import { reconcileLocalSettings } from './reconcileSettings'
-import { BackupSyncAbortedError } from './types'
+import { forgetReturnedTombstones } from './reviewActions'
+import { BackupPushIncompleteError, BackupSyncAbortedError } from './types'
 import type { LocalItem, LocalSnapshot, SyncEngineDeps } from './types'
 
 const abortIfStopped = (deps: SyncEngineDeps): void => {
@@ -71,9 +74,11 @@ const hasPendingWork = (state: SyncState): boolean =>
  *  returned state carries lastSyncResult = 'SUCCESS'. */
 export const syncBackup = async (
     deps: SyncEngineDeps,
-    state: SyncState,
+    stored: SyncState,
     now: number = Date.now(),
 ): Promise<SyncState> => {
+    // Read with the list it vouches for: the store can load during this run.
+    const isAccountsListTrusted = isAccountsStoreTrustedForDeletion()
     // 1. Reconcile local first so the short-circuit below is accurate.
     const accounts = await buildLocalItems(deps.listAccounts(), account => {
         abortIfStopped(deps)
@@ -84,6 +89,9 @@ export const syncBackup = async (
             skipped: accounts.skipped,
         })
     }
+    const noteGone = (each: SyncState): SyncState =>
+        isAccountsListTrusted ? withGoneTombstones(each, accounts) : each
+    const state = forgetReturnedTombstones(stored, accounts.items)
     // Outside the catch below, which would swallow the abort: the sweep reads
     // every owning seed's entropy.
     abortIfStopped(deps)
@@ -113,7 +121,7 @@ export const syncBackup = async (
         skipped: accounts.skipped,
     }
     let next = reconcileLocalSettings(
-        withHeldChains(reconcile(state, local, now), accounts),
+        noteGone(withHeldChains(reconcile(state, local, now), accounts)),
         deps,
         now,
     )
@@ -191,7 +199,7 @@ export const syncBackup = async (
     })
 
     // Baselines what the import just wrote, so it is not pushed back as an edit.
-    next = reconcileLocalSettings(next, deps, now)
+    next = reconcileLocalSettings(noteGone(next), deps, now)
 
     // 5. Push local changes (use the freshly-built local items).
     abortIfStopped(deps)
@@ -207,7 +215,12 @@ export const syncBackup = async (
             batchUpsertItems,
             deleteItem,
         },
+    }).catch((error: unknown) => {
+        throw error instanceof BackupPushIncompleteError
+            ? new BackupPushIncompleteError(noteGone(error.state), error.cause)
+            : error
     })
+    next = noteGone(next)
 
     // 6. Advance pointers + mark success.
     return {

@@ -1597,6 +1597,7 @@ describe('useDeepLink', () => {
     })
 
     it('should handle INTERNAL_BROWSER deeplink', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce(true)
         ;(parseDeeplink as Mock).mockReturnValue({
             type: DeeplinkType.INTERNAL_BROWSER,
             url: 'https://example.com',
@@ -1613,11 +1614,12 @@ describe('useDeepLink', () => {
 
         expect(mockPushWebView).toHaveBeenCalledWith({
             id: 'test-id',
-            url: 'https://example.com',
+            url: 'https://example.com/',
         })
     })
 
     it('opens INTERNAL_BROWSER deeplink via Linking when inAppWebView is off', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce(true)
         mockRouteCapabilities.inAppWebView = false
         ;(parseDeeplink as Mock).mockReturnValue({
             type: DeeplinkType.INTERNAL_BROWSER,
@@ -1636,7 +1638,7 @@ describe('useDeepLink', () => {
             )
         })
 
-        expect(Linking.openURL).toHaveBeenCalledWith('https://example.com')
+        expect(Linking.openURL).toHaveBeenCalledWith('https://example.com/')
         expect(mockPushWebView).not.toHaveBeenCalled()
         expect(onSuccess).toHaveBeenCalled()
     })
@@ -2257,6 +2259,7 @@ describe('useDeepLink', () => {
     )
 
     it('allows DISCOVER_BROWSER deeplink for a well-formed HTTPS URL', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce(true)
         ;(parseDeeplink as Mock).mockReturnValue({
             type: DeeplinkType.DISCOVER_BROWSER,
             url: 'https://tinyman.org/',
@@ -2283,6 +2286,7 @@ describe('useDeepLink', () => {
     })
 
     it('normalizes a bare-domain DISCOVER_BROWSER URL to https before pushing it', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce(true)
         ;(parseDeeplink as Mock).mockReturnValue({
             type: DeeplinkType.DISCOVER_BROWSER,
             url: 'tinyman.org',
@@ -2299,7 +2303,7 @@ describe('useDeepLink', () => {
         })
 
         expect(mockPushWebView).toHaveBeenCalledWith(
-            expect.objectContaining({ url: 'https://tinyman.org' }),
+            expect.objectContaining({ url: 'https://tinyman.org/' }),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
     })

@@ -87,6 +87,18 @@ const matchMissingOptIn: Matcher = message => {
     }
 }
 
+// "asset N not zero (M) after closing"
+const ASSET_NOT_EMPTY_RE = /asset (\d+) not zero \(\d+\) after closing/
+
+const matchAssetNotEmpty: Matcher = message => {
+    const m = ASSET_NOT_EMPTY_RE.exec(message)
+    if (!m) return null
+    return {
+        code: AlgodErrorCode.ASSET_NOT_EMPTY,
+        params: { assetId: BigInt(m[1]) },
+    }
+}
+
 // "asset N frozen in ADDR"
 const ASSET_FROZEN_RE = new RegExp(`asset (\\d+) frozen in (${ADDRESS})`)
 
@@ -241,6 +253,7 @@ const MATCHERS: readonly Matcher[] = [
     matchAssetOverspend,
     matchBelowMinBalance,
     matchMissingOptIn,
+    matchAssetNotEmpty,
     matchAssetFrozen,
     matchDuplicateTxn,
     matchExpiredTxn,
