@@ -12,7 +12,7 @@
 
 import { renderHook } from '@test-utils/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useCardStore } from '@perawallet/wallet-core-card'
+import { OnboardingStep, useCardStore } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
 const mocks = vi.hoisted(() => ({
@@ -65,8 +65,8 @@ describe('useAccountAutoFundingCheck', () => {
             answer({ [scope.networkId]: on })
 
             expect(await check()).toEqual({
-                isUnchecked: false,
                 scopes: [scope],
+                unreadScopes: [],
             })
             expect(mocks.read).toHaveBeenCalledWith(scope, 'FUNDING')
         },
@@ -75,38 +75,68 @@ describe('useAccountAutoFundingCheck', () => {
     it('finds nothing when every network reads off', async () => {
         answer({})
 
-        expect(await check()).toEqual({ isUnchecked: false, scopes: [] })
+        expect(await check()).toEqual({ scopes: [], unreadScopes: [] })
     })
 
-    it('reports a network it could not read, not off', async () => {
-        answer({ mainnet: unreadable })
+    it.each([
+        { name: 'one network', networks: ['testnet'] },
+        { name: 'every network', networks: ['mainnet', 'testnet'] },
+    ])(
+        'finds nothing when $name could not be read and nothing says there is a card',
+        async ({ networks }) => {
+            answer(Object.fromEntries(networks.map(id => [id, unreadable])))
 
-        expect(await check()).toEqual({ isUnchecked: true, scopes: [MAINNET] })
-    })
+            expect(await check()).toEqual({ scopes: [], unreadScopes: [] })
+        },
+    )
 
-    it('keeps an unread network next to one that is on', async () => {
+    it.each([
+        {
+            name: 'a signed-in card',
+            state: { onboardingStep: OnboardingStep.Completed },
+        },
+        { name: 'a card user', state: { cardUserId: 'user-1' } },
+        { name: 'an escrow card', state: { escrowCardAddress: 'ESCROW' } },
+    ])(
+        'reports a network it could not read as unread, not off, on a device with $name',
+        async ({ state }) => {
+            useCardStore.setState(state)
+            answer({ testnet: unreadable })
+
+            expect(await check()).toEqual({
+                scopes: [TESTNET],
+                unreadScopes: [TESTNET],
+            })
+        },
+    )
+
+    it('keeps an unread network next to one that is on, card known or not', async () => {
         answer({ mainnet: unreadable, testnet: on })
 
         expect(await check()).toEqual({
-            isUnchecked: false,
             scopes: [MAINNET, TESTNET],
+            unreadScopes: [MAINNET],
         })
     })
 
     it('gives up on a chain that never answers', async () => {
         vi.useFakeTimers()
+        useCardStore.setState({ cardUserId: 'user-1' })
         answer({ mainnet: () => new Promise(() => {}) })
 
         const result = check()
         await vi.advanceTimersByTimeAsync(10_000)
 
-        expect(await result).toEqual({ isUnchecked: true, scopes: [MAINNET] })
+        expect(await result).toEqual({
+            scopes: [MAINNET],
+            unreadScopes: [MAINNET],
+        })
     })
 
     it('asks nothing for an account that cannot sign the delegation', async () => {
         mocks.canAutoFund = false
 
-        expect(await check()).toEqual({ isUnchecked: false, scopes: [] })
+        expect(await check()).toEqual({ scopes: [], unreadScopes: [] })
         expect(mocks.read).not.toHaveBeenCalled()
     })
 })

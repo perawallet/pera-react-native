@@ -17,6 +17,7 @@ import {
     getCardFundingType,
     getCardOnboardingProgress,
     isEscrowCardApproved,
+    isCardKnownOnDevice,
     isEscrowCardCreated,
     resetCardOnboardingProgress,
     resetCardState,
@@ -70,6 +71,18 @@ describe('card store readers and actions', () => {
         useCardStore.setState({ escrowCardAddress: 'ESCROW' })
 
         expect(isEscrowCardCreated()).toBe(true)
+    })
+
+    test.each([
+        { onboardingStep: OnboardingStep.Completed },
+        { cardUserId: 'user-1' },
+        { escrowCardAddress: 'ESCROW' },
+    ])('a card is known on the device with %o', state => {
+        expect(isCardKnownOnDevice()).toBe(false)
+
+        useCardStore.setState(state)
+
+        expect(isCardKnownOnDevice()).toBe(true)
     })
 
     test('isEscrowCardApproved needs both an address and the approval flag', () => {

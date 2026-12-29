@@ -47,9 +47,14 @@ const TESTNET: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
 
 describe('useRemoveFundingAccountContent', () => {
     const onContinue = vi.fn()
-    const mount = (scopes = [MAINNET]) =>
+    const mount = (scopes = [MAINNET], unreadScopes: ChainScope[] = []) =>
         renderHook(() =>
-            useRemoveFundingAccountContent({ account, scopes, onContinue }),
+            useRemoveFundingAccountContent({
+                account,
+                scopes,
+                unreadScopes,
+                onContinue,
+            }),
         )
 
     beforeEach(() => {
@@ -77,6 +82,24 @@ describe('useRemoveFundingAccountContent', () => {
         const { result } = mount([TESTNET])
 
         expect(result.current.networkToSwitchTo).toBe('TestNet')
+        expect(result.current.isUnread).toBe(false)
+    })
+
+    it('does not say it is on for another network that could not be read', async () => {
+        const { result } = mount([TESTNET], [TESTNET])
+
+        expect(result.current.networkToSwitchTo).toBe('TestNet')
+        expect(result.current.isUnread).toBe(true)
+    })
+
+    it('says the selected network could not be read, then that the other one is on', async () => {
+        const { result } = mount([MAINNET, TESTNET], [MAINNET])
+        expect(result.current.isUnread).toBe(true)
+
+        await act(() => result.current.handleStopAndContinue())
+
+        expect(result.current.networkToSwitchTo).toBe('TestNet')
+        expect(result.current.isUnread).toBe(false)
     })
 
     it('stops it here, then asks to switch to the other network it is on', async () => {

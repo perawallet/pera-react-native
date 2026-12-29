@@ -32,6 +32,8 @@ export type UseRemoveFundingAccountContentParams = {
     account: WalletAccount
     /** Networks to stop it on. */
     scopes: ChainScope[]
+    /** The ones in `scopes` that could not be read. */
+    unreadScopes: ChainScope[]
     onContinue: () => void
 }
 
@@ -39,12 +41,15 @@ export type UseRemoveFundingAccountContentResult = {
     isStopping: boolean
     /** Set when only a network that isn't selected is left: signing works on the selected one alone. */
     networkToSwitchTo: Optional<string>
+    /** The network being asked about could not be read, so nothing says it is on there. */
+    isUnread: boolean
     handleStopAndContinue: () => Promise<void>
 }
 
 export const useRemoveFundingAccountContent = ({
     account,
     scopes,
+    unreadScopes,
     onContinue,
 }: UseRemoveFundingAccountContentParams): UseRemoveFundingAccountContentResult => {
     const { chainId, networkId } = useCardScope()
@@ -57,15 +62,19 @@ export const useRemoveFundingAccountContent = ({
     const { isPending: isStopping, run } = useSingleFlight()
 
     const [stoppedNetworks, setStoppedNetworks] = useState<NetworkId[]>([])
-    const { isOnSelected, otherNetwork } = useMemo(() => {
+    const { isOnSelected, otherNetwork, isUnread } = useMemo(() => {
         const left = scopes
             .map(scope => scope.networkId)
             .filter(id => !stoppedNetworks.includes(id))
+        const isOnSelected = left.includes(networkId)
+        const otherNetwork = left.find(id => id !== networkId)
+        const asked = isOnSelected ? networkId : otherNetwork
         return {
-            isOnSelected: left.includes(networkId),
-            otherNetwork: left.find(id => id !== networkId),
+            isOnSelected,
+            otherNetwork,
+            isUnread: unreadScopes.some(scope => scope.networkId === asked),
         }
-    }, [scopes, stoppedNetworks, networkId])
+    }, [scopes, unreadScopes, stoppedNetworks, networkId])
 
     const isMountedRef = useRef(true)
     useEffect(() => {
@@ -114,6 +123,7 @@ export const useRemoveFundingAccountContent = ({
             : getChainDescriptor(chainId).networks.find(
                   ({ id }) => id === otherNetwork,
               )?.displayName,
+        isUnread,
         handleStopAndContinue,
     }
 }

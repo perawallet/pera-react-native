@@ -1967,6 +1967,7 @@
             "unchecked_title": "Auto-Funding konnte nicht überprüft werden",
             "unchecked_body": "Wir konnten nicht überprüfen, ob eine Karte noch von diesem Konto abbuchen kann. Falls ja, kann sie das auch nach dem Entfernen des Kontos. Möchtest du zuerst sicherstellen, dass Auto-Funding deaktiviert ist?",
             "other_network_body": "Auto-Funding auf {{network}} kann nur deaktiviert werden, während {{network}} ausgewählt ist. Wechsle zuerst zu {{network}} und entferne dann dieses Konto. Wenn du es jetzt entfernst, kann eine Karte weiterhin davon abbuchen.",
+            "other_network_unchecked_body": "Wir konnten Auto-Funding auf {{network}} nicht überprüfen. Falls es dort aktiviert ist, kann es nur deaktiviert werden, während {{network}} ausgewählt ist. Wechsle zur Überprüfung zu {{network}} und entferne dann dieses Konto. Wenn du es jetzt entfernst und es aktiviert ist, kann eine Karte weiterhin davon abbuchen.",
             "confirm": "Deaktivieren und entfernen",
             "remove_anyway": "Trotzdem entfernen",
             "cancel": "Abbrechen"

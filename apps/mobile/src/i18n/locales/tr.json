@@ -1975,6 +1975,7 @@
             "unchecked_title": "Otomatik fonlama kontrol edilemedi",
             "unchecked_body": "Bir kartın bu hesaptan hâlâ çekim yapıp yapamadığını kontrol edemedik. Yapabiliyorsa hesabı kaldırdıktan sonra da çekmeye devam eder. Önce otomatik fonlamanın kapalı olduğundan emin olmak ister misin?",
             "other_network_body": "{{network}} üzerindeki otomatik fonlama yalnızca {{network}} seçiliyken kapatılabilir. Önce {{network}} ağına geç, sonra bu hesabı kaldır. Şimdi kaldırırsan bir kart bu hesaptan çekmeye devam edebilir.",
+            "other_network_unchecked_body": "{{network}} üzerindeki otomatik fonlamayı kontrol edemedik. Orada açıksa yalnızca {{network}} seçiliyken kapatılabilir. Kontrol etmek için {{network}} ağına geç, sonra bu hesabı kaldır. Şimdi kaldırırsan ve açıksa bir kart bu hesaptan çekmeye devam edebilir.",
             "confirm": "Kapat ve kaldır",
             "remove_anyway": "Yine de kaldır",
             "cancel": "İptal"
