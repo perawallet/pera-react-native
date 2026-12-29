@@ -17,7 +17,8 @@ import {
     lockHash,
     parseMigrationLock,
 } from '../../../lanekeep/shared/migration-lock'
-import { accountKindsOf, readAccountsBlob } from '../accountKinds'
+import { accountKindsOf, accountsOf, readAccountsBlob } from '../accountKinds'
+import { setPathOf } from '../capture'
 import { listFiles } from '../compareSets'
 import { CAPTURE_PLATFORMS } from '../drivers/contract'
 import {
@@ -25,7 +26,7 @@ import {
     masterKeyOf,
     readSnapshotRecords,
 } from '../keystoreRecords'
-import { parseManifest } from '../manifest'
+import { STABLE_TAG_PATTERN, parseManifest } from '../manifest'
 import { SCENARIOS } from '../scenarios'
 import { readSnapshot, serializeJson } from '../snapshot'
 import { restoreSqlite } from '../sqlDump'
@@ -46,30 +47,45 @@ const lockedSqliteIds = lock.entries
     .filter(entry => entry.kind === 'sqlite')
     .map(entry => entry.id)
 
-const tags = readdirSync(SETS_ROOT, { withFileTypes: true })
-    .filter(entry => entry.isDirectory())
-    .map(entry => entry.name)
-    .sort()
+const directoriesIn = (path: string): string[] =>
+    readdirSync(path, { withFileTypes: true })
+        .filter(entry => entry.isDirectory())
+        .map(entry => entry.name)
+        .sort()
+
+const tags = directoriesIn(SETS_ROOT).filter(name =>
+    STABLE_TAG_PATTERN.test(name),
+)
+const stepped = directoriesIn(join(SETS_ROOT, 'stepped')).map(
+    name => `stepped/${name}`,
+)
 
 describe('committed release fixture sets', () => {
     it('has a set for every released layout the harness replays', () => {
         expect(tags).toEqual(expect.arrayContaining(['v7.2.3', 'v8.0.0']))
     })
 
-    describe.each(tags)('%s', tag => {
-        const dir = join(SETS_ROOT, tag)
+    it('has a set taken through one release after another', () => {
+        expect(stepped).toContain('stepped/v7.2.3-to-v8.0.0')
+    })
+
+    describe.each([...tags, ...stepped])('%s', name => {
+        const dir = join(SETS_ROOT, name)
         const manifestText = readFileSync(join(dir, MANIFEST_FILE), 'utf8')
         const manifest = parseManifest(manifestText)
 
-        it('names its own directory as its tag', () => {
-            expect(manifest.tag).toBe(tag)
+        it('names its own directory after the tags it was captured with', () => {
+            expect(
+                setPathOf({ tag: manifest.tag, from: manifest.from ?? null }),
+            ).toBe(name)
         })
 
         it('is locked under the hash of its manifest', () => {
             const entry = lock.entries.find(
                 candidate =>
                     candidate.kind === 'fixture' &&
-                    candidate.id === `release-fixtures/${tag}/${MANIFEST_FILE}`,
+                    candidate.id ===
+                        `release-fixtures/${name}/${MANIFEST_FILE}`,
             )
 
             expect(entry?.hash).toBe(lockHash(manifestText))
@@ -126,6 +142,24 @@ describe('committed release fixture sets', () => {
         describe.each(manifest.sets)('$platform/$scenario', set => {
             const snapshot = readSnapshot(join(dir, set.platform, set.scenario))
             const records = readSnapshotRecords(snapshot)
+
+            it('holds the accounts and keys of the set it was upgraded from', () => {
+                if (manifest.from === undefined) return
+                const source = readSnapshot(
+                    join(SETS_ROOT, manifest.from, set.platform, set.scenario),
+                )
+                const heldBy = (accounts: typeof snapshot) =>
+                    accountsOf(accounts).map(({ id, address }) => ({
+                        id,
+                        address,
+                    }))
+                const ids = records.map(record => record.id)
+
+                expect(heldBy(snapshot)).toEqual(heldBy(source))
+                for (const record of readSnapshotRecords(source)) {
+                    expect(ids).toContain(record.id)
+                }
+            })
 
             it('holds the account kinds it declares', () => {
                 expect(accountKindsOf(snapshot, records)).toEqual(set.present)

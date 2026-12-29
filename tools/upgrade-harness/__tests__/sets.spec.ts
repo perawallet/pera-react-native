@@ -173,4 +173,15 @@ describe('listUpgradeFixtureSets', () => {
             join(root, 'stepped', 'v7.2.3-to-v8.0.0', 'ios', 'watch'),
         )
     })
+
+    it('lists the committed stepped set', () => {
+        const committed = resolve(
+            import.meta.dirname,
+            '../../../release-fixtures',
+        )
+
+        expect(listUpgradeFixtureSets(committed).map(set => set.id)).toContain(
+            'stepped/v7.2.3-to-v8.0.0/ios/mix',
+        )
+    })
 })
