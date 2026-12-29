@@ -303,6 +303,10 @@ export type AlternateImportKind = { seed: LocalKeySeed; address: string }
 
 /** Creation and import for the chain's non-HD `localKeyKinds`. */
 export type SingleKeyAccountOps = {
+    /**
+     * A new seed is saved under `id`, which the caller may already have marked
+     * provisional.
+     */
     create(
         request: { seed: LocalKeySeed; id?: string },
         scope: ChainScope,

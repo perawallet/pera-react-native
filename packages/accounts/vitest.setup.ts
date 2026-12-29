@@ -19,6 +19,9 @@ const kvStore = new Map<string, string>()
 const keyValueStorage = {
     getItem: (key: string) => kvStore.get(key) ?? null,
     setItem: (key: string, value: string) => kvStore.set(key, value),
+    getJSON: (key: string) => JSON.parse(kvStore.get(key) ?? 'null'),
+    setJSON: (key: string, value: unknown) =>
+        kvStore.set(key, JSON.stringify(value)),
     removeItem: (key: string) => {
         kvStore.delete(key)
     },

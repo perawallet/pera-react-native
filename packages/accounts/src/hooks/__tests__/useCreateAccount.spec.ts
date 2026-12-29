@@ -16,7 +16,11 @@ import { renderHook, act } from '@testing-library/react'
 import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { useCreateAccount } from '../useCreateAccount'
 import { useAccountsStore } from '../../store'
-import { SeedScheme } from '@perawallet/wallet-core-kms'
+import {
+    markSeedProvisional,
+    readProvisionalSeeds,
+    SeedScheme,
+} from '@perawallet/wallet-core-kms'
 import {
     AccountsStorageUnavailableError,
     SingleKeyAccountsUnsupportedError,
@@ -104,7 +108,7 @@ vi.mock('@perawallet/wallet-core-kms', async () => {
 })
 
 const keystore = vi.hoisted(() => ({
-    keys: [] as { id: string }[],
+    keys: [] as { id: string; metadata?: { parentKeyId: string } }[],
     remove: vi.fn(async (_id: string) => {}),
 }))
 
@@ -127,6 +131,7 @@ describe('useCreateAccount', () => {
     beforeEach(() => {
         useAccountsStore.setState({ accounts: [] })
         vi.clearAllMocks()
+        keystore.keys = []
         uuidSpies.v7.mockReset()
         kmsMock.getKey.mockReset()
         kmsMock.getKeyOrThrow.mockReset()
@@ -687,5 +692,250 @@ describe('useCreateAccount', () => {
             })
             expect(useAccountsStore.getState().accounts).toHaveLength(0)
         })
+    })
+
+    describe("marking a new wallet's seed until its account is saved", () => {
+        const HD_CHILD = 'WALLET1-acc0-idx0-dt9'
+        let marksAtSetAccounts: string[][] = []
+        const derive = () => deriveAccount().getMockImplementation()!
+        let originalDerive: ReturnType<typeof derive>
+
+        const removeTree = async (seedId: string) => {
+            keystore.keys = keystore.keys.filter(
+                key =>
+                    key.id !== seedId && key.metadata?.parentKeyId !== seedId,
+            )
+        }
+        const addSeed = (seedId: string) => {
+            keystore.keys = [...keystore.keys, { id: seedId }]
+        }
+        const singleKeyCreate = () =>
+            vi.mocked(fakeAccountsChain().adapter.singleKeyAccounts!.create)
+        const mintSingleKey = () =>
+            singleKeyCreate().mockImplementation(async ({ id }) => {
+                const seedKeyId = id!
+                addSeed(seedKeyId)
+                keystore.keys = [
+                    ...keystore.keys,
+                    {
+                        id: `${seedKeyId}-ed25519`,
+                        metadata: { parentKeyId: seedKeyId },
+                    },
+                ]
+                return {
+                    account: {
+                        ...testAccount('local', `ADDR-${seedKeyId}`, {
+                            id: `ACC-${seedKeyId}`,
+                        }),
+                        chains: {
+                            [FAKE_CHAIN_ID]: {
+                                address: `ADDR-${seedKeyId}`,
+                                keyPairId: `${seedKeyId}-ed25519`,
+                            },
+                        },
+                    },
+                    seedKeyId,
+                    isNewSeed: true,
+                }
+            })
+        const hook = () =>
+            renderHook(() => useCreateAccount(MAINNET_SCOPE)).result.current
+
+        beforeEach(() => {
+            // A draft left by another test would remove the same ids.
+            usePendingAccountCreationStore.getState().resetState()
+            let next = 0
+            uuidSpies.v7.mockImplementation(() =>
+                next++ === 0 ? 'WALLET1' : `ID${next}`,
+            )
+            marksAtSetAccounts = []
+            const { setAccounts } = useAccountsStore.getInitialState()
+            useAccountsStore.setState({
+                setAccounts: (...args) => {
+                    marksAtSetAccounts.push(readProvisionalSeeds())
+                    setAccounts(...args)
+                },
+            })
+            kmsMock.createHDWalletKey.mockImplementation(async ({ id }) => {
+                expect(readProvisionalSeeds()).toContain(id)
+                addSeed(id)
+                return { seedKey: { id } }
+            })
+            kmsMock.removeKeyAndChildren.mockImplementation(removeTree)
+            originalDerive = derive()
+            deriveAccount().mockImplementation(async (...args) => {
+                const derived = await originalDerive(...args)
+                keystore.keys = [
+                    ...keystore.keys,
+                    {
+                        id: derived.keyPairId,
+                        metadata: { parentKeyId: args[1] },
+                    },
+                ]
+                return derived
+            })
+        })
+
+        afterEach(() => {
+            deriveAccount().mockImplementation(originalDerive)
+            useAccountsStore.setState(useAccountsStore.getInitialState())
+        })
+
+        const buildNewHd = () =>
+            hook().buildHdWalletAccount({ account: 0, keyIndex: 0 })
+
+        test('marks a new HD seed before saving it', async () => {
+            await buildNewHd()
+
+            expect(readProvisionalSeeds()).toEqual(['WALLET1'])
+            expect(keystore.keys.map(key => key.id)).toContain(HD_CHILD)
+        })
+
+        test('never marks a wallet it was given, even one whose seed is gone', async () => {
+            kmsMock.createHDWalletKey.mockImplementation(async ({ id }) => {
+                expect(readProvisionalSeeds()).toEqual([])
+                addSeed(id)
+                return { seedKey: { id } }
+            })
+
+            await hook().buildHdWalletAccount({
+                walletId: 'WALLET1',
+                account: 1,
+                keyIndex: 0,
+            })
+
+            expect(kmsMock.createHDWalletKey).toHaveBeenCalled()
+            expect(readProvisionalSeeds()).toEqual([])
+        })
+
+        test('marks a new single-key seed under the id it hands the chain', async () => {
+            mintSingleKey()
+            const create = singleKeyCreate().getMockImplementation()!
+            singleKeyCreate().mockImplementation(async (request, scope) => {
+                expect(readProvisionalSeeds()).toEqual([request.id])
+                return create(request, scope)
+            })
+
+            await hook().buildSingleKeyAccount({ seed: FAKE_SINGLE_SEED })
+
+            expect(readProvisionalSeeds()).toEqual(['WALLET1'])
+        })
+
+        test('never marks a single-key id the caller passed', async () => {
+            mintSingleKey()
+
+            await hook().buildSingleKeyAccount({
+                seed: FAKE_SINGLE_SEED,
+                id: 'CALLERS',
+            })
+
+            expect(readProvisionalSeeds()).toEqual([])
+        })
+
+        test.each(['saveAccount', 'saveAccountOverWatch'] as const)(
+            '%s clears the mark before it writes the account',
+            async save => {
+                const draft = await buildNewHd()
+
+                await hook()[save](draft)
+
+                expect(marksAtSetAccounts).toEqual([[]])
+                expect(useAccountsStore.getState().accounts).toHaveLength(1)
+            },
+        )
+
+        test("leaves another draft's mark when one is saved", async () => {
+            await markSeedProvisional('OTHER')
+            addSeed('OTHER')
+            const draft = await buildNewHd()
+
+            await hook().saveAccount(draft)
+
+            expect(readProvisionalSeeds()).toEqual(['OTHER'])
+        })
+
+        test('does not mark again when writing the account throws', async () => {
+            useAccountsStore.setState({
+                setAccounts: () => {
+                    throw new AccountsStorageUnavailableError()
+                },
+            })
+            const draft = await buildNewHd()
+
+            await expect(hook().saveAccount(draft)).rejects.toThrow(
+                AccountsStorageUnavailableError,
+            )
+
+            expect(readProvisionalSeeds()).toEqual([])
+        })
+
+        test.each([
+            ['HD', buildNewHd],
+            [
+                'single-key',
+                () => {
+                    mintSingleKey()
+                    return hook().buildSingleKeyAccount({
+                        seed: FAKE_SINGLE_SEED,
+                    })
+                },
+            ],
+        ])(
+            'clears the mark once an abandoned %s draft is removed',
+            async (_label, build) => {
+                await build()
+
+                await consumePendingAccountRollback()
+
+                expect(keystore.keys).toEqual([])
+                expect(readProvisionalSeeds()).toEqual([])
+            },
+        )
+
+        test('keeps the mark when removing an abandoned draft fails', async () => {
+            await buildNewHd()
+            kmsMock.removeKeyAndChildren.mockRejectedValue(new Error('busy'))
+
+            await consumePendingAccountRollback()
+
+            expect(readProvisionalSeeds()).toEqual(['WALLET1'])
+        })
+
+        test.each([
+            { isRemovalFailing: false, marks: [] },
+            { isRemovalFailing: true, marks: ['WALLET1'] },
+        ])(
+            'leaves marks $marks after a failed build (removal failing: $isRemovalFailing)',
+            async ({ isRemovalFailing, marks }) => {
+                deriveAccount().mockRejectedValue(new Error('derive boom'))
+                if (isRemovalFailing) {
+                    kmsMock.removeKeyAndChildren.mockRejectedValue(
+                        new Error('busy'),
+                    )
+                }
+
+                await expect(buildNewHd()).rejects.toThrow('derive boom')
+
+                expect(readProvisionalSeeds()).toEqual(marks)
+            },
+        )
+
+        test.each([
+            ['HD', () => buildNewHd()],
+            [
+                'single-key',
+                () => hook().buildSingleKeyAccount({ seed: FAKE_SINGLE_SEED }),
+            ],
+        ])(
+            'clears the mark when the %s seed is never saved',
+            async (_label, build) => {
+                kmsMock.createHDWalletKey.mockRejectedValue(new Error('no key'))
+                singleKeyCreate().mockRejectedValue(new Error('no key'))
+
+                await expect(build()).rejects.toThrow('no key')
+
+                expect(readProvisionalSeeds()).toEqual([])
+            },
+        )
     })
 })
