@@ -11,6 +11,7 @@
  */
 
 import { AppState, type NativeEventSubscription } from 'react-native'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { generateBridgeToken } from '../hooks/handlers-shared'
 
 export const REPLY_RECEIPT_TIMEOUT_MS = 10_000
@@ -28,7 +29,7 @@ export const createReplyReceipt = (): ReplyReceipt => {
     const value = generateBridgeToken()
     const arrived = new Promise<boolean>(resolve => {
         let timer: ReturnType<typeof setTimeout>
-        let resumeListener: NativeEventSubscription | undefined
+        let resumeListener: Optional<NativeEventSubscription>
         const settle = (isReceived: boolean) => {
             clearTimeout(timer)
             resumeListener?.remove()

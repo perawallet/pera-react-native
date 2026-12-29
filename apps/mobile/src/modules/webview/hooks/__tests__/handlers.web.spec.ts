@@ -74,9 +74,9 @@ describe('handlers.web senders', () => {
     )
 
     it('counts a missing webview as undelivered', async () => {
-        await expect(
-            sendAnswerToWebview('1', {}, null, asker),
-        ).resolves.toBe(false)
+        await expect(sendAnswerToWebview('1', {}, null, asker)).resolves.toBe(
+            false,
+        )
         await expect(checkAskingPage(null, asker)).resolves.toBe(false)
     })
 

@@ -34,16 +34,18 @@ type UndeliveredReplyState = {
     clearNotices: () => void
 }
 
-export const useUndeliveredReplyStore = create<UndeliveredReplyState>()(set => ({
-    notices: [],
-    addNotice: notice =>
-        set(state => ({ notices: [...state.notices, notice] })),
-    removeNotice: id =>
-        set(state => ({
-            notices: state.notices.filter(notice => notice.id !== id),
-        })),
-    clearNotices: () => set({ notices: [] }),
-}))
+export const useUndeliveredReplyStore = create<UndeliveredReplyState>()(
+    set => ({
+        notices: [],
+        addNotice: notice =>
+            set(state => ({ notices: [...state.notices, notice] })),
+        removeNotice: id =>
+            set(state => ({
+                notices: state.notices.filter(notice => notice.id !== id),
+            })),
+        clearNotices: () => set({ notices: [] }),
+    }),
+)
 
 registerStore({
     name: 'undelivered-reply-store',

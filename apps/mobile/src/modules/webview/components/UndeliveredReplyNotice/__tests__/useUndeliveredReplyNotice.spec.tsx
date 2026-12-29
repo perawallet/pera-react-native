@@ -27,11 +27,10 @@ vi.mock('@hooks/useLanguage')
 const sheets = () => useBottomSheetStore.getState()
 const sheetIds = () => sheets().requests.map(request => request.id)
 
-const contentOf = (id: string): ConfirmActionContentProps =>
-    (
-        sheets().requests.find(request => request.id === id)
-            ?.contents as ReactElement<ConfirmActionContentProps>
-    ).props
+const contentOf = (id: string): ConfirmActionContentProps => {
+    const sheet = sheets().requests.find(request => request.id === id)
+    return (sheet!.contents as ReactElement<ConfirmActionContentProps>).props
+}
 
 const notify = (notice: Partial<UndeliveredReply> = {}) =>
     act(() => {
