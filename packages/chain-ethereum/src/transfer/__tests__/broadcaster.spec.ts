@@ -1140,7 +1140,7 @@ describe('Ethereum broadcaster adapter', () => {
                     responses: {
                         eth_sendRawTransaction: new EvmRpcErrorFixture(
                             -32000,
-                            'transaction underpriced',
+                            'insufficient funds',
                         ),
                     },
                 }),
@@ -1150,21 +1150,11 @@ describe('Ethereum broadcaster adapter', () => {
                 createEvmBroadcasterAdapter(context, ETHEREUM).submit(SCOPE, [
                     BYTES,
                 ]),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
-        })
-
-        it('reads an internal error from the only node as an unknown outcome', async () => {
-            useRpc({
-                eth_sendRawTransaction: new EvmRpcErrorFixture(
-                    -32603,
-                    'internal error',
-                ),
-                eth_getTransactionByHash: null,
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: true,
+                nodeError: { code: EvmErrorCode.INSUFFICIENT_FUNDS },
             })
-
-            await expect(
-                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
         })
 
         it("keeps the first node's refusal as rejected-by-node and never asks the second", async () => {
@@ -1272,7 +1262,10 @@ describe('Ethereum broadcaster adapter', () => {
 
             await expect(
                 submitEthereumTransactions(client(), [BYTES], ETHEREUM),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: true,
+            })
         })
     })
 
@@ -1300,25 +1293,73 @@ describe('Ethereum broadcaster adapter', () => {
             ).rejects.toMatchObject({ isUnanswered: true })
         })
 
+        const answerWith = (code: number, message: string) =>
+            useRpc({
+                eth_sendRawTransaction: new EvmRpcErrorFixture(code, message),
+            })
+
         it.each([
             [
-                'a gateway answering 500 with a verdict in the body',
-                () => new HttpResponse('insufficient funds', { status: 500 }),
-                EvmErrorCode.INSUFFICIENT_FUNDS,
-            ],
-            [
-                'a rate limit',
-                () => new HttpResponse(null, { status: 429 }),
+                'an HTTP rate limit',
+                () => failWith(() => new HttpResponse(null, { status: 429 })),
                 EvmErrorCode.RATE_LIMITED,
             ],
-        ])('is answered for %s', async (_name, respond, code) => {
-            failWith(respond)
+            [
+                'a JSON-RPC rate limit',
+                () => answerWith(-32005, 'limit exceeded'),
+                EvmErrorCode.RATE_LIMITED,
+            ],
+            [
+                'an internal node error',
+                () => answerWith(-32603, 'internal error'),
+                EvmErrorCode.UNKNOWN,
+            ],
+            [
+                'an unavailable node resource',
+                () => answerWith(-32002, 'resource unavailable'),
+                EvmErrorCode.UNKNOWN,
+            ],
+            [
+                'an HTTP 400 with nothing readable',
+                () => failWith(() => new HttpResponse(null, { status: 400 })),
+                EvmErrorCode.UNKNOWN,
+            ],
+        ])('is unanswered for %s', async (_name, arrange, code) => {
+            arrange()
 
             await expect(
                 submitEthereumTransactions(client(), [BYTES], ETHEREUM),
             ).rejects.toMatchObject({
-                isUnanswered: false,
+                classification: 'unknown-outcome',
+                isUnanswered: true,
                 nodeError: { code },
+            })
+        })
+
+        it.each([
+            [
+                'a gateway answering 500 with a verdict in the body',
+                () =>
+                    failWith(
+                        () =>
+                            new HttpResponse('insufficient funds', {
+                                status: 500,
+                            }),
+                    ),
+            ],
+            [
+                'an internal error that carries a refusal',
+                () => answerWith(-32603, 'insufficient funds'),
+            ],
+        ])('is answered for %s', async (_name, arrange) => {
+            arrange()
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: false,
+                nodeError: { code: EvmErrorCode.INSUFFICIENT_FUNDS },
             })
         })
 
