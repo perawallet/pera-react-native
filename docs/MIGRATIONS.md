@@ -96,8 +96,10 @@ This is the contract the kit is built to, not a description of code that exists:
    place and re-run by bumping its version in `stepVersions.ts`, so it is not hashed, and no check
    holds a step-file change to a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
-   signs after it.** Checked by: the harness, replaying from every release under "Decided questions";
-   lint (`pera/store-migration-fixtures`) for persisted stores.
+   signs after it, straight to current or one release at a time.** The upgrade is also finished
+   after one launch. Checked by: the harness, replaying each release under "Decided questions" both
+   directly and stepped through the release after it, then booting a second time; lint
+   (`pera/store-migration-fixtures`) for persisted stores.
 7. **The oldest bytes before an unreleased snapshot's migrations are on disk before any migration's
    first write to a store blob or keystore record.** A later migration while the snapshot is held
    does not copy again, so a restore returns to the earliest state. The one exception is a `k/`
@@ -758,7 +760,9 @@ skipped. Then run the harness (see "Checking an upgrade").
 - **Kit:** native reads come back through `parseBridgedRead`; a secret is deleted only through
   `deleteVerified` and the platform entry points that take a `DeleteAuthorization`. The step hands
   its counts back and `runMigration` emits the event.
-- **Spec and fixture:** a colocated spec importing the step file.
+- **Spec and fixture:** a colocated spec importing the step file. The harness runs the whole import
+  over the Pera 6 sample (`tools/upgrade-harness/__fixtures__/pera6-sample/`), so a step that needs
+  a payload the sample does not hold adds it there.
 - **Lock:** none.
 - **Skipped:** no spec fails `pera/migration-has-spec`. Nothing fails a step change without a bump,
   so review has to catch it: without the bump, devices that already ran the step never get the change.
@@ -768,9 +772,10 @@ skipped. Then run the harness (see "Checking an upgrade").
 ```sh
 pnpm upgrade:affected --base origin/main     # affected=true when the branch needs the harness
 pnpm localnet
-pnpm test:upgrade                            # replay every release set
+pnpm test:upgrade                            # replay every release and Pera 6 set
 pnpm test:upgrade --faults                   # one fault per read, write and await
 pnpm test:upgrade --faults --point <site>    # reproduce one fault
+pnpm test:upgrade --break drop-key-record    # must fail: shows the run catches a bad migration
 pnpm check:migration-lock --base origin/main
 ```
 
