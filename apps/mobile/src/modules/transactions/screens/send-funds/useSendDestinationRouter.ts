@@ -26,7 +26,10 @@ import {
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { getArc59Config } from '@perawallet/wallet-core-config'
-import { sendFlowChainAdapters } from '@perawallet/wallet-core-transactions'
+import {
+    sendFlowChainAdapters,
+    transferChainAdapters,
+} from '@perawallet/wallet-core-transactions'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
@@ -188,6 +191,20 @@ export const useSendDestinationRouter = () => {
                 errorToast(
                     t('send_funds.destination.invalid_address_title'),
                     t('send_funds.destination.invalid_address_body', {
+                        chain: getChainDescriptor(scope.chainId).displayName,
+                    }),
+                )
+                return
+            }
+
+            // Well-formed on every chain, so the codec accepts it.
+            if (
+                transferChainAdapters.get(scope.chainId).isZeroAddress(address)
+            ) {
+                setDestination(undefined)
+                errorToast(
+                    t('send_funds.destination.zero_address_title'),
+                    t('send_funds.destination.zero_address_body', {
                         chain: getChainDescriptor(scope.chainId).displayName,
                     }),
                 )

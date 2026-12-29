@@ -3672,7 +3672,9 @@
             "ens_unavailable_title": "Impossible de vérifier {{name}}",
             "ens_unavailable_body": "ENS est injoignable pour vérifier ce nom. Réessayez ou collez l'adresse directement.",
             "invalid_address_title": "Adresse invalide",
-            "invalid_address_body": "Il ne s’agit pas d’une adresse {{chain}} valide."
+            "invalid_address_body": "Il ne s’agit pas d’une adresse {{chain}} valide.",
+            "zero_address_title": "Envoi impossible à cette adresse",
+            "zero_address_body": "Il s’agit de l’adresse zéro {{chain}}. Personne ne la contrôle, tout ce qui y est envoyé est donc définitivement perdu."
         },
         "address_poisoning": {
             "title": "Vérifiez cette adresse",

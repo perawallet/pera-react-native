@@ -3688,7 +3688,9 @@
             "ens_unavailable_title": "Não foi possível verificar {{name}}",
             "ens_unavailable_body": "O ENS não pôde ser acessado para checar este nome. Tente novamente ou cole o endereço diretamente.",
             "invalid_address_title": "Endereço inválido",
-            "invalid_address_body": "Este não é um endereço válido de {{chain}}."
+            "invalid_address_body": "Este não é um endereço válido de {{chain}}.",
+            "zero_address_title": "Não é possível enviar para este endereço",
+            "zero_address_body": "Este é o endereço zero de {{chain}}. Ninguém o controla, então tudo o que for enviado para ele se perde para sempre."
         },
         "address_poisoning": {
             "title": "Confira este endereço",

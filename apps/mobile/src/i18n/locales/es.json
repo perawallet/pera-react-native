@@ -3672,7 +3672,9 @@
             "ens_unavailable_title": "No se pudo verificar {{name}}",
             "ens_unavailable_body": "No se pudo contactar con ENS para comprobar este nombre. Inténtalo de nuevo o pega la dirección directamente.",
             "invalid_address_title": "Dirección no válida",
-            "invalid_address_body": "Esta no es una dirección válida de {{chain}}."
+            "invalid_address_body": "Esta no es una dirección válida de {{chain}}.",
+            "zero_address_title": "No se puede enviar a esta dirección",
+            "zero_address_body": "Esta es la dirección cero de {{chain}}. Nadie la controla, así que todo lo que se envíe a ella se pierde para siempre."
         },
         "address_poisoning": {
             "title": "Revisa esta dirección",

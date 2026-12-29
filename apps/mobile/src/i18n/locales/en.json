@@ -3672,7 +3672,9 @@
             "ens_unavailable_title": "Couldn't verify {{name}}",
             "ens_unavailable_body": "ENS couldn't be reached to check this name. Try again, or paste the address directly.",
             "invalid_address_title": "Invalid address",
-            "invalid_address_body": "This isn't a valid {{chain}} address."
+            "invalid_address_body": "This isn't a valid {{chain}} address.",
+            "zero_address_title": "Can't send to this address",
+            "zero_address_body": "This is the {{chain}} zero address. Nobody controls it, so anything sent there is lost for good."
         },
         "address_poisoning": {
             "title": "Check this address",

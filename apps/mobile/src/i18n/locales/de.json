@@ -3664,7 +3664,9 @@
             "ens_unavailable_title": "{{name}} konnte nicht überprüft werden",
             "ens_unavailable_body": "ENS war nicht erreichbar, um diesen Namen zu prüfen. Versuche es erneut oder füge die Adresse direkt ein.",
             "invalid_address_title": "Ungültige Adresse",
-            "invalid_address_body": "Das ist keine gültige {{chain}}-Adresse."
+            "invalid_address_body": "Das ist keine gültige {{chain}}-Adresse.",
+            "zero_address_title": "Senden an diese Adresse nicht möglich",
+            "zero_address_body": "Das ist die Nulladresse von {{chain}}. Niemand kontrolliert sie, daher ist alles, was dorthin gesendet wird, für immer verloren."
         },
         "address_poisoning": {
             "title": "Prüfe diese Adresse",
