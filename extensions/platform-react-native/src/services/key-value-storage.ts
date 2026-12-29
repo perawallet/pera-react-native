@@ -11,7 +11,10 @@
  */
 
 import type { KeyValueStorageService } from '@perawallet/wallet-extension-platform'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    PROVISIONAL_SEEDS_STORAGE_KEY,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import { createMMKV, type MMKV } from 'react-native-mmkv'
 import {
     checkKeyValueFile,
@@ -31,6 +34,11 @@ export class RNKeyValueStorageService implements KeyValueStorageService {
             id: DEFAULT_MMKV_ID,
             recoveryStrategy: 'recover-on-error',
         })
+        // Recovery can bring back a provisional mark and lose the account
+        // saved after it, and the next pass would delete that account's seed.
+        if (integrity === 'preserved' || integrity === 'unpreserved') {
+            this.mmkv.remove(PROVISIONAL_SEEDS_STORAGE_KEY)
+        }
         reportKeyValueFileIntegrity(DEFAULT_MMKV_ID, integrity)
     }
 
