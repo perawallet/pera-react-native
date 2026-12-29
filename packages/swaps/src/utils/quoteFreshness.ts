@@ -13,6 +13,7 @@
 import type { Decimal } from 'decimal.js'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { SwapQuote } from '../models'
+import { chargesHigherFee } from './swapFees'
 import { pickBestByAmountOut } from './swapQuoteHelpers'
 
 /**
@@ -39,8 +40,9 @@ const floorOf = (quote: SwapQuote): Decimal =>
 
 /**
  * A fresh offer the user didn't confirm may run only when it is the same
- * provider's and its guaranteed floor is no lower than the confirmed one. An
- * offer with no minimum guarantees nothing, so it can't replace one that had it.
+ * provider's, its guaranteed floor is no lower than the confirmed one and it
+ * charges no higher Pera or provider fee. An offer with no minimum guarantees
+ * nothing, so it can't replace one that had it.
  */
 export const pickRefreshedQuote = (
     confirmed: SwapQuote,
@@ -54,6 +56,7 @@ export const pickRefreshedQuote = (
                 isQuoteFresh(offer, nowMs) &&
                 (offer.minimumAmountOut !== null ||
                     confirmed.minimumAmountOut === null) &&
-                floorOf(offer).gte(floorOf(confirmed)),
+                floorOf(offer).gte(floorOf(confirmed)) &&
+                !chargesHigherFee(confirmed, offer),
         ),
     )

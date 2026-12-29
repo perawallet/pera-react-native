@@ -15,6 +15,7 @@ import { Decimal } from 'decimal.js'
 import type { SwapFee, SwapQuote } from '../../models'
 import type { SwapSourceCost } from '../../chain-adapter'
 import {
+    chargesHigherFee,
     peraFeeInSourceAsset,
     swapFeeOf,
     swapNetworkFeeSharePercent,
@@ -80,6 +81,80 @@ describe('peraFeeInSourceAsset', () => {
 
     test('is zero when the quote carries no Pera fee', () => {
         expect(peraFeeInSourceAsset(quoteWith([]))).toEqual(new Decimal(0))
+    })
+})
+
+describe('chargesHigherFee', () => {
+    const OTHER = { ...SOURCE, assetId: '31566704' }
+    const pera = (amount: string, asset = SOURCE): Partial<SwapFee> => ({
+        kind: 'pera',
+        asset,
+        amount: new Decimal(amount),
+    })
+    const provider = (amount: string): Partial<SwapFee> => ({
+        kind: 'provider',
+        asset: SOURCE,
+        amount: new Decimal(amount),
+    })
+    const network = (amount: string): Partial<SwapFee> => ({
+        kind: 'network',
+        asset: SOURCE,
+        amount: new Decimal(amount),
+    })
+
+    test.each<[string, Partial<SwapFee>[], Partial<SwapFee>[], boolean]>([
+        ['equal fees', [pera('30')], [pera('30')], false],
+        ['a Pera fee one unit higher', [pera('30')], [pera('31')], true],
+        [
+            'a provider fee one unit higher',
+            [provider('30')],
+            [provider('31')],
+            true,
+        ],
+        ['a lower fee', [pera('30')], [pera('29')], false],
+        ['a fee that is gone', [pera('30')], [], false],
+        ['a fee that appears', [], [provider('1')], true],
+        ['a zero fee that appears', [], [provider('0')], false],
+        [
+            'the same kind in another asset',
+            [pera('30')],
+            [pera('1', OTHER)],
+            true,
+        ],
+        [
+            'a fee moving from provider to Pera',
+            [provider('30')],
+            [pera('30')],
+            true,
+        ],
+        [
+            'two entries of one kind that sum higher',
+            [pera('30')],
+            [pera('20'), pera('11')],
+            true,
+        ],
+        [
+            'two entries of one kind that sum equal',
+            [pera('30')],
+            [pera('20'), pera('10')],
+            false,
+        ],
+        [
+            'one unit higher beyond 2^53',
+            [pera('100000000000000000000000')],
+            [pera('100000000000000000000001')],
+            true,
+        ],
+        [
+            'a higher network fee',
+            [pera('30'), network('1000')],
+            [pera('30'), network('9000')],
+            false,
+        ],
+    ])('judges %s', (_, confirmed, offer, expected) => {
+        expect(chargesHigherFee(quoteWith(confirmed), quoteWith(offer))).toBe(
+            expected,
+        )
     })
 })
 
