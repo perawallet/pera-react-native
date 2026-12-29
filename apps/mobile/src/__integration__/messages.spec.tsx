@@ -26,6 +26,8 @@ import {
     mockInbox,
     mockMessageStatus,
     mockNotificationList,
+    mockNotificationListRefused,
+    mockUnguardedNotificationList,
 } from '@perawallet/wallet-core-messages/test-handlers'
 import { InboxScreen } from '@modules/messages/screens/InboxScreen/InboxScreen'
 import { NotificationsScreen } from '@modules/messages/screens/NotificationsScreen/NotificationsScreen'
@@ -210,6 +212,69 @@ describe('Flow: Messages — inbox & notifications lists', () => {
                 ).length,
             ).toBeGreaterThan(0)
         })
+    })
+
+    it('Given the guarded list refuses the integrity token, when NotificationsScreen mounts, then the unguarded list renders', async () => {
+        server.use(
+            ...UNREAD_BADGE_HANDLERS,
+            mockNotificationListRefused({
+                deviceID: DEVICE_ID,
+                code: 'APP_INTEGRITY_TOKEN_REQUIRED',
+            }),
+            mockUnguardedNotificationList({
+                deviceID: DEVICE_ID,
+                response: {
+                    next: null,
+                    previous: null,
+                    results: [
+                        {
+                            id: '101',
+                            type: 'transaction',
+                            account_address: ALGO25_TEST_ADDRESS,
+                            message: 'You received 5 ALGO',
+                            url: null,
+                            creation_datetime: '2024-01-02T00:00:00Z',
+                            is_unread: false,
+                            icon: null,
+                        },
+                    ],
+                },
+            }),
+        )
+
+        renderWithNavigation(NotificationsScreen, 'Notifications')
+
+        await waitFor(() => {
+            expect(screen.getByText('You received 5 ALGO')).toBeTruthy()
+        })
+        expect(screen.queryByText('common.error.title')).toBeNull()
+    })
+
+    it('Given the guarded list refuses the token and there is nothing to show, when NotificationsScreen mounts, then the empty state renders, not the error', async () => {
+        server.use(
+            ...UNREAD_BADGE_HANDLERS,
+            mockNotificationListRefused({
+                deviceID: DEVICE_ID,
+                code: 'APP_INTEGRITY_TOKEN_INVALID',
+            }),
+            mockUnguardedNotificationList({
+                deviceID: DEVICE_ID,
+                response: { next: null, previous: null, results: [] },
+            }),
+        )
+
+        renderWithNavigation(NotificationsScreen, 'Notifications')
+
+        await waitFor(() => {
+            expect(
+                screen.getAllByText((_, node) =>
+                    (node?.textContent ?? '').includes(
+                        'notifications.empty_title',
+                    ),
+                ).length,
+            ).toBeGreaterThan(0)
+        })
+        expect(screen.queryByText('common.error.title')).toBeNull()
     })
 
     it('Given an unread notification, when the user taps Mark all as read, then the newest id is posted and the action is spent', async () => {

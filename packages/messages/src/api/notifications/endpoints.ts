@@ -13,7 +13,11 @@
 import { z } from 'zod'
 import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
-import { queryClient } from '@perawallet/wallet-core-shared'
+import {
+    INTEGRITY_TOKEN_REQUIRED_CODE,
+    isDeviceAttestationRefusedError,
+    queryClient,
+} from '@perawallet/wallet-core-shared'
 import {
     notificationStatusResponseSchema,
     notificationResponseSchema,
@@ -29,6 +33,10 @@ const getNotificationStatusEndpoint = (deviceID: string) =>
 
 const getNotificationListEndpoint = (deviceID: string) =>
     `/api/v4/devices/${deviceID}/notifications/`
+
+// Same rows and cursors as the v4 list, so one parser reads both.
+const getV2NotificationListEndpoint = (deviceID: string) =>
+    `/v2/devices/${deviceID}/notifications/`
 
 // Pagination envelope parsed separately from the rows so a single malformed
 // notification can be dropped instead of failing the whole page — parity with
@@ -73,17 +81,30 @@ export const fetchNotificationList = async (
     deviceID: string,
     cursor?: string,
 ): Promise<NotificationsListResponse> => {
-    const response = await queryClient<NotificationsListResponse>({
+    const request = {
         backend: 'pera',
         deployment,
         method: 'GET',
-        url: getNotificationListEndpoint(deviceID),
         deviceSecret: 'ifReadable',
         params: { cursor },
-        headers: await buildIntegrityHeadersWhenReady(),
-    })
+    } as const
 
-    return parseNotificationsListResponse(response.data)
+    try {
+        const response = await queryClient<NotificationsListResponse>({
+            ...request,
+            url: getNotificationListEndpoint(deviceID),
+            headers: await buildIntegrityHeadersWhenReady(),
+            expectedErrorCodes: [INTEGRITY_TOKEN_REQUIRED_CODE],
+        })
+        return parseNotificationsListResponse(response.data)
+    } catch (error) {
+        if (!isDeviceAttestationRefusedError(error)) throw error
+        const response = await queryClient<NotificationsListResponse>({
+            ...request,
+            url: getV2NotificationListEndpoint(deviceID),
+        })
+        return parseNotificationsListResponse(response.data)
+    }
 }
 
 export const updateLastSeenNotification = async (
