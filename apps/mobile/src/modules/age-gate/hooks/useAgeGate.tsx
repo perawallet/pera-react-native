@@ -91,9 +91,10 @@ export const useAgeGate = (): UseAgeGateResult => {
             const result = await resolveAgeGate(
                 isRechecking ? { force: true } : {},
             )
-            if (latestAttempt.current !== attempt) return
-
+            // A decision counts even from a replaced attempt: the resolver has
+            // already dropped the outdated ones.
             if (result.kind === 'resolved') finishCheck()
+            else if (latestAttempt.current !== attempt) return
             else if (result.kind === 'needs-declaration') {
                 setIsDeclarationDue(true)
             } else schedule(nextAttempt, DEFERRED_RECHECK_DELAY_MS)
@@ -117,8 +118,8 @@ export const useAgeGate = (): UseAgeGateResult => {
             finishCheck()
             return
         }
-        // Read the store, not the render: it answers a second request for an
-        // open id with undefined, which would be stored as under 18.
+        // Read the store, not the render: another gate may have asked in this
+        // same commit.
         if (
             !canAsk ||
             useBottomSheetStore.getState().requests.some(isDeclaration)
@@ -128,8 +129,6 @@ export const useAgeGate = (): UseAgeGateResult => {
         setIsDeclarationDue(false)
 
         const ask = async () => {
-            // confirm => 'I am 18 or older' (true); cancel => 'I am under 18'
-            // resolves undefined. Anything not affirmative => minor.
             const answer = await request<boolean>({
                 id: AGE_DECLARATION_SHEET_ID,
                 contents: <AgeDeclarationContent />,
@@ -139,7 +138,13 @@ export const useAgeGate = (): UseAgeGateResult => {
                     enableCloseOnBackdropPress: false,
                 },
             })
-            applyDeclaration(answer === true)
+            // Closed from outside, e.g. torn down with the sheets: nobody
+            // replied, so ask again.
+            if (answer === undefined) {
+                setIsDeclarationDue(true)
+                return
+            }
+            applyDeclaration(answer)
             finishCheck()
         }
         ask().catch(logFailure)

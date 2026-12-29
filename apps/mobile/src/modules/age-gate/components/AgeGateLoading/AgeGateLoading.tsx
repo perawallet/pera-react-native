@@ -15,16 +15,16 @@ import { useTranslation } from 'react-i18next'
 import { PWButton, PWLoadingIndicator, PWText, PWView } from '@components/core'
 import { useStyles } from './styles'
 
+type AgeGateLoadingProps = {
+    onRetry?: () => void
+}
+
 // Shown while the platform age check (or self-declaration) is in flight. The
 // native age sheet can take a few seconds to appear on iOS, so this stands in
 // for the restricted fallback until a decision is reached. Uses PWLoadingIndicator
 // directly rather than LoadingView so the spinner and label stay grouped and
 // centered (LoadingView's circle variant fills its parent with flex: 1, which
 // pushes the label to the bottom of the screen).
-type AgeGateLoadingProps = {
-    onRetry?: () => void
-}
-
 export const AgeGateLoading = ({ onRetry }: AgeGateLoadingProps) => {
     const { t } = useTranslation()
     const styles = useStyles()

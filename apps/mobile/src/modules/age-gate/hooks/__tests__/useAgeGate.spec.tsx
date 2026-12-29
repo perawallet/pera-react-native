@@ -104,8 +104,14 @@ const sheets = () => useBottomSheetStore.getState().requests
 const reply = (answer: boolean) =>
     wait(0, () => {
         const store = useBottomSheetStore.getState()
-        if (answer) store.resolve(AGE_DECLARATION_SHEET_ID, true)
-        else store.dismiss(AGE_DECLARATION_SHEET_ID)
+        store.resolve(AGE_DECLARATION_SHEET_ID, answer)
+        store.remove(AGE_DECLARATION_SHEET_ID)
+    })
+
+const closeWithoutReply = () =>
+    wait(0, () => {
+        const store = useBottomSheetStore.getState()
+        store.dismiss(AGE_DECLARATION_SHEET_ID)
         store.remove(AGE_DECLARATION_SHEET_ID)
     })
 
@@ -156,8 +162,6 @@ describe('useAgeGate', () => {
 
     afterEach(async () => {
         cleanup()
-        // Before the next test resets the decision: closing a question a test
-        // left open stores a reply.
         await wait(0, () => {
             openAnswers.splice(0).forEach(settle => settle(deferred))
             useBottomSheetStore.getState().resetState()
@@ -286,6 +290,32 @@ describe('useAgeGate', () => {
         expect(result.current.hasStalled).toBe(false)
     })
 
+    it('follows the first request when it answers under 18 after a retry', async () => {
+        const answerFirst = answerLater()
+        const { result } = await mountGate()
+        await wait(STALL_LIMIT_MS)
+        answerLater()
+        await wait(0, () => result.current.retry())
+
+        await answerFirst({ status: 'minor', source: 'platform' })
+
+        expect(result.current.status).toBe('minor')
+        expect(result.current.isChecking).toBe(false)
+    })
+
+    it('ignores a first request with no decision that answers after a retry', async () => {
+        const answerFirst = answerLater()
+        const { result } = await mountGate()
+        await wait(STALL_LIMIT_MS)
+        answerLater()
+        await wait(0, () => result.current.retry())
+
+        await answerFirst(unknown)
+
+        expect(sheets()).toHaveLength(0)
+        expect(result.current.isChecking).toBe(true)
+    })
+
     it('uses an answer that takes ten minutes, from a single request', async () => {
         const answer = answerLater()
         const { result } = await mountGate()
@@ -326,6 +356,28 @@ describe('useAgeGate', () => {
             expect(useAgeGateStore.getState().source).toBe('self-declared')
         },
     )
+
+    it('stores nothing and asks again when the question is closed without a reply', async () => {
+        const { result } = await mountGate()
+
+        await closeWithoutReply()
+
+        expect(useAgeGateStore.getState().status).toBeNull()
+        expect(result.current.isChecking).toBe(true)
+        expect(sheets()).toHaveLength(1)
+        expect(askPlatform()).toHaveBeenCalledTimes(1)
+    })
+
+    it('stores nothing when the screens are torn down with the question open', async () => {
+        const view = await mountGate()
+
+        await wait(0, () => {
+            view.unmount()
+            useBottomSheetStore.getState().unregisterBottomSheetHost()
+        })
+
+        expect(useAgeGateStore.getState().status).toBeNull()
+    })
 
     it('asks one question for two gates and both follow the answer', async () => {
         const first = await mountGate()
