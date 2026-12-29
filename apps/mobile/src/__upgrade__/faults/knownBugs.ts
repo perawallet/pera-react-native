@@ -16,7 +16,7 @@
 /* oxlint-disable pera/no-hardcoded-ui-strings -- source text to patch, never shown to a user */
 
 import { relative, sep } from 'node:path'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 import type { Plugin } from 'vitest/config'
 import { readBootRequest } from '../bootContract'
 
@@ -142,7 +142,7 @@ const patchesOf = (
 }
 
 export const knownBugPlugin = (repoRoot: string): Plugin => {
-    let requested: Optional<Nullable<SourcePatchName>>
+    let requested: Maybe<SourcePatchName>
     // Read on first use: the config also loads where there is no boot request.
     const activePatch = (): Nullable<SourcePatchName> =>
         requested === undefined
