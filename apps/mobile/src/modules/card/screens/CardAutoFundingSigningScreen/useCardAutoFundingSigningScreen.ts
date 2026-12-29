@@ -23,6 +23,7 @@ import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useBlockHardwareBack } from '@hooks/useBlockHardwareBack'
 import { useSingleFlight } from '@hooks/useSingleFlight'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
@@ -86,7 +87,7 @@ export const useCardAutoFundingSigningScreen =
         )
 
         const { enableAutoDraw } = useAutoDrawSwitch()
-        const { finish } = useFinishCardCreation()
+        const { finish, isRedirecting } = useFinishCardCreation()
         // Generic authorization copy, not the raw failure: the inline notice
         // and this toast both stay human-readable, and the real error goes to
         // the logger below.
@@ -101,6 +102,11 @@ export const useCardAutoFundingSigningScreen =
         const [error, setError] = useState<Nullable<Error>>(null)
 
         const { run: runOnce } = useSingleFlight()
+
+        // Back would cancel the redirect and let a remounted screen authorize
+        // again. Not `isComplete`: the redirect leaves this screen mounted, so
+        // that would hold back for the rest of the app.
+        useBlockHardwareBack(isPending || isRedirecting)
 
         const complete = useCallback(
             (fundingType: FundingType, isDegraded: boolean) => {

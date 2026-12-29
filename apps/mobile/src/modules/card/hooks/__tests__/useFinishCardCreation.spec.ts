@@ -11,6 +11,7 @@
  */
 
 import { renderHook } from '@test-utils/render'
+import { act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { FundingType } from '@perawallet/wallet-core-card'
 import { EXTENDED_TOAST_DURATION_MS } from '@constants/ui'
@@ -77,7 +78,7 @@ import { useFinishCardCreation } from '../useFinishCardCreation'
 
 const runScheduled = () => {
     expect(scheduled.callback).not.toBeNull()
-    scheduled.callback?.()
+    act(() => scheduled.callback?.())
 }
 
 describe('useFinishCardCreation', () => {
@@ -89,7 +90,7 @@ describe('useFinishCardCreation', () => {
     it('persists the funding type and invalidates queries immediately, then redirects and shows the success toast after the delay', () => {
         const { result } = renderHook(() => useFinishCardCreation())
 
-        result.current.finish(FundingType.Manual, false)
+        act(() => result.current.finish(FundingType.Manual, false))
 
         expect(mockSetSelectedFundingType).toHaveBeenCalledWith(
             FundingType.Manual,
@@ -114,7 +115,7 @@ describe('useFinishCardCreation', () => {
     it('shows the degraded toast on the dashboard with an extended duration when auto-funding degraded', () => {
         const { result } = renderHook(() => useFinishCardCreation())
 
-        result.current.finish(FundingType.Manual, true)
+        act(() => result.current.finish(FundingType.Manual, true))
         expect(mockShowToast).not.toHaveBeenCalled()
 
         runScheduled()
@@ -140,9 +141,20 @@ describe('useFinishCardCreation', () => {
         mockShowToast.mockImplementation(() => order.push('toast'))
         const { result } = renderHook(() => useFinishCardCreation())
 
-        result.current.finish(FundingType.Manual, true)
+        act(() => result.current.finish(FundingType.Manual, true))
         runScheduled()
 
         expect(order).toEqual(['navigate', 'toast'])
+    })
+
+    it('reports the redirect as pending from finish until it happens', () => {
+        const { result } = renderHook(() => useFinishCardCreation())
+        expect(result.current.isRedirecting).toBe(false)
+
+        act(() => result.current.finish(FundingType.Auto, false))
+        expect(result.current.isRedirecting).toBe(true)
+
+        runScheduled()
+        expect(result.current.isRedirecting).toBe(false)
     })
 })

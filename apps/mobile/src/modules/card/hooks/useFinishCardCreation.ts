@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
     invalidateCardQueries,
@@ -35,6 +35,8 @@ export type UseFinishCardCreationResult = {
      * after Step 3 (LSig authorization).
      */
     finish: (fundingType: FundingType, autoFundingDegraded: boolean) => void
+    /** True from `finish` until its delayed redirect runs. */
+    isRedirecting: boolean
 }
 
 export const useFinishCardCreation = (): UseFinishCardCreationResult => {
@@ -43,13 +45,16 @@ export const useFinishCardCreation = (): UseFinishCardCreationResult => {
     const queryClient = useQueryClient()
     const { successToast, showToast } = useToast()
     const { schedule } = useRunAfterDelay()
+    const [isRedirecting, setIsRedirecting] = useState(false)
 
     const finish = useCallback(
         (fundingType: FundingType, autoFundingDegraded: boolean) => {
             setCardFundingType(fundingType)
             invalidateCardQueries(queryClient, { exceptAutoDrawSwitch: true })
 
+            setIsRedirecting(true)
             schedule(() => {
+                setIsRedirecting(false)
                 // Popping the root back to the tab bar also dismisses the
                 // onboarding stack this runs from.
                 navigation.navigate('TabBar', {
@@ -82,5 +87,5 @@ export const useFinishCardCreation = (): UseFinishCardCreationResult => {
         [queryClient, showToast, successToast, t, schedule, navigation],
     )
 
-    return { finish }
+    return { finish, isRedirecting }
 }

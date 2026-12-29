@@ -31,6 +31,8 @@ const {
     mockEnableAutoDraw,
     mockFinish,
     mockShowCardError,
+    redirect,
+    mockBlockHardwareBack,
 } = vi.hoisted(() => ({
     cardStoreState: {
         connectedFundingSourceAddress: 'ADDR1' as string | null,
@@ -40,6 +42,12 @@ const {
     mockEnableAutoDraw: vi.fn(),
     mockFinish: vi.fn(),
     mockShowCardError: vi.fn(),
+    redirect: { isRedirecting: false },
+    mockBlockHardwareBack: vi.fn(),
+}))
+
+vi.mock('@hooks/useBlockHardwareBack', () => ({
+    useBlockHardwareBack: mockBlockHardwareBack,
 }))
 
 vi.mock('@perawallet/wallet-core-card', async () => {
@@ -65,7 +73,7 @@ vi.mock('@modules/card/hooks', () => ({
     useAutoDrawSwitch: () => ({
         enableAutoDraw: mockEnableAutoDraw,
     }),
-    useFinishCardCreation: () => ({ finish: mockFinish }),
+    useFinishCardCreation: () => ({ finish: mockFinish, ...redirect }),
     useCardErrorToast: () => mockShowCardError,
 }))
 
@@ -86,6 +94,7 @@ describe('useCardAutoFundingSigningScreen', () => {
         useCardStore.setState({ escrowCardAddress: null })
         accountsState.accounts = [CONNECTED_ACCOUNT]
         mockEnableAutoDraw.mockResolvedValue(undefined)
+        redirect.isRedirecting = false
     })
 
     it('approves: registers the LSig + enables on-chain, then finishes with Auto funding', async () => {
@@ -292,4 +301,36 @@ describe('useCardAutoFundingSigningScreen', () => {
             )
         },
     )
+
+    it('holds the Android back button while authorization is in flight', async () => {
+        const held = holdNextCall(mockEnableAutoDraw)
+        const { result } = renderHook(() => useCardAutoFundingSigningScreen())
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
+
+        act(() => {
+            result.current.handleApprove()
+        })
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(true)
+
+        await act(async () => held.settle(new Error('sign boom')))
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
+    })
+
+    it('holds the Android back button until the redirect, and no longer', async () => {
+        mockFinish.mockImplementationOnce(() => {
+            redirect.isRedirecting = true
+        })
+        const { result, rerender } = renderHook(() =>
+            useCardAutoFundingSigningScreen(),
+        )
+
+        await act(async () => result.current.handleApprove())
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(true)
+
+        // The screen stays mounted under the dashboard it redirects to.
+        redirect.isRedirecting = false
+        rerender()
+        expect(result.current.isComplete).toBe(true)
+        expect(mockBlockHardwareBack).toHaveBeenLastCalledWith(false)
+    })
 })
