@@ -101,6 +101,14 @@ export const pullBackupDeltas = async (
         now,
     )
 
+    // A pull reads no account key and pushes nothing, so only a full sync can
+    // tell that what the last one left out is in.
+    if (
+        state.lastSyncResult === 'INCOMPLETE' ||
+        state.lastSyncResult === 'FAILED'
+    )
+        return next
+
     // A device that only ever receives over the socket never runs `syncBackup`,
     // so without this it reads as never-synced with a full account list.
     return {

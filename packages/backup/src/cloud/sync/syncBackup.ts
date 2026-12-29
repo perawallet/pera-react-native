@@ -10,12 +10,22 @@
  limitations under the License
  */
 
-import { isAccountsStoreTrustedForDeletion } from '@perawallet/wallet-core-accounts'
+import {
+    hasCustody,
+    hdIndexOf,
+    isAccountsStoreTrustedForDeletion,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError } from '@perawallet/wallet-core-shared'
 import { batchUpsertItems, deleteItem, readItems } from '../api'
 import { decryptItemPayload } from '../crypto/itemPayload'
-import { isLegacyItemKey, type SyncState } from '../models'
+import {
+    isAccountHeldWithSecret,
+    isAccountLeftOut,
+    isLegacyItemKey,
+    type SyncState,
+} from '../models'
 import { applyDeltas } from './applyDeltas'
 import { buildLocalContactItems } from './buildLocalContactItems'
 import {
@@ -38,6 +48,7 @@ import {
 import { reconcile } from './reconcile'
 import { reconcileLocalSettings } from './reconcileSettings'
 import { forgetReturnedTombstones } from './reviewActions'
+import { accountBackupAddresses } from './serializeAccountItems'
 import { BackupPushIncompleteError, BackupSyncAbortedError } from './types'
 import type { LocalItem, LocalSnapshot, SyncEngineDeps } from './types'
 
@@ -69,9 +80,22 @@ const withEditsOf = (state: SyncState, reconciled: SyncState): SyncState => ({
 const hasPendingWork = (state: SyncState): boolean =>
     Object.values(state.items).some(i => i.isDirty || i.pendingDelete)
 
+/** Whether a skipped account's key is one the backup should hold and does not.
+ *  A key gone for good would otherwise keep every later sync incomplete. */
+const isMissedBy = (state: SyncState, account: WalletAccount): boolean => {
+    const addresses = accountBackupAddresses(account)
+    return (
+        hasCustody(account, 'local') &&
+        addresses.length > 0 &&
+        !isAccountHeldWithSecret(state, addresses) &&
+        !isAccountLeftOut(state, addresses, hdIndexOf(account) !== undefined)
+    )
+}
+
 /** Full pull + push. `now` is injected for deterministic tests. Throws on a hard
  *  network/transport failure (caller records FAILED + backs off); on success the
- *  returned state carries lastSyncResult = 'SUCCESS'. */
+ *  returned state carries lastSyncResult = 'SUCCESS', or 'INCOMPLETE' when an
+ *  account's key could not be read and the backup lacks it. */
 export const syncBackup = async (
     deps: SyncEngineDeps,
     stored: SyncState,
@@ -92,6 +116,10 @@ export const syncBackup = async (
     const noteGone = (each: SyncState): SyncState =>
         isAccountsListTrusted ? withGoneTombstones(each, accounts) : each
     const state = forgetReturnedTombstones(stored, accounts.items)
+    const finish = (final: SyncState): SyncState =>
+        accounts.skippedAccounts.some(account => isMissedBy(final, account))
+            ? { ...final, lastSyncResult: 'INCOMPLETE' }
+            : { ...final, lastSyncedAt: now, lastSyncResult: 'SUCCESS' }
     // Outside the catch below, which would swallow the abort: the sweep reads
     // every owning seed's entropy.
     abortIfStopped(deps)
@@ -164,7 +192,7 @@ export const syncBackup = async (
         !hasPendingWork(next) &&
         unread.length === 0
     ) {
-        return { ...next, lastSyncedAt: now, lastSyncResult: 'SUCCESS' }
+        return finish(next)
     }
 
     // 3-4. Fetch + apply remote deltas.
@@ -222,13 +250,11 @@ export const syncBackup = async (
     })
     next = noteGone(next)
 
-    // 6. Advance pointers + mark success.
-    return {
+    // 6. Advance pointers + mark the result.
+    return finish({
         ...next,
         lastKnownBackupHash:
             manifest?.backupGlobalHash ?? next.lastKnownBackupHash,
         lastSyncedSeq: Math.max(next.lastSyncedSeq, manifest?.lastSeq ?? 0),
-        lastSyncedAt: now,
-        lastSyncResult: 'SUCCESS',
-    }
+    })
 }
