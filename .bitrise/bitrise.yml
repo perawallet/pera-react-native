@@ -320,6 +320,7 @@ workflows:
         - content: |
             #!/usr/bin/env bash
             set -ex
+            sudo grep -rl 'pkgs.k8s.io' /etc/apt/sources.list.d | xargs -r sudo rm -f
             sudo apt-get update
             sudo apt-get install -y ccache
             mkdir -p $HOME/.ccache
@@ -1297,6 +1298,7 @@ workflows:
         - content: |
             #!/usr/bin/env bash
             set -ex
+            sudo grep -rl 'pkgs.k8s.io' /etc/apt/sources.list.d | xargs -r sudo rm -f
             sudo apt-get update -y
             sudo apt-get install -y zip
             SHA="$(printf '%s' "${BITRISE_GIT_COMMIT:-$GIT_CLONE_COMMIT_HASH}" | cut -c1-7)"
