@@ -52,7 +52,7 @@ export const useAgeGate = (): UseAgeGateResult => {
     const isDeclarationOpen = useBottomSheetStore(state =>
         state.requests.some(isDeclaration),
     )
-    const { request } = useBottomSheet()
+    const { request, dismiss } = useBottomSheet()
     const isVisible = useIsAnimationVisible()
     const { schedule, cancel } = useRunAfterDelay()
 
@@ -62,6 +62,9 @@ export const useAgeGate = (): UseAgeGateResult => {
     const [retryCount, setRetryCount] = useState(0)
     const latestAttempt = useRef(0)
     const askedAttempt = useRef<Nullable<number>>(null)
+    // Only the gate that asked may close the question: another one can hold a
+    // stored minor, and so not be checking, while this one still is.
+    const hasOpenQuestion = useRef(false)
 
     // A stored minor is only checked again when the user asks for it.
     const isChecking =
@@ -129,6 +132,7 @@ export const useAgeGate = (): UseAgeGateResult => {
         setIsDeclarationDue(false)
 
         const ask = async () => {
+            hasOpenQuestion.current = true
             const answer = await request<boolean>({
                 id: AGE_DECLARATION_SHEET_ID,
                 contents: <AgeDeclarationContent />,
@@ -138,9 +142,11 @@ export const useAgeGate = (): UseAgeGateResult => {
                     enableCloseOnBackdropPress: false,
                 },
             })
-            // Closed from outside, e.g. torn down with the sheets: nobody
-            // replied, so ask again.
-            if (answer === undefined) {
+            const isWithdrawn = !hasOpenQuestion.current
+            hasOpenQuestion.current = false
+            // Withdrawn, or closed from outside, e.g. torn down with the
+            // sheets: there is no reply to store.
+            if (isWithdrawn || answer === undefined) {
                 setIsDeclarationDue(true)
                 return
             }
@@ -149,6 +155,14 @@ export const useAgeGate = (): UseAgeGateResult => {
         }
         ask().catch(logFailure)
     }, [canAsk, finishCheck, isChecking, isDeclarationDue, request])
+
+    // The platform can answer while our question is up, and a reply would
+    // overwrite that answer.
+    useEffect(() => {
+        if (isChecking || !hasOpenQuestion.current) return
+        hasOpenQuestion.current = false
+        dismiss(AGE_DECLARATION_SHEET_ID)
+    }, [dismiss, isChecking])
 
     const retry = useCallback(() => {
         cancel()

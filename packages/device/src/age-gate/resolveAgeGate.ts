@@ -27,7 +27,7 @@ export type ResolveAgeGateResult =
 
 /**
  * Up to this age an unanswered platform request is shared by new checks. Keep
- * it below the app's stall limit, so a retry always sends its own.
+ * it below the app's stall limit, or retrying a hung check only rejoins it.
  */
 export const SHARED_AGE_REQUEST_MAX_AGE_MS = 10_000
 

@@ -316,6 +316,27 @@ describe('useAgeGate', () => {
         expect(result.current.isChecking).toBe(true)
     })
 
+    it.each(['adult', 'minor'] as const)(
+        'closes our question when the platform answers %s under it',
+        async status => {
+            const answerFirst = answerLater()
+            const { result } = await mountGate()
+            await wait(STALL_LIMIT_MS)
+            await wait(0, () => result.current.retry())
+            expect(sheets()).toHaveLength(1)
+
+            await answerFirst({ status, source: 'platform' })
+            expect(sheets()[0]?.isVisible).toBe(false)
+
+            // A tap that lands while the sheet is closing.
+            await reply(status !== 'adult')
+
+            expect(result.current.status).toBe(status)
+            expect(useAgeGateStore.getState().source).toBe('platform')
+            expect(sheets()).toHaveLength(0)
+        },
+    )
+
     it('uses an answer that takes ten minutes, from a single request', async () => {
         const answer = answerLater()
         const { result } = await mountGate()
