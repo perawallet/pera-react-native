@@ -19,6 +19,7 @@ import type {
 import type { MultisigParameters } from '@perawallet/wallet-core-multisig'
 import { seedAuthority } from '../accounts/__tests__/seedAuthority'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
+import { holdKeys } from './heldKeys'
 
 export type AlgorandAccountOptions = {
     id?: string
@@ -58,7 +59,7 @@ const localEntry = (
 ): ChainAccount =>
     keyPairId === null
         ? { address }
-        : { address, keyPairId: keyPairId ?? `kp-${address}` }
+        : { address, keyPairId: holdKeys(keyPairId ?? `kp-${address}`) }
 
 export const standaloneAccount = (
     address: string,

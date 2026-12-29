@@ -75,6 +75,8 @@ export type AccountPhaseResult = SyncPhaseResult<AccountSyncResult> & {
 
 export type AssetPhaseResult = SyncPhaseResult<void> & {
     succeededKinds: AssetSyncKind[]
+    /** False when the pass stored nothing, so there is nothing new to re-read. */
+    hasWrites: boolean
 }
 
 // Bounds the walk so a self-referencing `cause` terminates.
@@ -223,14 +225,21 @@ export const syncAssetsPhase = async (
     const assetIds = await getAllHeldAssetIdsForNetwork({ scope })
     session.assertOpen()
     let nativePriceFailure: Optional<PromiseRejectedResult>
+    let hasWrites = false
     const settled = await Promise.allSettled(
         kinds.map(async kind => {
-            if (kind === 'assets') return fetchAndPersistAssets(assetIds, scope)
-            const incomplete = await fetchAndPersistPrices(assetIds, scope)
-            if (incomplete) {
+            if (kind === 'assets') {
+                await fetchAndPersistAssets(assetIds, scope)
+                // It doesn't say what it stored; any held id may be new.
+                if (assetIds.length > 0) hasWrites = true
+                return
+            }
+            const pass = await fetchAndPersistPrices(assetIds, scope)
+            if (pass.hasChanges) hasWrites = true
+            if ('nativeFailure' in pass) {
                 nativePriceFailure = {
                     status: 'rejected',
-                    reason: incomplete.nativeFailure,
+                    reason: pass.nativeFailure,
                 }
             }
         }),
@@ -241,12 +250,13 @@ export const syncAssetsPhase = async (
         ? [...settled, nativePriceFailure]
         : settled
     logPhaseFailures(phase, results, scope, i => kinds[i] ?? 'native-price')
+    // A pass that missed only the native price still counts: left due, every
+    // read of the scope would ask for it again, with no backoff. Its row stays
+    // stale, so the next price pass asks.
     const succeededKinds = kinds.filter(
-        (kind, i) =>
-            settled[i].status === 'fulfilled' &&
-            !(kind === 'prices' && nativePriceFailure),
+        (_, i) => settled[i].status === 'fulfilled',
     )
-    return { ...summarize(results), succeededKinds }
+    return { ...summarize(results), succeededKinds, hasWrites }
 }
 
 /**

@@ -557,14 +557,14 @@ export const buildSyncHandlers = ({
             // msw serves a thrown Response as the reply, so the routes stay untouched.
             if (isAuthFailing) {
                 throw HttpResponse.json(
-                    { error: 'AUTH_FAILED', code: 'AUTH_FAILED' },
+                    { error: 'AUTH_FAILED' },
                     { status: 401 },
                 )
             }
             await verify(request)
             if (isDeleted) {
                 throw HttpResponse.json(
-                    { error: BACKUP_DELETED_CODE, code: BACKUP_DELETED_CODE },
+                    { error: BACKUP_DELETED_CODE },
                     { status: BACKUP_DELETED_STATUS },
                 )
             }

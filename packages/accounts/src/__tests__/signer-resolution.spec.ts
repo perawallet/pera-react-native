@@ -18,6 +18,7 @@ import {
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import { accountsChainAdapters } from '../chain-adapter'
 import {
+    canMoveAuthorityTo,
     canSignWith,
     getAuthAccount,
     getDelegatedAccount,
@@ -186,5 +187,32 @@ describe('signingAddressesOn', () => {
         expect(
             signingAddressesOn(a, [a], [FAKE_CHAIN_ID, OTHER_CHAIN]),
         ).toEqual(['A'])
+    })
+})
+
+describe('canMoveAuthorityTo', () => {
+    it('asks the chain about the held accounts, and refuses one not held', () => {
+        const accounts = [account('SRC'), account('TGT')]
+        const { authority } = fakeAccountsChain().adapter
+        vi.mocked(authority!.isEligibleTarget).mockImplementation(
+            (_kindId, target) => target.id === 'TGT',
+        )
+
+        expect(canMoveAuthorityTo('TGT', 'SRC', accounts, TESTNET_SCOPE)).toBe(
+            true,
+        )
+        expect(authority!.isEligibleTarget).toHaveBeenCalledWith(
+            expect.any(String),
+            accounts[1],
+            accounts[0],
+            accounts,
+            TESTNET_SCOPE,
+        )
+        expect(canMoveAuthorityTo('SRC', 'TGT', accounts, TESTNET_SCOPE)).toBe(
+            false,
+        )
+        expect(canMoveAuthorityTo('GONE', 'SRC', accounts, TESTNET_SCOPE)).toBe(
+            false,
+        )
     })
 })

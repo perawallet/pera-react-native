@@ -25,6 +25,9 @@ const store = new Map<string, string>()
 // The network store resolves each chain's selection through the chain registry.
 const chains = createChainRegistry()
 
+// Holds only the ids an account fixture names, so a scheme read falls back to custody.
+const keystore = { state: { keys: [] } }
+
 // Persisted state from one test would otherwise rehydrate into the next, e.g.
 // a `setMode('developer')` in test A is still in storage when test B
 // re-imports the store.
@@ -58,8 +61,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
 }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
-    // Specs hold no keystore, so a scheme read falls back to custody.
-    getKeystoreStore: () => ({ state: { keys: [] } }),
+    getKeystoreStore: () => keystore,
     getProvider: () => ({ keyValueStorage, chains }),
 }))
 

@@ -121,7 +121,7 @@ describe('Algorand transaction builders', () => {
                 () =>
                     buildOptOutGroups({
                         scope,
-                        optOuts: [{ sender: 'S', assetId: '1', creator: 'C' }],
+                        optOuts: [{ sender: 'S', assetId: '1' }],
                     }),
             ],
         ])(
@@ -310,7 +310,6 @@ describe('Algorand transaction builders', () => {
         const optOut = (assetId: string) => ({
             sender: 'S',
             assetId,
-            creator: `C${assetId}`,
         })
         const optOuts = (count: number) =>
             Array.from({ length: count }, (_, i) => optOut(String(i + 1)))
@@ -348,12 +347,12 @@ describe('Algorand transaction builders', () => {
             return composers
         }
 
-        it('closes each holding to its creator', async () => {
+        it('closes each holding to its own account, so a late deposit fails the opt-out', async () => {
             await buildOptOutGroups({
                 scope,
                 optOuts: [
-                    { sender: 'S', assetId: '1', creator: 'C1' },
-                    { sender: 'S', assetId: '2', creator: 'C2' },
+                    { sender: 'S', assetId: '1' },
+                    { sender: 'S', assetId: '2' },
                 ],
             })
 
@@ -363,14 +362,14 @@ describe('Algorand transaction builders', () => {
                     receiver: 'S',
                     assetId: 1n,
                     amount: 0n,
-                    closeAssetTo: 'C1',
+                    closeAssetTo: 'S',
                 },
                 {
                     sender: 'S',
                     receiver: 'S',
                     assetId: 2n,
                     amount: 0n,
-                    closeAssetTo: 'C2',
+                    closeAssetTo: 'S',
                 },
             ])
         })
@@ -441,9 +440,8 @@ describe('Algorand transaction builders', () => {
                             ...Array.from({ length: 16 }, () => ({
                                 sender: 'S',
                                 assetId: '1',
-                                creator: 'C',
                             })),
-                            { sender: 'S', assetId, creator: 'C' },
+                            { sender: 'S', assetId },
                         ],
                     }),
             ],

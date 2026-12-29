@@ -302,6 +302,9 @@ describe('useDiscoverFavoritesStore legacy import', () => {
 
     beforeEach(() => {
         useDiscoverFavoritesStore.getState().resetState()
+        useDiscoverFavoritesStore.setState({
+            legacyImport: { status: 'pending', attempts: 0 },
+        })
     })
 
     test('imports new favorites, listed after the native ones in web order', () => {
@@ -408,13 +411,31 @@ describe('useDiscoverFavoritesStore legacy import', () => {
         })
     })
 
-    test('resetState restores a pending import', () => {
+    test('a reader that answers after a wipe changes nothing', () => {
         const store = useDiscoverFavoritesStore.getState()
-        store.importLegacyFavorites([], {})
         store.resetState()
 
+        expect(
+            store.importLegacyFavorites([legacy('https://a.io')], {}),
+        ).toEqual({ imported: 0, alreadyFavorite: 0 })
+        expect(store.recordLegacyImportFailure()).toBe('done')
+
+        expect(useDiscoverFavoritesStore.getState()).toMatchObject({
+            favorites: {},
+            favoriteOrder: [],
+            legacyImport: { status: 'done', attempts: 0 },
+        })
+    })
+
+    test('resetState leaves no import to run, whether or not one had finished', () => {
+        useDiscoverFavoritesStore.setState({
+            legacyImport: { status: 'pending', attempts: 1 },
+        })
+
+        useDiscoverFavoritesStore.getState().resetState()
+
         expect(useDiscoverFavoritesStore.getState().legacyImport).toEqual({
-            status: 'pending',
+            status: 'done',
             attempts: 0,
         })
     })

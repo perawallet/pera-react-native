@@ -68,3 +68,15 @@ export class DuressPinMatchesPinError extends AppError {
         })
     }
 }
+
+/** A PIN record is stored but holds nothing a PIN can be checked against. */
+export class PinRecordUnreadableError extends AppError {
+    constructor() {
+        super('The stored PIN record cannot be read', {
+            severity: ErrorSeverity.HIGH,
+            category: ErrorCategory.STORAGE,
+            messageKey: i18nKey('security.pin.record_unreadable'),
+            recoverable: false,
+        })
+    }
+}

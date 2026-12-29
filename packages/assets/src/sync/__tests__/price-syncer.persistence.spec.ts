@@ -30,7 +30,11 @@ vi.mock('@perawallet/wallet-core-database', async importActual => ({
     getDatabase: () => mocks.db,
 }))
 
-import { getAssetPricesByIds, getPriceMissAssetIds } from '../../db'
+import {
+    AssetPricesSchema,
+    getAssetPricesByIds,
+    getPriceMissAssetIds,
+} from '../../db'
 import { fetchAndPersistPrices } from '../price-syncer'
 
 const TOKEN = '123'
@@ -39,6 +43,13 @@ const assetRef = { chainId: 'algorand', assetId: TOKEN } as const
 const PRICED: AssetPriceAnswer[] = [{ assetRef, usdPrice: new Decimal(2) }]
 const NO_PRICE: AssetPriceAnswer[] = [{ assetRef, usdPrice: null }]
 const UNANSWERED: AssetPriceAnswer[] = []
+const nativeRef = { chainId: 'algorand', assetId: '0' } as const
+const NATIVE_PRICED: AssetPriceAnswer[] = [
+    { assetRef: nativeRef, usdPrice: new Decimal('0.2') },
+]
+const NATIVE_NO_PRICE: AssetPriceAnswer[] = [
+    { assetRef: nativeRef, usdPrice: null },
+]
 
 const AFTER_TTL_MS = 60_000
 const AFTER_MISS_RETRY_MS = 11 * 60_000
@@ -46,6 +57,7 @@ const AFTER_MISS_RETRY_MS = 11 * 60_000
 describe('a stored price, over a migrated database', () => {
     let teardown: () => void
     let token: () => Promise<AssetPriceAnswer[]>
+    let native: AssetPriceAnswer[]
 
     const pass = async (answer: AssetPriceAnswer[]) => {
         token = async () => answer
@@ -60,9 +72,10 @@ describe('a stored price, over a migrated database', () => {
         teardown = test.teardown
         mocks.db = test.db
         await runMigrations(test.db, migrations)
+        native = NATIVE_PRICED
         registerFakeAssetsAdapter({
             getPrices: async refs =>
-                refs[0]?.assetId === TOKEN ? token() : [],
+                refs[0]?.assetId === TOKEN ? token() : native,
         })
         await pass(PRICED)
         vi.advanceTimersByTime(AFTER_TTL_MS)
@@ -73,11 +86,98 @@ describe('a stored price, over a migrated database', () => {
         teardown()
     })
 
+    describe('stored again', () => {
+        const updatedAt = async () =>
+            (
+                await mocks.db
+                    .select({
+                        assetId: AssetPricesSchema.assetId,
+                        updatedAt: AssetPricesSchema.updatedAt,
+                    })
+                    .from(AssetPricesSchema)
+                    .all()
+            )
+                .sort((a, b) => a.assetId.localeCompare(b.assetId))
+                .map(row => row.updatedAt)
+        const withChange = (
+            usdPrice: string,
+            usdChange24hPercent?: string,
+        ): AssetPriceAnswer[] => [
+            {
+                assetRef,
+                usdPrice: new Decimal(usdPrice),
+                ...(usdChange24hPercent !== undefined && {
+                    usdChange24hPercent: new Decimal(usdChange24hPercent),
+                }),
+            },
+        ]
+
+        it('reports no change at the same value, however it is written, and still moves its age', async () => {
+            const before = await updatedAt()
+            token = async () => withChange('2.00')
+
+            await expect(
+                fetchAndPersistPrices([TOKEN], scope),
+            ).resolves.toEqual({ hasChanges: false })
+
+            const after = await updatedAt()
+            expect(after).toHaveLength(2)
+            after.forEach((at, index) =>
+                expect(at).toBe(before[index]! + AFTER_TTL_MS),
+            )
+        })
+
+        it('reports a change when the price moved', async () => {
+            token = async () => withChange('2.01')
+
+            await expect(
+                fetchAndPersistPrices([TOKEN], scope),
+            ).resolves.toEqual({ hasChanges: true })
+        })
+
+        it('reports a change when only the 24h move appeared, changed or went', async () => {
+            const results: boolean[] = []
+            for (const change of ['1.5', '1.50', '1.6', undefined, undefined]) {
+                token = async () => withChange('2', change)
+                results.push(
+                    (await fetchAndPersistPrices([TOKEN], scope)).hasChanges,
+                )
+                vi.advanceTimersByTime(AFTER_TTL_MS)
+            }
+
+            expect(results).toEqual([true, false, true, true, false])
+        })
+
+        it('reports a change when only the native price moved', async () => {
+            native = [{ assetRef: nativeRef, usdPrice: new Decimal('0.3') }]
+
+            await expect(
+                fetchAndPersistPrices([TOKEN], scope),
+            ).resolves.toEqual({ hasChanges: true })
+        })
+    })
+
     it('goes on a second "no price" answer a miss retry after the first', async () => {
         await pass(NO_PRICE)
         expect(await isStored()).toBe(true)
         vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
 
+        await pass(NO_PRICE)
+
+        expect(await isStored()).toBe(false)
+    })
+
+    it('outlives a source that prices nothing for longer than a miss retry, and goes once it prices again', async () => {
+        native = NATIVE_NO_PRICE
+        await pass(NO_PRICE)
+        vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
+        await pass(NO_PRICE)
+        vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
+        await pass(NO_PRICE)
+        expect(await isStored()).toBe(true)
+
+        native = NATIVE_PRICED
+        vi.advanceTimersByTime(AFTER_MISS_RETRY_MS)
         await pass(NO_PRICE)
 
         expect(await isStored()).toBe(false)

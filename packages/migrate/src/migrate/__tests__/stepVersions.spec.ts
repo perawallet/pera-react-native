@@ -19,8 +19,10 @@ import {
     getPendingSteps,
     getStepTargetVersions,
     hasPendingLegacyImport,
+    hasUnimportedLegacyAccounts,
     resolveCompletedStepVersions,
 } from '../stepVersions'
+import { useMigrationGateStore } from '../../store'
 
 describe('stepVersions', () => {
     it('treats a fresh install (no sentinel, no record) as all steps pending', async () => {
@@ -148,4 +150,52 @@ describe('hasPendingLegacyImport', () => {
 
         await expect(hasPendingLegacyImport(service)).rejects.toThrow('boom')
     })
+})
+
+describe('hasUnimportedLegacyAccounts', () => {
+    afterEach(() => useMigrationGateStore.getState().resetState())
+
+    const finishedService = async (hasData: boolean) => {
+        const service = createStubMigrationService({ hasData })
+        await service.setCompletedStepVersions(MIGRATION_STEP_TARGET_VERSIONS)
+        return service
+    }
+
+    it('is false once a run counted no skipped rows and the wipe refused nothing', async () => {
+        useMigrationGateStore.getState().setSkippedLegacyAccountRows(0)
+
+        await expect(
+            hasUnimportedLegacyAccounts(await finishedService(true)),
+        ).resolves.toBe(false)
+    })
+
+    it('counts a refused wipe even when only orphaned secrets are left', async () => {
+        useMigrationGateStore.setState({
+            skippedLegacyAccountRows: 0,
+            legacyWipeBlock: { versions: {}, addresses: ['ADDR'] },
+        })
+
+        for (const hasData of [true, false]) {
+            await expect(
+                hasUnimportedLegacyAccounts(await finishedService(hasData)),
+            ).resolves.toBe(true)
+        }
+    })
+
+    it.each([
+        ['skipped account rows', { skippedLegacyAccountRows: 1 }],
+        ['rows no run has counted', { skippedLegacyAccountRows: null }],
+    ])(
+        'counts %s after every step finished, while the data is there',
+        async (_name, state) => {
+            useMigrationGateStore.setState(state)
+
+            await expect(
+                hasUnimportedLegacyAccounts(await finishedService(true)),
+            ).resolves.toBe(true)
+            await expect(
+                hasUnimportedLegacyAccounts(await finishedService(false)),
+            ).resolves.toBe(false)
+        },
+    )
 })

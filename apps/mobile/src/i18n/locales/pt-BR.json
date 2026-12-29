@@ -167,6 +167,9 @@
                 "title": "Desbloqueie seu dispositivo",
                 "body": "O Pera não consegue ler as chaves das suas carteiras enquanto este dispositivo estiver bloqueado. Desbloqueie seu dispositivo e toque em “Tentar novamente”.\n\nNão exclua nem reinstale o app e não apague os dados dele: as chaves das suas carteiras estão armazenadas neste dispositivo e podem ser perdidas."
             },
+            "pin_lost": {
+                "prompt": "Confirme que é você para definir um novo PIN"
+            },
             "keystore_missing": {
                 "title": "Chaves da wallet não encontradas",
                 "body": "A chave que desbloqueia suas wallets não está neste dispositivo. Isso pode acontecer após trocar de celular. Não exclua nem reinstale o app e não limpe os dados dele.\n\nSe a Pera ainda abre no seu celular antigo, guarde-o, não o apague e use-o para ver e anotar suas passphrases de recuperação.",
@@ -358,6 +361,11 @@
             "body_recover_duplicate": "Esta conta já está na sua wallet.",
             "title_timeout": "Demorou muito",
             "body_timeout": "A solicitação não foi concluída em tempo. Verifique sua conexão e tente novamente."
+        },
+        "open_site": {
+            "title": "Abrir este site?",
+            "body": "Este link abre {{host}}, que não é um site da Pera. Continue somente se você conhecer o site e confiar nele.",
+            "confirm": "Abrir site"
         },
         "select_chain": {
             "title": "Em qual blockchain está este endereço?"
@@ -1554,6 +1562,7 @@
             "body": "Algo deu errado. Tente novamente e entre em contato com o suporte se o problema persistir.",
             "generic": "Ocorreu um erro ao processar esta conta.",
             "no_hd_wallet": "Não foi possível encontrar a Universal Wallet desta conta.",
+            "authority_cannot_sign": "A conta escolhida não pode assinar neste dispositivo, então nada foi alterado. Escolha outra conta.",
             "token_unreadable": "A Pera não conseguiu ler os dados deste token. Confira o endereço e tente de novo.",
             "storage_unavailable": "A Pera não conseguiu ler suas contas salvas, então não pode salvar uma nova agora. Feche a Pera, abra de novo e tente outra vez."
         },
@@ -1962,6 +1971,17 @@
             "issuance_tax_id_title": "Adicione seu número de identificação fiscal",
             "issuance_tax_id_body": "Seu cartão poderá ser emitido assim que você adicionar seu número de identificação fiscal.",
             "issuance_tax_id_button": "Adicionar TIN"
+        },
+        "remove_funding_account": {
+            "title": "O financiamento automático ainda está ativado",
+            "body": "Seu cartão pode continuar debitando desta conta depois que você a remover, e não será possível desativar isso sem a conta. Desativar o financiamento automático primeiro?",
+            "unchecked_title": "Não foi possível verificar o financiamento automático",
+            "unchecked_body": "Não conseguimos verificar se um cartão ainda pode debitar desta conta. Se puder, ele continuará debitando depois que você remover a conta. Garantir primeiro que o financiamento automático esteja desativado?",
+            "other_network_body": "O financiamento automático na {{network}} só pode ser desativado com a {{network}} selecionada. Mude primeiro para a {{network}} e depois remova esta conta. Se você a remover agora, um cartão pode continuar debitando dela.",
+            "other_network_unchecked_body": "Não conseguimos verificar o financiamento automático na {{network}}. Se estiver ativado lá, ele só pode ser desativado com a {{network}} selecionada. Mude para a {{network}} para verificar e depois remova esta conta. Se você a remover agora e ele estiver ativado, um cartão pode continuar debitando dela.",
+            "confirm": "Desativar e remover",
+            "remove_anyway": "Remover mesmo assim",
+            "cancel": "Cancelar"
         },
         "rewards": {
             "navigation_title": "Recompensas",
@@ -3520,6 +3540,7 @@
             "unlock_title": "Digite seu código PIN",
             "change_old_title": "Digite seu antigo\ncódigo PIN de 6 dígitos",
             "matches_duress_pin": "Seu novo PIN precisa ser diferente do seu PIN de emergência.",
+            "record_unreadable": "O PIN salvo neste dispositivo está danificado, então o Pera não consegue verificar o que você digitou. Isso não conta como tentativa incorreta. Não exclua o app e entre em contato com o suporte.",
             "logging_in": "Entrando",
             "unlock_stalled": "Isso está demorando mais do que o normal. Toque em “Tentar novamente” para reiniciar a Pera. Se não resolver, feche o app completamente e abra-o de novo."
         },
@@ -3550,6 +3571,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Enviar o mesmo valor de novo?",
+            "body": "Você já enviou este valor para este endereço, e essa transação ainda não foi confirmada. Ela ainda pode ser concluída. Se você enviar de novo, as duas podem ser concluídas.",
+            "landed_body": "Você já enviou este valor para este endereço e a transação foi concluída. Se você enviar de novo, o destinatário vai recebê-lo duas vezes.",
+            "confirm": "Enviar de novo"
+        },
         "discard": {
             "title": "Descartar esta transação?",
             "body": "O valor e o destinatário que você informou serão perdidos.",
@@ -3793,6 +3820,7 @@
             "remove_all_accounts": "Remover todos os dados e sair",
             "remove_title": "Excluir todos os dados",
             "remove_message": "Você está prestes a excluir todos os dados da wallet, incluindo suas contas salvas. Certifique-se de ter as passphrases das suas contas guardadas em outro lugar antes de confirmar. Caso contrário, você não conseguirá restaurar suas contas. Tem certeza de que deseja continuar?",
+            "remove_unimported_warning": "Este dispositivo também contém wallets da versão anterior do Pera que talvez não tenham sido importadas. Elas também serão excluídas. Para mantê-las, importe-as primeiro ou confirme que você tem as passphrases de recuperação delas.",
             "remove_confirm": "Sim, remover todas as contas e sair",
             "remove_cancel": "Manter",
             "remove_success_title": "Seus dados foram excluídos com sucesso",
@@ -4831,6 +4859,8 @@
             "simulation_refused_after_approval_single_body": "A Pera verificou a conversão deste provedor e ela tiraria da sua conta mais do que você está convertendo, então apenas a aprovação do token foi assinada. Tente novamente mais tarde.",
             "unsupported_order_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Escolha outro provedor.",
             "unsupported_order_single_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Tente novamente mais tarde.",
+            "partly_sent_title": "Conversão parcialmente concluída",
+            "partly_sent_body": "Parte desta conversão foi realizada, mas o restante pode não ter sido. Verifique seu saldo antes de tentar novamente.",
             "signing_failed_body": "Não foi possível assinar a transação, então ela não foi enviada. Tente novamente.",
             "enable_network_failed_body": "Não foi possível ativar a rede {{network}} na sua conta, então a conversão não foi iniciada.",
             "order_insufficient_balance_body": "Seu saldo não cobre este valor e a taxa de rede. Tente um valor menor ou adicione fundos para a taxa.",

@@ -45,6 +45,32 @@ describe('store-registry', () => {
         expect(store2.resetState).toHaveBeenCalledTimes(1)
     })
 
+    it('clears every other store when one fails, then reports it', () => {
+        const failure = new Error('storage busy')
+        const failing = {
+            name: 'failing',
+            clearStorage: vi.fn(() => {
+                throw failure
+            }),
+            resetState: vi.fn(),
+        }
+        const next = {
+            name: 'next',
+            clearStorage: vi.fn(),
+            resetState: vi.fn(),
+        }
+        registerStore(failing)
+        registerStore(next)
+
+        expect(() => clearAllStores()).toThrow(
+            expect.objectContaining({ errors: [failure] }),
+        )
+
+        expect(failing.resetState).toHaveBeenCalledTimes(1)
+        expect(next.clearStorage).toHaveBeenCalledTimes(1)
+        expect(next.resetState).toHaveBeenCalledTimes(1)
+    })
+
     it('skips stores listed in options.skip', () => {
         const store1 = {
             name: 'accounts-store',

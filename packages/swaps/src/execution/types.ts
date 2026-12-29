@@ -19,6 +19,7 @@ import type {
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { TransactionSignRequest } from '@perawallet/wallet-core-signing'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { SwapPartlySentError } from '../errors'
 import type {
     SwapHandoffRecord,
     SwapOrder,
@@ -80,6 +81,12 @@ export type SwapExecutionFailure =
           reason: 'submission-failed'
           error: unknown
           step?: SwapTransactionStep
+      }
+    // Funds left with an earlier group; the order must not be tried again as is.
+    | {
+          phase: 'submission'
+          reason: 'partly-sent'
+          error: SwapPartlySentError
       }
     // Mined and reverted: a final failure, unlike a submit that got no answer.
     | {

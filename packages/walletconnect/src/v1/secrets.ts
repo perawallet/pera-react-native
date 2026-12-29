@@ -20,13 +20,13 @@ import {
 import type { ConnectionPersistence } from '@perawallet/wallet-extension-connections'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
-const PREFIX = 'wc1-session-key:'
+export const SESSION_KEY_PREFIX = 'wc1-session-key:'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
 export const sessionKeySecretRef = (clientId: string): string =>
-    `${PREFIX}${clientId}`
+    `${SESSION_KEY_PREFIX}${clientId}`
 
 export interface WalletConnectV1SessionKeyStore {
     /** Idempotent; resolves with the `secretRef` to persist on the record. */

@@ -220,6 +220,48 @@ describe('second keystore', () => {
     })
 })
 
+describe('a damaged PIN record', () => {
+    it.each([
+        ['preserved', 'opens', false],
+        ['preserved', 'does not open', true],
+        ['intact', 'does not open', false],
+    ])(
+        'in a %s keystore whose record %s is damaged: %s',
+        async (status, state, expected) => {
+            const { seal } = await launch()
+            await seal('pera.pinCode', 'pin')
+            if (state !== 'opens') {
+                const file = phone.file('keystore')
+                const { iv, content } = JSON.parse(file.get('m/pera.pinCode')!)
+                const first = content[0] === 'A' ? 'B' : 'A'
+                file.set(
+                    'm/pera.pinCode',
+                    JSON.stringify({ iv, content: first + content.slice(1) }),
+                )
+            }
+            vi.stubGlobal('expo', {
+                modules: {
+                    PeraKeyValueIntegrity: {
+                        preserveIfDamaged: (id: string) => ({
+                            status: id === 'keystore' ? status : 'intact',
+                        }),
+                    },
+                },
+            })
+
+            const { maintenance } = await launch()
+            const { peraMigrationNoteStore } =
+                await import('../migrationsLedger')
+            peraMigrationNoteStore()
+
+            expect(await maintenance.isKeyMaterialDamaged('pera.pinCode')).toBe(
+                expected,
+            )
+            vi.unstubAllGlobals()
+        },
+    )
+})
+
 describe('return to the earlier keystore', () => {
     const addNewWallet = async () => {
         const { seal } = await launch()
@@ -235,6 +277,34 @@ describe('return to the earlier keystore', () => {
 
         expect(await maintenance.isEarlierKeystoreReadable()).toBe(false)
         expect(await maintenance.returnToEarlierKeystore()).toBe(false)
+    })
+
+    it('still knows after the return that damage took the earlier PIN', async () => {
+        const lostKey = await continueWithoutKey()
+        phone.keychain.set('app-secret', lostKey)
+        phone.file('keystore').delete('k/pera.pinCode')
+        phone.file('keystore').delete('m/pera.pinCode')
+        vi.stubGlobal('expo', {
+            modules: {
+                PeraKeyValueIntegrity: {
+                    preserveIfDamaged: (id: string) => ({
+                        status: id === 'keystore' ? 'preserved' : 'intact',
+                    }),
+                },
+            },
+        })
+        const second = await launch()
+        await second.seal('pera.pinCode', 'new pin')
+        expect(second.maintenance.mayHaveLostKeyMaterial('pera.pinCode')).toBe(
+            false,
+        )
+        expect(await second.maintenance.returnToEarlierKeystore()).toBe(true)
+        vi.unstubAllGlobals()
+
+        const { keystore, maintenance } = await launch()
+
+        expect(keystore.KEYSTORE_GENERATION).toBe(1)
+        expect(maintenance.mayHaveLostKeyMaterial('pera.pinCode')).toBe(true)
     })
 
     it('is not offered for a key that opens none of the earlier records', async () => {

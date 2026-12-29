@@ -18,7 +18,9 @@ import { getProvider } from '../singleton'
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
-vi.mock('@algorandfoundation/react-native-keystore', () => ({
+vi.mock('@algorandfoundation/react-native-keystore', async () => ({
+    ...(await import('../keystore/migrations/__fixtures__/storageFiles'))
+        .storageFiles,
     METADATA_PREFIX: 'k/',
     nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({

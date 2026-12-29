@@ -23,6 +23,7 @@
 import { KeyContext, XHDWalletAPI } from '@algorandfoundation/xhd-wallet-api'
 import { crypto_sign_keypair } from '@algorandfoundation/xhd-wallet-api/dist/sumo.facade.js'
 import { sha512 } from '@noble/hashes/sha2.js'
+import { createMMKV } from 'react-native-mmkv'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 // Types come from `@tanstack/store` and `@algorandfoundation/keystore`,
@@ -165,6 +166,11 @@ export const storage = {
 export const KEYSTORE_GENERATION = 1
 export const latestKeystoreGeneration = (): number => KEYSTORE_GENERATION
 export const nameInGeneration = (name: string): string => name
+
+export const openStorageFile = (id: string) => createMMKV({ id })
+export const storageFileChecks = (): Map<string, string> => new Map()
+export const forgetStorageFileDamage = (_id: string): void => {}
+export const discardPreservedStorageFiles = (_id: string): void => {}
 
 let masterKeyDestroyCount = 0
 export const destroyMasterKey = async (): Promise<void> => {

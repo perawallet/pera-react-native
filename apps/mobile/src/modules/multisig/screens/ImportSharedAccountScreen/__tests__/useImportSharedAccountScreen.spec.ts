@@ -23,6 +23,7 @@ import {
     registerEthereumChain,
     restoreAlgorandOnlyChains,
 } from '@test-utils/chain-fixtures'
+import { holdKeys } from '@test-utils/heldKeys'
 import { useImportSharedAccountScreen } from '../useImportSharedAccountScreen'
 
 const SCANNED_ADDRESS = 'SHARED_ADDR'
@@ -193,7 +194,9 @@ describe('useImportSharedAccountScreen', () => {
     it('reports canUserSign true when a held participant has its own key', () => {
         mockUseAllAccounts.mockReturnValue([
             {
-                chains: { algorand: { address: 'P2', keyPairId: 'kp' } },
+                chains: {
+                    algorand: { address: 'P2', keyPairId: holdKeys('kp') },
+                },
                 custody: { kind: 'local', seed: null },
             } as WalletAccount,
         ])

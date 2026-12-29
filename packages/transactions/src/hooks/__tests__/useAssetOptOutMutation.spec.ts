@@ -122,9 +122,7 @@ describe('useAssetOptOutMutation', () => {
 
         expect(mockBuild).toHaveBeenCalledWith({
             scope: { chainId: 'algorand', networkId: 'testnet' },
-            optOuts: [
-                { sender: 'SENDER', assetId: '12345', creator: 'CREATOR' },
-            ],
+            optOuts: [{ sender: 'SENDER', assetId: '12345' }],
         })
         expect(mockSubmit).toHaveBeenCalledWith({
             scope: SCOPE,
@@ -185,9 +183,7 @@ describe('useAssetOptOutMutation', () => {
         expect(mockFetchOnChainAsset).toHaveBeenCalledWith(mint, SCOPE)
         expect(mockBuild).toHaveBeenCalledWith(
             expect.objectContaining({
-                optOuts: [
-                    { sender: 'SENDER', assetId: mint, creator: 'CREATOR' },
-                ],
+                optOuts: [{ sender: 'SENDER', assetId: mint }],
             }),
         )
         expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({
@@ -215,9 +211,7 @@ describe('useAssetOptOutMutation', () => {
         })
         expect(mockBuild).toHaveBeenCalledWith({
             scope: { chainId: 'algorand', networkId: 'testnet' },
-            optOuts: [
-                { sender: 'SENDER', assetId: '12345', creator: 'CREATOR' },
-            ],
+            optOuts: [{ sender: 'SENDER', assetId: '12345' }],
         })
     })
 
@@ -443,6 +437,63 @@ describe('useAssetOptOutMutation', () => {
         })
     })
 
+    describe('when the opt-outs come from several accounts', () => {
+        const optOuts = [
+            { sender: 'A', assetId: '1', creator: 'C' },
+            { sender: 'B', assetId: '1', creator: 'C' },
+        ]
+        const heldPer = (amounts: Record<string, bigint | undefined>) =>
+            mockAccountState.mockImplementation(async (sender: string) => {
+                const amount = amounts[sender]
+                return {
+                    holdings:
+                        amount === undefined ? [] : [holding('1', amount)],
+                }
+            })
+
+        it('refuses when an account other than the first still holds units', async () => {
+            heldPer({ A: 0n, B: 5n })
+            const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await expect(
+                    result.current.optOut(optOuts),
+                ).rejects.toBeInstanceOf(NonZeroBalanceError)
+            })
+
+            expect(mockSubmit).not.toHaveBeenCalled()
+        })
+
+        it('submits and reconciles each account by its own holdings', async () => {
+            heldPer({ B: 0n })
+            const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await result.current.optOut(optOuts)
+            })
+
+            expect(mockBuild).toHaveBeenCalledWith({
+                scope: SCOPE,
+                optOuts: [{ sender: 'B', assetId: '1' }],
+            })
+            for (const accountAddress of ['A', 'B']) {
+                expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({
+                    accountAddress,
+                    assetIds: ['1'],
+                    scope: SCOPE,
+                })
+            }
+            expect(mockInvalidate).toHaveBeenCalledWith(expect.anything(), [
+                'A',
+                'B',
+            ])
+        })
+    })
+
     it('throws NonZeroBalanceError without calling the pipeline', async () => {
         mockAccountState.mockResolvedValueOnce({
             holdings: [holding('12345', 5n)],
@@ -532,9 +583,7 @@ describe('useAssetOptOutMutation', () => {
 
         expect(mockBuild).toHaveBeenCalledWith(
             expect.objectContaining({
-                optOuts: [
-                    { sender: 'SENDER', assetId: '12345', creator: 'C1' },
-                ],
+                optOuts: [{ sender: 'SENDER', assetId: '12345' }],
             }),
         )
         expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({

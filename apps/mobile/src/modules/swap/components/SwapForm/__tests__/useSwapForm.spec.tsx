@@ -1729,6 +1729,30 @@ describe('useSwapForm', () => {
             )
         })
 
+        it.each([
+            ['clears the amounts when part of the swap was sent', true, null],
+            [
+                'keeps the amount for any other failure',
+                undefined,
+                new Decimal(5),
+            ],
+        ])('%s', async (_, isPartlySent, expected) => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'error',
+                message: 'body text',
+                title: 'resolved.title',
+                isPartlySent,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockErrorToast).toHaveBeenCalledOnce()
+            expect(result.current.payAmount).toEqual(expected)
+        })
+
         it('re-quotes without opening the sheet when the selected quote was already ordered', async () => {
             const result = await selectAQuote()
             mockIsQuoteOrdered = true
@@ -1813,6 +1837,25 @@ describe('useSwapForm', () => {
                 'swap.tracking.same_chain_started',
                 'swap.tracking.in_progress',
             )
+        })
+
+        it('says a swap not seen to land is submitted rather than complete', async () => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'confirm',
+                isPaidOutLater: false,
+                isUnconfirmed: true,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'send_funds.success.pending_title',
+                expect.stringContaining('send_funds.success.pending_subtitle'),
+            )
+            expect(mockSuccessToast).not.toHaveBeenCalled()
         })
 
         it('registers the swap to resume in a tab only while the confirm sheet is open', async () => {

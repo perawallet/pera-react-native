@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
+import { useUnimportedLegacyAccountsQuery } from '@perawallet/wallet-core-migrate'
 import { logger } from '@perawallet/wallet-core-shared'
 
 type UseLockoutViewParams = {
@@ -20,6 +21,7 @@ type UseLockoutViewParams = {
 type UseLockoutViewResult = {
     isConfirmingReset: boolean
     isResetting: boolean
+    mayHaveUnimportedAccounts: boolean
     requestReset: () => void
     cancelReset: () => void
     confirmReset: () => Promise<void>
@@ -30,6 +32,7 @@ export const useLockoutView = ({
 }: UseLockoutViewParams): UseLockoutViewResult => {
     const [isConfirmingReset, setIsConfirmingReset] = useState(false)
     const [isResetting, setIsResetting] = useState(false)
+    const { mayHaveUnimportedAccounts } = useUnimportedLegacyAccountsQuery()
     // The wipe has no re-entry guard, and a state flag is stale until the next
     // render, so both guards on the wipe read refs.
     const isConfirmingRef = useRef(false)
@@ -64,6 +67,7 @@ export const useLockoutView = ({
     return {
         isConfirmingReset,
         isResetting,
+        mayHaveUnimportedAccounts,
         requestReset,
         cancelReset,
         confirmReset,

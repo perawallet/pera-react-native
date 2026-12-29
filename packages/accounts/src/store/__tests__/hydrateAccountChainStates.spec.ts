@@ -195,6 +195,23 @@ describe('hydrateAccountChainStates', () => {
         expect(authorityOf(account, MAINNET)).toBeNull()
     })
 
+    it('leaves the persisted authorities object as it was while it settles', async () => {
+        const account = holdAccount()
+        useNetworkStore.getState().setMode('live')
+        const before = { [toScopeKey(MAINNET)]: { gone: 'G' } }
+        useAccountsStore.setState({
+            authorities: before,
+            unscopedAuthorities: { [addressOf(account)]: 'S' },
+        })
+
+        await hydrateAccountChainStates({ db })
+
+        expect(before).toEqual({ [toScopeKey(MAINNET)]: { gone: 'G' } })
+        expect(useAccountsStore.getState().authorities).toEqual({
+            [toScopeKey(MAINNET)]: { [addressOf(account)]: 'S' },
+        })
+    })
+
     it('ignores the scalar once a per-network map exists', async () => {
         const account = holdAccount()
         await launchWithLegacyPayload(account, {

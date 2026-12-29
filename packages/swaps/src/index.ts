@@ -31,6 +31,7 @@ export {
 export {
     SwapDestinationChainError,
     SwapDestinationNotReadyError,
+    SwapPartlySentError,
     SwapQuoteMismatchError,
 } from './errors'
 export {

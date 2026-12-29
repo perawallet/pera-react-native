@@ -383,6 +383,21 @@ describe('resolveInitialContext — source callbacks', () => {
         expect(source.signRequestId).toBe('sr-42')
     })
 
+    it('carries the intent the submission ledger records', () => {
+        const intentKey = { kind: 'swap', swapId: 's1' } as const
+        const request: TransactionSignRequest = {
+            id: 'req-intent',
+            type: 'transactions',
+            transport: 'submit-and-answer',
+            intentKey,
+            txs: [neutralPayment(userAddr, 1n)],
+        }
+
+        const context = resolveInitialContext(baseInput(request))
+
+        expect(context.signableGroups![0].source).toMatchObject({ intentKey })
+    })
+
     it('carries the pending transaction a replacement re-prices', () => {
         const request: TransactionSignRequest = {
             id: 'req-replacement',

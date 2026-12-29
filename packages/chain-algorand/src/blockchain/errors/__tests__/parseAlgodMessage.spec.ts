@@ -243,6 +243,17 @@ describe('parseAlgodMessage', () => {
         })
     })
 
+    describe('asset not empty', () => {
+        test('parses a close-out that would leave units behind', () => {
+            const msg =
+                'TransactionPool.Remember: transaction ABC: asset 31566704 not zero (5) after closing'
+            expect(parseAlgodMessage(msg)).toEqual({
+                code: 'asset_not_empty',
+                params: { assetId: 31566704n },
+            })
+        })
+    })
+
     describe('group too large', () => {
         test.each([
             'Adding an additional transaction exceeds the maximum atomic group size of 16',

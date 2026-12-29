@@ -27,6 +27,7 @@ import {
     ChromeRemoteConfigService,
     ChromeSecureItemService,
     ChromeWalletProvisioningService,
+    ChromeWebViewDataService,
 } from './services'
 import { keyValueStorage } from './key-value-singleton'
 
@@ -49,6 +50,7 @@ export const platformServices: PlatformServices = {
     cloudFileStorage: new ChromeCloudFileStorageService(),
     monotonicClock: new ChromeMonotonicClockService(),
     secureItem: new ChromeSecureItemService(),
+    webViewData: new ChromeWebViewDataService(),
 }
 
 export const getPlatformServices = (): PlatformServices => platformServices
