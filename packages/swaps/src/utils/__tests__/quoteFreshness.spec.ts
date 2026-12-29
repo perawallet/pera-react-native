@@ -130,18 +130,15 @@ describe('pickRefreshedQuote', () => {
                 NOW,
             ),
         ).not.toBeNull()
-        expect(
-            pickRefreshedQuote(
-                confirmed,
-                [
-                    offer({
-                        amountOut: new Decimal('1191'),
-                        minimumAmountOut: null,
-                    }),
-                ],
-                NOW,
-            ),
-        ).not.toBeNull()
+    })
+
+    it('refuses an offer with no minimum when the confirmed quote had one', () => {
+        const unguarded = offer({
+            amountOut: new Decimal('1300'),
+            minimumAmountOut: null,
+        })
+
+        expect(pickRefreshedQuote(confirmed, [unguarded], NOW)).toBeNull()
     })
 
     it('chooses the highest amount out among qualifying offers', () => {
