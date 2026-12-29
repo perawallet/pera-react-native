@@ -44,6 +44,7 @@ import m0028 from './0028_asset_prices_usd_change_24h.sql?raw'
 import m0029 from './0029_rewalk_algorand_history.sql?raw'
 import m0030 from './0030_account_transactions_transaction_index.sql?raw'
 import m0031 from './0031_history_text_asset_ids.sql?raw'
+import m0032 from './0032_restart_price_miss_count.sql?raw'
 
 // Rows cached before the close_amount column heal in place via the chain
 // backfill (chain-algorand's history-cache/close-amount-backfill.ts) — no
@@ -126,4 +127,7 @@ export const migrations: MigrationConfig = {
     '0030_account_transactions_transaction_index': m0030,
     // Cached history written before ids were strings gets them as text. Rows that already hold text, or no valid document, are untouched.
     '0031_history_text_asset_ids': m0031,
+    // A miss stored beside a price can stand for an unanswered id, not a "no price" answer, and only answers
+    // may count towards removing a price. Misses of ids with no price stay.
+    '0032_restart_price_miss_count': m0032,
 }

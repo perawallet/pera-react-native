@@ -722,6 +722,7 @@ describe('useAccountNfts', () => {
 
             expect(mockRefreshOptions).toHaveBeenCalledWith({
                 isUserRefresh: true,
+                isPull: true,
             })
         })
 

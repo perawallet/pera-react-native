@@ -91,6 +91,7 @@ export {
     fetchAndPersistAccount,
     ensureAccountFetched,
     settleAccountFetches,
+    subscribeToAccountChanges,
     syncAndEnrichNewAccount,
     type AccountSyncResult,
 } from './sync/account-syncer'
