@@ -237,7 +237,7 @@ describe('useBidaliWebViewScreen (web)', () => {
 
         const { result } = renderHook(() => useBidaliWebViewScreen())
 
-        expect(result.current.url).toContain('peraBidaliBalances=')
+        expect(result.current.url).toContain('#peraBidaliBalances=')
         expect(result.current.url).toContain(encodeURIComponent('"10"'))
         expect(result.current.url).toContain(encodeURIComponent('"5"'))
     })

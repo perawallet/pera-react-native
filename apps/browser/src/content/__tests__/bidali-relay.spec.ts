@@ -45,7 +45,7 @@ beforeEach(() => {
     window.history.replaceState(
         null,
         '',
-        `/?key=public-key&peraBidaliBalances=${balances}&peraBridgeToken=t1`,
+        `/?key=public-key&peraBridgeToken=t1#peraBidaliBalances=${balances}`,
     )
 })
 
@@ -57,7 +57,20 @@ describe('bidali-relay content script', () => {
 
         const params = new URLSearchParams(window.location.search)
         expect(params.has('peraBridgeToken')).toBe(false)
-        expect(params.has('peraBidaliBalances')).toBe(false)
+        expect(window.location.hash).toBe('')
+    })
+
+    it('leaves the rest of the fragment as it was', async () => {
+        window.history.replaceState(
+            null,
+            '',
+            '/?peraBridgeToken=t1#/cards?a=1%202&peraBidaliBalances=%7B%7D',
+        )
+        await loadScript()
+
+        handshake()
+
+        expect(window.location.hash).toBe('#/cards?a=1%202')
     })
 
     it('leaves the Bidali key, which native puts on the URL too', async () => {

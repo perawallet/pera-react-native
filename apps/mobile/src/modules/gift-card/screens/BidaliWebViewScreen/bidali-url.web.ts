@@ -14,8 +14,9 @@
 // (react-native-webview's inject API doesn't exist there — see the web
 // shims layer), so the balances native embeds inline in the provider JS
 // (buildBidaliProviderJS in useBidaliTransport.ts) are stamped onto the URL
-// instead. The content script (bidali-main.ts) parses `peraBidaliBalances`
-// back out with URLSearchParams and installs it as
+// instead. The balances go in the fragment, which is never sent to Bidali's
+// servers or their logs. The content script (bidali-main.ts) parses
+// `peraBidaliBalances` back out with URLSearchParams and installs it as
 // window.bidaliProvider.balances, so the shape here must match native's
 // balanceMap exactly.
 export type BuildBidaliUrlParams = {
@@ -34,12 +35,12 @@ export const buildBidaliUrl = ({
     balances = {},
     paymentCurrencies,
 }: BuildBidaliUrlParams): string => {
-    const url = `${baseUrl}?key=${apiKey}&${BALANCES_PARAM}=${encodeURIComponent(
-        JSON.stringify(balances),
-    )}`
-    return paymentCurrencies
-        ? `${url}&${CURRENCIES_PARAM}=${encodeURIComponent(
+    const query = paymentCurrencies
+        ? `?key=${apiKey}&${CURRENCIES_PARAM}=${encodeURIComponent(
               JSON.stringify(paymentCurrencies),
           )}`
-        : url
+        : `?key=${apiKey}`
+    return `${baseUrl}${query}#${BALANCES_PARAM}=${encodeURIComponent(
+        JSON.stringify(balances),
+    )}`
 }
