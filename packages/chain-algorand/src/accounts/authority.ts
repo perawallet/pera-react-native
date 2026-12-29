@@ -13,7 +13,9 @@
 import {
     authorityOf,
     AuthorityTargetCategories,
+    canSignDirectly,
     hasSigningKeys,
+    isAccountKeyMissing,
     isHardwareWalletAccount,
     isMultisigAccount,
     type AccountAuthorityOps,
@@ -28,7 +30,7 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
 import { fetchAlgorandRekeyedAddresses } from './discovery'
-import { hasLocalCoSigner } from './multisig-participants'
+import { canReachThreshold } from './multisig-participants'
 import { getAlgorandAuthAccount } from './signer-resolution'
 import {
     algorandAddressOf,
@@ -124,7 +126,8 @@ const isEligibleHardwareTarget = (
 /**
  * Requires one signable participant, not `threshold` of them: signing is
  * propose-based, so one local participant can propose and the rest are
- * collected from co-signers. Zero would permanently lock the source account.
+ * collected from co-signers. Zero, or too many slots whose key is known to be
+ * lost, would permanently lock the source account.
  */
 const isEligibleSharedTarget = (
     target: WalletAccount,
@@ -135,7 +138,7 @@ const isEligibleSharedTarget = (
     if (isCurrentOrSelf(target, source, scope)) return false
     if (!isMultisigAccount(target)) return false
     if (isDelegated(target, scope)) return false
-    return hasLocalCoSigner(target, accounts)
+    return canReachThreshold(target, accounts)
 }
 
 /**
@@ -186,6 +189,7 @@ const isEligibleTarget = (
     accounts: WalletAccount[],
     scope: ChainScope,
 ): boolean => {
+    if (isAccountKeyMissing(target, ALGORAND_CHAIN_ID)) return false
     switch (kindId) {
         case AlgorandAuthorityTargetKinds.standard: {
             return isEligibleStandardTarget(target, source, scope)
@@ -258,6 +262,15 @@ const TARGET_KINDS: readonly AuthorityTargetKind[] = [
     },
 ]
 
+const canSignForItself = (
+    account: WalletAccount,
+    accounts: WalletAccount[],
+): boolean =>
+    isMultisigAccount(account)
+        ? canReachThreshold(account, accounts)
+        : canSignDirectly(account) &&
+          !isAccountKeyMissing(account, ALGORAND_CHAIN_ID)
+
 export const algorandAuthority: AccountAuthorityOps = {
     capability: 'rekey',
     fetchDelegatedAddresses: (authorityAddress, scope) =>
@@ -269,6 +282,7 @@ export const algorandAuthority: AccountAuthorityOps = {
     isDelegated,
     accountsDelegatedTo,
     isEligibleTarget,
+    canSignForItself,
     canSignProgram,
     isAuthorityDowngrade,
 }

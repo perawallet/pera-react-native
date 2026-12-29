@@ -142,7 +142,7 @@ export const TransactionConfirmationScreen = () => {
                     )}
                     <ConfirmAction
                         title={t('common.slide_to_confirm.label')}
-                        onConfirm={handleConfirm}
+                        onConfirm={() => void handleConfirm()}
                         isLoading={isSigning}
                         isDisabled={
                             !!recipientWarning ||

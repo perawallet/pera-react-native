@@ -85,6 +85,16 @@ import {
 import { BASE, ETHEREUM, evmScopeOf } from '../../__tests__/evm-chains'
 import { opStackOracleResponder, unsignedEncodingOf } from './op-stack-oracle'
 
+// Without a key the client leaves Pera's proxy out of its URLs.
+vi.mock('@perawallet/wallet-core-config', async importOriginal => {
+    const original =
+        await importOriginal<typeof import('@perawallet/wallet-core-config')>()
+    return {
+        ...original,
+        config: { ...original.config, backendAPIKey: 'test-api-key' },
+    }
+})
+
 const SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const BYTES = hexToBytes(VIEM_TRANSFER_NONCE_0)
 const HASH = keccak256(VIEM_TRANSFER_NONCE_0)
@@ -520,16 +530,25 @@ describe('Ethereum broadcaster adapter', () => {
     })
 
     describe('submit transport', () => {
+        const INTENT_KEY = {
+            kind: 'send',
+            sender: SENDER,
+            receiver: '0xb',
+            assetId: 'native',
+            baseUnits: '1',
+        } as const
+
         it('records an open pipeline row with the nonce and sender, then returns the hash', async () => {
             useRpc()
 
             const result = await adapter
                 .createSubmitTransport(SCOPE)
-                .send(signedTransactions, SOURCE)
+                .send(signedTransactions, { ...SOURCE, intentKey: INTENT_KEY })
 
             expect(result).toEqual({ type: 'submitted', txIds: [HASH] })
             expect(await getOpenSubmissionAttempts({ db })).toMatchObject([
                 {
+                    intentKey: INTENT_KEY,
                     txIds: [HASH],
                     flow: 'pipeline',
                     nonce: 0,
@@ -1131,7 +1150,7 @@ describe('Ethereum broadcaster adapter', () => {
                     responses: {
                         eth_sendRawTransaction: new EvmRpcErrorFixture(
                             -32000,
-                            'transaction underpriced',
+                            'insufficient funds',
                         ),
                     },
                 }),
@@ -1141,21 +1160,11 @@ describe('Ethereum broadcaster adapter', () => {
                 createEvmBroadcasterAdapter(context, ETHEREUM).submit(SCOPE, [
                     BYTES,
                 ]),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
-        })
-
-        it('reads an internal error from the only node as an unknown outcome', async () => {
-            useRpc({
-                eth_sendRawTransaction: new EvmRpcErrorFixture(
-                    -32603,
-                    'internal error',
-                ),
-                eth_getTransactionByHash: null,
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: true,
+                nodeError: { code: EvmErrorCode.INSUFFICIENT_FUNDS },
             })
-
-            await expect(
-                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
         })
 
         it("keeps the first node's refusal as rejected-by-node and never asks the second", async () => {
@@ -1263,7 +1272,10 @@ describe('Ethereum broadcaster adapter', () => {
 
             await expect(
                 submitEthereumTransactions(client(), [BYTES], ETHEREUM),
-            ).rejects.toMatchObject({ classification: 'unknown-outcome' })
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: true,
+            })
         })
     })
 
@@ -1291,26 +1303,120 @@ describe('Ethereum broadcaster adapter', () => {
             ).rejects.toMatchObject({ isUnanswered: true })
         })
 
+        const answerWith = (code: number, message: string) =>
+            useRpc({
+                eth_sendRawTransaction: new EvmRpcErrorFixture(code, message),
+            })
+
         it.each([
             [
-                'a gateway answering 500 with a verdict in the body',
-                () => new HttpResponse('insufficient funds', { status: 500 }),
-                EvmErrorCode.INSUFFICIENT_FUNDS,
-            ],
-            [
-                'a rate limit',
-                () => new HttpResponse(null, { status: 429 }),
+                'an HTTP rate limit',
+                () => failWith(() => new HttpResponse(null, { status: 429 })),
                 EvmErrorCode.RATE_LIMITED,
             ],
-        ])('is answered for %s', async (_name, respond, code) => {
-            failWith(respond)
+            [
+                'a JSON-RPC rate limit',
+                () => answerWith(-32005, 'limit exceeded'),
+                EvmErrorCode.RATE_LIMITED,
+            ],
+            [
+                'an internal node error',
+                () => answerWith(-32603, 'internal error'),
+                EvmErrorCode.UNKNOWN,
+            ],
+            [
+                'an unavailable node resource',
+                () => answerWith(-32002, 'resource unavailable'),
+                EvmErrorCode.UNKNOWN,
+            ],
+            [
+                'an HTTP 400 with nothing readable',
+                () => failWith(() => new HttpResponse(null, { status: 400 })),
+                EvmErrorCode.UNKNOWN,
+            ],
+        ])('is unanswered for %s', async (_name, arrange, code) => {
+            arrange()
 
             await expect(
                 submitEthereumTransactions(client(), [BYTES], ETHEREUM),
             ).rejects.toMatchObject({
-                isUnanswered: false,
+                classification: 'unknown-outcome',
+                isUnanswered: true,
                 nodeError: { code },
             })
+        })
+
+        it.each([
+            [
+                'a gateway answering 500 with a verdict in the body',
+                () =>
+                    failWith(
+                        () =>
+                            new HttpResponse('insufficient funds', {
+                                status: 500,
+                            }),
+                    ),
+            ],
+            [
+                'an internal error that carries a refusal',
+                () => answerWith(-32603, 'insufficient funds'),
+            ],
+        ])('is answered for %s', async (_name, arrange) => {
+            arrange()
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: false,
+                nodeError: { code: EvmErrorCode.INSUFFICIENT_FUNDS },
+            })
+        })
+
+        const PROXY_RPC = 'https://mainnet.api.perawallet.app/api/v3/evm/1/rpc'
+        const submitOver = (...urls: string[]) =>
+            submitEthereumTransactions(
+                createEvmClient(
+                    SCOPE,
+                    {
+                        ...testChainContext(),
+                        getEndpoints: () => ({ mainnet: urls }),
+                    },
+                    ETHEREUM,
+                ),
+                [BYTES],
+                ETHEREUM,
+            )
+        const refuseAtProxy = (status: number) =>
+            http.post(PROXY_RPC, () => new HttpResponse(null, { status }))
+
+        it.each([401, 403])(
+            'is answered when the Pera proxy refuses the request with %i',
+            async status => {
+                server.use(refuseAtProxy(status))
+
+                await expect(submitOver(PROXY_RPC)).rejects.toMatchObject({
+                    isUnanswered: false,
+                    nodeError: { code: EvmErrorCode.UNKNOWN },
+                })
+            },
+        )
+
+        it('is unanswered when the Pera proxy refuses after another node never replied', async () => {
+            failWith(() => HttpResponse.error())
+            server.use(refuseAtProxy(403))
+
+            await expect(
+                submitOver(TEST_RPC_URL, PROXY_RPC),
+            ).rejects.toMatchObject({ isUnanswered: true })
+        })
+
+        it('is unanswered when a public node answers 403', async () => {
+            failWith(() => new HttpResponse(null, { status: 403 }))
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({ isUnanswered: true })
         })
 
         it('is answered when the node refused the transaction', async () => {

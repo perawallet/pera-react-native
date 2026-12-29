@@ -82,15 +82,30 @@ export type SyncItemState = {
     record?: Nullable<Record<string, unknown>>
     accountType?: Nullable<BackupItemKind>
     /** Account records only: every chain this device has held the account on. A
-     *  chain in `record` alone can also be one that failed to import. */
+     *  chain in `record` alone can also be one that failed to import. Empty on
+     *  an `IGNORED` item, legacy ones included, once the account was seen gone. */
     heldChains?: string[]
+    /** Account records only: not pushed yet, and written here over the backup's
+     *  watch record. A delete of that record was never about this account. */
+    isImportedOverWatch?: boolean
     /** SETTINGS only. Unlike every other type, a settings push is built from
      *  this document rather than from the device's current values, so a
      *  remote value this device could not apply is not overwritten by it. */
     settingsFields?: SettingsDocument
+    /** PASSKEY only. The backup's copy, as last sent or seen here, carries the
+     *  PRF inputs: `false` when they lack the seed of a main-key root. The
+     *  content hash leaves them out, so this is what sends them where they
+     *  are missing: a credential backed up before they existed, or one an
+     *  older build uploaded again without them. */
+    hasRemotePrf?: boolean
+    /** PASSKEY only. Epoch millis this device last marked the PRF inputs for
+     *  upload, which spaces the attempts. */
+    prfSentAt?: number
 }
 
-export type BackupSyncResult = 'SUCCESS' | 'FAILED'
+/** `INCOMPLETE`: the sync finished, but an account was left out because its key
+ *  could not be read, and the backup does not hold it. */
+export type BackupSyncResult = 'SUCCESS' | 'INCOMPLETE' | 'FAILED'
 
 export type SyncState = {
     backupId: BackupId

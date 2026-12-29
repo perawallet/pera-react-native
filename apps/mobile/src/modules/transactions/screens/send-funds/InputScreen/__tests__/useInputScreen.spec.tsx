@@ -152,6 +152,10 @@ const mockFeeQuery = vi.hoisted(() => ({
     calls: [] as { assetId?: string }[],
 }))
 
+const mockIsZeroAddress = vi.hoisted(() =>
+    vi.fn<(address: string) => boolean>(),
+)
+
 // useSendFeeQuery's own branching is pinned in its spec; here it stands on the
 // planner fee, as it does on Algorand, unless a test fails the estimate.
 vi.mock('@perawallet/wallet-core-transactions', async () => {
@@ -161,6 +165,9 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
         useSpendableBalanceQuery: vi.fn(),
         // Algorand routes opt-in sends through its send-flow adapter.
         sendFlowChainAdapters: { has: () => true },
+        transferChainAdapters: {
+            get: () => ({ isZeroAddress: mockIsZeroAddress }),
+        },
         useSendFeeQuery: (input: {
             senderAddress?: string
             assetId?: string
@@ -334,6 +341,7 @@ describe('useInputScreen', () => {
         mockAssetRefresh.isRefreshing = false
         mockFeeQuery.error = null
         mockFeeQuery.calls = []
+        mockIsZeroAddress.mockReturnValue(false)
         ;(useToast as Mock).mockReturnValue({ errorToast: mockErrorToast })
         ;(useSelectedAccount as Mock).mockReturnValue({
             id: 'test-account',
@@ -793,6 +801,22 @@ describe('useInputScreen', () => {
 
         expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
         expect(mockNavigate).not.toHaveBeenCalledWith('SelectDestination')
+    })
+
+    it('stays on the amount when the prefilled destination is the zero address', async () => {
+        mockSendFundsState.destination = 'RECEIVERADDR'
+        mockIsZeroAddress.mockReturnValue(true)
+
+        const { result } = renderHook(() => useInputScreen())
+        act(() => {
+            result.current.setCryptoValue('5')
+        })
+        await act(async () => {
+            await result.current.handleNext()
+        })
+
+        expect(mockIsZeroAddress).toHaveBeenCalledWith('RECEIVERADDR')
+        expect(mockNavigate).not.toHaveBeenCalled()
     })
 
     it('continues a resumed send to confirmation on its own once balances load', async () => {

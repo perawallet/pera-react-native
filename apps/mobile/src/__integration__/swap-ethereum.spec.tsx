@@ -354,6 +354,13 @@ const simulatedLoss = (assetAddress: string, amount: bigint) => ({
     amount: (-amount).toString(),
 })
 
+const simulatedEtherGain = (amount: bigint) => ({
+    asset_id: 'eip155:1/slip44:60',
+    standard: 'native' as const,
+    token_id: null,
+    amount: amount.toString(),
+})
+
 const simulatedAllowance = (amount: bigint) => ({
     contract: TOKEN.toLowerCase(),
     spender: ROUTER.toLowerCase(),
@@ -368,14 +375,19 @@ const uint256 = (value: bigint) =>
     `0x${value.toString(16).padStart(64, '0')}` as const
 
 /** A node that mines at once, and records what it was sent, in order. */
-const fakeNode = (allowance = 0n, balance: `0x${string}` = NODE_BALANCE) => {
+const fakeNode = (
+    allowance = 0n,
+    balance: `0x${string}` = NODE_BALANCE,
+    allowanceOnceSent = allowance,
+) => {
     const sent: ReturnType<typeof readRawEvmTransaction>[] = []
     server.use(
         ...evmRpcHandlers({
             rpcUrl: RPC_URL,
             responses: {
                 eth_getBalance: balance,
-                eth_call: uint256(allowance),
+                eth_call: () =>
+                    uint256(sent.length ? allowanceOnceSent : allowance),
                 eth_getTransactionCount: () => `0x${sent.length.toString(16)}`,
                 eth_sendRawTransaction: params => {
                     const transaction = readRawEvmTransaction(
@@ -1217,6 +1229,94 @@ describe('Flow: Swap from an Ethereum account', () => {
         ])
     })
 
+    // The first order is past its deadline, as one is when its approval mines
+    // slowly. The re-quote puts a live order in its place.
+    const expireFirstOrderThenReQuote = () => {
+        mockEthereumSwapOrder([APPROVE_TX, TOKEN_SWAP_TX], {
+            expiresAt: new Date(Date.now() - 1000).toISOString(),
+        })
+        const orders = { created: 0 }
+        server.use(
+            mockCreateSwapQuotes({
+                response: {
+                    results: [
+                        { ...tokenToEtherOffer, quote_id: 'quote-eth-2' },
+                    ],
+                },
+            }),
+        )
+        server.use(
+            http.post(`*${SWAP_ROUTER_PATH}quotes/`, () => {
+                mockEthereumSwapOrder([APPROVE_TX, TOKEN_SWAP_TX])
+                server.use(
+                    http.post(`*${SWAP_ROUTER_PATH}orders/`, () => {
+                        orders.created += 1
+                        return undefined
+                    }),
+                )
+                return undefined
+            }),
+        )
+        return orders
+    }
+
+    it('Given an order that expires while its approval is mined, when the swap runs, then it is quoted again and the swap goes out with no second approval', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode(0n, NODE_BALANCE, TOKEN_UNITS)
+        const { reports } = spyOnSwapSubmissionAndReports()
+        const orders = expireFirstOrderThenReQuote()
+
+        const outcome = await api.execute(tokenToEtherQuote())
+
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+        expect(orders.created).toBe(1)
+        expect(sent.map(({ to }) => lowerCased(to))).toEqual(
+            [TOKEN, ROUTER].map(lowerCased),
+        )
+        expect(sent.map(({ nonce }) => nonce)).toEqual([0, 1])
+        await waitFor(() => expect(reports).toHaveLength(2))
+        expect(reports).toEqual(
+            expect.arrayContaining([
+                { status: 'cancelled' },
+                {
+                    status: 'sent',
+                    transactions: [
+                        {
+                            chain: 'eip155:1',
+                            tx_hash: sent[1].hash,
+                            purpose: 'swap',
+                        },
+                    ],
+                },
+            ]),
+        )
+    })
+
+    it('Given an order that expires while its approval is mined and a lower price since, when the swap runs, then only the approval is sent and the user is asked again', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode(0n, NODE_BALANCE, TOKEN_UNITS)
+        const { reports } = spyOnSwapSubmissionAndReports()
+        const orders = expireFirstOrderThenReQuote()
+
+        const outcome = await api.execute({
+            ...tokenToEtherQuote(),
+            minimumAmountOut: new Decimal(
+                tokenToEtherOffer.destination_amount_minimum,
+            ).plus(1),
+        })
+
+        expect(outcome).toEqual({ kind: 'stale-quote', isApprovalSent: true })
+        expect(orders.created).toBe(0)
+        expect(sent.map(({ to }) => lowerCased(to))).toEqual([
+            lowerCased(TOKEN),
+        ])
+        await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
+    })
+
     it('Given XO answers a token swap with one transfer to its deposit address, when the swap runs, then only that transfer is sent and the order is tracked until payout', async () => {
         selectSender(ETHEREUM_SENDER)
         await seedSenderEther('10000000000000000000')
@@ -1315,7 +1415,10 @@ describe('Flow: Swap from an Ethereum account', () => {
                               [simulatedAllowance(TOKEN_UNITS)],
                           )
                         : simulationSuccessResponse(
-                              [simulatedLoss(TOKEN, TOKEN_UNITS)],
+                              [
+                                  simulatedLoss(TOKEN, TOKEN_UNITS),
+                                  simulatedEtherGain(1n),
+                              ],
                               [simulatedAllowance(0n)],
                           )
                 },

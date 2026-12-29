@@ -99,6 +99,7 @@ describe('useRevokeTokenApprovalMutation', () => {
         vi.clearAllMocks()
         transferChainAdapters.reset()
         transferChainAdapters.register({
+            isZeroAddress: () => false,
             chainId: SCOPE.chainId,
             build,
             getFeeEstimate: vi.fn(),

@@ -31,6 +31,7 @@ import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-alg
 import {
     SwapDestinationChainError,
     SwapDestinationNotReadyError,
+    SwapPartlySentError,
 } from '@packages/swaps/src/errors'
 import {
     useSwapExecution,
@@ -540,6 +541,24 @@ describe('useSwapExecution', () => {
         expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(result.current.status).toBe('success')
         expect(result.current.txIds).toEqual(['group-1-id', 'group-2-id'])
+    })
+
+    it('tells the caller a broadcast swap has not been seen to land', async () => {
+        resolveWith({
+            kind: 'success',
+            orderId: '1',
+            txIds: ['tx-1'],
+            isUnconfirmed: true,
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'success',
+            isPaidOutLater: false,
+            isUnconfirmed: true,
+        })
     })
 
     describe('haptics', () => {
@@ -1228,6 +1247,25 @@ describe('useSwapExecution', () => {
         )
     })
 
+    it('says part of the swap went through and marks it as not to be retried', async () => {
+        failWith({
+            phase: 'submission',
+            reason: 'partly-sent',
+            error: new SwapPartlySentError(['group-1-id']),
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'submission',
+            title: 'swap.execution.partly_sent_title',
+            message: 'swap.execution.partly_sent_body',
+            isPartlySent: true,
+        })
+    })
+
     it('carries the resolved title for a submission failure', async () => {
         failWith({
             phase: 'submission',
@@ -1409,6 +1447,18 @@ describe('useSwapExecution', () => {
             'swap.execution.simulation_refused_after_approval_single_body',
             'swap.execution.failed_title.swap',
         ],
+        [
+            { phase: 'prepare', reason: 'below-minimum' },
+            true,
+            'swap.execution.below_minimum_body',
+            'swap.execution.failed_title.prepare',
+        ],
+        [
+            { phase: 'prepare', reason: 'below-minimum', step: 'swap' },
+            false,
+            'swap.execution.below_minimum_after_approval_single_body',
+            'swap.execution.failed_title.swap',
+        ],
     ] as const)(
         'maps the refused simulation %o (provider choice: %s) to %s',
         async (failure, canChooseProvider, message, title) => {
@@ -1514,6 +1564,208 @@ describe('useSwapExecution', () => {
             expect(mockExecuteSwap).not.toHaveBeenCalled()
             expect(result.current.status).toBe('idle')
         })
+    })
+
+    describe('a quote that goes stale while its approval lands', () => {
+        const offer = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
+            makeQuote(quoteId, { fetchedAt: Date.now(), ...overrides })
+
+        const staleAfterApproval = async (
+            vars: ExecuteSwapVariables,
+        ): Promise<ExecuteSwapResult> => {
+            vars.onProgress('submitting')
+            return { kind: 'stale-quote', approvalTxId: '0xapproval' }
+        }
+
+        const runsOf = () =>
+            mockExecuteSwap.mock.calls.map(
+                ([vars]) => vars as ExecuteSwapVariables,
+            )
+
+        beforeEach(() => {
+            mockCreateQuotes.mockResolvedValue([offer('quote-new')])
+            mockExecuteSwap.mockImplementationOnce(staleAfterApproval)
+        })
+
+        it('runs the refreshed quote on the approval already sent', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+            expect(
+                runsOf().map(({ quote, approvalTxId }) => [
+                    quote.quoteId,
+                    approvalTxId,
+                ]),
+            ).toEqual([
+                ['quote-1', undefined],
+                ['quote-new', '0xapproval'],
+            ])
+            expect(mockConfirmed).toHaveBeenCalledOnce()
+            expect(mockRun.completed).toHaveBeenCalledOnce()
+            expect(mockRun.stopped).not.toHaveBeenCalled()
+        })
+
+        it('tells the funnel how the quote that ran last ended', async () => {
+            mockCreateQuotes.mockResolvedValue([
+                offer('quote-new', { routeKind: 'cross-chain' }),
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockRun.pending).toHaveBeenCalledWith('cross_chain')
+        })
+
+        it('asks for a fresh confirm when the new floor is below the confirmed one', async () => {
+            mockCreateQuotes.mockResolvedValue([
+                offer('quote-new', { minimumAmountOut: new Decimal('980') }),
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'stale-quote',
+                isApprovalSent: true,
+            })
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
+            expect(mockRun.stopped).toHaveBeenCalledWith('quote_expired')
+            expect(result.current.status).toBe('idle')
+        })
+
+        it('holds the refreshed floor to the confirmed quote, not an earlier refresh', async () => {
+            mockCreateQuotes.mockResolvedValueOnce([
+                offer('quote-raised', { minimumAmountOut: new Decimal('995') }),
+            ])
+            mockCreateQuotes.mockResolvedValueOnce([
+                offer('quote-new', { minimumAmountOut: new Decimal('992') }),
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            await act(async () => {
+                await result.current.execute(
+                    makeQuote('quote-1', { fetchedAt: Date.now() - 50_000 }),
+                )
+            })
+
+            expect(runsOf().map(({ quote }) => quote.quoteId)).toEqual([
+                'quote-raised',
+                'quote-new',
+            ])
+        })
+
+        it('asks the user after one refresh, however often the quote goes stale', async () => {
+            mockExecuteSwap.mockImplementationOnce(async () => ({
+                kind: 'stale-quote',
+            }))
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'stale-quote',
+                isApprovalSent: true,
+            })
+            expect(mockExecuteSwap).toHaveBeenCalledTimes(2)
+            expect(mockCreateQuotes).toHaveBeenCalledOnce()
+        })
+
+        it('asks for a fresh confirm when the re-quote fails', async () => {
+            mockCreateQuotes.mockRejectedValue(new Error('offline'))
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'stale-quote',
+                isApprovalSent: true,
+            })
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
+        })
+
+        it('lets the sheet close during the re-quote, running nothing more', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+            let canClose: Optional<boolean>
+            mockCreateQuotes.mockImplementation(async () => {
+                canClose = result.current.cancel()
+                return [offer('quote-new')]
+            })
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(canClose).toBe(true)
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
+            expect(mockRun.stopped).toHaveBeenCalledWith('cancelled')
+            expect(result.current.status).toBe('idle')
+        })
+
+        it('reads a throw before the second run submits as a failure to prepare', async () => {
+            mockExecuteSwap.mockRejectedValueOnce(new Error('decode failed'))
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase: 'prepare',
+                message: 'errors.general.body',
+                title: 'swap.execution.failed_title.prepare',
+            })
+            expect(mockRun.pending).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['quote-mismatch', true, 'swap.execution.provider_failed_body'],
+            [
+                'quote-mismatch',
+                false,
+                'swap.execution.provider_failed_single_body',
+            ],
+            ['unsupported-steps', true, 'swap.execution.provider_failed_body'],
+            ['no-signable-steps', true, 'swap.execution.provider_failed_body'],
+        ] as const)(
+            'never says nothing was signed for %s (provider choice: %s)',
+            async (reason, canChooseProvider, message) => {
+                mockExecuteSwap.mockImplementationOnce(async () => ({
+                    kind: 'failed',
+                    failure: { phase: 'prepare', reason },
+                }))
+                const { result } = renderHook(() =>
+                    useSwapExecution({ canChooseProvider }),
+                )
+
+                const outcome = await executeOnce(result.current.execute)
+
+                expect(outcome).toMatchObject({ kind: 'error', message })
+            },
+        )
+    })
+
+    it('leaves a stale quote with no approval to the caller', async () => {
+        resolveWith({ kind: 'stale-quote' })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toStrictEqual({ kind: 'stale-quote' })
+        expect(mockCreateQuotes).not.toHaveBeenCalled()
+    })
+
+    it('leaves a swap signed before it went stale to a fresh confirm', async () => {
+        resolveWith({ kind: 'stale-quote', isApprovalSent: true })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toStrictEqual({
+            kind: 'stale-quote',
+            isApprovalSent: true,
+        })
+        expect(mockCreateQuotes).not.toHaveBeenCalled()
+        expect(mockExecuteSwap).toHaveBeenCalledOnce()
     })
 
     it('clears the previous error when a new execution starts', async () => {

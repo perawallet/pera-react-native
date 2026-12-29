@@ -98,8 +98,11 @@ export const useRemoveAccount = () => {
         }
         if (tombstone) {
             try {
-                await deleteAccountKeys(tombstone, useAccountsStore.getState())
-                tombstones.clearTombstone(tombstone.accountId)
+                const isFinished = await deleteAccountKeys(
+                    tombstone,
+                    useAccountsStore.getState(),
+                )
+                if (isFinished) tombstones.clearTombstone(tombstone.accountId)
             } catch (error) {
                 // The account is already gone, so failing the removal would be
                 // the bigger lie; the next boot finishes the delete.

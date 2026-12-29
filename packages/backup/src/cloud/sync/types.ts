@@ -140,6 +140,7 @@ export type BackupPasskey = {
     userId?: string
     userName?: string
     displayName?: string
+    prf?: PasskeyBackupPayload['prf']
     createdAt: number
 }
 

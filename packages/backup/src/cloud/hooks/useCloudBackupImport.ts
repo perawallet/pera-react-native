@@ -20,6 +20,7 @@ import {
     findPathHolder,
     hasCustody,
     isSameAddress,
+    requirePasskeyAnchorSeedIds,
     useAccountsStore,
     useImportAccount,
     useUpdateAccount,
@@ -87,6 +88,7 @@ import {
     type ImportSummary,
     type SyncImportFn,
 } from '../sync/types'
+import { restorePasskeyPrfRoots } from './useCloudBackupPasskeyImport'
 
 type ImportFailure = ImportSummary['failed'][number]
 
@@ -98,6 +100,7 @@ type ImportContext = Pick<
     ReturnType<typeof useKMS>,
     'keys' | 'hasSeedWithEntropy' | 'persistHDMasterKey'
 > & {
+    removeKeyAndChildren: (keyId: string) => Promise<void>
     adapter: BackupChainAdapter
     scope: ChainScope
     importAccount: ReturnType<typeof useImportAccount>
@@ -308,7 +311,12 @@ const importFromMnemonic = async (
  * base64 + entropy-driven import and is not yet interoperable.
  */
 const persistSeedFromBackup = async (
-    { adapter, persistHDMasterKey }: ImportContext,
+    {
+        adapter,
+        persistHDMasterKey,
+        removeKeyAndChildren,
+        abortIfStopped,
+    }: ImportContext,
     secretsPayload: { seed: string; entropy: string },
 ): Promise<{ seedKeyId: string; firstDerivedAddress: string }> => {
     if (secretsPayload.seed.length % 2 !== 0) {
@@ -322,12 +330,26 @@ const persistSeedFromBackup = async (
     }
     const entropy = hexToBytes(secretsPayload.entropy)
     const seedKeyId = generateOrderedUniqueId()
-    // `persistHDMasterKey` zeroes `rootKey`/`entropy` in a finally.
-    await persistHDMasterKey({ keyId: seedKeyId, rootKey, entropy })
-
-    return {
-        seedKeyId,
-        firstDerivedAddress: await adapter.seedReference(kmsCore, seedKeyId),
+    try {
+        // `persistHDMasterKey` zeroes `rootKey`/`entropy` in a finally.
+        await persistHDMasterKey({ keyId: seedKeyId, rootKey, entropy })
+        const firstDerivedAddress = await adapter.seedReference(
+            kmsCore,
+            seedKeyId,
+        )
+        // A wipe that began during the write emptied the keystore before the
+        // seed landed in it.
+        abortIfStopped()
+        return { seedKeyId, firstDerivedAddress }
+    } catch (error) {
+        // Always this call's own seed: the id was made above.
+        await removeKeyAndChildren(seedKeyId).catch(removalError =>
+            logger.error(
+                'useCloudBackupImport: a seed that must not stay could not be removed',
+                { seedKeyId, reason: toFailureReason(removalError) },
+            ),
+        )
+        throw error
     }
 }
 
@@ -408,6 +430,7 @@ const importSeeds = async (
                 await persistSeedFromBackup(context, secretsPayload)
             seedKeyIdByFirstDerivedAddress.set(firstDerivedAddress, seedKeyId)
         } catch (error) {
+            context.abortIfStopped()
             const reason = toFailureReason(error)
             logger.warn('useCloudBackupImport: failed to import HD seed', {
                 address,
@@ -994,7 +1017,12 @@ const useImportContext = (
 > => {
     const importAccount = useImportAccount(scope)
     const updateAccount = useUpdateAccount()
-    const { keys, hasSeedWithEntropy, persistHDMasterKey } = useKMS()
+    const {
+        keys,
+        hasSeedWithEntropy,
+        persistHDMasterKey,
+        removeKeyAndChildren,
+    } = useKMS({ getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds })
     // Reading the hook-subscribed snapshot would close over a single render's
     // account list, so back-to-back appends in the loop would clobber each
     // other. We always read+write the live store instead.
@@ -1006,6 +1034,7 @@ const useImportContext = (
             keys,
             hasSeedWithEntropy,
             persistHDMasterKey,
+            removeKeyAndChildren,
             importAccount,
             updateAccount,
             appendAccount: newAccount =>
@@ -1028,6 +1057,7 @@ const useImportContext = (
             keys,
             hasSeedWithEntropy,
             persistHDMasterKey,
+            removeKeyAndChildren,
             importAccount,
             updateAccount,
             setAccounts,
@@ -1050,7 +1080,7 @@ export const useCloudBackupImport = (
         ) => {
             const storedGroups = new Map<string, boolean>()
             const isStopped = () => isAborted?.() ?? false
-            return importBatch(
+            const summary = await importBatch(
                 {
                     ...context,
                     adapter: backupAdapterFor(context.scope.chainId),
@@ -1064,6 +1094,11 @@ export const useCloudBackupImport = (
                 accounts,
                 onProgress,
             )
+            // A wallet can arrive after the passkeys whose PRF secret it roots.
+            if (summary.imported > 0) {
+                await restorePasskeyPrfRoots(context.scope.chainId)
+            }
+            return summary
         },
         [context],
     )

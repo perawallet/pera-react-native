@@ -874,6 +874,15 @@ describe('isAccountRestorableFromLatestSync', () => {
         ).toBe(false)
     })
 
+    it('stays true for a backed up account when the key of another could not be read', () => {
+        expect(
+            isAccountRestorableFromLatestSync(
+                stateOf(standalone(), 'INCOMPLETE'),
+                ['ALGO'],
+            ),
+        ).toBe(true)
+    })
+
     it('is false for no addresses', () => {
         expect(
             isAccountRestorableFromLatestSync(stateOf(standalone()), []),

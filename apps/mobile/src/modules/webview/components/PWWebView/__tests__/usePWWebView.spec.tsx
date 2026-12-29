@@ -16,6 +16,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview'
 import { config } from '@perawallet/wallet-core-config'
 import { usePeraWebviewInterface } from '@modules/webview/hooks/usePeraWebviewInterface'
+import { suspendWebViews } from '@modules/webview/hooks/webViewSuspension'
 import { usePWWebView, type PWWebViewProps } from '../usePWWebView'
 
 const mocks = vi.hoisted(() => ({
@@ -113,6 +114,19 @@ describe('usePWWebView', () => {
         const { result } = renderHook(() => usePWWebView(baseProps))
 
         expect(result.current.pageUrl).toBe('https://good.xyz/landing')
+    })
+
+    it('takes the page down while its site data is being cleared', async () => {
+        const { result } = renderHook(() => usePWWebView(baseProps))
+        let resume: () => void = () => {}
+
+        await act(async () => {
+            resume = await suspendWebViews()
+        })
+        expect(result.current.isSuspended).toBe(true)
+
+        act(() => resume())
+        expect(result.current.isSuspended).toBe(false)
     })
 
     it('hands a custom message over with the posting frame it came from', () => {

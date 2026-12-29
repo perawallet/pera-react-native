@@ -80,6 +80,7 @@ import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
 import { useLanguage } from '@hooks/useLanguage'
+import { useRepeatSendGate } from '../useRepeatSendGate'
 import { useSendTotal, type UseSendTotalResult } from './useSendTotal'
 import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
 import { useNetworkStatus } from '@modules/network'
@@ -105,7 +106,7 @@ type useTransactionConfirmationScreenResult = {
     TrailingSection: Optional<ComponentType<SendTrailingSectionProps>>
     openNote: () => void
     openRecipientAddress: () => void
-    handleConfirm: () => void
+    handleConfirm: () => Promise<void>
     isCollectible: boolean
     isReady: boolean
     isCloseAccount: boolean
@@ -163,6 +164,7 @@ export const useTransactionConfirmationScreen =
         const selectedAccount = useSelectedAccount()
         const { errorToast } = useToast()
         const { request: requestBottomSheet } = useBottomSheet()
+        const { confirmRepeatSend } = useRepeatSendGate()
 
         const selectedAddress = selectedAccount
             ? chainAccountOf(selectedAccount, scope.chainId)?.address
@@ -461,17 +463,17 @@ export const useTransactionConfirmationScreen =
             }
         }, [isFocused, refreshFee])
 
-        const handleConfirm = () => {
+        const handleConfirm = async () => {
             if (isRecipientInfoPending || recipientSafety.isConfirmBlocked) {
                 return
             }
 
             if (
-                !selectedAccount ||
+                !selectedAddress ||
                 !selectedAssetId ||
                 !destination ||
                 !reviewedAmount ||
-                !asset
+                !baseUnitAmount
             ) {
                 errorToast(
                     t('errors.transaction.title'),
@@ -501,9 +503,20 @@ export const useTransactionConfirmationScreen =
                 return
             }
 
+            setIsSigning(true)
+            const isConfirmed = await confirmRepeatSend({
+                sender: selectedAddress,
+                receiver: destination,
+                assetId: selectedAssetId,
+                baseUnits: baseUnitAmount.toFixed(),
+            })
+            if (!isConfirmed || !navigation.isFocused()) {
+                setIsSigning(false)
+                return
+            }
+
             if (isMaxNativeSend) setAmount(reviewedAmount)
             setConfirmedMaxFee(maxFeeAmount)
-            setIsSigning(true)
             navigation.navigate('TransactionProcessing')
         }
 

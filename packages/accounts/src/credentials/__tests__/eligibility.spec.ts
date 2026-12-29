@@ -25,6 +25,7 @@ import {
     FIXTURE_CHAIN_ID,
     fixtureCodec,
     testHdPath,
+    FOUR_LEVEL_HD_PATH,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { HdIndex, WalletAccount } from '../../models'
@@ -57,6 +58,7 @@ import {
     findPathHolder,
     hardwareJoinCandidates,
     hdDiscoveryChains,
+    hdPathOn,
     hdPathsOf,
     isEnabledByDefault,
     preferDefaultChain,
@@ -889,4 +891,75 @@ describe('default chains', () => {
     test('prefers nothing from no candidates', () => {
         expect(preferDefaultChain([])).toBeUndefined()
     })
+})
+
+describe('hdPathOn', () => {
+    const ALGORAND = 'algorand' as ChainId
+
+    beforeEach(() => {
+        registerChainFamilies()
+    })
+
+    const evmEntry = { address: EVM_KEY_ADDRESS, keyPairId: 'k' }
+    const hdAt = (index: HdIndex) =>
+        buildTestAccount(
+            { ...TEST_CUSTODY.hd, hd: index },
+            { [ETHEREUM]: evmEntry, [BASE]: evmEntry },
+        )
+
+    test.each([
+        ['the first account', { account: 0, keyIndex: 0 }, "0'/0/0"],
+        ['a second account', { account: 1, keyIndex: 0 }, "1'/0/0"],
+        ['a later key index', { account: 0, keyIndex: 3 }, "0'/0/3"],
+    ])('is the chain path at the position of %s', (_name, index, tail) => {
+        const account = hdAt(index)
+
+        expect(hdPathOn(account, ETHEREUM)).toBe(`m/44'/60'/${tail}`)
+        expect(hdPathOn(account, BASE)).toBe(`m/44'/60'/${tail}`)
+    })
+
+    test('is undefined on a chain the account is not enabled on', () => {
+        expect(
+            hdPathOn(hdAt({ account: 0, keyIndex: 0 }), POLYGON),
+        ).toBeUndefined()
+    })
+
+    test('is undefined on an unregistered chain', () => {
+        registerChainFamilies([ALGORAND])
+
+        expect(
+            hdPathOn(hdAt({ account: 0, keyIndex: 0 }), ETHEREUM),
+        ).toBeUndefined()
+    })
+
+    test('is undefined when the chain declares no HD path', () => {
+        registerChainFamilies(undefined, [], {
+            hdPaths: new Map([[ETHEREUM, []]]),
+        })
+
+        expect(
+            hdPathOn(hdAt({ account: 0, keyIndex: 0 }), ETHEREUM),
+        ).toBeUndefined()
+    })
+
+    test('is undefined for a position the chain path cannot hold', () => {
+        registerChainFamilies(undefined, [], {
+            hdPaths: new Map([[ETHEREUM, [FOUR_LEVEL_HD_PATH]]]),
+        })
+
+        expect(
+            hdPathOn(hdAt({ account: 0, keyIndex: 2 }), ETHEREUM),
+        ).toBeUndefined()
+    })
+
+    test.each(['hardware', 'watch', 'multisig', 'local', 'explicit'] as const)(
+        'is undefined for %s custody',
+        custody => {
+            const account = buildTestAccount(TEST_CUSTODY[custody], {
+                [ETHEREUM]: evmEntry,
+            })
+
+            expect(hdPathOn(account, ETHEREUM)).toBeUndefined()
+        },
+    )
 })

@@ -22,6 +22,7 @@ export const SECRET_PRODUCERS: readonly string[] = [
     'deriveBackupChildKeys',
     'deriveBackupKeys',
     'deriveBackupMasterKey',
+    'deriveBackupSyncReplyKey',
     'deriveBiometricKey',
     'deriveBip39Seed',
     'deriveLegacyPasskeyCredentialFromMainKey',

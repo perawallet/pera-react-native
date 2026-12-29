@@ -208,6 +208,9 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
     // bitmap under memory pressure, so the "instant re-reveal" isn't guaranteed
     // — it then degrades gracefully via the image's onError → failSecureImage.
     const [secureView, setSecureView] = useState<Nullable<SecureView>>(null)
+    // The image can fail while the PIN prompt is open.
+    const secureViewRef = useRef(secureView)
+    secureViewRef.current = secureView
     const [isRevealed, setIsRevealed] = useState(false)
     const secureImageUrl = secureView?.url ?? null
     const isSecureImageLoading = secureView?.isLoading ?? false
@@ -235,7 +238,7 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         }
     }, [])
 
-    // Synchronous re-entry guard for the first reveal. The button's `disabled`
+    // Synchronous re-entry guard for the reveal. The button's `disabled`
     // only takes effect after a re-render and `cardDetails.isPending` on the
     // closure doesn't flip until then either, so a same-tick double-tap could
     // otherwise fire `mutateAsync` twice and spend two single-use tokens.
@@ -262,16 +265,19 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
             setIsRevealed(false)
             return
         }
-        // Already fetched earlier this visit: show it without re-fetching.
-        if (secureView != null) {
-            setIsRevealed(true)
-            return
-        }
-        // First reveal this visit: fetch the single-use secure view. Guard
-        // re-entry so a same-tick double-tap can't spend two tokens.
+        // Guard re-entry so a same-tick double-tap can't stack two PIN sheets
+        // or spend two tokens.
         if (isFetchingRevealRef.current) return
         isFetchingRevealRef.current = true
         try {
+            if (!(await requirePinVerification()) || !isMountedRef.current) {
+                return
+            }
+            // Already fetched earlier this visit: show it without re-fetching.
+            if (secureViewRef.current != null) {
+                setIsRevealed(true)
+                return
+            }
             const view = await cardDetails.mutateAsync({
                 customCss: SECURE_CARD_IMAGE_CSS,
             })
@@ -292,8 +298,8 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         }
     }, [
         isRevealed,
-        secureView,
         cardDetails,
+        requirePinVerification,
         showError,
         clearLoadTimeout,
         failSecureImage,

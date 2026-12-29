@@ -26,6 +26,12 @@ vi.mock('../../api', async importOriginal => ({
     deleteItem: (...a: unknown[]) => deleteItem(...a),
 }))
 
+const isAccountsListTrusted = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    isAccountsStoreTrustedForDeletion: isAccountsListTrusted,
+}))
+
 import { type WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Contact } from '@perawallet/wallet-core-contacts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -37,19 +43,23 @@ import {
 } from '../../crypto/itemPayload'
 import { createItemKeyHasher } from '../../crypto/itemKeyHash'
 import {
+    BackupAccountType,
     BackupItemStatus,
     BackupItemType,
     DeltaOperation,
     accountRecordItemKey,
+    accountItemKey,
     contactItemKey,
     contactRecordItemKey,
     createEmptySyncState,
     isAddressBackedUp,
     passkeyItemKey,
     passkeySecretsItemKey,
+    secretsItemKey,
     settingsItemKey,
     SETTINGS_ITEM_ID,
     type AccountRecordPayload,
+    type BackupItemKind,
     type SyncState,
 } from '../../models'
 import { reconcileSettings } from '../reconcileSettings'
@@ -58,12 +68,15 @@ import { serializeAccountForBackup } from '../serializeAccountForBackup'
 import { itemContentHash } from '../itemContentHash'
 import { MAX_IMPORT_ATTEMPTS } from '../importRetry'
 import { pullBackupDeltas } from '../pullBackupDeltas'
-import { keepAccountInBackup } from '../reviewActions'
+import { markAccountForBackup, keepAccountInBackup } from '../reviewActions'
 import { syncBackup } from '../syncBackup'
 import type { SyncEngineDeps } from '../types'
-import { BackupSyncAbortedError } from '../types'
+import { BackupPushIncompleteError, BackupSyncAbortedError } from '../types'
 import { TEST_SETTINGS } from './testSettings'
-import { registerFakeBackupAdapter } from '../../../__tests__/fakeBackupAdapter'
+import {
+    FakeBackupKinds,
+    registerFakeBackupAdapter,
+} from '../../../__tests__/fakeBackupAdapter'
 import {
     registerAlgorandAccountsAdapter,
     registerEthereumAccountsAdapter,
@@ -212,6 +225,167 @@ describe('syncBackup', () => {
         const next = await syncBackup(deps(), withSyncedSettings(state))
         expect(fetchDelta).not.toHaveBeenCalled()
         expect(next.lastSyncResult).toBe('SUCCESS')
+    })
+
+    describe('when an account key cannot be read', () => {
+        const local: WalletAccount = {
+            id: 's',
+            custody: { kind: 'local', seed: null },
+            chains: { algorand: { address: 'S', keyPairId: 'k' } },
+        }
+        const known = (items: SyncState['items'] = {}) => {
+            const state = createEmptySyncState('b')
+            state.items = items
+            state.lastKnownBackupHash = 'g'
+            state.lastSyncedAt = 5
+            return withSyncedSettings(state)
+        }
+        const skipping = (account: WalletAccount) => ({
+            ...deps(),
+            listAccounts: () => [account],
+            serializeAccount: async () => null,
+        })
+        const manifest = (backupGlobalHash: string) =>
+            fetchManifest.mockResolvedValue({
+                backupGlobalHash,
+                lastSeq: 0,
+                items: {},
+            })
+
+        it.each([
+            ['nothing changed', 'g'],
+            ['the backup changed', 'g2'],
+        ])('ends incomplete when %s', async (_name, hash) => {
+            manifest(hash)
+            fetchDelta.mockResolvedValue([])
+
+            const next = await syncBackup(skipping(local), known(), 10)
+
+            expect(next.lastSyncResult).toBe('INCOMPLETE')
+            expect(next.lastSyncedAt).toBe(5)
+            expect(isAddressBackedUp(next, 'S')).toBe(false)
+        })
+
+        const held = () => ({
+            type: BackupItemType.ACCOUNT,
+            knownVer: 1,
+            baseVer: 1,
+            isDirty: false,
+            status: BackupItemStatus.ACTIVE,
+            lastRemoteHash: 'r',
+            localContentHash: 'h',
+            localUpdatedAt: 1,
+            address: 'S',
+        })
+        const record = {
+            ...held(),
+            addresses: ['S'],
+            record: {
+                formatVersion: 2,
+                customName: null,
+                updatedAt: 1,
+                chains: [
+                    {
+                        chain: 'algorand',
+                        type: FakeBackupKinds.standalone,
+                        address: 'S',
+                    },
+                ],
+            },
+        }
+        const RECORD = recordKey('S')
+        const SECRET = secretsItemKey(hashAddress('S'))
+        const LEGACY = accountItemKey(hashAddress('S'))
+        const gone = { status: BackupItemStatus.IGNORED }
+
+        it.each<[string, SyncState['items'], string]>([
+            [
+                'the backup already holds it',
+                { [RECORD]: record, [SECRET]: held() },
+                'SUCCESS',
+            ],
+            [
+                'the user left it out',
+                { [RECORD]: { ...record, ...gone } },
+                'SUCCESS',
+            ],
+            [
+                'it was deleted elsewhere before it was imported here',
+                { [RECORD]: { ...record, ...gone, heldChains: [] } },
+                'INCOMPLETE',
+            ],
+            [
+                'the user left it out before records existed',
+                { [LEGACY]: { ...held(), ...gone } },
+                'SUCCESS',
+            ],
+            [
+                'the backup holds it without its secret',
+                { [RECORD]: record },
+                'INCOMPLETE',
+            ],
+            [
+                'only its old legacy item is gone',
+                { [LEGACY]: { ...held(), ...gone }, [RECORD]: record },
+                'INCOMPLETE',
+            ],
+        ])('judges the backup when %s', async (_name, items, result) => {
+            for (const hash of ['g', 'g2']) {
+                manifest(hash)
+                fetchDelta.mockResolvedValue([])
+
+                const next = await syncBackup(
+                    skipping(local),
+                    known({ ...items }),
+                    10,
+                )
+
+                expect(next.lastSyncResult).toBe(result)
+                expect(next.lastSyncedAt).toBe(result === 'SUCCESS' ? 10 : 5)
+            }
+        })
+
+        it('succeeds for a joint account stored without its parameters', async () => {
+            manifest('g')
+
+            const next = await syncBackup(
+                skipping({ ...local, custody: { kind: 'multisig' } }),
+                known(),
+                10,
+            )
+
+            expect(next.lastSyncResult).toBe('SUCCESS')
+            expect(next.lastSyncedAt).toBe(10)
+        })
+
+        it('succeeds when the account is on no chain the backup carries', async () => {
+            manifest('g')
+
+            const next = await syncBackup(
+                skipping({ ...local, chains: {} }),
+                known(),
+                10,
+            )
+
+            expect(next.lastSyncResult).toBe('SUCCESS')
+        })
+
+        it.each(['INCOMPLETE', 'FAILED'] as const)(
+            'stays %s after a pull, which reads no key',
+            async result => {
+                manifest('g2')
+                fetchDelta.mockResolvedValue([])
+
+                const next = await pullBackupDeltas(
+                    deps(),
+                    { ...known(), lastSyncResult: result },
+                    10,
+                )
+
+                expect(next.lastSyncResult).toBe(result)
+                expect(next.lastSyncedAt).toBe(5)
+            },
+        )
     })
 
     // Retention pruned past this device's cursor. The manifest is the only
@@ -1912,5 +2086,871 @@ describe('a run stopped partway through an import', () => {
         })
 
         expect(resumed.items[CONTACT]).toBeUndefined()
+    })
+})
+
+describe('syncBackup for an account another device deleted from the backup', () => {
+    const KEY = recordKey('S')
+    const SECRET_KEY = secretsItemKey(hashAddress('S'))
+    const account: WalletAccount = {
+        id: 's',
+        custody: { kind: 'local', seed: null },
+        chains: { algorand: { address: 'S', keyPairId: 'k' } },
+    }
+    const syncWith = (
+        state: SyncState,
+        accounts: WalletAccount[],
+        overrides: Partial<SyncEngineDeps> = {},
+    ) =>
+        syncBackup(
+            {
+                ...deps(),
+                listAccounts: () => accounts,
+                serializeAccount: a =>
+                    serializeAccountForBackup(a, {
+                        chainId: 'algorand',
+                        updatedAt: 1,
+                        hashAddress,
+                        resolveMnemonic: async () => 'words',
+                    }),
+                ...overrides,
+            },
+            state,
+        )
+    const pushedKeys = (): string[] =>
+        batchUpsertItems.mock.calls.flatMap(([, , request]) =>
+            request.items.map((entry: { key: string }) => entry.key),
+        )
+    // As the server sends it: `ver` is the deleted item's own.
+    const deliverDelete = (keys = [KEY, SECRET_KEY], ver = 1) => {
+        fetchManifest.mockResolvedValue({
+            backupGlobalHash: 'g2',
+            lastSeq: 20,
+            items: {},
+        })
+        fetchDelta.mockResolvedValueOnce(
+            keys.map((key, index) => ({
+                seq: 10 + index,
+                key,
+                type: BackupItemType.ACCOUNT,
+                ver,
+                status: BackupItemStatus.IGNORED,
+                op: DeltaOperation.DELETE,
+                hash: null,
+            })),
+        )
+    }
+    const deletedElsewhere = async (held: WalletAccount[], keys?: string[]) => {
+        const synced = await syncWith(
+            withSyncedSettings(createEmptySyncState('b')),
+            held,
+        )
+        deliverDelete(keys)
+        const deleted = await syncWith(synced, held)
+        batchUpsertItems.mockClear()
+        expect(isAddressBackedUp(deleted, 'S')).toBe(false)
+        return deleted
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        isAccountsListTrusted.mockReturnValue(true)
+        registerFakeBackupAdapter()
+        fetchManifest.mockResolvedValue({
+            backupGlobalHash: 'g',
+            lastSeq: 20,
+            items: {},
+        })
+        fetchDelta.mockResolvedValue([])
+        batchUpsertItems.mockImplementation(async (_b, _d, request) => ({
+            results: request.items.map((entry: { key: string }) => ({
+                key: entry.key,
+                result: UpsertResult.OK,
+                new_ver: 1,
+                seq: null,
+            })),
+        }))
+    })
+
+    it('leaves it out of the backup while it stays on this device', async () => {
+        const next = await syncWith(await deletedElsewhere([account]), [
+            account,
+        ])
+
+        expect(pushedKeys()).toEqual([])
+        expect(isAddressBackedUp(next, 'S')).toBe(false)
+    })
+
+    it('leaves it out when state saved before the held chains were noted has no word on it', async () => {
+        const state = await deletedElsewhere([account])
+        delete state.items[KEY].heldChains
+
+        await syncWith(await syncWith(state, [account]), [account])
+
+        expect(pushedKeys()).toEqual([])
+    })
+
+    it('leaves it out after a sync that could not read its key', async () => {
+        const unread = await syncWith(
+            await deletedElsewhere([account]),
+            [account],
+            { serializeAccount: async () => null },
+        )
+
+        await syncWith(unread, [account])
+
+        expect(pushedKeys()).toEqual([])
+    })
+
+    it.each([
+        ['removed here and imported again', [account]],
+        ['imported here for the first time', []],
+    ])('backs it up with its key once it is %s', async (_name, held) => {
+        const gone = await syncWith(await deletedElsewhere(held), [])
+
+        const next = await syncWith(gone, [account])
+
+        expect(pushedKeys().toSorted()).toEqual([KEY, SECRET_KEY].toSorted())
+        expect(isAddressBackedUp(next, 'S')).toBe(true)
+    })
+
+    describe('watched here, then imported from its recovery phrase', () => {
+        const watched: WalletAccount = {
+            id: 's',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'S' } },
+        }
+        const hdAccount: WalletAccount = {
+            id: 's',
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 0, keyIndex: 0 },
+            },
+            chains: { algorand: { address: 'S', keyPairId: 'k' } },
+        }
+        const HD_KEY = recordKey('SEED/0/0')
+        const readable: Partial<SyncEngineDeps> = {
+            serializeAccount: a =>
+                serializeAccountForBackup(a, {
+                    chainId: 'algorand',
+                    updatedAt: 1,
+                    hashAddress,
+                    resolveHd: async () => ({
+                        seedFirstDerivedAddress: 'SEED',
+                        publicKeyHex: 'aa',
+                        seedHex: 'bb',
+                        entropyHex: 'cc',
+                    }),
+                }),
+        }
+        const unreadable: Partial<SyncEngineDeps> = {
+            serializeAccount: async () => null,
+        }
+
+        it('backs up the imported account', async () => {
+            const deleted = await deletedElsewhere([watched])
+
+            const next = await syncWith(deleted, [hdAccount], readable)
+
+            expect(pushedKeys()).toContain(HD_KEY)
+            expect(next.lastSyncResult).toBe('SUCCESS')
+        })
+
+        it('ends incomplete while its key cannot be read', async () => {
+            const deleted = await deletedElsewhere([watched])
+
+            const next = await syncWith(deleted, [hdAccount], unreadable)
+
+            expect(next.lastSyncResult).toBe('INCOMPLETE')
+        })
+
+        it('succeeds with an unreadable key once its own record was left out', async () => {
+            const deleted = await syncWith(
+                await deletedElsewhere([watched]),
+                [hdAccount],
+                readable,
+            )
+            deleted.items[HD_KEY] = {
+                ...deleted.items[HD_KEY],
+                status: BackupItemStatus.IGNORED,
+            }
+
+            const next = await syncWith(deleted, [hdAccount], unreadable)
+
+            expect(next.lastSyncResult).toBe('SUCCESS')
+        })
+    })
+
+    it('ends incomplete while its key cannot be read after it is imported again', async () => {
+        const gone = await syncWith(await deletedElsewhere([account]), [])
+
+        const next = await syncWith(gone, [account], {
+            serializeAccount: async () => null,
+        })
+
+        expect(next.lastSyncResult).toBe('INCOMPLETE')
+    })
+
+    describe.each([
+        ['a sync', syncWith],
+        [
+            'a pull',
+            (state: SyncState, accounts: WalletAccount[]) =>
+                pullBackupDeltas(
+                    { ...deps(), listAccounts: () => accounts },
+                    state,
+                ),
+        ],
+    ])('when %s brings the deletion', (_name, bring) => {
+        const backedUp = async () =>
+            syncWith(withSyncedSettings(createEmptySyncState('b')), [account])
+
+        it('backs it up when it is imported before the next sync', async () => {
+            const synced = await backedUp()
+            deliverDelete()
+            const deleted = await bring(synced, [])
+            batchUpsertItems.mockClear()
+
+            const next = await syncWith(deleted, [account])
+
+            expect(pushedKeys().toSorted()).toEqual(
+                [KEY, SECRET_KEY].toSorted(),
+            )
+            expect(isAddressBackedUp(next, 'S')).toBe(true)
+        })
+
+        it('backs up one never read here when it is imported before the next sync', async () => {
+            deliverDelete()
+            const deleted = await bring(
+                withSyncedSettings(createEmptySyncState('b')),
+                [],
+            )
+
+            await syncWith(deleted, [account])
+
+            expect(pushedKeys().toSorted()).toEqual(
+                [KEY, SECRET_KEY].toSorted(),
+            )
+        })
+
+        it('leaves it out while it stays on this device', async () => {
+            const synced = await backedUp()
+            deliverDelete()
+            const deleted = await bring(synced, [account])
+            batchUpsertItems.mockClear()
+
+            await syncWith(deleted, [account])
+
+            expect(pushedKeys()).toEqual([])
+        })
+
+        it('leaves it out when the list it was missing from had failed to load', async () => {
+            const synced = await backedUp()
+            deliverDelete()
+            isAccountsListTrusted.mockReturnValue(false)
+            const deleted = await syncWith(await bring(synced, []), [])
+            isAccountsListTrusted.mockReturnValue(true)
+            batchUpsertItems.mockClear()
+
+            await syncWith(deleted, [account])
+
+            expect(pushedKeys()).toEqual([])
+        })
+    })
+
+    it('leaves it out when the list loads only after the sync has read it empty', async () => {
+        const deleted = await deletedElsewhere([account])
+        isAccountsListTrusted.mockReturnValue(false)
+        const synced = await syncWith(deleted, [], {
+            listPasskeys: async () => {
+                isAccountsListTrusted.mockReturnValue(true)
+                return []
+            },
+        })
+
+        await syncWith(synced, [account])
+
+        expect(pushedKeys()).toEqual([])
+    })
+
+    it('still backs it up on its return when a failed load came in between', async () => {
+        const gone = await syncWith(await deletedElsewhere([account]), [])
+        isAccountsListTrusted.mockReturnValue(false)
+        const unloaded = await syncWith(gone, [])
+        isAccountsListTrusted.mockReturnValue(true)
+
+        await syncWith(unloaded, [account])
+
+        expect(pushedKeys()).toContain(KEY)
+    })
+
+    it('backs it up when the sync after the import still receives the old deletion', async () => {
+        const gone = await syncWith(await deletedElsewhere([account]), [])
+        deliverDelete()
+
+        const next = await syncWith(gone, [account])
+
+        expect(pushedKeys().toSorted()).toEqual([KEY, SECRET_KEY].toSorted())
+        expect(isAddressBackedUp(next, 'S')).toBe(true)
+    })
+
+    describe('deleted here by a queued retry', () => {
+        const queued = async () => {
+            const state = await syncWith(
+                withSyncedSettings(createEmptySyncState('b')),
+                [account],
+            )
+            batchUpsertItems.mockClear()
+            for (const key of [KEY, SECRET_KEY])
+                state.items[key] = { ...state.items[key], pendingDelete: true }
+            deleteItem.mockResolvedValue({ seq: 21 })
+            return state
+        }
+
+        it('backs it up when it is imported before the next sync', async () => {
+            const deleted = await syncWith(await queued(), [])
+
+            await syncWith(deleted, [account])
+
+            expect(pushedKeys().toSorted()).toEqual(
+                [KEY, SECRET_KEY].toSorted(),
+            )
+        })
+
+        it('backs it up when the upload after the delete failed', async () => {
+            const state = await queued()
+            batchUpsertItems.mockRejectedValueOnce(new Error('offline'))
+            const failure = await syncWith(state, [watch]).catch(error => error)
+            expect(failure).toBeInstanceOf(BackupPushIncompleteError)
+            batchUpsertItems.mockClear()
+
+            await syncWith(failure.state, [watch, account])
+
+            expect(pushedKeys()).toEqual(
+                expect.arrayContaining([KEY, SECRET_KEY]),
+            )
+        })
+    })
+
+    describe('watched here, then imported with its key', () => {
+        const watched: WalletAccount = {
+            id: 's',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'S' } },
+        }
+        const hdAccount: WalletAccount = {
+            id: 's',
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 0, keyIndex: 0 },
+            },
+            chains: { algorand: { address: 'S', keyPairId: 'k' } },
+        }
+        const HD_KEY = recordKey('SEED/0/0')
+        const SEED_KEY = secretsItemKey(hashAddress('SEED'))
+        const withSeed: Partial<SyncEngineDeps> = {
+            serializeAccount: a =>
+                serializeAccountForBackup(a, {
+                    chainId: 'algorand',
+                    updatedAt: 1,
+                    hashAddress,
+                    resolveHd: async () => ({
+                        seedFirstDerivedAddress: 'SEED',
+                        publicKeyHex: 'aa',
+                        seedHex: 'bb',
+                        entropyHex: 'cc',
+                    }),
+                }),
+        }
+        const withLegacyTombstone = (
+            state: SyncState,
+            accountType: BackupItemKind,
+        ): SyncState => ({
+            ...state,
+            items: {
+                ...state.items,
+                [accountItemKey(hashAddress('S'))]: {
+                    type: BackupItemType.ACCOUNT,
+                    knownVer: 2,
+                    baseVer: 2,
+                    isDirty: false,
+                    status: BackupItemStatus.IGNORED,
+                    lastRemoteHash: null,
+                    localContentHash: null,
+                    localUpdatedAt: null,
+                    address: 'S',
+                    accountType,
+                },
+            },
+        })
+
+        it('leaves it out while it is still only watched', async () => {
+            await syncWith(await deletedElsewhere([watched], [KEY]), [watched])
+
+            expect(pushedKeys()).toEqual([])
+        })
+
+        it('backs up a single-key account with its key', async () => {
+            const next = await syncWith(
+                await deletedElsewhere([watched], [KEY]),
+                [account],
+            )
+
+            expect(pushedKeys().toSorted()).toEqual(
+                [KEY, SECRET_KEY].toSorted(),
+            )
+            expect(isAddressBackedUp(next, 'S')).toBe(true)
+        })
+
+        describe('before the deletion arrives', () => {
+            const watchedBackup = () =>
+                syncWith(withSyncedSettings(createEmptySyncState('b')), [
+                    watched,
+                ])
+            const pushedRecord = () =>
+                batchUpsertItems.mock.calls
+                    .flatMap(([, , request]) => request.items)
+                    .find((entry: { key: string }) => entry.key === KEY)
+
+            it('backs up a single-key account with its key', async () => {
+                const synced = await watchedBackup()
+                batchUpsertItems.mockClear()
+                deliverDelete([KEY])
+
+                const next = await syncWith(synced, [account])
+
+                expect(pushedKeys().toSorted()).toEqual(
+                    [KEY, SECRET_KEY].toSorted(),
+                )
+                expect(pushedRecord()).toMatchObject({ expected_ver: 0 })
+                expect(isAddressBackedUp(next, 'S')).toBe(true)
+            })
+
+            it('backs it up when a pull brings the deletion after an offline sync', async () => {
+                const synced = await watchedBackup()
+                batchUpsertItems.mockClear()
+                fetchManifest.mockRejectedValueOnce(new Error('offline'))
+                const onEditsStamped = vi.fn()
+                await expect(
+                    syncWith(synced, [account], { onEditsStamped }),
+                ).rejects.toThrow('offline')
+                deliverDelete([KEY])
+                const pulled = await pullBackupDeltas(
+                    { ...deps(), listAccounts: () => [account] },
+                    onEditsStamped.mock.calls[0][0],
+                )
+
+                const next = await syncWith(pulled, [account])
+
+                expect(isAddressBackedUp(next, 'S')).toBe(true)
+            })
+
+            it('backs it up when the deletion lands just before its upload', async () => {
+                const synced = await watchedBackup()
+                batchUpsertItems.mockImplementationOnce(
+                    async (_b, _d, request) => ({
+                        results: request.items.map((entry: { key: string }) =>
+                            entry.key === KEY
+                                ? {
+                                      key: KEY,
+                                      result: UpsertResult.VERSION_CONFLICT,
+                                      current_ver: 0,
+                                  }
+                                : {
+                                      key: entry.key,
+                                      result: UpsertResult.OK,
+                                      new_ver: 1,
+                                      seq: null,
+                                  },
+                        ),
+                    }),
+                )
+                const conflicted = await syncWith(synced, [account])
+                batchUpsertItems.mockClear()
+                deliverDelete([KEY])
+                const [deletion] = await fetchDelta()
+                fetchDelta.mockResolvedValueOnce([
+                    deletion,
+                    // This device's own upload, sent back to it.
+                    {
+                        ...deletion,
+                        seq: 11,
+                        key: SECRET_KEY,
+                        status: BackupItemStatus.ACTIVE,
+                        op: DeltaOperation.UPSERT,
+                        hash: 's',
+                    },
+                ])
+
+                await syncWith(conflicted, [account])
+
+                expect(pushedRecord()).toMatchObject({ expected_ver: 0 })
+            })
+
+            it('leaves it out when its upload was lost and another device then deleted it', async () => {
+                const synced = await watchedBackup()
+                batchUpsertItems.mockResolvedValueOnce({
+                    results: [
+                        {
+                            key: KEY,
+                            result: UpsertResult.VERSION_CONFLICT,
+                            current_ver: 0,
+                        },
+                    ],
+                })
+                const conflicted = await syncWith(synced, [account])
+                batchUpsertItems.mockClear()
+                deliverDelete()
+
+                await syncWith(conflicted, [account])
+
+                expect(pushedKeys()).toEqual([])
+            })
+
+            // The server sends only the last change to a key, so another
+            // device's upload of the account is never seen before its delete.
+            it.each([
+                ['over the watch record', [KEY], 2],
+                ['after deleting the watch record', [KEY, SECRET_KEY], 1],
+            ])(
+                'leaves it out when another device backed it up %s and deleted it',
+                async (_name, keys, ver) => {
+                    const synced = await watchedBackup()
+                    batchUpsertItems.mockClear()
+                    deliverDelete(keys, ver)
+
+                    const next = await syncWith(synced, [account])
+                    fetchDelta.mockClear()
+                    const later = await syncWith(next, [account])
+
+                    expect(pushedKeys()).toEqual([])
+                    // The key held back is not work waiting to be sent.
+                    expect(fetchDelta).not.toHaveBeenCalled()
+
+                    await syncWith(markAccountForBackup(later, 'S'), [account])
+
+                    expect(pushedKeys().toSorted()).toEqual(
+                        [KEY, SECRET_KEY].toSorted(),
+                    )
+                },
+            )
+
+            it.each([
+                ['backs it up', 'a replay', 'r1', true],
+                ['leaves it out', 'a new copy', 'r2', false],
+            ])(
+                '%s when %s of the record came before its delete',
+                async (_result, _name, hash, isBackedUp) => {
+                    const synced = await watchedBackup()
+                    synced.items[KEY].lastRemoteHash = 'r1'
+                    synced.lastSyncedSeq = 0
+                    fetchManifest.mockRejectedValueOnce(new Error('offline'))
+                    const onEditsStamped = vi.fn()
+                    await expect(
+                        syncWith(synced, [account], { onEditsStamped }),
+                    ).rejects.toThrow('offline')
+                    const pull = (state: SyncState) =>
+                        pullBackupDeltas(
+                            { ...deps(), listAccounts: () => [account] },
+                            state,
+                        )
+                    fetchManifest.mockResolvedValue({
+                        backupGlobalHash: 'g1',
+                        lastSeq: 9,
+                        items: {},
+                    })
+                    fetchDelta.mockResolvedValueOnce([
+                        {
+                            seq: 9,
+                            key: KEY,
+                            type: BackupItemType.ACCOUNT,
+                            ver: 1,
+                            status: BackupItemStatus.ACTIVE,
+                            op: DeltaOperation.UPSERT,
+                            hash,
+                        },
+                    ])
+                    const replayed = await pull(onEditsStamped.mock.calls[0][0])
+                    deliverDelete([KEY])
+                    const pulled = await pull(replayed)
+                    batchUpsertItems.mockClear()
+
+                    await syncWith(pulled, [account])
+
+                    expect(pushedKeys().includes(KEY)).toBe(isBackedUp)
+                },
+            )
+
+            it('leaves it out when another device backed it up and deleted only the record so far', async () => {
+                const synced = await watchedBackup()
+                batchUpsertItems.mockClear()
+                deliverDelete([KEY])
+                const [deletion] = await fetchDelta()
+                fetchDelta.mockResolvedValueOnce([
+                    {
+                        ...deletion,
+                        seq: 9,
+                        key: SECRET_KEY,
+                        status: BackupItemStatus.ACTIVE,
+                        op: DeltaOperation.UPSERT,
+                        hash: 's',
+                    },
+                    deletion,
+                ])
+
+                await syncWith(synced, [account])
+
+                // The key is the other device's to delete: it is there already.
+                expect(pushedKeys()).not.toContain(KEY)
+            })
+
+            it('leaves it out when the change log no longer says what was deleted', async () => {
+                const synced = await watchedBackup()
+                batchUpsertItems.mockClear()
+                fetchManifest.mockResolvedValue({
+                    backupGlobalHash: 'g2',
+                    lastSeq: 20,
+                    items: {},
+                })
+                fetchDelta.mockRejectedValueOnce(new FromSeqTooOldError(3))
+
+                await syncWith(synced, [account])
+
+                expect(pushedKeys()).toEqual([])
+            })
+
+            it('leaves out a Ledger account an older client had marked as watched', async () => {
+                const ledger: WalletAccount = {
+                    id: 's',
+                    custody: {
+                        kind: 'hardware',
+                        device: {
+                            manufacturer: 'ledger',
+                            deviceId: 'd',
+                            deviceName: 'Nano',
+                            transportType: 'ble',
+                        },
+                        accountIndex: 0,
+                    },
+                    chains: { algorand: { address: 'S' } },
+                }
+                const synced = await syncWith(
+                    withSyncedSettings(createEmptySyncState('b')),
+                    [ledger],
+                )
+                const record = synced.items[KEY].record as AccountRecordPayload
+                synced.items[KEY] = {
+                    ...synced.items[KEY],
+                    record: {
+                        ...record,
+                        chains: record.chains.map(entry => ({
+                            ...entry,
+                            type: BackupAccountType.watch,
+                        })),
+                    },
+                    accountType: BackupAccountType.watch,
+                    localContentHash: null,
+                }
+                deliverDelete([KEY])
+                batchUpsertItems.mockClear()
+
+                await syncWith(synced, [ledger])
+
+                expect(pushedKeys()).toEqual([])
+            })
+
+            it('leaves it out once the uploaded account itself is deleted', async () => {
+                const uploaded = await syncWith(await watchedBackup(), [
+                    account,
+                ])
+                deliverDelete()
+
+                batchUpsertItems.mockClear()
+                const next = await syncWith(uploaded, [
+                    { ...account, name: 'Renamed' },
+                ])
+
+                expect(pushedKeys()).toEqual([])
+                expect(isAddressBackedUp(next, 'S')).toBe(false)
+            })
+
+            it('leaves it out when an older client had only replaced its kind', async () => {
+                const synced = await syncWith(
+                    withSyncedSettings(createEmptySyncState('b')),
+                    [account],
+                )
+                const { record, accountType } = (await watchedBackup()).items[
+                    KEY
+                ]
+                synced.items[KEY] = {
+                    ...synced.items[KEY],
+                    record,
+                    accountType,
+                    localContentHash: null,
+                }
+                deliverDelete()
+
+                batchUpsertItems.mockClear()
+                const next = await syncWith(synced, [account])
+
+                expect(pushedKeys()).toEqual([])
+                expect(isAddressBackedUp(next, 'S')).toBe(false)
+            })
+
+            it('leaves out an edited account whose key was deleted first', async () => {
+                const synced = await syncWith(
+                    withSyncedSettings(createEmptySyncState('b')),
+                    [account],
+                )
+                deliverDelete([SECRET_KEY])
+                const keyless = await pullBackupDeltas(
+                    { ...deps(), listAccounts: () => [account] },
+                    synced,
+                )
+                deliverDelete([KEY])
+
+                batchUpsertItems.mockClear()
+                const next = await syncWith(keyless, [
+                    { ...account, name: 'Renamed' },
+                ])
+
+                expect(pushedKeys()).toEqual([])
+                expect(isAddressBackedUp(next, 'S')).toBe(false)
+            })
+
+            it('leaves out an edited account whose key the backup held', async () => {
+                const synced = await syncWith(
+                    withSyncedSettings(createEmptySyncState('b')),
+                    [account],
+                )
+                batchUpsertItems.mockClear()
+                deliverDelete()
+
+                const next = await syncWith(synced, [
+                    { ...account, name: 'Renamed' },
+                ])
+
+                expect(pushedKeys()).toEqual([])
+                expect(isAddressBackedUp(next, 'S')).toBe(false)
+            })
+        })
+
+        it('backs up an HD account whose watched address had a legacy item', async () => {
+            const deleted = withLegacyTombstone(
+                await deletedElsewhere([watched], [KEY]),
+                BackupAccountType.watch,
+            )
+
+            const next = await syncWith(deleted, [hdAccount], withSeed)
+
+            expect(pushedKeys().toSorted()).toEqual(
+                [HD_KEY, SEED_KEY].toSorted(),
+            )
+            expect(isAddressBackedUp(next, 'S')).toBe(true)
+        })
+
+        it('leaves it out again once it is deleted with its key', async () => {
+            const imported = await syncWith(
+                await deletedElsewhere([watched], [KEY]),
+                [account],
+            )
+            deliverDelete()
+            const deleted = await syncWith(
+                { ...imported, lastKnownBackupHash: 'g', lastSyncedSeq: 0 },
+                [account],
+            )
+            batchUpsertItems.mockClear()
+
+            await syncWith(deleted, [account])
+
+            expect(isAddressBackedUp(deleted, 'S')).toBe(false)
+            expect(pushedKeys()).toEqual([])
+        })
+
+        // An older client's watch account may have replaced the record's kind.
+        it('leaves out a single-key account whose key was deleted too', async () => {
+            await syncWith(
+                await deletedElsewhere([watched], [KEY, SECRET_KEY]),
+                [account],
+            )
+
+            expect(pushedKeys()).toEqual([])
+        })
+
+        it.each([
+            [BackupItemStatus.IGNORED, false],
+            [BackupItemStatus.ACTIVE, true],
+        ])(
+            'judges an HD account by its seed, %s in the backup',
+            async (status, isBackedUp) => {
+                const deleted = withLegacyTombstone(
+                    await deletedElsewhere([watched], [KEY]),
+                    BackupAccountType.watch,
+                )
+                deleted.items[SEED_KEY] = {
+                    type: BackupItemType.ACCOUNT,
+                    knownVer: 1,
+                    baseVer: 1,
+                    isDirty: false,
+                    status,
+                    lastRemoteHash: 'r',
+                    localContentHash: null,
+                    address: 'SEED',
+                    accountType: BackupAccountType.hdSeed,
+                }
+
+                await syncWith(deleted, [hdAccount], withSeed)
+
+                expect(pushedKeys().includes(HD_KEY)).toBe(isBackedUp)
+            },
+        )
+
+        it('leaves it out when its legacy item held the key', async () => {
+            const deleted = withLegacyTombstone(
+                await deletedElsewhere([watched], [KEY]),
+                FakeBackupKinds.standalone,
+            )
+
+            await syncWith(deleted, [account])
+
+            expect(pushedKeys()).toEqual([])
+        })
+    })
+
+    describe('deleted before records existed', () => {
+        const LEGACY_KEY = accountItemKey(hashAddress('S'))
+        const legacyState = () => {
+            const state = withSyncedSettings(createEmptySyncState('b'))
+            for (const key of [LEGACY_KEY, SECRET_KEY]) {
+                state.items[key] = {
+                    type: BackupItemType.ACCOUNT,
+                    knownVer: 2,
+                    baseVer: 2,
+                    isDirty: false,
+                    status: BackupItemStatus.IGNORED,
+                    lastRemoteHash: null,
+                    localContentHash: null,
+                    localUpdatedAt: null,
+                    address: 'S',
+                }
+            }
+            return state
+        }
+
+        it('leaves it out while it stays on this device', async () => {
+            await syncWith(await syncWith(legacyState(), [account]), [account])
+
+            expect(pushedKeys()).toEqual([])
+        })
+
+        it('backs it up with its key once it is imported again', async () => {
+            await syncWith(await syncWith(legacyState(), []), [account])
+
+            expect(pushedKeys().toSorted()).toEqual(
+                [KEY, SECRET_KEY].toSorted(),
+            )
+        })
     })
 })

@@ -71,6 +71,7 @@ const { recipientSafety } = vi.hoisted(() => ({
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({
         navigate: mockNavigate,
+        isFocused: () => focus.current,
     }),
     // Hook returns true by default so the existing tests' assertion model
     // (initial render, no focus transition) matches an unmounted-then-mounted
@@ -78,6 +79,13 @@ vi.mock('@react-navigation/native', () => ({
     // once on first render with `isFocused === true` and is a no-op
     // (isSigning starts at `false`).
     useIsFocused: () => focus.current,
+}))
+
+const { mockConfirmRepeatSend } = vi.hoisted(() => ({
+    mockConfirmRepeatSend: vi.fn(),
+}))
+vi.mock('../../useRepeatSendGate', () => ({
+    useRepeatSendGate: () => ({ confirmRepeatSend: mockConfirmRepeatSend }),
 }))
 
 vi.mock('@react-navigation/stack', () => ({}))
@@ -349,6 +357,7 @@ describe('useTransactionConfirmationScreen', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        mockConfirmRepeatSend.mockResolvedValue(true)
         network.hasInternet = true
         focus.current = true
         translation.echoParams = false
@@ -487,7 +496,7 @@ describe('useTransactionConfirmationScreen', () => {
     })
 
     describe('handleConfirm', () => {
-        it('should show error toast when required data is missing', () => {
+        it('should show error toast when required data is missing', async () => {
             ;(useSelectedAccount as Mock).mockReturnValue(null)
             ;(useSendFunds as Mock).mockReturnValue({
                 ...mockSendFundsState,
@@ -500,7 +509,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -512,7 +521,7 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockNavigate).not.toHaveBeenCalled()
         })
 
-        it('should navigate to TransactionProcessing when data is valid', () => {
+        it('should navigate to TransactionProcessing when data is valid', async () => {
             ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
             ;(useSendFunds as Mock).mockReturnValue({
                 ...mockSendFundsState,
@@ -528,7 +537,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -536,7 +545,55 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
 
-        it('does not confirm while the recipient check blocks it', () => {
+        describe('when an identical send may still land', () => {
+            const confirm = async () => {
+                ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
+                ;(useSendFunds as Mock).mockReturnValue({
+                    ...mockSendFundsState,
+                    selectedAssetId: mockSelectedAssetId,
+                    amount: new Decimal(10),
+                    destination: 'DEST_ADDRESS',
+                })
+                ;(useAssetsQuery as Mock).mockReturnValue({
+                    data: new Map([['123', mockAsset]]),
+                })
+                const { result } = renderHook(() =>
+                    useTransactionConfirmationScreen(),
+                )
+                await act(async () => {
+                    result.current.handleConfirm()
+                })
+                return result
+            }
+
+            it('stays on the review when the user backs out of the warning', async () => {
+                mockConfirmRepeatSend.mockResolvedValue(false)
+
+                const result = await confirm()
+
+                expect(mockConfirmRepeatSend).toHaveBeenCalledWith({
+                    sender: 'TEST_ADDRESS',
+                    receiver: 'DEST_ADDRESS',
+                    assetId: '123',
+                    baseUnits: '10000000',
+                })
+                expect(mockNavigate).not.toHaveBeenCalled()
+                expect(result.current.isSigning).toBe(false)
+            })
+
+            it('does not send when the user left the screen during the check', async () => {
+                mockConfirmRepeatSend.mockImplementation(async () => {
+                    focus.current = false
+                    return true
+                })
+
+                await confirm()
+
+                expect(mockNavigate).not.toHaveBeenCalled()
+            })
+        })
+
+        it('does not confirm while the recipient check blocks it', async () => {
             recipientSafety.current = {
                 ...recipientSafety.current,
                 isConfirmBlocked: true,
@@ -556,7 +613,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -607,7 +664,7 @@ describe('useTransactionConfirmationScreen', () => {
                 retryable,
             })
 
-        const confirmNativeSend = (amount: Decimal) => {
+        const confirmNativeSend = async (amount: Decimal) => {
             ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
             ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
             ;(useSendFunds as Mock).mockReturnValue({
@@ -622,7 +679,7 @@ describe('useTransactionConfirmationScreen', () => {
             const { result } = renderHook(() =>
                 useTransactionConfirmationScreen(),
             )
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
             return result
@@ -645,13 +702,13 @@ describe('useTransactionConfirmationScreen', () => {
             })
         })
 
-        it("reports a send whose amount plus the preset's worst-case fee exceeds the native balance, and won't confirm it", () => {
+        it("reports a send whose amount plus the preset's worst-case fee exceeds the native balance, and won't confirm it", async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(1000) },
                 isPending: false,
             })
 
-            const result = confirmNativeSend(new Decimal(600))
+            const result = await confirmNativeSend(new Decimal(600))
 
             expect(result.current.feeShortfall).toEqual({
                 title: 'send_funds.confirmation.fee_shortfall.title',
@@ -661,14 +718,14 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
 
-        it('names the native token and the worst-case fee in the shortfall', () => {
+        it('names the native token and the worst-case fee in the shortfall', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(1000) },
                 isPending: false,
             })
             translation.echoParams = true
 
-            const result = confirmNativeSend(new Decimal(600))
+            const result = await confirmNativeSend(new Decimal(600))
 
             expect(result.current.feeShortfall?.title).toBe(
                 'send_funds.confirmation.fee_shortfall.title {"symbol":"ALGO"}',
@@ -678,24 +735,24 @@ describe('useTransactionConfirmationScreen', () => {
             )
         })
 
-        it('confirms a send the native balance covers at the worst-case fee', () => {
+        it('confirms a send the native balance covers at the worst-case fee', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(1000) },
                 isPending: false,
             })
 
-            const result = confirmNativeSend(new Decimal(500))
+            const result = await confirmNativeSend(new Decimal(500))
 
             expect(result.current.feeShortfall).toBeUndefined()
             expect(mockNavigate).toHaveBeenCalledWith('TransactionProcessing')
         })
 
-        it('clears the shortfall once a slower preset fits the balance', () => {
+        it('clears the shortfall once a slower preset fits the balance', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(1000) },
                 isPending: false,
             })
-            const result = confirmNativeSend(new Decimal(600))
+            const result = await confirmNativeSend(new Decimal(600))
             expect(result.current.feeShortfall).toBeDefined()
 
             ;(useSendFeeQuery as Mock).mockReturnValue({
@@ -784,11 +841,11 @@ describe('useTransactionConfirmationScreen', () => {
                 expect(result.current.feeShortfall).toBeUndefined()
             })
 
-            it('hands the sized amount and the confirmed max fee to the store on Confirm', () => {
+            it('hands the sized amount and the confirmed max fee to the store on Confirm', async () => {
                 spendable(1000)
                 const { result } = reviewMax()
 
-                act(() => {
+                await act(async () => {
                     result.current.handleConfirm()
                 })
 
@@ -803,11 +860,11 @@ describe('useTransactionConfirmationScreen', () => {
                 )
             })
 
-            it('sizes to nothing and reports the shortfall when the balance is below the max fee', () => {
+            it('sizes to nothing and reports the shortfall when the balance is below the max fee', async () => {
                 spendable(100)
 
                 const { result } = reviewMax()
-                act(() => {
+                await act(async () => {
                     result.current.handleConfirm()
                 })
 
@@ -816,11 +873,11 @@ describe('useTransactionConfirmationScreen', () => {
                 expect(mockNavigate).not.toHaveBeenCalled()
             })
 
-            it('reports a shortfall, and will not confirm, when the fee takes the whole balance', () => {
+            it('reports a shortfall, and will not confirm, when the fee takes the whole balance', async () => {
                 spendable(500)
 
                 const { result } = reviewMax()
-                act(() => {
+                await act(async () => {
                     result.current.handleConfirm()
                 })
 
@@ -832,14 +889,14 @@ describe('useTransactionConfirmationScreen', () => {
                 ).not.toHaveBeenCalled()
             })
 
-            it('keeps the amount a send typed in, and still confirms its max fee', () => {
+            it('keeps the amount a send typed in, and still confirms its max fee', async () => {
                 spendable(1000)
 
                 const { result } = reviewMax({
                     isMaxAmount: false,
                     amount: new Decimal(200),
                 })
-                act(() => {
+                await act(async () => {
                     result.current.handleConfirm()
                 })
 
@@ -850,7 +907,7 @@ describe('useTransactionConfirmationScreen', () => {
                 ).toHaveBeenCalledWith(new Decimal(500))
             })
 
-            it('keeps the Algorand amount and records the fee the user saw', () => {
+            it('keeps the Algorand amount and records the fee the user saw', async () => {
                 ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
                 ;(sendFlowChainAdapters.has as Mock).mockReturnValue(true)
                 ;(useAssetsQuery as Mock).mockReturnValue({
@@ -867,7 +924,7 @@ describe('useTransactionConfirmationScreen', () => {
                 const { result } = renderHook(() =>
                     useTransactionConfirmationScreen(),
                 )
-                act(() => {
+                await act(async () => {
                     result.current.handleConfirm()
                 })
 
@@ -913,24 +970,24 @@ describe('useTransactionConfirmationScreen', () => {
             expect(refresh).toHaveBeenCalledTimes(1)
         })
 
-        it('reports no shortfall until the balance has loaded', () => {
-            const result = confirmNativeSend(new Decimal(600))
+        it('reports no shortfall until the balance has loaded', async () => {
+            const result = await confirmNativeSend(new Decimal(600))
 
             expect(result.current.feeShortfall).toBeUndefined()
         })
 
-        it('holds Confirm while the native balance is loading', () => {
+        it('holds Confirm while the native balance is loading', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: undefined,
                 isPending: true,
             })
-            const result = confirmNativeSend(new Decimal(500))
+            const result = await confirmNativeSend(new Decimal(500))
 
             expect(result.current.isFeeCoveragePending).toBe(true)
             expect(mockNavigate).not.toHaveBeenCalled()
         })
 
-        it('holds Confirm while the fee is loading', () => {
+        it('holds Confirm while the fee is loading', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(1000) },
                 isPending: false,
@@ -942,34 +999,34 @@ describe('useTransactionConfirmationScreen', () => {
                 isPending: true,
             })
 
-            const result = confirmNativeSend(new Decimal(500))
+            const result = await confirmNativeSend(new Decimal(500))
 
             expect(result.current.isFeeCoveragePending).toBe(true)
         })
 
-        it('releases Confirm once the fee and the native balance have loaded', () => {
+        it('releases Confirm once the fee and the native balance have loaded', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(1000), max: new Decimal(1000) },
                 isPending: false,
             })
 
-            const result = confirmNativeSend(new Decimal(500))
+            const result = await confirmNativeSend(new Decimal(500))
 
             expect(result.current.isFeeCoveragePending).toBe(false)
         })
 
-        it('holds Confirm while the fee could not be estimated', () => {
+        it('holds Confirm while the fee could not be estimated', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
             )
 
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.isFeeCoveragePending).toBe(true)
             expect(result.current.feeError).toBeDefined()
         })
 
-        it('shows a retryable fee error on Algorand when the fee parameters fail to load', () => {
+        it('shows a retryable fee error on Algorand when the fee parameters fail to load', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
             )
@@ -986,7 +1043,7 @@ describe('useTransactionConfirmationScreen', () => {
             const { result } = renderHook(() =>
                 useTransactionConfirmationScreen(),
             )
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -995,12 +1052,12 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockNavigate).not.toHaveBeenCalled()
         })
 
-        it('reads an unclassified estimate failure as the network not answering, with a retry', () => {
+        it('reads an unclassified estimate failure as the network not answering, with a retry', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
             )
 
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.feeError).toEqual({
                 title: 'send_funds.confirmation.fee_unavailable.title',
@@ -1010,12 +1067,12 @@ describe('useTransactionConfirmationScreen', () => {
             })
         })
 
-        it('shows the copy of an error that names its situation, with no retry when retrying cannot help', () => {
+        it('shows the copy of an error that names its situation, with no retry when retrying cannot help', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(namedError(false)),
             )
 
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.feeError).toEqual({
                 title: 'errors.evm.insufficient_funds.title',
@@ -1025,28 +1082,28 @@ describe('useTransactionConfirmationScreen', () => {
             })
         })
 
-        it('offers a retry for a named error that may pass on a second read', () => {
+        it('offers a retry for a named error that may pass on a second read', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(namedError(true)),
             )
 
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.feeError?.canRetry).toBe(true)
         })
 
-        it('reports a retry in flight so Retry can show it is working', () => {
+        it('reports a retry in flight so Retry can show it is working', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue({
                 ...failedFee(new Error('fetch failed')),
                 isRetrying: true,
             })
 
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.feeError?.isRetrying).toBe(true)
         })
 
-        it('says the native balance could not be read and reads it again on retry', () => {
+        it('says the native balance could not be read and reads it again on retry', async () => {
             const refresh = vi.fn()
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: undefined,
@@ -1054,7 +1111,7 @@ describe('useTransactionConfirmationScreen', () => {
                 isError: true,
                 refresh,
             })
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.isFeeCoveragePending).toBe(true)
             expect(result.current.feeError).toEqual({
@@ -1071,7 +1128,7 @@ describe('useTransactionConfirmationScreen', () => {
             expect(refresh).toHaveBeenCalledTimes(1)
         })
 
-        it('says the fee could not be read while offline holds it, keeps Confirm held and re-prices on retry', () => {
+        it('says the fee could not be read while offline holds it, keeps Confirm held and re-prices on retry', async () => {
             network.hasInternet = false
             ;(useSendFeeQuery as Mock).mockReturnValue({
                 ...ETH_FEE,
@@ -1079,7 +1136,7 @@ describe('useTransactionConfirmationScreen', () => {
                 maxFeeAmount: undefined,
                 isPending: true,
             })
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
             mockRefreshFee.mockClear()
 
             expect(result.current.isFeeCoveragePending).toBe(true)
@@ -1097,19 +1154,19 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockRefreshFee).toHaveBeenCalledTimes(1)
         })
 
-        it('shows no fee notice offline while a fee is still held', () => {
+        it('shows no fee notice offline while a fee is still held', async () => {
             network.hasInternet = false
 
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.feeError).toBeUndefined()
         })
 
-        it('re-prices the fee on retry', () => {
+        it('re-prices the fee on retry', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
             )
-            const result = confirmNativeSend(new Decimal(1))
+            const result = await confirmNativeSend(new Decimal(1))
             mockRefreshFee.mockClear()
 
             act(() => {
@@ -1119,8 +1176,8 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockRefreshFee).toHaveBeenCalledTimes(1)
         })
 
-        it('totals the send with the fee it will be charged', () => {
-            const result = confirmNativeSend(new Decimal(1))
+        it('totals the send with the fee it will be charged', async () => {
+            const result = await confirmNativeSend(new Decimal(1))
 
             expect(result.current.total).toBe(SEND_TOTAL)
             expect(useSendTotal).toHaveBeenCalledWith({
@@ -1131,7 +1188,7 @@ describe('useTransactionConfirmationScreen', () => {
             })
         })
 
-        it('reports a token send when the native balance cannot pay the fee', () => {
+        it('reports a token send when the native balance cannot pay the fee', async () => {
             ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(100), max: new Decimal(100) },
@@ -1151,7 +1208,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -1228,18 +1285,18 @@ describe('useTransactionConfirmationScreen', () => {
             },
         )
 
-        it('blocks the send without a toast when the fee could not be estimated', () => {
+        it('blocks the send without a toast when the fee could not be estimated', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue(
                 failedFee(new Error('fetch failed')),
             )
 
-            confirmNativeSend(new Decimal(1))
+            await confirmNativeSend(new Decimal(1))
 
             expect(mockNavigate).not.toHaveBeenCalled()
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
 
-        it('reports a token send short of the fee before signing on a chain with a send-flow adapter, naming no speed it lacks', () => {
+        it('reports a token send short of the fee before signing on a chain with a send-flow adapter, naming no speed it lacks', async () => {
             ;(useSendFeeQuery as Mock).mockReturnValue({
                 ...ETH_FEE,
                 canChoosePreset: false,
@@ -1262,7 +1319,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -1356,14 +1413,14 @@ describe('useTransactionConfirmationScreen', () => {
             expect(result.current.recipientWarning).toEqual(RECIPIENT_WARNING)
         })
 
-        it('confirms a send the chain has no warning for', () => {
+        it('confirms a send the chain has no warning for', async () => {
             setupAlgoSend(new Decimal('0'))
 
             const { result } = renderHook(() =>
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -1372,7 +1429,7 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
 
-        it('handleConfirm is a no-op while the recipient check is pending', () => {
+        it('handleConfirm is a no-op while the recipient check is pending', async () => {
             setupAlgoSend(new Decimal('0.05'))
             warnWith(undefined, true)
 
@@ -1380,7 +1437,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 
@@ -1389,7 +1446,7 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
 
-        it("blocks confirm and toasts the chain's warning", () => {
+        it("blocks confirm and toasts the chain's warning", async () => {
             setupAlgoSend(new Decimal('0.05'))
             warnWith(RECIPIENT_WARNING)
 
@@ -1397,7 +1454,7 @@ describe('useTransactionConfirmationScreen', () => {
                 useTransactionConfirmationScreen(),
             )
 
-            act(() => {
+            await act(async () => {
                 result.current.handleConfirm()
             })
 

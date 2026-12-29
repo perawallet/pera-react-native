@@ -253,6 +253,23 @@ describe('fetchAndPersistNames', () => {
             ])
         })
 
+        it('persists an expired name as no name, without reporting it unavailable', async () => {
+            mockFetchAddressNames.mockResolvedValue([
+                { address: ADDR_A, name: ALICE },
+            ])
+            mockVerify.mockResolvedValue('expired')
+
+            const unavailable = await fetchAndPersistNames(
+                [ADDR_A],
+                ALGORAND_MAINNET,
+            )
+
+            expect(mockUpsertNameEntries.mock.calls[0][0].entries).toEqual([
+                { address: ADDR_A, name: null },
+            ])
+            expect([...unavailable]).toEqual([])
+        })
+
         it('writes nothing for an unavailable check but still persists the rest of the batch', async () => {
             mockFetchAddressNames.mockResolvedValue([
                 { address: ADDR_A, name: ALICE },

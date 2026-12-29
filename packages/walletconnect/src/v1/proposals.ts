@@ -77,9 +77,45 @@ export const createV1ProposalHandlers = (deps: {
     // pairing on web. A new handshake carries a new id and still gets through.
     const openProposals = new Map<string, string>()
 
+    // The handshake each pairing was told yes to, until its record is written:
+    // the client refuses to answer a second time once it is connected.
+    const unrecordedApprovals = new Map<string, number>()
+
     const forgetPairing = (clientId: string): void => {
         pendingOrigins.forget(clientId)
         openProposals.delete(clientId)
+        unrecordedApprovals.delete(clientId)
+    }
+
+    const deliverApproval = (
+        connector: WalletConnect,
+        {
+            clientId,
+            handshakeId,
+            chainId,
+            accounts,
+        }: {
+            clientId: string
+            handshakeId: number
+            chainId: number
+            accounts: string[]
+        },
+    ): void => {
+        if (!connector.connected) {
+            connector.approveSession({ chainId, accounts })
+            unrecordedApprovals.set(clientId, handshakeId)
+            return
+        }
+        if (unrecordedApprovals.get(clientId) !== handshakeId) {
+            throw new WalletConnectInvalidSessionError(
+                'This pairing already answered another connection request',
+            )
+        }
+        // The user can pick other accounts before trying again.
+        const isSameAnswer =
+            connector.accounts.length === accounts.length &&
+            accounts.every(account => connector.accounts.includes(account))
+        if (!isSameAnswer) connector.updateSession({ chainId, accounts })
     }
 
     const approveProposal = async (input: {
@@ -93,7 +129,10 @@ export const createV1ProposalHandlers = (deps: {
     }): Promise<Connection> => {
         // The dApp's side expires long before ours; approving late can only fake-succeed.
         if (Date.now() > input.expiresAt) {
-            forgetPairing(input.clientId)
+            // A session the dApp was already told about is still to be ended.
+            if (!unrecordedApprovals.has(input.clientId)) {
+                forgetPairing(input.clientId)
+            }
             throw new WalletConnectSessionRequestExpiredError()
         }
 
@@ -114,10 +153,7 @@ export const createV1ProposalHandlers = (deps: {
             connector.session.key,
         )
 
-        connector.approveSession({
-            chainId: input.chainId,
-            accounts: input.accounts,
-        })
+        deliverApproval(connector, input)
 
         const existing = await store().get(input.clientId)
         // A re-approval without an origin must not erase the stored one.
@@ -167,17 +203,41 @@ export const createV1ProposalHandlers = (deps: {
         connectors.abandonPairing(clientId)
     }
 
+    // A failed read counts as no record: ending a session the user can reconnect
+    // is safer than leaving one they declined live and out of their sight.
+    const isRecordedSession = async (clientId: string): Promise<boolean> => {
+        if (!connectors.get(clientId)?.connected) return false
+        if (unrecordedApprovals.has(clientId)) return false
+        try {
+            return (await store().get(clientId)) !== undefined
+        } catch (error) {
+            logger.warn('[WC v1] reading the session to decline failed', {
+                clientId,
+                error,
+            })
+            return false
+        }
+    }
+
     const rejectProposal = async (
         clientId: string,
         reason?: string,
     ): Promise<void> => {
+        if (await isRecordedSession(clientId)) {
+            // A later request on a pairing that is a session by now: ending
+            // the pairing would end the session the user approved.
+            forgetPairing(clientId)
+            return
+        }
         let connector: Nullable<WalletConnect> = null
         try {
             connector = await connectors.ensureReady(
                 clientId,
                 WC_DELIVERY_TIMEOUT_MS,
             )
-            connector.rejectSession(reason ? { message: reason } : undefined)
+            const answer = reason ? { message: reason } : undefined
+            if (connector.connected) await connector.killSession(answer)
+            else connector.rejectSession(answer)
         } catch (error) {
             // Never trap a user who declined behind a dead socket; the dApp times out.
             logger.warn('[WC v1] session reject delivery failed', {
@@ -336,6 +396,7 @@ export const createV1ProposalHandlers = (deps: {
         forgetPairing,
         clear: () => {
             openProposals.clear()
+            unrecordedApprovals.clear()
         },
     }
 }

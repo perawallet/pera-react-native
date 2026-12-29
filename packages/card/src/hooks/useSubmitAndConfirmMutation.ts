@@ -72,7 +72,7 @@ export class CardEarlierTransactionPendingError extends AppError {
     }
 }
 
-const isRejectedByNode = (error: unknown): boolean =>
+export const isCardRejectedByNode = (error: unknown): boolean =>
     error instanceof SubmissionError &&
     error.classification === 'rejected-by-node'
 
@@ -88,10 +88,10 @@ export const isCardConfirmationPending = (error: unknown): boolean =>
     isCardOutcomeUnknown(error) &&
     error.nodeError.code === CONFIRMATION_UNKNOWN_CODE
 
-const unconfirmedError = ({
+export const cardUnconfirmedError = ({
     txIds,
     wasAccepted,
-}: UnconfirmedAttempt): SubmissionError =>
+}: Omit<UnconfirmedAttempt, 'baseUnits'>): SubmissionError =>
     new SubmissionError(
         txIds,
         'unknown-outcome',
@@ -151,7 +151,7 @@ const awaitLanding = async (
     try {
         await cardAdapterFor(scope).awaitConfirmation(scope, txIds[0])
     } catch (error) {
-        if (isRejectedByNode(error)) {
+        if (isCardRejectedByNode(error)) {
             await settleLedger(scope, txIds, 'failed')
             throw error
         }
@@ -217,7 +217,7 @@ export const useSubmitAndConfirmMutation = (scope: ChainScope) => {
             const key = `${sender}:${action}`
             const remember = (attempt: UnconfirmedAttempt): SubmissionError => {
                 unconfirmed.set(key, attempt)
-                return unconfirmedError(attempt)
+                return cardUnconfirmedError(attempt)
             }
 
             const previous =

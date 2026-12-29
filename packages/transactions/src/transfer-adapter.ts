@@ -144,6 +144,11 @@ export interface TransferChainAdapter {
         intent: TransactionIntent,
         context: BuildContext,
     ): Promise<FeeEstimate>
+    /**
+     * True for the chain's all-zero address, which nobody controls. Only
+     * called with an address the chain's codec accepts.
+     */
+    isZeroAddress(address: string): boolean
     /** Reads synced state only, so it answers offline. */
     spendableBalance(input: SpendableBalanceInput): Promise<SpendableBalance>
     /** Why the send would leave the recipient unable to hold what it receives; undefined when it can. */

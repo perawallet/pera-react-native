@@ -29,6 +29,7 @@ import type { DatabaseService } from './database'
 import type { CrashReportingService } from './reporting'
 import type { KeyValueStorageService } from './storage'
 import type { WalletProvisioningService } from './wallet-provisioning'
+import type { WebViewDataService } from './web-view-data'
 
 export interface PlatformServices {
     keyValueStorage: KeyValueStorageService
@@ -47,6 +48,7 @@ export interface PlatformServices {
     cloudFileStorage: CloudFileStorageService
     monotonicClock: MonotonicClockService
     secureItem: SecureItemService
+    webViewData: WebViewDataService
 }
 
 /**

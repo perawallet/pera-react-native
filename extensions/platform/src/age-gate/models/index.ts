@@ -24,6 +24,11 @@ export type AgeGateSource = 'platform' | 'self-declared'
 export type AgeGateResult = {
     status: AgeGateStatus
     source: AgeGateSource
+    /**
+     * The platform couldn't be asked at this moment, so 'unknown' says nothing
+     * about the user. Callers must not record a decision from it.
+     */
+    isDeferred?: boolean
 }
 
 /**

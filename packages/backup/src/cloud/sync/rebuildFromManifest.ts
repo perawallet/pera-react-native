@@ -126,6 +126,20 @@ export const fetchManifestOrNull = async (
     }
 }
 
+/** A manifest doesn't say which copy of a missing record was deleted, so the
+ *  delete made up for it may not be taken for one of the watch record. */
+const withoutWatchImports = (state: SyncState): SyncState => ({
+    ...state,
+    items: Object.fromEntries(
+        Object.entries(state.items).map(([key, item]) => [
+            key,
+            item.isImportedOverWatch
+                ? { ...item, isImportedOverWatch: false }
+                : item,
+        ]),
+    ),
+})
+
 /**
  * A delta past `manifest.lastSeq` is applied at that seq, so a bad seq never
  * becomes the cursor. A null manifest is an empty backup.
@@ -147,7 +161,10 @@ export const fetchDeltaOrRebuild = async (
         })
         return {
             deltas: rebuildDeltasFromManifest(from, state),
-            state: { ...state, lastSyncedSeq: from.lastSeq },
+            state: {
+                ...withoutWatchImports(state),
+                lastSyncedSeq: from.lastSeq,
+            },
             rebuiltThroughSeq: from.lastSeq,
         }
     }

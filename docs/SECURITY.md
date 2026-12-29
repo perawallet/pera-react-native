@@ -94,6 +94,30 @@ What it does not defend: a script running in the extension's own origin while th
 — a compromised dependency, XSS in an approval page, an open devtools session — which can read the
 session key from `chrome.storage.session` and use it directly.
 
+## Adding a device to a backup
+
+A new device gets the backup phrase from one that already has it, through QR codes and two short
+codes read off the screens (`packages/backup/src/cloud/crypto/syncPairing.ts`). Photos and recordings
+of the whole flow have to stay useless for as long as the backup lives, because the phrase can't be
+rotated. So the phrase is encrypted to an X25519 key that exists only in the new device's memory,
+never under anything a person can read or type.
+
+1. The old device shows an offer: its own one-time public key.
+2. The new device shows a request: its one-time public key, and the offer's key echoed back.
+3. The old device shows a random 6-digit code, and the user types it on the new device.
+4. The new device shows a check code computed from that code and both public keys. The user types it
+   on the old device.
+5. Only on a match does the old device read the phrase. It shows a reply: the phrase, the backup salt
+   and the Argon2id parameters, encrypted under a key that takes a private key to derive.
+
+The codes are there to prove that the key being encrypted to belongs to the device in the user's
+hand, not to protect the reply. That proof holds because the code is drawn after both keys are fixed:
+a session accepts one request, and every scanned offer gets a new key pair. A code drawn earlier, or
+a key that could be swapped afterwards, would let someone search for a key that passes the check.
+
+What it does not defend: X25519 is not post-quantum, so recordings stay useless against classical
+computers only.
+
 ## Where derived keys live
 
 An HD wallet is stored as its XHD root and its BIP39 entropy. A BIP32-Ed25519 (XHD) child holds no

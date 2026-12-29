@@ -89,6 +89,7 @@ transferContractTests(() => algorandTransferAdapter, {
         amount: new Decimal(250),
     },
     assetOptIn: { kind: 'asset-opt-in', account: SENDER, assetRef: USDC },
+    zeroAddress: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
     spendable: {
         account: SENDER_ACCOUNT,
         nativeBalance: NATIVE_BALANCE,

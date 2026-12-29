@@ -59,9 +59,24 @@ const OTHER = newAccount()
 let algodRequests = 0
 let isAlgodDown = false
 
-type NfdFixture = { name: string; owner: Uint8Array; verified?: Uint8Array[] }
+type NfdFixture = {
+    name: string
+    owner: Uint8Array
+    verified?: Uint8Array[]
+    /** Unix seconds; a lifetime name has none. */
+    expiry?: number
+}
 
-const serveNfd = ({ name, owner, verified = [] }: NfdFixture) =>
+const uint64 = (value: number) => {
+    const bytes = Buffer.alloc(8)
+    bytes.writeBigUInt64BE(BigInt(value))
+    return bytes.toString('base64')
+}
+
+const DAY_SECONDS = 86_400
+const nowSeconds = () => Math.floor(Date.now() / 1000)
+
+const serveNfd = ({ name, owner, verified = [], expiry }: NfdFixture) =>
     server.use(
         http.get('*/v2/applications/:appId', () => {
             algodRequests++
@@ -80,6 +95,14 @@ const serveNfd = ({ name, owner, verified = [] }: NfdFixture) =>
                                 bytes: Buffer.from(owner).toString('base64'),
                             },
                         },
+                        ...(expiry === undefined
+                            ? []
+                            : [
+                                  {
+                                      key: b64('i.expirationTime'),
+                                      value: { type: 1, bytes: uint64(expiry) },
+                                  },
+                              ]),
                     ],
                 },
             })
@@ -179,6 +202,45 @@ describe('Flow: NFD names for Algorand addresses', () => {
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
         expect(result.current.data).toEqual([])
+    })
+
+    it('Given the NFD owned by the address has expired, when it is looked up, then no name shows and the miss is cached', async () => {
+        serveBackendNames({ [ALICE.address]: 'alice.algo' })
+        serveNfd({
+            name: 'alice.algo',
+            owner: ALICE.publicKey,
+            expiry: nowSeconds() - DAY_SECONDS,
+        })
+
+        const { result } = lookup(ALICE.address)
+
+        await waitFor(
+            async () =>
+                expect(
+                    await getNameByAddress({
+                        address: ALICE.address,
+                        scope: SCOPE,
+                    }),
+                ).toMatchObject({ name: null }),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        expect(result.current.data).toEqual([])
+    })
+
+    it('Given the NFD owned by the address expires tomorrow, when it is looked up, then the name shows', async () => {
+        serveBackendNames({ [ALICE.address]: 'alice.algo' })
+        serveNfd({
+            name: 'alice.algo',
+            owner: ALICE.publicKey,
+            expiry: nowSeconds() + DAY_SECONDS,
+        })
+
+        const { result } = lookup(ALICE.address)
+
+        await waitFor(
+            () => expect(result.current.data.at(0)?.name).toBe('alice.algo'),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
     })
 
     it('Given algod cannot be read, when the address is looked up twice, then nothing is cached as no name and the node is not asked again', async () => {

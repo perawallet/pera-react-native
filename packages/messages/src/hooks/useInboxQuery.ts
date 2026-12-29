@@ -31,9 +31,11 @@ import { fetchInbox, type InboxResponse } from '../api/inbox'
 import type { InboxItem } from '../models'
 import { getInboxQueryKey } from './querykeys'
 import { mapInboxResponse } from './mappers'
+import { useNotificationsStore } from '../store'
 import { sortInboxItems } from '../utils'
 
 const INBOX_IN_FLIGHT_POLL_INTERVAL_MS = 10_000
+const INBOX_LOST_REQUEST_POLL_INTERVAL_MS = 3000
 
 const addressesOn = (
     accounts: readonly WalletAccount[],
@@ -76,17 +78,19 @@ export const useInboxQueryOptions = (scope: ChainScope) => {
                 enabled: isEnabled,
                 // Self-heal stale rows after a multisig sign action: poll only
                 // while the cached response still contains a non-terminal sign
-                // request, and stop automatically once everything settles.
+                // request, and stop automatically once everything settles. A
+                // request whose reply was lost is polled for before it is listed.
                 // Operates on raw `InboxResponse` — `select` does not run for
                 // this callback.
                 refetchInterval: query => {
                     const data = query.state.data
-                    if (!data) return false
-                    const hasInFlight = data.joint_account_sign_requests.some(
+                    const hasInFlight = data?.joint_account_sign_requests.some(
                         r => IN_FLIGHT_SIGN_REQUEST_STATUSES.has(r.status),
                     )
-                    return hasInFlight
-                        ? INBOX_IN_FLIGHT_POLL_INTERVAL_MS
+                    if (hasInFlight) return INBOX_IN_FLIGHT_POLL_INTERVAL_MS
+                    const { inboxPollUntil } = useNotificationsStore.getState()
+                    return Date.now() < inboxPollUntil
+                        ? INBOX_LOST_REQUEST_POLL_INTERVAL_MS
                         : false
                 },
                 // Belt-and-suspenders against the global default (`retry: 0` in

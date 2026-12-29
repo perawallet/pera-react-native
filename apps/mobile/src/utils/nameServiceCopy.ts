@@ -52,3 +52,12 @@ export const NAME_SERVICE_COPY: Readonly<
         addressNameLabelKey: i18nKey('contacts.view_contact.ens_label'),
     },
 }
+
+/** No service's own: what to do about a lapsed name is the same everywhere. */
+export const NAME_EXPIRED_COPY: Readonly<{
+    titleKey: I18nKey
+    bodyKey: I18nKey
+}> = {
+    titleKey: i18nKey('send_funds.destination.name_expired_title'),
+    bodyKey: i18nKey('send_funds.destination.name_expired_body'),
+}

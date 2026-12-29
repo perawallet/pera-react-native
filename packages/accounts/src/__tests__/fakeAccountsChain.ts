@@ -325,6 +325,7 @@ const createFakeAccountsAdapter = (): AccountsChainAdapter => ({
         accountsDelegatedTo: vi.fn(() => []),
         isEligibleTarget: vi.fn(() => false),
         canSignProgram: vi.fn(() => false),
+        canSignForItself: vi.fn(() => true),
         isAuthorityDowngrade: vi.fn(() => false),
     },
 })

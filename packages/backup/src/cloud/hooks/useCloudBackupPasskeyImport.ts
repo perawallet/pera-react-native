@@ -18,21 +18,32 @@ import {
     logger,
     toError,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
+    createPasskeyPrivateKeyReader,
     deriveEnginePasskeyEntry,
     derivePasskeyCredential,
     derivePasskeyMainKey,
     enginePasskeyEntryExists,
+    ensureSeedMainKey,
+    isPasskeyKey,
     isStoreDisabledError,
     nativePasskeyEntryExists,
     p256PrivateKeyToSpkiDer,
     passkeyMainKeyIdFromSeedKeyId,
+    passkeyPrfAwaitingRoot,
+    reproducesPasskeyPrfHandle,
+    restoreNativePasskeyPrfRoot,
     storesPasskeysInEngine,
     usePasskeyAutofillService,
     writeNativePasskeyEntry,
 } from '@perawallet/wallet-core-passkeys'
 import { handOffSecret, zeroBytes } from '@perawallet/wallet-core-kms'
+import {
+    keystoreSubtle,
+    PASSKEY_MAIN_KEY_SCHEME,
+} from '@perawallet/wallet-extension-provider'
 import type { PasskeyBackupPayload } from '../models'
 import { BackupSyncAbortedError } from '../sync/types'
 import type {
@@ -40,11 +51,15 @@ import type {
     PasskeyImportSummary,
     PasskeySkipReason,
 } from '../sync/types'
-import { resolveBackupSeedKeyId } from './useResolveSeedEntropyForBackup'
+import { collectCandidateKeys } from './useListPasskeysForBackup'
+import {
+    isBackupSeedOfScheme,
+    resolveBackupSeedKeyId,
+} from './useResolveSeedEntropyForBackup'
 
 /** The owning seed as this device knows it. `seedKeyId` is local — the id the
  *  restoring device minted, not the one the collecting device had — and is what
- *  the written credential's `parentKeyId` has to point at. */
+ *  the written credential's `derivationKeyId` has to point at. */
 export type ResolvedSeed = {
     seedKeyId: string
     entropy: Uint8Array
@@ -71,8 +86,77 @@ type SeedIdCache = Map<string, Nullable<string>>
 
 /** `privateKey` is owned by whoever receives this and must be zeroed. */
 type ResolvedKey =
-    | { privateKey: Uint8Array; parentKeyId?: string }
+    | { privateKey: Uint8Array; derivationKeyId?: string }
     | { skip: PasskeySkipReason }
+
+/** This device's root of a PRF secret, or `undefined` when it can't have one.
+ *  A main key is minted when missing: a restore gives only the first wallet
+ *  saved one, which may be another. An account root is the seed's own key. */
+const resolvePrfRoot = async (
+    { scheme, seedAddress }: { scheme: string; seedAddress: string },
+    chainId: ChainId,
+    seedIds: SeedIdCache,
+): Promise<Optional<string>> => {
+    if (!seedIds.has(seedAddress)) {
+        seedIds.set(
+            seedAddress,
+            await resolveBackupSeedKeyId(seedAddress, chainId),
+        )
+    }
+    const seedKeyId = seedIds.get(seedAddress) ?? null
+    if (seedKeyId === null) return undefined
+    if (scheme === PASSKEY_MAIN_KEY_SCHEME) {
+        return ensureSeedMainKey(seedKeyId)
+    }
+    return isBackupSeedOfScheme(seedKeyId, scheme) ? seedKeyId : undefined
+}
+
+/**
+ * Gives the PRF root back to credentials restored before their wallet was on
+ * this device: written without one, they would stay without it, since a
+ * credential already here is never imported again.
+ */
+export const restorePasskeyPrfRoots = async (
+    chainId: ChainId,
+): Promise<void> => {
+    if (storesPasskeysInEngine()) return
+    const awaiting = (await collectCandidateKeys()).flatMap(key => {
+        const prf = isPasskeyKey(key)
+            ? passkeyPrfAwaitingRoot(key.metadata ?? {})
+            : null
+        return prf === null ? [] : [{ key, prf }]
+    })
+    if (awaiting.length === 0) return
+
+    const seedIds: SeedIdCache = new Map()
+    const readPrivateKey = createPasskeyPrivateKeyReader({
+        subtle: keystoreSubtle,
+    })
+    try {
+        for (const { key, prf } of awaiting) {
+            let privateKey: Nullable<Uint8Array> = null
+            try {
+                const parentKeyId = await resolvePrfRoot(prf, chainId, seedIds)
+                if (parentKeyId === undefined) continue
+                privateKey = await readPrivateKey(key.id)
+                if (privateKey === null) continue
+                await restoreNativePasskeyPrfRoot(key, privateKey, parentKeyId)
+            } catch (error) {
+                // Stays without a PRF secret, as it was; the next import retries.
+                logger.warn('restorePasskeyPrfRoots: PRF root not restored', {
+                    error: toError(error).message,
+                })
+            } finally {
+                zeroBytes(privateKey)
+            }
+        }
+    } finally {
+        await readPrivateKey.dispose()
+    }
+}
+
+const userIdOf = (payload: PasskeyBackupPayload): string =>
+    payload.userId ?? payload.identity ?? ''
 
 /** `chainId` names the chain whose first-derived address the payloads carry as `seedAddress`. */
 export const useCloudBackupPasskeyImport = (
@@ -125,10 +209,46 @@ export const useCloudBackupPasskeyImport = (
             return {
                 privateKey: derived.privateKey,
                 // Without this the credential is unprovable from its seed here.
-                parentKeyId: passkeyMainKeyIdFromSeedKeyId(seed.seedKeyId),
+                derivationKeyId: passkeyMainKeyIdFromSeedKeyId(seed.seedKeyId),
             }
         },
         [resolveSeedEntropy],
+    )
+
+    const prfParentKeyId = useCallback(
+        async (
+            payload: PasskeyBackupPayload,
+            seedIds: SeedIdCache,
+        ): Promise<Optional<string>> => {
+            const { prf, origin } = payload
+            if (prf?.seedAddress === undefined) return undefined
+            const { seedAddress, scheme } = prf
+            // A secret this platform keys by another handle is written off, so
+            // no main key is minted for it.
+            if (
+                !reproducesPasskeyPrfHandle({
+                    prf,
+                    userId: userIdOf(payload),
+                    userName: payload.userName,
+                })
+            ) {
+                return undefined
+            }
+            try {
+                return await resolvePrfRoot(
+                    { scheme, seedAddress },
+                    chainId,
+                    seedIds,
+                )
+            } catch (error) {
+                logger.warn(
+                    'useCloudBackupPasskeyImport: passkey main key unavailable',
+                    { origin, error: toError(error).message },
+                )
+                return undefined
+            }
+        },
+        [chainId],
     )
 
     /** `null` once written. The backed-up private key is no use here: the
@@ -263,7 +383,7 @@ export const useCloudBackupPasskeyImport = (
                         await writeNativePasskeyEntry({
                             credentialId,
                             origin: payload.origin,
-                            userId: payload.userId ?? payload.identity ?? '',
+                            userId: userIdOf(payload),
                             userName: payload.userName,
                             displayName: payload.displayName,
                             publicKeySpkiDer: decodeFromBase64(
@@ -276,7 +396,13 @@ export const useCloudBackupPasskeyImport = (
                             // The derivation counter; the WebAuthn signature
                             // counter starts fresh on this device.
                             counter: payload.counter,
-                            parentKeyId: resolved.parentKeyId,
+                            parentKeyId: await prfParentKeyId(payload, seedIds),
+                            derivationKeyId: resolved.derivationKeyId,
+                            // Only a main key re-derives, and an unstamped
+                            // record would take its secret from the account root.
+                            prf:
+                                payload.prf ??
+                                (secret === null ? null : undefined),
                             createdAtMs: payload.createdAt,
                         })
                         summary.imported += 1
@@ -313,7 +439,7 @@ export const useCloudBackupPasskeyImport = (
 
             return summary
         },
-        [keyFromSeed, importIntoEngine, autofill],
+        [keyFromSeed, importIntoEngine, prfParentKeyId, autofill],
     )
 
     return { importPasskeys }

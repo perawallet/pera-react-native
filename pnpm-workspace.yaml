@@ -240,9 +240,10 @@ minimumReleaseAgeExclude:
   # frame buffering. Pinned so it stops applying once 0.8.3 clears the gate on its own.
   - websocket-driver@0.8.3
   # The node-forge audit floor (see the override). Same three Digital Bazaar
-  # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
-  # version so it stops applying once 1.4.1 clears the gate on its own.
-  - node-forge@1.4.1
+  # maintainers as 1.4.4, no install scripts, no dependencies, and its lib/ is
+  # identical to the 1.5.0 tag. Pinned to the version so it stops applying once
+  # 1.5.0 clears the gate on its own.
+  - node-forge@1.5.0
 
 onlyBuiltDependencies:
   - '@firebase/util'
@@ -289,13 +290,15 @@ patchedDependencies:
   # `storage/generation.js` lets the wallet open a second store beside one whose
   # master key is gone (docs/MIGRATIONS.md, "Keystore generations"). Dropping it
   # would hide the keys of every wallet on a later generation.
+  # `storage/files.js` copies a damaged key file aside and opens it with recovery;
+  # MMKV's default would empty it (docs/MIGRATIONS.md, "Key-value file").
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
   # The Falcon adapter hands the native module a copy of the seed or private key
   # and drops it unwiped; the patch zeroes each copy once the call returns. Keep
   # until upstream does the same.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Ten unrelated reasons, none configurable through plugin options:
+  # Eleven unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -331,6 +334,8 @@ patchedDependencies:
   #   place, where upstream deletes it before adding the new one.
   # - iOS asks which account to use when a site has several passkeys, and
   #   answers PRF only from the root the credential was derived from.
+  # - Both platforms refuse to open a damaged `keystore` file, which would empty
+  #   it before the app could copy it aside.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value
@@ -580,9 +585,9 @@ overrides:
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0
   # @expo/cli's range still admits releases with open TLS, PKCS#12, X.509,
-  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.4.4 is the
+  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.5.0 is the
   # first clean one.
-  node-forge@<1.4.4: 1.4.4
+  node-forge@<1.5.0: 1.5.0
   # One copy of each crypto library per major, enforced by
   # pera/single-copy-packages. The 1.x lines are closed (1.9.7 and 1.8.0 are
   # their last releases), and every 1.x consumer imports only subpaths and

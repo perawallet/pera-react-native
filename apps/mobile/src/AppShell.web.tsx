@@ -12,25 +12,19 @@
 
 import React from 'react'
 import './i18n'
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
-import {
-    parseTypedJson,
-    stringifyTypedJson,
-} from '@perawallet/wallet-core-shared'
 import {
     getProvider,
     PeraWalletProvider,
 } from '@perawallet/wallet-extension-provider'
 import { AppShellContent } from './app-root/AppShellContent'
+import { createQueryCachePersister } from './providers/query-cache-persister'
 
 // Platform hydration is complete before this module evaluates (App.web.tsx
 // ensures this), so getProvider() is safe to call at module scope here. The
 // rest of the post-hydration setup is bootstrap/preReact.web.ts.
-const persister = createAsyncStoragePersister({
-    storage: getProvider().keyValueStorage,
-    serialize: stringifyTypedJson,
-    deserialize: parseTypedJson,
-})
+//
+// A popup can close after a few seconds, so it saves more often than the app.
+const persister = createQueryCachePersister(getProvider().keyValueStorage, 1000)
 
 export const AppShell = (): React.JSX.Element => (
     <PeraWalletProvider>

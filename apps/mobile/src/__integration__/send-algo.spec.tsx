@@ -27,6 +27,7 @@ import {
 import { Decimal } from 'decimal.js'
 import {
     act,
+    cleanup,
     fireEvent,
     renderHook,
     screen,
@@ -61,6 +62,7 @@ import {
     useKMS,
     type Algo25KeyResult,
 } from '@perawallet/wallet-core-kms'
+import { recordSubmissionAttempt } from '@perawallet/wallet-core-signing'
 
 import { useSendFundsStore } from '@modules/transactions'
 import { TransactionConfirmationScreen } from '@modules/transactions/screens/send-funds/TransactionConfirmationScreen/TransactionConfirmationScreen'
@@ -259,16 +261,20 @@ describe('Flow: Send ALGO end-to-end (Confirmation → Processing → Success)',
             { timeout: 10_000 },
         )
         expect(
-            screen.getByText(i18n.t('send_funds.success.title')),
+            screen.getByText(i18n.t('send_funds.success.pending_title')),
         ).toBeTruthy()
         expect(
-            screen.getByText(i18n.t('send_funds.success.view_in_explorer')),
+            screen.getByText(
+                i18n.t('send_funds.success.view_on_explorer', {
+                    explorer: 'Pera Explorer',
+                }),
+            ),
         ).toBeTruthy()
         expect(screenAtBroadcast).toContain(
-            'Your transaction is being processed by the Algorand network.',
+            'Your transaction is being sent to the Algorand network.',
         )
         expect(screen.getByTestId('send_success').textContent).toContain(
-            'Your transaction was successfully received by the Algorand network',
+            'Your transaction was sent to the Algorand network and is waiting for confirmation.',
         )
 
         // Algod POST happened with the signed, grouped transaction.
@@ -612,6 +618,85 @@ describe('Flow: Send ALGO end-to-end (Confirmation → Processing → Success)',
 
         // The send may still land: no result is on screen, so no haptic.
         expect(Haptics.notificationAsync).not.toHaveBeenCalled()
+
+        // Confirming the same send again must warn before signing a second one.
+        cleanup()
+        failSpy.mockClear()
+        server.use(
+            http.get('*/v2/transactions/pending/:txId', () =>
+                HttpResponse.json({ 'in-pool': true, 'pool-error': '' }),
+            ),
+        )
+        renderSendConfirmationStack()
+        fireEvent.click(
+            await findEnabledByTestId('send_confirm_button', { timeout: 5000 }),
+        )
+        expect(
+            await screen.findByTestId(
+                'repeat_send_confirm',
+                {},
+                { timeout: 10_000 },
+            ),
+        ).toBeTruthy()
+        expect(failSpy).not.toHaveBeenCalled()
+    })
+
+    it('Given an identical earlier send the node dropped from its pool, when the user confirms it again before its last valid round, then they are warned and nothing is submitted', async () => {
+        await seedAlgo25Sender()
+        useSendFundsStore
+            .getState()
+            .setSelectedAsset({ chainId: 'algorand', assetId: NATIVE_ASSET_ID })
+        useSendFundsStore.getState().setAmount(new Decimal(1))
+        useSendFundsStore.getState().setDestination(RECEIVER_ADDRESS)
+        useSendFundsStore.getState().setSendMode('normal')
+
+        const droppedTxId = 'D'.repeat(52)
+        await recordSubmissionAttempt({
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            txIds: [droppedTxId],
+            flow: 'pipeline',
+            sender: ALGO25_TEST_ADDRESS,
+            intentKey: {
+                kind: 'send',
+                sender: ALGO25_TEST_ADDRESS,
+                receiver: RECEIVER_ADDRESS,
+                assetId: NATIVE_ASSET_ID,
+                baseUnits: '1000000',
+            },
+            chainData: { family: 'algorand', lastValid: 1000 },
+        })
+        const sendSpy = vi.fn(() =>
+            HttpResponse.json({ txId: 'irrelevant' }, { status: 200 }),
+        )
+        server.use(
+            http.post('*/v2/transactions', sendSpy),
+            mockAlgodPendingTransaction({
+                status: 200,
+                response: { 'pool-error': 'overspend' },
+            }),
+            // The exact path: a wildcard id would also match transaction params.
+            http.get(`*/v2/transactions/${droppedTxId}`, () =>
+                HttpResponse.json(
+                    { message: 'no transaction found' },
+                    { status: 404 },
+                ),
+            ),
+            http.get('*/health', () => HttpResponse.json({ round: 100 })),
+        )
+
+        renderSendConfirmationStack()
+        fireEvent.click(
+            await findEnabledByTestId('send_confirm_button', { timeout: 5000 }),
+        )
+
+        expect(
+            await screen.findByTestId(
+                'repeat_send_warning',
+                {},
+                { timeout: 10_000 },
+            ),
+        ).toBeTruthy()
+        expect(sendSpy).not.toHaveBeenCalled()
     })
 
     it('Given valid send params, when the submit response is lost but the transaction landed on-chain, then the success screen renders instead of a failure', async () => {

@@ -24,6 +24,7 @@ const {
     signProgram,
     submit,
     submitWithFeeDelegation,
+    waitForTransactionConfirmation,
 } = vi.hoisted(() => ({
     compileAutoDrawProgram: vi.fn(),
     resolveEscrowChainConfig: vi.fn(),
@@ -37,6 +38,15 @@ const {
     signProgram: vi.fn(),
     submit: vi.fn(),
     submitWithFeeDelegation: vi.fn(),
+    waitForTransactionConfirmation: vi.fn(),
+}))
+vi.mock('../../blockchain/utils/confirmation', () => ({
+    waitForTransactionConfirmation,
+}))
+vi.mock('../client', () => ({
+    cardAlgorandClient: (network: string) => ({
+        client: { algod: `algod-${network}` },
+    }),
 }))
 vi.mock('../escrow/lsig', () => ({
     compileAutoDrawProgram,
@@ -57,6 +67,8 @@ vi.mock('../../fee-delegation', () => ({
     useFeeDelegation: () => ({ submitWithFeeDelegation }),
 }))
 
+import { isCardConfirmationPending } from '@perawallet/wallet-core-card'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 import { useAlgorandCardAutoDraw } from '../useAlgorandCardAutoDraw'
 
 const TESTNET: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
@@ -82,6 +94,7 @@ beforeEach(() => {
     autoDraw.buildKill.mockResolvedValue([{ txn: 'kill' }])
     submit.mockResolvedValue({ txIds: ['TX1'] })
     submitWithFeeDelegation.mockResolvedValue(undefined)
+    waitForTransactionConfirmation.mockResolvedValue(undefined)
 })
 
 const render = () => renderHook(() => useAlgorandCardAutoDraw()).result
@@ -202,6 +215,51 @@ describe('useAlgorandCardAutoDraw.disableAutoDraw', () => {
                 description: 'Turn off auto funding',
             },
         })
+    })
+
+    it('resolves only once the kill is in a block', async () => {
+        autoDraw.isEnabled.mockResolvedValue(true)
+        let confirm: () => void = () => {}
+        waitForTransactionConfirmation.mockReturnValue(
+            new Promise<void>(resolve => {
+                confirm = resolve
+            }),
+        )
+        const onResolved = vi.fn()
+
+        const disabling = render()
+            .current.disableAutoDraw(account, TESTNET)
+            .then(onResolved)
+        await vi.waitFor(() =>
+            expect(waitForTransactionConfirmation).toHaveBeenCalledWith(
+                'algod-testnet',
+                'TX1',
+            ),
+        )
+        expect(onResolved).not.toHaveBeenCalled()
+
+        confirm()
+        await disabling
+        expect(onResolved).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+        ['no answer', 'not confirmed'],
+        ['a pool error', 'Transaction Rejected: overspend'],
+    ])('reports a kill as still unconfirmed after %s', async (_, message) => {
+        autoDraw.isEnabled.mockResolvedValue(true)
+        waitForTransactionConfirmation.mockRejectedValue(new Error(message))
+
+        const error = await render()
+            .current.disableAutoDraw(account, TESTNET)
+            .catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(SubmissionError)
+        expect(error).toMatchObject({
+            txIds: ['TX1'],
+            classification: 'unknown-outcome',
+        })
+        expect(isCardConfirmationPending(error)).toBe(true)
     })
 
     // Covers the retry and a persisted Auto choice whose enable never ran:

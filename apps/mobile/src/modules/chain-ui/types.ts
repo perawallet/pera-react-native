@@ -48,6 +48,8 @@ export type ChainUi = {
     passphraseCompatibilityKeyByWordCount?: Readonly<
         Partial<Record<number, I18nKey>>
     >
+    /** What an account's derivation path is for in the family's wallets; unset, the other-wallets explainer shows no path. */
+    derivationPathHelpKey?: I18nKey
     /** Unset, the address search uses neutral copy that names no address format. */
     addressSearchPlaceholder?: I18nKey
     /** Unset, the swap asset search uses copy that names every ID format. */

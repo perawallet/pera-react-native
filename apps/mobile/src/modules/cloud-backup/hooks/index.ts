@@ -28,7 +28,6 @@ export {
     useIsBackupOfAnotherHolder,
 } from './useIsAccountInBackup'
 export { useIsContactBackedUp } from './useIsContactBackedUp'
-export { useSyncDevicesQr } from './useSyncDevicesQr'
 export { useStoreBackupCredentials } from './useStoreBackupCredentials'
 export { useSaveCredentialsFile } from './useSaveCredentialsFile'
 export { useRestoreBackupOptions } from './useRestoreBackupOptions'

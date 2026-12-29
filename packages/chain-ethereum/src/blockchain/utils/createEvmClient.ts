@@ -14,7 +14,6 @@ import {
     createPublicClient,
     defineChain,
     fallback,
-    HttpRequestError,
     TimeoutError,
     type Chain,
     type PublicClient,
@@ -34,7 +33,11 @@ import {
 } from '@perawallet/wallet-core-shared'
 import type { EvmChain } from '../../chains/types'
 import { eip155ChainIdOfNetwork } from './caip19'
-import { evmHttpTransport, isNotSent, isPeraRpcUrl } from './evmHttpTransport'
+import {
+    evmHttpTransport,
+    isPeraRpcUrl,
+    leavesOutcomeOpen,
+} from './evmHttpTransport'
 import { isNodeReply, markAfterUnconfirmedAttempt } from './nodeVerdict'
 
 export class UnconfiguredEvmRpcError extends AppError {
@@ -119,16 +122,6 @@ const timeoutBoundedTransport = (
 // that says nothing about whether the node took it; the error that ends the
 // loop is marked when an earlier URL left that open, so the caller doesn't
 // read a later node's refusal as "not on chain".
-// A request that never left the device or was refused at the door (the
-// proxy's API key and integrity guard) leaves nothing open.
-const leavesOutcomeOpen = (error: unknown): boolean =>
-    !isNotSent(error) &&
-    !(
-        error instanceof HttpRequestError &&
-        isPeraRpcUrl(error.url) &&
-        (error.status === 401 || error.status === 403)
-    )
-
 const broadcastInOrder = async (
     transports: readonly ReturnType<Transport>[],
     args: Parameters<ReturnType<Transport>['request']>[0],

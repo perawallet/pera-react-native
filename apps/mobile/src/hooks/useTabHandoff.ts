@@ -14,6 +14,7 @@
 export type TabHandoffFlow =
     | 'backup-restore-scan'
     | 'backup-setup'
+    | 'backup-sync-devices'
     | 'recover-qr'
 
 export type UseTabHandoffResult = {

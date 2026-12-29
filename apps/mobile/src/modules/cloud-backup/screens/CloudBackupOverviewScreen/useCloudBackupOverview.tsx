@@ -27,6 +27,7 @@ import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
 import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
+import { useTabHandoff } from '@hooks/useTabHandoff'
 import { UserPreferences } from '@constants/user-preferences'
 import { useBackupFlowLauncher } from '@modules/backup'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -46,7 +47,6 @@ import {
 import {
     useDisableCloudBackup,
     useRemoveCloudBackup,
-    useSyncDevicesQr,
     useStoreBackupCredentials,
     useProvenPasskeysQuery,
 } from '../../hooks'
@@ -84,7 +84,7 @@ export const useCloudBackupOverview = (): UseCloudBackupOverviewResult => {
         useNavigation<NativeStackNavigationProp<CloudBackupStackParamList>>()
     const { disableBackup } = useDisableCloudBackup()
     const { removeBackup } = useRemoveCloudBackup()
-    const { showSyncQr } = useSyncDevicesQr()
+    const { shouldHandOff, openTab } = useTabHandoff('backup-sync-devices')
     const { storeCredentials, isSaving: isSavingCredentials } =
         useStoreBackupCredentials()
     const backupId = useCloudBackupStore(state => state.backupId)
@@ -174,9 +174,14 @@ export const useCloudBackupOverview = (): UseCloudBackupOverviewResult => {
         if (choice === 'store') await storeCredentials({ hasVerifiedPin: true })
     }, [requirePinVerification, requestBottomSheet, storeCredentials])
 
+    // No PIN here either: the sync screen gates itself.
     const onPressSyncDevices = useCallback(async () => {
-        await showSyncQr()
-    }, [showSyncQr])
+        if (shouldHandOff) {
+            await openTab()
+            return
+        }
+        navigation.navigate('CloudBackupSyncDevices')
+    }, [shouldHandOff, openTab, navigation])
 
     const onPressTurnOff = useCallback(async () => {
         const choice = await requestBottomSheet<TurnOffBackupChoice>({

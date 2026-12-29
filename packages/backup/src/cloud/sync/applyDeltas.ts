@@ -15,6 +15,7 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
+    BACKUP_SECRETS_KEY_PREFIX,
     isAccountKey,
     isSecretsItemKey,
     BackupItemStatus,
@@ -43,6 +44,7 @@ import { collectContactPayloads } from './collectContactPayloads'
 import { collectPasskeyPayloads } from './collectPasskeyPayloads'
 import { collectSettingsPayloads } from './collectSettingsPayloads'
 import type { CollectPayloadsDeps } from './collectPayloads'
+import { isSecretOfLeftOutAccount } from './reconcile'
 import { accountAddressesOf } from './serializeAccountItems'
 import { BackupSyncAbortedError } from './types'
 import type {
@@ -145,6 +147,34 @@ const releaseAwaitingPasskey = (
     }
 }
 
+/** Whether `d` deletes the watch record this device's edit was made over. The
+ *  server sends only the last change to a key, so the record may have become
+ *  the account's own before the delete: `d.ver` then differs or, as versions
+ *  restart after a delete, another device wrote or deleted the account's
+ *  secret. Any doubt leaves the account out, for the user to back up. */
+const isDeleteOfWatchRecord = (
+    d: DeltaEntry,
+    existing: SyncItemState,
+    state: SyncState,
+    deltas: readonly DeltaEntry[],
+): boolean => {
+    if (!existing.isImportedOverWatch || d.ver !== existing.baseVer)
+        return false
+    const secretKey = `${BACKUP_SECRETS_KEY_PREFIX}${d.key.slice(d.key.indexOf('/') + 1)}`
+    const secret = state.items[secretKey]
+    // Live at a version: this device uploaded it before the record's push lost.
+    const isOwnUpload =
+        secret?.status === BackupItemStatus.ACTIVE && secret.knownVer > 0
+    return (
+        secret?.status !== BackupItemStatus.IGNORED &&
+        !deltas.some(
+            ({ key, op }) =>
+                key === secretKey &&
+                (op === DeltaOperation.DELETE || !isOwnUpload),
+        )
+    )
+}
+
 export const applyDeltas = async ({
     state,
     deltas,
@@ -163,6 +193,28 @@ export const applyDeltas = async ({
         lastSyncedSeq = Math.max(lastSyncedSeq, d.seq)
         const existing = items[d.key]
         if (d.op === DeltaOperation.DELETE) {
+            const isLiveEdit =
+                existing?.status === BackupItemStatus.ACTIVE && existing.isDirty
+            if (
+                isLiveEdit &&
+                existing.pendingDelete !== true &&
+                isDeleteOfWatchRecord(d, existing, state, ordered)
+            ) {
+                // The server no longer has the item, so it goes back at version
+                // 0. Checked first: a push that lost to this delete reset only
+                // `knownVer`, and would conflict on every sync.
+                items[d.key] = {
+                    ...existing,
+                    knownVer: 0,
+                    baseVer: 0,
+                    lastRemoteHash: null,
+                }
+                continue
+            }
+            // Added here since: the delete is of a copy this item never was.
+            // A push that lost to the delete still has its `baseVer`.
+            if (isLiveEdit && existing.knownVer === 0 && existing.baseVer === 0)
+                continue
             items[d.key] = {
                 ...(existing ?? {
                     type: d.type,
@@ -215,6 +267,13 @@ export const applyDeltas = async ({
             localContentHash: existing?.localContentHash ?? null,
             localUpdatedAt: existing?.localUpdatedAt ?? null,
             pendingImport,
+            // Another device wrote over the watch record. The hash is compared
+            // too: versions restart when a deleted item is written again.
+            ...(existing?.isImportedOverWatch &&
+                (d.ver !== existing.baseVer ||
+                    d.hash !== existing.lastRemoteHash) && {
+                    isImportedOverWatch: false,
+                }),
             // The user deleted it since, so its hold is theirs now.
             ...(existing?.status === BackupItemStatus.IGNORED &&
                 existing.isAwaitingSecret && { isAwaitingSecret: false }),
@@ -236,6 +295,16 @@ export const applyDeltas = async ({
             existing.lastRemoteHash !== d.hash ||
             existing.localContentHash == null
         if (hashChanged) downloadKeys.push(d.key)
+    }
+
+    // Tracked by this sync before the delete that leaves its account out.
+    for (const [key, item] of Object.entries(items)) {
+        if (
+            item.isDirty &&
+            item.knownVer === 0 &&
+            isSecretOfLeftOutAccount(items, key, item.accountType)
+        )
+            delete items[key]
     }
 
     if (downloadKeys.length === 0) return { ...state, items, lastSyncedSeq }

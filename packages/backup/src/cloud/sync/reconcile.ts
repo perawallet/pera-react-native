@@ -10,10 +10,14 @@
  limitations under the License
  */
 
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Maybe, Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
+    BACKUP_ACCOUNT_RECORDS_KEY_PREFIX,
+    BACKUP_ACCOUNTS_KEY_PREFIX,
     BACKUP_SECRETS_KEY_PREFIX,
+    BackupAccountType,
     BackupItemStatus,
+    cachedRecordKinds,
     cachedRecordSeedReference,
     isAccountItemKey,
     isAccountRecordKey,
@@ -21,14 +25,24 @@ import {
     isContactRecordKey,
     isNewerAccountRecord,
     isNewerContactRecord,
+    isItemOfKinds,
+    isPasskeyItemKey,
+    isSecretsItemKey,
+    type PasskeyBackupPayload,
     type SyncItemState,
     type SyncState,
 } from '../models'
 import { isImportRetryDue } from './importRetry'
 import { itemContentHash } from './itemContentHash'
+import { passkeyPrfState } from './passkeyPrfState'
+import { WATCH_KINDS } from './serializeAccountItems'
 import type { LocalItem, LocalSnapshot } from './types'
 
 type SyncItems = Record<string, SyncItemState>
+
+/** An older build drops the PRF inputs each time it syncs, so sending them back
+ *  at once would have the two devices upload at each other on every sync. */
+const PRF_RESEND_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 const trackNewItem = (item: LocalItem, now: number): SyncItemState => ({
     type: item.type,
@@ -40,7 +54,25 @@ const trackNewItem = (item: LocalItem, now: number): SyncItemState => ({
     localContentHash: item.contentHash,
     localUpdatedAt: now,
     ...identifiersOf(item),
+    ...prfSent(item, now),
 })
+
+/** Whether this edit puts an account with its own custody over the backup's
+ *  watch record. A secret under the same key means the backup held the
+ *  account's key, and an older client only replaced the record's kind. */
+const isWatchReplaced = (
+    state: SyncState,
+    tracked: SyncItemState,
+    item: LocalItem,
+): boolean =>
+    isAccountRecordKey(item.key) &&
+    isItemOfKinds(tracked, WATCH_KINDS) &&
+    cachedRecordKinds(item.payload as Record<string, unknown>).some(
+        kind => !WATCH_KINDS.has(kind),
+    ) &&
+    state.items[
+        `${BACKUP_SECRETS_KEY_PREFIX}${item.key.slice(item.key.indexOf('/') + 1)}`
+    ] === undefined
 
 const markChanged = (
     tracked: SyncItemState,
@@ -53,6 +85,7 @@ const markChanged = (
     localContentHash: item.contentHash,
     localUpdatedAt: now,
     ...identifiersOf(item),
+    ...prfSent(item, now),
 })
 
 /** A record also caches every chain address and the content written, which
@@ -67,6 +100,34 @@ const identifiersOf = (item: LocalItem): Partial<SyncItemState> => ({
           }
         : {}),
 })
+
+const prfStateOf = (item: LocalItem): Optional<boolean> =>
+    isPasskeyItemKey(item.key)
+        ? passkeyPrfState((item.payload as PasskeyBackupPayload).prf)
+        : undefined
+
+const prfSent = (item: LocalItem, now: number): Partial<SyncItemState> => {
+    const hasRemotePrf = prfStateOf(item)
+    return hasRemotePrf === undefined ? {} : { hasRemotePrf, prfSentAt: now }
+}
+
+const isPrfDue = (
+    tracked: SyncItemState,
+    item: LocalItem,
+    now: number,
+): boolean => {
+    const local = prfStateOf(item)
+    const remote = tracked.hasRemotePrf
+    if (local === undefined || remote === true) return false
+    // Inputs without their seed go only where there are none, and are
+    // replaced at once by a device that can name it.
+    if (remote === false) return local
+    return (
+        // Either way round: a clock set back must not hold it for good.
+        tracked.prfSentAt === undefined ||
+        Math.abs(now - tracked.prfSentAt) >= PRF_RESEND_INTERVAL_MS
+    )
+}
 
 /** A hash an older version stored can cover fields no longer hashed, so a
  *  mismatch counts only when the cached record differs too: a false edit gets a
@@ -126,6 +187,27 @@ const isDeletedBeforeRecords = (state: SyncState, item: LocalItem): boolean => {
     )
 }
 
+/** Whether a key not uploaded yet belongs to an account that is left out of
+ *  the backup. Its record and legacy item share the key's suffix. A seed is
+ *  shared by accounts, so the one at its own address doesn't decide for it. */
+export const isSecretOfLeftOutAccount = (
+    items: SyncItems,
+    key: string,
+    accountType: Maybe<string>,
+): boolean => {
+    if (!isSecretsItemKey(key) || accountType === BackupAccountType.hdSeed)
+        return false
+    const suffix = key.slice(BACKUP_SECRETS_KEY_PREFIX.length)
+    const owners = [
+        items[`${BACKUP_ACCOUNT_RECORDS_KEY_PREFIX}${suffix}`],
+        items[`${BACKUP_ACCOUNTS_KEY_PREFIX}${suffix}`],
+    ].filter(owner => owner !== undefined)
+    return (
+        owners.length > 0 &&
+        owners.every(({ status }) => status === BackupItemStatus.IGNORED)
+    )
+}
+
 /** Absence is deliberately not a signal. An account missing locally is not a
  *  request to delete it from the server — only the user is, through the removal
  *  flow. That keeps a device wipe from emptying the backup. */
@@ -160,10 +242,18 @@ export const reconcile = (
             continue
 
         if (!tracked) {
-            if (!isDeletedBeforeRecords(state, item))
+            if (
+                !isDeletedBeforeRecords(state, item) &&
+                !isSecretOfLeftOutAccount(items, item.key, item.accountType)
+            )
                 items[item.key] = trackNewItem(item, now)
-        } else if (hasChanged(tracked, item))
-            items[item.key] = markChanged(tracked, item, now)
+        } else if (hasChanged(tracked, item) || isPrfDue(tracked, item, now))
+            items[item.key] = {
+                ...markChanged(tracked, item, now),
+                ...(isWatchReplaced(state, tracked, item) && {
+                    isImportedOverWatch: true,
+                }),
+            }
         // The account is on the device again, so there is nothing left to
         // review — however it got here, Add or a plain re-import.
         else if (tracked.pendingImport)

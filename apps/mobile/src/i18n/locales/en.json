@@ -167,6 +167,9 @@
                 "title": "Unlock Your Device",
                 "body": "Pera can't read the keys to your wallets while this device is locked. Unlock your device, then tap “Try again”.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost."
             },
+            "pin_lost": {
+                "prompt": "Confirm it's you to set a new PIN"
+            },
             "keystore_missing": {
                 "title": "Wallet Keys Not Found",
                 "body": "The key that unlocks your wallets is missing from this device. This can happen after moving to a new phone. Do not delete or reinstall the app and do not clear its data.\n\nIf Pera still opens on your old phone, keep that phone, don't erase it, and use it to view and write down your recovery passphrases.",
@@ -358,6 +361,11 @@
             "body_recover_duplicate": "This account is already in your wallet.",
             "title_timeout": "Took too long",
             "body_timeout": "The request didn't complete in time. Check your network and try again."
+        },
+        "open_site": {
+            "title": "Open this site?",
+            "body": "This link opens {{host}}, which is not a Pera site. Continue only if you know and trust it.",
+            "confirm": "Open site"
         },
         "select_chain": {
             "title": "Which blockchain is this address on?"
@@ -753,6 +761,13 @@
         "backup_warning_cancel": "No, keep account",
         "remove_rekey_error_title": "Cannot remove account",
         "remove_rekey_error_message": "You can't remove this account before removing its {{count}} rekeyed account(s)",
+        "remove_dependents_checking_title": "Checking for rekeyed accounts",
+        "remove_dependents_checking_body": "This takes a few seconds.",
+        "remove_dependents_title_one": "{{count}} account is rekeyed to this one",
+        "remove_dependents_title_other": "{{count}} accounts are rekeyed to this one",
+        "remove_dependents_body": "Only this account can sign for accounts rekeyed to it. If you remove it without a copy of its recovery passphrase or private key, you permanently lose access to their funds too.",
+        "remove_dependents_unverified_title": "Couldn't check for rekeyed accounts",
+        "remove_dependents_unverified_body": "Pera couldn't ask the network whether other accounts are rekeyed to this one. If any are, you need this account's recovery passphrase or private key to access their funds.",
         "view_private_key": "View private key",
         "networks_title": "Networks",
         "enable_network": "Enable",
@@ -796,7 +811,9 @@
         "rekey_signer_shared": "a shared account",
         "rekey_signer_quantum": "a Quantum account",
         "type_no_auth": "No Auth",
-        "type_unknown": "Unknown Account"
+        "type_unknown": "Unknown Account",
+        "derivation_path": "Derivation path",
+        "derivation_path_help_evm": "If another wallet doesn't show this account's 0x address after you import your recovery passphrase, use this path to find it there. Not every wallet lets you set a path. The path isn't secret, and it isn't part of your passphrase."
     },
     "account_type_info": {
         "standard_title": "Algo25 Account",
@@ -852,7 +869,7 @@
         },
         "compatibility": {
             "title": "Using this passphrase in other wallets",
-            "evm": "Ethereum-compatible networks: standard BIP39 wallets such as MetaMask, Uniswap or Rabby can import these words, and your first account's address will match. After importing, you may only see that first address. Some wallets show your other addresses once they've been used; in others, you'll need to add them manually. They appear in the order you created them in Pera.",
+            "evm": "Ethereum-compatible networks: standard BIP39 wallets such as MetaMask, Uniswap or Rabby can import these words, and your first account's address will match. Other accounts in this Universal Wallet may not appear there, because many wallets use a different derivation path for them. These words still control those accounts. To open one in another wallet, that wallet must let you set the path. To see an account's path, open its options in Pera and expand an Ethereum-compatible network.",
             "algorand": "Algorand: works in Pera and other wallets that support Algorand 24-word HD wallets. Legacy 25-word Algorand wallets can't import it.",
             "algorand_twelve_word": "Algorand: works in Pera. Other Algorand wallets may only accept 24-word passphrases, so check that a wallet supports 12 words before relying on it there. Legacy 25-word Algorand wallets can't import it.",
             "warning": "Anyone who has these words controls your funds on every network. Never enter them on a website or share them with anyone."
@@ -966,7 +983,8 @@
     "camera_tab": {
         "account_imported_title": "Account imported",
         "backup_restored_title": "Backup restored",
-        "body": "You can close this tab and return to the extension."
+        "body": "You can close this tab and return to the extension.",
+        "device_synced_title": "All done on this device"
     },
     "paste_link": {
         "title": "Paste a Link",
@@ -1110,15 +1128,21 @@
         },
         "sync_devices": {
             "title": "Sync with other devices",
-            "description": "Use your other device to scan this QR code, then enter the code you just chose to begin syncing.",
-            "warning": "A photo of this QR can be broken open given time. Don’t let anyone photograph it, and don’t share your 6-digit code.",
+            "offer_description": "On your new device, choose to restore a backup by scanning a QR code, then scan this one.",
+            "offer_button": "Scan new device",
+            "no_camera_hint": "If one of your devices has no camera, restore on the new one with your backup phrase and encryption key instead.",
+            "code_title": "Enter this code on your new device",
+            "code_description": "Then type the 6-digit code your new device shows. Only continue if that device is yours and in front of you.",
+            "code_error": "That code doesn’t match. Check it on your new device and try again.",
+            "reply_title": "Scan this on your new device",
+            "reply_description": "This last QR code finishes the setup. It only works on the device you just confirmed.",
+            "mismatch_title": "The codes don’t match",
+            "mismatch_body": "Nothing was sent. Another device may be trying to get your backup. Start again, and scan only the codes shown on your own devices.",
+            "restart_button": "Start again",
+            "invalid_request_body": "Scan the QR code shown on your new device.",
+            "wrong_attempt_title": "This QR code is from another attempt",
+            "wrong_attempt_body": "On your new device, start again and scan the first QR code shown here.",
             "error": "Couldn’t create a sync QR code on this device."
-        },
-        "encryption_code": {
-            "setup_title": "Create a one-time code",
-            "confirm_title": "Re-enter your code",
-            "setup_description": "This 6-digit code protects this QR code only: it isn’t your Pera PIN. Keep it to yourself; you’ll enter it on the other device after scanning.",
-            "confirm_description": "Enter the same 6 digits again to confirm."
         },
         "accounts": {
             "title": "Accounts",
@@ -1322,7 +1346,19 @@
             "invalid_qr_body": "Scan the code shown by “Sync with other devices” on your other device.",
             "unsupported_version_title": "Update Pera to continue",
             "unsupported_version_body": "This QR code was made by a newer version of Pera.",
-            "code_description": "Enter the one-time code created on the device showing the QR code, not your Pera PIN."
+            "code_description": "Type the code shown on your other device. It isn’t your Pera PIN.",
+            "request_title": "Show this to your other device",
+            "request_description": "On your other device, tap “Scan new device” and scan this QR code. It then shows a 6-digit code.",
+            "request_button": "Enter the code",
+            "check_title": "Enter this code on your other device",
+            "check_description": "Continue only once your other device accepts it and shows a new QR code. If it won’t, check what you typed there, or tap “Enter the code again” here. If it says nothing was sent, start again on both devices.",
+            "check_button": "Scan the last code",
+            "check_retry_button": "Enter the code again",
+            "restart_button": "Start again",
+            "wrong_attempt_title": "This QR code is from another attempt",
+            "wrong_attempt_body": "Start again on both devices.",
+            "outdated_version_title": "Update Pera on your other device",
+            "outdated_version_body": "This QR code was made by an older version of Pera. Update Pera on the device showing it, then try again."
         },
         "intro": {
             "badge": "CLOUD BACKUP",
@@ -1554,6 +1590,7 @@
             "body": "Something appears to have gone wrong. Please try again and contact support if the issue persists.",
             "generic": "An error occurred processing this account.",
             "no_hd_wallet": "Could not find the Universal Wallet for this account.",
+            "authority_cannot_sign": "The account you chose can't sign on this device, so nothing was changed. Choose another account.",
             "token_unreadable": "Pera couldn't read this token's details. Check the address and try again.",
             "storage_unavailable": "Pera couldn't read your saved accounts, so it can't save a new one right now. Close and reopen Pera, then try again."
         },
@@ -1862,6 +1899,10 @@
             "body": "Your transaction was sent and is still being confirmed. You don't need to send it again.",
             "check_button": "Check again"
         },
+        "auto_funding_off_pending": {
+            "title": "Auto Funding may still be on",
+            "body": "We couldn't confirm yet that Auto Funding was turned off. In a few minutes, turn it off again to make sure."
+        },
         "service_unavailable": {
             "title": "Pera Card is temporarily unavailable",
             "body": "Please try again in a few minutes.",
@@ -1962,6 +2003,17 @@
             "issuance_tax_id_title": "Add your tax ID",
             "issuance_tax_id_body": "Your card can be issued once your tax identification number is added.",
             "issuance_tax_id_button": "Add Tax ID"
+        },
+        "remove_funding_account": {
+            "title": "Auto Funding is still on",
+            "body": "Your card can keep drawing from this account after you remove it, and you can't turn that off without the account. Turn Auto Funding off first?",
+            "unchecked_title": "Couldn't check Auto Funding",
+            "unchecked_body": "We couldn't check whether a card can still draw from this account. If it can, it will keep drawing after you remove the account. Make sure Auto Funding is off first?",
+            "other_network_body": "Auto Funding on {{network}} can only be turned off while {{network}} is selected. Switch to {{network}} first, then remove this account. If you remove it now, a card can keep drawing from it.",
+            "other_network_unchecked_body": "We couldn't check Auto Funding on {{network}}. If it is on there, it can only be turned off while {{network}} is selected. Switch to {{network}} to check, then remove this account. If you remove it now and it is on, a card can keep drawing from it.",
+            "confirm": "Turn off and remove",
+            "remove_anyway": "Remove anyway",
+            "cancel": "Cancel"
         },
         "rewards": {
             "navigation_title": "Rewards",
@@ -3504,6 +3556,7 @@
             "unlock_title": "Enter your PIN",
             "change_old_title": "Enter your old\n6-digit PIN",
             "matches_duress_pin": "Your new PIN must be different from your duress PIN.",
+            "record_unreadable": "The PIN saved on this device is damaged, so Pera can't check the one you entered. This doesn't count as a wrong attempt. Don't delete the app, and contact support.",
             "logging_in": "Logging in",
             "unlock_stalled": "This is taking longer than usual. Tap “Try again” to restart Pera. If that doesn't help, close the app completely and open it again."
         },
@@ -3534,6 +3587,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Send the same amount again?",
+            "body": "You already sent this amount to this address, and that transaction isn't confirmed yet. It can still go through. If you send again, both can be completed.",
+            "landed_body": "You already sent this amount to this address and it went through. If you send again, the recipient gets it twice.",
+            "confirm": "Send Again"
+        },
         "discard": {
             "title": "Discard this transaction?",
             "body": "The amount and recipient you entered will be lost.",
@@ -3616,8 +3675,12 @@
             "ens_mismatch_body": "ENS doesn't point {{name}} to this address on this network. Paste the address directly if you trust it.",
             "ens_unavailable_title": "Couldn't verify {{name}}",
             "ens_unavailable_body": "ENS couldn't be reached to check this name. Try again, or paste the address directly.",
+            "name_expired_title": "{{name}} has expired",
+            "name_expired_body": "An expired name can change hands, so Pera won't send to it. Ask the recipient for their address.",
             "invalid_address_title": "Invalid address",
-            "invalid_address_body": "This isn't a valid {{chain}} address."
+            "invalid_address_body": "This isn't a valid {{chain}} address.",
+            "zero_address_title": "Can't send to this address",
+            "zero_address_body": "This is the {{chain}} zero address. Nobody controls it, so anything sent there is lost for good."
         },
         "address_poisoning": {
             "title": "Check this address",
@@ -3778,6 +3841,7 @@
             "remove_all_accounts": "Remove All Data and Logout",
             "remove_title": "Delete All Data",
             "remove_message": "You are about to delete all data in the wallet, including your stored accounts.  Make sure to have your account passphrases stored elsewhere before confirming.  You will not be able to restore your accounts otherwise.  Are you sure you would like to proceed?",
+            "remove_unimported_warning": "This device also holds wallets from the previous version of Pera that may not have been imported. They will be deleted too. To keep them, import them first or make sure you have their recovery passphrases.",
             "remove_confirm": "Yes, Remove All Accounts and Logout",
             "remove_cancel": "Keep it",
             "remove_success_title": "Your data has been deleted successfully",
@@ -4762,6 +4826,7 @@
         "quote": {
             "refreshed_title": "Quote refreshed",
             "refreshed_body": "That quote had expired, so we fetched a fresh rate. Review it and confirm again.",
+            "refreshed_after_approval_body": "Your token approval went through, but the quote expired while it was being confirmed. Review the new rate and confirm again.",
             "rate": "Rate",
             "price_impact": "Price Impact",
             "slippage_tolerance": "Slippage Tolerance",
@@ -4808,8 +4873,14 @@
             "simulation_refused_single_body": "Pera checked this provider's order and it would take more from your account than you're swapping, so nothing was signed. Try again later.",
             "simulation_refused_after_approval_body": "Pera checked this provider's swap and it would take more from your account than you're swapping, so only the token approval was signed. Try another provider.",
             "simulation_refused_after_approval_single_body": "Pera checked this provider's swap and it would take more from your account than you're swapping, so only the token approval was signed. Try again later.",
+            "below_minimum_body": "Pera checked this provider's swap and you would receive less than the minimum in your quote, so it wasn't sent. Try again or choose another provider.",
+            "below_minimum_single_body": "Pera checked this provider's swap and you would receive less than the minimum in your quote, so it wasn't sent. Try again later.",
+            "below_minimum_after_approval_body": "Pera checked this provider's swap and you would receive less than the minimum in your quote, so only the token approval was signed. Try again or choose another provider.",
+            "below_minimum_after_approval_single_body": "Pera checked this provider's swap and you would receive less than the minimum in your quote, so only the token approval was signed. Try again later.",
             "unsupported_order_body": "Pera can't complete this provider's order, so nothing was signed. Choose another provider.",
             "unsupported_order_single_body": "Pera can't complete this provider's order, so nothing was signed. Try again later.",
+            "partly_sent_title": "Swap partly completed",
+            "partly_sent_body": "Part of this swap went through, but the rest may not have. Check your balance before you try again.",
             "signing_failed_body": "The transaction couldn't be signed, so it wasn't sent. Try again.",
             "enable_network_failed_body": "Couldn't enable {{network}} on your account, so the swap didn't start.",
             "order_insufficient_balance_body": "Your balance can't cover this amount and the network fee. Try a smaller amount or add funds for the fee.",

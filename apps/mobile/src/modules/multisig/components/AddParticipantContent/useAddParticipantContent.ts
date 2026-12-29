@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
     findAccountByAddressOn,
+    isAccountKeyMissing,
     isMultisigAccount,
     isWatchAccount,
     useAllAccounts,
@@ -165,6 +166,13 @@ export const useAddParticipantContent = ({
                     showValidationError(new ParticipantSchemeUnsupportedError())
                     return
                 }
+                if (isAccountKeyMissing(localAccount, scope.chainId)) {
+                    errorToast(
+                        t('account_recovery.key_missing.title'),
+                        t('account_recovery.key_missing.body'),
+                    )
+                    return
+                }
                 resolve({ address, nfdName })
                 return
             }
@@ -174,7 +182,7 @@ export const useAddParticipantContent = ({
             setSelectedAddress(address)
             setSelectedNfdName(nfdName)
         },
-        [accounts, scope.chainId, resolve, showValidationError],
+        [accounts, scope.chainId, resolve, showValidationError, errorToast, t],
     )
 
     return { handleSelected, dismiss }

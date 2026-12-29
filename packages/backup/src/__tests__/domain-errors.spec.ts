@@ -17,7 +17,15 @@ import {
     isExpectedError,
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
-import { BackupSyncQrError } from '../cloud/crypto/syncQrPayload'
+import {
+    BackupSyncQrError,
+    BackupSyncQrOutdatedVersionError,
+    BackupSyncQrUnsupportedVersionError,
+} from '../cloud/crypto/syncQrPayload'
+import {
+    BackupSyncPairingStateError,
+    BackupSyncQrWrongAttemptError,
+} from '../cloud/crypto/syncPairing'
 import { ItemKeyHasherDisposedError } from '../cloud/crypto/itemKeyHash'
 import { DecryptItemPayloadError } from '../cloud/crypto/itemPayload'
 import { BackupResponseParseError } from '../cloud/api/responseParsers'
@@ -40,6 +48,26 @@ type Row = [string, () => AppError, ErrorCategory]
 
 const rows: Row[] = [
     ['BackupSyncQrError', () => new BackupSyncQrError(), ErrorCategory.STORAGE],
+    [
+        'BackupSyncQrOutdatedVersionError',
+        () => new BackupSyncQrOutdatedVersionError(1),
+        ErrorCategory.STORAGE,
+    ],
+    [
+        'BackupSyncQrUnsupportedVersionError',
+        () => new BackupSyncQrUnsupportedVersionError(3),
+        ErrorCategory.STORAGE,
+    ],
+    [
+        'BackupSyncQrWrongAttemptError',
+        () => new BackupSyncQrWrongAttemptError(),
+        ErrorCategory.STORAGE,
+    ],
+    [
+        'BackupSyncPairingStateError',
+        () => new BackupSyncPairingStateError(),
+        ErrorCategory.STORAGE,
+    ],
     [
         'ItemKeyHasherDisposedError',
         () => new ItemKeyHasherDisposedError(),

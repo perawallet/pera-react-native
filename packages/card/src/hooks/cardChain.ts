@@ -50,6 +50,13 @@ export const getCardFundingSourceEligibility = (
 ): CardFundingSourceEligibility =>
     cardAdapterFor(scope).fundingSourceEligibility(account, scope)
 
+/** Reads the on-chain auto-draw switch afresh. Rejects when it can't be read. */
+export const readCardAutoDrawEnabled = (
+    scope: ChainScope,
+    ownerAddress: string,
+): Promise<boolean> =>
+    cardAdapterFor(scope).isAutoDrawEnabled(scope, ownerAddress)
+
 export const describeCardChainError = (
     error: unknown,
     scope: ChainScope,

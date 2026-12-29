@@ -71,7 +71,7 @@ describe('resolveVerifiedNameAddress', () => {
         ).resolves.toEqual({ status: 'unavailable' })
     })
 
-    it.each(['mismatch', 'unavailable'] as const)(
+    it.each(['mismatch', 'expired', 'unavailable'] as const)(
         'passes a %s verdict through',
         async verdict => {
             mockFetchNameSearch.mockResolvedValue([MATCH])

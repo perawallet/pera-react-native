@@ -39,11 +39,15 @@ const mergeItem = (
 ): SyncItemState => {
     const chosen = choiceOf(ours) === choiceOf(before) ? theirs : ours
     const newest = theirs.knownVer > ours.knownVer ? theirs : ours
+    // It describes the backup's copy at `baseVer`, so it goes with that.
+    const { isImportedOverWatch } =
+        chosen.baseVer === newest.baseVer ? chosen : newest
     return {
         ...chosen,
         knownVer: newest.knownVer,
         baseVer: newest.baseVer,
         lastRemoteHash: newest.lastRemoteHash,
+        isImportedOverWatch,
     }
 }
 

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { bottomSheetNotifier } from '@components/core'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds'
 import {
@@ -26,7 +27,10 @@ import {
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { getArc59Config } from '@perawallet/wallet-core-config'
-import { sendFlowChainAdapters } from '@perawallet/wallet-core-transactions'
+import {
+    sendFlowChainAdapters,
+    transferChainAdapters,
+} from '@perawallet/wallet-core-transactions'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
@@ -92,6 +96,15 @@ export const useSendDestinationRouter = () => {
     })
     const { errorToast } = useToast()
     const { t } = useLanguage()
+    // The send flow is a sheet, and on web an app-level toast paints behind it.
+    const sheetErrorToast = useCallback(
+        (title: string, body: string) => {
+            errorToast(title, body, {
+                notifier: bottomSheetNotifier.current ?? undefined,
+            })
+        },
+        [errorToast],
+    )
     const { screenRecipient, isScreeningRecipient } =
         useRecipientPoisoningGate()
     // A second pick while the first awaits the warning would stack another
@@ -103,7 +116,7 @@ export const useSendDestinationRouter = () => {
     // user on a summary screen that can never load.
     const routeToInbox = useCallback(() => {
         if (!canUseAssetInbox || getArc59Config(scope) === null) {
-            errorToast(
+            sheetErrorToast(
                 t('send_funds.destination.inbox_unavailable_title'),
                 t('send_funds.destination.inbox_unavailable_body'),
             )
@@ -111,14 +124,14 @@ export const useSendDestinationRouter = () => {
         }
         setSendMode('sendAssetInbox')
         navigation.navigate('AssetInboxSendSummary')
-    }, [canUseAssetInbox, scope, errorToast, t, setSendMode, navigation])
+    }, [canUseAssetInbox, scope, sheetErrorToast, t, setSendMode, navigation])
 
     useEffect(() => {
         if (!pendingAddress || !selectedAsset) return
 
         if (isReceiverQueryPaused) {
             setPendingAddress(null)
-            errorToast(
+            sheetErrorToast(
                 t('common.offline_mode'),
                 t('common.offline_mode_description'),
             )
@@ -132,7 +145,7 @@ export const useSendDestinationRouter = () => {
         if (!receiverAccountInfo || !isReceiverQuerySuccess) {
             if (isReceiverQueryError) {
                 setPendingAddress(null)
-                errorToast(
+                sheetErrorToast(
                     t('send_funds.destination.error_title'),
                     t('send_funds.destination.error_body'),
                 )
@@ -169,7 +182,7 @@ export const useSendDestinationRouter = () => {
         isReceiverQueryError,
         isReceiverQueryPaused,
         isCheckingOptIn,
-        errorToast,
+        sheetErrorToast,
         t,
         selectedAsset,
         accounts,
@@ -185,9 +198,23 @@ export const useSendDestinationRouter = () => {
             // never validated, possibly one on another chain.
             if (!addressCodecs.get(scope.chainId).isValid(address)) {
                 setDestination(undefined)
-                errorToast(
+                sheetErrorToast(
                     t('send_funds.destination.invalid_address_title'),
                     t('send_funds.destination.invalid_address_body', {
+                        chain: getChainDescriptor(scope.chainId).displayName,
+                    }),
+                )
+                return
+            }
+
+            // Well-formed on every chain, so the codec accepts it.
+            if (
+                transferChainAdapters.get(scope.chainId).isZeroAddress(address)
+            ) {
+                setDestination(undefined)
+                sheetErrorToast(
+                    t('send_funds.destination.zero_address_title'),
+                    t('send_funds.destination.zero_address_body', {
                         chain: getChainDescriptor(scope.chainId).displayName,
                     }),
                 )
@@ -248,7 +275,7 @@ export const useSendDestinationRouter = () => {
             setDestination,
             navigation,
             scope.chainId,
-            errorToast,
+            sheetErrorToast,
             t,
             screenRecipient,
         ],

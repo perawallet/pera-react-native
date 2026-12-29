@@ -108,6 +108,20 @@ describe('useSourceMetadataView — verified-badge gating', () => {
     })
 })
 
+describe('useSourceMetadataView — link text', () => {
+    it('names the host that would open, not the text in front of it', () => {
+        stubProjectQuery(verifiedTinyman)
+
+        const { result } = renderHook(() =>
+            useSourceMetadataView({
+                url: 'https://perawallet.app@evil.example/',
+            }),
+        )
+
+        expect(result.current.urlLabel).toBe('evil.example')
+    })
+})
+
 describe('useSourceMetadataView — hostile peerMeta URL gating', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -118,6 +132,7 @@ describe('useSourceMetadataView — hostile peerMeta URL gating', () => {
         'javascript:alert(document.cookie)',
         'content://com.evil.provider/secret',
         'http://insecure.example',
+        'https://perawallet.app@evil.example/',
     ])('does not open the WebView for %s', url => {
         const { result } = renderHook(() => useSourceMetadataView({ url }))
 

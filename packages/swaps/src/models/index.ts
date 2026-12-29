@@ -332,8 +332,18 @@ export type SerializedGroupSlot =
     | { kind: 'preSigned'; signedTxnBase64: string }
     | { kind: 'toSign'; flatIndex: number }
 
-/** One atomic group's submission plan, serialized for persistence. */
-export interface SerializedGroupPlan {
+/** What one atomic group takes out of the swapper's account. */
+export type SwapGroupFunds = {
+    /** Network fees aside. */
+    movesFunds: boolean
+    paysOnlyPeraFee: boolean
+}
+
+/**
+ * One atomic group's submission plan, serialized for persistence. Older records
+ * don't say what a group moves.
+ */
+export interface SerializedGroupPlan extends Partial<SwapGroupFunds> {
     slots: SerializedGroupSlot[]
     /** The router step's label, echoed back when reporting; absent on records from before the router. */
     purpose?: string

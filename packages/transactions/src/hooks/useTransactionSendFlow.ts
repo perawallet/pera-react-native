@@ -27,6 +27,7 @@ import {
     useFeeConfig,
     useFetchSuggestedMinFee,
     useSignAndSubmitGroup,
+    type IntentKey,
 } from '@perawallet/wallet-core-signing'
 import {
     addressOn,
@@ -298,6 +299,16 @@ export const useTransactionSendFlow = (
             }
 
             const assetDecimals = params.asset.decimals ?? 0
+            const intentKey: IntentKey = {
+                kind: 'send',
+                sender: senderAddress,
+                receiver: params.receiver,
+                assetId: params.asset.assetId,
+                baseUnits: displayUnitsToBaseUnitsBigInt(
+                    params.amount,
+                    assetDecimals,
+                ).toString(),
+            }
 
             switch (params.sendMode) {
                 case 'express': {
@@ -314,6 +325,7 @@ export const useTransactionSendFlow = (
                         scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        intentKey,
                         // The send screen quotes a single fee. Review the full
                         // group, including the receiver's opt-in and funding.
                         reviewFee: true,
@@ -349,6 +361,7 @@ export const useTransactionSendFlow = (
                         scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        intentKey,
                     })
                     return result.txIds[result.txIds.length - 1]
                 }
@@ -373,6 +386,7 @@ export const useTransactionSendFlow = (
                         scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        intentKey,
                         ...(reviewFee ? { reviewFee } : {}),
                     })
                     return result.txIds[0]

@@ -12,3 +12,4 @@
 
 export * from './passkey'
 export * from './passkeyBackup'
+export { passkeyPrfAwaitingRoot } from './passkeyPrf'

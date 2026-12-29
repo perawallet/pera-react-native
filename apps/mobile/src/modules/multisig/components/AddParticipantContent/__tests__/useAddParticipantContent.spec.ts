@@ -17,6 +17,7 @@ import {
     registerAlgorandMultisigAdapter,
 } from '@test-utils/algorandAccountsAdapter'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { holdKeys, loseHeldKeys } from '@test-utils/heldKeys'
 import { multisigChainAdapters } from '@perawallet/wallet-core-multisig'
 import { ETHEREUM_CHAIN_ID } from '@test-utils/chain-fixtures'
 import { useAddParticipantContent } from '../useAddParticipantContent'
@@ -74,7 +75,9 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
         ...actual,
         useAllAccounts: () => [
             {
-                chains: { algorand: { address: LOCAL_ALGO_ADDR } },
+                chains: {
+                    algorand: { address: LOCAL_ALGO_ADDR, keyPairId: 'local' },
+                },
                 custody: { kind: 'local', seed: null },
             },
             {
@@ -123,6 +126,7 @@ describe('useAddParticipantContent', () => {
         vi.clearAllMocks()
         registerAlgorandAccountsAdapter()
         registerAlgorandMultisigAdapter()
+        holdKeys('local')
         multisigCheckState.data = undefined
         multisigCheckState.isFetching = false
         multisigCheckState.isSuccess = true
@@ -142,6 +146,23 @@ describe('useAddParticipantContent', () => {
             nfdName: 'alice.algo',
         })
         expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('refuses a held account whose key is gone from this device', () => {
+        loseHeldKeys()
+        const { result } = renderHook(() =>
+            useAddParticipantContent({ scope: ALGORAND_SCOPE }),
+        )
+
+        act(() => {
+            result.current.handleSelected(LOCAL_ALGO_ADDR)
+        })
+
+        expect(mockResolve).not.toHaveBeenCalled()
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'account_recovery.key_missing.title',
+            'account_recovery.key_missing.body',
+        )
     })
 
     it('shows a watch-account error toast and does not resolve when the user picks a local watch account', () => {

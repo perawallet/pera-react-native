@@ -41,6 +41,7 @@ import {
     SubmissionError,
     TransportError,
     type SubmissionAttempt,
+    type IntentKey,
     type SubmissionFlow,
     type SubmissionHistoryEntry,
 } from '@perawallet/wallet-core-signing'
@@ -50,6 +51,7 @@ import {
     evmErrorCodeOf,
     toEvmError,
 } from '../blockchain/errors'
+import { leavesOutcomeOpen } from '../blockchain/utils/evmHttpTransport'
 import {
     hasNodeVerdict,
     isAfterUnconfirmedAttempt,
@@ -67,6 +69,15 @@ const ALREADY_KNOWN =
 
 // How long a receipt is awaited before the reconciler is left to settle the send.
 export const ETHEREUM_CONFIRMATION_TIMEOUT_MS = 3 * 60_000
+
+// Codes that say nothing about the transaction. A relayed refusal stays out of
+// them only when `toEvmError` recognises it, and never under a rate limit.
+const UNJUDGED_CODES: readonly EvmErrorCode[] = [
+    EvmErrorCode.TIMEOUT,
+    EvmErrorCode.NETWORK_UNREACHABLE,
+    EvmErrorCode.RATE_LIMITED,
+    EvmErrorCode.UNKNOWN,
+]
 
 /** Throws `EvmError(REVERTED)` for a transaction that failed on chain. */
 export const waitForEvmReceipt = async (
@@ -134,12 +145,14 @@ export const submitEthereumTransactions = async (
             await client.sendRawTransaction({ serializedTransaction })
         } catch (error) {
             let accepted = false
+            let hasLookupFailed = false
             let classification: 'rejected-by-node' | 'unknown-outcome' =
                 hasNodeVerdict(error) ? 'rejected-by-node' : 'unknown-outcome'
             try {
                 accepted = await isAccepted(client, hash, error)
             } catch {
                 classification = 'unknown-outcome'
+                hasLookupFailed = true
             }
             if (!accepted) {
                 const nodeError = toEvmError(
@@ -149,10 +162,10 @@ export const submitEthereumTransactions = async (
                 throw new SubmissionError([hash], classification, nodeError, {
                     isUnanswered:
                         classification === 'unknown-outcome' &&
-                        (isAfterUnconfirmedAttempt(error) ||
-                            nodeError.code === EvmErrorCode.TIMEOUT ||
-                            nodeError.code ===
-                                EvmErrorCode.NETWORK_UNREACHABLE),
+                        (hasLookupFailed ||
+                            isAfterUnconfirmedAttempt(error) ||
+                            (leavesOutcomeOpen(error) &&
+                                UNJUDGED_CODES.includes(nodeError.code))),
                 })
             }
         }
@@ -167,6 +180,7 @@ export type SubmitAndRecordEthereumTransactionsParams = {
     scope: ChainScope
     signedTransactions: readonly Uint8Array[]
     flow: SubmissionFlow
+    intentKey?: IntentKey
     /** Index-aligned with `signedTransactions`; a transaction without one is left out of history. */
     historyEntries: readonly SubmissionHistoryEntry[]
     /** The pending send the wallet's own speed-up or cancel re-prices; nothing else may replace a send at a held nonce. */
@@ -394,6 +408,7 @@ export const submitAndRecordEthereumTransactions = async ({
     scope,
     signedTransactions,
     flow,
+    intentKey,
     historyEntries,
     replacesTxId,
     db,
@@ -450,6 +465,7 @@ export const submitAndRecordEthereumTransactions = async ({
                 scope,
                 txIds: [hash],
                 flow,
+                intentKey,
                 sender,
                 nonce,
                 maxFee: fee,

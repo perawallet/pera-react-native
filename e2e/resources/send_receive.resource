@@ -265,3 +265,15 @@ Write Send Note
     Clear Text    tid=add_note_input
     Type Exactly    tid=add_note_input    ${note}
     Tap Until Gone    tid=add_note_done_button    tid=add_note_input
+
+Slide To Send
+    [Documentation]    The app asks first when the same send went out in the last few minutes, which a
+    ...                retry or a neighbouring scenario causes. Goes on as soon as either screen shows: the
+    ...                speed-up and cancel cases need the send still pending.
+    Slide To Confirm    ${SEND_CONFIRM_SLIDE}
+    Wait Until Keyword Succeeds    60s    0.5s    Send Should Be Answered
+    Tap If Present    tid=repeat_send_confirm
+
+Send Should Be Answered
+    ${asked}=    Run Keyword And Return Status    Page Should Contain Element    tid=repeat_send_confirm
+    IF    not ${asked}    Page Should Contain Element    ${SEND_SUCCESS_DONE}

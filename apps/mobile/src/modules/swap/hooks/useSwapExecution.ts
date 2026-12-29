@@ -80,14 +80,17 @@ export type SwapExecutionError = {
 // synchronously after `await`. React state (`status`, `error`) has not
 // re-rendered yet at that point, so reading those fields would be stale.
 export type SwapExecutionOutcome =
-    | { kind: 'success'; isPaidOutLater: boolean }
+    // `isUnconfirmed`: broadcast, but not seen to land yet.
+    | { kind: 'success'; isPaidOutLater: boolean; isUnconfirmed?: boolean }
     | { kind: 'cancelled' }
     // Shared-account swap proposed; co-signer must approve before it submits.
     | { kind: 'pending-cosign' }
     // The quote outlived its client TTL (e.g. the app sat offline between
-    // quote and confirm) — never executed; the caller re-quotes.
-    | { kind: 'stale-quote' }
-    // An earlier attempt for this swap is still open — nothing was signed or
+    // quote and confirm) — the swap never executed; the caller re-quotes.
+    // `isApprovalSent`: a token approval already landed, and the swap needs a
+    // fresh confirm.
+    | { kind: 'stale-quote'; isApprovalSent?: boolean }
+    // An earlier attempt for this swap is still open — no swap was signed or
     // broadcast; the user should retry once it resolves.
     | { kind: 'verifying-previous' }
     | {
@@ -98,6 +101,9 @@ export type SwapExecutionOutcome =
           // unknown-outcome headline); always set by this hook. Optional so
           // callers keep their own fallback title for outcomes they construct.
           title?: string
+          // Funds already left with part of the order, so the caller must not
+          // offer the same swap again.
+          isPartlySent?: boolean
       }
 
 type UseSwapExecutionResult = {
@@ -174,6 +180,18 @@ const SIMULATION_REFUSED_AFTER_APPROVAL_BODY: FailureBody = {
     body: i18nKey('swap.execution.simulation_refused_after_approval_body'),
     singleProviderBody: i18nKey(
         'swap.execution.simulation_refused_after_approval_single_body',
+    ),
+}
+
+const BELOW_MINIMUM_BODY: FailureBody = {
+    body: i18nKey('swap.execution.below_minimum_body'),
+    singleProviderBody: i18nKey('swap.execution.below_minimum_single_body'),
+}
+
+const BELOW_MINIMUM_AFTER_APPROVAL_BODY: FailureBody = {
+    body: i18nKey('swap.execution.below_minimum_after_approval_body'),
+    singleProviderBody: i18nKey(
+        'swap.execution.below_minimum_after_approval_single_body',
     ),
 }
 
@@ -295,7 +313,10 @@ export const useSwapExecution = ({
     )
 
     const describeFailure = useCallback(
-        (failure: SwapExecutionFailure): DisplayedFailure => {
+        (
+            failure: SwapExecutionFailure,
+            isApprovalSent: boolean,
+        ): DisplayedFailure => {
             const stepTitle = t(
                 FAILED_TITLE_KEY_BY_STEP[swapFailureStepOf(failure)],
             )
@@ -342,9 +363,15 @@ export const useSwapExecution = ({
                         title: stepTitle,
                     }
                 }
+                // Their own copy says nothing was signed, which an approval
+                // already sent makes false.
                 case 'quote-mismatch': {
                     return {
-                        message: bodyOf(QUOTE_MISMATCH_BODY),
+                        message: bodyOf(
+                            isApprovalSent
+                                ? BODY_BY_REFUSAL['provider-declined']
+                                : QUOTE_MISMATCH_BODY,
+                        ),
                         title: stepTitle,
                     }
                 }
@@ -358,10 +385,24 @@ export const useSwapExecution = ({
                         title: stepTitle,
                     }
                 }
+                case 'below-minimum': {
+                    return {
+                        message: bodyOf(
+                            failure.step === 'swap'
+                                ? BELOW_MINIMUM_AFTER_APPROVAL_BODY
+                                : BELOW_MINIMUM_BODY,
+                        ),
+                        title: stepTitle,
+                    }
+                }
                 case 'no-signable-steps':
                 case 'unsupported-steps': {
                     return {
-                        message: bodyOf(UNSUPPORTED_ORDER_BODY),
+                        message: bodyOf(
+                            isApprovalSent
+                                ? BODY_BY_REFUSAL['provider-declined']
+                                : UNSUPPORTED_ORDER_BODY,
+                        ),
                         title: stepTitle,
                     }
                 }
@@ -371,6 +412,7 @@ export const useSwapExecution = ({
                         title: stepTitle,
                     }
                 }
+                case 'partly-sent':
                 case 'device-proof-failed': {
                     const copy = copyOf(failure.error)
                     return { message: copy.body, title: copy.title }
@@ -399,6 +441,19 @@ export const useSwapExecution = ({
             }
         },
         [t, getMessage, canChooseProvider, describeDestinationFailure],
+    )
+
+    const refreshQuote = useCallback(
+        async (confirmed: SwapQuote): Promise<Nullable<SwapQuote>> => {
+            const offers = await createQuotes(confirmed.request).catch(
+                (error: unknown): SwapQuote[] => {
+                    logger.warn('Swap re-quote failed', { error })
+                    return []
+                },
+            )
+            return pickRefreshedQuote(confirmed, offers)
+        },
+        [createQuotes],
     )
 
     const runSwap = useCallback(
@@ -465,20 +520,12 @@ export const useSwapExecution = ({
                     Date.now() + SWAP_QUOTE_EXECUTION_MARGIN_MS,
                 )
             ) {
-                const offers = await createQuotes(quote.request).catch(
-                    (error: unknown): SwapQuote[] => {
-                        logger.warn('Swap re-quote at confirm failed', {
-                            error,
-                        })
-                        return []
-                    },
-                )
+                const refreshed = await refreshQuote(quote)
                 if (cancelRequestedRef.current) {
                     run.stopped('cancelled')
                     setStatus('idle')
                     return { kind: 'cancelled' }
                 }
-                const refreshed = pickRefreshedQuote(quote, offers)
                 if (!refreshed) {
                     run.stopped('quote_expired')
                     setStatus('idle')
@@ -502,10 +549,10 @@ export const useSwapExecution = ({
                         isPreparingDestinationRef.current = false
                     }
                 })
-            let result: ExecuteSwapResult
-            try {
-                result = await executeSwap({
-                    quote: quoteToRun,
+            const executeQuote = (target: SwapQuote, approvalTxId?: string) =>
+                executeSwap({
+                    quote: target,
+                    approvalTxId,
                     ensureReceivable: readyPayout,
                     signingSource: {
                         name: t('swap.signing.source_name'),
@@ -517,6 +564,32 @@ export const useSwapExecution = ({
                     },
                     isCancelled: () => cancelRequestedRef.current,
                 })
+            let isApprovalSent = false
+            let result: ExecuteSwapResult
+            try {
+                result = await executeQuote(quoteToRun)
+                // The approval outlived the quote. The gas is spent, so an offer
+                // no worse than the confirmed one runs on it without asking.
+                if (result.kind === 'stale-quote' && result.approvalTxId) {
+                    isApprovalSent = true
+                    // Nothing is in flight, and a throw from here on must not
+                    // read as a submission with no answer.
+                    progress.current = 'preparing'
+                    setStatus('preparing')
+                    const refreshed = await refreshQuote(quote)
+                    if (cancelRequestedRef.current) {
+                        run.stopped('cancelled')
+                        setStatus('idle')
+                        return { kind: 'cancelled' }
+                    }
+                    if (refreshed) {
+                        quoteToRun = refreshed
+                        result = await executeQuote(
+                            refreshed,
+                            result.approvalTxId,
+                        )
+                    }
+                }
             } catch (error) {
                 const phase = ERROR_PHASE_BY_PROGRESS[progress.current]
                 const couldHaveSubmitted =
@@ -580,6 +653,7 @@ export const useSwapExecution = ({
                 return {
                     kind: 'success',
                     isPaidOutLater: result.isPaidOutLater ?? false,
+                    ...(result.isUnconfirmed ? { isUnconfirmed: true } : {}),
                 }
             }
             if (result.kind === 'user-rejected') {
@@ -596,15 +670,32 @@ export const useSwapExecution = ({
                 } else {
                     playFailure()
                 }
-                const { message, title } = describeFailure(result.failure)
+                const { message, title } = describeFailure(
+                    result.failure,
+                    isApprovalSent,
+                )
                 setError({ phase, message })
-                return { kind: 'error', phase, message, title }
+                return {
+                    kind: 'error',
+                    phase,
+                    message,
+                    title,
+                    ...(result.failure.reason === 'partly-sent' && {
+                        isPartlySent: true,
+                    }),
+                }
+            }
+            if (
+                result.kind === 'stale-quote' &&
+                (isApprovalSent || result.isApprovalSent)
+            ) {
+                return { kind: 'stale-quote', isApprovalSent: true }
             }
             return { kind: result.kind }
         },
         [
             executeSwap,
-            createQuotes,
+            refreshQuote,
             ensureReceivable,
             t,
             getMessage,

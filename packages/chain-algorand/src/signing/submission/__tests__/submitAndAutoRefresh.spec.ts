@@ -740,6 +740,10 @@ describe('submitAndAutoRefreshCore ledger', () => {
             ['the indexer is behind', { indexerRound: 1999 }],
             ['the node cannot be asked', { pending: new Error('offline') }],
             ['the indexer cannot be asked', { indexed: new Error('offline') }],
+            [
+                'the node dropped it and the indexer is behind',
+                { pending: { 'pool-error': 'overspend' }, indexerRound: 1999 },
+            ],
         ])('stays unknown when %s', async (_case, chain) => {
             await expect(submitExpired(chain)).rejects.toMatchObject({
                 classification: 'unknown-outcome',

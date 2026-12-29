@@ -21,6 +21,7 @@ import {
     type DerivedPasskeyCredential,
 } from '@perawallet/wallet-core-passkeys'
 import {
+    restorePasskeyPrfRoots,
     useCloudBackupPasskeyImport,
     type ResolvedSeed,
 } from '../useCloudBackupPasskeyImport'
@@ -31,6 +32,7 @@ const ENTROPY = new Uint8Array(32).fill(7)
 const writeEntry = vi.fn()
 const engine = vi.hoisted(() => ({ isEngine: false }))
 const deriveEngineEntry = vi.fn().mockResolvedValue('written')
+const ensureMainKey = vi.fn<(seedKeyId: string) => Promise<string>>()
 const engineEntryExists = vi.fn().mockReturnValue(false)
 const refreshIdentities = vi.fn().mockResolvedValue(undefined)
 const entryExists = vi.fn().mockReturnValue(false)
@@ -45,10 +47,24 @@ const resolveEntropy = vi.fn(async (seedAddress: string) =>
 const resolveSeedKeyId = vi.fn(async (seedAddress: string, _chainId: string) =>
     seedAddress === 'SEEDADDRESS' ? 'local-seed-id' : null,
 )
+const isSeedOfScheme = vi.fn<(seedKeyId: string, scheme: string) => boolean>()
 vi.mock('../useResolveSeedEntropyForBackup', () => ({
+    isBackupSeedOfScheme: (seedKeyId: string, scheme: string) =>
+        isSeedOfScheme(seedKeyId, scheme),
     resolveBackupSeedKeyId: (seedAddress: string, chainId: string) =>
         resolveSeedKeyId(seedAddress, chainId),
 }))
+
+const candidateKeys = vi.fn<() => Promise<unknown[]>>()
+vi.mock('../useListPasskeysForBackup', () => ({
+    collectCandidateKeys: () => candidateKeys(),
+}))
+const restorePrfRoot = vi.fn(
+    async (_key: unknown, _privateKey: Uint8Array, _parentKeyId: string) =>
+        true,
+)
+const readStoredKey = vi.fn<(id: string) => Promise<Uint8Array | null>>()
+const disposeReader = vi.fn(async () => {})
 
 vi.mock('@perawallet/wallet-core-passkeys', async importOriginal => {
     const actual =
@@ -65,6 +81,16 @@ vi.mock('@perawallet/wallet-core-passkeys', async importOriginal => {
         storesPasskeysInEngine: () => engine.isEngine,
         deriveEnginePasskeyEntry: (...args: unknown[]) =>
             deriveEngineEntry(...args),
+        ensureSeedMainKey: (seedKeyId: string) => ensureMainKey(seedKeyId),
+        restoreNativePasskeyPrfRoot: (
+            key: unknown,
+            privateKey: Uint8Array,
+            parentKeyId: string,
+        ) => restorePrfRoot(key, privateKey, parentKeyId),
+        createPasskeyPrivateKeyReader: () =>
+            Object.assign((id: string) => readStoredKey(id), {
+                dispose: disposeReader,
+            }),
         enginePasskeyEntryExists: (...args: unknown[]) =>
             engineEntryExists(...args),
         usePasskeyAutofillService: () => ({
@@ -149,6 +175,10 @@ describe('useCloudBackupPasskeyImport', () => {
         deriveEngineEntry.mockReset().mockResolvedValue('written')
         engineEntryExists.mockReset().mockReturnValue(false)
         resolveSeedKeyId.mockClear()
+        isSeedOfScheme.mockReset().mockReturnValue(true)
+        ensureMainKey
+            .mockReset()
+            .mockImplementation(async seedKeyId => `${seedKeyId}-passkey-main`)
     })
 
     describe('with a backed-up private key', () => {
@@ -168,6 +198,157 @@ describe('useCloudBackupPasskeyImport', () => {
                     parentKeyId: undefined,
                     createdAtMs: pulled.payload.createdAt,
                 }),
+            )
+        })
+
+        describe('and recorded PRF inputs', () => {
+            const PRF = {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'dXNlcg==',
+                seedAddress: 'SEEDADDRESS',
+            }
+
+            const importWithPrf = async (
+                prf: Omit<typeof PRF, 'seedAddress'> = PRF,
+            ) => {
+                const pulled = await buildPulledWithSecret()
+                const { result } = renderHook(() =>
+                    useCloudBackupPasskeyImport('algorand', resolveEntropy),
+                )
+                return result.current.importPasskeys([
+                    { ...pulled, payload: { ...pulled.payload, prf } },
+                ])
+            }
+
+            it("points the credential at its own seed's main key, minted when missing", async () => {
+                const summary = await importWithPrf()
+
+                expect(summary.imported).toBe(1)
+                expect(ensureMainKey).toHaveBeenCalledExactlyOnceWith(
+                    'local-seed-id',
+                )
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf: PRF,
+                        parentKeyId: 'local-seed-id-passkey-main',
+                    }),
+                )
+            })
+
+            it.each([
+                [
+                    'the seed is not here',
+                    () => resolveSeedKeyId.mockResolvedValueOnce(null),
+                ],
+                [
+                    'its main key cannot be minted',
+                    () =>
+                        ensureMainKey.mockRejectedValueOnce(
+                            new Error('locked'),
+                        ),
+                ],
+            ])('writes it without a parent when %s', async (_, arrange) => {
+                arrange()
+
+                const summary = await importWithPrf()
+
+                expect(summary.imported).toBe(1)
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf: PRF,
+                        parentKeyId: undefined,
+                    }),
+                )
+            })
+
+            it('writes it without a parent and never looks for a seed when the backup could not name one', async () => {
+                const { seedAddress: _seedAddress, ...unnamed } = PRF
+
+                const summary = await importWithPrf(unnamed)
+
+                expect(summary.imported).toBe(1)
+                expect(resolveSeedKeyId).not.toHaveBeenCalled()
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf: unnamed,
+                        parentKeyId: undefined,
+                    }),
+                )
+            })
+
+            it('pins a secret rooted in an account root to that seed and mints nothing', async () => {
+                const prf = { ...PRF, scheme: 'bip39' }
+
+                await importWithPrf(prf)
+
+                expect(isSeedOfScheme).toHaveBeenCalledWith(
+                    'local-seed-id',
+                    'bip39',
+                )
+                expect(ensureMainKey).not.toHaveBeenCalled()
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf,
+                        parentKeyId: 'local-seed-id',
+                    }),
+                )
+            })
+
+            it.each([
+                [
+                    'is not here',
+                    () => resolveSeedKeyId.mockResolvedValueOnce(null),
+                ],
+                [
+                    'roots another scheme here',
+                    () => isSeedOfScheme.mockReturnValue(false),
+                ],
+            ])(
+                'names no parent for an account root whose seed %s',
+                async (_, arrange) => {
+                    arrange()
+
+                    await importWithPrf({ ...PRF, scheme: 'bip39' })
+
+                    expect(writeEntry).toHaveBeenCalledWith(
+                        expect.objectContaining({ parentKeyId: undefined }),
+                    )
+                },
+            )
+
+            it('mints no main key for a secret this platform keys by another handle', async () => {
+                const summary = await importWithPrf({
+                    ...PRF,
+                    userHandle: 'alice@example.com',
+                })
+
+                expect(summary.imported).toBe(1)
+                expect(resolveSeedKeyId).not.toHaveBeenCalled()
+                expect(ensureMainKey).not.toHaveBeenCalled()
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({ parentKeyId: undefined }),
+                )
+            })
+
+            it('still writes the credential when the seed lookup fails', async () => {
+                resolveSeedKeyId.mockRejectedValueOnce(new Error('locked'))
+
+                const summary = await importWithPrf()
+
+                expect(summary.imported).toBe(1)
+            })
+        })
+
+        it('leaves the PRF root unset when the backup never recorded one', async () => {
+            const pulled = await buildPulledWithSecret()
+            const { result } = renderHook(() =>
+                useCloudBackupPasskeyImport('algorand', resolveEntropy),
+            )
+
+            await result.current.importPasskeys([pulled])
+
+            expect(writeEntry).toHaveBeenCalledWith(
+                expect.objectContaining({ prf: undefined }),
             )
         })
 
@@ -272,7 +453,7 @@ describe('useCloudBackupPasskeyImport', () => {
             expect(writeEntry).toHaveBeenCalledTimes(1)
         })
 
-        it('records the local parent key id and the derivation counter', async () => {
+        it('records the local seed link, apart from the PRF root, and the derivation counter', async () => {
             const { result } = renderHook(() =>
                 useCloudBackupPasskeyImport('algorand', resolveEntropy),
             )
@@ -283,9 +464,11 @@ describe('useCloudBackupPasskeyImport', () => {
 
             expect(writeEntry).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    parentKeyId: 'local-seed-id-passkey-main',
+                    derivationKeyId: 'local-seed-id-passkey-main',
+                    parentKeyId: undefined,
                     counter: 3,
                     identity: 'alice',
+                    prf: null,
                 }),
             )
         })
@@ -617,5 +800,103 @@ describe('useCloudBackupPasskeyImport', () => {
 
             expect(summary.imported).toBe(1)
         })
+    })
+})
+
+describe('restorePasskeyPrfRoots', () => {
+    /** As restore wrote it while its wallet was not on the device. */
+    const awaitingRecord = (prf: Record<string, unknown> = {}) => ({
+        id: 'cred-1',
+        type: 'hd-derived-p256',
+        metadata: {
+            origin: 'webauthn.io',
+            userHandle: 'dXNlcg==',
+            scheme: 'none',
+            prf: {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'dXNlcg==',
+                seedAddress: 'SEEDADDRESS',
+                ...prf,
+            },
+        },
+    })
+
+    beforeEach(() => {
+        engine.isEngine = false
+        candidateKeys.mockReset().mockResolvedValue([awaitingRecord()])
+        restorePrfRoot.mockClear()
+        readStoredKey
+            .mockReset()
+            .mockImplementation(async () => new Uint8Array(32).fill(5))
+        disposeReader.mockClear()
+        resolveSeedKeyId.mockClear()
+        isSeedOfScheme.mockReset().mockReturnValue(true)
+        ensureMainKey
+            .mockReset()
+            .mockImplementation(async seedKeyId => `${seedKeyId}-passkey-main`)
+    })
+
+    it('points a credential restored before its wallet at the main key of that wallet', async () => {
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(restorePrfRoot).toHaveBeenCalledExactlyOnceWith(
+            awaitingRecord(),
+            expect.any(Uint8Array),
+            'local-seed-id-passkey-main',
+        )
+        expect(disposeReader).toHaveBeenCalledOnce()
+    })
+
+    it('points one rooted in an account root at that seed and mints nothing', async () => {
+        candidateKeys.mockResolvedValue([awaitingRecord({ scheme: 'bip39' })])
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(ensureMainKey).not.toHaveBeenCalled()
+        expect(restorePrfRoot.mock.calls[0][2]).toBe('local-seed-id')
+    })
+
+    it('zeroes the private key it read once the record is written', async () => {
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(restorePrfRoot.mock.calls[0][1]).toEqual(new Uint8Array(32))
+    })
+
+    it('leaves a credential whose wallet is still not here, without reading its key', async () => {
+        resolveSeedKeyId.mockResolvedValueOnce(null)
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(readStoredKey).not.toHaveBeenCalled()
+        expect(restorePrfRoot).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['has a PRF root', { scheme: 'pbkdf2-p256' }],
+        ['is keyed by another handle here', { userHandle: 'alice' }],
+        ['was backed up without its PRF inputs', { prf: undefined }],
+    ])('never touches a credential that %s', async (_, metadata) => {
+        const record = awaitingRecord()
+        candidateKeys.mockResolvedValue([
+            { ...record, metadata: { ...record.metadata, ...metadata } },
+        ])
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(resolveSeedKeyId).not.toHaveBeenCalled()
+        expect(ensureMainKey).not.toHaveBeenCalled()
+        expect(restorePrfRoot).not.toHaveBeenCalled()
+    })
+
+    it('carries on with the next credential when one cannot be written', async () => {
+        candidateKeys.mockResolvedValue([
+            awaitingRecord(),
+            { ...awaitingRecord(), id: 'cred-2' },
+        ])
+        restorePrfRoot.mockRejectedValueOnce(new Error('locked'))
+
+        await restorePasskeyPrfRoots('algorand')
+
+        expect(restorePrfRoot).toHaveBeenCalledTimes(2)
     })
 })

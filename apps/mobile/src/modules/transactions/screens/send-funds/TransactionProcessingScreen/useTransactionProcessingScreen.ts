@@ -23,6 +23,7 @@ import {
     useSelectedAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
+import { useInboxInvalidator } from '@perawallet/wallet-core-messages'
 import {
     watchConsent,
     track,
@@ -108,6 +109,7 @@ export const useTransactionProcessingScreen =
         const { handleSubmitError } = useTransactionOutcomeHaptics()
         const { invalidate: invalidateAccountBalances } =
             useAccountBalancesInvalidator()
+        const { pollForRequest } = useInboxInvalidator()
 
         const { execute } = useTransactionSendFlow(scope)
 
@@ -220,8 +222,8 @@ export const useTransactionProcessingScreen =
                     }
                     handleSubmitError(error)
                     reportFailure(submitFailureReasonOf(error))
-                    // No node answered: the send may still land, and Confirm would send it twice.
-                    // Any other unknown outcome keeps the notice and the way back to Confirm.
+                    // The chain calls it unanswered: it may still land, and Confirm would send it twice.
+                    // Any other unknown outcome goes back to Confirm, where a repeat warns.
                     if (
                         error instanceof SubmissionError &&
                         error.classification === 'unknown-outcome' &&
@@ -236,6 +238,7 @@ export const useTransactionProcessingScreen =
                     if (error instanceof ProposalOutcomeUnknownError) {
                         showError(error)
                         onFinishedRef.current?.()
+                        pollForRequest()
                         navigateToInbox()
                         return
                     }

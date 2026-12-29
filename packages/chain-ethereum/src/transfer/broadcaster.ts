@@ -144,6 +144,7 @@ export const createEvmBroadcasterAdapter = (
                         ),
                         historyEntries: signedData.historyEntries,
                         flow: 'pipeline',
+                        intentKey: source.intentKey,
                         replacesTxId:
                             source.type === 'replacement'
                                 ? source.replacesTxId
@@ -199,6 +200,7 @@ export const createEvmBroadcasterAdapter = (
                     signedTransactions: bytes,
                     historyEntries,
                     flow,
+                    intentKey: options?.intentKey,
                 })
             } catch (error) {
                 reportSubmitFailure(error, flow)

@@ -10,39 +10,18 @@
  limitations under the License
  */
 
-import { randomBytes } from 'crypto'
-import {
-    argon2idDerive,
-    openAesGcm,
-    sealAesGcm,
-    zeroBytes,
-} from '@perawallet/wallet-core-kms'
 import {
     AppError,
     ErrorCategory,
     encodeToBase64,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import type { Argon2idConfig } from '../models'
-import {
-    decodeBase64Salt,
-    isCanonicalArgon2idConfig,
-    isDerivableArgon2idConfig,
-    isDerivableSalt,
-    isDerivableSaltLength,
-    isPositiveInteger,
-    isRecord,
-    readArgon2idConfig,
-} from './argon2idConfig'
-import { ARGON2ID_CONFIG } from './constants'
-import { serializeArgon2idConfig } from './serializeArgon2idConfig'
+import { decodeBase64Salt, isPositiveInteger, isRecord } from './argon2idConfig'
 
 export const BACKUP_SYNC_QR_TYPE = 'backup-sync'
-export const BACKUP_SYNC_QR_VERSION = 1
+export const BACKUP_SYNC_QR_VERSION = 2
 
-const QR_SALT_LENGTH = 16
-
-const encoder = new TextEncoder()
+const PUBLIC_KEY_LENGTH = 32
 
 export class BackupSyncQrError extends AppError {
     constructor(message = 'Failed to read the sync QR payload') {
@@ -59,199 +38,94 @@ export class BackupSyncQrUnsupportedVersionError extends BackupSyncQrError {
     }
 }
 
-export type BackupSyncQrContents = {
-    /** Space-separated backup phrase. */
-    mnemonic: string
-    /** Base64 salt from backup setup — not the QR's own KDF salt. */
-    backupSalt: string
-    /** The backup's master-key KDF — not the envelope's own `kdf` block. */
-    argon2id: Argon2idConfig
+/** Raised when the envelope was written by an older app than this one. */
+export class BackupSyncQrOutdatedVersionError extends BackupSyncQrError {
+    constructor(readonly version: number) {
+        super(`Sync QR version ${version} comes from an outdated app`)
+        this.name = 'BackupSyncQrOutdatedVersionError'
+    }
 }
 
-type EncryptParams = {
-    mnemonic: string
-    /** Base64 salt from backup setup. */
-    backupSalt: string
-    /** The user-chosen code protecting this QR. */
-    code: string
-}
+/** Keys are raw 32-byte X25519 public keys; `payload` is base64. */
+export type BackupSyncQr =
+    | { step: 'offer'; senderKey: Uint8Array }
+    | { step: 'request'; senderKey: Uint8Array; receiverKey: Uint8Array }
+    | { step: 'reply'; payload: string }
 
-// Type and version travel in clear; binding them into the tag stops a future
-// envelope from being relabelled as one this app will open.
-const aadFor = (type: string, version: number): Uint8Array =>
-    encoder.encode(`${type}|${version}`)
+export const serializeBackupSyncQr = (qr: BackupSyncQr): string =>
+    JSON.stringify({
+        v: BACKUP_SYNC_QR_VERSION,
+        t: BACKUP_SYNC_QR_TYPE,
+        step: qr.step,
+        ...(qr.step !== 'reply' && { sender: encodeToBase64(qr.senderKey) }),
+        ...(qr.step === 'request' && {
+            receiver: encodeToBase64(qr.receiverKey),
+        }),
+        // Released apps check `payload` and `kdf.salt` before the version, and
+        // without them report a foreign QR instead of asking to be updated.
+        payload: qr.step === 'reply' ? qr.payload : '',
+        kdf: { salt: '' },
+    })
 
-const deriveQrKey = (
-    code: string,
-    qrSalt: Uint8Array,
-    config: Argon2idConfig = ARGON2ID_CONFIG,
-): Promise<Uint8Array> => {
-    const codeBytes = encoder.encode(code)
-    return argon2idDerive(codeBytes, qrSalt, config).finally(() =>
-        zeroBytes(codeBytes),
-    )
-}
+const notASyncQr = (): BackupSyncQrError =>
+    new BackupSyncQrError('Not a sync QR payload')
 
-/**
- * Seals the backup phrase and setup salt under a user-chosen code and returns
- * the QR's string contents. The sealed object is self-contained: a scanner
- * derives `backupId` and `K_enc` from it with no prior state.
- */
-export const encryptBackupSyncQr = async ({
-    mnemonic,
-    backupSalt,
-    code,
-}: EncryptParams): Promise<string> => {
-    const qrSalt = new Uint8Array(randomBytes(QR_SALT_LENGTH))
-    let key: Nullable<Uint8Array> = null
+const parseJson = (raw: string): unknown => {
     try {
-        key = await deriveQrKey(code, qrSalt)
-        const payload = sealAesGcm(
-            JSON.stringify({
-                mnemonic,
-                salt: backupSalt,
-                argon2id: serializeArgon2idConfig(ARGON2ID_CONFIG),
-            }),
-            key,
-            aadFor(BACKUP_SYNC_QR_TYPE, BACKUP_SYNC_QR_VERSION),
-        )
-        return JSON.stringify({
-            v: BACKUP_SYNC_QR_VERSION,
-            t: BACKUP_SYNC_QR_TYPE,
-            kdf: {
-                salt: encodeToBase64(qrSalt),
-                ...serializeArgon2idConfig(ARGON2ID_CONFIG),
-            },
-            payload,
-        })
-    } finally {
-        zeroBytes(key)
-    }
-}
-
-const readConfig = (value: unknown): Argon2idConfig => {
-    const config = readArgon2idConfig(value)
-    if (!config) throw new BackupSyncQrError()
-    return config
-}
-
-// Both KDF blocks are attacker-chosen: the inner one only proves whoever built
-// the QR knew the code.
-//
-// The envelope's own KDF is bounded rather than pinned, because it protects the
-// QR alone and a later build may legitimately raise it. The inner block is the
-// backup's master-key KDF, which is fixed cross-platform, so anything but the
-// canonical parameters derives a key that opens nothing.
-const assertDerivable = (config: Argon2idConfig): void => {
-    if (!isDerivableArgon2idConfig(config)) {
-        throw new BackupSyncQrError(
-            'Sync QR asks for an unreasonable derivation',
-        )
-    }
-}
-
-const assertCanonical = (config: Argon2idConfig): void => {
-    if (!isCanonicalArgon2idConfig(config)) {
-        throw new BackupSyncQrError(
-            'Sync QR carries non-canonical backup parameters',
-        )
-    }
-}
-
-const readSalt = (value: string): Uint8Array => {
-    const salt = decodeBase64Salt(value)
-    if (!salt) {
-        throw new BackupSyncQrError('Not a sync QR payload')
-    }
-    if (!isDerivableSaltLength(salt.length)) {
-        throw new BackupSyncQrError(
-            'Sync QR asks for an unreasonable derivation',
-        )
-    }
-    return salt
-}
-
-export type BackupSyncQrEnvelope = {
-    version: number
-    /** Base64 `IV || CIPHERTEXT || TAG`. */
-    payload: string
-    kdfSalt: Uint8Array
-    kdfConfig: Argon2idConfig
-}
-
-/**
- * Validates a scanned string as a sync envelope without deriving anything, so
- * a wrong QR is reported as a wrong QR rather than a wrong code.
- */
-export const parseBackupSyncQrEnvelope = (
-    raw: string,
-): BackupSyncQrEnvelope => {
-    let parsed: unknown
-    try {
-        parsed = JSON.parse(raw)
+        return JSON.parse(raw)
     } catch {
-        throw new BackupSyncQrError('Not a sync QR payload')
+        throw notASyncQr()
     }
+}
+
+const readKey = (value: unknown): Uint8Array => {
+    const key: Nullable<Uint8Array> =
+        typeof value === 'string' ? decodeBase64Salt(value) : null
+    if (key?.length !== PUBLIC_KEY_LENGTH) throw notASyncQr()
+    return key
+}
+
+/**
+ * Throws `BackupSyncQrOutdatedVersionError` or
+ * `BackupSyncQrUnsupportedVersionError` for another version's envelope, and
+ * `BackupSyncQrError` for anything else that isn't a sync QR.
+ */
+export const parseBackupSyncQr = (raw: string): BackupSyncQr => {
+    const parsed = parseJson(raw)
     if (
         !isRecord(parsed) ||
         parsed.t !== BACKUP_SYNC_QR_TYPE ||
-        !isPositiveInteger(parsed.v) ||
-        typeof parsed.payload !== 'string' ||
-        !isRecord(parsed.kdf) ||
-        typeof parsed.kdf.salt !== 'string'
+        !isPositiveInteger(parsed.v)
     ) {
-        throw new BackupSyncQrError('Not a sync QR payload')
+        throw notASyncQr()
+    }
+    if (parsed.v < BACKUP_SYNC_QR_VERSION) {
+        throw new BackupSyncQrOutdatedVersionError(parsed.v)
     }
     if (parsed.v > BACKUP_SYNC_QR_VERSION) {
         throw new BackupSyncQrUnsupportedVersionError(parsed.v)
     }
 
-    const kdfConfig = readConfig(parsed.kdf)
-    assertDerivable(kdfConfig)
-
-    return {
-        version: parsed.v,
-        payload: parsed.payload,
-        kdfSalt: readSalt(parsed.kdf.salt),
-        kdfConfig,
+    const { step, payload, kdf } = parsed
+    if (
+        typeof payload !== 'string' ||
+        !isRecord(kdf) ||
+        typeof kdf.salt !== 'string'
+    ) {
+        throw notASyncQr()
     }
-}
-
-/**
- * Throws `BackupSyncQrUnsupportedVersionError` for an envelope a newer app
- * wrote, and `BackupSyncQrError` on a wrong code, a tampered envelope or junk.
- */
-export const decryptBackupSyncQr = async (
-    raw: string,
-    code: string,
-): Promise<BackupSyncQrContents> => {
-    let key: Nullable<Uint8Array> = null
-    try {
-        const { version, payload, kdfSalt, kdfConfig } =
-            parseBackupSyncQrEnvelope(raw)
-        key = await deriveQrKey(code, kdfSalt, kdfConfig)
-        const opened: unknown = JSON.parse(
-            openAesGcm(payload, key, aadFor(BACKUP_SYNC_QR_TYPE, version)),
-        )
-        if (
-            !isRecord(opened) ||
-            typeof opened.mnemonic !== 'string' ||
-            typeof opened.salt !== 'string' ||
-            !isDerivableSalt(opened.salt)
-        ) {
-            throw new BackupSyncQrError()
-        }
-        const argon2id = readConfig(opened.argon2id)
-        assertCanonical(argon2id)
+    if (step === 'offer') {
+        return { step, senderKey: readKey(parsed.sender) }
+    }
+    if (step === 'request') {
         return {
-            mnemonic: opened.mnemonic,
-            backupSalt: opened.salt,
-            argon2id,
+            step,
+            senderKey: readKey(parsed.sender),
+            receiverKey: readKey(parsed.receiver),
         }
-    } catch (error) {
-        if (error instanceof BackupSyncQrError) throw error
-        throw new BackupSyncQrError()
-    } finally {
-        zeroBytes(key)
     }
+    if (step === 'reply' && payload) {
+        return { step, payload }
+    }
+    throw notASyncQr()
 }

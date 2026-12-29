@@ -12,42 +12,18 @@
 
 // @vitest-environment node
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { File } from 'expo-file-system'
+import { describe, it, expect, vi } from 'vitest'
 import { getImageBase64 } from '../getImageBase64'
+import { files } from './fakeFileSystem'
 
-const mockFileInstance = {
-    uri: 'file:///cache/collectible_12345',
-    base64: vi.fn().mockResolvedValue('base64data'),
-}
-
-vi.mock('expo-file-system', () => ({
-    File: vi.fn().mockImplementation(function FileMock(this: unknown) {
-        Object.assign(this as object, mockFileInstance)
-    }),
-    Paths: { cache: { uri: 'file:///cache' } },
-}))
+vi.mock('expo-file-system', () => import('./fakeFileSystem'))
 
 describe('getImageBase64', () => {
-    beforeEach(() => {
-        mockFileInstance.base64.mockResolvedValue('base64data')
-        vi.mocked(File).downloadFileAsync = vi
-            .fn()
-            .mockResolvedValue(mockFileInstance)
-    })
+    it('returns the bytes of the downloaded image and keeps no copy', async () => {
+        await expect(
+            getImageBase64('https://example.com/nft.png', 'collectible_12345'),
+        ).resolves.toBe('base64:https://example.com/nft.png')
 
-    it('downloads the image into the cache dir and returns its base64 bytes', async () => {
-        const result = await getImageBase64(
-            'https://example.com/nft.png',
-            'collectible_12345',
-        )
-
-        expect(File).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(File).downloadFileAsync).toHaveBeenCalledWith(
-            'https://example.com/nft.png',
-            expect.any(Object),
-            { idempotent: true },
-        )
-        expect(result).toBe('base64data')
+        expect(files.size).toBe(0)
     })
 })

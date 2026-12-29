@@ -11,12 +11,14 @@
  */
 
 import { describe, test, expect } from 'vitest'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { BackupSyncResult } from '../syncState'
 import { deriveBackupSyncStatus } from '../syncStatus'
 
 const base = {
     isConfigured: true,
     isSyncing: false,
-    lastSyncResult: null as 'SUCCESS' | 'FAILED' | null,
+    lastSyncResult: null as Nullable<BackupSyncResult>,
 }
 
 describe('deriveBackupSyncStatus', () => {
@@ -34,11 +36,14 @@ describe('deriveBackupSyncStatus', () => {
             }),
         ).toBe('syncing')
     })
-    test('error when last result failed', () => {
-        expect(
-            deriveBackupSyncStatus({ ...base, lastSyncResult: 'FAILED' }),
-        ).toBe('error')
-    })
+    test.each(['FAILED', 'INCOMPLETE'] as const)(
+        'error when last result is %s',
+        lastSyncResult => {
+            expect(deriveBackupSyncStatus({ ...base, lastSyncResult })).toBe(
+                'error',
+            )
+        },
+    )
     test('not upToDate before the first sync has ever completed', () => {
         expect(deriveBackupSyncStatus({ ...base, lastSyncResult: null })).toBe(
             'pending',

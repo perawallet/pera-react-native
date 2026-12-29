@@ -35,6 +35,8 @@ const useIsAppForeground = (): boolean => {
         const subscription = AppState.addEventListener('change', nextState => {
             setIsForeground(!isBackgroundLikeAppState(nextState))
         })
+        // A change between the render and this subscription has no event left.
+        setIsForeground(!isBackgroundLikeAppState(AppState.currentState))
         return () => subscription.remove()
     }, [])
 

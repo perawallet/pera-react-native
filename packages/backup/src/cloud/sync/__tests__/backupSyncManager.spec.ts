@@ -82,7 +82,7 @@ const {
     mockResetSyncState: vi.fn(),
     storedSyncState: { current: null as unknown },
     storedDeviceId: { current: null as string | null },
-    accountsState: { current: [] as WalletAccount[] },
+    accountsState: { current: [] as WalletAccount[], isTrusted: true },
     accountsListeners: {
         current: [] as ((accounts: unknown[]) => void)[],
     },
@@ -183,6 +183,7 @@ vi.mock('../../store', () => ({
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     hasCustody: (account: WalletAccount, kind: string) =>
         account.custody.kind === kind,
+    isAccountsStoreTrustedForDeletion: () => accountsState.isTrusted,
 }))
 // The contact record builder lists a contact's addresses in family order.
 vi.mock('@perawallet/wallet-core-contacts', () => ({
@@ -792,8 +793,14 @@ describe('BackupSyncManager', () => {
         mgr.stop()
     })
 
-    it('handleSocketEvent backupDeleted stops syncing, deletes on-device keys, resets stores, and notifies', async () => {
+    it('handleSocketEvent backupDeleted, once a signed request confirms it, stops syncing, deletes on-device keys, resets stores, and notifies', async () => {
         const onBackupDeleted = vi.fn()
+        mockPullBackupDeltas.mockRejectedValueOnce(
+            new PeraNetworkError('client', {
+                status: 410,
+                backendCode: 'BACKUP_DELETED',
+            }),
+        )
         const mgr = new BackupSyncManager({ ...makeDeps(), onBackupDeleted })
         await mgr.start()
         await mgr.handleSocketEvent({ kind: 'backupDeleted' })
@@ -932,6 +939,46 @@ describe('BackupSyncManager', () => {
             },
         )
 
+        it.each([
+            ['the backup answers', async () => ({ items: {} })],
+            [
+                'the request is refused',
+                async () => {
+                    throw new PeraNetworkError('client', {
+                        status: 401,
+                        backendCode: 'AUTH_FAILED',
+                    })
+                },
+            ],
+            [
+                'the backup is not found',
+                async () => {
+                    throw new PeraNetworkError('client', { status: 404 })
+                },
+            ],
+            [
+                'the device is offline',
+                async () => {
+                    throw new PeraNetworkError('offline')
+                },
+            ],
+        ])(
+            'keeps everything when a socket event reports it but %s',
+            async (_label, answer) => {
+                const onBackupDeleted = vi.fn()
+                mockPullBackupDeltas.mockImplementationOnce(answer)
+                const mgr = new BackupSyncManager({
+                    ...makeDeps(),
+                    onBackupDeleted,
+                })
+
+                await mgr.handleSocketEvent({ kind: 'backupDeleted' })
+
+                expect(mockPullBackupDeltas).toHaveBeenCalledTimes(1)
+                expectKept(onBackupDeleted)
+            },
+        )
+
         it('leaves no socket or periodic sync behind when the first sync of start() finds it', async () => {
             mockSyncBackup.mockRejectedValueOnce(deletedError())
             const mgr = new BackupSyncManager(makeDeps())
@@ -1042,6 +1089,7 @@ describe('BackupSyncManager', () => {
             socketParams.current?.onEvent({ kind: 'backupDeleted' })
             await vi.advanceTimersByTimeAsync(0)
 
+            expect(mockPullBackupDeltas).not.toHaveBeenCalled()
             expect(port.reset).not.toHaveBeenCalled()
             expect(onBackupDeleted).not.toHaveBeenCalled()
             mgr.stop()
@@ -1589,6 +1637,33 @@ describe('BackupSyncManager', () => {
             const mgr = new BackupSyncManager(makeDeps())
 
             expect(await mgr.deleteAccountFromBackup(ADDR)).toBe('queued')
+            mgr.stop()
+        })
+
+        it.each([
+            ['an account that is not on this device', true, [], []],
+            ['nothing when the accounts failed to load', false, [], undefined],
+            ['nothing for an account still here', true, [ADDR], undefined],
+        ])('notes as gone %s', async (_label, isTrusted, held, heldChains) => {
+            const key = accountRecordItemKey(hashAddress(ADDR))
+            deleteLeaves({
+                [key]: {
+                    status: BackupItemStatus.IGNORED,
+                    addresses: [ADDR],
+                },
+            })
+            accountsState.isTrusted = isTrusted
+            accountsState.current = held.map(address => watch(address))
+            const mgr = new BackupSyncManager(makeDeps())
+
+            await mgr.deleteAccountFromBackup(ADDR, {
+                accountId: held[0],
+            })
+
+            expect(
+                (storedSyncState.current as SyncState).items[key].heldChains,
+            ).toEqual(heldChains)
+            accountsState.isTrusted = true
             mgr.stop()
         })
 

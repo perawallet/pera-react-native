@@ -92,6 +92,14 @@ export const useSwapConfirmationActions = ({
             // Resolution starts an animation; confirm events can still arrive
             // before the sheet unmounts.
             hasFinishedRef.current = true
+            if (outcome.kind === 'success' && outcome.isUnconfirmed) {
+                resolve({
+                    kind: 'confirm',
+                    isPaidOutLater: outcome.isPaidOutLater,
+                    isUnconfirmed: true,
+                })
+                return
+            }
             if (outcome.kind === 'success') {
                 // With the sheet's confirmed state, which the same status flip renders.
                 playSuccess()
@@ -115,15 +123,18 @@ export const useSwapConfirmationActions = ({
             }
             if (outcome.kind === 'stale-quote') {
                 // The quote outlived its TTL (e.g. an offline gap between
-                // quote and confirm). Nothing executed — hand back to the
+                // quote and confirm). No swap executed — hand back to the
                 // form for a re-quote and a fresh confirm.
-                resolve({ kind: 'stale-quote' })
+                resolve({
+                    kind: 'stale-quote',
+                    isApprovalSent: outcome.isApprovalSent,
+                })
                 return
             }
             if (outcome.kind === 'verifying-previous') {
                 // An earlier attempt for this swap is still being verified —
-                // nothing was re-signed or broadcast. Keep the form open so
-                // the user can retry once that attempt resolves.
+                // no swap was signed or broadcast. Keep the form open so the
+                // user can retry once that attempt resolves.
                 infoToast(
                     t('swap.execution.verifying_previous_title'),
                     t('swap.execution.verifying_previous_body'),
@@ -135,6 +146,7 @@ export const useSwapConfirmationActions = ({
                 kind: 'error',
                 message: outcome.message,
                 title: outcome.title,
+                isPartlySent: outcome.isPartlySent,
             })
         } finally {
             inFlightRef.current = false

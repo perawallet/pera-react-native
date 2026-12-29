@@ -360,6 +360,22 @@ export const runMigration = async (
     }
 }
 
+const recordSkippedAccountRows = (
+    data: LegacyMigrationData,
+    count: number,
+    accountsPending: boolean,
+): void => {
+    const { skippedLegacyAccountRows, setSkippedLegacyAccountRows } =
+        useMigrationGateStore.getState()
+    // A pre-6 copy that can't be read adds nothing to the count, so the count proves nothing.
+    const preSixxAccounts = data.reads?.android?.preSixxAccounts
+    if (preSixxAccounts && isFailed(preSixxAccounts)) return
+    // Rows that read again are still not imported unless the accounts step runs.
+    if (accountsPending || count > (skippedLegacyAccountRows ?? -1)) {
+        setSkippedLegacyAccountRows(count)
+    }
+}
+
 const runMigrationWithLegacyData = async (
     migration: MigrationService,
     options: MigrationRunOptions,
@@ -390,6 +406,7 @@ const runMigrationWithLegacyData = async (
     const skippedAccounts = skippedAccountRowCount(data)
     const seen =
         data.accounts.length + data.undecodableAccounts.length + skippedAccounts
+    recordSkippedAccountRows(data, skippedAccounts, accountsPending)
     if (accountsPending) {
         try {
             accountResult = await runMigrationLoop({

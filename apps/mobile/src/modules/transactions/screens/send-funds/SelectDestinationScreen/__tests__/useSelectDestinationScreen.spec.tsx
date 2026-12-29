@@ -68,6 +68,12 @@ vi.mock('@hooks/useChainNameWhenMultiChain', () => ({
     useChainNameWhenMultiChain: () => mockChainName.value,
 }))
 
+const mockSheetNotifier = vi.hoisted(() => ({
+    showNotification: vi.fn(),
+    hideNotification: vi.fn(),
+}))
+// The send flow is a sheet, so a refusal has to land on the sheet's notifier.
+const ON_SHEET = { notifier: mockSheetNotifier }
 const mockVerifyNameAddress = vi.hoisted(() => vi.fn())
 const mockNameServiceOf = vi.hoisted(() => vi.fn(() => 'nfd'))
 vi.mock('@perawallet/wallet-core-names', () => ({
@@ -94,6 +100,7 @@ vi.mock('@perawallet/wallet-core-config', () => ({
 // Algorand routes opt-in sends through its send-flow adapter.
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     sendFlowChainAdapters: { has: () => true },
+    transferChainAdapters: { get: () => ({ isZeroAddress: () => false }) },
 }))
 
 vi.mock('@hooks/useCapability', async () =>
@@ -105,6 +112,10 @@ vi.mock('../../useRecipientPoisoningGate', () => ({
         screenRecipient: () => Promise.resolve(true),
         isScreeningRecipient: false,
     }),
+}))
+
+vi.mock('@components/core', () => ({
+    bottomSheetNotifier: { current: mockSheetNotifier },
 }))
 
 vi.mock('@hooks/useToast', () => ({
@@ -353,6 +364,7 @@ describe('useSelectDestinationScreen', () => {
         expect(mockErrorToast).toHaveBeenCalledWith(
             'send_funds.destination.error_title',
             'send_funds.destination.error_body',
+            ON_SHEET,
         )
         expect(mockSetSendMode).not.toHaveBeenCalled()
         expect(mockNavigate).not.toHaveBeenCalled()
@@ -376,6 +388,7 @@ describe('useSelectDestinationScreen', () => {
         expect(mockErrorToast).toHaveBeenCalledWith(
             'common.offline_mode',
             'common.offline_mode_description',
+            ON_SHEET,
         )
         expect(mockNavigate).not.toHaveBeenCalled()
     })
@@ -409,6 +422,7 @@ describe('useSelectDestinationScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'send_funds.destination.inbox_unavailable_title',
                 'send_funds.destination.inbox_unavailable_body',
+                ON_SHEET,
             )
         })
 
@@ -432,6 +446,7 @@ describe('useSelectDestinationScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'send_funds.destination.inbox_unavailable_title',
                 'send_funds.destination.inbox_unavailable_body',
+                ON_SHEET,
             )
         })
     })
@@ -655,8 +670,27 @@ describe('useSelectDestinationScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'send_funds.destination.nfd_mismatch_title',
                 expect.any(String),
+                ON_SHEET,
             )
             expect(result.current.isCheckingExternalOptIn).toBe(false)
+        })
+
+        it('blocks a name that has expired, and says that rather than a mismatch', async () => {
+            algoSend()
+            mockVerifyNameAddress.mockResolvedValue('expired')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(EXTERNAL_ADDR, NFD_NAME)
+            })
+
+            expect(mockSetDestination).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.name_expired_title',
+                'send_funds.destination.name_expired_body',
+                ON_SHEET,
+            )
         })
 
         it('blocks, rather than trusts, when the contract cannot be read', async () => {
@@ -672,6 +706,7 @@ describe('useSelectDestinationScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'send_funds.destination.nfd_unavailable_title',
                 expect.any(String),
+                ON_SHEET,
             )
         })
     })
@@ -719,6 +754,7 @@ describe('useSelectDestinationScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'send_funds.destination.ens_mismatch_title',
                 'send_funds.destination.ens_mismatch_body',
+                ON_SHEET,
             )
         })
 
@@ -734,6 +770,7 @@ describe('useSelectDestinationScreen', () => {
             expect(mockErrorToast).toHaveBeenCalledWith(
                 'send_funds.destination.ens_unavailable_title',
                 'send_funds.destination.ens_unavailable_body',
+                ON_SHEET,
             )
         })
     })

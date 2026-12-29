@@ -134,8 +134,9 @@ export interface CardChainAdapter {
     ): Promise<bigint>
     /**
      * Resolves once the transaction is in a block. Rejects with a
-     * `rejected-by-node` `SubmissionError` when the chain refused it; any
-     * other rejection leaves the outcome unknown.
+     * `rejected-by-node` `SubmissionError` only when the chain can never
+     * include it any more, which one node dropping it doesn't show; any other
+     * rejection leaves the outcome unknown.
      */
     awaitConfirmation(scope: ChainScope, txId: string): Promise<void>
     /**

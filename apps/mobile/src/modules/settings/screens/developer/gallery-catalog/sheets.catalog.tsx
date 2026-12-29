@@ -79,7 +79,6 @@ import { ImportOptionsContent } from '@modules/onboarding/components/ImportOptio
 import { ImportAccountSupportOptionsContent } from '@modules/onboarding/screens/ImportAccountScreen/ImportAccountSupportOptionsContent'
 import { PreviousRekeyWarningSheet } from '@modules/rekey/components/PreviousRekeyWarningSheet'
 import { WalletInstructionsSheet } from '@modules/card/components/WalletInstructionsSheet'
-import { SyncDevicesQrSheet } from '@modules/cloud-backup/components/SyncDevicesQrSheet'
 import { QuantumPassphraseDetectedContent } from '@modules/onboarding/screens/ImportAccountScreen/QuantumPassphraseDetectedContent'
 import { InfoButtonContent } from '@components/InfoButton/InfoButtonContent'
 import { PWText } from '@components/core'
@@ -1188,21 +1187,6 @@ export const getSheetSections = (): GallerySection[] => [
                         contents: (
                             <GallerySheetBoundary>
                                 <WalletInstructionsSheet platform='google' />
-                            </GallerySheetBoundary>
-                        ),
-                        options: AUTO_FOOTER_SHEET_OPTIONS,
-                    }),
-                },
-            },
-            {
-                id: 'sheet-sync-devices-qr',
-                label: 'Sync devices QR',
-                launch: {
-                    kind: 'sheet',
-                    request: () => ({
-                        contents: (
-                            <GallerySheetBoundary>
-                                <SyncDevicesQrSheet payload='pera-gallery-sync-payload' />
                             </GallerySheetBoundary>
                         ),
                         options: AUTO_FOOTER_SHEET_OPTIONS,

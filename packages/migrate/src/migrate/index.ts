@@ -44,5 +44,6 @@ export {
     ALL_MIGRATION_STEPS,
     getPendingSteps,
     getStepTargetVersions,
+    hasUnimportedLegacyAccounts,
     resolveCompletedStepVersions,
 } from './stepVersions'

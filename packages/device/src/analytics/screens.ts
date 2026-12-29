@@ -84,6 +84,7 @@ export const SCREEN_NAMES: readonly string[] = [
     'CloudBackupSettings',
     'CloudBackupSetup',
     'CloudBackupStoreEncryptionKey',
+    'CloudBackupSyncDevices',
     'CloudBackupVerify',
     'CollectibleDetails',
     'ConfirmationSettings',

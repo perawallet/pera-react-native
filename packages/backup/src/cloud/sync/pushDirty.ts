@@ -318,6 +318,9 @@ const applyUpsertResults = (
                 baseVer: result.new_ver,
                 isDirty: false,
                 localUpdatedAt: null,
+                ...(existing.isImportedOverWatch && {
+                    isImportedOverWatch: false,
+                }),
             }
             if (result.seq != null) seqs.push(result.seq)
         } else if (result.result === UpsertResult.VERSION_CONFLICT) {

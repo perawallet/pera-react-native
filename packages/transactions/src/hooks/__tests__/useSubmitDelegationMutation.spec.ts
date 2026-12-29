@@ -32,6 +32,7 @@ const mockAddSignRequest = vi.fn()
 const mockSubmitAndAutoRefresh = vi.fn()
 const mockUseAllAccounts = vi.fn()
 const mockUseFeeConfig = vi.fn()
+const mockCanMoveAuthorityTo = vi.fn()
 const mockResolveMinFeeForSender = vi.fn()
 const mockGetOpenSubmissionAttemptsForIntent = vi.fn()
 
@@ -44,6 +45,9 @@ const mockGetOpenSubmissionAttemptsForIntent = vi.fn()
 // correctly and applies the override guard on its output.
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: () => mockUseAllAccounts(),
+    getAllAccounts: () => mockUseAllAccounts(),
+    canMoveAuthorityTo: (...args: unknown[]) => mockCanMoveAuthorityTo(...args),
+    AuthorityCannotSignError: class AuthorityCannotSignError extends Error {},
 }))
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
@@ -62,6 +66,7 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
     STALE_OPEN_ATTEMPT_MS: 60 * 60 * 1000,
 }))
 
+import { AuthorityCannotSignError } from '@perawallet/wallet-core-accounts'
 import { useSubmitDelegationMutation } from '../useSubmitDelegationMutation'
 import { DelegationError } from '../../errors'
 import { sendFlowChainAdapters } from '../../chain-adapter'
@@ -112,6 +117,7 @@ describe('useSubmitDelegationMutation', () => {
             pqMultiplier: 3n,
         })
         mockUseAllAccounts.mockReturnValue([])
+        mockCanMoveAuthorityTo.mockReturnValue(true)
         // Default: no open ledger row — the previous attempt resolved, so
         // the rebuild is allowed to proceed.
         mockGetOpenSubmissionAttemptsForIntent.mockResolvedValue([])
@@ -202,6 +208,62 @@ describe('useSubmitDelegationMutation', () => {
         expect(mockBuildRekeyTx).not.toHaveBeenCalled()
         expect(mockAddSignRequest).not.toHaveBeenCalled()
         expect(mockSubmitAndAutoRefresh).not.toHaveBeenCalled()
+    })
+
+    it('refuses an authority that can no longer sign before asking for a signature', async () => {
+        mockCanMoveAuthorityTo.mockReturnValue(false)
+        mockBuildRekeyTx.mockResolvedValueOnce({ id: 'unsigned-txn' })
+        const { result } = renderHook(
+            () =>
+                useSubmitDelegationMutation({
+                    scope: {
+                        chainId: 'algorand',
+                        networkId: 'testnet',
+                    } as const,
+                    signingMetadata: SIGNING_METADATA,
+                }),
+            { wrapper },
+        )
+
+        await expect(
+            result.current.submitAsync({
+                sourceAddress: 'SRC',
+                authorityAddress: 'TGT',
+            }),
+        ).rejects.toMatchObject({
+            reason: 'build_failed',
+            originalError: expect.any(AuthorityCannotSignError),
+        })
+        expect(mockAddSignRequest).not.toHaveBeenCalled()
+    })
+
+    it('lets a source become its own authority again', async () => {
+        mockCanMoveAuthorityTo.mockReturnValue(false)
+        mockBuildRekeyTx.mockResolvedValueOnce({ id: 'unsigned-txn' })
+        mockAddSignRequest.mockImplementationOnce(
+            (request: MockSignRequest) => {
+                void request.approve?.([{ id: 'signed-txn' }])
+            },
+        )
+        mockSubmitAndAutoRefresh.mockResolvedValueOnce(['TX_ID'])
+        const { result } = renderHook(
+            () =>
+                useSubmitDelegationMutation({
+                    scope: {
+                        chainId: 'algorand',
+                        networkId: 'testnet',
+                    } as const,
+                    signingMetadata: SIGNING_METADATA,
+                }),
+            { wrapper },
+        )
+
+        await expect(
+            result.current.submitAsync({
+                sourceAddress: 'SRC',
+                authorityAddress: 'SRC',
+            }),
+        ).resolves.toEqual(['TX_ID'])
     })
 
     it('rebuilds once the previous attempt resolved failed', async () => {

@@ -29,7 +29,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 }))
 vi.mock('../../bootstrapSteps', () => ({ runBenchBootstrap: vi.fn() }))
 
-const { PRESERVED_DEFAULT_EVENT, findKeyValueProblems } =
+const { preservedFileEvent, findKeyValueProblems } =
     await import('../keyValueObservation')
 
 const observation = (
@@ -43,82 +43,65 @@ const observation = (
         bytesAfter: 288,
     },
     pairsBefore: 4,
-    pairsAfter: 0,
+    pairsAfter: 3,
     accountsBefore: 2,
     accountsAfter: 2,
     keysBefore: 3,
-    keysAfter: 0,
-    preservedCopies: 0,
-    events: [],
+    keysAfter: 2,
+    preservedCopies: 1,
+    events: [preservedFileEvent('keystore')],
     bootstrap: 'ok',
     reconcile: { foundAccounts: 0, keylessAccounts: 2 },
     ...overrides,
 })
 
-describe('findKeyValueProblems for the keystore', () => {
-    it('passes an instance that read back empty with no copy', () => {
-        expect(findKeyValueProblems(observation({}))).toEqual([])
-    })
+describe.each(['keystore', 'mmkv.default'])(
+    'findKeyValueProblems for %s',
+    instanceId => {
+        const healthy = observation({
+            instanceId,
+            events: [preservedFileEvent(instanceId)],
+        })
 
-    it('fails when pairs survived', () => {
-        expect(findKeyValueProblems(observation({ pairsAfter: 3 }))).toEqual([
-            'keystore reads back 3 pairs, the doc says empty',
-        ])
-    })
+        it('passes when only the torn record is missing', () => {
+            expect(findKeyValueProblems(healthy)).toEqual([])
+        })
 
-    it('fails when a preserved copy appeared', () => {
-        expect(
-            findKeyValueProblems(observation({ preservedCopies: 1 })),
-        ).toEqual(['keystore left 1 preserved copies, the doc says none'])
-    })
-
-    it('fails when the file was not shortened', () => {
-        const unchanged = observation({}).truncation
-
-        expect(
-            findKeyValueProblems(
-                observation({
-                    truncation: { ...unchanged, bytesAfter: 4096 },
+        it('fails when more than the torn record is missing', () => {
+            expect(
+                findKeyValueProblems({
+                    ...healthy,
+                    pairsAfter: 2,
+                    keysAfter: 1,
                 }),
-            ),
-        ).toEqual(['the data file was not shortened'])
-    })
-})
+            ).toEqual([
+                `${instanceId} read back 2 of 4 pairs`,
+                '1 of 3 keys came back',
+            ])
+        })
 
-describe('findKeyValueProblems for mmkv.default', () => {
-    const healthy = observation({
-        instanceId: 'mmkv.default',
-        truncation: {
-            instanceId: 'mmkv.default',
-            bytesBefore: 4096,
-            usedBytes: 900,
-            bytesAfter: 888,
-        },
-        pairsAfter: 5,
-        preservedCopies: 1,
-        events: [PRESERVED_DEFAULT_EVENT],
-    })
+        it('fails without a preserved copy', () => {
+            expect(
+                findKeyValueProblems({ ...healthy, preservedCopies: 0 }),
+            ).toEqual([`${instanceId} left no preserved copy`])
+        })
 
-    it('passes an instance that kept pairs and left a copy and an event', () => {
-        expect(findKeyValueProblems(healthy)).toEqual([])
-    })
+        it('fails without the deferred/corrupt event', () => {
+            expect(findKeyValueProblems({ ...healthy, events: [] })).toEqual([
+                `${instanceId} reported no deferred/corrupt event`,
+            ])
+        })
 
-    it('fails without a preserved copy', () => {
-        expect(
-            findKeyValueProblems({ ...healthy, preservedCopies: 0 }),
-        ).toEqual(['mmkv.default left no preserved copy'])
-    })
-
-    it('fails without the deferred/corrupt event', () => {
-        expect(findKeyValueProblems({ ...healthy, events: [] })).toEqual([
-            'mmkv.default reported no deferred/corrupt event',
-        ])
-    })
-
-    it('passes an instance that read back empty, since MMKV may fall back to its last full write', () => {
-        expect(findKeyValueProblems({ ...healthy, pairsAfter: 0 })).toEqual([])
-    })
-})
+        it('fails when the file was not shortened', () => {
+            expect(
+                findKeyValueProblems({
+                    ...healthy,
+                    truncation: { ...healthy.truncation, bytesAfter: 4096 },
+                }),
+            ).toEqual(['the data file was not shortened'])
+        })
+    },
+)
 
 describe('findKeyValueProblems for another instance', () => {
     it('reports an id it has no claim for', () => {

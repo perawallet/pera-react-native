@@ -396,6 +396,15 @@ export const passkeyBackupPayloadSchema = z.object({
     userId: z.string().optional(),
     userName: z.string().optional(),
     displayName: z.string().optional(),
+    /** What the credential's PRF secret derives from. Absent when the device
+     *  that wrote it could not say, or predates the field. */
+    prf: z
+        .object({
+            scheme: z.string(),
+            userHandle: z.string(),
+            seedAddress: z.string().optional(),
+        })
+        .optional(),
     createdAt: nonNegativeInt,
     updatedAt,
 })

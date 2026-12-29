@@ -19,6 +19,7 @@ import {
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
     CardAccountLinkedElsewhereError,
+    CardAutoFundingOffUnconfirmedError,
     CardCreateInProgressError,
     CardCreateUnavailableError,
     CardEarlierTransactionPendingError,
@@ -101,6 +102,29 @@ describe('useCardErrorToast', () => {
             expect(mocks.infoToast).toHaveBeenCalledExactlyOnceWith(
                 `${keyPrefix}.title`,
                 `${keyPrefix}.body`,
+            )
+            expect(mocks.errorToast).not.toHaveBeenCalled()
+        },
+    )
+
+    it.each(['confirmation_unknown', 'submit_unanswered'])(
+        'says auto funding may still be on when turning it off is unconfirmed (%s)',
+        async code => {
+            const { result } = renderHook(() => useCardErrorToast())
+
+            await act(async () => {
+                await result.current(
+                    new CardAutoFundingOffUnconfirmedError(
+                        ['TX1'],
+                        'unknown-outcome',
+                        Object.assign(new Error('late'), { code }),
+                    ),
+                )
+            })
+
+            expect(mocks.infoToast).toHaveBeenCalledExactlyOnceWith(
+                'peraCard.auto_funding_off_pending.title',
+                'peraCard.auto_funding_off_pending.body',
             )
             expect(mocks.errorToast).not.toHaveBeenCalled()
         },

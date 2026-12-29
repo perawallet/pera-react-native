@@ -11,6 +11,7 @@
  */
 
 import {
+    hdIndexOf,
     isAccountsStoreTrustedForDeletion,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
@@ -23,6 +24,7 @@ import {
     readValue,
     reportMigrationOutcome,
     toError,
+    toUrlSafeBase64,
     type DeleteAuthorization,
     type DeleteRefusal,
     type MigrationCounts,
@@ -33,22 +35,34 @@ import {
 import {
     LegacyStoreReadError,
     LegacyWipeOutOfScopeError,
+    type LegacyAccount,
     type LegacyMigrationData,
+    type LegacyPasskey,
     type LegacySecretInventory,
     type MigrationService,
     type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
-import { getKeystore } from '@perawallet/wallet-extension-provider'
+import {
+    getKeystore,
+    getKeystoreStore,
+    isReplacementKeystore,
+} from '@perawallet/wallet-extension-provider'
 import { useMigrationGateStore, type LegacyWipeBlock } from '../store'
 import { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
 import {
     accountBlockReason,
+    isDiscarded,
     legacySecretInventoryOf,
     migratedAccountsByAddress,
     planLegacySecretDeletion,
     scrubLegacySecretInventory,
     type LegacySecretPlan,
 } from './legacySecretPlan'
+import {
+    importablePasskeyId,
+    isPasskeySettled,
+    reproduciblePasskeyIds,
+} from './migratePasskeys'
 import { isRetryableRead } from './retryableRead'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
@@ -69,6 +83,7 @@ export type LegacyWipeOutcome =
     | 'undecodable-accounts'
     | 'keys-unread'
     | 'import-not-proven'
+    | 'passkeys-not-imported'
     | 'keys-held-as-watch'
     | 'keys-missing-from-keystore'
     | 'keyed-account-removed'
@@ -92,6 +107,8 @@ type WipeResolution = {
     gateReason?: DeleteRefusal
 }
 
+type BlockingPasskeys = NonNullable<LegacyWipeBlock['passkeys']>
+
 type PayloadBlock = {
     reason: Extract<
         LegacyWipeOutcome,
@@ -99,9 +116,11 @@ type PayloadBlock = {
         | 'undecodable-accounts'
         | 'keys-unread'
         | 'import-not-proven'
+        | 'passkeys-not-imported'
     >
     /** Accounts blocking only because their import is not proven; their secrets were never read. */
     unprovenAddresses: string[]
+    passkeys?: BlockingPasskeys
     refused: number
     /** The next read would find the same, so it is not worth making. */
     isLasting: boolean
@@ -175,9 +194,86 @@ const hasHdAccountWithoutKeys = (data: LegacyMigrationData): boolean =>
             ),
     )
 
-const findPayloadBlock = (
+const stillMissing = (
+    passkeys: BlockingPasskeys,
+    chainId: ChainId,
+): BlockingPasskeys => {
+    const byAddress = migratedAccountsByAddress(chainId)
+    return passkeys.filter(
+        ({ credentialId, address }) =>
+            !isPasskeySettled(credentialId) &&
+            !isDiscarded(address, byAddress.get(address)),
+    )
+}
+
+/**
+ * Records the removals nobody noted: a passkey the import can write, on an
+ * account that has been here since, was written, so it is missing because the
+ * user removed it. Any doubt leaves it missing.
+ */
+const recordEarlierRemovals = async (
+    passkeys: readonly LegacyPasskey[],
+    missing: BlockingPasskeys,
+    chainId: ChainId,
+): Promise<void> => {
+    const gate = useMigrationGateStore.getState()
+    const missingIds = new Set(missing.map(each => each.credentialId))
+    const listedIds = new Set(getKeystoreStore().state.keys.map(key => key.id))
+    const byAddress = migratedAccountsByAddress(chainId)
+    const candidates = passkeys.filter(passkey => {
+        const { address } = passkey
+        const credentialId = importablePasskeyId(passkey)
+        return (
+            credentialId !== null &&
+            missingIds.has(credentialId) &&
+            !listedIds.has(credentialId) &&
+            !gate.removedAccountAddresses.includes(address) &&
+            accountBlockReason(address, byAddress.get(address), chainId) ===
+                null
+        )
+    })
+    for (const id of await reproduciblePasskeyIds(candidates, chainId))
+        gate.recordRemovedPasskey(toUrlSafeBase64(id))
+    gate.markPasskeyRemovalsRecorded()
+}
+
+// Only an HD seed derives a passkey, so a row on an account with none, in Pera 6 or here, can never be imported.
+const unimportedPasskeys = async (
+    { accounts, passkeys }: LegacyMigrationData,
+    chainId: ChainId,
+): Promise<BlockingPasskeys> => {
+    const byAddress = migratedAccountsByAddress(chainId)
+    const hasSeed = ({ address, hdSeedId }: LegacyAccount): boolean => {
+        const account = byAddress.get(address)
+        return hdSeedId !== null || (!!account && !!hdIndexOf(account))
+    }
+    const missing = stillMissing(
+        passkeys.flatMap(passkey => {
+            const { address } = passkey
+            const credentialId = importablePasskeyId(passkey)
+            return credentialId !== null &&
+                accounts.some(
+                    account => account.address === address && hasSeed(account),
+                )
+                ? [{ credentialId, address }]
+                : []
+        }),
+        chainId,
+    )
+    // A replacement keystore lost its passkeys, so one missing there says nothing about the user.
+    if (
+        useMigrationGateStore.getState().arePasskeyRemovalsRecorded ||
+        isReplacementKeystore()
+    )
+        return missing
+    await recordEarlierRemovals(passkeys, missing, chainId)
+    return stillMissing(missing, chainId)
+}
+
+const findPayloadBlock = async (
     data: LegacyMigrationData,
-): Nullable<PayloadBlock> => {
+    chainId: ChainId,
+): Promise<Nullable<PayloadBlock>> => {
     if (storeReadFault(data)) {
         return {
             reason: 'store-unread',
@@ -212,16 +308,26 @@ const findPayloadBlock = (
             ? [account.address]
             : []
     })
-    if (unproven.length === 0) return null
+    if (unproven.length > 0) {
+        return {
+            reason: 'import-not-proven',
+            unprovenAddresses: unproven,
+            refused: unproven.length,
+            isLasting: true,
+        }
+    }
+    const passkeys = await unimportedPasskeys(data, chainId)
+    if (passkeys.length === 0) return null
     return {
-        reason: 'import-not-proven',
-        unprovenAddresses: unproven,
-        refused: unproven.length,
+        reason: 'passkeys-not-imported',
+        unprovenAddresses: [],
+        passkeys,
+        refused: passkeys.length,
         isLasting: true,
     }
 }
 
-// Checks only the accounts store, the import results and the keystore, never the legacy payload.
+// Checks only the accounts store, the import results, the passkeys and the keystore, never the legacy payload.
 const isStillBlocked = (
     block: Nullable<LegacyWipeBlock>,
     completed: MigrationStepVersions,
@@ -233,10 +339,13 @@ const isStillBlocked = (
     )
     if (!isSameVersions) return false
     const unproven = block.unprovenAddresses ?? []
-    if (block.addresses.length === 0 && unproven.length === 0) return true
+    const passkeys = block.passkeys ?? []
+    if (block.addresses.length + unproven.length + passkeys.length === 0)
+        return true
     const { legacyImportResults } = useMigrationGateStore.getState()
     const byAddress = migratedAccountsByAddress(chainId)
     return (
+        stillMissing(passkeys, chainId).length > 0 ||
         unproven.some(address => {
             const result = legacyImportResults[address]
             return result === undefined || result === 'failed'
@@ -282,6 +391,7 @@ const LEGACY_WIPE_RESULTS: Record<
     'undecodable-accounts': { outcome: 'refused', reason: 'source-unread' },
     'keys-unread': { outcome: 'refused', reason: 'source-unread' },
     'import-not-proven': { outcome: 'refused', reason: 'no-replacement' },
+    'passkeys-not-imported': { outcome: 'refused', reason: 'no-replacement' },
     'keys-held-as-watch': { outcome: 'refused', reason: 'no-replacement' },
     'keys-missing-from-keystore': {
         outcome: 'refused',
@@ -466,6 +576,7 @@ const rememberPayloadBlock = (
         versions: completed,
         addresses: [],
         unprovenAddresses: block.unprovenAddresses,
+        passkeys: block.passkeys,
     })
 }
 
@@ -485,7 +596,7 @@ const wipeStore = async (
     }
     try {
         const seen = data.accounts.length + data.undecodableAccounts.length
-        const payloadBlock = findPayloadBlock(data)
+        const payloadBlock = await findPayloadBlock(data, chainId)
         if (payloadBlock !== null) {
             rememberPayloadBlock(payloadBlock, completed)
             return {

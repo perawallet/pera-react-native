@@ -81,6 +81,12 @@ export const useReplaceTransactionMutation =
                     sourceType: 'replacement',
                     txs,
                     replacesTxId: txId,
+                    // A speed-up makes the same payment, so a repeat of it still
+                    // has to match. A cancel pays nobody.
+                    intentKey:
+                        kind === 'speed-up'
+                            ? (attempt.intentKey ?? undefined)
+                            : undefined,
                 })
             },
         })

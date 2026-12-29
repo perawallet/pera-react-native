@@ -100,7 +100,7 @@ const {
     disableBackupMock,
     removeBackupMock,
     syncNowMock,
-    showSyncQrMock,
+    tabHandoffMock,
     requirePinVerificationMock,
     markIntroductionSeenMock,
     usePreferenceFlagMock,
@@ -112,7 +112,11 @@ const {
     disableBackupMock: vi.fn(),
     removeBackupMock: vi.fn(),
     syncNowMock: vi.fn(),
-    showSyncQrMock: vi.fn(),
+    tabHandoffMock: {
+        flows: [] as string[],
+        shouldHandOff: false,
+        openTab: vi.fn(),
+    },
     requirePinVerificationMock: vi.fn(),
     markIntroductionSeenMock: vi.fn(),
     usePreferenceFlagMock: vi.fn(),
@@ -136,6 +140,12 @@ vi.mock('@react-navigation/native', () => ({
 vi.mock('@hooks/usePreferenceFlag', () => ({
     usePreferenceFlag: usePreferenceFlagMock,
 }))
+vi.mock('@hooks/useTabHandoff', () => ({
+    useTabHandoff: (flow: string) => {
+        tabHandoffMock.flows.push(flow)
+        return tabHandoffMock
+    },
+}))
 vi.mock('../../../hooks', () => ({
     useDisableCloudBackup: () => ({
         disableBackup: disableBackupMock,
@@ -144,9 +154,6 @@ vi.mock('../../../hooks', () => ({
     useRemoveCloudBackup: () => ({
         removeBackup: removeBackupMock,
         isRemoving: false,
-    }),
-    useSyncDevicesQr: () => ({
-        showSyncQr: showSyncQrMock,
     }),
     useStoreBackupCredentials: () => ({
         storeCredentials: storeCredentialsMock,
@@ -277,7 +284,9 @@ beforeEach(() => {
         request: mockRequestBottomSheet,
     })
     requirePinVerificationMock.mockResolvedValue(true)
-    showSyncQrMock.mockResolvedValue(undefined)
+    tabHandoffMock.flows = []
+    tabHandoffMock.shouldHandOff = false
+    tabHandoffMock.openTab.mockResolvedValue(undefined)
     mockRequestBottomSheet.mockResolvedValue(undefined)
     usePreferenceFlagMock.mockReturnValue({
         isSet: true,
@@ -774,21 +783,35 @@ describe('useCloudBackupOverview', () => {
         expect(storeCredentialsMock).not.toHaveBeenCalled()
     })
 
-    test('opens the sync QR flow instead of forcing a sync', async () => {
-        mockStores({
-            backupId: 'did:pera:abc',
-            syncState: null,
-            accounts: [],
-            contacts: [],
-        })
+    test.each([
+        ['opens the sync screen', false, 1, 0],
+        ['hands off to a tab from the extension popup', true, 0, 1],
+    ])(
+        '%s instead of forcing a sync',
+        async (_, shouldHandOff, navigations, tabs) => {
+            tabHandoffMock.shouldHandOff = shouldHandOff
+            mockStores({
+                backupId: 'did:pera:abc',
+                syncState: null,
+                accounts: [],
+                contacts: [],
+            })
 
-        const { result } = renderHook(() => useCloudBackupOverview())
+            const { result } = renderHook(() => useCloudBackupOverview())
 
-        await act(() => result.current.onPressSyncDevices())
+            await act(() => result.current.onPressSyncDevices())
 
-        expect(showSyncQrMock).toHaveBeenCalledTimes(1)
-        expect(syncNowMock).not.toHaveBeenCalled()
-    })
+            expect(
+                navigationMock.navigate.mock.calls.filter(
+                    ([route]) => route === 'CloudBackupSyncDevices',
+                ),
+            ).toHaveLength(navigations)
+            expect(tabHandoffMock.openTab).toHaveBeenCalledTimes(tabs)
+            expect(tabHandoffMock.flows).toContain('backup-sync-devices')
+            expect(requirePinVerificationMock).not.toHaveBeenCalled()
+            expect(syncNowMock).not.toHaveBeenCalled()
+        },
+    )
 
     test('marks the intro seen when viewing the overview with it unseen', () => {
         usePreferenceFlagMock.mockReturnValue({

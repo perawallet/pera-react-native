@@ -313,6 +313,78 @@ describe('usePeraCardDetails', () => {
         expect(result.current.isRevealing).toBe(false)
     })
 
+    it('requests nothing and stays masked when the reveal PIN gate is not passed', async () => {
+        mocks.requirePinVerification.mockResolvedValue(false)
+
+        const { result } = renderHook(() => usePeraCardDetails())
+        await act(async () => {
+            await result.current.onToggleReveal()
+        })
+
+        expect(mocks.requirePinVerification).toHaveBeenCalledTimes(1)
+        expect(mocks.cardDetailsMutateAsync).not.toHaveBeenCalled()
+        expect(result.current.secureImageUrl).toBeNull()
+        expect(result.current.isCardOpen).toBe(false)
+    })
+
+    it('asks for the PIN again before showing cached details', async () => {
+        mocks.cardDetailsMutateAsync.mockResolvedValue(SECURE_VIEW)
+
+        const { result } = renderHook(() => usePeraCardDetails())
+        await act(async () => {
+            await result.current.onToggleReveal()
+        })
+        act(() => {
+            result.current.onSecureImageLoad()
+        })
+        await act(async () => {
+            await result.current.onToggleReveal()
+        })
+        expect(mocks.requirePinVerification).toHaveBeenCalledTimes(1)
+
+        mocks.requirePinVerification.mockResolvedValue(false)
+        await act(async () => {
+            await result.current.onToggleReveal()
+        })
+
+        expect(mocks.requirePinVerification).toHaveBeenCalledTimes(2)
+        expect(result.current.isCardOpen).toBe(false)
+    })
+
+    it('fetches again when the cached image fails while the PIN prompt is open', async () => {
+        mocks.cardDetailsMutateAsync.mockResolvedValue(SECURE_VIEW)
+
+        const { result } = renderHook(() => usePeraCardDetails())
+        await act(async () => {
+            await result.current.onToggleReveal()
+        })
+        act(() => {
+            result.current.onSecureImageLoad()
+        })
+        await act(async () => {
+            await result.current.onToggleReveal()
+        })
+
+        let passPin: (isVerified: boolean) => void = () => {}
+        mocks.requirePinVerification.mockReturnValue(
+            new Promise<boolean>(resolve => {
+                passPin = resolve
+            }),
+        )
+        act(() => {
+            result.current.onToggleReveal()
+        })
+        act(() => {
+            result.current.onSecureImageError()
+        })
+        await act(async () => {
+            passPin(true)
+        })
+
+        expect(mocks.cardDetailsMutateAsync).toHaveBeenCalledTimes(2)
+        expect(result.current.secureImageUrl).toBe(SECURE_VIEW.imageUrl)
+    })
+
     it('ignores a second reveal tap while the first token request is in flight', async () => {
         // Keep the first request pending across the second tap so both taps fire
         // in the same tick, before any re-render could disable the button.
@@ -355,9 +427,10 @@ describe('usePeraCardDetails', () => {
             const { result, unmount } = renderHook(() => usePeraCardDetails())
 
             // Start the reveal, then leave the screen while the request is in flight.
-            act(() => {
+            await act(async () => {
                 result.current.onToggleReveal()
             })
+            expect(mocks.cardDetailsMutateAsync).toHaveBeenCalledTimes(1)
             unmount()
 
             // The request resolves after unmount: the mounted guard skips the

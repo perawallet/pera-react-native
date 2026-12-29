@@ -21,6 +21,7 @@ import { findConnection } from '@perawallet/wallet-core-connections'
 import type { ConnectionOrigin } from '@perawallet/wallet-extension-connections'
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 import { getPreferredDappIcon } from '@modules/walletconnect'
+import { toPeerDisplayText } from '@utils/peerDisplay'
 import { SigningCompletedContent } from '../SigningCompletedContent'
 import type { SigningReturnToDapp } from '../SigningCompletedContent/useSigningCompletedContent'
 
@@ -42,7 +43,7 @@ const resolveReturnToDapp = (
     if (origin?.source !== 'external-browser') return undefined
     return {
         browserName: origin.browserName,
-        dappName: req.sourceMetadata?.name,
+        dappName: toPeerDisplayText(req.sourceMetadata?.name) || undefined,
         dappIconUrl: getPreferredDappIcon(req.sourceMetadata?.icons),
     }
 }

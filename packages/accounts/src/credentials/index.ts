@@ -48,12 +48,14 @@ export {
     hardwareJoinCandidates,
     hdDiscoveryChains,
     hdHolderAt,
+    hdPathOn,
     hdPathsOf,
     isEnabledByDefault,
     preferDefaultChain,
     reachesOtherChainFamilies,
     seedMintableScheme,
 } from './eligibility'
+export { isAccountKeyMissing } from './keyAncestry'
 export {
     formatPrivateKey,
     isValidPrivateKeyInput,

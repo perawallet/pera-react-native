@@ -146,12 +146,17 @@ export const isSafeBrowserUrl = (url: string): boolean => {
     return parsed.protocol === 'https:'
 }
 
+// A backslash or userinfo in the authority is read differently by the browser,
+// the OS and our own checks, and can pass one site off as another.
+const PLAIN_AUTHORITY = /^https:\/\/[^\s\\@/?#]+(?:[/?#]|$)/i
+
 /**
  * Normalizes a host-app-supplied browser URL (bare domains like
  * `perawallet.app` get an https:// prefix, per {@link toLoadableUrl}) before
  * the https-only gate. Returns the normalized URL, or null when the input is
  * not a string, is empty, is scheme-relative (`//host` — nothing legitimate
- * produces it, so it stays rejected), or fails {@link isSafeBrowserUrl} after
+ * produces it, so it stays rejected), carries userinfo or a backslash in its
+ * authority, or fails {@link isSafeBrowserUrl} after
  * normalization (http:, javascript:, data:, file:, blob:, unparseable).
  * Non-strings must be rejected before normalization: `https://` + a coerced
  * number parses as an IPv4 host and would slip through the gate.
@@ -161,7 +166,9 @@ export const toValidatedBrowserUrl = (raw: unknown): Nullable<string> => {
     const trimmed = raw.trim()
     if (!trimmed || trimmed.startsWith('//')) return null
     const normalized = toLoadableUrl(trimmed)
-    return isSafeBrowserUrl(normalized) ? normalized : null
+    return PLAIN_AUTHORITY.test(normalized) && isSafeBrowserUrl(normalized)
+        ? normalized
+        : null
 }
 
 const SCHEME_PATTERN = /^([a-z][a-z\d+.-]*):/i

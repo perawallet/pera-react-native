@@ -16,6 +16,7 @@ import {
     getAddress,
     isAddress,
     maxUint256,
+    zeroAddress,
     type Address,
     type FeeValuesEIP1559,
     type Hex,
@@ -38,6 +39,7 @@ import {
     UnsupportedTransactionIntentError,
     type TransferChainAdapter,
 } from '@perawallet/wallet-core-transactions'
+import { areEvmAddressesEqual } from '../accounts/address-codec'
 import { EvmError, EvmErrorCode, toEvmError } from '../blockchain/errors'
 import { eip155ChainIdOf, isEvmNftAssetId } from '../blockchain/utils/caip19'
 import { createEvmClient } from '../blockchain/utils/createEvmClient'
@@ -329,6 +331,7 @@ export const createEvmTransferAdapter = (
     build: (intent, context) => buildEvmTransfer(ctx, chain, intent, context),
     getFeeEstimate: (intent, context) =>
         estimateEvmTransferFee(ctx, chain, intent, context),
+    isZeroAddress: address => areEvmAddressesEqual(address, zeroAddress),
     spendableBalance: createEvmSpendableBalance(chain),
     listApprovals: (account, scope) =>
         readEvmApprovals(ctx, chain, scope, account),

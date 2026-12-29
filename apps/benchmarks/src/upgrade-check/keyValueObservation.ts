@@ -32,14 +32,15 @@ import type { LaunchTruncation } from './truncateOnLaunch'
 const KEYSTORE_ID = 'keystore'
 const DEFAULT_ID = 'mmkv.default'
 
-/** The event `docs/MIGRATIONS.md` (Key-value file) says a damaged `mmkv.default` reports. */
-export const PRESERVED_DEFAULT_EVENT = migrationGroupingKey({
-    mechanism: 'persisted-store',
-    migrationId: migrationId(`key-value-file/${DEFAULT_ID}`),
-    operation: 'run',
-    outcome: 'deferred',
-    reason: 'corrupt',
-})
+/** The event `docs/MIGRATIONS.md` (Key-value file) says a damaged file reports. */
+export const preservedFileEvent = (instanceId: string): string =>
+    migrationGroupingKey({
+        mechanism: 'persisted-store',
+        migrationId: migrationId(`key-value-file/${instanceId}`),
+        operation: 'run',
+        outcome: 'deferred',
+        reason: 'corrupt',
+    })
 
 export type KeyValueObservation = {
     instanceId: string
@@ -80,7 +81,7 @@ const countPreservedCopies = (instanceId: string): number => {
             entry =>
                 entry instanceof File &&
                 entry.name.startsWith(`${instanceId}.`) &&
-                !entry.name.endsWith('.crc'),
+                /\.\d+$/.test(entry.name),
         ).length
 }
 
@@ -140,36 +141,34 @@ export const observeTruncatedInstance = async (
     }
 }
 
-/** The claims `docs/MIGRATIONS.md` (Key-value file) makes for each kind of instance. */
+/** The claims `docs/MIGRATIONS.md` (Key-value file) makes for a damaged file. */
 export const findKeyValueProblems = (
     observation: KeyValueObservation,
 ): string[] => {
-    const { instanceId, truncation, pairsAfter, preservedCopies, events } =
-        observation
+    const { instanceId, truncation, preservedCopies, events } = observation
+    if (instanceId !== KEYSTORE_ID && instanceId !== DEFAULT_ID) {
+        return [`unknown instance ${instanceId}`]
+    }
     const problems: string[] = []
     if (truncation.bytesAfter >= truncation.bytesBefore) {
         problems.push('the data file was not shortened')
     }
-    if (instanceId === KEYSTORE_ID) {
-        if (pairsAfter !== 0) {
-            problems.push(
-                `keystore reads back ${pairsAfter} pairs, the doc says empty`,
-            )
-        }
-        if (preservedCopies !== 0) {
-            problems.push(
-                `keystore left ${preservedCopies} preserved copies, the doc says none`,
-            )
-        }
-    } else if (instanceId === DEFAULT_ID) {
-        if (preservedCopies < 1) {
-            problems.push('mmkv.default left no preserved copy')
-        }
-        if (!events.includes(PRESERVED_DEFAULT_EVENT)) {
-            problems.push('mmkv.default reported no deferred/corrupt event')
-        }
-    } else {
-        problems.push(`unknown instance ${instanceId}`)
+    if (preservedCopies < 1) {
+        problems.push(`${instanceId} left no preserved copy`)
+    }
+    // The truncation tears one record, and the ones before it are whole.
+    if (observation.pairsAfter < observation.pairsBefore - 1) {
+        problems.push(
+            `${instanceId} read back ${observation.pairsAfter} of ${observation.pairsBefore} pairs`,
+        )
+    }
+    if (observation.keysAfter < observation.keysBefore - 1) {
+        problems.push(
+            `${observation.keysAfter} of ${observation.keysBefore} keys came back`,
+        )
+    }
+    if (!events.includes(preservedFileEvent(instanceId))) {
+        problems.push(`${instanceId} reported no deferred/corrupt event`)
     }
     return problems
 }

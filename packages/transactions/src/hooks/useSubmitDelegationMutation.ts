@@ -16,7 +16,12 @@ import type {
     ChainScope,
     UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    AuthorityCannotSignError,
+    canMoveAuthorityTo,
+    getAllAccounts,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
 import {
     getOpenSubmissionAttemptsForIntent,
     DELEGATION_SUBMISSION_FLOW,
@@ -151,6 +156,18 @@ export const useSubmitDelegationMutation = ({
                     authorityAddress,
                     minFee: resolvedMinFee,
                 })
+                // Undoing may leave the account unsignable; its confirm screen warns.
+                if (
+                    authorityAddress !== sourceAddress &&
+                    !canMoveAuthorityTo(
+                        authorityAddress,
+                        sourceAddress,
+                        getAllAccounts(),
+                        scope,
+                    )
+                ) {
+                    throw new AuthorityCannotSignError()
+                }
             } catch (error) {
                 throw new DelegationError('build_failed', error)
             }

@@ -17,7 +17,19 @@ import { readString } from './read'
 /** Upper bound on persisted peer icons; a peer's metadata is hostile input. */
 const MAX_PEER_ICONS = 8
 
+const MAX_PEER_NAME_LENGTH = 100
+export const MAX_PEER_DESCRIPTION_LENGTH = 300
+/** A longer url is dropped, not cut: a cut one names another page. */
+const MAX_PEER_URL_LENGTH = 2048
+
 const FALLBACK_PEER_NAME = 'Unknown dApp'
+
+/** Never ends on half a surrogate pair, which renders as a broken character. */
+const cut = (text: string, maxLength: number): string => {
+    const head = text.slice(0, maxLength)
+    const last = head.charCodeAt(head.length - 1)
+    return last >= 0xd8_00 && last <= 0xdb_ff ? head.slice(0, -1) : head
+}
 
 const readTrimmed = (
     source: Record<string, unknown>,
@@ -33,8 +45,18 @@ export const toPeer = (peerMeta: unknown): ConnectionPeer => {
         return { name: FALLBACK_PEER_NAME }
     }
     const source = peerMeta as Record<string, unknown>
-    const url = readTrimmed(source, 'url')
-    const description = readTrimmed(source, 'description')
+    const rawUrl = readTrimmed(source, 'url')
+    const url =
+        rawUrl && rawUrl.length <= MAX_PEER_URL_LENGTH ? rawUrl : undefined
+    const rawDescription = readTrimmed(source, 'description')
+    const description =
+        rawDescription && cut(rawDescription, MAX_PEER_DESCRIPTION_LENGTH)
+    const rawName = readTrimmed(source, 'name')
+    const urlAsName =
+        url && url.length <= MAX_PEER_NAME_LENGTH ? url : undefined
+    const name = rawName
+        ? cut(rawName, MAX_PEER_NAME_LENGTH)
+        : (urlAsName ?? FALLBACK_PEER_NAME)
     const icons = Array.isArray(source.icons)
         ? source.icons
               .filter(
@@ -45,7 +67,7 @@ export const toPeer = (peerMeta: unknown): ConnectionPeer => {
         : undefined
 
     return {
-        name: readTrimmed(source, 'name') ?? url ?? FALLBACK_PEER_NAME,
+        name,
         ...(url ? { url } : {}),
         ...(description ? { description } : {}),
         ...(icons ? { icons } : {}),

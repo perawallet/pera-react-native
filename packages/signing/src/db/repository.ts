@@ -343,6 +343,33 @@ export const getOpenSubmissionAttempts = async ({
     return rows.map(fromDb)
 }
 
+export type GetConfirmedSubmissionAttemptsParams = {
+    db?: Database
+    scope: ChainScope
+    /** Epoch ms; pruning bounds how far back this reaches. */
+    resolvedAfter: number
+}
+
+export const getConfirmedSubmissionAttempts = async ({
+    db = getDatabase(),
+    scope,
+    resolvedAfter,
+}: GetConfirmedSubmissionAttemptsParams): Promise<SubmissionAttempt[]> => {
+    const rows = await db
+        .select()
+        .from(SubmissionAttemptsSchema)
+        .where(
+            and(
+                eq(SubmissionAttemptsSchema.scope, toScopeKey(scope)),
+                eq(SubmissionAttemptsSchema.status, 'confirmed'),
+                gt(SubmissionAttemptsSchema.resolvedAt, resolvedAfter),
+            ),
+        )
+        .all()
+
+    return rows.map(fromDb)
+}
+
 export type GetOpenSubmissionAttemptsForIntentParams = {
     db?: Database
     scope?: ChainScope

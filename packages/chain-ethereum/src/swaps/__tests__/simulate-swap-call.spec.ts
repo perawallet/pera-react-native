@@ -35,6 +35,8 @@ import {
     swapSimulationOverreachOf,
     type EvmSwapCallLimits,
 } from '../simulate-swap-call'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { SwapQuote } from '@perawallet/wallet-core-swaps'
 import type { EvmSwapPlan } from '../validate-swap-transactions'
 
 vi.mock('../../simulation/api/endpoints', () => ({
@@ -60,6 +62,21 @@ const swapPlan = (overrides: Partial<EvmSwapPlan> = {}): EvmSwapPlan => ({
     isPaidOutLater: false,
     ...overrides,
 })
+
+const quoteWith = (
+    minimumAmountOut: Nullable<Decimal>,
+    request: Partial<SwapQuote['request']> = {},
+): SwapQuote =>
+    ({
+        minimumAmountOut,
+        request: {
+            sourceAsset: { ...scope, assetId: TOKEN },
+            destinationAsset: { ...scope, assetId: OTHER_TOKEN },
+            sourceAddress: SENDER,
+            destinationAddress: SENDER,
+            ...request,
+        },
+    }) as unknown as SwapQuote
 
 const loss = (assetId: string, amount: bigint): EvmAssetChange => ({
     assetId,
@@ -93,18 +110,21 @@ const judge = (
     swapSimulationOverreachOf({ assetChanges, approvalChanges }, limits, NATIVE)
 
 const swapLimits = evmSwapCallLimitsOf({
+    quote: quoteWith(null),
     plan: swapPlan(),
     step: 'swap',
     amount: AMOUNT,
     allowanceBefore: 0n,
 })
 const approvalLimits = evmSwapCallLimitsOf({
+    quote: quoteWith(null),
     plan: swapPlan(),
     step: 'approval',
     amount: AMOUNT,
     allowanceBefore: 0n,
 })
 const nativeLimits = evmSwapCallLimitsOf({
+    quote: quoteWith(null),
     plan: swapPlan({
         sourceToken: null,
         swap: { chainId: 1, to: ROUTER, value: AMOUNT, data: '0x12345678' },
@@ -114,6 +134,7 @@ const nativeLimits = evmSwapCallLimitsOf({
     allowanceBefore: 0n,
 })
 const depositLimits = evmSwapCallLimitsOf({
+    quote: quoteWith(null),
     plan: swapPlan({
         swap: { chainId: 1, to: TOKEN, value: 0n, data: '0xa9059cbb' },
         counterparty: DEPOSIT_ADDRESS,
@@ -132,6 +153,7 @@ describe('evmSwapCallLimitsOf', () => {
             nativeAmount: 0n,
             spender: ROUTER,
             maxAllowance: AMOUNT,
+            minimumReceived: null,
         })
     })
 
@@ -142,6 +164,7 @@ describe('evmSwapCallLimitsOf', () => {
             nativeAmount: 0n,
             spender: ROUTER,
             maxAllowance: AMOUNT,
+            minimumReceived: null,
         })
     })
 
@@ -151,6 +174,7 @@ describe('evmSwapCallLimitsOf', () => {
 
     it('bounds the allowance by the larger of the amount and what was held', () => {
         const held = evmSwapCallLimitsOf({
+            quote: quoteWith(null),
             plan: swapPlan(),
             step: 'swap',
             amount: AMOUNT,
@@ -159,6 +183,46 @@ describe('evmSwapCallLimitsOf', () => {
 
         expect(held.maxAllowance).toBe(5n * AMOUNT)
         expect(swapLimits.maxAllowance).toBe(AMOUNT)
+    })
+})
+
+describe('the minimum a swap must pay out', () => {
+    const minimum = new Decimal(900)
+    const minimumOf = (
+        request: Partial<SwapQuote['request']>,
+        overrides: Partial<Parameters<typeof evmSwapCallLimitsOf>[0]> = {},
+    ) =>
+        evmSwapCallLimitsOf({
+            quote: quoteWith(minimum, request),
+            plan: swapPlan(),
+            step: 'swap',
+            amount: AMOUNT,
+            allowanceBefore: 0n,
+            ...overrides,
+        }).minimumReceived
+
+    it('is the quoted minimum when the swap pays the account itself', () => {
+        expect(minimumOf({})).toEqual({ assetId: OTHER_TOKEN, amount: minimum })
+    })
+
+    it.each([
+        ['an approval', {}, { step: 'approval' as const }],
+        ['a deposit', {}, { plan: swapPlan({ isPaidOutLater: true }) }],
+        [
+            'a payout on another chain',
+            {
+                destinationAsset: {
+                    chainId: 'algorand' as const,
+                    networkId: 'mainnet',
+                    assetId: '0',
+                },
+            },
+            {},
+        ],
+        ['a payout to another account', { destinationAddress: ROUTER }, {}],
+        ['a quote with no minimum', {}, { quote: quoteWith(null) }],
+    ])('is not judged on %s', (_, request, overrides) => {
+        expect(minimumOf(request, overrides)).toBeNull()
     })
 })
 
@@ -186,6 +250,7 @@ describe('swapSimulationOverreachOf', () => {
 
         it('a 0x token swap whose remaining allowance sits above the amount but within what was held', () => {
             const limits = evmSwapCallLimitsOf({
+                quote: quoteWith(null),
                 plan: swapPlan({
                     swap: {
                         chainId: 1,
@@ -240,6 +305,7 @@ describe('swapSimulationOverreachOf', () => {
 
         it('an unlimited own-pair allowance when the account already held one', () => {
             const limits = evmSwapCallLimitsOf({
+                quote: quoteWith(null),
                 plan: swapPlan(),
                 step: 'swap',
                 amount: AMOUNT,
@@ -393,13 +459,13 @@ describe('simulateEvmSwapCall', () => {
         status: 'reverted',
         revertReason: 'STF',
     }
-    const run = (isRetriedOnRevert = false) =>
+    const run = (isRetriedOnRevert = false, limits = swapLimits) =>
         simulateEvmSwapCall({
             scope,
             chain,
             sender: SENDER,
             transaction,
-            limits: swapLimits,
+            limits,
             isRetriedOnRevert,
         })
 
@@ -434,6 +500,29 @@ describe('simulateEvmSwapCall', () => {
 
         await expect(run()).resolves.toEqual({ kind: 'within-limits' })
     })
+
+    it.each([
+        ['nothing', [], 'below-minimum'],
+        ['one unit less', [gain(OTHER_TOKEN, 899n)], 'below-minimum'],
+        ['exactly the minimum', [gain(OTHER_TOKEN, 900n)], 'within-limits'],
+    ] as const)(
+        'judges an account that receives %s against the quoted minimum',
+        async (_, received, kind) => {
+            simulate.mockResolvedValue(
+                success([loss(TOKEN, AMOUNT), ...received]),
+            )
+
+            await expect(
+                run(false, {
+                    ...swapLimits,
+                    minimumReceived: {
+                        assetId: OTHER_TOKEN.toLowerCase(),
+                        amount: new Decimal(900),
+                    },
+                }),
+            ).resolves.toMatchObject({ kind })
+        },
+    )
 
     it('is an overreach when the account loses more', async () => {
         simulate.mockResolvedValue(success([loss(HELD_TOKEN, 1n)]))

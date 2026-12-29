@@ -100,7 +100,11 @@ vi.mock('@perawallet/wallet-core-walletconnect', async () => {
     } = await vi.importActual<
         typeof import('@packages/walletconnect/src/shared/deeplink')
     >('@packages/walletconnect/src/shared/deeplink')
+    const { MAX_PEER_DESCRIPTION_LENGTH } = await vi.importActual<
+        typeof import('@packages/walletconnect/src/shared/peer')
+    >('@packages/walletconnect/src/shared/peer')
     return {
+        MAX_PEER_DESCRIPTION_LENGTH,
         isWalletConnectFocusHint,
         isWalletConnectScheme,
         parseWalletConnectUri,
@@ -877,6 +881,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                 ? account.custody.hd
                 : undefined,
         ),
+        hdPathOn: vi.fn(() => undefined),
         hardwareDeviceOf: vi.fn((account: any) =>
             account?.custody?.kind === 'hardware'
                 ? {
@@ -1030,6 +1035,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                 hasSigningKeys(account),
         ),
         isMultisigUnsignable: vi.fn(() => false),
+        canSignForItself: vi.fn(() => true),
         isAuthorityDowngrade: vi.fn(() => false),
         getDelegatedAccount: vi.fn(() => null),
         getSignerFor: vi.fn(
@@ -1178,6 +1184,11 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         useSigningAccounts: vi.fn(() => []),
         useDelegatedTransition: vi.fn(() => null),
         useMultisigDetailsBackfill: vi.fn(() => ({ isBackfilling: false })),
+        useNetworkDependentsQuery: vi.fn(() => ({
+            dependentCount: 0,
+            isChecking: false,
+            isUnverified: false,
+        })),
         useHasAccounts: vi.fn(() => false),
         useHasNoAccounts: vi.fn(() => true),
         useFoundAccounts: vi.fn(() => ({
@@ -1187,6 +1198,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             dismiss: vi.fn(),
         })),
         countKeylessAccounts: vi.fn(() => 0),
+        isAccountKeyMissing: vi.fn(() => false),
         useIsAccountKeyMissing: vi.fn(() => false),
     }
 })

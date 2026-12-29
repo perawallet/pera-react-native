@@ -12,6 +12,8 @@
 
 import {
     addressCodecs,
+    buildHdPath,
+    hdPathHolds,
     isSameSigningScheme,
     type ChainDescriptor,
     type ChainFamily,
@@ -53,6 +55,28 @@ export const hdPathsOf = (chainId: ChainId): readonly HdPathTemplate[] => {
     return chains.has(chainId)
         ? chains.get(chainId).descriptor.signing.hdPaths
         : []
+}
+
+/**
+ * The path the account's key on the chain derives at. Undefined when the account
+ * has no seed position or isn't enabled there, or the chain's first path is
+ * missing or can't hold the position.
+ */
+export const hdPathOn = (
+    account: WalletAccount,
+    chainId: ChainId,
+): Optional<string> => {
+    const position = hdIndexOf(account)
+    const template = hdPathsOf(chainId)[0]
+    if (
+        !position ||
+        !template ||
+        !chainAccountOf(account, chainId) ||
+        !hdPathHolds(template, position)
+    ) {
+        return undefined
+    }
+    return buildHdPath(template, position)
 }
 
 /**

@@ -53,7 +53,7 @@ export const ViewPassphraseContent = ({
             address,
             accountId,
         })
-    const { isMultiNetwork, linkedAddresses, compatibilityKeys } =
+    const { isMultiNetwork, linkedAddresses, compatibilityNotes } =
         usePassphraseReach({
             address,
             accountId,
@@ -182,7 +182,7 @@ export const ViewPassphraseContent = ({
                             linkedAddresses={linkedAddresses}
                         />
                         <PassphraseCompatibilityRow
-                            compatibilityKeys={compatibilityKeys}
+                            notes={compatibilityNotes}
                         />
                     </>
                 )}

@@ -82,6 +82,7 @@ describe('useSpendableBalancesQuery', () => {
         })
         transferChainAdapters.reset()
         transferChainAdapters.register({
+            isZeroAddress: () => false,
             chainId: SCOPE.chainId,
             build: vi.fn(),
             getFeeEstimate: vi.fn(),

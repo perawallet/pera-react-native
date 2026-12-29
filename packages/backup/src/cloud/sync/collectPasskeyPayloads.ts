@@ -30,6 +30,7 @@ import {
     keepLocalEdit,
     type CollectPayloadsDeps,
 } from './collectPayloads'
+import { passkeyPrfState } from './passkeyPrfState'
 import type { PulledPasskey } from './types'
 
 /** `items` is mutated in place. Returns the credentials to write, each joined
@@ -111,6 +112,7 @@ export const collectPasskeyPayloads = ({
             ...adoptRemote(items[item.key] as SyncItemState, item, plaintext),
             address: payload.credentialId,
             label,
+            hasRemotePrf: passkeyPrfState(payload.prf),
         }
     }
 

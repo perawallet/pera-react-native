@@ -33,7 +33,8 @@ export const deriveBackupSyncStatus = ({
 }: DeriveParams): BackupSyncStatus => {
     if (!isConfigured) return 'idle'
     if (isSyncing) return 'syncing'
-    if (lastSyncResult === 'FAILED') return 'error'
+    if (lastSyncResult === 'FAILED' || lastSyncResult === 'INCOMPLETE')
+        return 'error'
     if (lastSyncResult === null) return 'pending'
     return 'upToDate'
 }

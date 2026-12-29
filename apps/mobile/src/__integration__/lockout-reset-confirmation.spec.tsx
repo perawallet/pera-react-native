@@ -22,7 +22,7 @@ import {
     it,
     vi,
 } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 
 vi.unmock('@perawallet/wallet-extension-platform-driver')
 vi.unmock('@perawallet/wallet-extension-platform')
@@ -68,6 +68,7 @@ describe('Flow: Reset All Data from the lockout screen', () => {
     })
 
     afterEach(() => {
+        vi.restoreAllMocks()
         getProvider().keyValueStorage.removeItem('wipe-in-progress')
     })
 
@@ -75,7 +76,7 @@ describe('Flow: Reset All Data from the lockout screen', () => {
         await teardownTestDatabase()
     })
 
-    it('Given the lockout screen, when Reset All Data is tapped once, then the confirmation shows and the accounts are untouched', () => {
+    it('Given the lockout screen, when Reset All Data is tapped once, then the confirmation shows and the accounts are untouched', async () => {
         seedAccount()
         render(<LockoutHarness />)
 
@@ -84,6 +85,30 @@ describe('Flow: Reset All Data from the lockout screen', () => {
         expect(screen.getByTestId('security_lockout_confirm_view')).toBeTruthy()
         expect(readPendingWipe()).toBeNull()
         expect(useAccountsStore.getState().accounts).toHaveLength(1)
+        await waitFor(() =>
+            expect(
+                screen.queryByTestId('security_lockout_unimported_warning'),
+            ).toBeNull(),
+        )
+    })
+
+    it('Given Pera 6 accounts never imported, when Reset All Data is tapped, then the confirmation says they are deleted too', async () => {
+        const { migration } = getProvider()
+        vi.spyOn(migration, 'hasLegacyData').mockResolvedValue(true)
+        const readSteps = vi
+            .spyOn(migration, 'getCompletedStepVersions')
+            .mockResolvedValue({})
+        seedAccount()
+        render(<LockoutHarness />)
+
+        fireEvent.click(screen.getByTestId('security_lockout_reset_button'))
+
+        // The warning also shows while the check is pending, so let it answer.
+        await waitFor(() => expect(readSteps).toHaveBeenCalled())
+        await act(async () => {})
+        expect(
+            screen.getByTestId('security_lockout_unimported_warning'),
+        ).toBeTruthy()
     })
 
     it('Given the confirmation, when it is cancelled, then the lockout screen returns and the accounts are untouched', () => {

@@ -863,12 +863,19 @@ export const useSwapForm = (
         if (!result || result.kind === 'cancelled') return
         if (result.kind === 'stale-quote') {
             // The quote outlived its TTL (e.g. the app sat offline between
-            // quote and confirm). Nothing executed — fetch a fresh rate and
+            // quote and confirm). No swap executed — fetch a fresh rate and
             // ask the user to review and confirm again.
+            if (result.isApprovalSent) {
+                // Another provider's contract couldn't spend an approval
+                // already sent, so Auto must not move off the one confirmed.
+                setSelectedProviderName(selectedQuote.provider)
+            }
             refreshQuotes()
             infoToast(
                 t('swap.quote.refreshed_title'),
-                t('swap.quote.refreshed_body'),
+                result.isApprovalSent
+                    ? t('swap.quote.refreshed_after_approval_body')
+                    : t('swap.quote.refreshed_body'),
             )
             return
         }
@@ -880,6 +887,10 @@ export const useSwapForm = (
                 result.title ?? t('swap.execution.error_title'),
                 result.message,
             )
+            if (result.isPartlySent) {
+                invalidateAccountBalances()
+                resetAmounts()
+            }
             return
         }
 
@@ -904,6 +915,16 @@ export const useSwapForm = (
         // follows it.
         const isCrossChainQuote = selectedQuote.routeKind === 'cross-chain'
         const isTracked = isCrossChainQuote || result.isPaidOutLater
+        if (result.isUnconfirmed && !isTracked) {
+            const title = t('send_funds.success.pending_title')
+            const body = t('send_funds.success.pending_subtitle', {
+                network: chainDisplayNameOf(scope.chainId) ?? scope.chainId,
+            })
+            infoToast(title, body)
+            completeTabResume({ title, body })
+            resetAmounts()
+            return
+        }
         let successTitle = t('swap.execution.success_title')
         if (isCrossChainQuote) {
             successTitle = t('swap.tracking.started')

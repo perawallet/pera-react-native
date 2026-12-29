@@ -22,6 +22,26 @@ export class SwapQuoteMismatchError extends AppError {
     }
 }
 
+/** Some of the order's groups were sent and a later one failed, so a second try could spend twice. */
+export class SwapPartlySentError extends AppError {
+    /** The transactions that were sent. */
+    readonly txIds: string[]
+
+    constructor(txIds: string[], originalError?: Error) {
+        super(
+            'Only part of the swap order was sent',
+            {
+                category: ErrorCategory.TRANSACTIONS,
+                titleKey: i18nKey('swap.execution.partly_sent_title'),
+                messageKey: i18nKey('swap.execution.partly_sent_body'),
+            },
+            originalError,
+        )
+        this.txIds = txIds
+        this.name = 'SwapPartlySentError'
+    }
+}
+
 /**
  * The order asked for its payout account to be opted in first, and that failed
  * or was declined, so nothing the order prepared was signed.

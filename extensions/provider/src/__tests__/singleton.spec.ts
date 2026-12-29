@@ -42,7 +42,9 @@ vi.mock('../keystore/resealLegacyMaterial', () => ({
     discardLegacyKeyWith: resealMocks.discardLegacyKeyWith,
 }))
 
-vi.mock('@algorandfoundation/react-native-keystore', () => ({
+vi.mock('@algorandfoundation/react-native-keystore', async () => ({
+    ...(await import('../keystore/migrations/__fixtures__/storageFiles'))
+        .storageFiles,
     nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({ key: { store: {} } }),
     createReactNativeKeyStore: () => ({
