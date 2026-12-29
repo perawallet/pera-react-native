@@ -40,6 +40,7 @@ import {
     JsonRpcErrorCode,
     sendErrorToWebview,
     sendMessageToWebview,
+    type WebviewRecipient,
 } from '../handlers'
 import type { BridgeHandler } from './types'
 import { useRequiredParams } from './useRequiredParams'
@@ -49,6 +50,7 @@ const webviewDataSignRequestBase = (
     chainId: ChainId,
     messageId: string,
     webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
 ) => ({
     id: generateOrderedUniqueId(),
     chainId,
@@ -60,6 +62,7 @@ const webviewDataSignRequestBase = (
             messageId,
             signed.map(s => encodeToBase64(s.signature)),
             webview,
+            recipient,
         )
     },
     reject: async () => {
@@ -68,6 +71,7 @@ const webviewDataSignRequestBase = (
             JsonRpcErrorCode.InternalError,
             'User rejected',
             webview,
+            recipient,
         )
     },
     error: async (err: Error) =>
@@ -76,6 +80,7 @@ const webviewDataSignRequestBase = (
             JsonRpcErrorCode.InternalError,
             err,
             webview,
+            recipient,
         ),
 })
 
@@ -89,12 +94,13 @@ export const useDataSigningHandler = (
     const hasRequiredParams = useRequiredParams(webview)
 
     const sendInvalidSigner = useCallback(
-        (messageId: string) =>
+        (messageId: string, recipient: WebviewRecipient) =>
             sendErrorToWebview(
                 messageId,
                 JsonRpcErrorCode.InvalidParams,
                 t('errors.webview.invalid_params', { params: 'signer' }),
                 webview,
+                recipient,
             ),
         [t, webview],
     )
@@ -123,7 +129,7 @@ export const useDataSigningHandler = (
                         !account ||
                         !canSignMessage(ALGORAND_CHAIN_ID, account, 'authData')
                     ) {
-                        sendInvalidSigner(message.id)
+                        sendInvalidSigner(message.id, security)
                         return
                     }
                     addSignRequest({
@@ -131,6 +137,7 @@ export const useDataSigningHandler = (
                             ALGORAND_CHAIN_ID,
                             message.id,
                             webview,
+                            security,
                         ),
                         type: 'auth-data',
                         // The verified webview origin — NOT the dApp-asserted
@@ -151,11 +158,12 @@ export const useDataSigningHandler = (
                     JsonRpcErrorCode.InvalidParams,
                     e as Error,
                     webview,
+                    security,
                 )
                 return
             }
 
-            if (!hasRequiredParams(['data', 'metadata'], message)) {
+            if (!hasRequiredParams(['data', 'metadata'], message, security)) {
                 return
             }
             const data = message.params![
@@ -164,7 +172,7 @@ export const useDataSigningHandler = (
             const signer = data.signer
 
             if (!signer) {
-                sendInvalidSigner(message.id)
+                sendInvalidSigner(message.id, security)
                 return
             }
             // Preflight parity with the WC transport: a signer that can't sign
@@ -181,6 +189,7 @@ export const useDataSigningHandler = (
                     JsonRpcErrorCode.InvalidParams,
                     'Signer cannot sign arbitrary data',
                     webview,
+                    security,
                 )
                 return
             }
@@ -191,6 +200,7 @@ export const useDataSigningHandler = (
                     JsonRpcErrorCode.InvalidParams,
                     'Invalid arbitrary data payload',
                     webview,
+                    security,
                 )
                 return
             }
@@ -201,6 +211,7 @@ export const useDataSigningHandler = (
                         ALGORAND_CHAIN_ID,
                         message.id,
                         webview,
+                        security,
                     ),
                     type: 'arbitrary-data',
                     sourceMetadata: metadata,
@@ -215,6 +226,7 @@ export const useDataSigningHandler = (
                     JsonRpcErrorCode.InternalError,
                     e as Error,
                     webview,
+                    security,
                 )
                 // The dApp gets the protocol message above; the user gets
                 // localized copy, with the raw detail logged (and appended

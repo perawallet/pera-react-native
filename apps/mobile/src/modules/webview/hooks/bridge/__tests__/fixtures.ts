@@ -37,22 +37,26 @@ export const injectedScript = (webview: MockWebview): string =>
 
 export const INVALID_PARAMS_CODE = -32_602
 
-/** The JSON-RPC object of the last `window.postMessage(<json>);` sent. */
-export const lastMessage = (webview: MockWebview): unknown =>
-    JSON.parse(
-        String(webview.injectJavaScript.mock.calls.at(-1)?.[0])
-            .replace(/^window\.postMessage\(/, '')
-            .replace(/\);$/, ''),
+/** Runs an injected script in a page on `origin`, returning what it posted. */
+export const runInPage = (script: string, origin: string): unknown[] => {
+    const posted: unknown[] = []
+    new Function('window', 'location', script)(
+        { postMessage: (message: unknown) => posted.push(message) },
+        { origin },
     )
+    return posted
+}
+
+/** What the page that asked received from the last injected script. */
+export const lastMessage = (webview: MockWebview): unknown =>
+    runInPage(
+        String(webview.injectJavaScript.mock.calls.at(-1)?.[0]),
+        new URL(TRUSTED.sourceUrl!).origin,
+    ).at(-1)
 
 /** The `event.data` object of the last `{ action, payload }` message sent. */
-export const lastAction = (webview: MockWebview): unknown => {
-    const injected = String(webview.injectJavaScript.mock.calls.at(-1)?.[0])
-    const eventData = JSON.parse(
-        injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-    )
-    return JSON.parse(eventData)
-}
+export const lastAction = (webview: MockWebview): unknown =>
+    JSON.parse(lastMessage(webview) as string)
 
 export const languageMockValue = (currentLanguage?: string) => ({
     t: (key: string, params?: Record<string, string>) => {

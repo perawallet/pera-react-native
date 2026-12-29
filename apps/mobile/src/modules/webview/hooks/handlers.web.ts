@@ -28,6 +28,8 @@ import {
 
 export * from './handlers-shared'
 
+// No recipient, unlike native: the transport's port is bound to the trusted
+// document that opened it, and posts nothing once that document is gone.
 export type WebviewBridgeTransport = { postToWebview: (data: unknown) => void }
 
 /** The transport doubles as the `webview` argument of usePeraWebviewInterface. */

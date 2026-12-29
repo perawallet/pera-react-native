@@ -20,6 +20,7 @@ export {
     type WebViewRequest,
 } from './hooks/useWebViewStore'
 export {
+    deliverableOrigin,
     generateBridgeToken,
     hasValidBridgeToken,
     isSafeRelativePath,
@@ -28,6 +29,7 @@ export {
     openValidatedBrowserUrl,
     toValidatedBrowserUrl,
     type WebviewMessageSecurity,
+    type WebviewRecipient,
 } from './hooks/handlers'
 export {
     resolveWebviewLanguage,

@@ -14,6 +14,7 @@ import { useCallback, useRef } from 'react'
 import { config } from '@perawallet/wallet-core-config'
 import {
     isTrustedWebviewOrigin,
+    safeOrigin,
     type WebviewMessageSecurity,
 } from '@modules/webview/hooks/handlers'
 
@@ -21,6 +22,8 @@ import type { WebViewMessageEvent } from 'react-native-webview'
 
 type UseWebViewMessageSecurityResult = {
     trackNavigation: (url: string) => void
+    /** Takes the committed page, empty while that is unknown. */
+    trackPage: (pageUrl: string) => void
     resolveMessageSecurity: (
         event: WebViewMessageEvent,
     ) => WebviewMessageSecurity
@@ -48,19 +51,36 @@ export const useWebViewMessageSecurity = (
         lastNavigationUrlRef.current = url
     }, [])
 
+    // Not the navigation URL: a cancelled navigation or a download names a page
+    // that never replaces this one.
+    const pageUrlRef = useRef('')
+
+    const trackPage = useCallback((pageUrl: string) => {
+        pageUrlRef.current = pageUrl
+    }, [])
+
     const resolveMessageSecurity = useCallback(
         (event: WebViewMessageEvent): WebviewMessageSecurity => {
             const sourceUrl =
                 event.nativeEvent.url || lastNavigationUrlRef.current
+            const pageOnArrival = pageUrlRef.current
             return {
                 securedConnection: isTrustedWebviewOrigin(sourceUrl, [
                     config.discoverBaseUrl,
                 ]),
                 sourceUrl,
+                // A message can beat the load event naming its own page, so
+                // only a page that changed since it arrived counts.
+                hasPageLeft: () => {
+                    const page = pageUrlRef.current
+                    if (page === pageOnArrival) return false
+                    const origin = safeOrigin(page)
+                    return origin !== null && origin !== safeOrigin(sourceUrl)
+                },
             }
         },
         [],
     )
 
-    return { trackNavigation, resolveMessageSecurity }
+    return { trackNavigation, trackPage, resolveMessageSecurity }
 }

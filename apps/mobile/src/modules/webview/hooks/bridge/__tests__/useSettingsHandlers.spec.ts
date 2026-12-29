@@ -19,7 +19,7 @@ import {
     TRUSTED,
     bridgeMessage,
     createMockWebview,
-    injectedScript,
+    lastMessage,
     languageMockValue,
 } from './fixtures'
 
@@ -70,10 +70,10 @@ const sentResult = (
     const webview = createMockWebview()
     const { result } = renderHook(() => useSettingsHandlers(webview))
     result.current[method](bridgeMessage('5', method), TRUSTED)
-    const injected = injectedScript(webview)
-    const parsed = JSON.parse(
-        injected.replace(/^window\.postMessage\(/, '').replace(/\);$/, ''),
-    )
+    const parsed = lastMessage(webview) as {
+        id: string
+        result: Record<string, unknown>
+    }
     expect(parsed.id).toBe('5')
     return parsed.result
 }

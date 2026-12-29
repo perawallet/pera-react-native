@@ -51,10 +51,11 @@ export const useWalletConnectHandler = (
                     JsonRpcErrorCode.Unauthorized,
                     'dApp connections are unavailable',
                     webview,
+                    security,
                 )
                 return
             }
-            if (!hasRequiredParams(['uri'], message)) {
+            if (!hasRequiredParams(['uri'], message, security)) {
                 return
             }
 
@@ -70,6 +71,7 @@ export const useWalletConnectHandler = (
                     JsonRpcErrorCode.InvalidParams,
                     'Invalid WalletConnect URI',
                     webview,
+                    security,
                 )
                 return
             }
@@ -82,6 +84,7 @@ export const useWalletConnectHandler = (
                     JsonRpcErrorCode.InternalError,
                     'Cannot open a WalletConnect session while offline',
                     webview,
+                    security,
                 )
                 return
             }
@@ -102,6 +105,7 @@ export const useWalletConnectHandler = (
                     JsonRpcErrorCode.InvalidRequest,
                     'WalletConnect connection request throttled',
                     webview,
+                    security,
                 )
                 return
             }
@@ -134,6 +138,7 @@ export const useWalletConnectHandler = (
                         JsonRpcErrorCode.InternalError,
                         'Could not start the WalletConnect session',
                         webview,
+                        security,
                     )
                     return
                 }
@@ -146,6 +151,7 @@ export const useWalletConnectHandler = (
                         JsonRpcErrorCode.InternalError,
                         result.error.message,
                         webview,
+                        security,
                     )
                     return
                 }
@@ -155,6 +161,7 @@ export const useWalletConnectHandler = (
                         JsonRpcErrorCode.InternalError,
                         'No response from the dApp. The session may be expired or the dApp may be unreachable.',
                         webview,
+                        security,
                     )
                     // The page cannot be un-told; `pair` keeps watching the
                     // grace and abandons the pairing itself.

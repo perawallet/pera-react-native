@@ -32,7 +32,7 @@ export const useGetAddressesHandler = (
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
 
     return useCallback(
-        message => {
+        (message, security) => {
             // Matches Android's `GetAuthorizedAddressesInfoWebMessages`. Send
             // the RAW `account.name`, empty when unset: the webapp owns the
             // truncated-address fallback, and sending that as both name and
@@ -58,7 +58,7 @@ export const useGetAddressesHandler = (
                           },
                       ]
             })
-            sendMessageToWebview(message.id, payload, webview)
+            sendMessageToWebview(message.id, payload, webview, security)
         },
         [signingAccounts, allAccounts, scope, webview],
     )

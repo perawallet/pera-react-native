@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import {
     WebView,
@@ -186,8 +186,12 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
         [pageUrl],
     )
 
-    const { trackNavigation, resolveMessageSecurity } =
+    const { trackNavigation, trackPage, resolveMessageSecurity } =
         useWebViewMessageSecurity(loadableUrl)
+
+    useEffect(() => {
+        trackPage(pageUrl)
+    }, [trackPage, pageUrl])
 
     useBlurWebViewWhenCovered(webview, requestId)
 

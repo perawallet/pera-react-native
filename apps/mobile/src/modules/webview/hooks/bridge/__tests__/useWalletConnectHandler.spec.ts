@@ -167,7 +167,7 @@ describe('useWalletConnectHandler', () => {
         capabilityState.reset()
     })
 
-    const render = (sourceUrl: string | null = null) => {
+    const render = (sourceUrl: string | null = 'https://dapp.example/') => {
         const webview = createMockWebview()
         const { result } = renderHook(() => useWalletConnectHandler(webview))
         return {

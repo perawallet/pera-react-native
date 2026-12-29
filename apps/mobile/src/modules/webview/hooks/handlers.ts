@@ -16,30 +16,43 @@ import type WebView from 'react-native-webview'
 export * from './handlers-shared'
 import {
     createRequireSecure,
+    deliverableOrigin,
     sanitizeErrorForWebview,
     type JsonRpcErrorCode,
+    type WebviewRecipient,
 } from './handlers-shared'
 import { webViewScript } from '../utils/webViewScript'
+
+// Every script compares the origin itself: the page can be replaced between a
+// check made here and the script running.
 
 export const sendMessageToWebview = (
     id: string,
     payload: unknown,
     webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
 ) => {
+    const origin = deliverableOrigin('response', recipient)
+    if (!origin) return
     const response = { id, jsonrpc: '2.0', result: payload }
-    logger.debug('Sending webview interface response', { response, webview })
-    webview?.injectJavaScript(webViewScript`window.postMessage(${response});`)
+    logger.debug('Sending webview interface response', { id })
+    webview?.injectJavaScript(
+        webViewScript`if (location.origin === ${origin}) { window.postMessage(${response}); }true;`,
+    )
 }
 
 export const sendNotificationToWebview = (
     method: string,
     params: unknown,
     webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
 ) => {
+    const origin = deliverableOrigin(method, recipient)
+    if (!origin) return
     const notification = { jsonrpc: '2.0', method, params }
-    logger.debug('Sending webview notification', { notification })
+    logger.debug('Sending webview notification', { method })
     webview?.injectJavaScript(
-        webViewScript`window.postMessage(${notification});`,
+        webViewScript`if (location.origin === ${origin}) { window.postMessage(${notification}); }true;`,
     )
 }
 
@@ -54,10 +67,13 @@ export const sendActionToWebview = (
     action: string,
     payload: unknown,
     webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
 ) => {
+    const origin = deliverableOrigin(action, recipient)
+    if (!origin) return
     logger.debug('Sending webview action', { action })
     webview?.injectJavaScript(
-        webViewScript`window.postMessage(${JSON.stringify({ action, payload })});`,
+        webViewScript`if (location.origin === ${origin}) { window.postMessage(${JSON.stringify({ action, payload })}); }true;`,
     )
 }
 
@@ -66,7 +82,10 @@ export const sendErrorToWebview = (
     code: JsonRpcErrorCode,
     error: Error | string,
     webview: Nullable<WebView>,
+    recipient: WebviewRecipient,
 ) => {
+    const origin = deliverableOrigin('error', recipient)
+    if (!origin) return
     const response = {
         id,
         jsonrpc: '2.0',
@@ -78,8 +97,10 @@ export const sendErrorToWebview = (
                     : sanitizeErrorForWebview(error),
         },
     }
-    logger.debug('Sending webview interface error', { response, webview })
-    webview?.injectJavaScript(webViewScript`window.postMessage(${response});`)
+    logger.debug('Sending webview interface error', { id })
+    webview?.injectJavaScript(
+        webViewScript`if (location.origin === ${origin}) { window.postMessage(${response}); }true;`,
+    )
 }
 
 export const requireSecure = createRequireSecure(sendErrorToWebview)

@@ -12,6 +12,8 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import { config } from '@perawallet/wallet-core-config'
+import { runInPage } from '../bridge/__tests__/fixtures'
 import {
     useNotifyWebViewOnContextChange,
     type ContextFingerprints,
@@ -193,12 +195,17 @@ describe('useNotifyWebViewOnContextChange', () => {
             },
         })
 
-        expect(mockInjectJavaScript).toHaveBeenCalledWith(
-            expect.stringContaining('"jsonrpc":"2.0"'),
-        )
-        expect(mockInjectJavaScript).toHaveBeenCalledWith(
-            expect.stringContaining('"method":"onHostContextChanged"'),
-        )
+        const script = mockInjectJavaScript.mock.calls[0][0] as string
+        expect(
+            runInPage(script, new URL(config.discoverBaseUrl).origin),
+        ).toEqual([
+            {
+                jsonrpc: '2.0',
+                method: 'onHostContextChanged',
+                params: { contexts: ['settings'] },
+            },
+        ])
+        expect(runInPage(script, 'https://evil.example')).toEqual([])
     })
 
     it('does not send notification when webview ref is null', () => {

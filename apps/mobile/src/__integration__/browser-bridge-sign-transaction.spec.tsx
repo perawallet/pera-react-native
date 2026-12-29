@@ -36,6 +36,7 @@ import { encodeTransactionRaw } from '@perawallet/wallet-core-chain-algorand/blo
 import {
     decodeFromBase64,
     encodeToBase64,
+    logger,
 } from '@perawallet/wallet-core-shared'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -44,6 +45,7 @@ import { useTransactionSigningHandler } from '@modules/webview/hooks/bridge/useT
 import {
     bridgeMessage,
     createMockWebview,
+    runInPage,
     type MockWebview,
 } from '@modules/webview/hooks/bridge/__tests__/fixtures'
 import { server } from '@test-utils/msw-server'
@@ -66,6 +68,7 @@ import {
     waitFor,
 } from '@test-utils/signing-review'
 
+import type { WebviewMessageSecurity } from '@modules/webview'
 import type { BridgeHandler } from '@modules/webview/hooks/bridge/types'
 
 const PAGE_URL = 'https://discover-mobile.perawallet.app/'
@@ -96,13 +99,46 @@ const renderBrowserBridge = (webview: MockWebview) => {
 // The page's answer, as `window.postMessage` delivered it.
 const answerTo = (webview: MockWebview, id: string): unknown => {
     for (const [script] of webview.injectJavaScript.mock.calls) {
-        const json = String(script)
-            .replace(/^window\.postMessage\(/, '')
-            .replace(/\);$/, '')
-        const message = JSON.parse(json) as { id?: string; result?: unknown }
-        if (message.id === id) return message.result
+        for (const posted of runInPage(
+            String(script),
+            new URL(PAGE_URL).origin,
+        )) {
+            const message = posted as { id?: string; result?: unknown }
+            if (message.id === id) return message.result
+        }
     }
     return undefined
+}
+
+const requestedPayment = (): string =>
+    encodeToBase64(
+        encodeTransactionRaw(
+            buildPaymentTransaction({
+                sender: REVIEW_SIGNER_ADDRESS,
+                receiver: REVIEW_RECEIVER_ADDRESS,
+            }),
+        ),
+    )
+
+const askToSign = async (
+    handle: BridgeHandle,
+    requested: string,
+    security: Partial<WebviewMessageSecurity> = {},
+) => {
+    handle.current(
+        bridgeMessage('bridge-1', 'signTransactions', {
+            txns: [{ txn: requested }],
+            metadata: { name: 'Test page' },
+        }),
+        { securedConnection: true, sourceUrl: PAGE_URL, ...security },
+    )
+
+    await waitFor(
+        () => {
+            expect(screen.getByTestId('signing-confirm-slide')).toBeTruthy()
+        },
+        { timeout: 10_000 },
+    )
 }
 
 describe('Flow: in-app browser sign bridge → review → signed answer', () => {
@@ -141,29 +177,9 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
         await seedAlgo25Signer()
         const webview = createMockWebview()
         const handle = renderBrowserBridge(webview)
-        const requested = encodeToBase64(
-            encodeTransactionRaw(
-                buildPaymentTransaction({
-                    sender: REVIEW_SIGNER_ADDRESS,
-                    receiver: REVIEW_RECEIVER_ADDRESS,
-                }),
-            ),
-        )
+        const requested = requestedPayment()
 
-        handle.current(
-            bridgeMessage('bridge-1', 'signTransactions', {
-                txns: [{ txn: requested }],
-                metadata: { name: 'Test page' },
-            }),
-            { securedConnection: true, sourceUrl: PAGE_URL },
-        )
-
-        await waitFor(
-            () => {
-                expect(screen.getByTestId('signing-confirm-slide')).toBeTruthy()
-            },
-            { timeout: 10_000 },
-        )
+        await askToSign(handle, requested)
         fireEvent.click(screen.getByTestId('signing-confirm-slide'))
 
         await waitFor(
@@ -176,5 +192,34 @@ describe('Flow: in-app browser sign bridge → review → signed answer', () => 
         const signed = decodeSignedTransaction(decodeFromBase64(slot))
         expect(encodeToBase64(encodeTransactionRaw(signed.txn))).toBe(requested)
         expect(signed.sig).toEqual(VISIBLE_SIGNATURE)
+    })
+
+    it('Given the page moved on during the review, when the user confirms, then nothing is posted and no failure is shown', async () => {
+        await seedAlgo25Signer()
+        const webview = createMockWebview()
+        const handle = renderBrowserBridge(webview)
+        const warnSpy = vi.spyOn(logger, 'warn')
+        let hasLeft = false
+
+        await askToSign(handle, requestedPayment(), {
+            hasPageLeft: () => hasLeft,
+        })
+        hasLeft = true
+        fireEvent.click(screen.getByTestId('signing-confirm-slide'))
+
+        await waitFor(
+            () => {
+                expect(warnSpy).toHaveBeenCalledWith(
+                    'Dropped a WebView message for a page that is gone',
+                    expect.objectContaining({ label: 'response' }),
+                )
+                expect(screen.queryByTestId('sign-request-view')).toBeNull()
+            },
+            { timeout: 10_000 },
+        )
+        expect(signSpy).toHaveBeenCalled()
+        expect(webview.injectJavaScript).not.toHaveBeenCalled()
+        expect(screen.queryByTestId('sign_request_failure_done')).toBeNull()
+        warnSpy.mockRestore()
     })
 })

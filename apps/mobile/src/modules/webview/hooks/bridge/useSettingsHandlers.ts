@@ -44,7 +44,7 @@ export const useSettingsHandlers = (
     const { currentLanguage } = useLanguage()
 
     const getSettings = useCallback<BridgeHandler>(
-        message => {
+        (message, security) => {
             const payload = {
                 appName: deviceInfo.getAppName(),
                 appPackageName: deviceInfo.getAppPackage(),
@@ -63,7 +63,7 @@ export const useSettingsHandlers = (
                 language: resolveWebviewLanguage(currentLanguage),
                 protocolVersion: '3',
             }
-            sendMessageToWebview(message.id, payload, webview)
+            sendMessageToWebview(message.id, payload, webview, security)
         },
         [
             deviceID,
@@ -77,14 +77,14 @@ export const useSettingsHandlers = (
     )
 
     const getPublicSettings = useCallback<BridgeHandler>(
-        message => {
+        (message, security) => {
             const payload = {
                 theme,
                 network,
                 currency: preferredCurrency,
                 language: resolveWebviewLanguage(currentLanguage),
             }
-            sendMessageToWebview(message.id, payload, webview)
+            sendMessageToWebview(message.id, payload, webview, security)
         },
         [preferredCurrency, theme, network, currentLanguage, webview],
     )

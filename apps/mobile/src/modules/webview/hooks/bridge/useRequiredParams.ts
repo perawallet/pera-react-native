@@ -14,12 +14,17 @@ import { useCallback } from 'react'
 import type WebView from 'react-native-webview'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
-import { JsonRpcErrorCode, sendErrorToWebview } from '../handlers'
+import {
+    JsonRpcErrorCode,
+    sendErrorToWebview,
+    type WebviewRecipient,
+} from '../handlers'
 import type { WebviewMessage } from './types'
 
 export type HasRequiredParams = (
     requiredParams: string[],
     message: WebviewMessage,
+    recipient: WebviewRecipient,
 ) => boolean
 
 /** Answers the page `-32602` naming the first missing (or falsy) param. */
@@ -29,7 +34,7 @@ export const useRequiredParams = (
     const { t } = useLanguage()
 
     return useCallback(
-        (requiredParams, message) => {
+        (requiredParams, message, recipient) => {
             for (const param of requiredParams) {
                 if (!message.params?.[param]) {
                     sendErrorToWebview(
@@ -37,6 +42,7 @@ export const useRequiredParams = (
                         JsonRpcErrorCode.InvalidParams,
                         t('errors.webview.invalid_params', { params: param }),
                         webview,
+                        recipient,
                     )
                     return false
                 }

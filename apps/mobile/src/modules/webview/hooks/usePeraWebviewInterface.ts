@@ -151,6 +151,7 @@ export const usePeraWebviewInterface = (
                         JsonRpcErrorCode.MethodNotFound,
                         t('errors.webview.invalid_method', { method }),
                         webview,
+                        security,
                     )
                     return
                 }
@@ -184,6 +185,7 @@ export const usePeraWebviewInterface = (
                         JsonRpcErrorCode.InternalError,
                         'Internal error',
                         webview,
+                        security,
                     )
                 }
             })
