@@ -242,7 +242,10 @@ export const useBidaliTransport = (
     }, [])
 
     const handlePaymentRequest = useCallback(
-        async (params: Record<string, unknown>) => {
+        async (
+            params: Record<string, unknown>,
+            security: WebviewMessageSecurity,
+        ) => {
             const { address, amount, protocol, extraId } = params
 
             const sender = account
@@ -329,14 +332,22 @@ export const useBidaliTransport = (
                         url: getPeraServicesConfig(scope).bidaliBaseUrl,
                     },
                     approve: async () => {
-                        sendBidaliEvent(webviewRef, 'paymentSent')
+                        sendBidaliEvent(webviewRef, 'paymentSent', security)
                     },
                     reject: async () => {
-                        sendBidaliEvent(webviewRef, 'paymentCancelled')
+                        sendBidaliEvent(
+                            webviewRef,
+                            'paymentCancelled',
+                            security,
+                        )
                     },
                     error: async error => {
                         if (!isUnknownOutcomeError(error)) {
-                            sendBidaliEvent(webviewRef, 'paymentCancelled')
+                            sendBidaliEvent(
+                                webviewRef,
+                                'paymentCancelled',
+                                security,
+                            )
                             return
                         }
                         // The checkout stays open: told it was cancelled, it
@@ -346,7 +357,7 @@ export const useBidaliTransport = (
                             await broadcasterChainAdapters
                                 .get(scope.chainId)
                                 .waitForConfirmation(scope, error.txIds)
-                            sendBidaliEvent(webviewRef, 'paymentSent')
+                            sendBidaliEvent(webviewRef, 'paymentSent', security)
                         } catch (cause) {
                             logger.warn('Bidali: payment not confirmed', {
                                 error: cause,
@@ -366,7 +377,7 @@ export const useBidaliTransport = (
                 logger.error('Bidali: failed to build transaction', {
                     error: e,
                 })
-                sendBidaliEvent(webviewRef, 'paymentCancelled')
+                sendBidaliEvent(webviewRef, 'paymentCancelled', security)
             }
         },
         [account, nativeAsset, addSignRequest, t, scope, reportInvalid],
@@ -420,7 +431,7 @@ export const useBidaliTransport = (
 
             switch (method) {
                 case 'bidaliPaymentRequest': {
-                    void handlePaymentRequest(params)
+                    void handlePaymentRequest(params, security)
                     break
                 }
                 case 'openUrl': {

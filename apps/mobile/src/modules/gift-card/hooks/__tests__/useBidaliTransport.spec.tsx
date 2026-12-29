@@ -19,6 +19,7 @@ import type {
     AccountBalances,
 } from '@perawallet/wallet-core-accounts'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import type { WebviewMessageSecurity } from '@modules/webview'
 import {
     BIDALI_PAYMENT_CURRENCIES,
     useBidaliTransport,
@@ -196,6 +197,7 @@ describe('useBidaliTransport', () => {
         mockNetwork = 'mainnet'
         mockChainMode = 'live'
         mockBuildTransferTxs.mockResolvedValue([{ fake: 'txn' }])
+        mockHasConsentHeld.mockReturnValue(true)
     })
 
     // -- providerJS --------------------------------------------------------
@@ -823,7 +825,9 @@ describe('useBidaliTransport', () => {
     // -- Payment request: outcome -------------------------------------------
 
     describe('bidaliPaymentRequest outcome', () => {
-        const queuePayment = async () => {
+        const queuePayment = async (
+            security: WebviewMessageSecurity = FROM_BIDALI,
+        ) => {
             const { result } = renderHook(() =>
                 useBidaliTransport(mockAccount, emptyBalances),
             )
@@ -836,10 +840,12 @@ describe('useBidaliTransport', () => {
                         amount: '1',
                         protocol: 'algorand',
                     }),
-                    FROM_BIDALI,
+                    security,
                 ),
             )
             const request = mockAddSignRequest.mock.calls[0]![0] as {
+                approve: () => Promise<void>
+                reject: () => Promise<void>
                 error: (error: Error) => Promise<void>
             }
             return { request, injectJavaScript }
@@ -885,6 +891,96 @@ describe('useBidaliTransport', () => {
             await request.error(unknownOutcome(txIds))
 
             expect(injectJavaScript).not.toHaveBeenCalled()
+        })
+
+        /** The provider callbacks a page on `origin` sees. */
+        const eventsOn = (
+            inject: ReturnType<typeof vi.fn>,
+            origin: string,
+        ): string[] => {
+            const events: string[] = []
+            const window = {
+                bidaliProvider: {
+                    paymentSent: () => events.push('paymentSent'),
+                    paymentCancelled: () => events.push('paymentCancelled'),
+                },
+            }
+            for (const [script] of inject.mock.calls) {
+                new Function('window', 'location', String(script))(window, {
+                    origin,
+                })
+            }
+            return events
+        }
+
+        type Request = Awaited<ReturnType<typeof queuePayment>>['request']
+
+        const OUTCOMES: [string, string, (request: Request) => unknown][] = [
+            ['approve', 'paymentSent', r => r.approve()],
+            ['reject', 'paymentCancelled', r => r.reject()],
+            ['error', 'paymentCancelled', r => r.error(new Error('refused'))],
+        ]
+
+        // The page asked from the `giftcards.` origin while the config names
+        // `commerce.`, so the event follows the asker, not the config.
+        it.each(OUTCOMES)(
+            'tells only the origin that asked about %s',
+            async (_name, event, settle) => {
+                const { request, injectJavaScript } = await queuePayment()
+
+                await settle(request)
+
+                expect(
+                    eventsOn(injectJavaScript, 'https://giftcards.bidali.com'),
+                ).toEqual([event])
+                expect(
+                    eventsOn(injectJavaScript, 'https://commerce.bidali.com'),
+                ).toEqual([])
+            },
+        )
+
+        it.each(OUTCOMES)(
+            'settles %s without throwing once the checkout page is gone',
+            async (_name, _event, settle) => {
+                let hasLeft = false
+                const { request, injectJavaScript } = await queuePayment({
+                    ...FROM_BIDALI,
+                    hasPageLeft: () => hasLeft,
+                })
+                hasLeft = true
+
+                await expect(settle(request)).resolves.not.toThrow()
+
+                expect(injectJavaScript).not.toHaveBeenCalled()
+                expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
+                expect(mockTrack.mock.calls).toEqual([
+                    ['gift_card_confirm', { chain_id: 'algorand' }],
+                ])
+            },
+        )
+
+        it('tells the asker when the payment could not be built', async () => {
+            mockBuildTransferTxs.mockRejectedValueOnce(new Error('offline'))
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            const injectJavaScript = vi.fn()
+            result.current.webviewRef.current = { injectJavaScript } as never
+
+            await act(async () =>
+                result.current.handleMessage(
+                    bidaliRPC('bidaliPaymentRequest', {
+                        address: VALID_ADDRESS,
+                        amount: '1',
+                        protocol: 'algorand',
+                    }),
+                    FROM_BIDALI,
+                ),
+            )
+
+            expect(
+                eventsOn(injectJavaScript, 'https://giftcards.bidali.com'),
+            ).toEqual(['paymentCancelled'])
         })
     })
 
