@@ -24,6 +24,7 @@ import {
     logger,
     toBigInt,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     getOpenSubmissionAttempts,
@@ -129,6 +130,7 @@ const isUndecided = ({ status }: SubmissionAttempt): boolean =>
 const hasUndecidedAttempt = async (
     scope: ChainScope,
     sender: Address,
+    approvalTxId: Optional<string>,
 ): Promise<boolean> => {
     try {
         const attempts = await getOpenSubmissionAttempts({
@@ -137,7 +139,13 @@ const hasUndecidedAttempt = async (
             flows: ['swap', 'cosign'],
             unevaluatableBefore: Date.now() - STALE_OPEN_ATTEMPT_MS,
         })
-        return attempts.some(isUndecided)
+        // The approval's receipt was already read; its row stays `submitted`
+        // until the reconciler's next pass.
+        return attempts.some(
+            attempt =>
+                isUndecided(attempt) &&
+                !(approvalTxId && attempt.txIds.includes(approvalTxId)),
+        )
     } catch (error) {
         // Failing open would let a rebuild broadcast unguarded.
         logger.warn('swap: rebuild guard lookup failed, refusing', { error })
@@ -428,6 +436,11 @@ const isRefusedUnsent = (error: unknown): boolean =>
  * quoted minimum is refused. Waits for
  * the swap's receipt, unlike the Algorand path that needs no wait: the caller
  * refreshes balances and announces the outcome as soon as this resolves.
+ *
+ * A quote that goes stale while the approval is mined comes back with that
+ * approval's `txId`, for the caller to re-quote and run again with it. That run
+ * signs no approval: local requests sign without a review, so an order that
+ * needs another one goes back to the user.
  */
 export const executeEvmSwap = async ({
     ctx,
@@ -470,7 +483,7 @@ export const executeEvmSwap = async ({
         return { kind: 'cancelled' }
     }
 
-    if (await hasUndecidedAttempt(scope, sender)) {
+    if (await hasUndecidedAttempt(scope, sender, input.approvalTxId)) {
         cancelOrder()
         return { kind: 'verifying-previous' }
     }
@@ -529,6 +542,11 @@ export const executeEvmSwap = async ({
         }
     }
 
+    if (approval && input.approvalTxId) {
+        cancelOrder()
+        return { kind: 'stale-quote' }
+    }
+
     if (isCancelled()) {
         cancelOrder()
         return { kind: 'cancelled' }
@@ -536,6 +554,7 @@ export const executeEvmSwap = async ({
 
     onProgress('signing')
     const reported: SwapReportedTransaction[] = []
+    let approvalTxId: Optional<string>
     if (approval) {
         const outcome = await sendApproval(
             client,
@@ -556,6 +575,7 @@ export const executeEvmSwap = async ({
             cancelOrder()
             return outcome
         }
+        approvalTxId = outcome
         reported.push({ scope, txHash: outcome, purpose: APPROVAL_PURPOSE })
     }
 
@@ -567,7 +587,10 @@ export const executeEvmSwap = async ({
     // another signature and gas for an allowance XO's own contract holds.
     if (!isQuoteFresh(quote) || isOrderExpired(order)) {
         cancelOrder()
-        return { kind: 'stale-quote' }
+        return {
+            kind: 'stale-quote',
+            ...(approvalTxId && { approvalTxId }),
+        }
     }
 
     const { sourceAsset, destinationAsset, sourceAmount } = quote.request
@@ -609,7 +632,8 @@ export const executeEvmSwap = async ({
                 amount,
                 allowanceBefore,
             }),
-            isApprovalSent: approval !== null,
+            isApprovalSent:
+                approval !== null || input.approvalTxId !== undefined,
         },
     )
     if (!isSignedCall(outcome)) {
