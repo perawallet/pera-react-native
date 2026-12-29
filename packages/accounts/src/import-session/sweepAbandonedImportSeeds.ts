@@ -11,39 +11,63 @@
  */
 
 import {
+    isSeedMarkedInThisContext,
     provisionalSeedLockName,
     readProvisionalSeeds,
 } from '@perawallet/wallet-core-kms'
-import { logger, withLockIfFree } from '@perawallet/wallet-core-shared'
-import { getKeystore } from '@perawallet/wallet-extension-provider'
-import { isAccountsStoreTrustedForDeletion } from '../store'
+import {
+    isPersistedStoreIntact,
+    logger,
+    withLockIfFree,
+} from '@perawallet/wallet-core-shared'
+import { getKeystore, getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    ACCOUNTS_STORE_NAME,
+    isAccountsStoreTrustedForDeletion,
+} from '../store'
 import { useHDImportSessionStore } from './store'
 import { discardUnclaimedImportSeed } from './provisionalImportSeeds'
 
 /**
- * Removes the seeds an HD import saved and then lost track of when the
- * process died before the user confirmed or cancelled it. A seed needed by a
- * stored account or existing passkey is only unmarked.
+ * Removes the seeds saved for a new wallet or an HD import and then lost
+ * track of when the process died before the user confirmed or cancelled it. A
+ * seed needed by a stored account or existing passkey is only unmarked.
+ * Removes nothing while the stored accounts are quarantined or damaged.
  */
 export const sweepAbandonedImportSeeds = async (
     removeKeyAndChildren: (seedId: string) => Promise<void>,
 ): Promise<void> => {
     if (readProvisionalSeeds().length === 0) return
-    // Until both load, every seed would read as unused.
+    // Until both load, every seed would read as unused. A quarantined or
+    // damaged blob hydrates as an empty store, which reads the same way.
     if (!isAccountsStoreTrustedForDeletion()) return
+    if (
+        !isPersistedStoreIntact(
+            getProvider().keyValueStorage,
+            ACCOUNTS_STORE_NAME,
+        )
+    )
+        return
     await getKeystore().ready
 
     for (const seedId of readProvisionalSeeds()) {
         if (seedId === useHDImportSessionStore.getState().pending?.walletKeyId)
             continue
         try {
-            // Taken only when no other extension context is still importing it.
-            await withLockIfFree(provisionalSeedLockName(seedId), () =>
-                discardUnclaimedImportSeed(seedId, removeKeyAndChildren),
-            )
+            // Taken only when no other extension context is still making it.
+            await withLockIfFree(provisionalSeedLockName(seedId), async () => {
+                // Saved or cancelled since the list was read, or a draft
+                // still on screen here.
+                if (
+                    !readProvisionalSeeds().includes(seedId) ||
+                    isSeedMarkedInThisContext(seedId)
+                )
+                    return
+                await discardUnclaimedImportSeed(seedId, removeKeyAndChildren)
+            })
         } catch (error) {
             // The mark stays, so the next launch tries again.
-            logger.warn('Removing an abandoned import seed failed', { error })
+            logger.warn('Removing an abandoned seed failed', { error })
         }
     }
 }

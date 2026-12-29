@@ -24,10 +24,14 @@ const state = vi.hoisted(() => ({
     isTrusted: true,
     preserved: [] as PreservedAccountRecord[],
     pending: null as { walletKeyId: string } | null,
+    markedHere: [] as string[],
+    kv: new Map<string, string>(),
+    isIntact: true,
 }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
     readProvisionalSeeds: () => [...state.provisional],
+    isSeedMarkedInThisContext: (id: string) => state.markedHere.includes(id),
     provisionalSeedLockName: (id: string) => `kms-provisional-seeds:${id}`,
     clearProvisionalSeed: (id: string) => {
         state.provisional = state.provisional.filter(seed => seed !== id)
@@ -38,12 +42,18 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystore: () => ({ ready: Promise.resolve() }),
     getKeystoreStore: () => ({ state: { keys: state.keys } }),
     isPasskeyCredentialType: (type: unknown) => type === 'hd-derived-p256',
+    getProvider: () => ({
+        keyValueStorage: {
+            getItem: (key: string) => state.kv.get(key) ?? null,
+        },
+    }),
 }))
 
 vi.mock('../../store', async importOriginal => {
     const original =
         await importOriginal<typeof import('../../store/preservedRecords')>()
     return {
+        ACCOUNTS_STORE_NAME: 'accounts-store',
         isNamedByPreservedRecord: original.isNamedByPreservedRecord,
         isAccountsStoreTrustedForDeletion: () => state.isTrusted,
         useAccountsStore: {
@@ -61,6 +71,8 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
     return {
         ...original,
+        isPersistedStoreIntact: (_storage: unknown, name: string) =>
+            state.isIntact && name === 'accounts-store',
         withLockIfFree: (
             ...args: Parameters<typeof original.withLockIfFree>
         ) => {
@@ -75,7 +87,10 @@ vi.mock('../store', () => ({
 }))
 
 import { sweepAbandonedImportSeeds } from '../sweepAbandonedImportSeeds'
-import { getPasskeyAnchorSeedIds } from '../provisionalImportSeeds'
+import {
+    discardUnclaimedImportSeed,
+    getPasskeyAnchorSeedIds,
+} from '../provisionalImportSeeds'
 
 const hdAccount = (id: string, keyPairId: string): WalletAccount =>
     ({
@@ -105,6 +120,9 @@ describe('sweepAbandonedImportSeeds', () => {
         state.preserved = []
         lockSpy.mockClear()
         state.pending = null
+        state.markedHere = []
+        state.kv.clear()
+        state.isIntact = true
     })
 
     afterEach(() => {
@@ -348,5 +366,69 @@ describe('sweepAbandonedImportSeeds', () => {
         await sweepAbandonedImportSeeds(remove)
 
         expect(state.provisional).toEqual(['abandoned'])
+    })
+
+    it('judges nothing while the stored accounts are quarantined or damaged', async () => {
+        state.provisional = ['abandoned']
+        state.keys = [{ id: 'abandoned' }]
+        state.isIntact = false
+
+        await sweepAbandonedImportSeeds(remove)
+
+        expect(remove).not.toHaveBeenCalled()
+        expect(state.provisional).toEqual(['abandoned'])
+    })
+
+    it('leaves a seed marked here, whose draft may still be on screen', async () => {
+        state.provisional = ['draft', 'abandoned']
+        state.keys = [{ id: 'draft' }, { id: 'abandoned' }]
+        state.markedHere = ['draft']
+
+        await sweepAbandonedImportSeeds(remove)
+
+        expect(remove).toHaveBeenCalledExactlyOnceWith('abandoned')
+        expect(state.provisional).toEqual(['draft'])
+    })
+
+    it('leaves a seed unmarked by the time its lock is taken', async () => {
+        state.provisional = ['saved-meanwhile']
+        state.keys = [{ id: 'saved-meanwhile' }]
+        const request = vi.fn(
+            async (
+                _name: string,
+                _options: unknown,
+                callback: (lock: unknown) => Promise<unknown>,
+            ) => {
+                state.provisional = []
+                return callback({})
+            },
+        )
+        vi.stubGlobal('navigator', { locks: { request } })
+
+        await sweepAbandonedImportSeeds(remove)
+
+        expect(remove).not.toHaveBeenCalled()
+    })
+
+    it('keeps a seed the stored accounts name although the store does not', async () => {
+        state.provisional = ['saved']
+        state.keys = [{ id: 'saved' }]
+        state.kv.set('accounts-store', '{"keyPairId":"saved-ed25519"}')
+
+        await sweepAbandonedImportSeeds(remove)
+
+        expect(remove).not.toHaveBeenCalled()
+        expect(state.provisional).toEqual([])
+    })
+
+    it('keeps such a seed when an import is cancelled too', async () => {
+        state.provisional = ['saved']
+        state.keys = [{ id: 'saved' }]
+        state.kv.set('accounts-store', '{"keyPairId":"saved-acc0-idx0-dt9"}')
+
+        const isRemoved = await discardUnclaimedImportSeed('saved', remove)
+
+        expect(isRemoved).toBe(false)
+        expect(remove).not.toHaveBeenCalled()
     })
 })

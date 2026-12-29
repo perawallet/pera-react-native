@@ -35,12 +35,14 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => ({ state: { keys: state.keys } }),
     isPasskeyCredentialType: (type: unknown) => type === 'hd-derived-p256',
+    getProvider: () => ({ keyValueStorage: { getItem: () => null } }),
 }))
 
 vi.mock('../../store', async importOriginal => {
     const original =
         await importOriginal<typeof import('../../store/preservedRecords')>()
     return {
+        ACCOUNTS_STORE_NAME: 'accounts-store',
         isNamedByPreservedRecord: original.isNamedByPreservedRecord,
         isAccountsStoreTrustedForDeletion: () => state.isTrusted,
         useAccountsStore: {

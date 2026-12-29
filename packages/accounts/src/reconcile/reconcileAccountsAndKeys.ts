@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import { readProvisionalSeeds } from '@perawallet/wallet-core-kms'
+import {
+    readProvisionalSeeds,
+    removeKeyTree,
+} from '@perawallet/wallet-core-kms'
 import {
     deleteVerified,
     logger,
@@ -36,6 +39,8 @@ import {
     keyAncestors,
     type AccountKeyHolders,
 } from '../credentials/keyAncestry'
+import { requirePasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
+import { sweepAbandonedImportSeeds } from '../import-session/sweepAbandonedImportSeeds'
 import { isKeyClaimed } from '../key-claims'
 import { migrationAccountKindOf } from '../migrationAccountKind'
 import type { AccountRemovalTombstone, WalletAccount } from '../models'
@@ -186,12 +191,24 @@ const finishRemovals = async (
     return finished
 }
 
+// A failure here keeps the marks, so it costs a later retry and nothing else.
+const sweepAbandonedSeeds = async (): Promise<void> => {
+    try {
+        await sweepAbandonedImportSeeds(seedId =>
+            removeKeyTree(seedId, requirePasskeyAnchorSeedIds),
+        )
+    } catch (error) {
+        logger.warn('Abandoned seed sweep failed', { error })
+    }
+}
+
 /**
  * The boot pass that makes the accounts store and the keystore agree: it
- * finishes the removals an interruption cut short, offers the keys no account
- * holds as found wallets, and marks the accounts whose key is gone. Deletes
- * only what a removal tombstone names, and only through the verified-delete
- * gate. Never rejects; resolves `undefined` when it deferred or threw.
+ * finishes the removals an interruption cut short, removes the seeds marked
+ * provisional that nothing holds, offers the keys no account holds as found
+ * wallets, and marks the accounts whose key is gone. Deletes only what a
+ * removal tombstone names, through the verified-delete gate, and those marked
+ * seeds. Never rejects; resolves `undefined` when it deferred or threw.
  */
 export const reconcileAccountsAndKeys = async (
     options: ReconcileAccountsAndKeysOptions,
@@ -220,6 +237,7 @@ export const reconcileAccountsAndKeys = async (
         const { tombstones } = useAccountRemovalTombstoneStore.getState()
         const finishedRemovalCount =
             tombstones.length > 0 ? await finishRemovals(tombstones) : 0
+        await sweepAbandonedSeeds()
 
         const { accounts, preservedRecords } = useAccountsStore.getState()
         const keys = getKeystoreStore().state.keys
