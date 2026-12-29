@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { PropsWithChildren } from 'react'
+import { useLayoutEffect, type PropsWithChildren } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { NavigationContext } from '@react-navigation/native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -553,5 +553,77 @@ describe('useAgeGate', () => {
         expect(askPlatform()).toHaveBeenCalledTimes(1)
         expect(sheets()[0]?.isVisible).toBe(true)
         expect(gate.result.current.isChecking).toBe(true)
+    })
+
+    it('closes the question of an unmounted gate when the platform answers', async () => {
+        const answerFirst = answerLater()
+        const view = await mountGate()
+        await wait(STALL_LIMIT_MS)
+        await wait(0, () => view.result.current.retry())
+        view.unmount()
+        expect(sheets()[0]?.isVisible).toBe(true)
+
+        await answerFirst(minor)
+        expect(sheets()[0]?.isVisible).toBe(false)
+        await reply(true)
+
+        expect(useAgeGateStore.getState().status).toBe('minor')
+        expect(useAgeGateStore.getState().source).toBe('platform')
+    })
+
+    it('lets the next gate ask after an unmounted gate’s question closes without a reply', async () => {
+        const view = await mountGate()
+        view.unmount()
+        await closeWithoutReply()
+
+        await mountGate()
+
+        expect(sheets()[0]?.isVisible).toBe(true)
+        expect(useAgeGateStore.getState().status).toBeNull()
+    })
+
+    it('ends both re-checks with one reply', async () => {
+        useAgeGateStore.getState().setDecision('minor', 'platform')
+        const first = await mountGate()
+        const second = await mountGate()
+        const answer = answerLater()
+        await wait(0, () => first.result.current.retry())
+        await wait(0, () => second.result.current.retry())
+        await answer(unknown)
+        expect(sheets()).toHaveLength(1)
+
+        await reply(true)
+
+        expect(first.result.current.isChecking).toBe(false)
+        expect(second.result.current.isChecking).toBe(false)
+        expect(sheets()).toHaveLength(0)
+    })
+
+    it('does not open a question decided between its render and its effect', async () => {
+        useAgeGateStore.getState().setDecision('minor', 'platform')
+        const screen = createScreen()
+        let shouldDecide = false
+        const { result } = renderHook(
+            () => {
+                const gate = useAgeGate()
+                useLayoutEffect(() => {
+                    if (!shouldDecide) return
+                    shouldDecide = false
+                    useAgeGateStore.getState().setDecision('minor', 'platform')
+                })
+                return gate
+            },
+            { wrapper: screen.wrapper },
+        )
+        const answer = answerLater()
+        await wait(0, () => result.current.retry())
+        await screen.blur()
+        await answer(unknown)
+
+        shouldDecide = true
+        await screen.focus()
+
+        expect(shouldDecide).toBe(false)
+        expect(sheets()).toHaveLength(0)
     })
 })
