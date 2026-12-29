@@ -3667,8 +3667,12 @@
             "ens_mismatch_body": "ENS führt {{name}} in diesem Netzwerk nicht auf diese Adresse. Füge die Adresse direkt ein, wenn du ihr vertraust.",
             "ens_unavailable_title": "{{name}} konnte nicht überprüft werden",
             "ens_unavailable_body": "ENS war nicht erreichbar, um diesen Namen zu prüfen. Versuche es erneut oder füge die Adresse direkt ein.",
+            "name_expired_title": "{{name}} ist abgelaufen",
+            "name_expired_body": "Ein abgelaufener Name kann den Besitzer wechseln, daher sendet Pera nicht an ihn. Frage den Empfänger nach seiner Adresse.",
             "invalid_address_title": "Ungültige Adresse",
-            "invalid_address_body": "Das ist keine gültige {{chain}}-Adresse."
+            "invalid_address_body": "Das ist keine gültige {{chain}}-Adresse.",
+            "zero_address_title": "Senden an diese Adresse nicht möglich",
+            "zero_address_body": "Das ist die Nulladresse von {{chain}}. Niemand kontrolliert sie, daher ist alles, was dorthin gesendet wird, für immer verloren."
         },
         "address_poisoning": {
             "title": "Prüfe diese Adresse",

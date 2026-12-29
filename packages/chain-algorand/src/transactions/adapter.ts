@@ -18,6 +18,7 @@ import {
     toUnsignedAlgorandTransactions,
 } from '../signing/unsignedTransaction'
 import { algorandNetworkOf } from '../network-id'
+import { algorandPublicKeyOf } from '../blockchain/utils/addresses'
 import {
     fetchTransactionsCsv,
     type HistoryChainAdapter,
@@ -94,6 +95,9 @@ export const algorandTransferAdapter: TransferChainAdapter = {
     chainId: ALGORAND_CHAIN_ID,
     build: buildAlgorandTransfer,
     getFeeEstimate: estimateAlgorandTransferFee,
+    // By key, not by string: the zero address has more than one valid spelling.
+    isZeroAddress: address =>
+        algorandPublicKeyOf(address).every(byte => byte === 0),
     spendableBalance: readAlgorandSpendableBalance,
     recipientWarning: readAlgorandRecipientWarning,
     holdingReserve: algorandHoldingReserve,

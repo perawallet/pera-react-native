@@ -70,9 +70,10 @@ type VerifiedNames = {
 
 /**
  * Backend names are the backend's word alone, so each is checked against the
- * chain's own forward record. `mismatch` becomes "no name"; `unavailable` (or a
- * rejected check) writes nothing, so an outage is never cached as "no name",
- * and is reported so the caller can keep any older row from showing.
+ * chain's own forward record. `unavailable` (or a rejected check) writes
+ * nothing, so an outage is never cached as "no name", and is reported so the
+ * caller can keep any older row from showing. Any other verdict short of
+ * `verified`, `expired` included, becomes "no name".
  */
 const keepVerifiedNames = async (
     entries: NameCacheEntry[],
@@ -98,11 +99,12 @@ const keepVerifiedNames = async (
             unavailable.push(entry.address)
             return
         }
-        if (verdict.value === 'mismatch') {
-            logger.warn(
-                'Address name dropped: its forward record names another address',
-                { name: entry.name?.name, chainId: scope.chainId },
-            )
+        if (verdict.value !== 'verified') {
+            logger.warn('Address name dropped: the chain does not confirm it', {
+                name: entry.name?.name,
+                chainId: scope.chainId,
+                verdict: verdict.value,
+            })
             kept.push({ address: entry.address, name: null })
             return
         }

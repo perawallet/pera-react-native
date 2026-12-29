@@ -3675,8 +3675,12 @@
             "ens_mismatch_body": "ENS, {{name}} adını bu ağda bu adrese yönlendirmiyor. Güveniyorsan adresi doğrudan yapıştır.",
             "ens_unavailable_title": "{{name}} doğrulanamadı",
             "ens_unavailable_body": "Bu adı kontrol etmek için ENS'e ulaşılamadı. Tekrar dene ya da adresi doğrudan yapıştır.",
+            "name_expired_title": "{{name}} adının süresi doldu",
+            "name_expired_body": "Süresi dolan bir ad el değiştirebilir, bu yüzden Pera bu ada göndermez. Alıcıdan adresini iste.",
             "invalid_address_title": "Geçersiz adres",
-            "invalid_address_body": "Bu, geçerli bir {{chain}} adresi değil."
+            "invalid_address_body": "Bu, geçerli bir {{chain}} adresi değil.",
+            "zero_address_title": "Bu adrese gönderilemez",
+            "zero_address_body": "Bu, {{chain}} ağının sıfır adresi. Bu adresi kimse kontrol etmiyor, bu yüzden buraya gönderilen her şey kalıcı olarak kaybolur."
         },
         "address_poisoning": {
             "title": "Bu adresi kontrol et",

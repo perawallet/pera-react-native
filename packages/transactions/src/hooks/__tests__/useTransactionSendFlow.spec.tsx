@@ -138,6 +138,7 @@ describe('useTransactionSendFlow', () => {
         sendFlowChainAdapters.register(fakeSendFlowAdapter)
         transferChainAdapters.reset()
         transferChainAdapters.register({
+            isZeroAddress: () => false,
             chainId: 'algorand',
             build: vi.fn(),
             getFeeEstimate: vi.fn(),
@@ -843,6 +844,7 @@ describe('useTransactionSendFlow', () => {
             const build = vi.fn().mockResolvedValue([TXN])
             transferChainAdapters.reset()
             transferChainAdapters.register({
+                isZeroAddress: () => false,
                 chainId: 'ethereum',
                 build,
                 getFeeEstimate: vi.fn(),
@@ -894,6 +896,7 @@ describe('useTransactionSendFlow', () => {
             const build = vi.fn().mockResolvedValue([TXN])
             transferChainAdapters.reset()
             transferChainAdapters.register({
+                isZeroAddress: () => false,
                 chainId: 'ethereum',
                 build,
                 getFeeEstimate: vi.fn(),

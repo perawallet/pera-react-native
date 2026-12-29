@@ -11,7 +11,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const fetchNodeJsonMock = vi.hoisted(() => vi.fn())
 const loggerMock = vi.hoisted(() => ({
@@ -93,7 +93,21 @@ const legacyRegistryState = (appId: number, network: Network) => {
 const notFound = () =>
     Object.assign(new Error('box not found'), { status: 404 })
 
-const application = (name: string, ownerFill: number, linked?: Buffer) => ({
+// `i.expirationTime` as two mainnet NFDs hold it: big-endian unix seconds.
+const LIVE_EXPIRY = 'AAAAAHvo3XY=' // 2078858614, November 2035
+const PAST_EXPIRY = 'AAAAAGszYvU=' // 1798529781, 2026-12-29T07:36:21Z
+const PAST_EXPIRY_SECONDS = 1_798_529_781
+const NOW = new Date('2026-12-29T12:00:00Z')
+
+type ExpiryValue = { type: number; bytes?: string }
+const expiryBytes = (bytes: string): ExpiryValue => ({ type: 1, bytes })
+
+const application = (
+    name: string,
+    ownerFill: number,
+    linked?: Buffer,
+    expiry?: ExpiryValue,
+) => ({
     params: {
         'global-state': [
             { key: b64('i.name'), value: { type: 1, bytes: b64(name) } },
@@ -108,6 +122,9 @@ const application = (name: string, ownerFill: number, linked?: Buffer) => ({
                           value: { type: 1, bytes: linked.toString('base64') },
                       },
                   ]
+                : []),
+            ...(expiry
+                ? [{ key: b64('i.expirationTime'), value: expiry }]
                 : []),
         ],
     },
@@ -152,6 +169,11 @@ describe('verifyNfdAddress', () => {
     beforeEach(() => {
         fetchNodeJsonMock.mockReset()
         loggerMock.warn.mockReset()
+        vi.setSystemTime(NOW)
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     test('verifies the on-chain owner', async () => {
@@ -296,6 +318,76 @@ describe('verifyNfdAddress', () => {
         })
 
         expect(await verify('ADDR(2)')).toBe('mismatch')
+    })
+
+    const holding = (expiry: ExpiryValue, name = 'alice.algo') =>
+        algod({
+            ...registered(7),
+            '/v2/applications/7': application(name, 1, undefined, expiry),
+            '/v2/applications/7/boxes': { boxes: [] },
+        })
+
+    test('is expired, even for the owner, once the registration has lapsed', async () => {
+        holding(expiryBytes(PAST_EXPIRY))
+
+        expect(await verify('ADDR(1)')).toBe('expired')
+    })
+
+    test('is expired for an address only the verified-addresses entry lists', async () => {
+        algod({
+            [legacyRegistryRoute('mainnet')]: legacyRegistryState(7, 'mainnet'),
+            '/v2/applications/7': application(
+                'alice.algo',
+                1,
+                key(2),
+                expiryBytes(PAST_EXPIRY),
+            ),
+            '/v2/applications/7/boxes': { boxes: [] },
+        })
+
+        expect(await verify('ADDR(2)')).toBe('expired')
+    })
+
+    test('verifies a name whose registration has not lapsed', async () => {
+        holding(expiryBytes(LIVE_EXPIRY))
+
+        expect(await verify('ADDR(1)')).toBe('verified')
+    })
+
+    test('expires after the expiry second, not on it, as the NFD contract does', async () => {
+        holding(expiryBytes(PAST_EXPIRY))
+
+        vi.setSystemTime(PAST_EXPIRY_SECONDS * 1000 + 999)
+        expect(await verify('ADDR(1)')).toBe('verified')
+
+        vi.setSystemTime((PAST_EXPIRY_SECONDS + 1) * 1000)
+        expect(await verify('ADDR(1)')).toBe('expired')
+    })
+
+    test('never expires a name whose expiry is zero', async () => {
+        holding(expiryBytes(Buffer.alloc(8).toString('base64')))
+
+        expect(await verify('ADDR(1)')).toBe('verified')
+    })
+
+    test.each([
+        ['is shorter than 8 bytes', expiryBytes(b64('soon'))],
+        ['is longer than 8 bytes', expiryBytes(b64('next year'))],
+        [
+            'is an integer, which algod sends with empty bytes',
+            { type: 2, bytes: '' },
+        ],
+        ['has no bytes', { type: 1 }],
+    ])('is unavailable when the expiry %s', async (_case, expiry) => {
+        holding(expiry)
+
+        expect(await verify('ADDR(1)')).toBe('unavailable')
+    })
+
+    test('is a mismatch, not expired, when a lapsed application holds another name', async () => {
+        holding(expiryBytes(PAST_EXPIRY), 'mallory.algo')
+
+        expect(await verify('ADDR(1)')).toBe('mismatch')
     })
 
     test('normalizes the name before asking the registry and comparing on chain', async () => {

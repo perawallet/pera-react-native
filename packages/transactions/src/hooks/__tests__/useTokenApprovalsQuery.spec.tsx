@@ -40,6 +40,7 @@ const listApprovals =
 const registerAdapter = (withApprovals: boolean) => {
     transferChainAdapters.reset()
     transferChainAdapters.register({
+        isZeroAddress: () => false,
         chainId: SCOPE.chainId,
         build: vi.fn(),
         getFeeEstimate: vi.fn(),

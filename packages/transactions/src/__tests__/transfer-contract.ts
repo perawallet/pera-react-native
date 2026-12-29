@@ -35,6 +35,8 @@ export interface TransferContractFixtures {
     tokenTransfer?: TransferIntent
     /** Set if and only if the chain requires an opt-in before holding an asset. */
     assetOptIn?: AssetOptInIntent
+    /** The chain's all-zero address, which nobody controls. */
+    zeroAddress: string
     spendable: {
         /** Holds `nativeBalance` of the native asset once `arrange()` has run. */
         account: WalletAccount
@@ -88,6 +90,14 @@ export const transferContractTests = (
             expect(typeof makeAdapter().buildReplacement === 'function').toBe(
                 fixtures.supportsReplacement,
             )
+        })
+
+        it('tells its zero address apart from a real one', () => {
+            const adapter = makeAdapter()
+
+            expect(adapter.isZeroAddress(fixtures.zeroAddress)).toBe(true)
+            expect(adapter.isZeroAddress(nativeTransfer.from)).toBe(false)
+            expect(adapter.isZeroAddress(nativeTransfer.to)).toBe(false)
         })
 
         it("builds for its own chain's scopes", () => {

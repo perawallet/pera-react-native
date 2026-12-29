@@ -73,6 +73,7 @@ for (const chain of EVM_TEST_CHAINS) {
             assetRef: { chainId: chain.row.id, assetId: USDC },
             amount: new Decimal(250),
         },
+        zeroAddress: '0x0000000000000000000000000000000000000000',
         spendable: {
             account: SENDER_ACCOUNT,
             nativeBalance: NATIVE_BALANCE,

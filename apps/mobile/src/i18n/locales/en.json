@@ -3675,8 +3675,12 @@
             "ens_mismatch_body": "ENS doesn't point {{name}} to this address on this network. Paste the address directly if you trust it.",
             "ens_unavailable_title": "Couldn't verify {{name}}",
             "ens_unavailable_body": "ENS couldn't be reached to check this name. Try again, or paste the address directly.",
+            "name_expired_title": "{{name}} has expired",
+            "name_expired_body": "An expired name can change hands, so Pera won't send to it. Ask the recipient for their address.",
             "invalid_address_title": "Invalid address",
-            "invalid_address_body": "This isn't a valid {{chain}} address."
+            "invalid_address_body": "This isn't a valid {{chain}} address.",
+            "zero_address_title": "Can't send to this address",
+            "zero_address_body": "This is the {{chain}} zero address. Nobody controls it, so anything sent there is lost for good."
         },
         "address_poisoning": {
             "title": "Check this address",

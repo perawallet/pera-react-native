@@ -48,6 +48,12 @@ export const useLinkRecipientResolver = (): LinkRecipientResolver => {
                         chain: getChainDescriptor(scope.chainId).displayName,
                     },
                 })
+            } else if (resolution.status === 'expired') {
+                showError({
+                    variant: 'name-expired',
+                    parsedType,
+                    values: { name },
+                })
             } else {
                 showError({
                     variant:

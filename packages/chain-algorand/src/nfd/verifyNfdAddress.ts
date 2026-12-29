@@ -15,6 +15,7 @@ import {
     decodeFromBase64,
     logger,
     toError,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { encodeAlgorandAddress } from '../blockchain'
 import { fetchNodeJson } from '../blockchain/utils/nodeHttp'
@@ -28,6 +29,9 @@ const NAME_KEY = 'i.name'
 const OWNER_KEY = 'i.owner.a'
 const VERIFIED_ADDRESSES = /^v\.caAlgo\.\d+\.as$/
 const PUBLIC_KEY_LENGTH = 32
+// A big-endian uint64 of unix seconds.
+const EXPIRATION_KEY = 'i.expirationTime'
+const EXPIRATION_LENGTH = 8
 
 const applicationSchema = z.object({
     params: z.object({
@@ -66,11 +70,23 @@ const addressesIn = (base64: string): string[] => {
     return addresses
 }
 
+// The NFD contract's own rule: no key or zero never expires, and the expiry
+// second itself is still live. Device time, like NFD's SDK.
+const isExpired = (state: ReadonlyMap<string, Optional<string>>): boolean => {
+    if (!state.has(EXPIRATION_KEY)) return false
+    const value = decodeFromBase64(state.get(EXPIRATION_KEY) ?? '')
+    if (value.length !== EXPIRATION_LENGTH) {
+        throw new Error('Invalid NFD expiration time')
+    }
+    const expiry = new DataView(value.buffer, value.byteOffset).getBigUint64(0)
+    return expiry !== 0n && BigInt(Math.floor(Date.now() / 1000)) > expiry
+}
+
 /**
  * Checks a name's backend-asserted address against the NFD contracts on chain:
  * the registry contract says which application holds the name, and the name,
- * the owner and the verified addresses are read from that application, so no
- * off-chain service can vouch for an address.
+ * the owner, the expiry and the verified addresses are read from that
+ * application, so no off-chain service can vouch for an address.
  */
 export const verifyNfdAddress = async ({
     name,
@@ -105,6 +121,7 @@ export const verifyNfdAddress = async ({
         if (!onChainName || !owner || utf8(onChainName) !== normalizedName) {
             return 'mismatch'
         }
+        if (isExpired(state)) return 'expired'
 
         const trusted = new Set([
             encodeAlgorandAddress(decodeFromBase64(owner)),

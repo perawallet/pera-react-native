@@ -40,7 +40,12 @@ export type NameSearchResult = {
 
 /**
  * How a name's backend-asserted address stands against the chain's own record
- * of the name. `unavailable` is a failed lookup, not a verdict: the caller
+ * of the name. `expired` means the chain holds the name but its registration
+ * has lapsed. `unavailable` is a failed lookup, not a verdict: the caller
  * decides whether a send may go ahead without one.
  */
-export type NameAddressVerification = 'verified' | 'mismatch' | 'unavailable'
+export type NameAddressVerification =
+    | 'verified'
+    | 'mismatch'
+    | 'expired'
+    | 'unavailable'
