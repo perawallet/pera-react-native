@@ -51,6 +51,8 @@ const isUnrecoverableAutoDrawFailure = (error: unknown): boolean =>
 
 export type UseCardAutoFundingSigningScreenResult = {
     isPending: boolean
+    /** Funding is decided; the success toast and navigation are on their way. */
+    isComplete: boolean
     error: Nullable<Error>
     handleApprove: () => void
     handleReject: () => void
@@ -95,11 +97,22 @@ export const useCardAutoFundingSigningScreen =
         })
 
         const [isPending, setIsPending] = useState(false)
+        const [isComplete, setIsComplete] = useState(false)
         const [error, setError] = useState<Nullable<Error>>(null)
 
         const { run: runOnce } = useSingleFlight()
 
+        const complete = useCallback(
+            (fundingType: FundingType, isDegraded: boolean) => {
+                setIsComplete(true)
+                finish(fundingType, isDegraded)
+            },
+            [finish],
+        )
+
         const handleApprove = useCallback(() => {
+            if (isComplete) return
+
             const run = async () => {
                 setIsPending(true)
                 setError(null)
@@ -111,7 +124,7 @@ export const useCardAutoFundingSigningScreen =
                     }
                     assertEscrowCardOnScope(scope)
                     await enableAutoDraw(connectedAccount, escrowCardAddress)
-                    finish(FundingType.Auto, false)
+                    complete(FundingType.Auto, false)
                 } catch (err) {
                     cardFunnel.failed('signing', err)
                     // An unverified program or template never succeeds on retry,
@@ -123,7 +136,7 @@ export const useCardAutoFundingSigningScreen =
                             'Auto funding cannot be enabled, degrading to Manual funding',
                             { error: err },
                         )
-                        finish(FundingType.Manual, true)
+                        complete(FundingType.Manual, true)
                         return
                     }
                     const normalizedError = toError(err)
@@ -144,20 +157,22 @@ export const useCardAutoFundingSigningScreen =
             }
             void runOnce(run)
         }, [
+            isComplete,
             runOnce,
             scope,
             connectedAccount,
             escrowCardAddress,
             enableAutoDraw,
-            finish,
+            complete,
             showError,
         ])
 
         const handleReject = useCallback(() => {
+            if (isComplete) return
             // The card was already created in Step 2, so declining here
             // degrades to Manual funding rather than discarding it.
-            finish(FundingType.Manual, true)
-        }, [finish])
+            complete(FundingType.Manual, true)
+        }, [isComplete, complete])
 
-        return { isPending, error, handleApprove, handleReject }
+        return { isPending, isComplete, error, handleApprove, handleReject }
     }

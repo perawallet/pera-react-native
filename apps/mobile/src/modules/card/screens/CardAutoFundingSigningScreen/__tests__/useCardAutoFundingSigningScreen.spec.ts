@@ -172,6 +172,9 @@ describe('useCardAutoFundingSigningScreen', () => {
         act(() => {
             result.current.handleReject()
         })
+        act(() => {
+            result.current.handleApprove()
+        })
 
         expect(mockEnableAutoDraw).not.toHaveBeenCalled()
         expect(mockFinish).toHaveBeenCalledWith(FundingType.Manual, true)
@@ -235,7 +238,7 @@ describe('useCardAutoFundingSigningScreen', () => {
         expect(result.current.error).toBeNull()
     })
 
-    it.each(CALL_OUTCOMES)(
+    it.each(CALL_OUTCOMES.filter(([, failure]) => failure !== undefined))(
         'authorizes once for two taps, and takes another after one that %s',
         async (_outcome, failure) => {
             const held = holdNextCall(mockEnableAutoDraw)
@@ -254,6 +257,39 @@ describe('useCardAutoFundingSigningScreen', () => {
             await act(async () => result.current.handleApprove())
 
             expect(mockEnableAutoDraw).toHaveBeenCalledTimes(2)
+        },
+    )
+
+    it.each([
+        ['succeeded', undefined, FundingType.Auto, false],
+        [
+            'degraded to Manual',
+            new AutoDrawTealUnverifiedError(),
+            FundingType.Manual,
+            true,
+        ],
+    ])(
+        'takes no further answer once authorization %s',
+        async (_outcome, failure, fundingType, isDegraded) => {
+            const held = holdNextCall(mockEnableAutoDraw)
+            const { result } = renderHook(() =>
+                useCardAutoFundingSigningScreen(),
+            )
+            act(() => {
+                result.current.handleApprove()
+                result.current.handleApprove()
+            })
+            await act(async () => held.settle(failure))
+
+            await act(async () => result.current.handleApprove())
+            act(() => result.current.handleReject())
+
+            expect(result.current.isComplete).toBe(true)
+            expect(mockEnableAutoDraw).toHaveBeenCalledTimes(1)
+            expect(mockFinish).toHaveBeenCalledExactlyOnceWith(
+                fundingType,
+                isDegraded,
+            )
         },
     )
 })

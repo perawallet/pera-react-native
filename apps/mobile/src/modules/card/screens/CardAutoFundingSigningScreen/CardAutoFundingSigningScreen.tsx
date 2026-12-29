@@ -20,7 +20,7 @@ import { useStyles } from './styles'
 export const CardAutoFundingSigningScreen = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { isPending, error, handleApprove, handleReject } =
+    const { isPending, isComplete, error, handleApprove, handleReject } =
         useCardAutoFundingSigningScreen()
 
     return (
@@ -33,13 +33,14 @@ export const CardAutoFundingSigningScreen = () => {
                         title={t('common.slide_to_confirm.label')}
                         onConfirm={handleApprove}
                         isLoading={isPending}
+                        isDisabled={isComplete}
                         testID='card-auto-funding-signing-confirm'
                     />
                     <PWButton
                         title={t('peraCard.auto_funding_signing.cancel_button')}
                         variant='linkNeutral'
                         onPress={handleReject}
-                        isDisabled={isPending}
+                        isDisabled={isPending || isComplete}
                         testID='card-auto-funding-signing-cancel'
                     />
                 </PWView>
