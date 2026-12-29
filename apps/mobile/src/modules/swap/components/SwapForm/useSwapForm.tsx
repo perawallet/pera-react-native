@@ -865,9 +865,9 @@ export const useSwapForm = (
             // The quote outlived its TTL (e.g. the app sat offline between
             // quote and confirm). No swap executed — fetch a fresh rate and
             // ask the user to review and confirm again.
-            // Another provider's contract couldn't spend an approval already
-            // sent, so Auto must not move off the one confirmed.
             if (result.isApprovalSent) {
+                // Another provider's contract couldn't spend an approval
+                // already sent, so Auto must not move off the one confirmed.
                 setSelectedProviderName(selectedQuote.provider)
             }
             refreshQuotes()

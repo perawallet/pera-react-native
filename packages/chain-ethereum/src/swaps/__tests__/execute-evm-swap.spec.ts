@@ -557,6 +557,30 @@ describe('executeEvmSwap', () => {
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
     })
 
+    it('says the approval went out when the order expires while the swap is signed', async () => {
+        const node = fakeNode({ balance: RICH })
+        const order = {
+            ...orderOf([APPROVE_TX, SWAP_TX]),
+            expiresAt: Date.now() + 60_000,
+        }
+        const context = contextOf(order, async request => {
+            const [unsigned] = request.txs as UnsignedTransaction[]
+            if (unsigned.summary?.kind === 'swap') {
+                order.expiresAt = Date.now() - 1
+            }
+            await signs(request)
+        })
+
+        const result = await run(context)
+
+        expect(result).toEqual({ kind: 'stale-quote', isApprovalSent: true })
+        expect(context.signed).toHaveLength(2)
+        expect(node.sentCount()).toBe(1)
+        expect(context.onOrderSubmitting).not.toHaveBeenCalled()
+        await flushCancelReport()
+        expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+    })
+
     it('sends a swap whose order is still live once signed', async () => {
         const node = fakeNode({ balance: RICH, callResult: allowance(AMOUNT) })
         const context = contextOf({

@@ -437,10 +437,8 @@ const isRefusedUnsent = (error: unknown): boolean =>
  * the swap's receipt, unlike the Algorand path that needs no wait: the caller
  * refreshes balances and announces the outcome as soon as this resolves.
  *
- * A quote that goes stale while the approval is mined comes back with that
- * approval's `txId`, for the caller to re-quote and run again with it. That run
- * signs no approval: local requests sign without a review, so an order that
- * needs another one goes back to the user.
+ * A run given an `approvalTxId` signs no approval: local requests sign without
+ * a review, so an order that needs another one goes back to the user.
  */
 export const executeEvmSwap = async ({
     ctx,
@@ -641,9 +639,13 @@ export const executeEvmSwap = async ({
         return outcome
     }
     // Only the deadline: the signed swap already carries the minimum out the quote's TTL guards.
+    // No `approvalTxId`: the user signed this swap, so another one is theirs to confirm.
     if (isOrderExpired(order)) {
         cancelOrder()
-        return { kind: 'stale-quote' }
+        return {
+            kind: 'stale-quote',
+            ...(approvalTxId && { isApprovalSent: true }),
+        }
     }
 
     let swapTxId: string

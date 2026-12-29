@@ -1754,6 +1754,20 @@ describe('useSwapExecution', () => {
         expect(mockCreateQuotes).not.toHaveBeenCalled()
     })
 
+    it('leaves a swap signed before it went stale to a fresh confirm', async () => {
+        resolveWith({ kind: 'stale-quote', isApprovalSent: true })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toStrictEqual({
+            kind: 'stale-quote',
+            isApprovalSent: true,
+        })
+        expect(mockCreateQuotes).not.toHaveBeenCalled()
+        expect(mockExecuteSwap).toHaveBeenCalledOnce()
+    })
+
     it('clears the previous error when a new execution starts', async () => {
         failWith({ phase: 'signing', reason: 'signing-failed' })
         const { result } = renderHook(() => useSwapExecution())

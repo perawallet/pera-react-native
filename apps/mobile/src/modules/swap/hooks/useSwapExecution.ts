@@ -87,10 +87,10 @@ export type SwapExecutionOutcome =
     | { kind: 'pending-cosign' }
     // The quote outlived its client TTL (e.g. the app sat offline between
     // quote and confirm) — the swap never executed; the caller re-quotes.
-    // `isApprovalSent`: a token approval already landed, and no refreshed quote
-    // could run on it without a fresh confirm.
+    // `isApprovalSent`: a token approval already landed, and the swap needs a
+    // fresh confirm.
     | { kind: 'stale-quote'; isApprovalSent?: boolean }
-    // An earlier attempt for this swap is still open — nothing was signed or
+    // An earlier attempt for this swap is still open — no swap was signed or
     // broadcast; the user should retry once it resolves.
     | { kind: 'verifying-previous' }
     | {
@@ -685,8 +685,11 @@ export const useSwapExecution = ({
                     }),
                 }
             }
-            if (result.kind === 'stale-quote' && isApprovalSent) {
-                return { kind: 'stale-quote', isApprovalSent }
+            if (
+                result.kind === 'stale-quote' &&
+                (isApprovalSent || result.isApprovalSent)
+            ) {
+                return { kind: 'stale-quote', isApprovalSent: true }
             }
             return { kind: result.kind }
         },
