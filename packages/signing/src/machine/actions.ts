@@ -293,6 +293,9 @@ const buildSourceMetadata = (
         replacesTxId: isTransactionRequest(request)
             ? request.replacesTxId
             : undefined,
+        intentKey: isTransactionRequest(request)
+            ? request.intentKey
+            : undefined,
     }
 }
 

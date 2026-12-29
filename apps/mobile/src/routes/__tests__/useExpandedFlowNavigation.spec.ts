@@ -204,6 +204,20 @@ describe('useExpandedFlowNavigation', () => {
         expect(navigate).toHaveBeenCalledTimes(1)
     })
 
+    it('deep-links into the sync devices screen over the backup home when the flow is backup-sync-devices', () => {
+        consumeInitialExpandedFlowMock.mockReturnValue('backup-sync-devices')
+        const navigate = vi.fn()
+        const { result } = renderHook(() => useExpandedFlowNavigation(navigate))
+
+        result.current()
+
+        expect(navigate).toHaveBeenCalledWith('Settings', {
+            screen: 'CloudBackupSettings',
+            params: { screen: 'CloudBackupSyncDevices', initial: false },
+        })
+        expect(navigate).toHaveBeenCalledTimes(1)
+    })
+
     it('opens import options with the scanner up when the flow is recover-qr', () => {
         consumeInitialExpandedFlowMock.mockReturnValue('recover-qr')
         const navigate = vi.fn()
@@ -320,19 +334,23 @@ describe('useOnboardingExpandedFlowNavigation', () => {
         expect(setIsOnboardingMock).toHaveBeenCalledWith(true)
     })
 
-    it.each(['add-account', 'scan', 'camera-access', null, 'evil'])(
-        'ignores %s, which has no onboarding-stack destination',
-        flow => {
-            consumeInitialExpandedFlowMock.mockReturnValue(flow)
-            const navigate = vi.fn()
-            const { result } = renderHook(() =>
-                useOnboardingExpandedFlowNavigation(navigate),
-            )
+    it.each([
+        'add-account',
+        'scan',
+        'camera-access',
+        'backup-sync-devices',
+        null,
+        'evil',
+    ])('ignores %s, which has no onboarding-stack destination', flow => {
+        consumeInitialExpandedFlowMock.mockReturnValue(flow)
+        const navigate = vi.fn()
+        const { result } = renderHook(() =>
+            useOnboardingExpandedFlowNavigation(navigate),
+        )
 
-            result.current()
+        result.current()
 
-            expect(navigate).not.toHaveBeenCalled()
-            expect(setIsOnboardingMock).not.toHaveBeenCalled()
-        },
-    )
+        expect(navigate).not.toHaveBeenCalled()
+        expect(setIsOnboardingMock).not.toHaveBeenCalled()
+    })
 })

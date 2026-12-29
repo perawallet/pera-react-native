@@ -22,6 +22,7 @@ import {
     registerAlgorandAccountsAdapter,
     seedAuthority,
 } from '@test-utils/algorandAccountsAdapter'
+import { holdKeys, loseHeldKeys } from '@test-utils/heldKeys'
 import { QuantumDowngradeWarningSheet } from '@modules/rekey/components/QuantumDowngradeWarningSheet'
 
 const mockNavigate = vi.fn()
@@ -74,14 +75,18 @@ vi.mock('@modules/webview', () => ({
     useWebView: () => ({ pushWebView: vi.fn() }),
 }))
 
+const SOURCE_CHAINS: WalletAccount['chains'] = {
+    algorand: { address: 'SRC', keyPairId: 'src-key' },
+}
+
 const mockSourceAccount = {
-    chains: { algorand: { address: 'SRC' } },
+    chains: SOURCE_CHAINS,
     name: 'Source',
     custody: { kind: 'local', seed: null } as WalletAccount['custody'],
 }
 let mockHasSource = true
 const mockAuthAccount = {
-    chains: { algorand: { address: 'AUTH' } },
+    chains: { algorand: { address: 'AUTH', keyPairId: 'co-key' } },
     name: 'Auth',
     custody: { kind: 'local', seed: null } as WalletAccount['custody'],
 }
@@ -152,8 +157,10 @@ describe('useUndoRekeyConfirmScreen', () => {
         mockHasSource = true
         registerAlgorandAccountsAdapter()
         useAccountChainStateStore.getState().resetState()
+        holdKeys('src-key', 'co-key')
         seedAuthority('SRC', 'AUTH')
         mockSourceAccount.custody = { kind: 'local', seed: null }
+        mockSourceAccount.chains = SOURCE_CHAINS
         mockAuthAccount.custody = { kind: 'local', seed: null }
         mockSubmitAsync.mockReset()
         mockRequestBottomSheet.mockReset()
@@ -324,6 +331,7 @@ describe('useUndoRekeyConfirmScreen', () => {
 
     it('uses the destructive no-auth warning variant when the source will become no-auth', async () => {
         mockSourceAccount.custody = { kind: 'watch' }
+        mockSourceAccount.chains = { algorand: { address: 'SRC' } }
         mockRequestBottomSheet.mockReturnValueOnce(new Promise(() => {}))
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
@@ -337,6 +345,59 @@ describe('useUndoRekeyConfirmScreen', () => {
         )
         expect(contents.props.confirmVariant).toBe('destructive')
     })
+
+    it('uses the destructive no-auth warning when the own key of the source is gone', async () => {
+        loseHeldKeys()
+        mockRequestBottomSheet.mockReturnValueOnce(new Promise(() => {}))
+        const { result } = renderHook(() => useUndoRekeyConfirmScreen())
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+
+        const { contents } = mockRequestBottomSheet.mock.calls[0][0]
+        expect(contents.props.copy.titleKey).toBe(
+            'rekey.undo.no_auth_warning.title',
+        )
+        expect(contents.props.confirmVariant).toBe('destructive')
+    })
+
+    it.each([
+        ['a held co-signer can sign', () => {}, 'rekey.undo.warning.title'],
+        [
+            'its only held co-signer lost its key',
+            loseHeldKeys,
+            'rekey.undo.no_auth_warning.title',
+        ],
+    ])(
+        'warns about a shared source when %s',
+        async (_name, arrange, titleKey) => {
+            mockSourceAccount.custody = { kind: 'multisig' }
+            mockSourceAccount.chains = {
+                algorand: {
+                    address: 'SRC',
+                    native: {
+                        family: 'algorand',
+                        multisig: {
+                            version: 1,
+                            threshold: 2,
+                            addresses: ['AUTH', 'OTHER'],
+                        },
+                    },
+                },
+            }
+            arrange()
+            mockRequestBottomSheet.mockReturnValueOnce(new Promise(() => {}))
+            const { result } = renderHook(() => useUndoRekeyConfirmScreen())
+
+            await act(async () => {
+                result.current.handleConfirmPress()
+            })
+
+            const { contents } = mockRequestBottomSheet.mock.calls[0][0]
+            expect(contents.props.copy.titleKey).toBe(titleKey)
+        },
+    )
 
     it('shows the user-rejected toast and does not navigate when the signer cancels', async () => {
         const { DelegationError } =

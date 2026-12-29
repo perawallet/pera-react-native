@@ -19,6 +19,7 @@ import {
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import { SIGNING_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms/constants'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { UnknownEvmNetworkError } from '../../blockchain/utils/caip19'
 import { transactionDigest } from '../digests'
 import { createEvmPlannerAdapter, readEvmReviewTransaction } from '../adapter'
@@ -32,6 +33,7 @@ import {
     VIEM_TRANSFER_NONCE_2,
     createVectorKeyStore,
 } from './fixtures'
+import { EVM_SIGNING_SCHEME } from '../../signing-schemes'
 
 const KEY_PAIR_ID = 'kms-entry-1'
 
@@ -63,7 +65,7 @@ const unsigned = (
 const signature = (overrides?: Partial<Signature>): Signature => ({
     requestIndex: 0,
     signer: SENDER,
-    scheme: 'secp256k1',
+    scheme: EVM_SIGNING_SCHEME,
     bytes: new Uint8Array(65),
     ...overrides,
 })
@@ -92,7 +94,7 @@ describe('ethereumPlannerAdapter', () => {
                 {
                     requestIndex: 0,
                     signer: SENDER,
-                    scheme: 'secp256k1',
+                    scheme: EVM_SIGNING_SCHEME,
                     payload: transactionDigest(transaction),
                     devicePayload: hexToBytes(
                         serializeTransaction({
@@ -242,7 +244,10 @@ describe('ethereumPlannerAdapter', () => {
         ['two signatures', [signature(), signature()]],
         ['another request index', [signature({ requestIndex: 1 })]],
         ['another signer', [signature({ signer: TRANSFER.to as string })]],
-        ['another scheme', [signature({ scheme: 'ed25519' })]],
+        [
+            'another scheme',
+            [signature({ scheme: TEST_SIGNING_SCHEMES.ed25519 })],
+        ],
     ])('refuses %s', async (_label, signatures) => {
         await expect(assemble(unsigned(TRANSFER), signatures)).rejects.toThrow(
             'An EVM transaction takes exactly one secp256k1 signature, from its sender',

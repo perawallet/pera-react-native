@@ -39,6 +39,10 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
                 entry => entry?.address === address,
             ),
         ),
+    hdPathOn: (account: WalletAccount, chainId: string) =>
+        account.chains[chainId as keyof WalletAccount['chains']]
+            ? `${chainId} path of ${account.id}`
+            : undefined,
     accountChainOptions: (
         account: WalletAccount,
         isOn: (chainId: string) => boolean,
@@ -54,8 +58,25 @@ const descriptorOf = (id: string) => {
         id,
         family: entry.family,
         signing: {
-            schemes: ['scheme'],
-            derivationPaths: { scheme: () => 'm/0' },
+            schemes: [
+                {
+                    curve: 'ed25519',
+                    algorithm: 'eddsa',
+                    derivation: 'bip32-ed25519',
+                },
+            ],
+            hdPaths: [
+                {
+                    scheme: {
+                        curve: 'ed25519',
+                        algorithm: 'eddsa',
+                        derivation: 'bip32-ed25519',
+                    },
+                    purpose: 44,
+                    coinType: 9999,
+                    segments: [],
+                },
+            ],
             rawKeySchemes: [],
         },
     }
@@ -80,6 +101,7 @@ vi.mock('@modules/chain-ui', () => ({
             family === 'algorand'
                 ? { 12: 'compatibility.algorand_twelve_word' }
                 : undefined,
+        derivationPathHelpKey: family === 'evm' ? 'help.evm' : undefined,
     }),
 }))
 
@@ -113,6 +135,11 @@ const hdAccount = (
 const ROOT = hdAccount('root', 0, {
     algorand: { address: 'ALGO-ROOT' },
     ethereum: { address: '0xroot' },
+})
+
+const evmNote = (path: string) => ({
+    textKey: 'compatibility.evm',
+    derivationPath: { path, helpKey: 'help.evm' },
 })
 
 describe('usePassphraseReach', () => {
@@ -164,7 +191,10 @@ describe('usePassphraseReach', () => {
                     address: 'ethereum:0xroot',
                 },
             ],
-            compatibilityKeys: ['compatibility.algorand', 'compatibility.evm'],
+            compatibilityNotes: [
+                { textKey: 'compatibility.algorand' },
+                evmNote('ethereum path of root'),
+            ],
         })
     })
 
@@ -176,14 +206,14 @@ describe('usePassphraseReach', () => {
             usePassphraseReach({ address: 'ALGO-ROOT', wordCount: 24 }),
         )
 
-        expect(twelve.result.current.compatibilityKeys).toEqual([
-            'compatibility.algorand_twelve_word',
-            'compatibility.evm',
-        ])
-        expect(twentyFour.result.current.compatibilityKeys).toEqual([
-            'compatibility.algorand',
-            'compatibility.evm',
-        ])
+        expect(
+            twelve.result.current.compatibilityNotes.map(note => note.textKey),
+        ).toEqual(['compatibility.algorand_twelve_word', 'compatibility.evm'])
+        expect(
+            twentyFour.result.current.compatibilityNotes.map(
+                note => note.textKey,
+            ),
+        ).toEqual(['compatibility.algorand', 'compatibility.evm'])
     })
 
     it('is multi-network for an HD account enabled on Algorand alone, listing only that address', () => {
@@ -208,6 +238,25 @@ describe('usePassphraseReach', () => {
                 address: 'algorand:ALGO-SOLO',
             },
         ])
+        expect(result.current.compatibilityNotes).toEqual([
+            { textKey: 'compatibility.algorand' },
+            { textKey: 'compatibility.evm' },
+        ])
+    })
+
+    it("shows the path of the family's first chain the account is on", () => {
+        const onBase = hdAccount('on-base', 0, {
+            base: { address: '0xbase' },
+        })
+        mocks.accounts = [onBase]
+
+        const { result } = renderHook(() =>
+            usePassphraseReach({ address: '0xbase' }),
+        )
+
+        expect(result.current.compatibilityNotes[1]).toEqual(
+            evmNote('base path of on-base'),
+        )
     })
 
     it('lists a sibling at keyIndex 1 by its own addresses, not the root wallet account', () => {
@@ -229,6 +278,9 @@ describe('usePassphraseReach', () => {
             'algorand:ALGO-SIB',
             'ethereum:0xsib',
         ])
+        expect(result.current.compatibilityNotes[1]).toEqual(
+            evmNote('ethereum path of sibling'),
+        )
     })
 
     it('still names and lists a chain whose kill switch is on, since the words still control its funds', () => {
@@ -260,8 +312,8 @@ describe('usePassphraseReach', () => {
             usePassphraseReach({ address: 'ALGO-ROOT' }),
         )
 
-        expect(result.current.compatibilityKeys).toEqual([
-            'compatibility.algorand',
+        expect(result.current.compatibilityNotes).toEqual([
+            { textKey: 'compatibility.algorand' },
         ])
     })
 
@@ -282,7 +334,7 @@ describe('usePassphraseReach', () => {
             isMultiNetwork: false,
             networkNames: [],
             linkedAddresses: [],
-            compatibilityKeys: [],
+            compatibilityNotes: [],
         })
     })
 
@@ -327,7 +379,7 @@ describe('usePassphraseReach', () => {
             isMultiNetwork: false,
             networkNames: [],
             linkedAddresses: [],
-            compatibilityKeys: [],
+            compatibilityNotes: [],
         })
     })
 })

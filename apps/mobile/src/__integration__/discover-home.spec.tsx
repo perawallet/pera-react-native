@@ -396,6 +396,9 @@ describe('Flow: Discover home', () => {
 
     it('Given the legacy favorites are not imported yet, then the native home mounts the hidden importer once the directory settles', async () => {
         resetLegacyImportAttemptForTests()
+        useDiscoverFavoritesStore.setState({
+            legacyImport: { status: 'pending', attempts: 0 },
+        })
         useHandlers()
         renderHome()
 

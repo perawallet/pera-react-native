@@ -19,6 +19,7 @@ import {
     beforeAll,
     beforeEach,
 } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import {
     registerAlgorandRulesAs,
     seedAuthority,
@@ -303,9 +304,25 @@ describe('signPlannedGroups', () => {
         },
     )
 
+    it('signs a request whose scheme equals the key scheme without being the same object', async () => {
+        planning(transaction => [
+            {
+                ...planFromPayload(transaction)[0],
+                scheme: { ...TEST_SIGNING_SCHEMES.ed25519 },
+            },
+        ])
+
+        await run([neutralGroup()])
+
+        expect(sign).toHaveBeenCalledOnce()
+    })
+
     it("refuses a request in a scheme the account's key doesn't use", async () => {
         planning(transaction => [
-            { ...planFromPayload(transaction)[0], scheme: 'secp256k1' },
+            {
+                ...planFromPayload(transaction)[0],
+                scheme: TEST_SIGNING_SCHEMES.secp256k1,
+            },
         ])
 
         await expect(run([neutralGroup()])).rejects.toBeInstanceOf(

@@ -13,6 +13,7 @@
 import { generateUniqueId } from '@perawallet/wallet-core-shared'
 import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import { useWebView, toValidatedBrowserUrl } from '@modules/webview'
+import { toPeerHostLabel } from '@utils/peerDisplay'
 import { useSourceMetadataBadge } from '../SourceMetadataBadge/useSourceMetadataBadge'
 
 export const useSourceMetadataView = (
@@ -30,5 +31,5 @@ export const useSourceMetadataView = (
         pushWebView({ id: generateUniqueId(), url: validatedUrl })
     }
 
-    return { ...badge, handlePressUrl }
+    return { ...badge, urlLabel: toPeerHostLabel(metadata.url), handlePressUrl }
 }

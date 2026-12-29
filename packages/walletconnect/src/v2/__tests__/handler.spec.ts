@@ -2472,6 +2472,57 @@ describe('approving a proposal', () => {
     })
 })
 
+describe('several proposals on one pairing', () => {
+    const openTwo = async () => {
+        const harness = await openProposal({ origin: ORIGIN })
+        const first = harness.requireProposal()
+        await harness.propose(makeNextProposal())
+        const second = harness.requireProposal()
+        return { ...harness, first, second }
+    }
+
+    it('lets the others expire silently once one is approved', async () => {
+        const { walletKit, first, errors, registry } = await openTwo()
+        await first.approve([ADDRESS])
+
+        walletKit.emit('proposal_expire', { id: NEXT_PROPOSAL_ID })
+
+        expect(errors).toEqual([])
+        expect(walletKit.pairingDisconnect).not.toHaveBeenCalled()
+        await registry.teardown()
+    })
+
+    it('lets the others expire silently once one is declined', async () => {
+        const { walletKit, first, errors, registry } = await openTwo()
+        await first.reject()
+
+        walletKit.emit('proposal_expire', { id: NEXT_PROPOSAL_ID })
+
+        expect(errors).toEqual([])
+        await registry.teardown()
+    })
+
+    it('keeps the others answerable when the approval fails', async () => {
+        const { walletKit, first, second, store, registry } = await openTwo()
+        walletKit.approveSession.mockRejectedValueOnce(new Error('relay down'))
+        await expect(first.approve([ADDRESS])).rejects.toThrow('relay down')
+
+        await second.approve([ADDRESS])
+
+        expect(await store.list()).toHaveLength(1)
+        await registry.teardown()
+    })
+
+    it('answers every one when all are declined together', async () => {
+        const { walletKit, first, second, registry } = await openTwo()
+
+        await Promise.all([first.reject(), second.reject()])
+
+        expect(walletKit.rejectSession).toHaveBeenCalledTimes(2)
+        await registry.teardown()
+    })
+})
+
 describe('approving a proposal that asks for empty signatures', () => {
     it('approves the method without listing it as a permission', async () => {
         const { walletKit, requireProposal, registry } = await openProposal({

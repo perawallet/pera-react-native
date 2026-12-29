@@ -12,14 +12,14 @@ Arbitrum, Avalanche, Polygon and Optimism are chains of the `evm` family, all bu
 
 Each chain ships a `ChainModule` (`packages/chain-contract/src/models/module.ts`):
 
-| Field                    | Holds                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `descriptor`             | Id, family, networks and their CAIP-2 ids, signing schemes, URI schemes, `enabledByDefault` |
-| `capabilityDefaults`     | A boolean for every capability: the build layer before env overrides                        |
-| `supportedCapabilities`  | Every capability the chain has code for; no override can switch on any other                |
-| `capabilityRestrictions` | The developer modes a capability is off in                                                  |
-| `register(ctx)`          | Adds the chain's adapter to every feature registry it implements                            |
-| `remoteConfigDefaults`   | Chain remote-config keys and no-fetch defaults; names are a wire contract, never change     |
+| Field                    | Holds                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `descriptor`             | Id, family, networks and their CAIP-2 ids, signing schemes, HD paths, URI schemes, `enabledByDefault` |
+| `capabilityDefaults`     | A boolean for every capability: the build layer before env overrides                                  |
+| `supportedCapabilities`  | Every capability the chain has code for; no override can switch on any other                          |
+| `capabilityRestrictions` | The developer modes a capability is off in                                                            |
+| `register(ctx)`          | Adds the chain's adapter to every feature registry it implements                                      |
+| `remoteConfigDefaults`   | Chain remote-config keys and no-fetch defaults; names are a wire contract, never change               |
 
 `register` receives a `ChainContext`: the current scope, the chain's endpoints, its Pera backend and
 services, request timeouts and the KMS. How endpoints and the Pera backend reach a chain is in
@@ -35,6 +35,60 @@ namespace.
 `enabledByDefault` decides whether a new account is enabled on the chain without being asked: on
 create, and as the family's fallback when an import or watch finds no activity. A new EVM chain
 starts at `false`.
+
+## Per-family types
+
+Data only one family reads is a union with one member per family, told apart by `family`. Each is
+declared as `ChainFamilyUnion<'slot'>` (`packages/chain-contract/src/models/family.ts`), and the
+contract writes none of the members:
+
+| Slot              | Union                  | Fields shared code can read |
+| ----------------- | ---------------------- | --------------------------- |
+| `networkRef`      | `NativeNetworkRef`     |                             |
+| `accountNative`   | `ChainAccountNative`   |                             |
+| `holdingNative`   | `ChainHoldingNative`   |                             |
+| `assetData`       | `ChainAssetData`       |                             |
+| `submissionData`  | `ChainSubmissionData`  |                             |
+| `accountState`    | `AccountChainState`    | `authAddress`               |
+| `transactionData` | `ChainTransactionData` |                             |
+| `paymentData`     | `ChainPaymentData`     |                             |
+| `actionData`      | `ChainActionData`      | `action`, `sender`          |
+
+A family fills every slot in its package's `src/family.ts`, which the package's `index.ts` imports:
+
+```ts
+type ExampleFamily = DefineChainFamily<{
+    networkRef: { genesisHash: string }
+    // ...the other eight slots
+}>
+
+declare module '@perawallet/wallet-core-chain-contract' {
+    interface ChainFamilyMembers {
+        example: ExampleFamily
+    }
+}
+```
+
+A slot the family has nothing to add to is `NoFamilyData`. One it doesn't have at all is `never`,
+which leaves the family out of that union.
+
+What a program sees depends on which chain packages it loads. A generic package can't import one, so
+it sees each family as `family` plus the fields in the table: it never builds a member, and asks the
+chain's adapter for anything else. The apps load the packages, so they see every field. A program that
+only imports a chain package's subpaths, like the conformance harnesses and the benchmarks, never
+loads its entry, so its tsconfig lists that package's `src/family.ts` in `include` or it fails to
+type-check.
+
+`accountNative`, `holdingNative`, `assetData`, `submissionData` and `accountState` are stored as
+JSON, so they hold plain JSON values, plus `Decimal` in every one but `accountNative`. Never a
+`bigint`: `JSON.stringify` throws on it.
+
+This is only for data one family reads. A union every chain reads the same way, such as
+`TransactionIntent` or `TransactionSummary`, stays chain-neutral and is told apart by `kind` or
+`type`, and data nothing outside its chain reads, such as a transaction's `payload`, stays `unknown`.
+
+`packages/chain-solana` declares Solana's members and nothing else: `solana` isn't a `ChainFamily`,
+and no app depends on it.
 
 ## Test networks in totals
 
@@ -120,8 +174,9 @@ capability on as safely as off.
 App code never branches on a chain; it asks the chain's UI for a slot. `ChainUi`
 (`apps/mobile/src/modules/chain-ui/types.ts`) is one family's set: `transactionDetails`,
 `assetDetails`, `collectibleDetails`, `sendConfirmation`, `customNode`, `familyLabel`,
-`accountOptions`, `watchAccountCopy`, `wrongNetworkAddress`, `passphraseCompatibilityKey` and
-`addressSearchPlaceholder`. Each slot is optional, and a reader handles its absence.
+`accountOptions`, `watchAccountCopy`, `wrongNetworkAddress`, `passphraseCompatibilityKey`,
+`derivationPathHelpKey` and `addressSearchPlaceholder`. Each slot is optional, and a reader handles
+its absence.
 
 A single chain may replace only the slots in `ChainUiOverride` (`assetDetails`, `collectibleDetails`,
 `sendConfirmation`, `customNode`, `accountOptions`), since only their readers always hold a chain id.
@@ -246,14 +301,21 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 **Contract**
 
 - [ ] `packages/chain-contract/src/models/identity.ts`: append to `CHAIN_IDS` and `CHAIN_FAMILIES`
-      (append only: a contact's backup record is keyed on its first family in this order), and add a
-      `NativeNetworkRef` member. Update the exact unions in `src/models/__tests__/identity.test-d.ts`.
-- [ ] `packages/chain-contract/src/models/domain.ts`: a member for the family in every family-keyed
-      union, and a `SigningScheme` if it signs on a new curve.
+      (append only: a contact's backup record is keyed on its first family in this order). Update the
+      exact unions in `src/models/__tests__/identity.test-d.ts`.
+- [ ] `packages/chain-<id>/src/family.ts`: the family's [per-family types](#per-family-types).
+- [ ] The chain's signing schemes: curve, signature algorithm and derivation, declared once in the
+      package's `src/signing-schemes.ts`. Add to `SigningCurve`, `SignatureAlgorithm` or
+      `DerivationScheme` in `domain.ts` only if the chain needs a new value. The KMS's
+      `createKmsCore.ts` needs a branch for a new derivation, and another for a new curve and
+      algorithm pair so it can import a raw key.
+- [ ] The HD paths a wallet seed reaches the chain on, with the gap and index limits each walk stops
+      at, declared in the package's `src/hd-path.ts`. The first path is the one new accounts derive
+      on.
 - [ ] `packages/site-safety/src/addresses.ts`: the family's row in `LISTED_ADDRESS_FORMATS`, the
       address shape the phishing list keeps and whether letter case counts in it.
 - [ ] `packages/shared/src/utils/redaction.ts`: the family's address format in `ADDRESS_FORMATS`, so
-      its addresses stay out of error summaries.
+      its addresses stay out of the logs.
 
 **The package**
 
@@ -263,8 +325,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       its dependencies.
 - [ ] The module's `supportedCapabilities`, and an adapter for every registry `CAPABILITY_ADAPTERS`
       lists against each of them.
-- [ ] A new curve: a keystore shim under `extensions/provider/src/keystore/shims/` and a library-seam
-      rule like `lanekeep/rules/secp256k1-library-seam.ts`. See [Security](SECURITY.md#evm).
+- [ ] A new curve or derivation: a keystore shim under `extensions/provider/src/keystore/shims/`
+      (see [where derived keys live](SECURITY.md#where-derived-keys-live)). A new curve also needs a
+      library-seam rule like [the secp256k1 one](SECURITY.md#evm).
 
 **Config and build**
 
@@ -311,7 +374,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       the test shards and `e2e/tools/affected_flows.py` pick up `packages/chain-*` on their own.
 - [ ] The family's SDK in `CHAIN_SDK_OWNERS`
       (`packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`), which fails until
-      every chain package owns one.
+      every chain package owns one. A package that only declares types goes in
+      `TYPES_ONLY_CHAIN_PACKAGES` instead, which keeps it out of every `package.json`'s runtime
+      dependencies, and leaves that set when it gets its SDK.
 - [ ] `apps/mobile/src/test-utils/` fixtures and the package's MSW handlers, and integration specs in
       `apps/mobile/src/__integration__/` that enable the chain. `capability-parity.spec.ts` must pass
       with it enabled.

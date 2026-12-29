@@ -94,6 +94,7 @@ const mocks = vi.hoisted(() => {
         applyLaunchAccountPreference: vi.fn(),
         hydrateAccountChainStates: vi.fn(),
         backfillAccountRecords: vi.fn(),
+        requireNewPinIfLost: vi.fn(async () => undefined),
         reconcileAccountsAndKeys: vi.fn(),
         restartApp: vi.fn(),
     }
@@ -139,6 +140,10 @@ vi.mock('@tanstack/query-async-storage-persister', () => ({
 vi.mock('expo-splash-screen', () => ({
     hideAsync: vi.fn(),
     preventAutoHideAsync: vi.fn(),
+}))
+
+vi.mock('../bootstrap/requireNewPinIfLost', () => ({
+    requireNewPinIfLost: mocks.requireNewPinIfLost,
 }))
 
 vi.mock('../providers/QueryProvider', () => ({
@@ -299,6 +304,27 @@ describe('useAppBootstrap', () => {
         )
     })
 
+    it('looks for a lost PIN only once the keystore migrations are done', async () => {
+        const maintenance = Promise.withResolvers<unknown>()
+        mocks.runKeystoreMaintenance.mockReturnValue(maintenance.promise)
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(mocks.requireNewPinIfLost).not.toHaveBeenCalled()
+
+        maintenance.resolve({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
+            failedDecodeIds: [],
+        })
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(mocks.requireNewPinIfLost).toHaveBeenCalledOnce()
+    })
+
     it('tells the reconciliation how many keystore records could not be decoded', async () => {
         mocks.runKeystoreMaintenance.mockResolvedValue({
             repair: { repaired: 0, failed: 0 },
@@ -365,6 +391,78 @@ describe('useAppBootstrap', () => {
 
         expect(rafSpy).toHaveBeenCalled()
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens the keystore and the database, but not passkey autofill, while platform services still initialize', async () => {
+        let finishInitialize: () => void = () => {}
+        mocks.provider.initialize.mockReturnValue(
+            new Promise(resolve => {
+                finishInitialize = () =>
+                    resolve({ notifications: Promise.resolve({}) })
+            }),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+        expect(mocks.provider.initialize).toHaveBeenCalledOnce()
+        expect(mocks.runKeystoreMaintenance).toHaveBeenCalledOnce()
+        expect(mocks.initializeDatabase).toHaveBeenCalledOnce()
+        expect(mocks.seedNativeAssets).toHaveBeenCalledOnce()
+        expect(mocks.runPasskeyAutofillBootstrap).not.toHaveBeenCalled()
+        expect(result.current.bootstrapped).toBe(false)
+
+        await act(async () => {
+            finishInitialize()
+            await vi.advanceTimersByTimeAsync(0)
+        })
+        expect(mocks.runPasskeyAutofillBootstrap).toHaveBeenCalledOnce()
+        expect(result.current.bootstrapped).toBe(true)
+    })
+
+    it('binds the outcome sink before reporting a keystore that failed during the wait', async () => {
+        mocks.provider.initialize.mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 1000))
+            return { notifications: Promise.resolve({}) }
+        })
+        mocks.runKeystoreMaintenance.mockRejectedValue(
+            new mocks.KeystoreHydrationError(['a']),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.bindMigrationOutcomeSink).toHaveBeenCalledOnce()
+        expect(result.current.initError).toBe('keystore')
+    })
+
+    it('keeps the splash and the message of a database upgrade back until the language is known', async () => {
+        mocks.provider.initialize.mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 1000))
+            return { notifications: Promise.resolve({}) }
+        })
+        mocks.initializeDatabase.mockImplementation(
+            (_database: unknown, options: { onUpgradeStart: () => void }) => {
+                options.onUpgradeStart()
+                return new Promise(() => {})
+            },
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(999)
+        })
+        expect(result.current.isUpdatingData).toBe(false)
+        expect(SplashScreen.hideAsync).not.toHaveBeenCalled()
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1)
+        })
+        expect(result.current.isUpdatingData).toBe(true)
+        expect(SplashScreen.hideAsync).toHaveBeenCalledOnce()
     })
 
     it('hides the splash onto the loading view when an init step never settles', async () => {
@@ -525,6 +623,10 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.bootstrapped).toBe(false)
         expect(result.current.initError).toBe('keystore')
+
+        act(() => result.current.retryBootstrap())
+
+        expect(mocks.restartApp).toHaveBeenCalledOnce()
     })
 
     it('reports a keystore initError when sealed records have no readable master key', async () => {

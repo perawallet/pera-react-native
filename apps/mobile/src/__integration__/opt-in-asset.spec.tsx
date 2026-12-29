@@ -112,7 +112,7 @@ const OptInHost = ({
             if (maxFee === undefined) return
             optIn({
                 sender: addressOf(sender),
-                assetId: BigInt(assetId),
+                assetId,
                 maxFee,
             }).catch(error => onRejected?.(error))
         })
@@ -158,7 +158,7 @@ const OptOutHost = ({
             if (maxFee === undefined) return
             optOut({
                 sender: addressOf(sender),
-                assetId: BigInt(accountBalance.assetId),
+                assetId: accountBalance.assetId,
                 creator,
                 maxFee,
             })
@@ -459,7 +459,7 @@ describe('Flow: Opt out of an asset', () => {
         )
     })
 
-    it('Given the sender holds zero of the asset, when the user approves opt-out, then a zero-amount asset transfer with closeAssetTo=creator is POSTed to algod', async () => {
+    it('Given the sender holds zero of the asset, when the user approves opt-out, then a zero-amount asset transfer with closeAssetTo=sender is POSTed to algod', async () => {
         const accountBalance: AssetWithAccountBalance = {
             assetId: USDC_TEST_ASSET_ID,
             asset: USDC_TEST_ASSET,

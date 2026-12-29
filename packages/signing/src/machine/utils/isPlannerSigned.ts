@@ -11,6 +11,7 @@
  */
 
 import {
+    isSameSigningScheme,
     transactionPlanners,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
@@ -43,7 +44,9 @@ export const isPlannerSigned = (
         return group.data.transactions.every(transaction =>
             planner
                 .plan(transaction)
-                .every(request => request.scheme === credential.scheme),
+                .every(request =>
+                    isSameSigningScheme(request.scheme, credential.scheme),
+                ),
         )
     } catch {
         return false

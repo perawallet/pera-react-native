@@ -89,14 +89,19 @@ Needs: a physical device with camera permission granted, and a second screen or 
 
 **Cloud Backup restore by QR, then Confirm Backup Key**
 
-- Do: on a device with Cloud Backup on, Settings > Cloud Backup > "Sync with other devices", choose and re-enter a
-  6-digit one-time code (it is not the PIN), and the QR appears. On a
-  wiped device, Import Wallet > "Recover from Cloud Backup" > "Scan QR Code" > "Open Camera", scan it, enter the
-  one-time code, then the PIN, and pick accounts in "Choose accounts to restore".
+- Do: on a device with Cloud Backup on (old), Settings > Cloud Backup > "Sync with other devices" and enter the PIN.
+  On a wiped device (new), Import Wallet > "Recover from Cloud Backup" > "Scan QR Code" > "Open Camera" and scan the
+  old one's QR. On the old one, "Scan new device" and scan the new one's QR. Type the old one's code on the new one
+  ("Enter the code"), then the new one's code on the old one. Tap "Scan the last code" on the new one, scan, enter the
+  PIN and pick accounts in "Choose accounts to restore".
 - Check: the accounts restore. Settings > Cloud Backup then warns "Confirm you’ve saved your backup key", and
   completing it shows "Backup key confirmed". The passphrase-and-key restore from Welcome on a wiped wallet is
   checked in the same run.
-- Needs: `enable_cloud_backup` on.
+- Also: run it once with the browser extension as the old device: "Sync with other devices" in the popup opens a full
+  tab, and "Done" there ends on "All done on this device". Then mix versions with 8.0.2 on one side. 8.0.2 scanning
+  the new QR shows "Update Pera to continue". The new build scanning an 8.0.2 sync QR shows "Update Pera on your other
+  device" and never asks for a code.
+- Needs: `enable_cloud_backup` on, and an 8.0.2 install for the mixed-version pass.
 - Money: none.
 - Runs: undecided.
 

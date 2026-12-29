@@ -48,7 +48,9 @@ const backupChainEntriesOf = (account: WalletAccount): BackupChainEntry[] =>
 export const accountBackupAddresses = (account: WalletAccount): string[] =>
     backupChainEntriesOf(account).map(({ entry }) => entry.address)
 
-const WATCH_KINDS: ReadonlySet<string> = new Set([BackupAccountType.watch])
+export const WATCH_KINDS: ReadonlySet<string> = new Set([
+    BackupAccountType.watch,
+])
 
 export const KEYLESS_KINDS: ReadonlySet<string> = new Set([
     BackupAccountType.watch,

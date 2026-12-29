@@ -167,6 +167,9 @@
                 "title": "Cihazınızın kilidini açın",
                 "body": "Bu cihaz kilitliyken Pera cüzdanlarınızın anahtarlarını okuyamaz. Cihazınızın kilidini açın, ardından “Tekrar dene”ye dokunun.\n\nUygulamayı silmeyin veya yeniden yüklemeyin ve verilerini temizlemeyin: cüzdanlarınızın anahtarları bu cihazda saklanır ve kaybolabilir."
             },
+            "pin_lost": {
+                "prompt": "Yeni bir PIN belirlemek için kimliğini doğrula"
+            },
             "keystore_missing": {
                 "title": "Cüzdan anahtarları bulunamadı",
                 "body": "Cüzdanlarının kilidini açan anahtar bu cihazda yok. Bu, yeni bir telefona geçtikten sonra olabilir. Uygulamayı silme, yeniden yükleme ve verilerini temizleme.\n\nPera eski telefonunda hâlâ açılıyorsa o telefonu sakla, sıfırlama ve kurtarma passphrase’lerini görüp not almak için kullan.",
@@ -358,6 +361,11 @@
             "body_recover_duplicate": "Bu hesap cüzdanında zaten var.",
             "title_timeout": "Çok uzun sürdü",
             "body_timeout": "İstek zamanında tamamlanmadı. Ağını kontrol et ve tekrar dene."
+        },
+        "open_site": {
+            "title": "Bu site açılsın mı?",
+            "body": "Bu bağlantı, bir Pera sitesi olmayan {{host}} adresini açar. Yalnızca siteyi tanıyor ve güveniyorsan devam et.",
+            "confirm": "Siteyi aç"
         },
         "select_chain": {
             "title": "Bu adres hangi blokzincirde?"
@@ -753,6 +761,13 @@
         "backup_warning_cancel": "Hayır, hesabı koru",
         "remove_rekey_error_title": "Hesap kaldırılamıyor",
         "remove_rekey_error_message": "Bu hesabı, ona rekey yapılmış {{count}} hesabı kaldırmadan kaldıramazsın",
+        "remove_dependents_checking_title": "Rekey yapılmış hesaplar kontrol ediliyor",
+        "remove_dependents_checking_body": "Bu birkaç saniye sürer.",
+        "remove_dependents_title_one": "{{count}} hesap bu hesaba rekey yapılmış",
+        "remove_dependents_title_other": "{{count}} hesap bu hesaba rekey yapılmış",
+        "remove_dependents_body": "Bu hesaba rekey yapılmış hesaplar için yalnızca bu hesap imzalayabilir. Kurtarma passphrase’inin veya özel anahtarının bir kopyası olmadan kaldırırsan o hesaplardaki fonlara erişimi de kalıcı olarak kaybedersin.",
+        "remove_dependents_unverified_title": "Rekey yapılmış hesaplar kontrol edilemedi",
+        "remove_dependents_unverified_body": "Pera, başka hesapların bu hesaba rekey yapılıp yapılmadığını ağa soramadı. Varsa, fonlarına erişmek için bu hesabın kurtarma passphrase’i veya özel anahtarı gerekir.",
         "view_private_key": "Özel anahtarı görüntüle",
         "networks_title": "Ağlar",
         "enable_network": "Etkinleştir",
@@ -796,7 +811,9 @@
         "rekey_signer_shared": "Paylaşılan hesap",
         "rekey_signer_quantum": "Quantum hesabı",
         "type_no_auth": "Yetki yok",
-        "type_unknown": "Bilinmeyen hesap"
+        "type_unknown": "Bilinmeyen hesap",
+        "derivation_path": "Türetme yolu",
+        "derivation_path_help_evm": "Kurtarma passphrase’ini içe aktardıktan sonra başka bir cüzdan bu hesabın 0x adresini göstermezse, adresi orada bulmak için bu yolu kullan. Her cüzdan yol belirlemene izin vermez. Bu yol gizli değildir ve passphrase’inin bir parçası değildir."
     },
     "account_type_info": {
         "standard_title": "Algo25 hesabı",
@@ -852,7 +869,7 @@
         },
         "compatibility": {
             "title": "Bu passphrase’i başka cüzdanlarda kullanmak",
-            "evm": "Ethereum uyumlu ağlar: MetaMask, Uniswap veya Rabby gibi standart BIP39 cüzdanları bu kelimeleri içe aktarabilir ve ilk hesabının adresi aynı olur. İçe aktardıktan sonra yalnızca bu ilk adresi görebilirsin. Bazı cüzdanlar diğer adreslerini kullanıldıktan sonra gösterir; bazılarında ise onları manuel olarak eklemen gerekir. Adresler, Pera’da oluşturduğun sırayla görünür.",
+            "evm": "Ethereum uyumlu ağlar: MetaMask, Uniswap veya Rabby gibi standart BIP39 cüzdanları bu kelimeleri içe aktarabilir ve ilk hesabının adresi aynı olur. Bu Universal Wallet’teki diğer hesaplar orada görünmeyebilir, çünkü birçok cüzdan onlar için farklı bir türetme yolu kullanır. Bu kelimeler o hesapları kontrol etmeye devam eder. Birini başka bir cüzdanda açmak için o cüzdanın yolu belirlemene izin vermesi gerekir. Bir hesabın yolunu görmek için Pera’da hesabın seçeneklerini aç ve Ethereum uyumlu bir ağı genişlet.",
             "algorand": "Algorand: Pera’da ve 24 kelimelik Algorand HD cüzdanlarını destekleyen diğer cüzdanlarda çalışır. 25 kelimelik eski Algorand cüzdanları bunu içe aktaramaz.",
             "algorand_twelve_word": "Algorand: Pera’da çalışır. Diğer Algorand cüzdanları yalnızca 24 kelimelik passphrase kabul ediyor olabilir; bu yüzden bir cüzdana güvenmeden önce 12 kelimeyi desteklediğini kontrol et. 25 kelimelik eski Algorand cüzdanları bunu içe aktaramaz.",
             "warning": "Bu kelimelere sahip olan herkes tüm ağlardaki fonlarını kontrol eder. Onları asla bir web sitesine girme ve kimseyle paylaşma."
@@ -966,7 +983,8 @@
     "camera_tab": {
         "account_imported_title": "Hesap içe aktarıldı",
         "backup_restored_title": "Yedekleme geri yüklendi",
-        "body": "Bu sekmeyi kapatıp eklentiye dönebilirsin."
+        "body": "Bu sekmeyi kapatıp eklentiye dönebilirsin.",
+        "device_synced_title": "Bu cihazdaki işlem tamam"
     },
     "paste_link": {
         "title": "Bağlantı yapıştır",
@@ -1110,15 +1128,21 @@
         },
         "sync_devices": {
             "title": "Diğer cihazlarla eşitle",
-            "description": "Bu QR kodunu diğer cihazınla tara, sonra eşitlemeye başlamak için az önce belirlediğin kodu gir.",
-            "warning": "Bu QR kodunun fotoğrafı yeterli zamanla kırılabilir. Kimsenin fotoğrafını çekmesine izin verme ve 6 haneli kodunu paylaşma.",
+            "offer_description": "Yeni cihazında, bir yedeklemeyi QR kodu tarayarak geri yüklemeyi seç, ardından bu kodu tara.",
+            "offer_button": "Yeni cihazı tara",
+            "no_camera_hint": "Cihazlarından birinde kamera yoksa, yeni cihazda yedekleme ifaden ve şifreleme anahtarınla geri yükle.",
+            "code_title": "Bu kodu yeni cihazına gir",
+            "code_description": "Sonra yeni cihazının gösterdiği 6 haneli kodu yaz. Yalnızca o cihaz seninse ve önündeyse devam et.",
+            "code_error": "Bu kod eşleşmiyor. Yeni cihazından kontrol et ve tekrar dene.",
+            "reply_title": "Bunu yeni cihazınla tara",
+            "reply_description": "Bu son QR kodu kurulumu tamamlar. Yalnızca az önce onayladığın cihazda çalışır.",
+            "mismatch_title": "Kodlar eşleşmiyor",
+            "mismatch_body": "Hiçbir şey gönderilmedi. Başka bir cihaz yedeklemeni ele geçirmeye çalışıyor olabilir. Baştan başla ve yalnızca kendi cihazlarında gösterilen kodları tara.",
+            "restart_button": "Baştan başla",
+            "invalid_request_body": "Yeni cihazında gösterilen QR kodunu tara.",
+            "wrong_attempt_title": "Bu QR kodu başka bir denemeye ait",
+            "wrong_attempt_body": "Yeni cihazında baştan başla ve burada gösterilen ilk QR kodunu tara.",
             "error": "Bu cihazda eşitleme QR kodu oluşturulamadı."
-        },
-        "encryption_code": {
-            "setup_title": "Tek kullanımlık kod",
-            "confirm_title": "Kodunu tekrar gir",
-            "setup_description": "Bu 6 haneli kod yalnızca bu QR kodunu korur; Pera PIN kodun değildir. Kimseyle paylaşma, taramadan sonra diğer cihazda bu kodu gireceksin.",
-            "confirm_description": "Onaylamak için aynı 6 haneyi tekrar gir."
         },
         "accounts": {
             "title": "Hesaplar",
@@ -1322,7 +1346,19 @@
             "invalid_qr_body": "Diğer cihazında “Diğer cihazlarla eşitle” seçeneğinin gösterdiği kodu tara.",
             "unsupported_version_title": "Devam etmek için Pera’yı güncelle",
             "unsupported_version_body": "Bu QR kodu, Pera’nın daha yeni bir sürümüyle oluşturulmuş.",
-            "code_description": "QR kodunu gösteren cihazda oluşturulan tek kullanımlık kodu gir, Pera PIN kodunu değil."
+            "code_description": "Diğer cihazında gösterilen kodu yaz. Bu, Pera PIN kodun değil.",
+            "request_title": "Bunu diğer cihazına göster",
+            "request_description": "Diğer cihazında “Yeni cihazı tara” seçeneğine dokun ve bu QR kodunu tara. Ardından 6 haneli bir kod gösterir.",
+            "request_button": "Kodu gir",
+            "check_title": "Bu kodu diğer cihazına gir",
+            "check_description": "Yalnızca diğer cihazın kodu kabul edip yeni bir QR kodu gösterdiğinde devam et. Kabul etmezse orada yazdığını kontrol et ya da burada “Kodu tekrar gir” seçeneğine dokun. Hiçbir şey gönderilmediğini söylüyorsa her iki cihazda da baştan başla.",
+            "check_button": "Son kodu tara",
+            "check_retry_button": "Kodu tekrar gir",
+            "restart_button": "Baştan başla",
+            "wrong_attempt_title": "Bu QR kodu başka bir denemeye ait",
+            "wrong_attempt_body": "Her iki cihazda da baştan başla.",
+            "outdated_version_title": "Diğer cihazındaki Pera’yı güncelle",
+            "outdated_version_body": "Bu QR kodu, Pera’nın daha eski bir sürümüyle oluşturulmuş. Kodu gösteren cihazda Pera’yı güncelle, sonra tekrar dene."
         },
         "intro": {
             "badge": "BULUT YEDEKLEME",
@@ -1554,6 +1590,7 @@
             "body": "Bir şeyler ters gitmiş görünüyor. Tekrar dene ve sorun devam ederse destek ekibiyle iletişime geç.",
             "generic": "Bu hesap işlenirken bir hata oluştu.",
             "no_hd_wallet": "Bu hesap için Universal Wallet bulunamadı.",
+            "authority_cannot_sign": "Seçtiğin hesap bu cihazda imzalayamıyor, bu yüzden hiçbir şey değiştirilmedi. Başka bir hesap seç.",
             "token_unreadable": "Pera bu tokenın bilgilerini okuyamadı. Adresi kontrol et ve tekrar dene.",
             "storage_unavailable": "Pera kayıtlı hesaplarını okuyamadı, bu yüzden şu an yeni bir hesap kaydedemiyor. Pera’yı kapatıp yeniden aç ve tekrar dene."
         },
@@ -1862,6 +1899,10 @@
             "body": "İşlemin gönderildi ve hâlâ onaylanıyor. Tekrar göndermene gerek yok.",
             "check_button": "Tekrar kontrol et"
         },
+        "auto_funding_off_pending": {
+            "title": "Otomatik fonlama hâlâ açık olabilir",
+            "body": "Otomatik fonlamanın kapatıldığını henüz doğrulayamadık. Emin olmak için birkaç dakika sonra tekrar kapat."
+        },
         "service_unavailable": {
             "title": "Pera Card geçici olarak kullanılamıyor",
             "body": "Lütfen birkaç dakika sonra tekrar dene.",
@@ -1962,6 +2003,17 @@
             "issuance_tax_id_title": "Vergi kimlik numaranı ekle",
             "issuance_tax_id_body": "Vergi kimlik numaranı eklediğinde kartın oluşturulabilir.",
             "issuance_tax_id_button": "Vergi numarası ekle"
+        },
+        "remove_funding_account": {
+            "title": "Otomatik fonlama hâlâ açık",
+            "body": "Kartın, sen kaldırdıktan sonra da bu hesaptan çekmeye devam edebilir ve hesap olmadan bunu kapatamazsın. Önce otomatik fonlama kapatılsın mı?",
+            "unchecked_title": "Otomatik fonlama kontrol edilemedi",
+            "unchecked_body": "Bir kartın bu hesaptan hâlâ çekim yapıp yapamadığını kontrol edemedik. Yapabiliyorsa hesabı kaldırdıktan sonra da çekmeye devam eder. Önce otomatik fonlamanın kapalı olduğundan emin olmak ister misin?",
+            "other_network_body": "{{network}} üzerindeki otomatik fonlama yalnızca {{network}} seçiliyken kapatılabilir. Önce {{network}} ağına geç, sonra bu hesabı kaldır. Şimdi kaldırırsan bir kart bu hesaptan çekmeye devam edebilir.",
+            "other_network_unchecked_body": "{{network}} üzerindeki otomatik fonlamayı kontrol edemedik. Orada açıksa yalnızca {{network}} seçiliyken kapatılabilir. Kontrol etmek için {{network}} ağına geç, sonra bu hesabı kaldır. Şimdi kaldırırsan ve açıksa bir kart bu hesaptan çekmeye devam edebilir.",
+            "confirm": "Kapat ve kaldır",
+            "remove_anyway": "Yine de kaldır",
+            "cancel": "İptal"
         },
         "rewards": {
             "navigation_title": "Ödüller",
@@ -3504,6 +3556,7 @@
             "unlock_title": "PIN kodunu gir",
             "change_old_title": "Eski 6 haneli PIN\nkodunu gir",
             "matches_duress_pin": "Yeni PIN’in zorlama PIN’inden farklı olmalı.",
+            "record_unreadable": "Bu cihazda kayıtlı PIN bozulmuş, bu yüzden Pera girdiğin PIN’i kontrol edemiyor. Bu, hatalı deneme sayılmaz. Uygulamayı silme ve destek ekibiyle iletişime geç.",
             "logging_in": "Giriş yapılıyor",
             "unlock_stalled": "Bu işlem normalden uzun sürüyor. Pera’yı yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç."
         },
@@ -3534,6 +3587,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Aynı tutar tekrar gönderilsin mi?",
+            "body": "Bu tutarı bu adrese zaten gönderdin ve o işlem henüz onaylanmadı. Hâlâ gerçekleşebilir. Tekrar gönderirsen ikisi de gerçekleşebilir.",
+            "landed_body": "Bu tutarı bu adrese zaten gönderdin ve işlem gerçekleşti. Tekrar gönderirsen alıcı bu tutarı iki kez alır.",
+            "confirm": "Tekrar gönder"
+        },
         "discard": {
             "title": "Bu işlem silinsin mi?",
             "body": "Girdiğin tutar ve alıcı kaybolacak.",
@@ -3777,6 +3836,7 @@
             "remove_all_accounts": "Tüm verileri sil ve çıkış yap",
             "remove_title": "Tüm verileri sil",
             "remove_message": "Kayıtlı hesapların da dahil olmak üzere cüzdandaki tüm verileri silmek üzeresin. Onaylamadan önce hesap passphrase’lerini başka bir yerde sakladığından emin ol. Aksi hâlde hesaplarını geri yükleyemezsin. Devam etmek istediğinden emin misin?",
+            "remove_unimported_warning": "Bu cihazda Pera’nın önceki sürümünden kalan ve içe aktarılmamış olabilecek cüzdanlar da var. Bunlar da silinecek. Onları korumak için önce içe aktar veya kurtarma passphrase’lerinin sende olduğundan emin ol.",
             "remove_confirm": "Evet, tüm hesapları sil ve çıkış yap",
             "remove_cancel": "Kalsın",
             "remove_success_title": "Verilerin başarıyla silindi",
@@ -4761,6 +4821,7 @@
         "quote": {
             "refreshed_title": "Teklif yenilendi",
             "refreshed_body": "O teklifin süresi dolmuştu, bu yüzden yeni bir kur aldık. Kontrol edip yeniden onayla.",
+            "refreshed_after_approval_body": "Token onayın tamamlandı, ancak onaylanırken teklifin süresi doldu. Yeni kuru kontrol edip yeniden onayla.",
             "rate": "Kur",
             "price_impact": "Fiyat etkisi",
             "slippage_tolerance": "Kayma toleransı",
@@ -4807,8 +4868,14 @@
             "simulation_refused_single_body": "Pera bu sağlayıcının siparişini kontrol etti ve hesabından takas ettiğinden fazlasını alacaktı, bu yüzden hiçbir şey imzalanmadı. Daha sonra tekrar dene.",
             "simulation_refused_after_approval_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve hesabından takas ettiğinden fazlasını alacaktı, bu yüzden yalnızca token onayı imzalandı. Başka bir sağlayıcı dene.",
             "simulation_refused_after_approval_single_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve hesabından takas ettiğinden fazlasını alacaktı, bu yüzden yalnızca token onayı imzalandı. Daha sonra tekrar dene.",
+            "below_minimum_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve teklifindeki minimum tutardan daha azını alacaktın, bu yüzden işlem gönderilmedi. Tekrar dene veya başka bir sağlayıcı seç.",
+            "below_minimum_single_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve teklifindeki minimum tutardan daha azını alacaktın, bu yüzden işlem gönderilmedi. Daha sonra tekrar dene.",
+            "below_minimum_after_approval_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve teklifindeki minimum tutardan daha azını alacaktın, bu yüzden yalnızca token onayı imzalandı. Tekrar dene veya başka bir sağlayıcı seç.",
+            "below_minimum_after_approval_single_body": "Pera bu sağlayıcının swap işlemini kontrol etti ve teklifindeki minimum tutardan daha azını alacaktın, bu yüzden yalnızca token onayı imzalandı. Daha sonra tekrar dene.",
             "unsupported_order_body": "Pera bu sağlayıcının siparişini tamamlayamıyor, bu yüzden hiçbir şey imzalanmadı. Başka bir sağlayıcı seç.",
             "unsupported_order_single_body": "Pera bu sağlayıcının siparişini tamamlayamıyor, bu yüzden hiçbir şey imzalanmadı. Daha sonra tekrar dene.",
+            "partly_sent_title": "Swap kısmen tamamlandı",
+            "partly_sent_body": "Bu swap işleminin bir kısmı gerçekleşti, ancak geri kalanı gerçekleşmemiş olabilir. Tekrar denemeden önce bakiyeni kontrol et.",
             "signing_failed_body": "İşlem imzalanamadı, bu yüzden gönderilmedi. Tekrar dene.",
             "enable_network_failed_body": "Hesabında {{network}} ağı etkinleştirilemediği için swap işlemi başlatılmadı.",
             "order_insufficient_balance_body": "Bakiyen bu tutarı ve ağ ücretini karşılamıyor. Daha küçük bir tutar dene veya ücret için bakiye ekle.",

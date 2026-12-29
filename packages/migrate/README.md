@@ -16,6 +16,20 @@ failed read is `corrupt` or `undecryptable` or rows were skipped. Any other read
 the next launch reads again. `steps-pending` also covers a step the gate store holds in `stepsWithoutData`,
 on both paths.
 
+`passkeys-not-imported` counts in `refused` the Pera 6 passkeys missing from this device. It ignores a row
+without a user name, site or readable id, one whose account Pera 6 no longer holds, one on an account with
+no HD seed in Pera 6 or here, and one the user removed, alone or with its account. The remembered refusal
+is rechecked each launch without reading Pera 6 data. A passkey whose id the import cannot reproduce is
+never written, so it keeps the whole Pera 6 store, secrets included, until its account is removed or a later
+import version can write it.
+
+A wallet imported before `removedPasskeyIds` was kept has removals nobody noted. The first wipe that gets
+this far derives its missing passkeys once, writing none: one that comes out right was imported, so the
+user removed it. One on an account that was removed and came back, or that the keystore still lists, stays
+missing. It derives nothing on a replacement keystore, which lost its passkeys without the user removing
+any, and leaves them all missing. The `passkeys` step version is not raised for this, since a re-run would
+bring those back.
+
 | `LegacyWipeOutcome`                                                                             | Outcome    | Reason                |
 | ----------------------------------------------------------------------------------------------- | ---------- | --------------------- |
 | `wiped`, `orphaned-secrets-wiped`                                                               | `applied`  |                       |
@@ -24,7 +38,7 @@ on both paths.
 | `steps-pending`                                                                                 | `skipped`  | `waiting-on-step`     |
 | `accounts-not-hydrated`                                                                         | `deferred` | `not-hydrated`        |
 | `store-unread`, `undecodable-accounts`, `keys-unread`                                           | `refused`  | `source-unread`       |
-| `import-not-proven`                                                                             | `refused`  | `no-replacement`      |
+| `import-not-proven`, `passkeys-not-imported`                                                    | `refused`  | `no-replacement`      |
 | `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed`, `unscoped-secrets` | `refused`  | `no-replacement`      |
 | `gate-refused`                                                                                  | `refused`  | the gate's own reason |
 | `delete-failed`                                                                                 | `failed`   | `write-failed`        |

@@ -1,0 +1,34 @@
+diff --git a/android/src/main/java/io/invertase/firebase/messaging/ReactNativeFirebaseMessagingReceiver.java b/android/src/main/java/io/invertase/firebase/messaging/ReactNativeFirebaseMessagingReceiver.java
+index dde17c4d55bd7bec41a4f098094f00509ddc688e..aa2683db23836fe3c6e0a6e2a78a74692665d98c 100644
+--- a/android/src/main/java/io/invertase/firebase/messaging/ReactNativeFirebaseMessagingReceiver.java
++++ b/android/src/main/java/io/invertase/firebase/messaging/ReactNativeFirebaseMessagingReceiver.java
+@@ -9,10 +9,13 @@ import com.facebook.react.HeadlessJsTaskService;
+ import com.google.firebase.messaging.RemoteMessage;
+ import io.invertase.firebase.app.ReactNativeFirebaseApp;
+ import io.invertase.firebase.common.ReactNativeFirebaseEventEmitter;
++import io.invertase.firebase.common.ReactNativeFirebaseJSON;
+ import io.invertase.firebase.common.SharedUtils;
+ 
+ public class ReactNativeFirebaseMessagingReceiver extends BroadcastReceiver {
+   private static final String TAG = "RNFirebaseMsgReceiver";
++  private static final String HEADLESS_TASK_ENABLED_JSON_KEY =
++      "messaging_android_headless_task_enabled";
+   static final RNFBMessagingNotificationRegistry<RemoteMessage> notifications =
+       new RNFBMessagingNotificationRegistry<>();
+ 
+@@ -67,6 +70,15 @@ public class ReactNativeFirebaseMessagingReceiver extends BroadcastReceiver {
+     //    App in Background/Quit
+     //   ------------------------
+ 
++    // Starting the headless service builds the React host on the main thread.
++    if (!ReactNativeFirebaseJSON.getSharedInstance()
++        .getBooleanValue(HEADLESS_TASK_ENABLED_JSON_KEY, true)) {
++      Log.d(
++          TAG,
++          "background message not handed to JS, messaging_android_headless_task_enabled is false");
++      return;
++    }
++
+     try {
+       Intent backgroundIntent =
+           new Intent(context, ReactNativeFirebaseMessagingHeadlessService.class);

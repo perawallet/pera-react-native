@@ -445,6 +445,10 @@
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportKeyValueFileIntegrity"] }] }
     },
     {
+      "files": ["extensions/provider/src/keystore/keystoreFiles.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportDamagedKeystoreFile"] }] }
+    },
+    {
       "files": ["extensions/provider/src/keystore/withPeraKeystorePreflight.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportRun"] }] }
     },

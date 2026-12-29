@@ -95,7 +95,9 @@ export const useSyncRefresh = ({
         useCallback(
             () =>
                 refreshOnce(buildRefreshKey(addresses, scope), () =>
-                    getSyncService().refreshAccounts(addresses, scope),
+                    getSyncService().refreshAccounts(addresses, scope, {
+                        isPull: true,
+                    }),
                 ),
             [addresses, scope],
         ),
@@ -123,6 +125,7 @@ export const useSyncRefreshAll = (
                     () =>
                         getSyncService().refreshSources(sources, {
                             isUserRefresh,
+                            isPull: true,
                         }),
                 ),
             [sources, isUserRefresh],

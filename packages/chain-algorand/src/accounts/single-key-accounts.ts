@@ -43,6 +43,7 @@ import {
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandNetworkOf } from '../network-id'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 import { algorandAddressCodec } from './address-codec'
 import { algorandAccountExists } from './discovery'
 import { algorandQuantumDerivation, quantumNative } from './quantum'
@@ -51,7 +52,7 @@ type Save = (minted: MintedAccount) => Promise<void>
 
 const ed25519Address = (publicKey: Uint8Array, scope: ChainScope): string =>
     algorandAddressCodec.fromPublicKey(publicKey, {
-        scheme: 'ed25519',
+        scheme: ALGORAND_ED25519_SCHEME,
         networkId: scope.networkId,
     })
 

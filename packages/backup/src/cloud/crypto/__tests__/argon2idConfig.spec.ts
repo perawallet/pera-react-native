@@ -15,7 +15,6 @@ import { ARGON2ID_CONFIG } from '../constants'
 import {
     decodeBase64Salt,
     isCanonicalArgon2idConfig,
-    isDerivableArgon2idConfig,
     isDerivableSaltLength,
     readArgon2idConfig,
 } from '../argon2idConfig'
@@ -65,35 +64,6 @@ describe('isCanonicalArgon2idConfig', () => {
     ] as const)('refuses %s lowered to %d', (field, value) => {
         expect(
             isCanonicalArgon2idConfig({ ...ARGON2ID_CONFIG, [field]: value }),
-        ).toBe(false)
-    })
-})
-
-describe('isDerivableArgon2idConfig', () => {
-    test("accepts this build's own parameters", () => {
-        expect(isDerivableArgon2idConfig(ARGON2ID_CONFIG)).toBe(true)
-    })
-
-    // A transport KDF may legitimately be costlier than this build's, so the
-    // bound sits above ARGON2ID_CONFIG rather than on it.
-    test.each([
-        ['memoryCost', 512],
-        ['timeCost', 10],
-        ['parallelism', 4],
-    ] as const)('accepts %s of %d', (field, value) => {
-        expect(
-            isDerivableArgon2idConfig({ ...ARGON2ID_CONFIG, [field]: value }),
-        ).toBe(true)
-    })
-
-    test.each([
-        ['memoryCost', 513],
-        ['timeCost', 11],
-        ['parallelism', 5],
-        ['outputLength', 64],
-    ] as const)('refuses %s of %d', (field, value) => {
-        expect(
-            isDerivableArgon2idConfig({ ...ARGON2ID_CONFIG, [field]: value }),
         ).toBe(false)
     })
 })

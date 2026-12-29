@@ -667,6 +667,7 @@ describe('useAssetTransactionList', () => {
             expect(mockRefreshAccounts).toHaveBeenCalledWith(
                 [ACCOUNT_ADDRESS],
                 { chainId: 'algorand', networkId: 'mainnet' },
+                { isPull: true },
             )
         })
 

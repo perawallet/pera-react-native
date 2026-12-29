@@ -11,39 +11,17 @@
  */
 
 import {
-    createKeyHandle,
     InvalidKeyDataError,
     MaterialAccessError,
 } from '@algorandfoundation/keystore-core'
-import type { Optional } from '@perawallet/wallet-core-shared'
 import type { Secp256k1Binding } from './binding'
 import { parseBip32Path } from './binding'
-import { bip39SeedFromEntropy } from './bip39Seed'
-import { algorithmNameOf, bytesOf, extendHost } from '../hostSubtle'
+import { generateEntropyChild } from './entropyChild'
+import { algorithmNameOf, bytesOf, extendHost, paramBytes } from '../hostSubtle'
 
 export const SECP256K1_ALGORITHM = 'ECDSA-secp256k1'
 
 const DIGEST_LENGTH = 32
-
-type Secp256k1Params = {
-    name: string
-    entropy?: BufferSource
-    path?: string
-    privateKey?: BufferSource
-}
-
-const paramBytes = (
-    algorithm: AlgorithmIdentifier,
-    field: 'entropy' | 'privateKey',
-): Uint8Array => {
-    const source = (algorithm as Secp256k1Params)[field]
-    if (source === undefined) {
-        throw new MaterialAccessError(
-            `algorithm parameter "${field}" is required and must be supplied per-operation`,
-        )
-    }
-    return bytesOf(source)
-}
 
 const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
     bytes.buffer.slice(
@@ -76,48 +54,12 @@ export const withSubtleSecp256k1 = (
                 keyUsages,
             )
         }
-        const entropy = paramBytes(algorithm, 'entropy')
-        let seed: Optional<Uint8Array>
-        try {
-            const path = (algorithm as Secp256k1Params).path
-            if (typeof path !== 'string') {
-                throw new InvalidKeyDataError(
-                    'secp256k1 generateKey requires a path',
-                )
-            }
-            parseBip32Path(path)
-            seed = await bip39SeedFromEntropy(host, entropy)
-            const privateKey = binding.deriveChildPrivateKey(seed, path)
-            let publicKey: Uint8Array
-            try {
-                publicKey = binding.publicKeyOf(privateKey)
-            } catch (error) {
-                // Past this point the engine owns and zeroes the key; before it,
-                // nothing else would.
-                privateKey.fill(0)
-                throw error
-            }
-            const keyAlgorithm = { name: SECP256K1_ALGORITHM }
-            return {
-                publicKey: createKeyHandle(
-                    'public',
-                    keyAlgorithm,
-                    true,
-                    keyUsages.filter(usage => usage === 'verify'),
-                    publicKey,
-                ),
-                privateKey: createKeyHandle(
-                    'private',
-                    keyAlgorithm,
-                    extractable,
-                    keyUsages.filter(usage => usage === 'sign'),
-                    privateKey,
-                ),
-            }
-        } finally {
-            entropy.fill(0)
-            seed?.fill(0)
-        }
+        return generateEntropyChild(host, algorithm, extractable, keyUsages, {
+            algorithm: SECP256K1_ALGORITHM,
+            label: 'secp256k1',
+            parsePath: parseBip32Path,
+            binding,
+        })
     }) as SubtleCrypto['generateKey']
 
     const deriveBits: SubtleCrypto['deriveBits'] = async (

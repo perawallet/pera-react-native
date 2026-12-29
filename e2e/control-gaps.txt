@@ -65,6 +65,7 @@ accounts: token_approvals_retry
 accounts: token_inbox_row
 age-gate: age-gate-declaration-cancel
 age-gate: age-gate-declaration-confirm
+age-gate: age-gate-loading-retry  # shown only after a failure no scenario can cause
 age-gate: age-gate-retry  # shown only after a failure no scenario can cause
 algorand: algorand_view_details
 algorand: asset_metadata_hash_button
@@ -305,6 +306,9 @@ card: pera_card_report_suspicious_row  # needs an account at the card provider
 card: pera_card_reveal_button  # needs an account at the card provider
 card: pera_card_set_pin_row  # needs an account at the card provider
 card: pera_card_unavailable_retry_button  # shown only after a failure no scenario can cause
+card: remove_funding_account_anyway_button  # needs an account at the card provider
+card: remove_funding_account_cancel_button  # needs an account at the card provider
+card: remove_funding_account_stop_button  # needs an account at the card provider
 card: report_lost_close_button  # needs an account at the card provider
 card: report_lost_confirm_button  # needs an account at the card provider
 card: report_suspicious_cancel_button  # needs an account at the card provider
@@ -342,9 +346,16 @@ cloud-backup: cloud_backup_overview_credential_address
 cloud-backup: cloud_backup_overview_sync_devices
 cloud-backup: cloud_backup_restore_accounts_all
 cloud-backup: cloud_backup_restore_accounts_button
+cloud-backup: cloud_backup_restore_enter_code_button  # needs a camera
+cloud-backup: cloud_backup_restore_restart_button  # needs a camera
+cloud-backup: cloud_backup_restore_retry_code_button  # needs a camera
 cloud-backup: cloud_backup_restore_scan_button  # needs a camera
+cloud-backup: cloud_backup_restore_scan_reply_button  # needs a camera
 cloud-backup: cloud_backup_restore_sheet_header-close
 cloud-backup: cloud_backup_restore_suggestion_*
+cloud-backup: cloud_backup_sync_done_button  # needs a camera
+cloud-backup: cloud_backup_sync_restart_button  # needs a camera
+cloud-backup: cloud_backup_sync_scan_button  # needs a camera
 cloud-backup: cloud_backup_verify_item_*_option_*
 cloud-backup: confirm_turn_off_backup_cancel
 cloud-backup: confirm_turn_off_backup_checkbox
@@ -355,7 +366,6 @@ cloud-backup: delete_from_backup_cancel
 cloud-backup: delete_from_backup_confirm
 cloud-backup: store_backup_credentials_local | store_backup_credentials_icloud | store_backup_credentials_google_drive
 cloud-backup: store_backup_credentials_sheet_header-close
-cloud-backup: sync_devices_qr_close_button
 cloud-backup: turn_off_backup_keep
 cloud-backup: turn_off_backup_turn_off
 cloud-backup: turn_off_backup_turn_off_and_remove
@@ -395,6 +405,8 @@ components: wealth-chart-failed-retry
 connections: watch_asset_confirm
 contacts: contact_network_*
 contacts: contact_qr_family_*
+deeplink: open_site_cancel_button
+deeplink: open_site_confirm_button
 discover: discover_all_favorites_dapp_*_open
 discover: discover_all_favorites_dapp_*_star
 discover: discover_all_favorites_filters_category
@@ -655,15 +667,10 @@ prompts: biometrics_disabled_prompt_pin_close
 prompts: earlier_keystore_prompt_later_button  # shown only after a failure no scenario can cause
 prompts: earlier_keystore_prompt_return_button  # shown only after a failure no scenario can cause
 prompts: pin_security_prompt_set_pin_button
+rekey: *-confirm-cta
 rekey: *-success-done
-rekey: rekey-to-ledger-confirm-cta  # needs a Ledger device
 rekey: rekey-to-quantum-confirm-cta
-rekey: rekey-to-shared-confirm-cta
-rekey: rekey-to-standard-confirm-cta
-rekey: rekey_ledger_import_button  # needs a Ledger device
 rekey: rekey_quantum_create_button
-rekey: rekey_shared_create_button
-rekey: rekey_standard_add_account_button
 rekey: rescan-rekeyed-empty-skip
 rekey: rescan-rekeyed-retry
 rekey: rescan-rekeyed-row-*
@@ -786,6 +793,7 @@ transactions: quantum-fee-explainer
 transactions: receive_chain_add_*
 transactions: receive_qr_done_button
 transactions: recipient_look_alike_acknowledge
+transactions: repeat_send_cancel
 transactions: replace_transaction_unblock
 transactions: send_chain_add_*
 transactions: send_empty_receive_button

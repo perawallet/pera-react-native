@@ -90,6 +90,12 @@ const makeClient = ({
 const httpError = (status: number): Error =>
     Object.assign(new Error(`HTTP ${status}`), { response: { status } })
 
+// algod's duplicate message is only recognised with a full-length id.
+const OWN_TX_ID = 'A'.repeat(52)
+const SECOND_TX_ID = 'B'.repeat(52)
+const OTHER_TX_ID = 'C'.repeat(52)
+const IN_LEDGER = 'transaction already in ledger'
+
 describe('submission reconciler', () => {
     let db: Database
     let teardown: () => void
@@ -156,15 +162,6 @@ describe('submission reconciler', () => {
         expect(outcome).toBe('confirmed')
     })
 
-    it('detects a pool-error in the algosdk camelCase shape', async () => {
-        const id = await record()
-        const outcome = await probeSubmissionAttempt(
-            attemptFrom(id),
-            makeClient({ pending: { poolError: 'overspend' } }),
-        )
-        expect(outcome).toBe('failed')
-    })
-
     it('leaves a row open while the transaction is in the pool', async () => {
         const id = await record()
         const outcome = await probeSubmissionAttempt(
@@ -174,13 +171,156 @@ describe('submission reconciler', () => {
         expect(outcome).toBeNull()
     })
 
-    it('resolves a pool-error to failed (the node refused the bytes)', async () => {
-        const id = await record()
-        const outcome = await probeSubmissionAttempt(
-            attemptFrom(id),
-            makeClient({ pending: { 'pool-error': 'overspend' } }),
+    describe('a pool error', () => {
+        const probe = async (
+            chain: Parameters<typeof makeClient>[0],
+            txIds: string[] = [OWN_TX_ID],
+        ) =>
+            probeSubmissionAttempt(
+                { ...attemptFrom(await record({ txIds })), txIds },
+                makeClient(chain),
+            )
+
+        // The decoded response carries `txn` too, which alone reads as still pooled.
+        describe.each([
+            ['wire', (message: string) => ({ 'pool-error': message })],
+            [
+                'algosdk decoded',
+                (message: string) => ({ poolError: message, txn: {} }),
+            ],
+        ])('in the %s shape', (_shape, dropped) => {
+            it('keeps the row open up to lastValid', async () => {
+                expect(
+                    await probe({
+                        pending: dropped('overspend'),
+                        indexerError: httpError(404),
+                        indexerRound: 100,
+                    }),
+                ).toBeNull()
+            })
+
+            it('fails the row once the indexer is past lastValid without it', async () => {
+                expect(
+                    await probe({
+                        pending: dropped('overspend'),
+                        indexerError: httpError(404),
+                        indexerRound: 101,
+                    }),
+                ).toBe('failed')
+            })
+
+            it.each([
+                ['does not have it', 404],
+                ['cannot be asked', 503],
+            ])(
+                'confirms an id the node reports in its ledger when the indexer %s',
+                async (_case, status) => {
+                    expect(
+                        await probe({
+                            pending: dropped(`${IN_LEDGER}: ${OWN_TX_ID}`),
+                            indexerError: httpError(status),
+                            indexerRound: 101,
+                        }),
+                    ).toBe('confirmed')
+                },
+            )
+        })
+
+        it.each([
+            ['cannot be asked', { indexerError: httpError(503) }],
+            [
+                'is migrating',
+                { indexerError: httpError(404), isMigrating: true },
+            ],
+        ])(
+            'keeps the row open past lastValid while the indexer %s',
+            async (_case, indexer) => {
+                expect(
+                    await probe({
+                        pending: { 'pool-error': 'overspend' },
+                        indexerRound: 101,
+                        ...indexer,
+                    }),
+                ).toBeNull()
+            },
         )
-        expect(outcome).toBe('failed')
+
+        it('confirms a transaction the indexer has, whatever the node says', async () => {
+            expect(
+                await probe({
+                    pending: { 'pool-error': 'overspend' },
+                    indexer: { 'confirmed-round': 42 },
+                }),
+            ).toBe('confirmed')
+        })
+
+        it('confirms a group when the node reports another of its ids', async () => {
+            expect(
+                await probe(
+                    {
+                        pending: {
+                            'pool-error': `${IN_LEDGER}: ${SECOND_TX_ID}`,
+                        },
+                        indexerError: httpError(404),
+                        indexerRound: 100,
+                    },
+                    [OWN_TX_ID, SECOND_TX_ID],
+                ),
+            ).toBe('confirmed')
+        })
+
+        it.each([
+            ['names another transaction', `${IN_LEDGER}: ${OTHER_TX_ID}`],
+            ['names no transaction', IN_LEDGER],
+            ['is worded differently', `txn ${OWN_TX_ID} is already committed`],
+        ])(
+            'leaves a duplicate report that %s to the indexer',
+            async (_case, poolError) => {
+                const pending = { 'pool-error': poolError }
+
+                expect(
+                    await probe({
+                        pending,
+                        indexerError: httpError(404),
+                        indexerRound: 100,
+                    }),
+                ).toBeNull()
+                expect(await probe({ pending })).toBe('confirmed')
+            },
+        )
+
+        it('holds the cosign settle until the chain proves the outcome', async () => {
+            await record()
+            const settled: string[] = []
+            setSubmissionSettledHandler(
+                'cosign',
+                (_txIds, _network, status) => {
+                    settled.push(status)
+                },
+            )
+            const passAt = (indexerRound: number) =>
+                reconcileOpenSubmissions({
+                    db,
+                    getClient: () =>
+                        makeClient({
+                            pending: { 'pool-error': 'overspend' },
+                            indexerError: httpError(404),
+                            indexerRound,
+                        }),
+                })
+            const statuses = async () =>
+                (await db.select().from(SubmissionAttemptsSchema).all()).map(
+                    row => row.status,
+                )
+
+            expect(await passAt(100)).toMatchObject({ probed: 1, failed: 0 })
+            expect(settled).toEqual([])
+            expect(await statuses()).toEqual(['submitted'])
+
+            expect(await passAt(101)).toMatchObject({ probed: 1, failed: 1 })
+            expect(settled).toEqual(['failed'])
+            expect(await statuses()).toEqual(['failed'])
+        })
     })
 
     it('confirms via the indexer when algod no longer tracks the tx', async () => {

@@ -41,6 +41,7 @@ import type {
     WalletProvisioningCardStatus,
     WalletProvisioningService,
     WalletProvisioningTokenizationStatus,
+    WebViewDataService,
 } from '@perawallet/wallet-extension-platform'
 import {
     readAbsent,
@@ -200,4 +201,9 @@ export class ChromeSecureItemService implements SecureItemService {
     async remove(): Promise<void> {
         throw new Error('Secure items are not supported on this platform')
     }
+}
+
+// The extension opens sites in browser tabs, whose data is the browser's.
+export class ChromeWebViewDataService implements WebViewDataService {
+    async clear(): Promise<void> {}
 }

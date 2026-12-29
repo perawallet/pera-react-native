@@ -10,25 +10,30 @@
  limitations under the License
  */
 
-import i18n from 'i18next'
+import i18n, { type BackendModule } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { logger, setActiveLocale } from '@perawallet/wallet-core-shared'
 import {
     setAccountNameTemplates,
     type AccountNameTemplates,
 } from '@perawallet/wallet-core-accounts'
+import accountNameTemplates from './accountNameTemplates.json'
 import { BASE_LOCALE, TRANSLATION_BUNDLES } from './locales'
 import { getPseudoResources } from './pseudoResources'
 import 'intl-pluralrules'
 
 const resources = {
-    ...Object.fromEntries(
-        Object.entries(TRANSLATION_BUNDLES).map(([locale, bundle]) => [
-            locale,
-            { translation: bundle },
-        ]),
-    ),
+    [BASE_LOCALE]: { translation: TRANSLATION_BUNDLES[BASE_LOCALE] },
     ...getPseudoResources(),
+}
+
+// Answers synchronously, so `changeLanguage` still switches at once and no
+// frame renders before its bundle is there.
+const bundledLocales: BackendModule = {
+    type: 'backend',
+    init: () => undefined,
+    read: (language, _namespace, callback) =>
+        callback(null, TRANSLATION_BUNDLES[language]),
 }
 
 // Always starts on BASE_LOCALE, never a device-matched guess: Remote Config
@@ -54,34 +59,41 @@ const accountNameTemplatesIn = (lng: string): AccountNameTemplates => {
         ledger: i18n.t('account_info.ledger_account_number', template),
     }
 }
+// The known names come from their own small file, since reading them from the
+// bundles would build every one of them.
 i18n.on('languageChanged', lng => {
     setAccountNameTemplates(
         accountNameTemplatesIn(lng),
-        Object.keys(TRANSLATION_BUNDLES).map(accountNameTemplatesIn),
+        Object.values(accountNameTemplates),
     )
 })
 
-void i18n.use(initReactI18next).init({
-    resources,
-    lng: BASE_LOCALE,
-    fallbackLng: BASE_LOCALE,
-    // Some keys are intentionally empty; i18next 27 would otherwise render the key.
-    returnEmptyString: true,
-    interpolation: {
-        escapeValue: false, // react already safes from xss
-    },
-    // Surfaces dynamically-built keys (e.g. t(`transactions.type.${type}`))
-    // that the i18n lint rules can't see. __DEV__-only:
-    // production must not pay for the bookkeeping or warn on users' devices.
-    saveMissing: __DEV__,
-    missingKeyHandler: __DEV__
-        ? (_languages, namespace, key) => {
-              logger.warn('[i18n] missing key', {
-                  namespace,
-                  translationKey: key,
-              })
-          }
-        : undefined,
-})
+void i18n
+    .use(bundledLocales)
+    .use(initReactI18next)
+    .init({
+        resources,
+        // Without this i18next never asks the backend for the other languages.
+        partialBundledLanguages: true,
+        lng: BASE_LOCALE,
+        fallbackLng: BASE_LOCALE,
+        // Some keys are intentionally empty; i18next 27 would otherwise render the key.
+        returnEmptyString: true,
+        interpolation: {
+            escapeValue: false, // react already safes from xss
+        },
+        // Surfaces dynamically-built keys (e.g. t(`transactions.type.${type}`))
+        // that the i18n lint rules can't see. __DEV__-only:
+        // production must not pay for the bookkeeping or warn on users' devices.
+        saveMissing: __DEV__,
+        missingKeyHandler: __DEV__
+            ? (_languages, namespace, key) => {
+                  logger.warn('[i18n] missing key', {
+                      namespace,
+                      translationKey: key,
+                  })
+              }
+            : undefined,
+    })
 
 export { i18n }

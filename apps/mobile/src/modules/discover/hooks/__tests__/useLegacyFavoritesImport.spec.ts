@@ -45,6 +45,9 @@ describe('useLegacyFavoritesImport', () => {
         vi.useFakeTimers()
         vi.clearAllMocks()
         store().resetState()
+        useDiscoverFavoritesStore.setState({
+            legacyImport: { status: 'pending', attempts: 0 },
+        })
         resetLegacyImportAttemptForTests()
         useNetworkStatusStore.setState({ hasInternet: true })
         mockDirectory(false)

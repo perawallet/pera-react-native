@@ -48,10 +48,10 @@ export const SettingsWalletConnectDetailsScreen = ({
     const styles = useStyles()
     const { theme } = useTheme()
     const { connection } = route.params
-    const { peer } = connection
 
     const {
         isSite,
+        peer,
         copy,
         preferredIcon,
         connectedAccounts,
@@ -59,6 +59,7 @@ export const SettingsWalletConnectDetailsScreen = ({
         isLoading,
         deleteModalState,
         handleDelete,
+        peerUrlLabel,
         handleOpenLink,
         evmChainId,
         activeEvmAccount,
@@ -84,12 +85,13 @@ export const SettingsWalletConnectDetailsScreen = ({
                     />
                 )}
                 <PWText variant='h3'>{peer.name}</PWText>
-                {!!peer.url && (
+                {!!peerUrlLabel && (
                     <PWTouchableOpacity
+                        style={styles.linkContainer}
                         onPress={handleOpenLink}
                         testID='wallet_connect_details_url_link'
                     >
-                        <PWText style={styles.link}>{peer.url}</PWText>
+                        <PWText style={styles.link}>{peerUrlLabel}</PWText>
                     </PWTouchableOpacity>
                 )}
                 {!!peer.description && (

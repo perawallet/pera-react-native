@@ -16,6 +16,9 @@ export const useStyles = makeStyles(theme => ({
     container: {
         gap: theme.spacing.lg,
     },
+    content: {
+        alignItems: 'center',
+    },
     progress: {
         alignItems: 'center',
         gap: theme.spacing.sm,

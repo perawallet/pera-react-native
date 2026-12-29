@@ -242,6 +242,13 @@ describe('useTransactionSendFlow', () => {
                     name: 'send-transaction',
                     description: 'Send transaction',
                 },
+                intentKey: {
+                    kind: 'send',
+                    sender: 'A',
+                    receiver: 'B',
+                    assetId: '0',
+                    baseUnits: '1000000',
+                },
                 ...(reviewFee ? { reviewFee } : {}),
             })
         },
@@ -307,7 +314,7 @@ describe('useTransactionSendFlow', () => {
             scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             sender: 'A',
             receiver: 'B',
-            assetId: 99n,
+            assetId: '99',
             amount: 1n,
             funding: 201000n,
             senderFee: undefined,
@@ -760,7 +767,7 @@ describe('useTransactionSendFlow', () => {
                     sendMode: 'rejectAssetInbox',
                     sender: SENDER_ACCOUNT,
                     asset: {
-                        assetId: 99n,
+                        assetId: '99',
                         decimals: 0,
                         creator: { address: 'CREATOR' },
                     } as any,
@@ -824,7 +831,7 @@ describe('useTransactionSendFlow', () => {
                 } as const,
                 sender: 'A',
                 receiver: 'B',
-                assetId: 99n,
+                assetId: '99',
                 amount: 1n,
                 quote: inboxSendParams.assetInboxQuote,
                 senderMinFee: 1000n,
@@ -975,6 +982,76 @@ describe('useTransactionSendFlow', () => {
             })
             expect(mockSubmit).not.toHaveBeenCalled()
         })
+    })
+
+    describe('a base58 asset id', () => {
+        const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        const asset = {
+            assetId: mint,
+            decimals: 0,
+            creator: { address: 'CREATOR' },
+        } as any
+        const base = { sender: SENDER_ACCOUNT, asset }
+
+        it.each([
+            [
+                'an express send',
+                {
+                    ...base,
+                    sendMode: 'express' as const,
+                    receiver: 'B',
+                    amount: new Decimal(1),
+                },
+                mockBuildExpress,
+            ],
+            [
+                'an inbox send',
+                {
+                    ...base,
+                    sendMode: 'sendAssetInbox' as const,
+                    receiver: 'B',
+                    amount: new Decimal(1),
+                    assetInboxQuote: toAssetInboxQuote({ fee: 0 }),
+                },
+                mockBuildSendViaInbox,
+            ],
+            [
+                'an inbox claim',
+                {
+                    ...base,
+                    sendMode: 'claimAssetInbox' as const,
+                    shouldClaimNative: false,
+                },
+                mockBuildClaimAsset,
+            ],
+            [
+                'an inbox reject',
+                {
+                    ...base,
+                    sendMode: 'rejectAssetInbox' as const,
+                    shouldClaimNative: false,
+                },
+                mockBuildRejectAsset,
+            ],
+        ])(
+            'reaches the adapter of %s exactly as given',
+            async (_kind, params, build) => {
+                const { result } = renderHook(() =>
+                    useTransactionSendFlow({
+                        chainId: 'algorand',
+                        networkId: 'mainnet',
+                    } as const),
+                )
+
+                await act(async () => {
+                    await result.current.execute({ params })
+                })
+
+                expect(build).toHaveBeenCalledWith(
+                    expect.objectContaining({ assetId: mint }),
+                )
+            },
+        )
     })
 
     describe('frozen holding guard', () => {

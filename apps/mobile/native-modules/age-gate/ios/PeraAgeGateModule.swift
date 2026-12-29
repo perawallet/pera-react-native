@@ -19,8 +19,9 @@ import DeclaredAgeRange
 
 /// Surfaces Apple's `DeclaredAgeRange` system prompt (iOS 26+). Payload
 /// contract consumed by RNAgeGateService: `requestAgeRange` resolves
-/// `{ status: 'sharing' | 'declined' | 'unknown', lowerBound?, upperBound? }`;
-/// failures resolve to the unknown payload rather than rejecting. Requires the
+/// `{ status: 'sharing' | 'declined' | 'unknown', lowerBound?, upperBound?, isDeferred? }`;
+/// failures resolve to the unknown payload rather than rejecting. `isDeferred`
+/// marks an unknown where no screen could present the prompt. Requires the
 /// `com.apple.developer.declared-age-range` entitlement (set in
 /// `app.config.builder.js`).
 public class PeraAgeGateModule: Module {
@@ -38,9 +39,11 @@ public class PeraAgeGateModule: Module {
       #if canImport(DeclaredAgeRange)
       if #available(iOS 26.0, *) {
         Task { @MainActor in
-          // requestAgeRange anchors its system UI to a view controller.
-          guard let anchor = Self.topViewController() else {
-            promise.resolve(["status": "unknown"])
+          // No `await` between this check and the request, or the anchor could
+          // go stale.
+          guard let anchor = Self.presentableViewController() else {
+            let payload: [String: Any] = ["status": "unknown", "isDeferred": true]
+            promise.resolve(payload)
             return
           }
           do {
@@ -72,19 +75,30 @@ public class PeraAgeGateModule: Module {
     }
   }
 
-  // Walks to the currently-presented view controller on the active scene.
+  // The controller the system prompt can be presented from right now, or nil.
+  // Only the root will do: Apple's call never returns when its anchor is closed
+  // before the prompt shows.
+  // Not gated on `transitionCoordinator`: a navigation push is still presentable.
   @MainActor
-  private static func topViewController() -> UIViewController? {
-    let scene = UIApplication.shared.connectedScenes
+  private static func presentableViewController() -> UIViewController? {
+    let activeScene = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .first { $0.activationState == .foregroundActive }
-      ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
 
-    let keyWindow = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
-    var top = keyWindow?.rootViewController
-    while let presented = top?.presentedViewController {
-      top = presented
+    // RN's Alert makes its own alert-level window key and drops it on close, so
+    // only normal-level windows can anchor the prompt.
+    let windows = activeScene?.windows.filter { !$0.isHidden && $0.windowLevel == .normal } ?? []
+    guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else {
+      return nil
     }
-    return top
+
+    guard
+      let root = window.rootViewController,
+      root.presentedViewController == nil,
+      root.viewIfLoaded?.window === window
+    else {
+      return nil
+    }
+    return root
   }
 }

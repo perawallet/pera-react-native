@@ -27,7 +27,7 @@ import type { BalanceImpactItem } from './useBalanceImpactSummary'
 type BalanceImpactItemParams = {
     assetId: string
     chainId: ChainId
-    /** Absent while its record is unread; the row then shows the id as the unit. */
+    /** Absent while its record is unread; the row then has no amount and shows the id as the unit. */
     asset: Optional<PeraAsset>
     /** Signed base units of the asset: positive is received, negative or zero is spent. */
     baseUnits: Decimal | bigint
@@ -50,8 +50,7 @@ export const balanceImpactItemOf = ({
     const fallback = asset ? undefined : collectibleFallback
     const isCollectible =
         !!fallback || asset?.peraMetadata?.type === PeraAssetType.collectible
-    // Without metadata, still render with the id as the unit so the row
-    // isn't blank while the asset syncs.
+    // Without metadata, the id still says which asset the row is about.
     const displayAsset: DisplayableAsset = asset ?? {
         assetId,
         unitName: assetId,
@@ -63,6 +62,9 @@ export const balanceImpactItemOf = ({
         fallback?.subtitle ??
         [collectible?.collection?.name, assetId].filter(Boolean).join(' · ')
 
+    // An NFT is counted whole; any other figure without decimals is a guess.
+    const decimals = asset?.decimals ?? (fallback ? 0 : undefined)
+
     return {
         assetId,
         chainId,
@@ -72,7 +74,10 @@ export const balanceImpactItemOf = ({
             !!fallback ||
             (isCollectible && !!asset && isUniqueCollectible(asset)),
         direction: signed.gt(0) ? 'receive' : 'spend',
-        amount: baseUnitsToDisplayUnits(signed.abs(), asset?.decimals ?? 0),
+        amount:
+            decimals === undefined
+                ? null
+                : baseUnitsToDisplayUnits(signed.abs(), decimals),
         isFullBalance,
         isNewAsset: false,
         usdPrice,

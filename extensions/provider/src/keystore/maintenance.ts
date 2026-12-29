@@ -27,7 +27,6 @@ import {
     selectKeystoreGeneration,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
-import { createMMKV, type MMKV } from 'react-native-mmkv'
 import {
     logger,
     readAbsent,
@@ -43,6 +42,13 @@ import {
 } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
 import { DEVICE_SECRET_PREFIX } from './deviceSecretPrefix'
+import {
+    discardPreservedKeystoreFiles,
+    forgetKeystoreFileDamage,
+    openKeystoreFile,
+    wasKeystoreFileDamaged,
+    type KeystoreFile,
+} from './keystoreFiles'
 import { isFlatCandidate } from './migrations/flatCandidate'
 import {
     isMasterKeyReadError,
@@ -54,6 +60,7 @@ import {
 import { wipeBytes } from './migrations/sealing'
 import type { SpareKeyOutcome } from './spareKey'
 import {
+    KEYSTORE_DAMAGED_NOTE,
     PERA_MIGRATIONS_MMKV_ID,
     peraMigrationNoteStore,
 } from './migrationsLedger'
@@ -158,20 +165,26 @@ export type MasterKeyStatus = {
 export const hasSealedMaterial = (): boolean =>
     keystoreStorage.getAllKeys().some(key => key.startsWith(MATERIAL_PREFIX))
 
-/**
- * Whether device secrets are all that is sealed. A flat record counts as
- * sealed. False when nothing is: an empty listing can be a failed read.
- */
-export const isOnlyDeviceSecretSealed = (): boolean => {
-    const sealed = keystoreStorage
+// A flat record counts as sealed.
+const sealedKeys = (): string[] =>
+    keystoreStorage
         .getAllKeys()
         .filter(key => key.startsWith(MATERIAL_PREFIX) || isFlatCandidate(key))
-    return (
-        sealed.length > 0 &&
-        sealed.every(key =>
-            key.startsWith(MATERIAL_PREFIX + DEVICE_SECRET_PREFIX),
-        )
-    )
+
+const isDeviceSecret = (key: string): boolean =>
+    key.startsWith(MATERIAL_PREFIX + DEVICE_SECRET_PREFIX)
+
+/** Whether anything is sealed besides device secrets. */
+export const isMoreThanDeviceSecretSealed = (): boolean =>
+    !sealedKeys().every(isDeviceSecret)
+
+/**
+ * Whether device secrets are all that is sealed. False when nothing is: an
+ * empty listing can be a failed read.
+ */
+export const isOnlyDeviceSecretSealed = (): boolean => {
+    const sealed = sealedKeys()
+    return sealed.length > 0 && sealed.every(isDeviceSecret)
 }
 
 /**
@@ -267,15 +280,26 @@ export const openReplacementKeystore = (): boolean =>
     selectKeystoreGeneration(KEYSTORE_GENERATION + 1)
 
 const KEYSTORE_MMKV_ID = 'keystore'
+const KEYSTORE_POINTER_MMKV_IDS = [
+    'keystore-generation',
+    'keystore-generation-copy',
+]
 
-const openGeneration = (generation: number): MMKV =>
-    createMMKV({
-        id: nameInGeneration(KEYSTORE_MMKV_ID, generation),
+const openGeneration = (generation: number): KeystoreFile => {
+    const id = nameInGeneration(KEYSTORE_MMKV_ID, generation)
+    const storage = openKeystoreFile(id, {
         mode: 'multi-process',
+        needsCopy: true,
     })
+    // Read once that store is in use again.
+    if (wasKeystoreFileDamaged(id)) {
+        notesOf(generation).set(KEYSTORE_DAMAGED_NOTE, 'true')
+    }
+    return storage
+}
 
 const opensAnyRecord = async (
-    storage: Pick<MMKV, 'getAllKeys' | 'getString'>,
+    storage: Pick<KeystoreFile, 'getAllKeys' | 'getString'>,
     masterKey: Uint8Array,
 ): Promise<boolean> => {
     const sealed = storage
@@ -294,7 +318,7 @@ const opensAnyRecord = async (
 
 type OtherKeystore = {
     generation: number
-    storage: MMKV
+    storage: KeystoreFile
     masterKey: Uint8Array
 }
 
@@ -303,16 +327,18 @@ const openReadableKeystore = async (
 ): Promise<Optional<OtherKeystore>> => {
     const masterKey = await readMasterKeyOfGeneration(generation)
     if (masterKey === undefined) return undefined
-    const storage = openGeneration(generation)
-    if (await opensAnyRecord(storage, masterKey)) {
-        return { generation, storage, masterKey }
+    let isReadable = false
+    try {
+        const storage = openGeneration(generation)
+        isReadable = await opensAnyRecord(storage, masterKey)
+        return isReadable ? { generation, storage, masterKey } : undefined
+    } finally {
+        if (!isReadable) wipeBytes(masterKey)
     }
-    wipeBytes(masterKey)
-    return undefined
 }
 
-const notesOf = (generation: number): MMKV =>
-    createMMKV({ id: nameInGeneration(PERA_MIGRATIONS_MMKV_ID, generation) })
+const notesOf = (generation: number): KeystoreFile =>
+    openKeystoreFile(nameInGeneration(PERA_MIGRATIONS_MMKV_ID, generation))
 
 // On a later store that a return had to skip because its key didn't read. Only
 // those are looked at again: one whose keys were brought along still holds the
@@ -400,8 +426,12 @@ export const returnToEarlierKeystore = async (): Promise<boolean> => {
         ? [readCurrentKey, readOtherKey]
         : [readOtherKey, readCurrentKey]
     try {
+        // A PIN that damage took is asked for again after the return, behind an owner check.
         const keepsAppSecrets =
-            isEarlier && target.getString(APP_PIN_KEY) === undefined
+            isEarlier &&
+            target.getString(APP_PIN_KEY) === undefined &&
+            notesOf(other.generation).getString(KEYSTORE_DAMAGED_NOTE) ===
+                undefined
         const damagedIds = new Set<string>()
         const staysBehind = (key: string): boolean =>
             damagedIds.has(recordId(key)) ||
@@ -541,6 +571,46 @@ export const hasKeyMaterial = (id: string): boolean =>
     keystoreStorage.getString(MATERIAL_PREFIX + id) !== undefined
 
 /**
+ * Whether the keystore was damaged and came back without all of `id`. It may
+ * never have been there: nothing outside the file says so. Both halves count: a
+ * secret isn't listed without metadata that names it. Stays true until
+ * {@link forgetKeystoreDamage}.
+ */
+export const mayHaveLostKeyMaterial = (id: string): boolean =>
+    peraMigrationNoteStore().getString(KEYSTORE_DAMAGED_NOTE) !== undefined &&
+    !(hasKeyMaterial(id) && readPersistedKeys().keys.some(key => key.id === id))
+
+/**
+ * Whether the keystore was damaged and the sealed half of `id` came back in a
+ * state that no longer opens. Throws when the master key can't be read.
+ */
+export const isKeyMaterialDamaged = async (id: string): Promise<boolean> => {
+    const sealed = keystoreStorage.getString(MATERIAL_PREFIX + id)
+    if (
+        sealed === undefined ||
+        peraMigrationNoteStore().getString(KEYSTORE_DAMAGED_NOTE) === undefined
+    ) {
+        return false
+    }
+    const masterKey = await readMasterKey()
+    try {
+        await openData(subtle, masterKey, sealed)
+        return false
+    } catch {
+        return true
+    } finally {
+        masterKey.fill(0)
+    }
+}
+
+export { isKeystoreFileUnopened } from './keystoreFiles'
+
+export const forgetKeystoreDamage = (): void => {
+    peraMigrationNoteStore().remove(KEYSTORE_DAMAGED_NOTE)
+    forgetKeystoreFileDamage(nameInGeneration(KEYSTORE_MMKV_ID))
+}
+
+/**
  * Writes a passkey credential in the split layout the Android provider reads.
  * Throws, leaving nothing behind, when the record could never be listed from
  * `k/` or does not read back.
@@ -611,7 +681,11 @@ export const wipeKeystoreStorage = async (): Promise<void> => {
         generation += 1
     ) {
         if (generation === KEYSTORE_GENERATION) continue
-        const other = openGeneration(generation)
+        // Without `needsCopy`: what a wipe deletes needs no copy first.
+        const other = openKeystoreFile(
+            nameInGeneration(KEYSTORE_MMKV_ID, generation),
+            { mode: 'multi-process' },
+        )
         other.clearAll()
         other.trim()
         if (other.getAllKeys().length > 0) {
@@ -627,6 +701,12 @@ export const wipeKeystoreStorage = async (): Promise<void> => {
     } catch (error) {
         logger.warn('Keystore master key outlived the wipe', { error })
     }
+    discardPreservedKeystoreFiles([
+        ...namesInEveryKeystore(KEYSTORE_MMKV_ID),
+        ...namesInEveryKeystore(PERA_MIGRATIONS_MMKV_ID),
+        ...KEYSTORE_POINTER_MMKV_IDS,
+    ])
+    forgetKeystoreDamage()
     // A write that landed during the await is sealed by the destroyed key.
     if (keystoreStorage.getAllKeys().length > 0) clearKeystoreStorage()
 }

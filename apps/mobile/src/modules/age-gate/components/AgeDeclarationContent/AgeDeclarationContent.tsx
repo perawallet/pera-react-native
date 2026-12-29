@@ -13,9 +13,11 @@
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
+import { useBottomSheetResult } from '@modules/bottom-sheet'
 
 export const AgeDeclarationContent = () => {
     const { t } = useTranslation()
+    const { resolve } = useBottomSheetResult<boolean>()
     return (
         <ConfirmActionContent
             icon='locked'
@@ -24,6 +26,8 @@ export const AgeDeclarationContent = () => {
             confirmLabel={t('age_gate.declare.yes')}
             cancelLabel={t('age_gate.declare.no')}
             confirmValue={true}
+            // "No" is a reply, unlike a sheet closed from outside.
+            onCancel={() => resolve(false)}
             testID='age-gate-declaration'
             confirmTestID='age-gate-declaration-confirm'
             cancelTestID='age-gate-declaration-cancel'

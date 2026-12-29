@@ -23,6 +23,11 @@ const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     useCapability: vi.fn((_requirement: unknown) => true),
     hasPeraService: vi.fn((..._args: unknown[]) => true),
+    hdPathOn: vi.fn((..._args: unknown[]): string | undefined => undefined),
+}))
+
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    hdPathOn: (...args: unknown[]) => mocks.hdPathOn(...args),
 }))
 
 vi.mock('@perawallet/wallet-core-config', () => ({
@@ -62,6 +67,7 @@ describe('useHasEthereumAccountSection', () => {
         vi.clearAllMocks()
         mocks.useCapability.mockReturnValue(true)
         mocks.hasPeraService.mockReturnValue(true)
+        mocks.hdPathOn.mockReturnValue(undefined)
     })
 
     it('shows the section when the capability is on and the backend serves approvals', () => {
@@ -83,11 +89,46 @@ describe('useHasEthereumAccountSection', () => {
 
         expect(render()).toBe(false)
     })
+
+    it('shows the section for a derivation path where there are no approvals', () => {
+        mocks.hasPeraService.mockReturnValue(false)
+        mocks.hdPathOn.mockReturnValue("m/44'/60'/1'/0/0")
+
+        expect(render()).toBe(true)
+        expect(mocks.hdPathOn).toHaveBeenCalledWith(account, 'ethereum')
+    })
 })
 
 describe('useEthereumAccountSection', () => {
+    const render = () =>
+        renderHook(() =>
+            useEthereumAccountSection({ account, scope, onClose: vi.fn() }),
+        ).result.current
+
     beforeEach(() => {
         vi.clearAllMocks()
+        mocks.useCapability.mockReturnValue(true)
+        mocks.hasPeraService.mockReturnValue(true)
+        mocks.hdPathOn.mockReturnValue(undefined)
+    })
+
+    it('has the approvals option and the derivation path when the account has both', () => {
+        mocks.hdPathOn.mockReturnValue("m/44'/60'/1'/0/0")
+
+        const { options, derivationPath } = render()
+
+        expect(options.map(option => option.id)).toEqual(['token-approvals'])
+        expect(derivationPath).toBe("m/44'/60'/1'/0/0")
+    })
+
+    it('has the derivation path and no options where there are no approvals', () => {
+        mocks.hasPeraService.mockReturnValue(false)
+        mocks.hdPathOn.mockReturnValue("m/44'/60'/1'/0/0")
+
+        const { options, derivationPath } = render()
+
+        expect(options).toEqual([])
+        expect(derivationPath).toBe("m/44'/60'/1'/0/0")
     })
 
     it('opens the account’s token approvals on the row’s network, after closing the sheet', () => {

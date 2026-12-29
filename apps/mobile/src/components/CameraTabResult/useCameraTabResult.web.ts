@@ -36,6 +36,10 @@ const COPY_KEYS: Record<CameraTabResult, { title: I18nKey; body: I18nKey }> = {
         title: i18nKey('cloud_backup.enable.success'),
         body: i18nKey('camera_tab.body'),
     },
+    'device-synced': {
+        title: i18nKey('camera_tab.device_synced_title'),
+        body: i18nKey('camera_tab.body'),
+    },
     'import-failed': {
         title: i18nKey('onboarding.import_account.failed_title'),
         body: i18nKey('onboarding.import_account.failed_body'),

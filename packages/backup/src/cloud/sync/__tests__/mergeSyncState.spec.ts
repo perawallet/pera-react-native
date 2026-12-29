@@ -83,6 +83,24 @@ describe('mergeSyncState', () => {
         expect(merged?.items.X.pendingImport).toBe(false)
     })
 
+    it.each([
+        ['drops', synced, false],
+        ['keeps', {}, true],
+    ])(
+        '%s the note of an import over a watch account, by the version kept',
+        (_name, ours, isKept) => {
+            const merged = mergeSyncState({
+                base,
+                stored: stateOf({
+                    X: item({ isDirty: true, isImportedOverWatch: true }),
+                }),
+                next: stateOf({ X: item({ localContentHash: 'h2', ...ours }) }),
+            })
+
+            expect(merged?.items.X.isImportedOverWatch === true).toBe(isKept)
+        },
+    )
+
     it('takes items the other page added or forgot, and the later cursor', () => {
         const merged = mergeSyncState({
             base,

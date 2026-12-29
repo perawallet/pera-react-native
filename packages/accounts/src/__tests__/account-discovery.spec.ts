@@ -14,6 +14,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
+    TEST_SIGNING_SCHEMES,
+    testHdPath,
+} from '@perawallet/wallet-core-chain-contract/testing'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { HdAccountsUnsupportedError } from '../errors'
+import {
     discoverAccounts,
     discoverDelegatedAccounts,
     discoverWalletCandidates,
@@ -21,7 +27,11 @@ import {
     mergeWalletCandidates,
 } from '../account-discovery'
 import type { GetPublicKey } from '../chain-adapter'
-import { fakeAccountsChain, TESTNET_SCOPE } from './fakeAccountsChain'
+import {
+    fakeAccountsChain,
+    registerFakeHdPath,
+    TESTNET_SCOPE,
+} from './fakeAccountsChain'
 import { addressOn, authorityOf, hdIndexOf, signingKeyOn } from '../credentials'
 import type { LocalAccount, WalletAccount } from '../models'
 import {
@@ -61,6 +71,19 @@ describe('discoverAccounts', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         installFakeChain()
+        registerFakeHdPath()
+    })
+
+    it('throws for a chain whose descriptor declares no HD path', async () => {
+        getProvider().chains.reset()
+
+        await expect(
+            discoverAccounts({
+                scope: TESTNET_SCOPE,
+                getPublicKey: createMockGetPublicKey(),
+                walletKeyId: 'test-wallet',
+            }),
+        ).rejects.toThrow(HdAccountsUnsupportedError)
     })
 
     const createMockFastLookupResponse = (
@@ -81,12 +104,15 @@ describe('discoverAccounts', () => {
             ),
         )
 
+        registerFakeHdPath({
+            account: { gapLimit: 1 },
+            keyIndex: { gapLimit: 2 },
+        })
+
         const accounts = await discoverAccounts({
             scope: TESTNET_SCOPE,
             getPublicKey: createMockGetPublicKey(),
             walletKeyId: 'test-wallet',
-            keyIndexGapLimit: 2,
-            accountGapLimit: 1,
         })
 
         expect(accounts).toHaveLength(2)
@@ -186,12 +212,15 @@ describe('discoverAccounts', () => {
             { address: 'ADDRESS_0_2', accountExists: true },
         ])
 
+        registerFakeHdPath({
+            account: { gapLimit: 5 },
+            keyIndex: { gapLimit: 5 },
+        })
+
         const accounts = await discoverAccounts({
             scope: TESTNET_SCOPE,
             getPublicKey: createMockGetPublicKey(),
             walletKeyId: 'test-wallet',
-            keyIndexGapLimit: 5,
-            accountGapLimit: 5,
         })
 
         expect(accounts).toHaveLength(5)
@@ -214,12 +243,15 @@ describe('discoverAccounts', () => {
             }))
         })
 
+        registerFakeHdPath({
+            account: { gapLimit: 5 },
+            keyIndex: { gapLimit: 1 },
+        })
+
         const accounts = await discoverAccounts({
             scope: TESTNET_SCOPE,
             getPublicKey: createMockGetPublicKey(),
             walletKeyId: 'test-wallet',
-            accountGapLimit: 5,
-            keyIndexGapLimit: 1,
         })
 
         expect(accounts.length).toBeGreaterThan(0)
@@ -230,12 +262,15 @@ describe('discoverAccounts', () => {
             { address: 'ADDRESS_0_0', accountExists: false },
         ])
 
+        registerFakeHdPath({
+            account: { gapLimit: 2 },
+            keyIndex: { gapLimit: 2 },
+        })
+
         const accounts = await discoverAccounts({
             scope: TESTNET_SCOPE,
             getPublicKey: createMockGetPublicKey(),
             walletKeyId: 'test-wallet',
-            accountGapLimit: 2,
-            keyIndexGapLimit: 2,
         })
 
         expect(accounts).toHaveLength(1)
@@ -249,12 +284,15 @@ describe('discoverAccounts', () => {
             { address: 'ADDRESS_0_0', accountExists: false },
         ])
 
+        registerFakeHdPath({
+            account: { gapLimit: 2 },
+            keyIndex: { gapLimit: 2 },
+        })
+
         const [account] = await discoverAccounts({
             scope: TESTNET_SCOPE,
             getPublicKey: createMockGetPublicKey(),
             walletKeyId: 'test-wallet',
-            accountGapLimit: 2,
-            keyIndexGapLimit: 2,
         })
 
         expect(account.custody).toEqual({
@@ -288,12 +326,15 @@ describe('discoverAccounts', () => {
             }))
         })
 
+        registerFakeHdPath({
+            account: { gapLimit: 2 },
+            keyIndex: { gapLimit: 3 },
+        })
+
         await discoverAccounts({
             scope: TESTNET_SCOPE,
             getPublicKey: createMockGetPublicKey(),
             walletKeyId: 'test-wallet',
-            accountGapLimit: 2,
-            keyIndexGapLimit: 3,
         })
 
         expect(fakeAccountsChain().adapter.checkActivity).toHaveBeenCalledWith(
@@ -567,6 +608,45 @@ describe('discoverWalletCandidates', () => {
             // Indexes 0-4, then the two still needed to close the gap.
             checkedAccountCount: 7,
             foundCount: 1,
+        })
+    })
+
+    it('offers no index that is active only on a path other than the first', async () => {
+        const other = testHdPath({
+            scheme: TEST_SIGNING_SCHEMES.secp256k1,
+            purpose: 84,
+            coinType: 60,
+        })
+        const families = registerChainFamilies(CHAIN_IDS, [], {
+            hdPaths: new Map([
+                [
+                    ETHEREUM,
+                    [
+                        testHdPath({
+                            scheme: TEST_SIGNING_SCHEMES.secp256k1,
+                            coinType: 60,
+                        }),
+                        other,
+                    ],
+                ],
+            ]),
+        })
+        activeOn(families, ALGORAND, [])
+        activeOn(families, ETHEREUM, [familyHdAddress('evm', 2, 0, other)])
+        activeOn(families, BASE, [])
+        const onProgress = vi.fn()
+
+        const { accounts: found, isOriginFallback } =
+            await discoverWalletCandidates({
+                walletKeyId: 'seed',
+                chainIds: CHAIN_IDS,
+                onProgress,
+            })
+
+        expect(found.map(hdIndexOf)).toEqual([{ account: 0, keyIndex: 0 }])
+        expect(isOriginFallback).toBe(true)
+        expect(onProgress.mock.calls.at(-1)![0]).toMatchObject({
+            foundCount: 0,
         })
     })
 

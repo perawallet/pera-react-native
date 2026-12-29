@@ -56,6 +56,8 @@ export const WELL_KNOWN_DAPPS: readonly ImpersonationTarget[] = [
  * or, when `domain` is a well-known project's, one of its other domains.
  */
 export const isSiteOfDapp = (url: Maybe<string>, domain: string): boolean => {
+    // URL parsers disagree on the host of `https://a.example\@b.example`.
+    if (url?.includes('\\')) return false
     const host = toSiteHost(url)
     if (!host) return false
     const domains = [

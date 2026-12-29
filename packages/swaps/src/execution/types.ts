@@ -19,6 +19,7 @@ import type {
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { TransactionSignRequest } from '@perawallet/wallet-core-signing'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { SwapPartlySentError } from '../errors'
 import type {
     SwapHandoffRecord,
     SwapOrder,
@@ -71,6 +72,13 @@ export type SwapExecutionFailure =
           /** `'swap'` only after the approval, so the title reads as a failed swap. */
           step?: SwapTransactionStep
       }
+    // A simulation showed the account receiving less than the quoted minimum.
+    | {
+          phase: 'prepare'
+          reason: 'below-minimum'
+          /** `'swap'` only after the approval, so the title reads as a failed swap. */
+          step?: SwapTransactionStep
+      }
     | { phase: 'signing'; reason: 'quantum-blocked'; translationKey: I18nKey }
     /** Nothing was signed: this device did not prove the proposer's key. */
     | { phase: 'signing'; reason: 'device-proof-failed'; error: unknown }
@@ -80,6 +88,12 @@ export type SwapExecutionFailure =
           reason: 'submission-failed'
           error: unknown
           step?: SwapTransactionStep
+      }
+    // Funds left with an earlier group; the order must not be tried again as is.
+    | {
+          phase: 'submission'
+          reason: 'partly-sent'
+          error: SwapPartlySentError
       }
     // Mined and reverted: a final failure, unlike a submit that got no answer.
     | {
@@ -105,9 +119,16 @@ export type ExecuteSwapResult =
     | { kind: 'user-rejected' }
     // Shared-account swap proposed; the cosign resolver submits it later.
     | { kind: 'pending-cosign' }
-    // The quote outlived its client TTL — never executed; the caller re-quotes.
-    | { kind: 'stale-quote' }
-    // An earlier attempt for this sender is still open — nothing was signed or
+    // The quote outlived its client TTL — the swap was never executed; the
+    // caller re-quotes.
+    | {
+          kind: 'stale-quote'
+          /** This run's approval, swap unsigned: a fresh quote can run on it. */
+          approvalTxId?: string
+          /** This run's approval, swap signed: the user has to confirm again. */
+          isApprovalSent?: boolean
+      }
+    // An earlier attempt for this sender is still open — no swap was signed or
     // broadcast.
     | { kind: 'verifying-previous' }
     | { kind: 'failed'; failure: SwapExecutionFailure }
@@ -130,6 +151,11 @@ export type ExecuteSwapParams = {
      * it passes, the caller may already have closed.
      */
     isCancelled: () => boolean
+    /**
+     * The approval an earlier run of this confirmation landed. The run must not
+     * send another: an order that needs one comes back as `stale-quote`.
+     */
+    approvalTxId?: string
 }
 
 export type ReportSwapOrderFn = (params: {

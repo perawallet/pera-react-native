@@ -33,6 +33,7 @@ import {
     createEmptySyncState,
     secretsItemKey,
     type BackupItemKey,
+    type FetchedItem,
     type SyncItemState,
     type SyncState,
 } from '../../models'
@@ -40,6 +41,7 @@ import {
     deleteContactFromBackup,
     deleteFromBackup,
     deletePasskeyFromBackup,
+    forgetReturnedTombstones,
     importContactFromBackup,
     importFromBackup,
     importPasskeyFromBackup,
@@ -52,7 +54,7 @@ import {
     markPasskeyForBackup,
 } from '../reviewActions'
 import { BackupSyncAbortedError } from '../types'
-import type { PasskeyImportFn, PulledAccount } from '../types'
+import type { LocalItem, PasskeyImportFn, PulledAccount } from '../types'
 import { TEST_SETTINGS } from './testSettings'
 
 const hashAddress = createItemKeyHasher(new Uint8Array(32).fill(1))
@@ -101,7 +103,7 @@ const baseDeps = () => ({
         skipped: [],
         failed: [],
     })),
-    readItems: vi.fn(),
+    readItems: vi.fn(async (): Promise<FetchedItem[]> => []),
     deleteItem: vi.fn(async () => ({ seq: 1 })),
     decrypt: vi.fn(),
 })
@@ -902,6 +904,116 @@ describe('deleteFromBackup for an account that holds no key', () => {
 
         expect(result).toBeNull()
         expect(deps.deleteItem).not.toHaveBeenCalled()
+    })
+
+    describe('when another device filed a signing account since the last sync', () => {
+        // This device last saw a watched record; the server now holds a key.
+        const staleState = (): SyncState => {
+            const state = createEmptySyncState('b')
+            state.items[recordKeyOf('X')] = trackedRecord(
+                'X',
+                recordOf('X', 'watch'),
+            )
+            return state
+        }
+        const serverDeps = (held: Record<BackupItemKey, unknown>) => ({
+            ...baseDeps(),
+            readItems: readsFor(Object.keys(held)),
+            decrypt: servingPlaintext(held),
+        })
+        const signing = {
+            [recordKeyOf('X')]: recordOf('X', 'algo25'),
+            [secretsKey('X')]: algo25Secrets('X'),
+        }
+
+        it('keeps its record and secret when the watched account is removed', async () => {
+            const deps = serverDeps(signing)
+
+            const result = await deleteFromBackup({
+                state: staleState(),
+                address: 'X',
+                ownKinds: WATCH,
+                deps,
+            })
+
+            expect(deps.deleteItem).not.toHaveBeenCalled()
+            expect(result?.keys).toEqual([])
+            for (const key of [recordKeyOf('X'), secretsKey('X')]) {
+                expect(result?.state.items[key]).toMatchObject({
+                    status: BackupItemStatus.ACTIVE,
+                    pendingImport: true,
+                })
+            }
+        })
+
+        it('keeps a secret filed under a record that still reads as watched', async () => {
+            const deps = serverDeps({
+                ...signing,
+                [recordKeyOf('X')]: recordOf('X', 'watch'),
+            })
+
+            await deleteFromBackup({
+                state: staleState(),
+                address: 'X',
+                ownKinds: WATCH,
+                deps,
+            })
+
+            expect(deps.deleteItem).not.toHaveBeenCalled()
+        })
+
+        it('refuses the delete of a watched review row', async () => {
+            const deps = serverDeps(signing)
+
+            const result = await deleteFromBackup({
+                state: staleState(),
+                address: 'X',
+                reviewedKind: 'watch',
+                deps,
+            })
+
+            expect(result).toBeNull()
+            expect(deps.deleteItem).not.toHaveBeenCalled()
+        })
+
+        it('queues the delete, without sending it, when the server cannot be read', async () => {
+            const deps = {
+                ...baseDeps(),
+                readItems: vi.fn(async () => {
+                    throw new Error('offline')
+                }),
+            }
+
+            const result = await deleteFromBackup({
+                state: staleState(),
+                address: 'X',
+                ownKinds: WATCH,
+                deps,
+            })
+
+            expect(deps.deleteItem).not.toHaveBeenCalled()
+            expect(result?.state.items[recordKeyOf('X')]).toMatchObject({
+                status: BackupItemStatus.ACTIVE,
+                pendingDelete: true,
+                pendingDeleteKinds: ['watch'],
+            })
+        })
+
+        it('still deletes a record the server also holds as watched', async () => {
+            const deps = serverDeps({
+                [recordKeyOf('X')]: recordOf('X', 'watch'),
+            })
+
+            const result = await deleteFromBackup({
+                state: staleState(),
+                address: 'X',
+                ownKinds: WATCH,
+                deps,
+            })
+
+            expect(result?.keys).toEqual([recordKeyOf('X')])
+            expect(deps.deleteItem).toHaveBeenCalledTimes(1)
+        })
     })
 
     it('limits a later retry to the kinds it may delete', async () => {
@@ -2101,6 +2213,58 @@ describe('an account record on two chains', () => {
 
             expect(next.items[recordKey(0)]).toBeUndefined()
             expect(next.items[secretsKey(SEED)]).toBeUndefined()
+        })
+    })
+
+    describe('forgetReturnedTombstones', () => {
+        it('takes the seed along but leaves out the account at the seed address, which never left', () => {
+            const ignored = { status: BackupItemStatus.IGNORED }
+            const atSeed: [string, string, number] = [SEED, '0xseed', 1]
+            const state = withSeed(
+                withRecord(
+                    withRecord(createEmptySyncState('b'), CHILD, {
+                        ...ignored,
+                        heldChains: [],
+                    }),
+                    atSeed,
+                    { ...ignored, heldChains: ['algorand'] },
+                ),
+                // Deleted elsewhere before this device ever read it.
+                { ...ignored, address: undefined },
+            )
+            const recordItem = ([algorand, ethereum, keyIndex]: [
+                string,
+                string,
+                number,
+            ]): LocalItem => ({
+                key: recordKey(keyIndex),
+                type: BackupItemType.ACCOUNT,
+                contentHash: 'h',
+                payload: hdRecord(algorand, ethereum, keyIndex),
+                address: algorand,
+                addresses: [algorand, ethereum],
+                accountType: 'hdWallet',
+            })
+
+            const next = forgetReturnedTombstones(state, [
+                recordItem(CHILD),
+                recordItem(atSeed),
+                {
+                    key: secretsKey(SEED),
+                    type: BackupItemType.ACCOUNT,
+                    contentHash: 's',
+                    payload: {
+                        type: 'hdSeed',
+                        seed: 'aa',
+                        entropy: 'bb',
+                        address: SEED,
+                    },
+                    address: SEED,
+                    accountType: 'hdSeed',
+                },
+            ])
+
+            expect(Object.keys(next.items)).toEqual([recordKey(1)])
         })
     })
 })

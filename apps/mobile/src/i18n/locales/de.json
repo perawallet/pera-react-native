@@ -167,6 +167,9 @@
                 "title": "Entsperre dein Gerät",
                 "body": "Pera kann die Schlüssel deiner Wallets nicht lesen, solange dieses Gerät gesperrt ist. Entsperre dein Gerät und tippe dann auf „Erneut versuchen“.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel deiner Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
             },
+            "pin_lost": {
+                "prompt": "Bestätige deine Identität, um eine neue PIN festzulegen"
+            },
             "keystore_missing": {
                 "title": "Wallet-Schlüssel nicht gefunden",
                 "body": "Der Schlüssel, der deine Wallets entsperrt, fehlt auf diesem Gerät. Das kann nach dem Umzug auf ein neues Telefon passieren. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht.\n\nWenn Pera auf deinem alten Telefon noch funktioniert, behalte es, setze es nicht zurück und schreibe dir dort deine Wiederherstellungs\u00ADphrasen auf.",
@@ -358,6 +361,11 @@
             "body_recover_duplicate": "Dieses Konto befindet sich bereits in deinem Wallet.",
             "title_timeout": "Zeit\u00ADüberschreitung",
             "body_timeout": "Die Anfrage wurde nicht rechtzeitig abgeschlossen. Überprüfe deine Netzwerk\u00ADverbindung und versuche es erneut."
+        },
+        "open_site": {
+            "title": "Diese Website öffnen?",
+            "body": "Dieser Link öffnet {{host}}. Das ist keine Website von Pera. Fahre nur fort, wenn du sie kennst und ihr vertraust.",
+            "confirm": "Website öffnen"
         },
         "select_chain": {
             "title": "Auf welcher Blockchain ist diese Adresse?"
@@ -753,6 +761,13 @@
         "backup_warning_cancel": "Nein, Konto behalten",
         "remove_rekey_error_title": "Konto kann nicht entfernt werden",
         "remove_rekey_error_message": "Du kannst dieses Konto erst entfernen, nachdem du seine {{count}} rekeyed Konto(s) entfernt hast",
+        "remove_dependents_checking_title": "Suche nach rekeyed Konten",
+        "remove_dependents_checking_body": "Das dauert ein paar Sekunden.",
+        "remove_dependents_title_one": "{{count}} Konto ist auf dieses Konto rekeyed",
+        "remove_dependents_title_other": "{{count}} Konten sind auf dieses Konto rekeyed",
+        "remove_dependents_body": "Nur dieses Konto kann für Konten signieren, die darauf rekeyed sind. Wenn du es ohne eine Kopie seiner Wiederherstellungs\u00ADphrase oder seines privaten Schlüssels entfernst, verlierst du auch den Zugriff auf deren Guthaben unwiderruflich.",
+        "remove_dependents_unverified_title": "Rekeyed Konten konnten nicht geprüft werden",
+        "remove_dependents_unverified_body": "Pera konnte das Netzwerk nicht fragen, ob andere Konten auf dieses Konto rekeyed sind. Falls ja, brauchst du die Wiederherstellungs\u00ADphrase oder den privaten Schlüssel dieses Kontos, um auf deren Guthaben zuzugreifen.",
         "view_private_key": "Privaten Schlüssel anzeigen",
         "networks_title": "Netzwerke",
         "enable_network": "Aktivieren",
@@ -796,7 +811,9 @@
         "rekey_signer_shared": "einem Gemeinschafts\u00ADkonto",
         "rekey_signer_quantum": "einem Quantum-Konto",
         "type_no_auth": "Keine Auth",
-        "type_unknown": "Unbekanntes Konto"
+        "type_unknown": "Unbekanntes Konto",
+        "derivation_path": "Ableitungspfad",
+        "derivation_path_help_evm": "Wenn ein anderes Wallet die 0x-Adresse dieses Kontos nach dem Import deiner Wiederherstellungs\u00ADphrase nicht anzeigt, kannst du sie dort mit diesem Pfad finden. Nicht jedes Wallet lässt dich einen Pfad festlegen. Der Pfad ist nicht geheim und gehört nicht zu deiner Wiederherstellungs\u00ADphrase."
     },
     "account_type_info": {
         "standard_title": "Algo25-Konto",
@@ -852,7 +869,7 @@
         },
         "compatibility": {
             "title": "Passphrase in anderen Wallets verwenden",
-            "evm": "Ethereum-kompatible Netzwerke: Standard-BIP39-Wallets wie MetaMask, Uniswap oder Rabby können diese Wörter importieren, und die Adresse deines ersten Kontos stimmt überein. Nach dem Import siehst du eventuell nur diese erste Adresse. Manche Wallets zeigen deine weiteren Adressen an, sobald sie verwendet wurden; in anderen musst du sie manuell hinzufügen. Sie erscheinen in der Reihenfolge, in der du sie in Pera erstellt hast.",
+            "evm": "Ethereum-kompatible Netzwerke: Standard-BIP39-Wallets wie MetaMask, Uniswap oder Rabby können diese Wörter importieren, und die Adresse deines ersten Kontos stimmt überein. Andere Konten in diesem Universal Wallet erscheinen dort möglicherweise nicht, weil viele Wallets dafür einen anderen Ableitungspfad verwenden. Diese Wörter kontrollieren diese Konten weiterhin. Um eines davon in einem anderen Wallet zu öffnen, muss es dich den Pfad festlegen lassen. Den Pfad eines Kontos siehst du in Pera, wenn du seine Optionen öffnest und ein Ethereum-kompatibles Netzwerk aufklappst.",
             "algorand": "Algorand: funktioniert in Pera und anderen Wallets, die Algorand-HD-Wallets mit 24 Wörtern unterstützen. Ältere Algorand-Wallets mit 25 Wörtern können sie nicht importieren.",
             "algorand_twelve_word": "Algorand: funktioniert in Pera. Andere Algorand-Wallets akzeptieren möglicherweise nur Passphrasen mit 24 Wörtern. Prüfe daher, ob ein Wallet 12 Wörter unterstützt, bevor du dich darauf verlässt. Ältere Algorand-Wallets mit 25 Wörtern können sie nicht importieren.",
             "warning": "Wer diese Wörter hat, kontrolliert dein Guthaben in allen Netzwerken. Gib sie niemals auf einer Website ein und teile sie mit niemandem."
@@ -966,7 +983,8 @@
     "camera_tab": {
         "account_imported_title": "Konto importiert",
         "backup_restored_title": "Backup wiederhergestellt",
-        "body": "Du kannst diesen Tab schließen und zur Erweiterung zurückkehren."
+        "body": "Du kannst diesen Tab schließen und zur Erweiterung zurückkehren.",
+        "device_synced_title": "Auf diesem Gerät ist alles erledigt"
     },
     "chart": {
         "one_day": {
@@ -1102,15 +1120,21 @@
         },
         "sync_devices": {
             "title": "Mit anderen Geräten synchronisieren",
-            "description": "Scanne diesen QR-Code mit deinem anderen Gerät und gib dann den soeben gewählten Code ein, um mit der Synchronisierung zu beginnen.",
-            "warning": "Ein Foto dieses QR-Codes lässt sich mit genug Zeit knacken. Lass niemanden ihn fotografieren und teile deinen 6-stelligen Code nicht.",
+            "offer_description": "Wähle auf deinem neuen Gerät, ein Backup per QR-Code wieder\u00ADherzustellen, und scanne dann diesen.",
+            "offer_button": "Neues Gerät scannen",
+            "no_camera_hint": "Wenn eines deiner Geräte keine Kamera hat, stelle das Backup auf dem neuen Gerät stattdessen mit deiner Passphrase und deinem Backup-Schlüssel wieder her.",
+            "code_title": "Gib diesen Code auf deinem neuen Gerät ein",
+            "code_description": "Tippe danach den 6-stelligen Code ein, den dein neues Gerät anzeigt. Fahre nur fort, wenn dieses Gerät dir gehört und vor dir liegt.",
+            "code_error": "Dieser Code stimmt nicht. Prüfe ihn auf deinem neuen Gerät und versuche es erneut.",
+            "reply_title": "Scanne dies mit deinem neuen Gerät",
+            "reply_description": "Dieser letzte QR-Code schließt die Einrichtung ab. Er funktioniert nur auf dem Gerät, das du gerade bestätigt hast.",
+            "mismatch_title": "Die Codes stimmen nicht überein",
+            "mismatch_body": "Es wurde nichts gesendet. Möglicherweise versucht ein anderes Gerät, an dein Backup zu kommen. Beginne von vorn und scanne nur Codes, die deine eigenen Geräte anzeigen.",
+            "restart_button": "Neu beginnen",
+            "invalid_request_body": "Scanne den QR-Code, den dein neues Gerät anzeigt.",
+            "wrong_attempt_title": "Dieser QR-Code stammt aus einem anderen Versuch",
+            "wrong_attempt_body": "Beginne auf deinem neuen Gerät von vorn und scanne den ersten QR-Code, der hier angezeigt wird.",
             "error": "Auf diesem Gerät konnte kein QR-Code zur Synchronisierung erstellt werden."
-        },
-        "encryption_code": {
-            "setup_title": "Einmal-Code erstellen",
-            "confirm_title": "Code erneut eingeben",
-            "setup_description": "Dieser 6-stellige Code schützt nur diesen QR-Code und ist nicht deine Pera-PIN. Behalte ihn für dich; du gibst ihn nach dem Scannen auf dem anderen Gerät ein.",
-            "confirm_description": "Gib dieselben 6 Ziffern noch einmal ein, um sie zu bestätigen."
         },
         "accounts": {
             "title": "Konten",
@@ -1314,7 +1338,19 @@
             "invalid_qr_body": "Scanne den Code, den „Mit anderen Geräten synchronisieren“ auf deinem anderen Gerät anzeigt.",
             "unsupported_version_title": "Aktualisiere Pera, um fortzufahren",
             "unsupported_version_body": "Dieser QR-Code wurde mit einer neueren Version von Pera erstellt.",
-            "code_description": "Gib den Einmal-Code ein, der auf dem Gerät mit dem QR-Code erstellt wurde, nicht deine Pera-PIN."
+            "code_description": "Tippe den Code ein, den dein anderes Gerät anzeigt. Es ist nicht deine Pera-PIN.",
+            "request_title": "Zeige dies deinem anderen Gerät",
+            "request_description": "Tippe auf deinem anderen Gerät auf „Neues Gerät scannen“ und scanne diesen QR-Code. Danach zeigt es einen 6-stelligen Code an.",
+            "request_button": "Code eingeben",
+            "check_title": "Gib diesen Code auf deinem anderen Gerät ein",
+            "check_description": "Fahre erst fort, wenn dein anderes Gerät ihn akzeptiert und einen neuen QR-Code anzeigt. Falls nicht, prüfe deine Eingabe dort oder tippe hier auf „Code erneut eingeben“. Wenn dort steht, dass nichts gesendet wurde, beginne auf beiden Geräten von vorn.",
+            "check_button": "Letzten Code scannen",
+            "check_retry_button": "Code erneut eingeben",
+            "restart_button": "Neu beginnen",
+            "wrong_attempt_title": "Dieser QR-Code stammt aus einem anderen Versuch",
+            "wrong_attempt_body": "Beginne auf beiden Geräten von vorn.",
+            "outdated_version_title": "Aktualisiere Pera auf deinem anderen Gerät",
+            "outdated_version_body": "Dieser QR-Code wurde mit einer älteren Version von Pera erstellt. Aktualisiere Pera auf dem Gerät, das ihn anzeigt, und versuche es dann erneut."
         },
         "intro": {
             "badge": "CLOUD-BACKUP",
@@ -1546,6 +1582,7 @@
             "body": "Es scheint ein Fehler aufgetreten zu sein. Bitte versuche es erneut und wende dich an den Support, falls das Problem weiterhin besteht.",
             "generic": "Bei der Verarbeitung dieses Kontos ist ein Fehler aufgetreten.",
             "no_hd_wallet": "Das Universal Wallet für dieses Konto konnte nicht gefunden werden.",
+            "authority_cannot_sign": "Das gewählte Konto kann auf diesem Gerät nicht signieren, daher wurde nichts geändert. Wähle ein anderes Konto.",
             "token_unreadable": "Pera konnte die Details dieses Tokens nicht lesen. Prüfe die Adresse und versuche es erneut.",
             "storage_unavailable": "Pera konnte deine gespeicherten Konten nicht lesen und kann deshalb gerade kein neues speichern. Schließe Pera, öffne es erneut und versuche es noch einmal."
         },
@@ -1854,6 +1891,10 @@
             "body": "Deine Transaktion wurde gesendet und wird noch bestätigt. Du musst sie nicht erneut senden.",
             "check_button": "Erneut prüfen"
         },
+        "auto_funding_off_pending": {
+            "title": "Auto-Funding ist möglicherweise noch aktiviert",
+            "body": "Wir konnten noch nicht bestätigen, dass Auto-Funding deaktiviert wurde. Deaktiviere es in ein paar Minuten zur Sicherheit erneut."
+        },
         "service_unavailable": {
             "title": "Pera Card ist vorübergehend nicht verfügbar",
             "body": "Bitte versuche es in ein paar Minuten erneut.",
@@ -1954,6 +1995,17 @@
             "issuance_tax_id_title": "Steuer-ID hinzufügen",
             "issuance_tax_id_body": "Deine Karte kann ausgestellt werden, sobald deine Steuer-Identifikations\u00ADnummer hinterlegt ist.",
             "issuance_tax_id_button": "Steuer-ID hinzufügen"
+        },
+        "remove_funding_account": {
+            "title": "Auto-Funding ist noch aktiviert",
+            "body": "Deine Karte kann auch nach dem Entfernen von diesem Konto abbuchen, und ohne das Konto kannst du das nicht deaktivieren. Möchtest du Auto-Funding zuerst deaktivieren?",
+            "unchecked_title": "Auto-Funding konnte nicht überprüft werden",
+            "unchecked_body": "Wir konnten nicht überprüfen, ob eine Karte noch von diesem Konto abbuchen kann. Falls ja, kann sie das auch nach dem Entfernen des Kontos. Möchtest du zuerst sicherstellen, dass Auto-Funding deaktiviert ist?",
+            "other_network_body": "Auto-Funding auf {{network}} kann nur deaktiviert werden, während {{network}} ausgewählt ist. Wechsle zuerst zu {{network}} und entferne dann dieses Konto. Wenn du es jetzt entfernst, kann eine Karte weiterhin davon abbuchen.",
+            "other_network_unchecked_body": "Wir konnten Auto-Funding auf {{network}} nicht überprüfen. Falls es dort aktiviert ist, kann es nur deaktiviert werden, während {{network}} ausgewählt ist. Wechsle zur Überprüfung zu {{network}} und entferne dann dieses Konto. Wenn du es jetzt entfernst und es aktiviert ist, kann eine Karte weiterhin davon abbuchen.",
+            "confirm": "Deaktivieren und entfernen",
+            "remove_anyway": "Trotzdem entfernen",
+            "cancel": "Abbrechen"
         },
         "rewards": {
             "navigation_title": "Prämien",
@@ -3496,6 +3548,7 @@
             "unlock_title": "Gib deine PIN ein",
             "change_old_title": "Gib deine alte\n6-stellige PIN ein",
             "matches_duress_pin": "Deine neue PIN muss sich von deiner Notfall-PIN unterscheiden.",
+            "record_unreadable": "Die auf diesem Gerät gespeicherte PIN ist beschädigt, daher kann Pera deine Eingabe nicht prüfen. Das zählt nicht als Fehlversuch. Lösche die App nicht und wende dich an den Support.",
             "logging_in": "Anmeldung läuft",
             "unlock_stalled": "Das dauert länger als gewöhnlich. Tippe auf „Erneut versuchen“, um Pera neu zu starten. Wenn das nicht hilft, schließe die App vollständig und öffne sie wieder."
         },
@@ -3526,6 +3579,12 @@
         }
     },
     "send_funds": {
+        "repeat_send": {
+            "title": "Denselben Betrag noch einmal senden?",
+            "body": "Du hast diesen Betrag bereits an diese Adresse gesendet, und die Transaktion ist noch nicht bestätigt. Sie kann noch ausgeführt werden. Wenn du erneut sendest, können beide ausgeführt werden.",
+            "landed_body": "Du hast diesen Betrag bereits an diese Adresse gesendet, und die Transaktion ist angekommen. Wenn du erneut sendest, erhält der Empfänger ihn zweimal.",
+            "confirm": "Erneut senden"
+        },
         "discard": {
             "title": "Diese Transaktion verwerfen?",
             "body": "Der eingegebene Betrag und der Empfänger gehen verloren.",
@@ -3769,6 +3828,7 @@
             "remove_all_accounts": "Alle Daten entfernen und abmelden",
             "remove_title": "Alle Daten löschen",
             "remove_message": "Du bist dabei, alle Daten im Wallet zu löschen, einschließlich deiner gespeicherten Konten.  Stelle sicher, dass du die Passphrasen deiner Konten an anderer Stelle gespeichert hast, bevor du bestätigst.  Du kannst deine Konten andernfalls nicht wiederherstellen.  Möchtest du wirklich fortfahren?",
+            "remove_unimported_warning": "Auf diesem Gerät befinden sich auch Wallets aus der vorherigen Version von Pera, die möglicherweise nicht importiert wurden. Sie werden ebenfalls gelöscht. Wenn du sie behalten möchtest, importiere sie zuerst oder stelle sicher, dass du ihre Wiederherstellungs\u00ADphrasen hast.",
             "remove_confirm": "Ja, alle Konten entfernen und abmelden",
             "remove_cancel": "Behalten",
             "remove_success_title": "Deine Daten wurden erfolgreich gelöscht",
@@ -4753,6 +4813,7 @@
         "quote": {
             "refreshed_title": "Angebot aktualisiert",
             "refreshed_body": "Dieses Angebot war abgelaufen, daher haben wir einen aktuellen Kurs abgerufen. Überprüfe ihn und bestätige erneut.",
+            "refreshed_after_approval_body": "Deine Token-Freigabe war erfolgreich, aber das Angebot ist während der Bestätigung abgelaufen. Überprüfe den neuen Kurs und bestätige erneut.",
             "rate": "Kurs",
             "price_impact": "Preisauswirkung",
             "slippage_tolerance": "Slippage-Toleranz",
@@ -4799,8 +4860,14 @@
             "simulation_refused_single_body": "Pera hat den Auftrag dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nichts signiert. Versuche es später erneut.",
             "simulation_refused_after_approval_body": "Pera hat den Tausch dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nur die Token-Freigabe signiert. Versuche es mit einem anderen Anbieter.",
             "simulation_refused_after_approval_single_body": "Pera hat den Tausch dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nur die Token-Freigabe signiert. Versuche es später erneut.",
+            "below_minimum_body": "Pera hat den Tausch dieses Anbieters geprüft und du würdest weniger als den Mindestbetrag aus deinem Angebot erhalten, deshalb wurde er nicht gesendet. Versuche es erneut oder wähle einen anderen Anbieter.",
+            "below_minimum_single_body": "Pera hat den Tausch dieses Anbieters geprüft und du würdest weniger als den Mindestbetrag aus deinem Angebot erhalten, deshalb wurde er nicht gesendet. Versuche es später erneut.",
+            "below_minimum_after_approval_body": "Pera hat den Tausch dieses Anbieters geprüft und du würdest weniger als den Mindestbetrag aus deinem Angebot erhalten, deshalb wurde nur die Token-Freigabe signiert. Versuche es erneut oder wähle einen anderen Anbieter.",
+            "below_minimum_after_approval_single_body": "Pera hat den Tausch dieses Anbieters geprüft und du würdest weniger als den Mindestbetrag aus deinem Angebot erhalten, deshalb wurde nur die Token-Freigabe signiert. Versuche es später erneut.",
             "unsupported_order_body": "Pera kann die Bestellung dieses Anbieters nicht abschließen, deshalb wurde nichts signiert. Wähle einen anderen Anbieter.",
             "unsupported_order_single_body": "Pera kann die Bestellung dieses Anbieters nicht abschließen, deshalb wurde nichts signiert. Versuche es später erneut.",
+            "partly_sent_title": "Tausch teilweise abgeschlossen",
+            "partly_sent_body": "Ein Teil dieses Tauschs wurde ausgeführt, der Rest möglicherweise nicht. Prüfe dein Guthaben, bevor du es erneut versuchst.",
             "signing_failed_body": "Die Transaktion konnte nicht signiert werden, deshalb wurde sie nicht gesendet. Versuche es erneut.",
             "enable_network_failed_body": "{{network}} konnte auf deinem Konto nicht aktiviert werden, daher wurde der Tausch nicht gestartet.",
             "order_insufficient_balance_body": "Dein Guthaben reicht für diesen Betrag und die Netzwerkgebühr nicht aus. Versuche einen kleineren Betrag oder füge Guthaben für die Gebühr hinzu.",

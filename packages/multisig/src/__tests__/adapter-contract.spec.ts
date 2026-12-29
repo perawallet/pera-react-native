@@ -26,6 +26,14 @@ multisigContractTests(() => adapter, {
         adapter.deriveAddress(parameters),
     ),
     malformedAddress: 'not-an-address',
-    participantScheme: 'ed25519',
-    nonParticipantScheme: 'falcon-1024',
+    participantScheme: {
+        curve: 'ed25519',
+        algorithm: 'eddsa',
+        derivation: 'bip32-ed25519',
+    },
+    nonParticipantScheme: {
+        curve: null,
+        algorithm: 'falcon-1024',
+        derivation: null,
+    },
 })

@@ -12,10 +12,14 @@
 
 import {
     addressCodecs,
+    buildHdPath,
+    hdPathHolds,
+    isSameSigningScheme,
     type ChainDescriptor,
     type ChainFamily,
     type ChainId,
     type ChainScope,
+    type HdPathTemplate,
     type SigningScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -43,17 +47,44 @@ import { chainAccountOf, hasCustody, hdIndexOf, seedOf } from './accessors'
 import type { KeystoreSnapshot } from './credentialScheme'
 
 /**
- * The first of the chain's signing schemes that a seed can mint through a
- * derivation path, so `canDerive` and the derivation itself agree on it.
+ * The HD paths a wallet seed reaches the chain on, the one a new account
+ * derives on first; empty for an unregistered chain.
  */
-export const seedMintableScheme = (
-    chainId: ChainId,
-): Optional<SigningScheme> => {
+export const hdPathsOf = (chainId: ChainId): readonly HdPathTemplate[] => {
     const { chains } = getProvider()
-    if (!chains.has(chainId)) return undefined
-    const { schemes, derivationPaths } = chains.get(chainId).descriptor.signing
-    return schemes.find(scheme => derivationPaths[scheme])
+    return chains.has(chainId)
+        ? chains.get(chainId).descriptor.signing.hdPaths
+        : []
 }
+
+/**
+ * The path the account's key on the chain derives at. Undefined when the account
+ * has no seed position or isn't enabled there, or the chain's first path is
+ * missing or can't hold the position.
+ */
+export const hdPathOn = (
+    account: WalletAccount,
+    chainId: ChainId,
+): Optional<string> => {
+    const position = hdIndexOf(account)
+    const template = hdPathsOf(chainId)[0]
+    if (
+        !position ||
+        !template ||
+        !chainAccountOf(account, chainId) ||
+        !hdPathHolds(template, position)
+    ) {
+        return undefined
+    }
+    return buildHdPath(template, position)
+}
+
+/**
+ * The scheme a seed mints the chain's accounts with, that of its first HD path,
+ * so `canDerive` and the derivation itself agree on it.
+ */
+export const seedMintableScheme = (chainId: ChainId): Optional<SigningScheme> =>
+    hdPathsOf(chainId)[0]?.scheme
 
 /**
  * Whether the wallet `walletId` (a seed's KMS id, as `seedOf` returns) can mint
@@ -119,7 +150,9 @@ const reachesChain = (
                 const scheme = schemes.get(family)
                 return (
                     scheme !== undefined &&
-                    signing.rawKeySchemes.includes(scheme)
+                    signing.rawKeySchemes.some(own =>
+                        isSameSigningScheme(own, scheme),
+                    )
                 )
             }
         }

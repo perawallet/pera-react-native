@@ -64,8 +64,7 @@ const MAINNET_SCOPE = {
     networkId: 'mainnet',
 } as const
 
-// The opt-out closes the holding to the creator, so it must be a real address
-// distinct from the sender (the fixture's placeholder doesn't encode).
+// Distinct from the sender: a creator can't opt out of its own asset.
 const ASSET_CREATOR = HD_TEST_ADDRESS
 
 const EMPTY_ASSET = {
@@ -172,7 +171,7 @@ describe('Flow: Remove assets', () => {
         )
     })
 
-    it('Given the zero-balance asset is selected, when the user confirms removal, then a zero-amount transfer closing to the creator is POSTed to algod and the holding is deleted', async () => {
+    it('Given the zero-balance asset is selected, when the user confirms removal, then a zero-amount transfer closing to the account itself is POSTed to algod and the holding is deleted', async () => {
         let submitted: Uint8Array | null = null
         const sendSpy = vi.fn(async ({ request }: { request: Request }) => {
             submitted = new Uint8Array(await request.arrayBuffer())
@@ -207,7 +206,7 @@ describe('Flow: Remove assets', () => {
         expect(txn.assetTransfer?.assetIndex).toBe(BigInt(USDC_TEST_ASSET_ID))
         expect(txn.assetTransfer?.amount).toBe(0n)
         expect(txn.assetTransfer?.closeRemainderTo?.toString()).toBe(
-            ASSET_CREATOR,
+            ALGO25_TEST_ADDRESS,
         )
 
         await waitFor(async () => {
@@ -287,7 +286,7 @@ describe('Flow: Remove assets', () => {
         const { txn } = decodeSignedTransaction(submissions[1])
         expect(txn.assetTransfer?.amount).toBe(0n)
         expect(txn.assetTransfer?.closeRemainderTo?.toString()).toBe(
-            ASSET_CREATOR,
+            ALGO25_TEST_ADDRESS,
         )
 
         await waitFor(() => {

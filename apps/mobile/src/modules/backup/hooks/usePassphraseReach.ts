@@ -15,8 +15,13 @@ import {
     accountChainOptions,
     eligibleChains,
     hdIndexOf,
+    hdPathOn,
 } from '@perawallet/wallet-core-accounts'
-import type { ChainId, I18nKey } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainFamily,
+    ChainId,
+    I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { chainUiFor } from '@modules/chain-ui'
@@ -28,6 +33,13 @@ export type PassphraseLinkedAddress = {
     displayName: string
     /** Truncated by the chain's codec, for display only. */
     address: string
+}
+
+/** What the other-wallets explainer says about one chain family. */
+export type PassphraseCompatibilityNote = {
+    textKey: I18nKey
+    /** The viewed account's path in the family, where the family explains one. */
+    derivationPath?: { path: string; helpKey: I18nKey }
 }
 
 export type UsePassphraseReachParams = {
@@ -44,14 +56,14 @@ export type UsePassphraseReachResult = {
     networkNames: string[]
     linkedAddresses: PassphraseLinkedAddress[]
     /** One other-wallets paragraph per chain family the words reach, for families that give one. */
-    compatibilityKeys: I18nKey[]
+    compatibilityNotes: PassphraseCompatibilityNote[]
 }
 
 const SINGLE_NETWORK: UsePassphraseReachResult = {
     isMultiNetwork: false,
     networkNames: [],
     linkedAddresses: [],
-    compatibilityKeys: [],
+    compatibilityNotes: [],
 }
 
 export const usePassphraseReach = ({
@@ -81,19 +93,32 @@ export const usePassphraseReach = ({
             )
 
         const { chains } = getProvider()
-        const families = new Set(
-            seedChains.map(chainId => chains.get(chainId).descriptor.family),
+        const chainsByFamily = new Map<ChainFamily, ChainId[]>()
+        for (const chainId of seedChains) {
+            const { family } = chains.get(chainId).descriptor
+            const held = chainsByFamily.get(family) ?? []
+            chainsByFamily.set(family, [...held, chainId])
+        }
+        const compatibilityNotes = [...chainsByFamily].flatMap(
+            ([family, familyChains]): PassphraseCompatibilityNote[] => {
+                const ui = chainUiFor(family)
+                const textKey =
+                    (wordCount === undefined
+                        ? undefined
+                        : ui.passphraseCompatibilityKeyByWordCount?.[
+                              wordCount
+                          ]) ?? ui.passphraseCompatibilityKey
+                if (textKey === undefined) return []
+
+                const helpKey = ui.derivationPathHelpKey
+                const path = familyChains
+                    .map(chainId => hdPathOn(account, chainId))
+                    .find(found => found !== undefined)
+                return helpKey !== undefined && path !== undefined
+                    ? [{ textKey, derivationPath: { path, helpKey } }]
+                    : [{ textKey }]
+            },
         )
-        const compatibilityKeys = [...families].flatMap(family => {
-            const ui = chainUiFor(family)
-            return (
-                (wordCount === undefined
-                    ? undefined
-                    : ui.passphraseCompatibilityKeyByWordCount?.[wordCount]) ??
-                ui.passphraseCompatibilityKey ??
-                []
-            )
-        })
 
         return {
             isMultiNetwork: true,
@@ -101,7 +126,7 @@ export const usePassphraseReach = ({
                 chainId => chainDisplayNameOf(chainId) ?? chainId,
             ),
             linkedAddresses,
-            compatibilityKeys,
+            compatibilityNotes,
         }
     }, [account, wordCount])
 }

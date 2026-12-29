@@ -12,6 +12,7 @@
 
 import { useCallback } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { forgetKeystoreDamage } from '@perawallet/wallet-extension-provider'
 import { PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import type { PromptViewProps } from '@modules/prompts/models'
@@ -26,6 +27,8 @@ export const PinRequiredPrompt = ({ onHide }: PromptViewProps) => {
     const { t } = useLanguage()
 
     const handleSuccess = useCallback(() => {
+        // Otherwise turning this PIN off before a relaunch asks for one again.
+        forgetKeystoreDamage()
         onHide(PIN_REQUIRED_PROMPT_ID)
     }, [onHide])
 

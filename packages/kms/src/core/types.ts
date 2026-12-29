@@ -10,16 +10,21 @@
  limitations under the License
  */
 
-/** The schemes the core derives and imports. Anything else is rejected at runtime. */
-export type KmsKeyScheme = 'ed25519' | 'secp256k1'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 /**
- * `scheme` is a wide `string` on purpose: the chain-facing port passes any
- * signing scheme, and method bivariance means a type check alone would let an
- * unsupported one through. The core's runtime guard is what rejects it.
+ * Wide `string`s on purpose: the chain-facing port passes any signing scheme,
+ * and method bivariance means a type check alone would let an unsupported one
+ * through. The core's runtime guard is what rejects it.
  */
+export type KmsSigningScheme = {
+    curve: Nullable<string>
+    algorithm: string
+    derivation: Nullable<string>
+}
+
 export type KmsDerivationRequest = {
-    scheme: string
+    scheme: KmsSigningScheme
     path: string
     /** Caller-owned keystore id. The core never invents one, so existing ids stay stable. */
     id: string
@@ -28,7 +33,7 @@ export type KmsDerivationRequest = {
 }
 
 export type KmsImportRequest = {
-    scheme: string
+    scheme: KmsSigningScheme
     /** Caller-owned keystore id. */
     id: string
     /** Seed to attach the imported key under; its ACL then governs the import. */

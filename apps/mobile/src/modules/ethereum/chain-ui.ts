@@ -40,6 +40,7 @@ import { EthereumBatchTotalFee } from './components/EthereumBatchTotalFee'
 import { EthereumBatchBalanceChange } from './components/EthereumBatchBalanceChange'
 import { EthereumTransactionReviewBody } from './components/EthereumTransactionReviewBody'
 import { EthereumSendFeeSection } from './components/EthereumSendFeeSection'
+import { EVM_DERIVATION_PATH_HELP_KEY } from './derivation-path-help'
 import { EVM_NATIVE_COIN_ABOUT } from './native-coin-about'
 
 export const resolveEthereumAssetAbout = ({
@@ -98,6 +99,7 @@ export const ethereumChainUi: Optional<ChainUi> = {
     familyLabel: i18nKey('chain_families.evm'),
     addressCopiedTitle: i18nKey('common.address_copied.evm'),
     passphraseCompatibilityKey: i18nKey('view_passphrase.compatibility.evm'),
+    derivationPathHelpKey: EVM_DERIVATION_PATH_HELP_KEY,
     transactionDetails: {
         ReviewBody: EthereumTransactionReviewBody,
         DetailBody: EthereumTransactionDetailBody,

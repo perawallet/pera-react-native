@@ -14,13 +14,12 @@ import {
     BIP32DerivationType,
     KeyContext,
 } from '@algorandfoundation/xhd-wallet-api'
-import type { KeyDerivationRequest } from '@perawallet/wallet-core-chain-contract'
-
-// BIP44 Algorand address path (coin type 283). The rn-keystore's `parsePath`
-// adds the hardened bit (0x80000000) to apostrophe-suffixed components, so
-// the raw numbers are passed through here.
-const buildAddressPath = (account: number, keyIndex: number): string =>
-    `m/44'/283'/${account}'/0/${keyIndex}`
+import {
+    buildHdPath,
+    type KeyDerivationRequest,
+} from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_HD_PATH } from '../hd-path'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 
 export const algorandHdDerivationRequest = (
     seedKeyId: string,
@@ -28,9 +27,11 @@ export const algorandHdDerivationRequest = (
     keyIndex: number,
     derivationType: BIP32DerivationType,
 ): KeyDerivationRequest => {
-    const path = buildAddressPath(account, keyIndex)
+    // The rn-keystore's `parsePath` adds the hardened bit (0x80000000) to
+    // apostrophe-suffixed components, so the raw numbers are passed through.
+    const path = buildHdPath(ALGORAND_HD_PATH, { account, keyIndex })
     return {
-        scheme: 'ed25519',
+        scheme: ALGORAND_ED25519_SCHEME,
         path,
         id: hdDerivedKeyId(seedKeyId, account, keyIndex, derivationType),
         params: {

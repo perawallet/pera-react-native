@@ -38,7 +38,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 
 type AssetOptInParams = {
     sender: string
-    assetId: bigint
+    assetId: string
     /** The fee the user approved in native base units. */
     maxFee?: bigint
 }
@@ -78,9 +78,8 @@ export const useAssetOptInMutation = (
                     sender,
                     scope,
                 )
-                const assetIdString = String(assetId)
                 const isOptedIn = accountState.holdings.some(
-                    holding => holding.assetId === assetIdString,
+                    holding => holding.assetId === assetId,
                 )
                 if (isOptedIn) {
                     throw new AlreadyOptedInError()
@@ -133,18 +132,18 @@ export const useAssetOptInMutation = (
                     await session.write(() =>
                         insertAssetHolding({
                             accountAddress: sender,
-                            assetId: assetIdString,
+                            assetId,
                             scope,
                         }),
                     )
                     session.assertOpen()
-                    await fetchAndPersistAssets([assetIdString], scope)
+                    await fetchAndPersistAssets([assetId], scope)
                 } catch (error) {
                     // The opt-in is already sent, so a wipe can't fail it.
                     if (!(error instanceof DatabaseClearedError)) throw error
                 }
 
-                return { txIds, sender }
+                return { txIds, senders: [sender] }
             },
         })
 

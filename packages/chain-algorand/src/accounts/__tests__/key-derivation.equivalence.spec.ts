@@ -26,13 +26,17 @@ import { SIGNING_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms'
 import { algorandAccountsAdapter } from '../adapter'
 import { algorandHdDerivationRequest } from '../hd-derivation'
 import { algorandKeyDerivation } from '../key-derivation'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 const TEST_MNEMONIC =
     'champion say kitchen sock defense example mesh body sample artwork warfare canvas item recall cheese total floor cycle such asthma okay immense lake street'
 
 const HARDENED = 0x80000000
 const SEED_ID = 'seed-1'
-const MAINNET = { scheme: 'ed25519', networkId: 'mainnet' } as const
+const MAINNET = {
+    scheme: ALGORAND_ED25519_SCHEME,
+    networkId: 'mainnet',
+} as const
 
 const parsePath = (path: string): number[] =>
     path

@@ -25,6 +25,7 @@ export {
     uriSchemeOf,
     type ChainActionBuildFailure,
     type DeeplinkChainAdapter,
+    type PeraLinkFields,
 } from './chain-adapter'
 export { resolveChainDeeplink } from './resolve'
 export { parseDeeplink } from './parser'

@@ -61,8 +61,7 @@ const put = (
     address: string,
     state: AccountChainState,
 ): void => {
-    const key = toScopeKey(scope)
-    built[key] = { ...built[key], [address]: state }
+    ;(built[toScopeKey(scope)] ??= {})[address] = state
 }
 
 const chainHolding = (
@@ -128,7 +127,13 @@ export async function hydrateAccountChainStates({
 
         // An unscoped authority settles on the selected network of the chain
         // its address is held on; until an account holds it, it stays unscoped.
-        const recorded: RecordedAuthorities = { ...accountsState.authorities }
+        // Copied one level down: the entries added below must not reach the store.
+        const recorded: RecordedAuthorities = Object.fromEntries(
+            Object.entries(accountsState.authorities).map(([key, entries]) => [
+                key,
+                { ...entries },
+            ]),
+        )
         const unplaced: Record<string, string> = {}
         for (const [address, authorityAddress] of Object.entries(
             accountsState.unscopedAuthorities,
@@ -140,7 +145,7 @@ export async function hydrateAccountChainStates({
             }
             const key = toScopeKey(getSelectedScope(chainId))
             if (recorded[key]?.[address]) continue
-            recorded[key] = { ...recorded[key], [address]: authorityAddress }
+            ;(recorded[key] ??= {})[address] = authorityAddress
         }
         const settled: RecordedAuthorities = {}
         for (const [key, entries] of Object.entries(recorded) as [
@@ -157,7 +162,7 @@ export async function hydrateAccountChainStates({
                 // A row is observed state, so it supersedes the record.
                 if (built[key]?.[address]) continue
                 if (held && !held.has(address)) continue
-                settled[key] = { ...settled[key], [address]: authorityAddress }
+                ;(settled[key] ??= {})[address] = authorityAddress
                 if (!scope || !accountsChainAdapters.has(scope.chainId))
                     continue
                 put(

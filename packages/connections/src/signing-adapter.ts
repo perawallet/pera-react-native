@@ -98,6 +98,11 @@ type PendingRequest = {
     dismiss?: () => void
     isWithdrawn: boolean
     reject: RequestMessage['reject']
+    /**
+     * Set once the request's transaction went out, until the peer has this
+     * answer: signing a re-delivered copy would send it a second time.
+     */
+    submitted?: WalletOperationResult
 }
 
 export type PendingRequestLedger = Map<string, PendingRequest>
@@ -129,6 +134,31 @@ const forgetRequest = (
     deps.pendingRequests.delete(requestKey(message))
 }
 
+const isSubmitted = (
+    deps: EnqueueInboundRequestDeps,
+    message: RequestMessage,
+): boolean =>
+    deps.pendingRequests.get(requestKey(message))?.submitted !== undefined
+
+/** Answers for a transaction that is out, remembering it until the peer has the answer. */
+const answerSubmitted = async (
+    deps: EnqueueInboundRequestDeps,
+    message: RequestMessage,
+    submitted: WalletOperationResult,
+): Promise<void> => {
+    const key = requestKey(message)
+    deps.pendingRequests.set(key, {
+        connectionId: message.connectionId,
+        request: null,
+        isWithdrawn: false,
+        reject: message.reject,
+        ...deps.pendingRequests.get(key),
+        submitted,
+    })
+    await message.respond(submitted)
+    forgetRequest(deps, message)
+}
+
 /** The async enqueue settled: hand over the request, or honour an expiry or close that beat it. */
 const settleTrackedRequest = (
     deps: EnqueueInboundRequestDeps,
@@ -156,6 +186,10 @@ const withdrawTrackedRequest = (
     key: string,
     entry: PendingRequest,
 ): void => {
+    if (entry.submitted) {
+        deps.pendingRequests.delete(key)
+        return
+    }
     if (entry.dismiss) {
         deps.pendingRequests.delete(key)
         entry.dismiss()
@@ -187,7 +221,7 @@ const declineWithdrawnRequest = (
 ): void => {
     const key = requestKey(message)
     const entry = deps.pendingRequests.get(key)
-    if (!entry) return
+    if (!entry || entry.submitted) return
     if (entry.request && deps.isSignRequestPastApproval(entry.request.id)) {
         return
     }
@@ -218,11 +252,17 @@ const withdrawClosedConnection = (
  */
 const openRequestConnections = (deps: EnqueueInboundRequestDeps): string[] => {
     for (const [key, entry] of deps.pendingRequests) {
-        if (entry.request && !deps.isSignRequestPending(entry.request.id)) {
+        if (
+            !entry.submitted &&
+            entry.request &&
+            !deps.isSignRequestPending(entry.request.id)
+        ) {
             deps.pendingRequests.delete(key)
         }
     }
-    return [...deps.pendingRequests.values()].map(entry => entry.connectionId)
+    return [...deps.pendingRequests.values()]
+        .filter(entry => !entry.submitted)
+        .map(entry => entry.connectionId)
 }
 
 /** Where a failure the user should hear about goes; the registry's channel on mobile. */
@@ -321,6 +361,7 @@ const requestLifecycle = (
     getSignRequest: () => SignRequest,
 ): Pick<MessageSignRequest, 'reject' | 'error'> => ({
     reject: async (reason: RejectReason = { kind: 'user' }) => {
+        if (isSubmitted(deps, message)) return
         forgetRequest(deps, message)
         if (reason.kind === 'softReject') {
             await message.reject(reason.error)
@@ -647,10 +688,11 @@ const enqueueSendTransactionRequest = (
                     deps,
                     () => signRequest,
                 )
-                const answerWithTxId = async (txId: string): Promise<void> => {
-                    await message.respond({ type: 'send-transaction', txId })
-                    forgetRequest(deps, message)
-                }
+                const answerWithTxId = (txId: string): Promise<void> =>
+                    answerSubmitted(deps, message, {
+                        type: 'send-transaction',
+                        txId,
+                    })
                 const signRequest: UnsignedTransactionSignRequest = {
                     id: generateOrderedUniqueId(),
                     type: 'transactions',
@@ -771,11 +813,17 @@ const enqueueSendBatchRequest = (
                             )
                         }
                         await sending.start(prepared, first, approval)
-                        await message.respond({
+                        // The batch is running, so a lost answer must not
+                        // read as a failure the user could retry.
+                        await answerSubmitted(deps, message, {
                             type: 'send-batch',
                             batchId: prepared.batchId,
+                        }).catch((error: unknown) => {
+                            logger.warn(
+                                '[connections] answering a started batch failed',
+                                { connectionId: message.connectionId, error },
+                            )
                         })
-                        forgetRequest(deps, message)
                     },
                     ...requestLifecycle(message, deps, () => signRequest),
                 }
@@ -1010,7 +1058,8 @@ export type EnqueueInboundRequestDeps = {
     accounts: WalletAccount[]
     /**
      * Every request still open for the user, so a `request-expired` message
-     * can withdraw the right one. One ledger per adapter instance.
+     * can withdraw the right one. It must outlive a remount,
+     * as the sign requests it mirrors do.
      */
     pendingRequests: PendingRequestLedger
     /**
@@ -1067,7 +1116,19 @@ export const enqueueInboundRequest = (
     const openConnections = openRequestConnections(deps)
     // A fresh WalletKit client (any teardown and re-init) re-emits every
     // request it still holds. Answering the copy would answer the original.
-    if (deps.pendingRequests.has(requestKey(message))) {
+    const known = deps.pendingRequests.get(requestKey(message))
+    if (known?.submitted) {
+        answerSubmitted(deps, message, known.submitted).catch(
+            (error: unknown) => {
+                logger.warn('[connections] answering a sent request failed', {
+                    connectionId: message.connectionId,
+                    error,
+                })
+            },
+        )
+        return
+    }
+    if (known) {
         logger.debug('[connections] ignored a re-delivered request', {
             connectionId: message.connectionId,
             correlationId: message.correlationId,
@@ -1238,6 +1299,16 @@ export type UseConnectionSigningAdapterOptions = {
     showTransaction?: ShowTransaction
 }
 
+// Android can recreate the tree inside a live runtime: the sign requests stay
+// queued, and the fresh client re-delivers each one it still holds.
+const ledgers = new WeakMap<ConnectionRegistry, PendingRequestLedger>()
+
+const ledgerFor = (registry: ConnectionRegistry): PendingRequestLedger => {
+    const ledger = ledgers.get(registry) ?? new Map()
+    ledgers.set(registry, ledger)
+    return ledger
+}
+
 /** Every handler normalises into `InboundMessage`, so a new connection kind needs no change here. */
 export const useConnectionSigningAdapter = (
     registry: ConnectionRegistry,
@@ -1256,7 +1327,7 @@ export const useConnectionSigningAdapter = (
     const onError: ConnectionErrorReporter = (error, scope) =>
         registry.reportError(error, scope)
 
-    const pendingRequestsRef = useRef<PendingRequestLedger>(new Map())
+    const pendingRequests = ledgerFor(registry)
     const depsRef = useRef<EnqueueInboundRequestDeps>({
         transactionSigning,
         addSignRequest,
@@ -1264,7 +1335,7 @@ export const useConnectionSigningAdapter = (
         isSignRequestPending,
         isSignRequestPastApproval,
         accounts,
-        pendingRequests: pendingRequestsRef.current,
+        pendingRequests,
         onError,
         confirmNetworkSwitch,
         confirmWatchAsset,
@@ -1277,7 +1348,7 @@ export const useConnectionSigningAdapter = (
         isSignRequestPending,
         isSignRequestPastApproval,
         accounts,
-        pendingRequests: pendingRequestsRef.current,
+        pendingRequests,
         onError,
         confirmNetworkSwitch,
         confirmWatchAsset,

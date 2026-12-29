@@ -18,6 +18,7 @@ export {
     recordTransactionBatch,
     retireReviewApproval,
     updateTransactionBatch,
+    getConfirmedSubmissionAttempts,
     getOpenSubmissionAttempts,
     getOpenSubmissionAttemptsForIntent,
     getUnsyncedSubmissionSpends,

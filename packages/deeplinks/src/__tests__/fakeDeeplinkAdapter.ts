@@ -69,5 +69,12 @@ export const fakeDeeplinkAdapter = (
         },
         toAssetRef: raw =>
             /^\d+$/.test(raw) ? { chainId, assetId: raw } : undefined,
+        // Echo the fields, so a spec can assert what a parser handed over.
+        toPeraLinkAction: (sender, fields) =>
+            fields.fee && !/^\d+$/.test(fields.fee)
+                ? undefined
+                : { ...fields, family: 'algorand', action: 'keyreg', sender },
+        toPeraLinkPaymentData: fields =>
+            fields.xnote ? { ...fields, family: 'algorand' } : undefined,
     }
 }

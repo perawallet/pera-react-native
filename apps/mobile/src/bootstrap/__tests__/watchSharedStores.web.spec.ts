@@ -11,9 +11,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { persistQueryClientSubscribe } from '@tanstack/react-query-persist-client'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { ChromeKeyValueStorageService } from '@perawallet/wallet-extension-platform-chrome'
 import { createChromeFake } from '@perawallet/wallet-extension-platform-chrome/test-utils'
+import { QUERY_CACHE_STORAGE_KEY } from '@providers/query-cache-persister'
+import { shouldDehydrateQuery } from '@providers/query-persistence'
 
 vi.unmock('@perawallet/wallet-core-accounts')
 vi.unmock('@perawallet/wallet-core-settings')
@@ -65,6 +68,9 @@ const openPage = async (beforeListening = () => {}) => {
     const { useDeviceStore } = await import('@perawallet/wallet-core-device')
     const { openDatabaseSession } =
         await import('@perawallet/wallet-core-database')
+    const { queryClient } = await import('@providers/queryClient')
+    const { createQueryCachePersister } =
+        await import('@providers/query-cache-persister')
     const { watchSharedStores } = await import('../watchSharedStores.web')
     await accounts.rehydrateAccountsStore()
     beforeListening()
@@ -86,6 +92,13 @@ const openPage = async (beforeListening = () => {}) => {
         refreshSharedKeys,
         suspendBackupSync,
         keyValueStorage,
+        queryClient,
+        saveQueryCache: () =>
+            persistQueryClientSubscribe({
+                queryClient,
+                persister: createQueryCachePersister(keyValueStorage, 0),
+                dehydrateOptions: { shouldDehydrateQuery },
+            }),
         stop,
         ids: () => store.getState().accounts.map(({ id }) => id),
     }
@@ -281,6 +294,27 @@ describe('watchSharedStores', () => {
         popup.keyValueStorage.removeItem('wipe-in-progress')
         await tab.openDatabaseSession().write(save)
         expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    it('saves no query of the wiped wallet after a wipe in the popup', async () => {
+        const { tab, popup } = await openTabAndPopup()
+        const stopSaving = tab.saveQueryCache()
+        const savedCache = () =>
+            String(fake.data.get(`kv:${QUERY_CACHE_STORAGE_KEY}`))
+        tab.queryClient.setQueryData(['names', 'OLD-BEFORE'], 'old')
+        await vi.waitFor(() => expect(savedCache()).toContain('OLD-BEFORE'))
+
+        popup.keyValueStorage.setItem('wipe-in-progress', 'delete-all')
+        expect(tab.queryClient.getQueryCache().getAll()).toEqual([])
+        // A screen still open reads its query again before the accounts go.
+        tab.queryClient.setQueryData(['names', 'OLD-DURING'], 'old')
+        popup.keyValueStorage.removeItem(QUERY_CACHE_STORAGE_KEY)
+        popup.keyValueStorage.removeItem('wipe-in-progress')
+
+        tab.queryClient.setQueryData(['names', 'NEW'], 'new')
+        await vi.waitFor(() => expect(savedCache()).toContain('NEW'))
+        expect(savedCache()).not.toContain('OLD')
+        stopSaving()
     })
 
     it('still saves when a wipe that died left its mark before this page opened', async () => {

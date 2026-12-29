@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { HdPathPosition, HdPathTemplate } from './models/hd-path'
 import type { ChainId, ChainScope } from './models/identity'
 
 /**
@@ -68,5 +69,33 @@ export class DuplicateChainAdapterError extends Error {
         this.name = 'DuplicateChainAdapterError'
         this.feature = feature
         this.chainId = chainId
+    }
+}
+
+// oxlint-disable-next-line pera/typed-domain-errors -- wallet-core-shared depends on chain-contract, so AppError is out of reach here
+export class HdPathPositionError extends Error {
+    readonly position: HdPathPosition
+
+    constructor(position: HdPathPosition) {
+        super(
+            `No HD path holds account ${position.account}, key index ${position.keyIndex}`,
+        )
+        this.name = 'HdPathPositionError'
+        this.position = position
+    }
+}
+
+// oxlint-disable-next-line pera/typed-domain-errors -- wallet-core-shared depends on chain-contract, so AppError is out of reach here
+export class HdPathUnsupportedError extends Error {
+    readonly chainId: ChainId
+    readonly hdPath: HdPathTemplate
+
+    constructor(chainId: ChainId, hdPath: HdPathTemplate) {
+        super(
+            `Chain "${chainId}" does not derive on HD path m/${hdPath.purpose}'/${hdPath.coinType}'`,
+        )
+        this.name = 'HdPathUnsupportedError'
+        this.chainId = chainId
+        this.hdPath = hdPath
     }
 }

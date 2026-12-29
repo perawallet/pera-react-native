@@ -11,6 +11,7 @@
  */
 
 import { assertType, describe, expectTypeOf, it } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '../../__tests__/signing-schemes'
 import {
     addressCodecs,
     keyDerivations,
@@ -22,6 +23,7 @@ import {
     type KeyDerivation,
     type KeyDerivationRequest,
     type KeyImportRequest,
+    type SigningScheme,
     type TransactionReviewer,
 } from '../../index'
 
@@ -106,17 +108,27 @@ describe('ChainKeyStore', () => {
 describe('key requests', () => {
     it('require an id', () => {
         // @ts-expect-error the chain names every key id
-        assertType<KeyDerivationRequest>({ scheme: 'ed25519', path: "m/44'" })
+        assertType<KeyDerivationRequest>({
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
+            path: "m/44'",
+        })
         // @ts-expect-error the chain names every key id
-        assertType<KeyImportRequest>({ scheme: 'ed25519' })
+        assertType<KeyImportRequest>({ scheme: TEST_SIGNING_SCHEMES.ed25519 })
     })
 
     it('accept object-valued derivation params', () => {
         assertType<KeyDerivationRequest>({
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
             path: "m/44'/283'/0'/0/0",
             id: 'key-1',
             params: { mode: 'peikert', metadata: { account: 0 } },
         })
+    })
+})
+
+describe('SigningScheme', () => {
+    it('rejects a scheme that names no derivation', () => {
+        // @ts-expect-error nothing derives it from the curve
+        assertType<SigningScheme>({ curve: 'ed25519', algorithm: 'eddsa' })
     })
 })

@@ -31,7 +31,7 @@ import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 type AssetOptOutParams = {
     sender: string
-    assetId: bigint
+    assetId: string
     /** Creator address. If omitted, it will be fetched from the indexer. */
     creator?: string
     /** The fee the user approved in native base units. */
@@ -49,7 +49,7 @@ type UseAssetOptOutMutationResult = {
 
 type ResolvedOptOutParams = {
     sender: string
-    assetId: bigint
+    assetId: string
     creator: string
     maxFee?: bigint
 }
@@ -66,7 +66,7 @@ const resolveCreator = async (
     if (params.creator) {
         return params as ResolvedOptOutParams
     }
-    const asset = await fetchOnChainAsset(String(params.assetId), scope)
+    const asset = await fetchOnChainAsset(params.assetId, scope)
     return {
         ...params,
         creator: asset.creator.address,
@@ -103,24 +103,33 @@ export const useAssetOptOutMutation = (
                 rawList.map(p => resolveCreator(p, scope)),
             )
 
-            const sender = paramsList[0].sender
-
-            const { holdings } = await fetchOnChainAccountState(sender, scope)
+            const senders = [...new Set(paramsList.map(p => p.sender))]
+            const holdingsBySender = new Map(
+                await Promise.all(
+                    senders.map(async sender => {
+                        const { holdings } = await fetchOnChainAccountState(
+                            sender,
+                            scope,
+                        )
+                        return [sender, holdings] as const
+                    }),
+                ),
+            )
 
             // Skip txn-building for assets the chain shows as already
             // gone (a prior opt-out already settled and the local UI
             // is stale) — submitting again would be rejected as
             // `duplicate_txn`. We still reconcile local state below.
             const toSubmit = paramsList.filter(p => {
-                const holding = holdings.find(
-                    h => h.assetId === String(p.assetId),
-                )
+                const holding = holdingsBySender
+                    .get(p.sender)
+                    ?.find(h => h.assetId === p.assetId)
                 assertCanOptOut(p, holding)
                 return holding !== undefined
             })
 
             const txIds: string[] = []
-            const notRemoved = new Set(toSubmit.map(p => p.assetId))
+            const notRemoved = new Set(toSubmit)
             let failure: unknown
             if (toSubmit.length > 0) {
                 const hasFeeApproval = toSubmit.some(
@@ -131,7 +140,10 @@ export const useAssetOptOutMutation = (
                     'assetHolding',
                 ).buildOptOutGroups({
                     scope,
-                    optOuts: toSubmit.map(({ maxFee: _maxFee, ...tx }) => tx),
+                    optOuts: toSubmit.map(({ sender, assetId }) => ({
+                        sender,
+                        assetId,
+                    })),
                     ...(hasFeeApproval ? { allowFeeReview: true } : {}),
                 })
                 const { transactionFee } = sendFlowChainAdapters.get(
@@ -158,8 +170,8 @@ export const useAssetOptOutMutation = (
                             })
                         const result = await submit(unsignedTxs, reviewFee)
                         txIds.push(...result.txIds)
-                        for (const { assetId } of optOuts) {
-                            notRemoved.delete(assetId)
+                        for (const optOut of optOuts) {
+                            notRemoved.delete(optOut)
                         }
                     } catch (error) {
                         failure = error
@@ -169,22 +181,27 @@ export const useAssetOptOutMutation = (
                 }
             }
 
-            const removedAssetIds = paramsList
-                .filter(p => !notRemoved.has(p.assetId))
-                .map(p => String(p.assetId))
+            const removed = paramsList.filter(p => !notRemoved.has(p))
+            const removedAssetIds = removed.map(p => p.assetId)
             if (failure !== undefined && removedAssetIds.length === 0) {
                 throw failure
             }
 
-            await deleteAssetHoldings({
-                accountAddress: sender,
-                assetIds: removedAssetIds,
-                scope,
-            })
+            for (const sender of senders) {
+                const assetIds = removed
+                    .filter(p => p.sender === sender)
+                    .map(p => p.assetId)
+                if (assetIds.length === 0) continue
+                await deleteAssetHoldings({
+                    accountAddress: sender,
+                    assetIds,
+                    scope,
+                })
+            }
 
             return {
                 txIds,
-                sender,
+                senders,
                 ...(failure === undefined
                     ? {}
                     : {

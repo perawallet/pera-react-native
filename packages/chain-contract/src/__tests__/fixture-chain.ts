@@ -12,20 +12,26 @@
 
 import { Decimal } from 'decimal.js'
 import type { AddressCodec, ParsedPaymentUri } from '../contracts/address-codec'
-import type { KeyDerivation } from '../contracts/key-derivation'
+import {
+    assertFirstHdPath,
+    type KeyDerivation,
+} from '../contracts/key-derivation'
 import type { TransactionPlanner } from '../contracts/transaction-planner'
 import type {
     ReviewedTransaction,
     ReviewWarning,
     TransactionReviewer,
 } from '../contracts/transaction-reviewer'
-import type {
-    DeriveOpts,
-    TransactionSummary,
-    UnsignedTransaction,
+import {
+    isSameSigningScheme,
+    signingSchemeKey,
+    type DeriveOpts,
+    type TransactionSummary,
+    type UnsignedTransaction,
 } from '../models/domain'
 import { i18nKey } from '../models/i18n'
 import type { ChainId, NetworkId } from '../models/identity'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 // A second chain that exists only to pressure-test the contracts: base-16
 // addresses with a per-network prefix, the way bech32 chains vary theirs.
@@ -98,14 +104,17 @@ export const fixtureCodec: AddressCodec = {
 }
 
 const assertScheme = (opts: DeriveOpts): void => {
-    if (opts.scheme !== 'ed25519') {
-        throw new Error(`fixturehex cannot derive ${opts.scheme}`)
+    if (!isSameSigningScheme(opts.scheme, TEST_SIGNING_SCHEMES.ed25519)) {
+        throw new Error(
+            `fixturehex cannot derive ${signingSchemeKey(opts.scheme)}`,
+        )
     }
 }
 
 export const fixtureDerivation: KeyDerivation = {
     chainId: FIXTURE_CHAIN_ID,
     deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
+        assertFirstHdPath(FIXTURE_CHAIN_ID, opts)
         assertScheme(opts)
         const key = await kms.deriveFromSeed(
             seedRef,
@@ -161,7 +170,7 @@ export const fixturePlanner: TransactionPlanner = {
             {
                 requestIndex: 0,
                 signer,
-                scheme: 'ed25519',
+                scheme: TEST_SIGNING_SCHEMES.ed25519,
                 payload: new TextEncoder().encode(body),
                 devicePayload: new TextEncoder().encode(body),
             },
@@ -173,7 +182,10 @@ export const fixturePlanner: TransactionPlanner = {
         if (
             signatures.length !== 1 ||
             signature.requestIndex !== 0 ||
-            signature.scheme !== 'ed25519' ||
+            !isSameSigningScheme(
+                signature.scheme,
+                TEST_SIGNING_SCHEMES.ed25519,
+            ) ||
             !fixtureCodec.areEqual(signature.signer, signer)
         ) {
             throw new Error(

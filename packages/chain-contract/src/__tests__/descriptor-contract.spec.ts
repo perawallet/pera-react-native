@@ -21,6 +21,8 @@ import {
     descriptorContractTests,
     descriptorContractViolations,
 } from './descriptor-contract'
+import { FOUR_LEVEL_HD_PATH, PURPOSE_HD_PATHS, testHdPath } from './hd-paths'
+import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 const network = (
     overrides: Partial<ChainNetwork> & Pick<ChainNetwork, 'id'>,
@@ -29,11 +31,7 @@ const network = (
     displayName: overrides.id,
     isDefaultForTier: false,
     caip2: `algorand:${overrides.id}`,
-    nativeRef: {
-        kind: 'algorand',
-        genesisId: overrides.id,
-        genesisHash: 'AA==',
-    },
+    nativeRef: { family: 'algorand' },
     status: 'active',
     ...overrides,
 })
@@ -66,11 +64,8 @@ const fixture: ChainDescriptor = {
         decimals: 6,
     },
     signing: {
-        schemes: ['ed25519'],
-        derivationPaths: {
-            ed25519: (account, keyIndex) =>
-                `m/44'/283'/${account}'/0'/${keyIndex}'`,
-        },
+        schemes: [TEST_SIGNING_SCHEMES.ed25519],
+        hdPaths: [testHdPath()],
         rawKeySchemes: [],
     },
     protocol: {
@@ -228,6 +223,82 @@ describe('descriptorContractViolations', () => {
 
         expect(descriptorContractViolations(fixture, partial)).toEqual([
             'capabilityDefaults is missing "card"',
+        ])
+    })
+
+    const withHdPaths = (
+        hdPaths: ChainDescriptor['signing']['hdPaths'],
+        schemes = hdPaths.map(path => path.scheme),
+    ): ChainDescriptor => ({
+        ...fixture,
+        signing: { ...fixture.signing, schemes, hdPaths },
+    })
+
+    it.each([
+        ['no path', []],
+        ['a four-level path', [FOUR_LEVEL_HD_PATH]],
+        ['several paths of one coin', PURPOSE_HD_PATHS],
+    ])('accepts %s', (_label, hdPaths) => {
+        expect(
+            descriptorContractViolations(withHdPaths(hdPaths), defaults),
+        ).toEqual([])
+    })
+
+    it('names a path whose scheme the chain does not sign with', () => {
+        const descriptor = withHdPaths(
+            [testHdPath({ scheme: TEST_SIGNING_SCHEMES.secp256k1 })],
+            [TEST_SIGNING_SCHEMES.ed25519],
+        )
+
+        expect(descriptorContractViolations(descriptor, defaults)).toEqual([
+            'hdPaths[0] signs with a scheme missing from schemes',
+        ])
+    })
+
+    it('names a path whose scheme is never derived', () => {
+        const descriptor = withHdPaths([
+            testHdPath({ scheme: TEST_SIGNING_SCHEMES.postQuantum }),
+        ])
+
+        expect(descriptorContractViolations(descriptor, defaults)).toEqual([
+            'hdPaths[0] signs with a scheme that has no derivation',
+        ])
+    })
+
+    it('names a non-hardened segment on a hardened-only derivation', () => {
+        const descriptor = withHdPaths([
+            testHdPath({ scheme: FOUR_LEVEL_HD_PATH.scheme }),
+        ])
+
+        expect(descriptorContractViolations(descriptor, defaults)).toEqual([
+            'hdPaths[0] derives with slip10, which needs every segment hardened',
+        ])
+    })
+
+    it('names an index two segments of one path walk', () => {
+        const template = testHdPath()
+        const descriptor = withHdPaths([
+            {
+                ...template,
+                segments: [...template.segments, template.segments[0]!],
+            },
+        ])
+
+        expect(descriptorContractViolations(descriptor, defaults)).toEqual([
+            'hdPaths[0] uses the account index twice',
+        ])
+    })
+
+    it.each([
+        ['a gap limit of zero', { gapLimit: 0 }],
+        ['a fractional gap limit', { gapLimit: 1.5 }],
+        ['an endless index limit', { indexLimit: Infinity }],
+        ['an index limit short of the gap limit', { indexLimit: 4 }],
+    ])('names %s', (_label, walk) => {
+        const descriptor = withHdPaths([testHdPath({}, { keyIndex: walk })])
+
+        expect(descriptorContractViolations(descriptor, defaults)).toEqual([
+            'hdPaths[0] walks the keyIndex index with limits that are not positive integers, the index limit at least the gap limit',
         ])
     })
 })

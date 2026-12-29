@@ -53,6 +53,7 @@ import {
 import {
     WalletConnectDeclinedRequestError,
     WalletConnectInvalidSessionError,
+    WalletConnectSessionRequestExpiredError,
 } from '../../shared/errors'
 import { toPeer } from '../../shared/peer'
 
@@ -165,6 +166,7 @@ const wc = vi.hoisted(() => {
 
         readonly listeners = new Map<string, WcListener>()
         approveSession = vi.fn()
+        updateSession = vi.fn()
         // Mirrors the SDK: throws on a connected session, fires 'disconnect'
         // synchronously, and never closes the transport.
         rejectSession = vi.fn((_options?: { message?: string }) => {
@@ -609,6 +611,7 @@ describe('walletconnect v1 handler behaviour', () => {
         await handler.initialize(context)
         return {
             handler,
+            store,
             records: () => store.list(),
             onProposal,
             onMessage,
@@ -894,6 +897,148 @@ describe('walletconnect v1 handler behaviour', () => {
 
         expect(connector.approveSession).not.toHaveBeenCalled()
         expect(await records()).toEqual([])
+    })
+
+    describe('an approval the dApp heard but the wallet could not record', () => {
+        const approveUnrecorded = async () => {
+            const harness = await setup()
+            await harness.handler.pair(V1_URI)
+            const connector = lastConnector()
+            connector.approveSession.mockImplementation(({ accounts }) => {
+                if (connector.connected) {
+                    throw new Error('Session currently connected')
+                }
+                connector.connected = true
+                connector.accounts = accounts
+            })
+            connector.emit('session_request', null, handshake(4160))
+            await flush()
+            const proposal = harness.onProposal.mock.calls[0][0]
+            vi.spyOn(harness.store, 'upsert').mockRejectedValueOnce(
+                new Error('disk full'),
+            )
+            await expect(proposal.approve(['AAAA'])).rejects.toThrow(
+                'disk full',
+            )
+            return { ...harness, connector, proposal }
+        }
+
+        it('is recorded when the user tries again, without answering twice', async () => {
+            const { proposal, connector, records } = await approveUnrecorded()
+
+            await proposal.approve(['AAAA'])
+
+            expect(await records()).toMatchObject([{ accounts: ['AAAA'] }])
+            expect(connector.approveSession).toHaveBeenCalledTimes(1)
+            expect(connector.updateSession).not.toHaveBeenCalled()
+        })
+
+        it('tells the dApp about other accounts picked for the second try', async () => {
+            const { proposal, connector, records } = await approveUnrecorded()
+
+            await proposal.approve(['BBBB'])
+
+            expect(connector.updateSession).toHaveBeenCalledExactlyOnceWith({
+                chainId: 4160,
+                accounts: ['BBBB'],
+            })
+            expect(await records()).toMatchObject([{ accounts: ['BBBB'] }])
+        })
+
+        it('ends the session the dApp believes in when the user cancels instead', async () => {
+            const { proposal, connector, onError } = await approveUnrecorded()
+
+            await proposal.reject('User cancelled')
+
+            expect(connector.killSession).toHaveBeenCalledTimes(1)
+            expect(connector.transportClose).toHaveBeenCalledTimes(1)
+            expect(onError).not.toHaveBeenCalled()
+        })
+
+        it('still ends it when the user cancels after a retry that came too late', async () => {
+            const { proposal, connector } = await approveUnrecorded()
+            const now = vi
+                .spyOn(Date, 'now')
+                .mockReturnValue(proposal.expiresAt + 1)
+            onTestFinished(() => now.mockRestore())
+            await expect(proposal.approve(['AAAA'])).rejects.toBeInstanceOf(
+                WalletConnectSessionRequestExpiredError,
+            )
+
+            await proposal.reject('User cancelled')
+
+            expect(connector.killSession).toHaveBeenCalledTimes(1)
+            expect(connector.transportClose).toHaveBeenCalledTimes(1)
+        })
+
+        it.each([
+            ['has no record', async () => undefined],
+            [
+                'cannot be looked up',
+                async () => {
+                    throw new Error('disk error')
+                },
+            ],
+        ])(
+            'ends a session that %s when the approval failed midway',
+            async (_, get) => {
+                const { handler, store, onProposal } = await setup()
+                await handler.pair(V1_URI)
+                const connector = lastConnector()
+                connector.approveSession.mockImplementation(() => {
+                    connector.connected = true
+                    throw new Error('storage full')
+                })
+                connector.emit('session_request', null, handshake(4160))
+                await flush()
+                const proposal = onProposal.mock.calls[0][0]
+                await expect(proposal.approve(['AAAA'])).rejects.toThrow(
+                    'storage full',
+                )
+                vi.spyOn(store, 'get').mockImplementation(get)
+
+                await proposal.reject('User cancelled')
+
+                expect(connector.killSession).toHaveBeenCalledTimes(1)
+            },
+        )
+    })
+
+    describe('a second handshake proposed before the first was approved', () => {
+        const approveFirstOfTwo = async () => {
+            const harness = await setup()
+            await harness.handler.pair(V1_URI)
+            const connector = lastConnector()
+            connector.emit('session_request', null, handshake(4160, 42))
+            connector.emit('session_request', null, handshake(4160, 43))
+            await flush()
+            const [[first], [second]] = harness.onProposal.mock.calls
+            await first.approve(['AAAA'])
+            connector.connected = true
+            return { ...harness, connector, second }
+        }
+
+        it('leaves the approved session alone when it is declined', async () => {
+            const { second, connector, records, onError } =
+                await approveFirstOfTwo()
+
+            await second.reject('User cancelled')
+
+            expect(connector.killSession).not.toHaveBeenCalled()
+            expect(connector.transportClose).not.toHaveBeenCalled()
+            expect(getConnector(connector.clientId)).toBe(connector)
+            expect(await records()).toHaveLength(1)
+            expect(onError).not.toHaveBeenCalled()
+        })
+
+        it('refuses to approve it over the session', async () => {
+            const { second, records } = await approveFirstOfTwo()
+
+            await expect(second.approve(['BBBB'])).rejects.toBeInstanceOf(
+                WalletConnectInvalidSessionError,
+            )
+            expect(await records()).toMatchObject([{ accounts: ['AAAA'] }])
+        })
     })
 
     it('stores session keys in the keystore when no store is injected', async () => {

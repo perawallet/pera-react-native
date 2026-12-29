@@ -136,7 +136,13 @@ export class RNBiometricsService implements BiometricsService {
                 disableDeviceFallback: false,
             })
             if (result.success) return 'confirmed'
-            if (result.error === 'passcode_not_set') return 'no-passcode'
+            // Android's word for no screen lock is `not_enrolled`.
+            if (
+                result.error === 'passcode_not_set' ||
+                result.error === 'not_enrolled'
+            ) {
+                return 'no-passcode'
+            }
             return result.error.endsWith('_cancel') ? 'cancelled' : 'failed'
         } catch (error) {
             logger.warn('Device owner check threw', {

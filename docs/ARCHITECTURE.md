@@ -302,7 +302,7 @@ and requires production mainnet URLs to be https, on any domain. Only Pera's own
 Algo25, HD-wallet and quantum (Falcon-1024) accounts all route through
 `useLocalKeyTransactionSigner` and `createLocalKeyStrategy`. `resolveSignerCredential` returns a custody and a
 scheme: the custody picks the signing actor, so a quantum account resolves to `local` custody like
-the others, and only its scheme (`falcon-1024`, from `credentialScheme`) differs. The signer is
+the others, and only its scheme (algorithm `falcon-1024`, from `credentialScheme`) differs. The signer is
 picked by the request's scope and reads the scheme off the key itself: it asks
 `useKMS().getPQSigningInfo(keyPairId)` once per call and, when that returns non-null, signs
 `pqSigningDigest(txn)` and assembles via `assemblePQSignedTransaction`.
@@ -407,6 +407,7 @@ when the app reinitializes (see `BaseStoreState`).
 | `assets`         | Asset information and pricing                                |
 | `chain-algorand` | Algorand chain: node/indexer access and per-package adapters |
 | `chain-ethereum` | Ethereum chain: JSON-RPC client and per-package adapters     |
+| `chain-solana`   | Solana's per-family contract types only                      |
 | `signing`        | Transaction signing and submission                           |
 | `database`       | Local persistence                                            |
 | `settings`       | User preferences                                             |

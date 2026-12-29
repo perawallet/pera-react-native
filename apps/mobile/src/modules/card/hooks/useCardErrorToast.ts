@@ -16,6 +16,7 @@ import {
     AutoDrawProgramUnverifiedError,
     AutoDrawTealUnverifiedError,
     CardAccountLinkedElsewhereError,
+    CardAutoFundingOffUnconfirmedError,
     CardCreateInProgressError,
     CardCreateUnavailableError,
     CardEarlierTransactionPendingError,
@@ -120,6 +121,12 @@ export const resolveCardErrorCopy = (
         return {
             titleKey: i18nKey('peraCard.earlier_transaction_pending.title'),
             bodyKey: i18nKey('peraCard.earlier_transaction_pending.body'),
+        }
+    }
+    if (error instanceof CardAutoFundingOffUnconfirmedError) {
+        return {
+            titleKey: i18nKey('peraCard.auto_funding_off_pending.title'),
+            bodyKey: i18nKey('peraCard.auto_funding_off_pending.body'),
         }
     }
     if (isCardOutcomeUnknown(error)) {

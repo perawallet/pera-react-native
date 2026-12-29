@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
+import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
 import { registerAlgorandRulesAs } from '../../__tests__/registerAlgorandAccounts'
 import { createActor, fromPromise, waitFor, setup } from 'xstate'
 import { Address } from 'algosdk'
@@ -384,7 +385,7 @@ describe('signingMachine', () => {
         expect(state.context.signerAddress).toBe(MOCK_ADDRESS)
         expect(state.context.groupSigners?.get(MOCK_ADDRESS)).toEqual({
             custody: 'local',
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
         })
     })
 
@@ -427,7 +428,7 @@ describe('signingMachine', () => {
             state.context.groupSigners?.get(`${MOCK_ADDRESS}#signer`),
         ).toEqual({
             custody: 'local',
-            scheme: 'ed25519',
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
         })
         // The group should use the overridden address
         expect(state.context.signableGroups?.[0]?.signerAddress).toBe(

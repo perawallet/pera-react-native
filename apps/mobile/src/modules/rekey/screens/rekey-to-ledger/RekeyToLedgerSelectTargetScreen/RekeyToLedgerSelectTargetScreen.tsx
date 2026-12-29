@@ -10,43 +10,9 @@
  limitations under the License
  */
 
-import { PWScreen } from '@components/core'
-import { ScreenHeader } from '@components/ScreenHeader'
-import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@components/AccountPicker'
-import { useRekeyToLedgerSelectTargetScreen } from './useRekeyToLedgerSelectTargetScreen'
+import { RekeySelectTargetScreen } from '@modules/rekey/components/RekeySelectTargetScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
-export const RekeyToLedgerSelectTargetScreen = () => {
-    const { t } = useLanguage()
-    const { targets, chainId, handleSelect, handleImportLedgerAccount } =
-        useRekeyToLedgerSelectTargetScreen()
-
-    return (
-        <PWScreen
-            scroll='never'
-            testID='rekey-to-ledger-select-target-screen'
-        >
-            <ScreenHeader
-                title={t('rekey.to_ledger.select.title')}
-                description={t('rekey.to_ledger.select.subtitle')}
-            />
-
-            <AccountPicker
-                accounts={targets}
-                onSelect={handleSelect}
-                emptyState={{
-                    visual: 'ledgerAccounts',
-                    title: t('rekey.to_ledger.select.empty_title'),
-                    body: t('rekey.to_ledger.select.empty'),
-                    action: {
-                        label: t('rekey.to_ledger.select.empty_action'),
-                        onPress: handleImportLedgerAccount,
-                        testID: 'rekey_ledger_import_button',
-                    },
-                }}
-                rowTestIDPrefix='rekey-target-row'
-                chainId={chainId}
-            />
-        </PWScreen>
-    )
-}
+export const RekeyToLedgerSelectTargetScreen = () => (
+    <RekeySelectTargetScreen target={REKEY_TARGETS.ledger} />
+)

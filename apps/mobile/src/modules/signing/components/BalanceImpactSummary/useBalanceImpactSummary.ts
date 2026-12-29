@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react'
-import type { Decimal } from 'decimal.js'
+import { Decimal } from 'decimal.js'
 import {
     computeBalanceImpact,
     useImpactTransactions,
@@ -23,7 +23,10 @@ import {
     useAssetsQuery,
     type DisplayableAsset,
 } from '@perawallet/wallet-core-assets'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-shared'
+import {
+    baseUnitsToDisplayUnits,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSignRequestScope } from '../../hooks/useSignRequestScope'
 import { balanceImpactItemOf } from './balanceImpactItemOf'
@@ -43,8 +46,10 @@ export type BalanceImpactItem = {
      */
     isPureCollectible: boolean
     direction: BalanceImpactDirection
-    /** Absolute amount in display units. The direction carries the sign. */
-    amount: Decimal
+    /** Absolute amount in display units; null while the asset's decimals are unknown. The direction carries the sign. */
+    amount: Nullable<Decimal>
+    /** `amount` is null because the asset's record is still being read. */
+    isAmountLoading?: boolean
     /**
      * The transaction sweeps this asset's entire remaining balance (a
      * close-remainder/close-to), so `amount` understates the true outflow. The
@@ -115,9 +120,11 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
     // The signed group can touch assets the user doesn't hold (e.g. a swap
     // into a new asset), so they won't be in the local DB. Fetch them so rows
     // show real names/units instead of falling back to the raw asset id.
-    const { data: assets } = useAssetsQuery(scope, assetIds, {
-        fetchMissing: true,
-    })
+    const { data: assets, isPending: isAssetsPending } = useAssetsQuery(
+        scope,
+        assetIds,
+        { fetchMissing: true },
+    )
     const { data: prices } = useAssetPricesQuery(scope, [
         nativeAsset.assetId,
         ...assetIds,
@@ -136,8 +143,8 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
                 .filter(id => !deltaAssetIds.has(id))
                 .map(assetId => ({ assetId, amount: 0n })),
         ]
-        const items = movements.map(({ assetId, amount }) =>
-            balanceImpactItemOf({
+        const items = movements.map(({ assetId, amount }) => {
+            const item = balanceImpactItemOf({
                 assetId,
                 chainId: scope.chainId,
                 asset:
@@ -147,8 +154,12 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
                 baseUnits: amount,
                 usdPrice: prices.get(assetId)?.usdPrice,
                 isFullBalance: closedAssetIds.has(assetId),
-            }),
-        )
+            })
+            return {
+                ...item,
+                isAmountLoading: item.amount === null && isAssetsPending,
+            }
+        })
 
         // A mint has no asset id yet, so it never reaches `movements` — build its
         // row straight from the acfg params.
@@ -178,8 +189,8 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
         )
 
         // Native asset first, then highest-value first within each section.
-        const valueOf = (item: BalanceImpactItem) =>
-            item.usdPrice ? item.amount.times(item.usdPrice) : item.amount
+        const valueOf = ({ amount, usdPrice }: BalanceImpactItem) =>
+            (amount ?? new Decimal(0)).times(usdPrice ?? 1)
         const order = (list: BalanceImpactItem[]): BalanceImpactItem[] =>
             [...list].sort((a, b) => {
                 if (a.assetId === nativeAsset.assetId) return -1
@@ -213,6 +224,7 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
     }, [
         impact,
         assets,
+        isAssetsPending,
         prices,
         isSimulating,
         simulationFailed,

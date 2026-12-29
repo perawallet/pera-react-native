@@ -16,6 +16,7 @@ import type {
     MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { useMigrationGateStore } from '../store/migrationGateStore'
 
 /**
  * Target version per migration step. Bumping a step's target re-runs it on
@@ -108,4 +109,26 @@ export const hasPendingLegacyImport = async (
         getPendingSteps(service),
     ])
     return hasLegacyData && pendingSteps.length > 0
+}
+
+/**
+ * True when the device may hold a Pera 6 account this app does not: the wipe
+ * refused its secrets, which can outlive the store, or the store is there and
+ * the accounts step is owed, skipped rows or ran before those were counted.
+ */
+export const hasUnimportedLegacyAccounts = async (
+    service: MigrationService,
+): Promise<boolean> => {
+    const [hasLegacyData, pendingSteps] = await Promise.all([
+        service.hasLegacyData(),
+        getPendingSteps(service),
+    ])
+    const { skippedLegacyAccountRows, legacyWipeBlock } =
+        useMigrationGateStore.getState()
+    return (
+        legacyWipeBlock !== null ||
+        (hasLegacyData &&
+            (pendingSteps.includes('accounts') ||
+                skippedLegacyAccountRows !== 0))
+    )
 }

@@ -17,6 +17,8 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
+    isSameSigningScheme,
+    signingSchemeKey,
     transactionPlanners,
     type ChainKeyStore,
     type ChainScope,
@@ -85,13 +87,11 @@ export const signPlannedGroups = async ({
         if (!account || account.custody.kind !== 'local' || !keyPairId) {
             return undefined
         }
-        if (
-            resolveSignerCredential(account, scope.chainId).scheme !==
-            request.scheme
-        ) {
+        const { scheme } = resolveSignerCredential(account, scope.chainId)
+        if (!isSameSigningScheme(scheme, request.scheme)) {
             throw new CannotSignError(
                 request.signer,
-                `no ${request.scheme} key on this chain`,
+                `no ${signingSchemeKey(request.scheme)} key on this chain`,
             )
         }
         return keyPairId

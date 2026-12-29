@@ -51,7 +51,7 @@ const holdingOf = async (
 }
 
 // The units the 'transfers' case sends the holder, and the exact amount the
-// 'opts out' case asserts before it sweeps — not just presence. These three
+// 'opts out' case asserts before it returns them — not just presence. These three
 // cases run as a chain against one holder (opt-in, transfer, opt-out), and a
 // filtered `-t` run that skips 'transfers' would otherwise leave the holder's
 // balance at its post-opt-in 0n, which a mere `!== undefined` guard would
@@ -89,7 +89,11 @@ describe('asset transfer construction conformance', () => {
 
         const senderBalanceBefore = await balanceOf(holder.address)
         const txn = onlyTxn(
-            await buildOptInTxs({ scope, sender: holder.address, assetId }),
+            await buildOptInTxs({
+                scope,
+                sender: holder.address,
+                assetId: assetId.toString(),
+            }),
         )
         const signedBytes = await signWithKeystore(keyStore, holder, txn)
         const { txId } = await submitAndConfirm(signedBytes)
@@ -146,7 +150,7 @@ describe('asset transfer construction conformance', () => {
         expect(await holdingOf(holder.address, assetId)).toBe(amount)
     })
 
-    it('opts out: the holding disappears and remaining units close to the creator', async () => {
+    it('opts out only once the holding is empty', async () => {
         const remaining = await holdingOf(holder.address, assetId)
         if (remaining !== TRANSFER_AMOUNT) {
             throw new Error(
@@ -155,24 +159,48 @@ describe('asset transfer construction conformance', () => {
         }
         const creatorHoldingBefore = await holdingOf(creator.address, assetId)
         if (creatorHoldingBefore === undefined) {
-            throw new Error('creator has no holding to receive the close-out')
+            throw new Error('creator has no holding to receive the units back')
         }
-        const senderBalanceBefore = await balanceOf(holder.address)
+        const buildOptOut = async () =>
+            onlyTxn(
+                (
+                    await buildOptOutGroups({
+                        scope,
+                        optOuts: [
+                            {
+                                sender: holder.address,
+                                assetId: assetId.toString(),
+                            },
+                        ],
+                    })
+                ).flat(),
+            )
 
-        const txn = onlyTxn(
-            (
-                await buildOptOutGroups({
-                    scope,
-                    optOuts: [
-                        {
-                            sender: holder.address,
-                            assetId,
-                            creator: creator.address,
-                        },
-                    ],
-                })
-            ).flat(),
+        const early = await signWithKeystore(
+            keyStore,
+            holder,
+            await buildOptOut(),
         )
+        await expect(submitAndConfirm(early)).rejects.toThrow(
+            /not zero \(400\) after closing/,
+        )
+        expect(await holdingOf(holder.address, assetId)).toBe(remaining)
+
+        const giveBack = onlyTxn(
+            await buildTransferTxs({
+                scope,
+                sender: holder.address,
+                receiver: creator.address,
+                assetId: assetId.toString(),
+                amount: remaining,
+            }),
+        )
+        await submitAndConfirm(
+            await signWithKeystore(keyStore, holder, giveBack),
+        )
+
+        const senderBalanceBefore = await balanceOf(holder.address)
+        const txn = await buildOptOut()
         const signedBytes = await signWithKeystore(keyStore, holder, txn)
         const { txId } = await submitAndConfirm(signedBytes)
 
@@ -182,7 +210,7 @@ describe('asset transfer construction conformance', () => {
             receiver: holder.address,
             assetId,
             amount: 0n,
-            assetCloseTo: creator.address,
+            assetCloseTo: holder.address,
             fee: txn.fee,
         }
 
@@ -220,7 +248,11 @@ describe('multi-asset opt-out construction conformance', () => {
         ]
         for (const assetId of assetIds) {
             const optIn = onlyTxn(
-                await buildOptInTxs({ scope, sender: holder.address, assetId }),
+                await buildOptInTxs({
+                    scope,
+                    sender: holder.address,
+                    assetId: assetId.toString(),
+                }),
             )
             await submitAndConfirm(
                 await signWithKeystore(keyStore, holder, optIn),
@@ -237,8 +269,7 @@ describe('multi-asset opt-out construction conformance', () => {
             scope,
             optOuts: assetIds.map(assetId => ({
                 sender: holder.address,
-                assetId,
-                creator: creator.address,
+                assetId: assetId.toString(),
             })),
         })
         expect(groups).toHaveLength(1)
@@ -257,7 +288,7 @@ describe('multi-asset opt-out construction conformance', () => {
                     receiver: holder.address,
                     assetId,
                     amount: 0n,
-                    assetCloseTo: creator.address,
+                    assetCloseTo: holder.address,
                     fee: txns[index].fee,
                     groupSize: assetIds.length,
                 },

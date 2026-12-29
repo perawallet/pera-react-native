@@ -113,18 +113,13 @@ catalog:
   esbuild: ^0.28.1
   eslint: 9.39.5
   eslint-plugin-unused-imports: 4.4.1
-  expo: 58.0.17
+  expo: 58.1.4
   expo-application: 58.1.2
   expo-device: 58.0.5
   expo-local-authentication: 58.0.3
   expo-localization: 58.0.5
-  expo-notifications: 58.1.11
-  # Android builds this from source (apps/mobile autolinking `buildFromSource`):
-  # its prebuilt AAR calls the 4-arg SharedObjectRegistry.register from Expo
-  # Modules v2 0.2.7, but expo-modules-core bundles 0.2.5, so NativeDatabase never
-  # registers and the app aborts on launch. Drop the override once
-  # expo-modules-core bundles v2 0.2.7 or later.
-  expo-sqlite: 58.0.18
+  expo-notifications: 58.1.12
+  expo-sqlite: 58.0.19
   fake-indexeddb: 6.2.8
   # Same as @joe-p/react-native-falcon above: keystore-core imports the old name.
   falcon-1024: npm:@algorandfoundation/falcon-wasm@1.0.1
@@ -142,7 +137,9 @@ catalog:
   punycode: ^2.3.1
   react: 19.3.0
   react-dom: 19.3.0
-  react-native: 0.88.0
+  # Not below 0.88.2: before it Android could crash adding a view its old parent
+  # still held through `startViewTransition` (react/react-native#59776).
+  react-native: 0.88.2
   react-native-mmkv: 4.3.2
   react-native-quick-base64: 3.0.3
   react-native-quick-crypto: 1.1.10
@@ -243,9 +240,10 @@ minimumReleaseAgeExclude:
   # frame buffering. Pinned so it stops applying once 0.8.3 clears the gate on its own.
   - websocket-driver@0.8.3
   # The node-forge audit floor (see the override). Same three Digital Bazaar
-  # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
-  # version so it stops applying once 1.4.1 clears the gate on its own.
-  - node-forge@1.4.1
+  # maintainers as 1.4.4, no install scripts, no dependencies, and its lib/ is
+  # identical to the 1.5.0 tag. Pinned to the version so it stops applying once
+  # 1.5.0 clears the gate on its own.
+  - node-forge@1.5.0
 
 onlyBuiltDependencies:
   - '@firebase/util'
@@ -268,7 +266,10 @@ patchedDependencies:
   # child is derived from an HD wallet's BIP39 entropy and sealed at birth,
   # signing opens only that child, and imported raw keys are sealed too, and
   # released by `export` only when imported extractable; derived children never
-  # are. Drop once upstream takes these branches.
+  # are. `mode: 'slip10'`, which the engine types but answers with a
+  # BIP32-Ed25519 key, goes the same way to the SLIP-10 ed25519 shim and is
+  # refused from the XHD root; that child signs through the engine's own default
+  # branch. Drop once upstream takes these branches.
   "@algorandfoundation/keystore-core@1.0.0-canary.5": patches/@algorandfoundation__keystore-core@1.0.0-canary.5.patch
   # `shims` is typed as an array, though it is handed unchanged to keystore-core's
   # `createKeyStore`, which also takes a lazy function. The provider needs the
@@ -289,13 +290,15 @@ patchedDependencies:
   # `storage/generation.js` lets the wallet open a second store beside one whose
   # master key is gone (docs/MIGRATIONS.md, "Keystore generations"). Dropping it
   # would hide the keys of every wallet on a later generation.
+  # `storage/files.js` copies a damaged key file aside and opens it with recovery;
+  # MMKV's default would empty it (docs/MIGRATIONS.md, "Key-value file").
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
   # The Falcon adapter hands the native module a copy of the seed or private key
   # and drops it unwiped; the patch zeroes each copy once the call returns. Keep
   # until upstream does the same.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Ten unrelated reasons, none configurable through plugin options:
+  # Eleven unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -331,6 +334,8 @@ patchedDependencies:
   #   place, where upstream deletes it before adding the new one.
   # - iOS asks which account to use when a site has several passkeys, and
   #   answers PRF only from the root the credential was derived from.
+  # - Both platforms refuse to open a damaged `keystore` file, which would empty
+  #   it before the app could copy it aside.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value
@@ -396,7 +401,7 @@ patchedDependencies:
   # Gradle uses the prebuilt AAR unless apps/mobile's autolinking lists the
   # package in `buildFromSource`; drop both once 13 is below minSdk or upstream
   # skips the listener there.
-  "expo-splash-screen@58.0.13": patches/expo-splash-screen@58.0.13.patch
+  "expo-splash-screen@58.0.15": patches/expo-splash-screen@58.0.15.patch
   # Android: Fabric can mount a GestureHandlerRootView while MainActivity is
   # being destroyed (an rn-screens header detach makes Reanimated flush mount
   # operations), when its parent chain no longer reaches a RootView. Upstream
@@ -413,7 +418,7 @@ patchedDependencies:
   # on pop without addScreen re-running, so an unconditional clear would strand
   # reused screens (software-mansion/react-native-screens#3755). Drop once
   # upstream ships the fix.
-  "react-native-screens@4.30.0": patches/react-native-screens@4.30.0.patch
+  "react-native-screens@4.31.0": patches/react-native-screens@4.31.0.patch
   # Android: SvgView draws every SVG into a mutable bitmap and hands that to the
   # view's canvas. hwui pins mutable images each frame, and some Android 14
   # renderers segfault releasing them, so it draws an immutable copy instead.
@@ -425,6 +430,13 @@ patchedDependencies:
   # for Debug. The script is copied into the Xcode project at pod install, so
   # the patch takes effect only after a fresh pod install.
   "@react-native-firebase/crashlytics@27.0.0": patches/@react-native-firebase__crashlytics@27.0.0.patch
+  # Android: a push received in the background starts the headless service,
+  # which builds the React host on the main thread, and we have no handler for
+  # it to run. The patch skips the service when `apps/mobile/firebase.json`
+  # sets `messaging_android_headless_task_enabled` to false. Adding a
+  # `setBackgroundMessageHandler` needs that key set to true, or Android never
+  # calls it. Drop once upstream has its own switch.
+  "@react-native-firebase/messaging@27.0.0": patches/@react-native-firebase__messaging@27.0.0.patch
   # `makeStyles` memoises on the props object, which nearly every caller builds
   # inline, so each render rebuilt the styles and gave dependent memos a new
   # identity. The patch keeps the previous props while they are shallow-equal.
@@ -439,7 +451,7 @@ patchedDependencies:
   # A finalized statement keeps its JNI global reference until garbage
   # collection, and Android aborts at 51,200 of them. The patch releases the
   # statements the one-shot async helpers create. Drop once upstream does.
-  "expo-sqlite@58.0.18": patches/expo-sqlite@58.0.18.patch
+  "expo-sqlite@58.0.19": patches/expo-sqlite@58.0.19.patch
   # Calls glob through its default export, which glob 14 dropped; the patch uses
   # the named ones. Goes with the `babel-plugin-module-resolver>glob` override.
   "babel-plugin-module-resolver@5.0.3": patches/babel-plugin-module-resolver@5.0.3.patch
@@ -491,7 +503,7 @@ overrides:
   # expo-constants specifically breaks the iOS "Generate app.config for
   # prebuilt Constants.manifest" archive phase. A direct spec can't hold these
   # down (the float is inside the dependents' ranges), so pin them here.
-  expo-constants: 58.0.13
+  expo-constants: 58.0.16
   # Ledger pins semver exactly, and even the newest @ledgerhq/hw-app-eth pins
   # 7.8.5, inside GHSA-rfgr-cjwv-66j6 (ReDoS, patched in 7.8.6). Drop these once
   # every Ledger package we resolve pins 7.8.6 or later.
@@ -511,7 +523,7 @@ overrides:
   # here gives every consumer the same spec, so it resolves once. Move this
   # with the catalog entry, not on its own.
   '@types/react': ~19.3.0
-  expo-build-properties: 58.0.11
+  expo-build-properties: 58.0.12
   # GHSA-m9gg-hp2v-232j floor. @firebase/firestore still declares ~1.9.0 and
   # 1.9.x has no patched release, so this forces it past its range; safe
   # because grpc-js is only loaded by firestore's Node entry, which no bundle
@@ -573,9 +585,9 @@ overrides:
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0
   # @expo/cli's range still admits releases with open TLS, PKCS#12, X.509,
-  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.4.4 is the
+  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.5.0 is the
   # first clean one.
-  node-forge@<1.4.4: 1.4.4
+  node-forge@<1.5.0: 1.5.0
   # One copy of each crypto library per major, enforced by
   # pera/single-copy-packages. The 1.x lines are closed (1.9.7 and 1.8.0 are
   # their last releases), and every 1.x consumer imports only subpaths and
@@ -603,7 +615,7 @@ overrides:
   protobufjs@<7.6.6: 7.6.6
   react: 19.3.0
   react-dom: 19.3.0
-  react-native: 0.88.0
+  react-native: 0.88.2
   # @ledgerhq/react-native-hw-transport-ble brings its own exact 3.4.0, a second
   # copy whose JS would drive the 3.5.1 native code apps/mobile autolinks.
   react-native-ble-plx: 3.5.1

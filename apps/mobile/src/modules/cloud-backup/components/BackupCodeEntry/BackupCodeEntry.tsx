@@ -10,86 +10,52 @@
  limitations under the License
  */
 
-import {
-    PWNumpad,
-    PWPinCircles,
-    PWSheetLayout,
-    PWText,
-    PWView,
-} from '@components/core'
-import { SheetHeader } from '@modules/bottom-sheet'
-import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
+import { BACKUP_SYNC_CODE_LENGTH } from '@perawallet/wallet-core-backup'
+import { PWNumpad, PWPinCircles, PWView } from '@components/core'
 import { usePinEntry } from '@modules/security'
 
 import { useStyles } from './styles'
 
-// Not `PIN_LENGTH`: this guards one QR envelope, and the "6-digit" wording in
-// six locale bundles is written to this number.
-const SYNC_CODE_LENGTH = 6
-
-const SCREEN_CAPTURE_TAG = 'backup-code-entry'
-
 export type BackupCodeEntryProps = {
-    /** Kept short: `SheetHeader` centres and truncates it. */
-    title: string
-    description: string
     onCodeComplete: (code: string) => void
-    isDisabled?: boolean
     hasError?: boolean
     onErrorAnimationComplete?: () => void
     testID?: string
 }
 
-/** Open with `size: 'auto'` and `autoCreateContainer: false`. */
 export const BackupCodeEntry = ({
-    title,
-    description,
     onCodeComplete,
-    isDisabled = false,
     hasError = false,
     onErrorAnimationComplete,
     testID,
 }: BackupCodeEntryProps) => {
-    usePreventScreenCapture(SCREEN_CAPTURE_TAG)
     const styles = useStyles()
 
     const { pin, handleKeyPress, clearPin } = usePinEntry({
         onPinComplete: onCodeComplete,
-        length: SYNC_CODE_LENGTH,
-        // A new title means a new step, so the dots must not carry over.
-        resetKey: title,
+        length: BACKUP_SYNC_CODE_LENGTH,
         hasError,
     })
 
     return (
-        <PWSheetLayout
+        <PWView
+            style={styles.body}
             testID={testID}
-            header={
-                <SheetHeader
-                    title={title}
-                    showClose
-                />
-            }
         >
-            <PWView style={styles.body}>
-                <PWText variant='bodyLarge'>{description}</PWText>
+            <PWPinCircles
+                length={BACKUP_SYNC_CODE_LENGTH}
+                filledCount={pin.length}
+                hasError={hasError}
+                onShakeComplete={() => {
+                    clearPin()
+                    onErrorAnimationComplete?.()
+                }}
+            />
 
-                <PWPinCircles
-                    length={SYNC_CODE_LENGTH}
-                    filledCount={pin.length}
-                    hasError={hasError}
-                    onShakeComplete={() => {
-                        clearPin()
-                        onErrorAnimationComplete?.()
-                    }}
-                />
-
-                <PWNumpad
-                    onKeyPress={handleKeyPress}
-                    isDisabled={isDisabled}
-                    mode='pin'
-                />
-            </PWView>
-        </PWSheetLayout>
+            <PWNumpad
+                onKeyPress={handleKeyPress}
+                mode='pin'
+            />
+        </PWView>
     )
 }

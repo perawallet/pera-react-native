@@ -49,7 +49,11 @@ import {
     seedHdAccount,
     SheetHost,
 } from './__fixtures__/accountOptions'
-import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
+import {
+    ALGO25_TEST_ADDRESS,
+    HD_24_ETHEREUM_ACCOUNT_2_ADDRESS_0,
+    HD_TEST_ADDRESS,
+} from './__fixtures__/onboarding'
 import { SLOW_WAIT_TIMEOUT_MS } from './__fixtures__/timeouts'
 
 const ETHEREUM_RPC_URL = 'https://ethereum.rpc.test/'
@@ -236,6 +240,47 @@ describe('Flow: the account options sheet lists the account on each network', ()
             rekey.compareDocumentPosition(scan) &
                 Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy()
+    })
+
+    it("Given a wallet's third account, when the user adds Ethereum and expands its row, then it shows the path that derived the address, and Algorand's row shows none", async () => {
+        const account: WalletAccount = {
+            ...(await seedHdAccount()),
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 2, keyIndex: 0 },
+            },
+        }
+        useAccountsStore.getState().setAccounts([account])
+
+        render(<AccountOptionsHost account={account} />)
+        fireEvent.click(await screen.findByTestId('account_networks_see_all'))
+        fireEvent.click(screen.getByTestId('account_network_ethereum_add'))
+        fireEvent.click(
+            await screen.findByTestId(
+                'account_network_ethereum_expand',
+                {},
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            ),
+        )
+
+        expect(
+            (await screen.findByTestId('derivation_path_value')).textContent,
+        ).toBe("m/44'/60'/2'/0/0")
+        const [held] = useAccountsStore.getState().accounts
+        expect(
+            addressCodecs
+                .get('ethereum')
+                .areEqual(
+                    chainAccountOf(held!, 'ethereum')!.address,
+                    HD_24_ETHEREUM_ACCOUNT_2_ADDRESS_0,
+                ),
+        ).toBe(true)
+
+        fireEvent.click(screen.getByTestId('account_network_algorand_expand'))
+
+        await screen.findByTestId('account_algorand_min_balance')
+        expect(screen.queryByTestId('derivation_path')).toBeNull()
     })
 
     it('reveals the Ethereum HD seed when a Base watch account holds the same address', async () => {
@@ -430,6 +475,11 @@ describe('Flow: the account options sheet lists the account on each network', ()
 
         const typeLabel = await screen.findByTestId('account_type_label')
         expect(typeLabel.textContent).toBe('account_info.type_private_key')
+
+        // No approvals are served here, so only a path would make the row expand.
+        expect(
+            screen.queryByTestId('account_network_ethereum_expand'),
+        ).toBeNull()
 
         fireEvent.click(screen.getByTestId('account_option_remove-account'))
 

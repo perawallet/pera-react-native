@@ -24,6 +24,7 @@ export {
 } from './hooks'
 export type {
     BackupQuizQuestion,
+    PassphraseCompatibilityNote,
     PassphraseLinkedAddress,
     UseBackupFlowLauncherResult,
     UseBackupQuizResult,

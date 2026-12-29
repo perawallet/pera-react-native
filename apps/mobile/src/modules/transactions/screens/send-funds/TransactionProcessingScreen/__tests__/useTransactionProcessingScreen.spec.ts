@@ -115,6 +115,14 @@ vi.mock('@modules/deeplink/core', () => ({
     navigateToInbox: vi.fn(),
 }))
 
+const { mockPollForRequest } = vi.hoisted(() => ({
+    mockPollForRequest: vi.fn(),
+}))
+
+vi.mock('@perawallet/wallet-core-messages', () => ({
+    useInboxInvalidator: () => ({ pollForRequest: mockPollForRequest }),
+}))
+
 vi.mock('@utils/tabResumeIntent', () => ({
     registerTabResumeIntent: mockRegisterTabResume,
     clearTabResumeIntent: mockClearTabResume,
@@ -258,7 +266,7 @@ describe('useTransactionProcessingScreen', () => {
         await waitFor(() => expect(mockClearTabResume).toHaveBeenCalledOnce())
     })
 
-    it('hands a sent transaction back to the popup with its success copy', async () => {
+    it('hands a sent transaction back to the popup with its copy', async () => {
         mockExecute.mockResolvedValueOnce('TXID')
 
         renderHook(() => useTransactionProcessingScreen())
@@ -269,8 +277,8 @@ describe('useTransactionProcessingScreen', () => {
             }),
         )
         expect(mockCompleteTabResume).toHaveBeenCalledWith({
-            title: 'send_funds.success.title',
-            body: 'send_funds.success.subtitle|{"network":"Algorand"}',
+            title: 'send_funds.success.pending_title',
+            body: 'send_funds.success.pending_subtitle|{"network":"Algorand"}',
         })
     })
 
@@ -392,6 +400,7 @@ describe('useTransactionProcessingScreen', () => {
         await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockOnFinished).toHaveBeenCalled()
+        expect(mockPollForRequest).toHaveBeenCalledTimes(1)
         expect(navigateToInbox).toHaveBeenCalled()
     })
 

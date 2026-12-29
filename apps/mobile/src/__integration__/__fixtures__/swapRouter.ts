@@ -15,12 +15,13 @@ import { Decimal } from 'decimal.js'
 import { server } from '@test-utils/msw-server'
 import { buildPaymentTransaction } from '@test-utils/signing-review'
 import { encodeTransaction } from '@perawallet/wallet-core-chain-algorand/blockchain'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { encodeToBase64, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     mockCreateSwapOrder,
     mockReportSwapOrder,
 } from '@perawallet/wallet-core-swaps/test-handlers'
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
+import type { Transaction } from 'algosdk'
 
 export const SWAP_ORDER_ID = 'order-98765'
 export const ALGORAND_MAINNET_CAIP2 =
@@ -37,14 +38,17 @@ const USDC = {
     assetId: '31566704',
 } as const
 
-/** An order whose one step carries `transactions` on Ethereum mainnet. */
-export const mockEthereumSwapOrder = (transactions: string[]): void => {
+/** An order whose one step carries `transactions` on Ethereum mainnet. `expiresAt` is ISO 8601. */
+export const mockEthereumSwapOrder = (
+    transactions: string[],
+    { expiresAt = null }: { expiresAt?: Nullable<string> } = {},
+): void => {
     server.use(
         mockCreateSwapOrder({
             response: {
                 order_id: SWAP_ORDER_ID,
                 status: 'pending',
-                expires_at: null,
+                expires_at: expiresAt,
                 steps: [
                     {
                         kind: 'sign_transactions',
@@ -108,24 +112,8 @@ export const buildRouterSwapQuote = (
     depositAddress: null,
 })
 
-/** An order whose one step is a single user-signed payment of `amount` from `sender`. */
-export const mockSwapOrderWithPayment = ({
-    sender,
-    receiver,
-    amount = 1_000_000n,
-    note,
-}: {
-    sender: string
-    receiver: string
-    amount?: bigint
-    note?: string
-}): void => {
-    const unsigned = buildPaymentTransaction({
-        sender,
-        receiver,
-        amount,
-        note,
-    })
+/** An order whose one step is `transactions`, all for the user to sign. */
+export const mockAlgorandSwapOrder = (transactions: Transaction[]): void => {
     server.use(
         mockCreateSwapOrder({
             response: {
@@ -137,16 +125,32 @@ export const mockSwapOrderWithPayment = ({
                         kind: 'sign_transactions',
                         chain: ALGORAND_MAINNET_CAIP2,
                         purpose: 'swap',
-                        transactions: [
-                            encodeToBase64(encodeTransaction(unsigned)),
-                        ],
-                        signed_transactions: [null],
+                        transactions: transactions.map(tx =>
+                            encodeToBase64(encodeTransaction(tx)),
+                        ),
+                        signed_transactions: transactions.map(() => null),
                     },
                 ],
             },
         }),
     )
 }
+
+/** An order whose one step is a single user-signed payment of `amount` from `sender`. */
+export const mockSwapOrderWithPayment = ({
+    sender,
+    receiver,
+    amount = 1_000_000n,
+    note,
+}: {
+    sender: string
+    receiver: string
+    amount?: bigint
+    note?: string
+}): void =>
+    mockAlgorandSwapOrder([
+        buildPaymentTransaction({ sender, receiver, amount, note }),
+    ])
 
 /** Records what reaches algod and every report sent for the order. */
 export const spyOnSwapSubmissionAndReports = () => {

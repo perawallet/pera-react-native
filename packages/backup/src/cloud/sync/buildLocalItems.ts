@@ -15,7 +15,9 @@ import type { Nullable, Maybe } from '@perawallet/wallet-core-shared'
 import {
     accountRecordAddresses,
     accountRecordType,
+    BackupItemStatus,
     contactRecordAddresses,
+    isAccountItemKey,
     isAccountRecordKey,
     isContactRecordKey,
     isNewerAccountRecord,
@@ -25,6 +27,7 @@ import {
     mergeContactRecord,
     type AccountRecordPayload,
     type ContactRecordPayload,
+    type SyncItemState,
     type SyncState,
 } from '../models'
 import { itemContentHash } from './itemContentHash'
@@ -162,6 +165,47 @@ export const withTrackedRecords = (
         })
     })
 
+/** Notes which accounts deleted from the backup are not on this device, so one
+ *  that turns up later is known for a fresh import. Never call it with a list
+ *  the accounts store failed to load: that reads as every account gone. */
+export const withGoneTombstones = (
+    state: SyncState,
+    {
+        items: localItems,
+        skippedAccounts,
+    }: Pick<
+        Awaited<ReturnType<typeof buildLocalItems>>,
+        'items' | 'skippedAccounts'
+    >,
+): SyncState => {
+    const localKeys = new Set(localItems.map(item => item.key))
+    const here = new Set([
+        ...skippedAccounts.flatMap(accountAddressesOf),
+        ...localItems.flatMap(item => item.addresses ?? []),
+    ])
+    const isGone = (key: string, tracked: SyncItemState): boolean => {
+        if (localKeys.has(key)) return false
+        const addresses =
+            tracked.addresses ?? (tracked.address ? [tracked.address] : null)
+        if (addresses) return !addresses.some(address => here.has(address))
+        // One deleted before it was ever read here names no address.
+        return isAccountRecordKey(key) && skippedAccounts.length === 0
+    }
+    return {
+        ...state,
+        items: Object.fromEntries(
+            Object.entries(state.items).map(([key, tracked]) => [
+                key,
+                (isAccountRecordKey(key) || isAccountItemKey(key)) &&
+                tracked.status === BackupItemStatus.IGNORED &&
+                isGone(key, tracked)
+                    ? { ...tracked, heldChains: [] }
+                    : tracked,
+            ]),
+        ),
+    }
+}
+
 /** Notes the chains each account is on here, from its own record rather than
  *  one laid over the backup's, and forgets them once the account is gone: if it
  *  comes back, a chain its import missed was not turned off here. */
@@ -177,7 +221,8 @@ export const withHeldChains = (
     // An account that could not be read is still here.
     const unread = new Set(skippedAccounts.flatMap(accountAddressesOf))
     for (const [key, tracked] of Object.entries(items)) {
-        if (!tracked.heldChains || localKeys.has(key)) continue
+        // Empty is `withGoneTombstones`' note, kept until the account is back.
+        if (!tracked.heldChains?.length || localKeys.has(key)) continue
         if (tracked.addresses?.some(address => unread.has(address))) continue
         items[key] = { ...tracked, heldChains: undefined }
     }

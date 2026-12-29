@@ -142,11 +142,18 @@ chain capability is off, whatever its source.
 - **A page has two ways in.** A navigation goes through `useWebViewNavigationGuard`, which applies the
   page policy per link type. The `openNativeURI` bridge method dispatches any parseable link without
   it, so the bridge's trusted-origin gate (`usePeraWebviewInterface`) is what keeps other origins out.
+- **A browser link asks before it leaves Pera's sites.** `internal-browser` and
+  `discover-browser` open `perawallet.app` and its subdomains at once; for any other site the user
+  sees its domain and agrees first, after the phishing-list check. Refused: a URL with no readable
+  domain, one with a backslash or userinfo before its path, and a `perawallet.app/qr/` link, which
+  the opened page would hand back to the app as Pera's own.
 - **A browser link from an untrusted page never stacks a sheet.** `internal-browser` and
-  `discover-browser` open a browser sheet only from the trusted Discover origin's top frame; any
-  other page could pile sheets over the app with them. From its top frame the link loads in place on
-  iOS, which gives the page nothing it could not do by navigating itself. On Android it is dropped:
-  the WebView reports every frame as the top one, and a subframe must not replace the page it sits in.
+  `discover-browser` open a browser sheet or its prompt only from the top frame of the trusted
+  Discover origin or another Pera site, and once per WebView from a page whose URL iOS does not know
+  yet; any other page could pile sheets over the app with them. From its top frame the link loads in
+  place on iOS, which gives the page nothing it could not do by navigating itself. On Android it is
+  dropped: the WebView reports every frame as the top one, and a subframe must not replace the page
+  it sits in.
 - **The browser extension registers no schemes.** It reads chain URIs only from its paste field.
 
 ## Adding a chain

@@ -16,4 +16,9 @@ export const useStyles = makeStyles(theme => ({
     container: {
         paddingBottom: theme.spacing.sm,
     },
+    // Lines up with `SheetOptionRow`.
+    derivationPath: {
+        paddingHorizontal: theme.spacing.xl,
+        paddingVertical: theme.spacing.sm,
+    },
 }))

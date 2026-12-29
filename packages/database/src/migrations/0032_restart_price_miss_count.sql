@@ -1,0 +1,1 @@
+DELETE FROM `asset_price_misses` WHERE EXISTS (SELECT 1 FROM `asset_prices` WHERE `asset_prices`.`asset_id` = `asset_price_misses`.`asset_id` AND `asset_prices`.`scope` = `asset_price_misses`.`scope`);

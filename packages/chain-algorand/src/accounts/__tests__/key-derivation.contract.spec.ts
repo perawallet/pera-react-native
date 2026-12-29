@@ -20,13 +20,23 @@ import { DerivationTypes } from '../vocabulary'
 import { algorandAddressCodec } from '../address-codec'
 import { hdDerivedKeyId } from '../hd-derivation'
 import { algorandKeyDerivation } from '../key-derivation'
+import {
+    ALGORAND_ED25519_SCHEME,
+    ALGORAND_POST_QUANTUM_SCHEME,
+} from '../../signing-schemes'
 
-const MAINNET = { scheme: 'ed25519', networkId: 'mainnet' } as const
+const MAINNET = {
+    scheme: ALGORAND_ED25519_SCHEME,
+    networkId: 'mainnet',
+} as const
 
 keyDerivationContractTests(() => algorandKeyDerivation, {
     codec: algorandAddressCodec,
     deriveOpts: MAINNET,
-    unsupportedOpts: { scheme: 'falcon-1024', networkId: 'mainnet' },
+    unsupportedOpts: {
+        scheme: ALGORAND_POST_QUANTUM_SCHEME,
+        networkId: 'mainnet',
+    },
     rawKey: new Uint8Array(32).fill(3),
 })
 
@@ -43,7 +53,7 @@ describe('algorandKeyDerivation', () => {
         )
 
         expect(kms.derivations[0]).toMatchObject({
-            scheme: 'ed25519',
+            scheme: ALGORAND_ED25519_SCHEME,
             path: "m/44'/283'/2'/0/5",
             id: hdDerivedKeyId('seed-1', 2, 5, DerivationTypes.Peikert),
         })

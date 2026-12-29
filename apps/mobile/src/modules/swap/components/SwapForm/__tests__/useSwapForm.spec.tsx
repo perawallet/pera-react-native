@@ -1729,6 +1729,30 @@ describe('useSwapForm', () => {
             )
         })
 
+        it.each([
+            ['clears the amounts when part of the swap was sent', true, null],
+            [
+                'keeps the amount for any other failure',
+                undefined,
+                new Decimal(5),
+            ],
+        ])('%s', async (_, isPartlySent, expected) => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'error',
+                message: 'body text',
+                title: 'resolved.title',
+                isPartlySent,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockErrorToast).toHaveBeenCalledOnce()
+            expect(result.current.payAmount).toEqual(expected)
+        })
+
         it('re-quotes without opening the sheet when the selected quote was already ordered', async () => {
             const result = await selectAQuote()
             mockIsQuoteOrdered = true
@@ -1745,6 +1769,51 @@ describe('useSwapForm', () => {
             )
             await waitFor(() => expect(mockCreateQuotes).toHaveBeenCalled())
         })
+
+        it.each([
+            [
+                'keeps the confirmed provider after an approval',
+                true,
+                'swap.quote.refreshed_after_approval_body',
+                'tinyman',
+            ],
+            [
+                'leaves Auto on when nothing was sent',
+                undefined,
+                'swap.quote.refreshed_body',
+                'vestige-v4',
+            ],
+        ])(
+            'asks to confirm a stale quote again and %s',
+            async (_, isApprovalSent, body, provider) => {
+                const result = await selectAQuote()
+                mockRequestBottomSheet.mockResolvedValueOnce({
+                    kind: 'stale-quote',
+                    isApprovalSent,
+                })
+                mockCreateQuotes.mockResolvedValue([
+                    ALGO_USDC_QUOTE,
+                    {
+                        ...ALGO_USDC_QUOTE,
+                        provider: 'vestige-v4',
+                        amountOut: new Decimal('8000000'),
+                    },
+                ])
+
+                await act(async () => {
+                    await result.current.handleOpenConfirm()
+                })
+
+                expect(mockInfoToast).toHaveBeenCalledExactlyOnceWith(
+                    'swap.quote.refreshed_title',
+                    body,
+                )
+                await waitFor(() =>
+                    expect(result.current.canChooseProvider).toBe(true),
+                )
+                expect(result.current.selectedQuote?.provider).toBe(provider)
+            },
+        )
 
         it('opens one sheet when Swap is tapped twice in the same tick', async () => {
             const result = await selectAQuote()
@@ -1813,6 +1882,25 @@ describe('useSwapForm', () => {
                 'swap.tracking.same_chain_started',
                 'swap.tracking.in_progress',
             )
+        })
+
+        it('says a swap not seen to land is submitted rather than complete', async () => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'confirm',
+                isPaidOutLater: false,
+                isUnconfirmed: true,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'send_funds.success.pending_title',
+                expect.stringContaining('send_funds.success.pending_subtitle'),
+            )
+            expect(mockSuccessToast).not.toHaveBeenCalled()
         })
 
         it('registers the swap to resume in a tab only while the confirm sheet is open', async () => {

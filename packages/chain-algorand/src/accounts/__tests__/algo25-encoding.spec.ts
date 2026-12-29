@@ -20,6 +20,7 @@ import {
     mnemonicWordsToIndices,
 } from '@perawallet/wallet-core-kms'
 import { algorandAddressCodec } from '../address-codec'
+import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
 // THROWAWAY TEST VECTOR, published in source; NEVER fund EXPECTED_ADDRESS.
 const TEST_MNEMONIC =
@@ -72,7 +73,7 @@ describe('algo25 address', () => {
 
         expect(
             algorandAddressCodec.fromPublicKey(publicKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: 'mainnet',
             }),
         ).toBe(EXPECTED_ADDRESS)

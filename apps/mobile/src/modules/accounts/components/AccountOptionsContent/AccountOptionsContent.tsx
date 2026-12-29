@@ -24,7 +24,9 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { DeleteFromBackupSheet } from '@modules/cloud-backup'
+import { RemoveFundingAccountContent } from '@modules/card'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
+import { InfoCallout } from '@components/InfoCallout'
 import { SheetOptionRow } from '@components/SheetOptionRow'
 import { useStyles } from './styles'
 import { useAccountOptions } from './useAccountOptions'
@@ -57,8 +59,13 @@ export const AccountOptionsContent = ({
         handleUndoRekey,
         backupWarningMessage,
         removeConfirmView,
+        removeNotice,
+        isCheckingDependents,
         handleConfirmBackupWarning,
         handleConfirmRemove,
+        isCheckingAutoFunding,
+        autoFunding,
+        handleConfirmAutoFunding,
         handleDeleteFromBackup,
         handleKeepInBackup,
         pendingBackupChoice,
@@ -107,7 +114,34 @@ export const AccountOptionsContent = ({
                     buttonPaddingStyle='dense'
                     confirmTestID='remove_account_confirm_button'
                     cancelTestID='remove_account_cancel_button'
-                    onConfirm={handleConfirmRemove}
+                    isConfirmDisabled={isCheckingDependents}
+                    pendingAction={
+                        isCheckingAutoFunding ? 'confirm' : undefined
+                    }
+                    onConfirm={() => void handleConfirmRemove()}
+                    onCancel={handleCancelRemove}
+                >
+                    {removeNotice && (
+                        <InfoCallout
+                            icon='warning'
+                            iconVariant='warning'
+                            title={removeNotice.title}
+                            body={removeNotice.body}
+                            testID='remove_account_dependents_notice'
+                        />
+                    )}
+                </ConfirmActionContent>
+            </PWBottomSheetView>
+        )
+    }
+
+    if (removeConfirmView === 'card-auto-funding' && autoFunding) {
+        return (
+            <PWBottomSheetView>
+                <RemoveFundingAccountContent
+                    account={account}
+                    autoFunding={autoFunding}
+                    onContinue={handleConfirmAutoFunding}
                     onCancel={handleCancelRemove}
                 />
             </PWBottomSheetView>

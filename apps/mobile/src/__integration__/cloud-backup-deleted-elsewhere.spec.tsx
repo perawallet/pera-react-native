@@ -155,6 +155,26 @@ describe('Flow: Cloud Backup deleted on another device', () => {
         expect(onBackupDeleted).toHaveBeenCalledTimes(1)
     })
 
+    it('Given a socket message that the backup was deleted, when the server confirms it, then the local backup is cleared once', async () => {
+        const { sync, manager } = await syncOnce()
+
+        sync.deleteFromOtherDevice()
+        await manager.handleSocketEvent({ kind: 'backupDeleted' })
+
+        expectBackupCleared()
+        expect(onBackupDeleted).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given a socket message that the backup was deleted, when the server still holds it, then the backup stays', async () => {
+        const { keys, manager } = await syncOnce()
+
+        await manager.handleSocketEvent({ kind: 'backupDeleted' })
+
+        expect(useCloudBackupStore.getState().backupId).toBe(keys.backupId)
+        expect(hasBackupCredentials()).toBe(true)
+        expect(onBackupDeleted).not.toHaveBeenCalled()
+    })
+
     it('Given a plain 401, when a sync runs, then it is a failed sync and the backup stays', async () => {
         const { keys, sync, manager } = await syncOnce()
 

@@ -32,7 +32,6 @@ export {
     useRestoreOutcome,
     useSaveCredentialsFile,
     useStoreBackupCredentials,
-    useSyncDevicesQr,
 } from './hooks'
 export type { UseCloudBackupInitialRouteResult } from './hooks'
 export { DeleteFromBackupSheet } from './components'

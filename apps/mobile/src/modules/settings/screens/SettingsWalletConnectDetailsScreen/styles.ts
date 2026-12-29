@@ -32,6 +32,11 @@ export const useStyles = makeStyles(theme => {
             height: theme.spacing['3xl'],
             borderRadius: theme.spacing.xl,
         },
+        linkContainer: {
+            // Without it a long host overflows on web instead of wrapping, and
+            // the registrable domain at its end runs off screen.
+            maxWidth: '100%',
+        },
         link: {
             color: theme.colors.positive,
         },

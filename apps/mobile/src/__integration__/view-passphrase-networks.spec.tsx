@@ -198,6 +198,7 @@ describe('Flow: the recovery passphrase names every network it controls', () => 
                 'view_passphrase_bottom_sheet_reach_ethereum_address',
             ).textContent,
         ).toBe(addressCodecs.get('ethereum').truncate(EVM_ADDRESS))
+        expect(screen.queryByTestId('derivation_path')).toBeNull()
 
         fireEvent.click(
             screen.getByTestId('view_passphrase_bottom_sheet_compatibility'),
@@ -212,9 +213,15 @@ describe('Flow: the recovery passphrase names every network it controls', () => 
         expect(
             screen.getByText('view_passphrase.compatibility.warning'),
         ).toBeTruthy()
+        expect(screen.getByTestId('derivation_path_value').textContent).toBe(
+            "m/44'/60'/0'/0/0",
+        )
         expect(
-            screen.getByTestId('view_passphrase_bottom_sheet_grid'),
+            screen.getByText('account_info.derivation_path_help_evm'),
         ).toBeTruthy()
+        expect(
+            screen.getByTestId('view_passphrase_bottom_sheet_grid').textContent,
+        ).not.toContain("m/44'")
     })
 
     it('Given a 12-word Universal Wallet on Algorand and Ethereum, when the user reveals and opens the wallet guide, then it shows the 12-word Algorand note and the Ethereum note, never the 24-word one', async () => {

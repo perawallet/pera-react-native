@@ -27,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-kms'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { deriveQuantumAddress } from '../blockchain'
+import { ALGORAND_ED25519_SCHEME } from '../signing-schemes'
 import { algorandAddressCodec } from './address-codec'
 import { ALGORAND_HD_DERIVATION_TYPE } from './constants'
 import { hdDerivedKeyId } from './hd-derivation'
@@ -70,7 +71,7 @@ const recoverHd = (
         },
         entry: {
             address: algorandAddressCodec.fromPublicKey(publicKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: scope.networkId,
             }),
             keyPairId: key.id,
@@ -97,7 +98,7 @@ const recoverStandalone = (
         custody: { kind: 'local', seed: null },
         entry: {
             address: algorandAddressCodec.fromPublicKey(publicKey, {
-                scheme: 'ed25519',
+                scheme: ALGORAND_ED25519_SCHEME,
                 networkId: scope.networkId,
             }),
             keyPairId: key.id,

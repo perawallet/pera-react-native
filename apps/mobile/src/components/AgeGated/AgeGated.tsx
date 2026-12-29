@@ -10,8 +10,7 @@
  limitations under the License
  */
 
-import { type PropsWithChildren, useEffect } from 'react'
-import { useIsFocused } from '@react-navigation/native'
+import { type PropsWithChildren } from 'react'
 
 import {
     useAgeGate,
@@ -19,26 +18,16 @@ import {
     AgeGateLoading,
 } from '@modules/age-gate'
 
-// Must be rendered within a navigation context — the check (which can open the
-// global declaration sheet) only runs while the gated screen is focused, so a
-// backgrounded-but-mounted gate (e.g. an unfocused tab) never pops the sheet over
-// whatever the user is actually looking at.
 export const AgeGated = ({ children }: PropsWithChildren) => {
-    const { isAdult, isChecking, ensureChecked, retry } = useAgeGate()
-    const isFocused = useIsFocused()
-
-    useEffect(() => {
-        if (isFocused) ensureChecked()
-    }, [isFocused, ensureChecked])
+    const { isAdult, isChecking, hasStalled, retry } = useAgeGate()
 
     if (isAdult) return <>{children}</>
 
-    // While the (potentially slow) platform check / declaration is in flight,
-    // show a loading screen rather than the restricted fallback so it doesn't
-    // look like access was denied before a decision was reached.
-    if (isChecking) return <AgeGateLoading />
+    // No decision yet must not look like a refusal. The self-declaration sheet,
+    // when offered, floats over this screen.
+    if (isChecking) {
+        return <AgeGateLoading onRetry={hasStalled ? retry : undefined} />
+    }
 
-    // Resolved to non-adult: show the restricted view. The self-declaration
-    // sheet, when offered, floats over the loading screen via the bottom-sheet host.
     return <AgeRestrictedFallback onRetry={retry} />
 }

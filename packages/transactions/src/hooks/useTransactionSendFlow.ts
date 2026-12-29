@@ -28,6 +28,7 @@ import {
     useFeeConfig,
     useFetchSuggestedMinFee,
     useSignAndSubmitGroup,
+    type IntentKey,
 } from '@perawallet/wallet-core-signing'
 import {
     addressOn,
@@ -140,7 +141,7 @@ export const useTransactionSendFlow = (
         async (params: {
             sender: string
             receiver: string
-            assetId: bigint
+            assetId: string
             amount: bigint
         }): Promise<UnsignedTransaction[]> => {
             const { sender, receiver, assetId, amount } = params
@@ -298,13 +299,23 @@ export const useTransactionSendFlow = (
             }
 
             const assetDecimals = params.asset.decimals ?? 0
+            const intentKey: IntentKey = {
+                kind: 'send',
+                sender: senderAddress,
+                receiver: params.receiver,
+                assetId: params.asset.assetId,
+                baseUnits: displayUnitsToBaseUnitsBigInt(
+                    params.amount,
+                    assetDecimals,
+                ).toString(),
+            }
 
             switch (params.sendMode) {
                 case 'express': {
                     const unsignedTxs = await buildExpressTxs({
                         sender: senderAddress,
                         receiver: params.receiver,
-                        assetId: BigInt(params.asset.assetId),
+                        assetId: params.asset.assetId,
                         amount: displayUnitsToBaseUnitsBigInt(
                             params.amount,
                             assetDecimals,
@@ -314,6 +325,7 @@ export const useTransactionSendFlow = (
                         scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        intentKey,
                         // The send screen quotes a single fee. Review the full
                         // group, including the receiver's opt-in and funding.
                         reviewFee: true,
@@ -337,7 +349,7 @@ export const useTransactionSendFlow = (
                         scope: scope,
                         sender: senderAddress,
                         receiver: params.receiver,
-                        assetId: BigInt(params.asset.assetId),
+                        assetId: params.asset.assetId,
                         amount: displayUnitsToBaseUnitsBigInt(
                             params.amount,
                             assetDecimals,
@@ -349,6 +361,7 @@ export const useTransactionSendFlow = (
                         scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        intentKey,
                     })
                     return result.txIds[result.txIds.length - 1]
                 }
@@ -373,6 +386,7 @@ export const useTransactionSendFlow = (
                         scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        intentKey,
                         ...(reviewFee ? { reviewFee } : {}),
                     })
                     return result.txIds[0]
@@ -417,7 +431,7 @@ export const useTransactionSendFlow = (
                 const unsignedTxs = await assetInbox.buildClaimTxs({
                     scope: scope,
                     sender: senderAddress,
-                    assetId: BigInt(params.asset.assetId),
+                    assetId: params.asset.assetId,
                     shouldClaimNative: params.shouldClaimNative,
                     inboxAddress: params.inboxAddress ?? null,
                     senderMinFee,
@@ -435,14 +449,14 @@ export const useTransactionSendFlow = (
                     try {
                         const credit = {
                             accountAddress: senderAddress,
-                            assetId: String(params.asset.assetId),
+                            assetId: params.asset.assetId,
                             scope: scope,
                             amount: params.amount,
                         }
                         await session.write(() => addToAssetHolding(credit))
                         session.assertOpen()
                         await fetchAndPersistAssets(
-                            [String(params.asset.assetId)],
+                            [params.asset.assetId],
                             scope,
                         )
                     } catch (error) {
@@ -460,7 +474,7 @@ export const useTransactionSendFlow = (
                 const unsignedTxs = await assetInbox.buildRejectTxs({
                     scope: scope,
                     sender: senderAddress,
-                    assetId: BigInt(params.asset.assetId),
+                    assetId: params.asset.assetId,
                     shouldClaimNative: params.shouldClaimNative,
                     inboxAddress: params.inboxAddress ?? null,
                     assetCreator: params.asset.creator.address,

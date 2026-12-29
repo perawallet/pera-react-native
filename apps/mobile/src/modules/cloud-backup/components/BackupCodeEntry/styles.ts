@@ -13,7 +13,6 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    // No `alignItems: 'center'`: it centres one-line copy but not wrapped copy.
     body: {
         gap: theme.spacing.xxl,
     },

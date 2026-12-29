@@ -44,6 +44,7 @@ import { server } from '@test-utils/msw-server'
 import { seedAuthority } from '@test-utils/algorandAccountsAdapter'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import { holdKeys } from '@test-utils/heldKeys'
 import { NestedNavigateRedirect } from '@test-utils/nestedNavigateRedirect'
 import {
     resetTestDatabase,
@@ -92,8 +93,8 @@ const WARNING_CONFIRM_KEY = 'rekey.undo.warning.confirm'
 const WARNING_CANCEL_KEY = 'rekey.undo.warning.cancel'
 
 // Mint the auth account's real KMS key and register both accounts: the
-// rekeyed source (no signing key of its own) and the auth account it is
-// rekeyed to. The signing pipeline walks that chain.
+// rekeyed source (its own key is listed but never signs) and the auth account
+// it is rekeyed to. The signing pipeline walks that chain.
 const seedRekeyedSource = async (): Promise<{
     source: WalletAccount
     authAccount: WalletAccount
@@ -120,7 +121,12 @@ const seedRekeyedSource = async (): Promise<{
     const source: WalletAccount = {
         id: 'undo-source',
         custody: { kind: 'local', seed: null },
-        chains: { algorand: { address: REKEY_TARGET_ADDRESS } },
+        chains: {
+            algorand: {
+                address: REKEY_TARGET_ADDRESS,
+                keyPairId: holdKeys('undo-source-key'),
+            },
+        },
         name: 'Rekeyed source',
     }
     seedAuthority(addressOf(source), ALGO25_TEST_ADDRESS)

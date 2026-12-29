@@ -38,7 +38,8 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
-vi.mock('@algorandfoundation/react-native-keystore', () => ({
+vi.mock('@algorandfoundation/react-native-keystore', async () => ({
+    ...(await import('../migrations/__fixtures__/storageFiles')).storageFiles,
     KEYSTORE_GENERATION: 1,
     METADATA_PREFIX: 'k/',
     latestKeystoreGeneration: () => 1,
