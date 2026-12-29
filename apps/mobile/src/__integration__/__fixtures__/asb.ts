@@ -67,6 +67,8 @@ type FixtureAccount = {
     kind?: 'single' | 'watch'
     /** 32-byte Algorand seed for single accounts. */
     seed?: Uint8Array
+    /** Written as the key in place of the seed's, for a row that can't be read. */
+    rawPrivateKey?: string
 }
 
 /**
@@ -95,6 +97,14 @@ export const buildAsbBackupFile = ({
     const cipherKey = buildCipherKey(recoveryMnemonic)
 
     const payloadAccounts = accounts.map(account => {
+        if (account.rawPrivateKey !== undefined) {
+            return {
+                address: account.address,
+                name: account.name ?? null,
+                account_type: 'single',
+                private_key: account.rawPrivateKey,
+            }
+        }
         const kind = account.kind ?? (account.seed ? 'single' : 'watch')
         if (kind === 'watch') {
             return {

@@ -49,11 +49,11 @@ export type PeraWebBackupResponse = {
 /**
  * Per-account row inside the decrypted backup JSON. Matches the Android
  * `BackupTransferAccountElement` shape; iOS uses `AccountImportParameters` with
- * the same field set. `accountType` is informational ("single"/"watch"/etc.)
- * and we don't dispatch on it — see `parseAccount` for the parsing rules.
+ * the same field set. `accountType` is informational ("single"/"watch"/etc.):
+ * it never decides how a row is imported — see `parseAccount`.
  *
- * `privateKey` is the raw 32-byte Ed25519 seed for single accounts (null for
- * watch). Pera Web exports the seed, not the full 64-byte tweetnacl secret key
+ * `privateKey` is the raw 32-byte Ed25519 seed, null once the importer has wiped
+ * it. Pera Web exports the seed, not the full 64-byte tweetnacl secret key
  * (unlike the secure-backup payload).
  */
 export type PeraWebBackupAccount = {
@@ -66,4 +66,6 @@ export type PeraWebBackupAccount = {
 
 export type PeraWebBackupPayload = {
     accounts: PeraWebBackupAccount[]
+    /** Rows that should have been accounts and couldn't be read. */
+    unreadableAccountCount: number
 }

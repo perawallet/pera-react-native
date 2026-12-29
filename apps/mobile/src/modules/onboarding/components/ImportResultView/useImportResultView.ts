@@ -75,15 +75,18 @@ export const useImportResultView = ({
                 }),
             }
         }
-        if (importedCount > 0 && failedCount > 0) {
+        if (
+            failedCount > 0 &&
+            (importedCount > 0 || skippedDuplicateCount > 0)
+        ) {
             return {
                 variant: 'warning',
                 title: t(copy.partialTitle),
                 body: t(copy.partialBody),
             }
         }
-        // No accounts imported. Could be all-already-imported or all-failed.
-        if (failedCount === 0 && skippedDuplicateCount > 0) {
+        // Nothing imported and nothing failed means every account was here.
+        if (skippedDuplicateCount > 0) {
             return {
                 variant: 'warning',
                 title: t(copy.nothingNewTitle),

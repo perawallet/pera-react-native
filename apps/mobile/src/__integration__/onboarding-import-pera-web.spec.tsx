@@ -37,11 +37,17 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@rneui/themed'
 import { createTestQueryClient, getTestTheme } from '@test-utils/render'
 
-import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
+import {
+    ALGO25_TEST_ADDRESS,
+    ALGO25_TEST_MNEMONIC,
+} from './__fixtures__/onboarding'
+import { seedFromMnemonic } from 'algosdk'
 import {
     PERA_WEB_BACKUP_ID,
     PERA_WEB_KEY_BYTES,
+    PERA_WEB_SECONDARY_ADDRESS,
     buildMultiAccountPeraWebBackup,
+    buildPeraWebEncryptedContent,
     buildPeraWebImportUrl,
     buildPeraWebQrString,
     buildSingleAccountPeraWebBackup,
@@ -200,6 +206,37 @@ describe('Flow: Pera Web Import — Loading → Result pipeline', () => {
         }
         expect(useAccountsStore.getState().accounts).toHaveLength(0)
         expect(screen.queryByTestId('pera_web_import_result')).toBeNull()
+    })
+
+    it('Given a backup where one account has an unreadable key, then the rest is imported and the result says one could not be', async () => {
+        installBackupHandler({
+            status: 200,
+            encryptedContent: buildPeraWebEncryptedContent({
+                accounts: [
+                    {
+                        address: ALGO25_TEST_ADDRESS,
+                        seed: seedFromMnemonic(ALGO25_TEST_MNEMONIC),
+                    },
+                    {
+                        address: PERA_WEB_SECONDARY_ADDRESS,
+                        rawPrivateKey: 'bad',
+                    },
+                ],
+            }),
+        })
+        seedQrInFlowStore()
+
+        renderLoadingWithFlowStore()
+        await confirmReview()
+
+        await waitFor(() => screen.getByTestId('pera_web_import_result'), {
+            timeout: 10_000,
+        })
+        expect(
+            screen.getByText('onboarding.pera_web_import.result.partial_title'),
+        ).toBeTruthy()
+        expect(screen.getByTestId('pera_web_import_result_failed')).toBeTruthy()
+        expect(useAccountsStore.getState().accounts).toHaveLength(1)
     })
 
     it('Given the QR encryption key does not match the encrypted blob, decryption fails and no account is imported', async () => {

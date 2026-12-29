@@ -39,16 +39,22 @@ const isNonEmptyString = (value: unknown): value is string =>
 const firstNonEmptyString = (...values: unknown[]): Nullable<string> =>
     values.find(isNonEmptyString) ?? null
 
+/** A row that should have been an account and couldn't be read. */
+type UnreadableRow = { declaredAddress: Nullable<string> }
+
+const isAccount = (
+    row: PeraWebBackupAccount | UnreadableRow,
+): row is PeraWebBackupAccount => 'address' in row
+
 /**
- * Normalise a raw account row from the decrypted JSON. Returns null when the
- * shape is missing required fields — the caller silently drops bad rows so
- * one malformed account doesn't block recovery of the rest. Mirrors the same
- * tolerant policy as the secure-backup parser.
+ * Normalise a raw account row from the decrypted JSON. Returns null for a row
+ * that is left out on purpose, and an {@link UnreadableRow} for a broken one,
+ * so one malformed account doesn't block recovery of the rest.
  */
 const parseAccount = (
     raw: unknown,
     chainId: ChainId,
-): Nullable<PeraWebBackupAccount> => {
+): Nullable<PeraWebBackupAccount | UnreadableRow> => {
     if (!isPlainObject(raw)) return null
     const {
         address,
@@ -60,27 +66,26 @@ const parseAccount = (
         metadata,
     } = raw
 
-    if (!isNonEmptyString(address)) return null
-
     // Field naming differs between legacy clients (camelCase vs snake_case).
     // Accept both so a backup from any producer round-trips.
     const accountTypeValue = firstNonEmptyString(accountType, account_type)
-
     const privateKeyValue = firstNonEmptyString(privateKey, private_key)
+    const declaredAddress = firstNonEmptyString(address)
 
-    let decodedPrivateKey: Nullable<Uint8Array> = null
-    if (privateKeyValue) {
-        decodedPrivateKey = backupAdapterFor(chainId).decodePrivateKey(
-            privateKeyValue,
-            { allowCommaSeparated: true },
-        )
-        // If the field is present but undecodable, treat the row as malformed
-        // rather than silently downgrading to a watch-style import.
-        if (!decodedPrivateKey) return null
+    if (!declaredAddress) return privateKeyValue ? { declaredAddress } : null
+    // This format can't import a watched address.
+    if (!privateKeyValue) {
+        return accountTypeValue === 'watch' ? null : { declaredAddress }
     }
 
+    const decodedPrivateKey = backupAdapterFor(chainId).decodePrivateKey(
+        privateKeyValue,
+        { allowCommaSeparated: true },
+    )
+    if (!decodedPrivateKey) return { declaredAddress }
+
     return {
-        address,
+        address: declaredAddress,
         name: isNonEmptyString(name) ? name : null,
         accountType: accountTypeValue,
         privateKey: decodedPrivateKey,
@@ -159,19 +164,20 @@ export const decryptPeraWebBackupPayload = (
             )
         }
 
-        const accounts: PeraWebBackupAccount[] = []
-        for (const row of rows) {
-            const account = parseAccount(row, chainId)
-            if (account) accounts.push(account)
-        }
+        const parsedRows = rows.flatMap(row => parseAccount(row, chainId) ?? [])
+        const accounts = parsedRows.filter(isAccount)
+        const listed = new Set<Nullable<string>>(accounts.map(a => a.address))
+        const unreadableAccountCount = parsedRows.filter(
+            row => !isAccount(row) && !listed.has(row.declaredAddress),
+        ).length
 
-        if (accounts.length === 0) {
+        if (accounts.length === 0 && unreadableAccountCount === 0) {
             throw new PeraWebImportError(
                 PeraWebImportErrorReason.MalformedPayload,
             )
         }
 
-        return { accounts }
+        return { accounts, unreadableAccountCount }
     } finally {
         zeroBytes(plaintext)
     }

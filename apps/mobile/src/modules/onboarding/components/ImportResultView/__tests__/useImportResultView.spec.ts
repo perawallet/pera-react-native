@@ -66,6 +66,13 @@ describe('useImportResultView', () => {
         ['every account imported', [2, 0, 0], 'success', 'successTitle', 1],
         ['some failed', [1, 0, 1], 'warning', 'partialTitle', 0],
         ['nothing new', [0, 2, 0], 'warning', 'nothingNewTitle', 0],
+        [
+            'nothing new but some failed',
+            [0, 2, 1],
+            'warning',
+            'partialTitle',
+            0,
+        ],
         ['all failed', [0, 0, 2], 'error', 'failedTitle', 0],
     ] as const)(
         'describes %s and plays the success haptic only for a full import',
@@ -79,7 +86,7 @@ describe('useImportResultView', () => {
     )
 
     it('wipes the flow and leaves it as failed when no account came in', () => {
-        const { result } = renderResult([0, 1, 2])
+        const { result } = renderResult([0, 0, 2])
 
         act(() => result.current.handleDone())
 

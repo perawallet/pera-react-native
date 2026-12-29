@@ -425,6 +425,71 @@ describe('Flow: Onboarding → Import from Algorand Secure Backup', () => {
         expect(watch ? addressOf(watch) : undefined).toBe(ASB_WATCH_ADDRESS)
     })
 
+    const openBackupAndUnlock = async (backupFile: string) => {
+        vi.mocked(File.pickFileAsync).mockResolvedValueOnce(
+            fakeFileFor(backupFile),
+        )
+        renderAsbImportFromOnboarding()
+        await enterAsbFlow()
+
+        fireEvent.click(
+            screen.getByTestId('asb_import_backup_pick_file_button'),
+        )
+        await waitForButtonEnabled('asb_import_backup_continue_button')
+        fireEvent.click(screen.getByTestId('asb_import_backup_continue_button'))
+
+        await waitFor(() => screen.getByTestId('asb_import_key_word_0'))
+        typeRecoveryWords(ASB_RECOVERY_MNEMONIC_WORDS)
+        await waitForButtonEnabled('asb_import_key_continue_button')
+        fireEvent.click(screen.getByTestId('asb_import_key_continue_button'))
+    }
+
+    it('Given a backup where one account has no usable key, then the rest is recovered and the result says one could not be', async () => {
+        await openBackupAndUnlock(
+            buildAsbBackupFile({
+                accounts: [
+                    {
+                        address: ALGO25_TEST_ADDRESS,
+                        seed: seedFromMnemonic(ALGO25_TEST_MNEMONIC),
+                    },
+                    { address: ASB_WATCH_ADDRESS, rawPrivateKey: '' },
+                ],
+            }),
+        )
+
+        await waitForButtonEnabled('asb_import_select_continue_button')
+        expect(screen.getByTestId('asb_import_select_unreadable')).toBeTruthy()
+        fireEvent.click(screen.getByTestId('asb_import_select_continue_button'))
+
+        await waitFor(() => screen.getByTestId('asb_import_result'), {
+            timeout: 10_000,
+        })
+        expect(
+            screen.getByText('onboarding.asb_import.result.partial_title'),
+        ).toBeTruthy()
+        expect(screen.getByTestId('asb_import_result_failed')).toBeTruthy()
+        expect(useAccountsStore.getState().accounts).toHaveLength(1)
+    })
+
+    it('Given a backup where no account has a usable key, then unlocking it lands on the failed result', async () => {
+        await openBackupAndUnlock(
+            buildAsbBackupFile({
+                accounts: [
+                    { address: ALGO25_TEST_ADDRESS, rawPrivateKey: 'bad' },
+                ],
+            }),
+        )
+
+        await waitFor(() => screen.getByTestId('asb_import_result'), {
+            timeout: 5000,
+        })
+        expect(
+            screen.getByText('onboarding.asb_import.result.failed_title'),
+        ).toBeTruthy()
+        expect(screen.getByTestId('asb_import_result_failed')).toBeTruthy()
+        expect(useAccountsStore.getState().accounts).toHaveLength(0)
+    })
+
     it('Given the loaded file is not a valid ASB envelope, an error toast is raised and the wizard cannot advance', async () => {
         vi.mocked(File.pickFileAsync).mockResolvedValueOnce(
             fakeFileFor('this is not a base64-encoded backup envelope'),

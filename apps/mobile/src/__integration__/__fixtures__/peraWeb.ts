@@ -41,8 +41,10 @@ const SECONDARY_SEED_BYTES = Uint8Array.from(
 type FixtureAccount = {
     address: string
     name?: string
-    /** 32-byte Algorand seed. Defaults to a deterministic one if omitted. */
-    seed: Uint8Array
+    /** 32-byte Algorand seed. */
+    seed?: Uint8Array
+    /** Written as the key in place of the seed's, for a row that can't be read. */
+    rawPrivateKey?: string
 }
 
 const sealPlaintext = (plaintext: object, key: Uint8Array): string => {
@@ -77,7 +79,8 @@ export const buildPeraWebEncryptedContent = ({
         address: a.address,
         name: a.name ?? null,
         accountType: 'single',
-        privateKey: encodeToBase64(Uint8Array.from(a.seed)),
+        privateKey:
+            a.rawPrivateKey ?? encodeToBase64(Uint8Array.from(a.seed ?? [])),
         metadata: null,
     }))
     return sealPlaintext(payload, encryptionKey)

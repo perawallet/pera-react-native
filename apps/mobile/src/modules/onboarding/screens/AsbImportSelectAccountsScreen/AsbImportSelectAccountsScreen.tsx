@@ -41,6 +41,7 @@ export const AsbImportSelectAccountsScreen = () => {
         isAllSelected,
         areAllImported,
         importableCount,
+        unreadableCount,
         toggleSelection,
         toggleSelectAll,
         handleContinue,
@@ -87,6 +88,18 @@ export const AsbImportSelectAccountsScreen = () => {
                             count: items.length,
                         })}
                     />
+
+                    {unreadableCount > 0 && (
+                        <PWText
+                            variant='body'
+                            style={styles.unreadable}
+                            testID='asb_import_select_unreadable'
+                        >
+                            {t('onboarding.asb_import.result.failed_count', {
+                                count: unreadableCount,
+                            })}
+                        </PWText>
+                    )}
 
                     {!areAllImported && (
                         <PWView style={styles.headerRow}>
