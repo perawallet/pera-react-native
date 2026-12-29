@@ -43,11 +43,13 @@ import {
 } from '@modules/walletconnect'
 import { useConnectionSettingsList } from '@modules/settings/hooks/useConnectionSettingsList'
 import type { ConnectionSettingsRow } from '@perawallet/wallet-core-connections'
+import { MAX_PEER_DESCRIPTION_LENGTH } from '@perawallet/wallet-core-walletconnect'
 import {
     connectionKindCopy,
     isSiteConnectionKind,
     type ConnectionKindCopy,
 } from '@modules/settings/utils/connectionKindCopy'
+import { toPeerDisplayText, toPeerHostLabel } from '@utils/peerDisplay'
 
 export type ConnectedNetworkLabel = {
     key: string
@@ -123,6 +125,8 @@ const toConnectedAccountRows = (
 
 export type UseSettingsWalletConnectDetailsScreenResult = {
     isSite: boolean
+    /** The dApp's own words, safe to render; empty when it gave none. */
+    peer: { name: string; url: string; description: string }
     copy: ConnectionKindCopy
     preferredIcon: Optional<string>
     connectedAccounts: ConnectedAccountRow[]
@@ -139,6 +143,15 @@ export type UseSettingsWalletConnectDetailsScreenResult = {
     activeEvmAccount: Nullable<WalletAccount>
     isChangingAccount: boolean
     handleChangeAccount: () => Promise<void>
+}
+
+const hostOf = (url: Nullable<string>): Optional<string> => {
+    if (!url) return undefined
+    try {
+        return new URL(url).host || undefined
+    } catch {
+        return undefined
+    }
 }
 
 export const useSettingsWalletConnectDetailsScreen = (
@@ -169,6 +182,24 @@ export const useSettingsWalletConnectDetailsScreen = (
     )
 
     const isSite = isSiteConnectionKind(connection.kind)
+    // The peer url is dApp-asserted, never validated upstream; gate it to
+    // https:// before it reaches the WebView. The label is read from the same
+    // value, so the host shown is the host the tap opens.
+    const openableUrl = toValidatedBrowserUrl(connection.peer.url)
+    const peer = {
+        name: toPeerDisplayText(connection.peer.name),
+        // Host only and never clamped, so the view wraps it: a cut from the end
+        // hides the registrable domain, and web ignores `ellipsizeMode`.
+        url: toPeerDisplayText(
+            hostOf(openableUrl) ?? toPeerHostLabel(connection.peer.url),
+            Number.POSITIVE_INFINITY,
+        ),
+        description: toPeerDisplayText(
+            connection.peer.description,
+            // Already bounded when stored, but a session saved by an older version is not.
+            MAX_PEER_DESCRIPTION_LENGTH,
+        ),
+    }
     const copy = connectionKindCopy(connection.kind)
     const preferredIcon = getPreferredDappIcon(connection.peer.icons)
     const permissions = useMemo(
@@ -217,18 +248,16 @@ export const useSettingsWalletConnectDetailsScreen = (
     })
 
     const handleOpenLink = () => {
-        // The peer url is dApp-asserted, never validated upstream; gate it to
-        // https:// before it reaches the WebView.
-        const validatedUrl = toValidatedBrowserUrl(connection.peer.url)
-        if (!validatedUrl) return
+        if (!openableUrl) return
         pushWebView({
             id: generateOrderedUniqueId(),
-            url: validatedUrl,
+            url: openableUrl,
         })
     }
 
     return {
         isSite,
+        peer,
         copy,
         preferredIcon,
         connectedAccounts,

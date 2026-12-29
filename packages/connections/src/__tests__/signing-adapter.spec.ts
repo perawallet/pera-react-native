@@ -257,6 +257,10 @@ const makeRegistry = () => {
     }
 }
 
+const flushMicrotasks = async (): Promise<void> => {
+    for (let tick = 0; tick < 6; tick += 1) await Promise.resolve()
+}
+
 describe('useConnectionSigningAdapter', () => {
     beforeEach(() => {
         mockAccounts = []
@@ -964,6 +968,22 @@ describe('useConnectionSigningAdapter', () => {
 
             expect(mockEnqueue).toHaveBeenCalledTimes(1)
             expect(copy.reject).not.toHaveBeenCalled()
+        })
+
+        it('still knows an open request after the tree is recreated', async () => {
+            mockEnqueue.mockResolvedValue({ id: 'sr-1' } as never)
+            const { registry, send } = makeRegistry()
+            const { unmount } = renderHook(() =>
+                useConnectionSigningAdapter(registry, CHAIN_ID),
+            )
+            send(txnMessage('7', 'c1'))
+            await Promise.resolve()
+            unmount()
+            renderHook(() => useConnectionSigningAdapter(registry, CHAIN_ID))
+
+            send(txnMessage('7', 'c1'))
+
+            expect(mockEnqueue).toHaveBeenCalledTimes(1)
         })
 
         it('queues the request again once the first was answered', async () => {
@@ -1978,6 +1998,75 @@ describe('useConnectionSigningAdapter', () => {
             })
         })
 
+        describe('a sent transaction whose answer never reached the dApp', () => {
+            const sendUnanswered = async () => {
+                const harness = mount()
+                const message = sendMessage()
+                message.respond.mockRejectedValue(new Error('no client'))
+                harness.send(message)
+                await vi.waitFor(() =>
+                    expect(mockAddSignRequest).toHaveBeenCalled(),
+                )
+                await expect(
+                    addedRequest().approve([], { txIds: ['0xabc'] }),
+                ).rejects.toThrow('no client')
+                // The review leaves the queue with the broadcast done.
+                mockIsSignRequestPending.mockReturnValue(false)
+                return { ...harness, message }
+            }
+
+            it('is answered with its id when re-delivered, not reviewed again', async () => {
+                const { send } = await sendUnanswered()
+
+                const copy = sendMessage()
+                send(copy)
+                await flushMicrotasks()
+
+                expect(copy.respond).toHaveBeenCalledExactlyOnceWith({
+                    type: 'send-transaction',
+                    txId: '0xabc',
+                })
+                expect(mockBuild).toHaveBeenCalledTimes(1)
+            })
+
+            it('stays answerable until an answer gets through', async () => {
+                const { send } = await sendUnanswered()
+                const lost = sendMessage()
+                lost.respond.mockRejectedValue(new Error('no client'))
+                send(lost)
+                await flushMicrotasks()
+
+                const copy = sendMessage()
+                send(copy)
+                await flushMicrotasks()
+
+                expect(copy.respond).toHaveBeenCalledTimes(1)
+                expect(mockBuild).toHaveBeenCalledTimes(1)
+            })
+
+            it('is not declined when its review is dismissed', async () => {
+                const { send, message } = await sendUnanswered()
+                await addedRequest().reject({ kind: 'user' })
+
+                const copy = sendMessage()
+                send(copy)
+                await flushMicrotasks()
+
+                expect(message.reject).not.toHaveBeenCalled()
+                expect(copy.respond).toHaveBeenCalledTimes(1)
+            })
+
+            it('is let go of once the connection closes', async () => {
+                const { send } = await sendUnanswered()
+
+                send({ kind: 'connection-closed', connectionId: 'c1' })
+                send(sendMessage())
+                await flushMicrotasks()
+
+                expect(mockBuild).toHaveBeenCalledTimes(2)
+            })
+        })
+
         describe('an unknown outcome', () => {
             const unknownOutcome = (txIds: string[]) =>
                 Object.assign(
@@ -2460,6 +2549,28 @@ describe('useConnectionSigningAdapter', () => {
             expect(mockStart.mock.invocationCallOrder[0]).toBeLessThan(
                 message.respond.mock.invocationCallOrder[0],
             )
+        })
+
+        it('Given a started batch whose answer was lost, when the request is re-delivered, then the dApp gets the same id and nothing starts twice', async () => {
+            const { send } = mount()
+            const message = batchMessage({ type: 'send-batch', request: {} })
+            message.respond.mockRejectedValue(new Error('no client'))
+            send(message)
+            await vi.waitFor(() =>
+                expect(mockAddSignRequest).toHaveBeenCalled(),
+            )
+            await addedRequest().approve([SIGNED_FIRST], undefined, APPROVAL)
+            mockIsSignRequestPending.mockReturnValue(false)
+
+            const copy = batchMessage({ type: 'send-batch', request: {} })
+            send(copy)
+            await flushMicrotasks()
+
+            expect(copy.respond).toHaveBeenCalledExactlyOnceWith({
+                type: 'send-batch',
+                batchId: 'batch-1',
+            })
+            expect(mockPrepare).toHaveBeenCalledTimes(1)
         })
 
         it('Given a batch of one call, when the user approves, then its review is still a batch and it starts', async () => {

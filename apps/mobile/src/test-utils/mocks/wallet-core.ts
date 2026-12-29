@@ -100,7 +100,11 @@ vi.mock('@perawallet/wallet-core-walletconnect', async () => {
     } = await vi.importActual<
         typeof import('@packages/walletconnect/src/shared/deeplink')
     >('@packages/walletconnect/src/shared/deeplink')
+    const { MAX_PEER_DESCRIPTION_LENGTH } = await vi.importActual<
+        typeof import('@packages/walletconnect/src/shared/peer')
+    >('@packages/walletconnect/src/shared/peer')
     return {
+        MAX_PEER_DESCRIPTION_LENGTH,
         isWalletConnectFocusHint,
         isWalletConnectScheme,
         parseWalletConnectUri,

@@ -191,7 +191,8 @@ them itself on a foreground or network-regain edge. Nothing is module-global, so
 handler a UI realm constructs can never reach the offscreen document's sockets. `teardown` closes every
 socket but ends no session, and `restore()` reopens them from the stored keys, because a socket with
 no handler context throws on every frame. Native builds the registry once per JS runtime
-(`connectionsRuntime.ts`) since Android remounts the React tree inside a live runtime. On native the multisig handoff
+(`connectionsRuntime.ts`) since Android remounts the React tree inside a live runtime; the signing adapter
+keeps its open and sent-but-unanswered requests per registry for the same reason. On native the multisig handoff
 resolver, which mounts beside the connections provider, answers a resumed request through the
 handler that `useConnectionsProvider.ts` publishes in
 `apps/mobile/src/modules/walletconnect/utils/activeV1Delivery.ts`.

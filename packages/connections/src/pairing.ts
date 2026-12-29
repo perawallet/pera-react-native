@@ -13,6 +13,7 @@
 import { toError, withTimeout } from '@perawallet/wallet-core-shared'
 import type { ConnectionOrigin } from '@perawallet/wallet-extension-connections'
 import {
+    CONNECTION_LATE_PAIRING_GRACE_MS,
     CONNECTION_OUTCOME_TIMEOUT_MS,
     waitForPairingOutcome,
     type ConnectionPairingOutcome,
@@ -66,6 +67,11 @@ export const CONNECTION_PAIR_TIMEOUT_MS = 10_000
 // restore) so it does not eat into the pair step's own budget.
 export const CONNECTION_READY_TIMEOUT_MS = 30_000
 
+// A pair step that never settles would otherwise keep its early-answer watch
+// subscribed, and buffering every proposal and error, for good.
+const LATE_PAIR_WATCH_MS =
+    CONNECTION_PAIR_TIMEOUT_MS + CONNECTION_LATE_PAIRING_GRACE_MS
+
 const PAIR_OPERATION = 'connections.pair'
 const READY_OPERATION = 'connections.ready'
 
@@ -74,12 +80,63 @@ const READY_OPERATION = 'connections.ready'
 // the topic would receive the replayed handshake and queue a duplicate sheet.
 const inFlightPairings = new Map<string, Promise<ConnectionPairingResult>>()
 
+// The last `registry.pair` call per handshake topic. A v2 pairing's id is the
+// topic itself, so a call that outlives its timeout may share it with a retry.
+// Kept until no call on the topic can still ask for it.
+const latestPairCalls = new Map<
+    string,
+    { latest: Promise<string>; openCalls: number }
+>()
+
+const trackPairCall = (key: string, paired: Promise<string>): (() => void) => {
+    const calls = latestPairCalls.get(key) ?? { latest: paired, openCalls: 0 }
+    calls.latest = paired
+    calls.openCalls += 1
+    latestPairCalls.set(key, calls)
+    return () => {
+        calls.openCalls -= 1
+        if (calls.openCalls === 0 && latestPairCalls.get(key) === calls) {
+            latestPairCalls.delete(key)
+        }
+    }
+}
+
+export const trackedPairCallCountForTesting = (): number => latestPairCalls.size
+
 export const resetConnectionPairingStateForTesting = (): void => {
     inFlightPairings.clear()
+    latestPairCalls.clear()
+}
+
+/**
+ * Lets go of a pairing that came up only after it was reported as failed,
+ * unless its sheet is already up or a retry took over the same pairing.
+ */
+const abandonLatePairing = async (
+    registry: ConnectionRegistryClient,
+    key: string,
+    paired: Promise<string>,
+    earlyAnswer: Promise<ConnectionPairingOutcome>,
+): Promise<void> => {
+    const [pairingId, answer] = await Promise.all([
+        paired,
+        // The watch gave up before the pairing came up: nothing was seen.
+        earlyAnswer.catch((): ConnectionPairingOutcome => ({
+            type: 'timeout',
+        })),
+    ])
+    if (answer.type === 'proposal') return
+    const latest = latestPairCalls.get(key)?.latest
+    if (latest !== undefined && latest !== paired) {
+        const retriedId = await latest.catch(() => undefined)
+        if (retriedId === pairingId) return
+    }
+    registry.abandonPairing(pairingId)
 }
 
 const runPairing = async (
     registry: ConnectionRegistryClient,
+    key: string,
     uri: string,
     options?: ConnectionPairingOptions,
 ): Promise<ConnectionPairingResult> => {
@@ -94,8 +151,10 @@ const runPairing = async (
         return { type: 'connect-failed', error: toError(error) }
     }
 
+    const paired = registry.pair(uri, { origin: options?.origin })
+    const releasePairCall = trackPairCall(key, paired)
     const pairing = withTimeout(
-        registry.pair(uri, { origin: options?.origin }),
+        paired,
         CONNECTION_PAIR_TIMEOUT_MS,
         PAIR_OPERATION,
         options?.pairTimeoutError,
@@ -108,13 +167,25 @@ const runPairing = async (
         options?.outcomeTimeoutMs ?? CONNECTION_OUTCOME_TIMEOUT_MS,
     )
 
+    // Only what arrived while `pair` was still running.
+    const earlyAnswer = waitForPairingOutcome(
+        registry,
+        withTimeout(paired, LATE_PAIR_WATCH_MS, PAIR_OPERATION),
+        0,
+    )
+
     let pairingId: string
     let answer: ConnectionPairingOutcome
     try {
         ;[pairingId, answer] = await Promise.all([pairing, outcome])
     } catch (error) {
+        // Nothing to let go of when `pair` itself failed.
+        abandonLatePairing(registry, key, paired, earlyAnswer)
+            .catch(() => undefined)
+            .finally(releasePairCall)
         return { type: 'connect-failed', error: toError(error) }
     }
+    releasePairCall()
 
     if (answer.type === 'proposal') return { type: 'session' }
     if (answer.type === 'error') {
@@ -161,7 +232,7 @@ export const pairConnection = (
     const key = registry.describeUri(uri).topic ?? uri
     const inFlight = inFlightPairings.get(key)
     if (inFlight) return inFlight
-    const pairing = runPairing(registry, uri, options).finally(() => {
+    const pairing = runPairing(registry, key, uri, options).finally(() => {
         inFlightPairings.delete(key)
     })
     inFlightPairings.set(key, pairing)

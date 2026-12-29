@@ -69,6 +69,37 @@ describe('toPeer', () => {
         expect(toPeer({ name: 'Peer', icons }).icons).toEqual(icons.slice(0, 8))
     })
 
+    it('bounds the text it stores, dropping a url too long to be one', () => {
+        const peer = toPeer({
+            name: 'n'.repeat(5000),
+            description: 'd'.repeat(5000),
+            url: `https://p.example/${'u'.repeat(5000)}`,
+        })
+
+        expect(peer).toEqual({
+            name: 'n'.repeat(100),
+            description: 'd'.repeat(300),
+        })
+    })
+
+    it('never cuts a name or description through a surrogate pair', () => {
+        const peer = toPeer({
+            name: `${'n'.repeat(99)}\u{1F600}`,
+            description: `${'d'.repeat(299)}\u{1F600}`,
+        })
+
+        expect(peer).toEqual({
+            name: 'n'.repeat(99),
+            description: 'd'.repeat(299),
+        })
+    })
+
+    it('does not name a peer by a cut url', () => {
+        const url = `https://p.example/${'u'.repeat(200)}`
+
+        expect(toPeer({ url })).toEqual({ name: 'Unknown dApp', url })
+    })
+
     it('omits url and description that are not non-empty strings', () => {
         expect(
             toPeer({ name: 'Peer', url: '', description: { evil: true } }),

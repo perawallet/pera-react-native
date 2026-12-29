@@ -149,14 +149,17 @@ describe('waitForPairingOutcome', () => {
             await expect(outcome).resolves.toEqual({ type: 'timeout' })
         })
 
-        it('starts the budget when called, not when the id arrives', async () => {
-            const { registry } = makeRegistry()
-            const pairing = new Promise<string>(() => {})
+        it('starts the budget when the id arrives, not when called', async () => {
+            const { registry, emitProposal } = makeRegistry()
+            const pairing = new Promise<string>(resolve => {
+                setTimeout(() => resolve('pairing-a'), 7000)
+            })
 
             const outcome = waitForPairingOutcome(registry, pairing, 8000)
-            await vi.advanceTimersByTimeAsync(8000)
+            await vi.advanceTimersByTimeAsync(14_000)
+            emitProposal('pairing-a')
 
-            await expect(outcome).resolves.toEqual({ type: 'timeout' })
+            await expect(outcome).resolves.toEqual({ type: 'proposal' })
         })
 
         it('rejects with the pairing failure and unsubscribes', async () => {
