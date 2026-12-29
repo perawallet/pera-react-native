@@ -354,7 +354,13 @@ const giveUpOnHungRegistration = (): void => {
     lastSettledAt = Date.now()
     lastStatus = 'error'
     failureStreak += 1
-    useAppIntegrityStore.getState().setError('App integrity registration hung')
+    const error = new Error('App integrity registration hung')
+    reportMissingIntegrityToken({
+        error,
+        nativeCode: undefined,
+        failureStreak,
+    })
+    useAppIntegrityStore.getState().setError(error.message)
 }
 
 /**

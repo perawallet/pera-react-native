@@ -940,6 +940,31 @@ describe('ensureIntegrityRegistration', () => {
         expect(store.getState().integrityToken).toBe('jwt')
     })
 
+    it('reports the missing token when registrations keep hanging', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+            INTEGRITY_REGISTRATION_HANG_MS,
+        } = await load()
+        loggerMocks.error.mockReset()
+        providerMock.appIntegrity.attest.mockReturnValue(new Promise(() => {}))
+        void register({ deployment: 'live' })
+        await vi.advanceTimersByTimeAsync(INTEGRITY_REGISTRATION_HANG_MS)
+        await ensureIntegrityRegistration()
+        expect(loggerMocks.error).not.toHaveBeenCalled()
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        void ensureIntegrityRegistration()
+        await vi.advanceTimersByTimeAsync(INTEGRITY_REGISTRATION_HANG_MS)
+        await ensureIntegrityRegistration()
+
+        expect(loggerMocks.error).toHaveBeenCalledOnce()
+        expect(loggerMocks.error.mock.calls[0][0]).toMatchObject({
+            name: 'IntegrityTokenMissingError',
+        })
+    })
+
     it('stops holding a request once the attestation it started runs past the wait cap', async () => {
         const {
             ensureIntegrityRegistration,
