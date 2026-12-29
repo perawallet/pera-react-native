@@ -50,11 +50,11 @@ export const FeeDetails = ({
                 <PWView
                     key={`${part.label.key}_${index}`}
                     testID={`fee_part_${index}`}
-                    style={styles.maxFeeRow}
+                    style={styles.detailRow}
                 >
                     <PWText
                         variant='caption'
-                        style={[styles.maxFeeLabel, styles.secondaryText]}
+                        style={[styles.detailLabel, styles.secondaryText]}
                     >
                         {t(part.label.key, part.label.params)}
                     </PWText>
@@ -67,7 +67,7 @@ export const FeeDetails = ({
             {rate && (
                 <PWView
                     testID='fee_rate'
-                    style={styles.maxFeeRow}
+                    style={styles.detailRow}
                 >
                     <PWText
                         variant='caption'
@@ -84,8 +84,8 @@ export const FeeDetails = ({
                 </PWView>
             )}
             {maxAmount ? (
-                <PWView style={styles.maxFeeRow}>
-                    <PWView style={styles.maxFeeLabel}>
+                <PWView style={styles.detailRow}>
+                    <PWView style={styles.detailLabel}>
                         <PWText
                             variant='caption'
                             style={styles.secondaryText}
@@ -116,7 +116,7 @@ export const FeeDetails = ({
                 </PWView>
             ) : (
                 accessory && (
-                    <PWView style={styles.maxFeeLabel}>{accessory}</PWView>
+                    <PWView style={styles.detailLabel}>{accessory}</PWView>
                 )
             )}
         </>

@@ -63,10 +63,10 @@ export const FeePresetPicker = ({
                 // react-native-web 0.21 drops accessibilityState; aria-* reaches both.
                 aria-expanded={isExpanded}
                 accessibilityHint={t('send_funds.fee.show_options')}
-                style={styles.maxFeeRow}
+                style={styles.detailRow}
                 onPress={toggleExpanded}
             >
-                <PWView style={styles.maxFeeLabel}>
+                <PWView style={styles.detailLabel}>
                     <PWText
                         variant='bodyCompact'
                         style={styles.secondaryText}
