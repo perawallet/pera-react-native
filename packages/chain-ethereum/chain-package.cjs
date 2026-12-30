@@ -67,7 +67,7 @@ module.exports = {
                 testnet(
                     'sepolia',
                     'Sepolia',
-                    11155111,
+                    11_155_111,
                     'https://sepolia.etherscan.io',
                 ),
             ],
@@ -79,7 +79,7 @@ module.exports = {
                 testnet(
                     'sepolia',
                     'Sepolia',
-                    84532,
+                    84_532,
                     'https://sepolia.basescan.org',
                 ),
             ],
@@ -99,11 +99,11 @@ module.exports = {
         arbitrum: {
             position: 5,
             networks: [
-                mainnet(42161, 'https://arbiscan.io'),
+                mainnet(42_161, 'https://arbiscan.io'),
                 testnet(
                     'sepolia',
                     'Sepolia',
-                    421614,
+                    421_614,
                     'https://sepolia.arbiscan.io',
                 ),
             ],
@@ -111,15 +111,15 @@ module.exports = {
         avalanche: {
             position: 6,
             networks: [
-                mainnet(43114, 'https://snowtrace.io'),
-                testnet('fuji', 'Fuji', 43113, 'https://testnet.snowtrace.io'),
+                mainnet(43_114, 'https://snowtrace.io'),
+                testnet('fuji', 'Fuji', 43_113, 'https://testnet.snowtrace.io'),
             ],
         },
         polygon: {
             position: 7,
             networks: [
                 mainnet(137, 'https://polygonscan.com'),
-                testnet('amoy', 'Amoy', 80002, 'https://amoy.polygonscan.com'),
+                testnet('amoy', 'Amoy', 80_002, 'https://amoy.polygonscan.com'),
             ],
         },
         optimism: {
@@ -129,7 +129,7 @@ module.exports = {
                 testnet(
                     'sepolia',
                     'Sepolia',
-                    11155420,
+                    11_155_420,
                     'https://sepolia-optimism.etherscan.io',
                 ),
             ],

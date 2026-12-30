@@ -48,17 +48,21 @@ const listSchema = <Schema extends z.ZodType>(schema: Schema) =>
 
 const schemaOf = (field: ConfigField): z.ZodType => {
     switch (field.kind) {
-        case 'url':
+        case 'url': {
             return z.url()
-        case 'text':
+        }
+        case 'text': {
             return z.string()
+        }
         // The main node, which may carry its provider's API key in its URL,
         // then public fallbacks. Empty means the build ships no endpoint.
-        case 'urls':
+        case 'urls': {
             return listSchema(z.array(z.url()).max(field.maxUrls))
+        }
         // Empty means the backend serves nothing for the network.
-        case 'services':
+        case 'services': {
             return listSchema(z.array(z.enum(field.allowed)))
+        }
     }
 }
 

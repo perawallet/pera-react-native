@@ -49,7 +49,8 @@ export const isCustomNetworkConfig = (
 ): value is CustomNetworkConfig =>
     isCompleteCustomNode(ALGORAND_CHAIN_ID, value)
 
-export type AlgorandCustomNetwork = Pick<CustomNetwork, 'id'> & CustomNetworkConfig
+export type AlgorandCustomNetwork = Pick<CustomNetwork, 'id'> &
+    CustomNetworkConfig
 
 /** Returns the stored entry itself, so it is a stable selector. */
 export const selectAlgorandCustomNetwork = (

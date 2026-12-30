@@ -20,7 +20,7 @@ export type CustomNodeGenesis = { genesisHash: string; genesisId: string }
 
 /** The flat node as its chain stores it. */
 export type CustomNodeConfig = CustomNodeGenesis &
-    Readonly<Record<string, string | undefined>>
+    Readonly<Record<string, Optional<string>>>
 
 /** How the app reads, saves and identifies a chain's user-supplied node. */
 export interface CustomNodeAdapter {
