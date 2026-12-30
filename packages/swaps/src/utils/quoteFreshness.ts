@@ -18,6 +18,7 @@ import {
     priceImpactWarningOf,
 } from './priceImpact'
 import { chargesHigherFee } from './swapFees'
+import type { SwapWarningThresholds } from './swapPriceImpactThresholds'
 import { pickBestByAmountOut } from './swapQuoteHelpers'
 
 /**
@@ -52,13 +53,10 @@ const floorOf = (quote: SwapQuote): Decimal =>
 export const pickRefreshedQuote = (
     confirmed: SwapQuote,
     offers: readonly SwapQuote[],
-    highImpactThresholdPercent: number,
+    thresholds: SwapWarningThresholds,
     nowMs: number = Date.now(),
 ): Nullable<SwapQuote> => {
-    const confirmedWarning = priceImpactWarningOf(
-        confirmed,
-        highImpactThresholdPercent,
-    )
+    const confirmedWarning = priceImpactWarningOf(confirmed, thresholds)
     return pickBestByAmountOut(
         offers.filter(
             offer =>
@@ -70,7 +68,7 @@ export const pickRefreshedQuote = (
                 !chargesHigherFee(confirmed, offer) &&
                 isPriceImpactWarningCovered(
                     confirmedWarning,
-                    priceImpactWarningOf(offer, highImpactThresholdPercent),
+                    priceImpactWarningOf(offer, thresholds),
                 ),
         ),
     )

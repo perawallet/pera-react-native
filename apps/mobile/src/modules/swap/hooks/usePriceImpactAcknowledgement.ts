@@ -40,11 +40,11 @@ const swapKeyOf = ({ provider, request }: SwapQuote): string =>
 export const usePriceImpactAcknowledgement = (
     quote: Nullable<SwapQuote>,
 ): UsePriceImpactAcknowledgementResult => {
-    const { high } = readSwapPriceImpactThresholds(useRemoteConfig())
+    const thresholds = readSwapPriceImpactThresholds(useRemoteConfig())
     const [acknowledged, setAcknowledged] =
         useState<Nullable<Acknowledgement>>(null)
 
-    const warning = quote ? priceImpactWarningOf(quote, high) : null
+    const warning = quote ? priceImpactWarningOf(quote, thresholds) : null
     const swapKey = quote ? swapKeyOf(quote) : null
     const isAcknowledged =
         warning !== null &&

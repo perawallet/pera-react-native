@@ -54,6 +54,7 @@ describe('isQuoteFresh', () => {
 
 describe('pickRefreshedQuote', () => {
     const NOW = 100_000
+    const LIMITS = { high: 5, usdLoss: 5 }
     const confirmed = makeSwapQuote({
         provider: 'xo',
         amountOut: new Decimal('1200'),
@@ -71,7 +72,7 @@ describe('pickRefreshedQuote', () => {
         })
 
     it('takes a same-provider fresh offer whose floor equals the confirmed floor', () => {
-        const picked = pickRefreshedQuote(confirmed, [offer()], 5, NOW)
+        const picked = pickRefreshedQuote(confirmed, [offer()], LIMITS, NOW)
 
         expect(picked?.quoteId).toBe('quote-2')
     })
@@ -79,14 +80,18 @@ describe('pickRefreshedQuote', () => {
     it('takes an offer whose floor beats the confirmed floor', () => {
         const better = offer({ minimumAmountOut: new Decimal('1195') })
 
-        expect(pickRefreshedQuote(confirmed, [better], 5, NOW)).toBe(better)
+        expect(pickRefreshedQuote(confirmed, [better], LIMITS, NOW)).toBe(
+            better,
+        )
     })
 
     it('skips another provider and a stale offer', () => {
         const other = offer({ provider: 'tinyman' })
         const stale = offer({ fetchedAt: NOW - SWAP_QUOTE_TTL_MS - 1 })
 
-        expect(pickRefreshedQuote(confirmed, [other, stale], 5, NOW)).toBeNull()
+        expect(
+            pickRefreshedQuote(confirmed, [other, stale], LIMITS, NOW),
+        ).toBeNull()
     })
 
     it('rejects a floor below the confirmed one even when the amount out is higher', () => {
@@ -95,7 +100,9 @@ describe('pickRefreshedQuote', () => {
             minimumAmountOut: new Decimal('1189'),
         })
 
-        expect(pickRefreshedQuote(confirmed, [lowFloor], 5, NOW)).toBeNull()
+        expect(
+            pickRefreshedQuote(confirmed, [lowFloor], LIMITS, NOW),
+        ).toBeNull()
     })
 
     it('uses the amount out as the floor when there is no minimum', () => {
@@ -115,7 +122,7 @@ describe('pickRefreshedQuote', () => {
                         minimumAmountOut: null,
                     }),
                 ],
-                5,
+                LIMITS,
                 NOW,
             ),
         ).toBeNull()
@@ -128,7 +135,7 @@ describe('pickRefreshedQuote', () => {
                         minimumAmountOut: null,
                     }),
                 ],
-                5,
+                LIMITS,
                 NOW,
             ),
         ).not.toBeNull()
@@ -140,7 +147,9 @@ describe('pickRefreshedQuote', () => {
             minimumAmountOut: null,
         })
 
-        expect(pickRefreshedQuote(confirmed, [unguarded], 5, NOW)).toBeNull()
+        expect(
+            pickRefreshedQuote(confirmed, [unguarded], LIMITS, NOW),
+        ).toBeNull()
     })
 
     it('chooses the highest amount out among qualifying offers', () => {
@@ -156,7 +165,7 @@ describe('pickRefreshedQuote', () => {
         })
 
         expect(
-            pickRefreshedQuote(confirmed, [first, unsafe, higher], 5, NOW),
+            pickRefreshedQuote(confirmed, [first, unsafe, higher], LIMITS, NOW),
         ).toBe(higher)
     })
 
@@ -175,14 +184,18 @@ describe('pickRefreshedQuote', () => {
                 fees: [feeOf(kind, '1')],
             })
 
-            expect(pickRefreshedQuote(confirmed, [dearer], 5, NOW)).toBeNull()
+            expect(
+                pickRefreshedQuote(confirmed, [dearer], LIMITS, NOW),
+            ).toBeNull()
         },
     )
 
     it('takes an offer with a higher network fee', () => {
         const busier = offer({ fees: [feeOf('network', '9000')] })
 
-        expect(pickRefreshedQuote(confirmed, [busier], 5, NOW)).toBe(busier)
+        expect(pickRefreshedQuote(confirmed, [busier], LIMITS, NOW)).toBe(
+            busier,
+        )
     })
 
     it("picks the provider's offer that doesn't charge more", () => {
@@ -193,16 +206,18 @@ describe('pickRefreshedQuote', () => {
         })
         const same = offer({ quoteId: 'same' })
 
-        expect(pickRefreshedQuote(confirmed, [dearer, same], 5, NOW)).toBe(same)
+        expect(pickRefreshedQuote(confirmed, [dearer, same], LIMITS, NOW)).toBe(
+            same,
+        )
     })
 
     it('keeps the first qualifying offer when amounts are equal', () => {
         const first = offer({ quoteId: 'first' })
         const second = offer({ quoteId: 'second' })
 
-        expect(pickRefreshedQuote(confirmed, [first, second], 5, NOW)).toBe(
-            first,
-        )
+        expect(
+            pickRefreshedQuote(confirmed, [first, second], LIMITS, NOW),
+        ).toBe(first)
     })
 
     const NO_USD_VALUES = { amountInUsdValue: null, amountOutUsdValue: null }
@@ -213,11 +228,12 @@ describe('pickRefreshedQuote', () => {
     const pickFor = (
         confirmedValues: Partial<SwapQuote>,
         offered: Partial<SwapQuote>,
+        limits = LIMITS,
     ) =>
         pickRefreshedQuote(
             { ...confirmed, ...confirmedValues },
             [offer(offered)],
-            5,
+            limits,
             NOW,
         )
 
@@ -242,6 +258,25 @@ describe('pickRefreshedQuote', () => {
         expect(pickFor(confirmedValues, offered)).toBeNull()
     })
 
+    it('follows the USD loss limit, not the price impact one', () => {
+        const raised = { high: 5, usdLoss: 8 }
+        const lowered = { high: 5, usdLoss: 3 }
+
+        expect(pickFor(losing(1), losing(6), raised)).not.toBeNull()
+        expect(pickFor(losing(1), losing(4), lowered)).toBeNull()
+    })
+
+    it('follows the price impact limit, not the USD loss one', () => {
+        const impactOf = (percent: string) => ({
+            priceImpact: new Decimal(percent),
+        })
+        const raised = { high: 5, usdLoss: 8 }
+        const lowered = { high: 5, usdLoss: 3 }
+
+        expect(pickFor(impactOf('1'), impactOf('6'), raised)).toBeNull()
+        expect(pickFor(impactOf('1'), impactOf('4'), lowered)).not.toBeNull()
+    })
+
     it.each([
         ['turned very high', '1', '6'],
         ['turned unknown', '1', null],
@@ -258,7 +293,7 @@ describe('pickRefreshedQuote', () => {
                             : { priceImpact: new Decimal(offered) },
                     ),
                 ],
-                5,
+                LIMITS,
                 NOW,
             )
 
