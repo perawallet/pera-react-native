@@ -82,8 +82,8 @@ describe('ethereumDappRequestAdapter', () => {
         ).toThrow()
     })
 
-    it('answers no empty signatures', () => {
-        expect(adapter.emptySignaturesFor(['0xabc'])).toEqual({})
+    it('has no empty signatures to answer with', () => {
+        expect(adapter.emptySignaturesFor).toBeUndefined()
     })
 
     it("labels an account with the app's own kind id", () => {

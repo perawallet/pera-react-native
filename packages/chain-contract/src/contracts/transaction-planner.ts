@@ -27,14 +27,19 @@ import { createChainAdapterRegistry } from '../registry'
 export interface TransactionPlanner {
     readonly chainId: ChainId
     /**
-     * One request per signature, numbered from 0. Throws for another chain's
-     * transaction or a payload it can't read.
+     * One request per signature the transaction still misses, numbered from 0. A
+     * slot that already carries one isn't planned, so a fully signed
+     * transaction plans nothing. Throws for another chain's transaction or a
+     * payload it can't read.
      */
     plan(transaction: UnsignedTransaction): SigningRequest[]
     /**
-     * Throws unless `signatures` are enough for the transaction, each from its
-     * planned signer in its planned scheme. May verify them first, so it can
-     * answer asynchronously.
+     * Adds `signatures` to the ones the transaction carries, which stay byte for
+     * byte. Throws for no signatures, two for one request, or one that isn't
+     * from its planned signer in its planned scheme. When signatures fall short,
+     * a chain that can sign in parts leaves those slots empty and marks the
+     * result `isPartiallySigned`, and any other chain throws. May verify them
+     * first, so it can answer asynchronously.
      */
     assemble(
         transaction: UnsignedTransaction,

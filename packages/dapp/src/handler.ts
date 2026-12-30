@@ -243,7 +243,8 @@ export const createDappConnectionHandler = (
         adapter: DappRequestChainAdapter,
         accounts: DappAccount[],
     ): Record<string, string> =>
-        adapter.emptySignaturesFor(accounts.map(({ address }) => address))
+        adapter.emptySignaturesFor?.(accounts.map(({ address }) => address)) ??
+        {}
 
     // Empty signatures are public, so they ride along with the accounts rather
     // than costing the page a second request (use-wallet's connect-flow form).

@@ -26,6 +26,7 @@ import {
     isSameSigningScheme,
     signingSchemeKey,
     type DeriveOpts,
+    type SignedTransaction,
     type TransactionSummary,
     type UnsignedTransaction,
 } from '../models/domain'
@@ -144,59 +145,105 @@ export const fixtureDerivation: KeyDerivation = {
     },
 }
 
-/** The fixture chain's payload: who signs, and the text that is signed. */
-export type FixturePayload = { signer: string; body: string }
+/**
+ * The fixture chain's payload: who signs (`signer`, then `cosigners`), the text
+ * each signs, and the signatures it already carries, one entry per signer.
+ */
+export type FixturePayload = {
+    signer: string
+    body: string
+    cosigners?: string[]
+    signatures?: (number[] | null)[]
+}
 
-const readFixturePayload = (
-    transaction: UnsignedTransaction,
-): FixturePayload => {
+const readFixturePayload = (transaction: UnsignedTransaction) => {
     const { scope, payload } = transaction
     if (scope.chainId !== FIXTURE_CHAIN_ID) {
         throw new Error(`Not a fixturehex transaction: ${scope.chainId}`)
     }
-    const { signer, body } = (payload ?? {}) as Partial<FixturePayload>
-    if (typeof signer !== 'string' || typeof body !== 'string') {
+    const {
+        signer,
+        body,
+        cosigners = [],
+        signatures,
+    } = (payload ?? {}) as Partial<FixturePayload>
+    if (
+        typeof signer !== 'string' ||
+        typeof body !== 'string' ||
+        (signatures !== undefined && signatures.length !== cosigners.length + 1)
+    ) {
         throw new Error('The fixturehex payload is malformed')
     }
-    return { signer, body }
+    const signers = [signer, ...cosigners]
+    return {
+        signer,
+        body,
+        cosigners,
+        signers,
+        signatures: signatures ?? signers.map(() => null),
+    }
 }
 
-// One signature over the body's bytes, appended to them on assembly.
+/** The slots still to sign, in the order `plan` numbers them. */
+const openSlots = (signatures: (number[] | null)[]): number[] =>
+    signatures.flatMap((signature, slot) => (signature ? [] : [slot]))
+
+/** Reads back what `fixturePlanner.assemble` wrote. */
+export const readFixtureSigned = (
+    signed: SignedTransaction,
+): FixturePayload & { signatures: (number[] | null)[] } =>
+    JSON.parse(new TextDecoder().decode(signed.bytes))
+
+// Every signer signs the body's bytes. The first signer's signature is the id.
 export const fixturePlanner: TransactionPlanner = {
     chainId: FIXTURE_CHAIN_ID,
     plan: transaction => {
-        const { signer, body } = readFixturePayload(transaction)
-        return [
-            {
-                requestIndex: 0,
-                signer,
-                scheme: TEST_SIGNING_SCHEMES.ed25519,
-                payload: new TextEncoder().encode(body),
-                devicePayload: new TextEncoder().encode(body),
-            },
-        ]
+        const { body, signers, signatures } = readFixturePayload(transaction)
+        return openSlots(signatures).map((slot, requestIndex) => ({
+            requestIndex,
+            signer: signers[slot],
+            scheme: TEST_SIGNING_SCHEMES.ed25519,
+            payload: new TextEncoder().encode(body),
+            devicePayload: new TextEncoder().encode(body),
+        }))
     },
-    assemble: (transaction, signatures) => {
-        const { signer, body } = readFixturePayload(transaction)
-        const [signature] = signatures
-        if (
-            signatures.length !== 1 ||
-            signature.requestIndex !== 0 ||
-            !isSameSigningScheme(
-                signature.scheme,
-                TEST_SIGNING_SCHEMES.ed25519,
-            ) ||
-            !fixtureCodec.areEqual(signature.signer, signer)
-        ) {
-            throw new Error(
-                'A fixturehex transaction takes one signature, from its signer',
-            )
+    assemble: (transaction, added) => {
+        const { signer, body, cosigners, signers, signatures } =
+            readFixturePayload(transaction)
+        if (added.length === 0) {
+            throw new Error('A fixturehex transaction needs a signature')
         }
-        const bytes = new Uint8Array([
-            ...new TextEncoder().encode(body),
-            ...signature.bytes,
-        ])
-        return { scope: transaction.scope, id: toHex(bytes), bytes }
+        const open = openSlots(signatures)
+        const filled = [...signatures]
+        for (const signature of added) {
+            const slot = open[signature.requestIndex]
+            if (
+                slot === undefined ||
+                filled[slot] !== null ||
+                !isSameSigningScheme(
+                    signature.scheme,
+                    TEST_SIGNING_SCHEMES.ed25519,
+                ) ||
+                !fixtureCodec.areEqual(signature.signer, signers[slot])
+            ) {
+                throw new Error(
+                    'A fixturehex signature fills one empty slot, from its signer',
+                )
+            }
+            filled[slot] = Array.from(signature.bytes)
+        }
+        const payload: FixturePayload = {
+            signer,
+            body,
+            cosigners,
+            signatures: filled,
+        }
+        return {
+            scope: transaction.scope,
+            id: toHex(new Uint8Array(filled[0] ?? [])),
+            bytes: new TextEncoder().encode(JSON.stringify(payload)),
+            ...(filled.includes(null) && { isPartiallySigned: true }),
+        }
     },
 }
 

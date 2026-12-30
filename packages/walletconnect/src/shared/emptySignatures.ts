@@ -28,8 +28,9 @@ const requestedChainId = (params: unknown): unknown => {
 }
 
 /**
- * The answer for `accounts`, or `null` when the request names a chain other
- * than the active network's: rekey state is only tracked for that one.
+ * The answer for `accounts`, or `null` when there is none to give: the chain has
+ * no empty signatures, or the request names a chain other than the active
+ * network's, the only one rekey state is tracked for.
  */
 export const emptySignaturesResult = (
     params: unknown,
@@ -37,7 +38,7 @@ export const emptySignaturesResult = (
     scope: ChainScope,
 ): Nullable<Record<string, string>> => {
     const adapter = dappRequestAdapterFor(scope)
-    if (!adapter) return null
+    if (!adapter?.emptySignaturesFor) return null
     const chainId = requestedChainId(params)
     if (
         chainId !== undefined &&

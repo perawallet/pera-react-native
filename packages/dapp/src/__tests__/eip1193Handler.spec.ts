@@ -101,7 +101,6 @@ const fakeAdapter = (
         message: 'unused',
     }),
     resolveReportedNetwork: scope => scope.networkId,
-    emptySignaturesFor: () => ({}),
     nodeReads: {
         methods: [
             'eth_call',

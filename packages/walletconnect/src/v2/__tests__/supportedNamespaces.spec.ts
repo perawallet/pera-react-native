@@ -103,7 +103,6 @@ const fixtureAdapter = (
         message: 'Missing payload',
     }),
     resolveReportedNetwork: () => undefined,
-    emptySignaturesFor: () => ({}),
     walletConnect: {
         namespace: 'fx',
         caip2ChainIdFor: () => FIXTURE_CHAIN_ID,

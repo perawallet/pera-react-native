@@ -153,6 +153,9 @@ export const fakeTransactionPlanner = (
         scope: transaction.scope,
         id: `signed-by-${signatures.map(s => s.signer).join(',')}`,
         bytes: new Uint8Array(signatures.flatMap(s => [...s.bytes])),
+        ...(signatures.length < plan(transaction).length && {
+            isPartiallySigned: true,
+        }),
     }),
 })
 

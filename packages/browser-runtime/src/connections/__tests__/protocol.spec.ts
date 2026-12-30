@@ -51,6 +51,39 @@ describe('signed transactions wire codec', () => {
         expect(decodeSignedTransactions(wire)).toEqual(signed)
     })
 
+    it('keeps the partly signed mark, and sends no key for a complete one', () => {
+        const complete = {
+            scope: SCOPE,
+            id: '0xabc',
+            bytes: new Uint8Array([1]),
+        }
+        const signed = [
+            complete,
+            { ...complete, id: '', isPartiallySigned: true as const },
+        ]
+
+        const wire = overTheWire(encodeSignedTransactions(signed))
+
+        expect(isWireSignedTransactions(wire)).toBe(true)
+        expect(decodeSignedTransactions(wire)).toStrictEqual(signed)
+        expect(encodeSignedTransactions([complete])[0]).not.toHaveProperty(
+            'isPartiallySigned',
+        )
+    })
+
+    it('refuses a partly signed mark that is not true', () => {
+        expect(
+            isWireSignedTransactions([
+                {
+                    scope: SCOPE,
+                    id: '0xabc',
+                    bytes: 'AQID',
+                    isPartiallySigned: false,
+                },
+            ]),
+        ).toBe(false)
+    })
+
     it('refuses an empty list, non-string bytes and a scope without networkId', () => {
         expect(isWireSignedTransactions([])).toBe(false)
         expect(
