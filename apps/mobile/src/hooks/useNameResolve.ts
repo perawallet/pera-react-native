@@ -46,6 +46,7 @@ type UseNameResolveResult = {
     resolvedScope: Optional<ChainScope>
     /** The search itself failed, so nothing is known about the name. */
     isNameLookupFailed: boolean
+    retryNameLookup: () => void
 }
 
 /**
@@ -83,7 +84,7 @@ export const useNameResolve = (
         })
     }, [capableScopes])
 
-    const { data, scope, isLoading, isError } = useNameResolutionQuery(
+    const { data, scope, isLoading, isError, retry } = useNameResolutionQuery(
         searchScopes,
         debouncedInput,
         {
@@ -106,5 +107,6 @@ export const useNameResolve = (
         resolvedName: match?.name,
         resolvedScope: match ? scope : undefined,
         isNameLookupFailed: isSettled && isError,
+        retryNameLookup: retry,
     }
 }

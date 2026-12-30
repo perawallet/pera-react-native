@@ -120,7 +120,7 @@ export const fetchNameSearch = async (
         return []
     }
     const results = transformSearchResults(result.data, scope, chain)
-    // The send check vouches for the name a result carries, so it must be the
+    // The on-chain check vouches for the name a result carries, so it must be the
     // name asked about, not one the backend swapped in.
     return adapter.normalizeName
         ? results.filter(item => adapter.normalizeName?.(item.name) === asked)

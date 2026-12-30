@@ -12,7 +12,7 @@
 
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import {
     onlineManager,
     QueryClient,
@@ -192,6 +192,23 @@ describe('useNameResolutionQuery', () => {
         await waitFor(() => expect(hook.current.isError).toBe(true))
         expect(hook.current.data).toBeUndefined()
         expect(hook.current.scope).toBeUndefined()
+    })
+
+    it('searches again for a failed lookup when asked to retry', async () => {
+        mockFetchNameSearch
+            .mockRejectedValueOnce(new Error('down'))
+            .mockResolvedValue([result('a.algo', 'A')])
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND], 'a.algo'),
+            { wrapper },
+        )
+        await waitFor(() => expect(hook.current.isError).toBe(true))
+
+        act(() => hook.current.retry())
+
+        await waitFor(() => expect(hook.current.data?.address).toBe('A'))
+        expect(hook.current.isError).toBe(false)
     })
 
     it('reports a search paused offline as failed', async () => {

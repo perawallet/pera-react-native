@@ -25,6 +25,8 @@ export type UseNameResolutionQueryResult = {
     scope: Optional<ChainScope>
     /** No result for the asked name, and a search failed or is paused offline. */
     isError: boolean
+    /** Searches again where a search failed. */
+    retry: () => void
 }
 
 /**
@@ -73,5 +75,10 @@ export const useNameResolutionQuery = (
             results.some(
                 query => query.isError || query.fetchStatus === 'paused',
             ),
+        retry: () => {
+            for (const query of results) {
+                if (query.isError) void query.refetch()
+            }
+        },
     }
 }

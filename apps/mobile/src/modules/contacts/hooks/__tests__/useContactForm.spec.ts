@@ -94,6 +94,7 @@ const unresolved = {
     resolvedName: undefined,
     resolvedScope: undefined,
     isNameLookupFailed: false,
+    retryNameLookup: vi.fn(),
 }
 
 const resolveTo = (name: string, address: string, networkId = 'mainnet') =>
@@ -374,6 +375,22 @@ describe('useContactForm', () => {
 
         expect(result.current.isNameLookupFailed).toBe(true)
         expect(result.current.isAddressInputInvalid).toBe(false)
+    })
+
+    it('searches again when a name whose lookup failed is entered again', async () => {
+        const retryNameLookup = vi.fn()
+        mockNameResolve.mockReturnValue({
+            ...unresolved,
+            isNameLookupFailed: true,
+            retryNameLookup,
+        })
+        const { result } = renderHook(() => useContactForm(null))
+
+        await enter(result, 'alice.algo')
+        expect(retryNameLookup).not.toHaveBeenCalled()
+
+        await enter(result, 'alice.algo')
+        expect(retryNameLookup).toHaveBeenCalledOnce()
     })
 
     it('never checks a plain address, or a contact whose address is left alone', async () => {

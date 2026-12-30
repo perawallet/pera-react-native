@@ -135,6 +135,7 @@ export const useContactForm = (
         resolvedName,
         resolvedScope,
         isNameLookupFailed,
+        retryNameLookup,
     } = useNameResolve(rawAddressInput, nameChainIds)
     // A search isn't limited to the name asked for, and another name's own
     // on-chain record would pass the check.
@@ -187,11 +188,21 @@ export const useContactForm = (
             cancelNameVerification()
             setCheckAttempt(attempt => attempt + 1)
             const sanitized = text.replace(/\s/g, '')
+            // The same text again changes no search key, so nothing would rerun.
+            if (isNameLookupFailed && sanitized === rawAddressInput) {
+                retryNameLookup()
+            }
             setRawAddressInput(sanitized)
             const match = addressFamilyOf(sanitized)
             if (match) commitAddress(match)
         },
-        [commitAddress, cancelNameVerification],
+        [
+            commitAddress,
+            cancelNameVerification,
+            isNameLookupFailed,
+            rawAddressInput,
+            retryNameLookup,
+        ],
     )
 
     // Read when the check answers, so a row removed meanwhile stays removed

@@ -247,6 +247,7 @@ describe('useAddParticipantContent', () => {
             }),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
+        expect(mockVerifyNameAddress).not.toHaveBeenCalled()
     })
 
     it('shows a quantum-account error toast and does not resolve when the address can never fill a participant slot', async () => {
@@ -285,6 +286,7 @@ describe('useAddParticipantContent', () => {
             }),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
+        expect(mockVerifyNameAddress).not.toHaveBeenCalled()
     })
 
     it('asks to try again instead of resolving when the shared-account check gave no answer', async () => {
