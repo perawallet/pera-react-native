@@ -15,7 +15,7 @@ import { hasCustody } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { DataTransport, SourceMetadata } from '../types'
 import { isExternalCallbackSource } from '../types'
-import { broadcasterChainAdapters } from '../../broadcaster'
+import { createSubmitTransport } from '../../broadcaster'
 import { createWalletConnectTransport } from './createWalletConnectTransport'
 import { createCallbackTransport } from './createCallbackTransport'
 import {
@@ -133,8 +133,6 @@ export const createTransportSelector = (
         }
 
         // Everything else is submitted by the chain's broadcaster.
-        return broadcasterChainAdapters
-            .get(options.scope.chainId)
-            .createSubmitTransport(options.scope)
+        return createSubmitTransport(options.scope)
     }
 }

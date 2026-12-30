@@ -22,6 +22,7 @@ import type { AppError, Nullable } from '@perawallet/wallet-core-shared'
 import type { SignRequest } from './models'
 import type { DataTransport } from './pipeline/types'
 import type { IntentKey, SubmissionFlow } from './db/types'
+import { TransportError } from './pipeline/errors'
 
 export type OnConfirmedHandler = (
     affectedAddresses: string[],
@@ -133,9 +134,45 @@ export interface BroadcasterChainAdapter {
 export const broadcasterChainAdapters =
     createChainAdapterRegistry<BroadcasterChainAdapter>('broadcaster')
 
-export const submitAndAutoRefresh = (
+const refusePartiallySigned = (signed: readonly SignedTransaction[]): void => {
+    // `some`, because a merged result can have holes.
+    if (signed.some(transaction => transaction.isPartiallySigned)) {
+        throw new TransportError(
+            'the transaction is not fully signed',
+            undefined,
+            // Sending the same transaction again can't help.
+            { retryable: false },
+        )
+    }
+}
+
+export const submitAndAutoRefresh = async (
     ...args: Parameters<BroadcasterChainAdapter['submitAndAutoRefresh']>
-) => broadcasterChainAdapters.get(args[0].chainId).submitAndAutoRefresh(...args)
+): Promise<string[]> => {
+    refusePartiallySigned(args[1])
+    return broadcasterChainAdapters
+        .get(args[0].chainId)
+        .submitAndAutoRefresh(...args)
+}
+
+/** The chain's submit transport, which never takes a partly signed transaction. */
+export const createSubmitTransport = (scope: ChainScope): DataTransport => {
+    const transport = broadcasterChainAdapters
+        .get(scope.chainId)
+        .createSubmitTransport(scope)
+    return {
+        send: async (result, source, multisigAddress) => {
+            const { signedData } = result
+            if (
+                signedData.type === 'transactions' ||
+                signedData.type === 'signed-transactions'
+            ) {
+                refusePartiallySigned(signedData.signed)
+            }
+            return transport.send(result, source, multisigAddress)
+        },
+    }
+}
 
 export const submitSignedGroup = (
     ...args: Parameters<BroadcasterChainAdapter['submit']>

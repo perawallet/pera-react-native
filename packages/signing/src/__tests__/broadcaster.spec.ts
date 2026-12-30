@@ -11,10 +11,14 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
+import {
+    ChainAdapterNotRegisteredError,
+    type SignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import * as signing from '../index'
 import {
     broadcasterChainAdapters,
+    createSubmitTransport,
     deriveSubmissionAttemptFromBytes,
     reconcileOpenSubmissions,
     setOnConfirmedHandler,
@@ -22,6 +26,8 @@ import {
     submitAndAutoRefresh,
     submitSignedGroup,
 } from '../broadcaster'
+import type { SigningResult, SourceMetadata } from '../pipeline/types'
+import { TransportError } from '../pipeline/errors'
 import { registerFakeBroadcaster } from './fakeBroadcaster'
 
 const SCOPE = { chainId: 'algorand', networkId: 'testnet' } as const
@@ -92,6 +98,86 @@ describe('broadcaster wrappers', () => {
         expect(() =>
             setSubmissionSettledHandler('algorand', 'swap', null),
         ).toThrow(ChainAdapterNotRegisteredError)
+    })
+})
+
+describe('a partly signed transaction', () => {
+    const complete: SignedTransaction = {
+        scope: SCOPE,
+        id: 'TX1',
+        bytes: new Uint8Array([1]),
+    }
+    const partly: SignedTransaction = {
+        ...complete,
+        id: '',
+        isPartiallySigned: true,
+    }
+    const source: SourceMetadata = { type: 'local' }
+
+    const resultOf = (
+        type: 'transactions' | 'signed-transactions',
+        signed: SignedTransaction[],
+    ): SigningResult => ({
+        signedData:
+            type === 'transactions'
+                ? { type, signed }
+                : { type, signed, historyEntries: [] },
+        signers: [],
+    })
+
+    const registerWithSend = () => {
+        const send = vi.fn(async () => ({
+            type: 'submitted' as const,
+            txIds: ['TX1'],
+        }))
+        const adapter = registerFakeBroadcaster({
+            createSubmitTransport: vi.fn(() => ({ send })),
+        })
+        return { adapter, send }
+    }
+
+    it('is refused by submitAndAutoRefresh before the adapter sees it', async () => {
+        const adapter = registerFakeBroadcaster()
+
+        const failure = await submitAndAutoRefresh(SCOPE, [
+            complete,
+            partly,
+        ]).catch((error: unknown) => error)
+
+        expect(failure).toBeInstanceOf(TransportError)
+        expect(failure).toMatchObject({ metadata: { retryable: false } })
+        expect(adapter.submitAndAutoRefresh).not.toHaveBeenCalled()
+    })
+
+    it.each(['transactions', 'signed-transactions'] as const)(
+        'is refused by the submit transport for %s before the adapter sees it',
+        async type => {
+            const { send } = registerWithSend()
+
+            const failure = await createSubmitTransport(SCOPE)
+                .send(resultOf(type, [complete, partly]), source)
+                .catch((error: unknown) => error)
+
+            expect(failure).toBeInstanceOf(TransportError)
+            expect(failure).toMatchObject({ metadata: { retryable: false } })
+            expect(send).not.toHaveBeenCalled()
+        },
+    )
+
+    it('is told apart from a complete one, which goes through with its arguments unchanged', async () => {
+        const { adapter, send } = registerWithSend()
+        const result = resultOf('signed-transactions', [complete])
+
+        await submitAndAutoRefresh(SCOPE, [complete], { flow: 'swap' })
+        await createSubmitTransport(SCOPE).send(result, source, 'MSIG')
+
+        expect(adapter.submitAndAutoRefresh).toHaveBeenCalledWith(
+            SCOPE,
+            [complete],
+            { flow: 'swap' },
+        )
+        expect(adapter.createSubmitTransport).toHaveBeenCalledWith(SCOPE)
+        expect(send).toHaveBeenCalledWith(result, source, 'MSIG')
     })
 })
 

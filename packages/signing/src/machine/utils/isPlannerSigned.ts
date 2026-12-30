@@ -20,10 +20,9 @@ import type { SignableGroup } from '../../pipeline/types'
 import type { SignerCredential } from './resolveSignerCredential'
 
 /**
- * The planner signs a local key or a device only in the scheme it plans and
- * assembles only a complete signature set, so a key in another scheme (an
- * Algorand quantum key), a multisig cosignature and multisig custody stay with
- * the chain's own signer.
+ * The planner signs a local key or a device only in the scheme it plans, so a
+ * key in another scheme (an Algorand quantum key) stays with the chain's own
+ * signer, as do a multisig cosignature and multisig custody.
  */
 export const isPlannerSigned = (
     group: SignableGroup,

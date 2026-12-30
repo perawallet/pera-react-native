@@ -217,7 +217,12 @@ describe('signPlannedGroups', () => {
             'auth-key',
         ])
         expect(result.signedData).toMatchObject({
-            signed: [{ id: `signed-by-${OURS},${AUTH}` }],
+            signed: [
+                {
+                    id: `signed-by-${OURS},${AUTH}`,
+                    isPartiallySigned: true,
+                },
+            ],
         })
     })
 
@@ -254,11 +259,14 @@ describe('signPlannedGroups', () => {
             custody: { kind: 'watch' },
         })
 
-        await run([neutralGroup()], [localAccount(), watched])
+        const [result] = await run([neutralGroup()], [localAccount(), watched])
 
         expect(sign.mock.calls.map(([keyPairId]) => keyPairId)).toEqual([
             'eth-key',
         ])
+        expect(result.signedData).toMatchObject({
+            signed: [{ id: `signed-by-${OURS}`, isPartiallySigned: true }],
+        })
     })
 
     it('refuses a transaction none of whose keys the wallet holds, signing nothing', async () => {

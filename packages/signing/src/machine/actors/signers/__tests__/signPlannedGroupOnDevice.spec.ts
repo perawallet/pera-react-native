@@ -204,6 +204,31 @@ describe('signPlannedGroupOnDevice', () => {
             })
         })
 
+        it('prompts once for a transaction a second signer also signs, and returns it marked', async () => {
+            const marked = registerFakeTransactionPlanner(
+                fakeTransactionPlanner(transaction => [
+                    ...planFromPayload(transaction),
+                    {
+                        ...planFromPayload(transaction)[0],
+                        requestIndex: 1,
+                        signer: OTHER,
+                    },
+                ]),
+            )
+            vi.spyOn(marked, 'assemble')
+            const [transaction] = transfers(1)
+
+            const result = await sign(groupOf([transaction]))
+
+            expect(transport.signTransaction).toHaveBeenCalledOnce()
+            expect(marked.assemble).toHaveBeenCalledWith(transaction, [
+                expect.objectContaining({ requestIndex: 0, signer: SIGNER }),
+            ])
+            expect(result.signedData).toMatchObject({
+                signed: [{ isPartiallySigned: true }],
+            })
+        })
+
         it("records each transaction's History summary when it carries one, and its summary when it does not", async () => {
             const [withHistory, plain] = transfers(2)
             const historySummary = {

@@ -31,6 +31,7 @@ import type {
     SourceMetadata,
 } from '../../types'
 import type { DataTransport } from '../../types'
+import { TransportError } from '../../errors'
 import { registerFakePlannerAdapter } from '../../../__tests__/fakePlannerAdapter'
 
 const ALGORAND_TESTNET: ChainScope = {
@@ -316,6 +317,54 @@ describe('createTransportSelector', () => {
         expect(broadcaster.createSubmitTransport).toHaveBeenCalledWith(
             ALGORAND_TESTNET,
         )
+    })
+
+    const partlySigned: SigningResult = {
+        signedData: {
+            type: 'signed-transactions',
+            signed: [
+                {
+                    scope: ALGORAND_TESTNET,
+                    id: '',
+                    bytes: new Uint8Array([1]),
+                    isPartiallySigned: true,
+                },
+            ],
+            historyEntries: [],
+        },
+        signers: [{ address: 'ADDR' }],
+    }
+
+    test('the default route refuses a partly signed transaction', async () => {
+        const send = vi.fn()
+        registerFakeBroadcaster({ createSubmitTransport: () => ({ send }) })
+        const source = { type: 'local' } as SourceMetadata
+
+        const failure = await createTransportSelector(baseOptions())(
+            source,
+            algo25Account,
+        )
+            .send(partlySigned, source)
+            .catch((error: unknown) => error)
+
+        expect(failure).toBeInstanceOf(TransportError)
+        expect(send).not.toHaveBeenCalled()
+    })
+
+    test('the callback route hands a partly signed transaction back still marked', async () => {
+        const approve = vi.fn().mockResolvedValue(undefined)
+        const source = {
+            type: 'local',
+            transport: 'callback',
+            callbacks: { approve },
+        } as SourceMetadata
+
+        await createTransportSelector(baseOptions())(
+            source,
+            algo25Account,
+        ).send(partlySigned, source)
+
+        expect(approve).toHaveBeenCalledWith(partlySigned)
     })
 
     test('the default route never falls back to another chain', () => {

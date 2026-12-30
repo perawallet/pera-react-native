@@ -1022,6 +1022,14 @@ describe('resolveInitialContext: chain-neutral transaction requests', () => {
         ).toThrow(CannotSignError)
     })
 
+    it('refuses a transaction every slot of which is already signed', () => {
+        registerFakeTransactionPlanner(fakeTransactionPlanner(() => []))
+
+        expect(() =>
+            resolveInitialContext(input([makeUnsignedTransaction(OURS)])),
+        ).toThrow(CannotSignError)
+    })
+
     it("refuses a payload the chain's planner can't read, as untrusted data", () => {
         registerFakeTransactionPlanner(
             fakeTransactionPlanner(() => {
