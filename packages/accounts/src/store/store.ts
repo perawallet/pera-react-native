@@ -14,17 +14,14 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import {
     LaunchAccountModes,
     type AccountChains,
-    type AccountCustody,
     type AccountsState,
     type AccountSortMode,
     type ChainAccount,
     type EnableChainOptions,
-    type HardwareWalletAccount,
     type HardwareWalletDetails,
     type HdIndexLimit,
     type LaunchAccountMode,
     type PreservedAccountRecord,
-    type RecordedAuthorities,
     type StagedAuthorities,
     type WalletAccount,
 } from '../models'
@@ -37,7 +34,6 @@ import {
     type WithPersist,
     type Nullable,
     type Optional,
-    type Maybe,
 } from '@perawallet/wallet-core-shared'
 import {
     addressCodecs,
@@ -49,7 +45,6 @@ import {
     type ChainFamily,
     type ChainId,
     type ChainScope,
-    type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     getChainDescriptor,
@@ -58,12 +53,7 @@ import {
 } from '@perawallet/wallet-core-chain-shared'
 import { kmsCore, zeroBytes } from '@perawallet/wallet-core-kms'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import {
-    accountsChainAdapters,
-    deriveHdKeyForAccount,
-    type DecodedAccountRecord,
-    type DecodedLegacyRecord,
-} from '../chain-adapter'
+import { accountsChainAdapters, deriveHdKeyForAccount } from '../chain-adapter'
 import {
     buildAccount,
     canDerive,
@@ -100,11 +90,7 @@ import {
 } from '../errors'
 import { createWalletDiscoveryTracker } from '../discovery-progress'
 import { countAccountsMigration } from './preservedRecords'
-import {
-    DEFAULT_ACCOUNT_NAME_TEMPLATES,
-    isUnnamed,
-    withAccountNames,
-} from '../account-names'
+import { withAccountNames } from '../account-names'
 import {
     discoverWalletActivity,
     hdPathKey,
@@ -112,9 +98,21 @@ import {
 } from '../hd-walk'
 import { isKeyClaimed, isKeyClaimedByOthers, trackWalk } from '../key-claims'
 import {
-    stageAuthorities,
-    type AuthorityMaps,
-} from './accounts-store.v8.migration'
+    type ACCOUNTS_STATE_VERSION,
+    migrateAccountsState,
+    type PersistedAccountsState,
+} from './accounts-store.migration'
+import {
+    bindToHardware,
+    blockingHolder,
+    boundToDevice,
+    chainAddressesOf,
+    hasHardwareDetails,
+    holdsAddressOn,
+    resolveDuplicateAccounts,
+    throwIfAddressHeld,
+    withAccountOverWatch,
+} from './accountListRules'
 import { recordAuthorities } from './recordAuthority'
 import { useAccountRemovalTombstoneStore } from './removalTombstones'
 import {
@@ -127,432 +125,10 @@ import {
 const STORE_NAME = 'accounts-store'
 /** The key the store persists under, and the stem of its quarantine and snapshot keys. */
 export const ACCOUNTS_STORE_NAME = STORE_NAME
-// Changing `migrateAccountsState` adds the payload the outgoing version wrote
-// to conformance/src/suites/store-migration/fixtures.ts. Bumping this adds the
-// payload the new version writes, and pera/store-migration-fixtures fails
-// lint without it.
-const STORE_VERSION = 8
-
-type PersistedAccountsState = Pick<
-    AccountsState,
-    | 'accounts'
-    | 'selectedAccountId'
-    | 'sortMode'
-    | 'manualAccountOrder'
-    | 'launchAccountMode'
-    | 'launchAccountId'
-> &
-    Partial<
-        Pick<
-            AccountsState,
-            | 'connectionRevokedThrough'
-            | 'preservedRecords'
-            | 'stagedAuthorities'
-        >
-    >
-
-/** A v5-v7 payload, or an older one once its records are decoded. */
-type PreV8AccountsState = PersistedAccountsState & AuthorityMaps
-
-type PersistedRecord = Record<string, unknown> & {
-    id?: unknown
-    address?: string
-}
-
-type PersistedEntry = Maybe<PersistedRecord>
-
-/** State as v0-v4 persisted it: records carried the legacy fields, and selection was keyed by address. */
-type LegacyPersistedState = Partial<Omit<PersistedAccountsState, 'accounts'>> &
-    AuthorityMaps & {
-        accounts?: PersistedEntry[]
-        selectedAccountAddress?: Nullable<string>
-        launchAccountAddress?: Nullable<string>
-    }
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null
-
-/** A record already held only as custody and chain entries, as one for a chain with no accounts adapter can be. */
-const currentShapeOf = (raw: PersistedRecord): Optional<DecodedAccountRecord> =>
-    isObject(raw.custody) &&
-    typeof raw.custody.kind === 'string' &&
-    isObject(raw.chains) &&
-    Object.keys(raw.chains).length > 0
-        ? {
-              custody: raw.custody as AccountCustody,
-              chains: raw.chains as AccountChains,
-          }
-        : undefined
-
-const decodeRecord = (raw: PersistedRecord): Optional<DecodedLegacyRecord> => {
-    const decoded = CHAIN_IDS.flatMap(chainId => {
-        if (!accountsChainAdapters.has(chainId)) return []
-        const adapter = accountsChainAdapters.get(chainId)
-        return adapter.decodeLegacyRecord?.(raw) ?? []
-    })[0]
-    if (decoded) return decoded
-    const record = currentShapeOf(raw)
-    return record ? { record, isDowngraded: false } : undefined
-}
-
-const persistedIdOf = (raw: PersistedEntry): Optional<string> =>
-    isObject(raw) && typeof raw.id === 'string' && raw.id !== ''
-        ? raw.id
-        : undefined
-
-/**
- * The id for a record persisted without one, derived from its first chain
- * address. It must be the same wherever the migration runs: the extension's
- * popup and offscreen document each migrate the same payload, and a random id
- * would differ between them. The `legacy:` prefix can't collide with the
- * UUIDs `buildAccount` mints.
- */
-const derivedIdOf = ({ chains }: DecodedAccountRecord): string => {
-    const chainId = CHAIN_IDS.find(id => chains[id])
-    return chainId ? `legacy:${chainId}:${chains[chainId]?.address}` : 'legacy'
-}
-
-type MigratedRecord = {
-    /** The address the record was persisted under before v5, which selection named. */
-    legacyAddress: Optional<string>
-    account: WalletAccount
-}
-
-type LiftedAuthorities = Required<AuthorityMaps>
-
-/**
- * Files the authority each chain decodes from `raw` under the address the
- * record holds on that chain. Records persisted before v4 carried authority
- * beside their account fields.
- */
-const liftLegacyAuthority = (
-    raw: PersistedRecord,
-    { chains }: DecodedAccountRecord,
-    into: LiftedAuthorities,
-): void => {
-    for (const chainId of CHAIN_IDS) {
-        const address = chains[chainId]?.address
-        if (address === undefined || !accountsChainAdapters.has(chainId)) {
-            continue
-        }
-        const decoded = accountsChainAdapters
-            .get(chainId)
-            .decodeLegacyAuthority?.(raw)
-        if (!decoded) continue
-        for (const [key, authority] of Object.entries(decoded.byScope) as [
-            ChainScopeKey,
-            Optional<string>,
-        ][]) {
-            if (authority === undefined) continue
-            into.authorities[key] = {
-                ...into.authorities[key],
-                [address]: authority,
-            }
-        }
-        if (decoded.unscoped !== undefined) {
-            into.unscopedAuthorities[address] = decoded.unscoped
-        }
-    }
-}
-
-type MigratedRecords = {
-    records: MigratedRecord[]
-    preserved: PreservedAccountRecord[]
-}
-
-// No migration ever wrote ids, so a record persisted without one gets a
-// derived id rather than losing the account. A record that cannot be carried
-// over intact is kept as persisted beside the account it became, if any.
-const migrateRecords = (
-    entries: readonly PersistedEntry[],
-    version: number,
-    lifted: LiftedAuthorities,
-): MigratedRecords => {
-    const usedIds = new Set(
-        entries.flatMap(entry => persistedIdOf(entry) ?? []),
-    )
-    const uniqueId = (base: string): string => {
-        let id = base
-        for (let repeat = 2; usedIds.has(id); repeat++) {
-            id = `${base}:${repeat}`
-        }
-        usedIds.add(id)
-        return id
-    }
-    const records: MigratedRecord[] = []
-    const preserved: PreservedAccountRecord[] = []
-    for (const entry of entries) {
-        const original = JSON.stringify(entry)
-        // Before v2 the stored custody is ignored, and every undecodable entry is kept as persisted.
-        const raw =
-            isObject(entry) && version < 2 ? stripPreV2Custody(entry) : entry
-        const decoded = isObject(raw) ? decodeRecord(raw) : undefined
-        if (!isObject(raw) || !decoded) {
-            preserved.push({
-                raw: original,
-                storedVersion: version,
-                reason: 'undecodable',
-            })
-            continue
-        }
-        liftLegacyAuthority(raw, decoded.record, lifted)
-        const id = persistedIdOf(raw) ?? uniqueId(derivedIdOf(decoded.record))
-        records.push({
-            legacyAddress:
-                typeof raw.address === 'string' ? raw.address : undefined,
-            account: {
-                id,
-                name: typeof raw.name === 'string' ? raw.name : '',
-                ...decoded.record,
-            },
-        })
-        if (decoded.isDowngraded) {
-            preserved.push({
-                raw: original,
-                storedVersion: version,
-                reason: 'downgraded',
-                accountId: id,
-            })
-        }
-    }
-    return { records, preserved }
-}
-
-// Before v2 the legacy `type` and details were authoritative, and v1's
-// `provenance`/`credentials` were derived from them, so all of it is dropped
-// and the legacy fields decode again.
-const stripPreV2Custody = (raw: PersistedRecord): PersistedRecord => {
-    const rest = { ...raw }
-    delete rest.provenance
-    delete rest.credentials
-    delete rest.custody
-    delete rest.chains
-    return rest
-}
-
-/** The id of the account that held `address` before the migration; `null` when none did. */
-const idForLegacyAddress = (
-    address: Maybe<string>,
-    records: readonly MigratedRecord[],
-): Nullable<string> => {
-    if (!address) return null
-    return (
-        records.find(record => record.legacyAddress === address)?.account.id ??
-        null
-    )
-}
-
-// Entries in `held` win: they were persisted alongside the records the legacy
-// fields came from, so they are at least as recent.
-const mergeAuthorities = (
-    lifted: RecordedAuthorities,
-    held: Optional<RecordedAuthorities>,
-): RecordedAuthorities => {
-    const merged: RecordedAuthorities = { ...lifted }
-    for (const [key, entries] of Object.entries(held ?? {}) as [
-        keyof RecordedAuthorities,
-        Record<string, string>,
-    ][]) {
-        merged[key] = { ...merged[key], ...entries }
-    }
-    return merged
-}
-
-// Before v5 every record decodes through the registered chain adapters, so
-// this runs only after they register (`rehydrateAccountsStore`).
-const migrateToV5 = (
-    persistedState: unknown,
-    version: number,
-): PreV8AccountsState => {
-    const state = (persistedState ?? {}) as LegacyPersistedState
-    const lifted: LiftedAuthorities = {
-        authorities: {},
-        unscopedAuthorities: {},
-    }
-    const { records, preserved } = migrateRecords(
-        state.accounts ?? [],
-        version,
-        lifted,
-    )
-    const accounts = records.map(record => record.account)
-    const idOf = (address: Maybe<string>) =>
-        idForLegacyAddress(address, records)
-    const launchAccountId = idOf(state.launchAccountAddress)
-    return {
-        accounts,
-        preservedRecords: [...(state.preservedRecords ?? []), ...preserved],
-        selectedAccountId: idOf(state.selectedAccountAddress),
-        sortMode: state.sortMode ?? 'manual',
-        manualAccountOrder: (state.manualAccountOrder ?? []).flatMap(
-            address => idOf(address) ?? [],
-        ),
-        launchAccountMode: launchAccountId
-            ? (state.launchAccountMode ?? LaunchAccountModes.lastUsed)
-            : LaunchAccountModes.lastUsed,
-        launchAccountId,
-        authorities: mergeAuthorities(lifted.authorities, state.authorities),
-        unscopedAuthorities: {
-            ...lifted.unscopedAuthorities,
-            ...state.unscopedAuthorities,
-        },
-    }
-}
-
-// A fixed 0 rather than the current time: the extension's popup and offscreen
-// document each migrate the same payload and must write the same record.
-const stampPreRecordEntries = (account: WalletAccount): WalletAccount => ({
-    ...account,
-    chains: Object.fromEntries(
-        Object.entries(account.chains).map(([id, entry]) => [
-            id,
-            entry ? withEnablement(entry, 'created', 0) : entry,
-        ]),
-    ),
-})
-
-const truncatedAddressOf = (account: WalletAccount): string => {
-    const chainId = CHAIN_IDS.find(id => account.chains[id])
-    const address = chainId && account.chains[chainId]?.address
-    if (!chainId || !address) return ''
-    return addressCodecs.has(chainId)
-        ? addressCodecs.get(chainId).truncate(address)
-        : address
-}
-
-// Before v7 an unnamed account showed "Account #N" when it had an HD or device
-// position, and its truncated address otherwise; each is stored as its name
-// now. In English: translations load after the store hydrates.
-const nameUnnamedAccounts = (
-    accounts: readonly WalletAccount[],
-): WalletAccount[] =>
-    withAccountNames(
-        accounts.map(account => {
-            const hasPosition =
-                hdIndexOf(account) !== undefined ||
-                isHardwareWalletAccount(account)
-            return isUnnamed(account) && !hasPosition
-                ? { ...account, name: truncatedAddressOf(account) }
-                : account
-        }),
-        DEFAULT_ACCOUNT_NAME_TEMPLATES,
-    )
-
-/**
- * Each record keeps only its custody and chain entries. A record no chain decodes
- * intact, or that decodes only as a downgrade, is kept as persisted in
- * `preservedRecords` rather than dropped. Selection moves from addresses to account ids. Every
- * entry persisted before v6 is recorded as enabled at creation, and every
- * account persisted before v7 without a name gets the one it showed. The
- * authorities persisted or carried by records before v8 are staged for the database.
- */
-export const migrateAccountsState = (
-    persistedState: unknown,
-    version: number,
-): PersistedAccountsState => {
-    if (version >= STORE_VERSION) {
-        return persistedState as PersistedAccountsState
-    }
-    const state =
-        version >= 5
-            ? (persistedState as PreV8AccountsState)
-            : migrateToV5(persistedState, version)
-    const held = state.accounts ?? []
-    const stamped = version >= 6 ? held : held.map(stampPreRecordEntries)
-    return stageAuthorities({
-        ...state,
-        accounts: version >= 7 ? held : nameUnnamedAccounts(stamped),
-    })
-}
-
-type ChainAddress = { chainId: ChainId; address: string }
-
-const chainAddressesOf = (account: WalletAccount): ChainAddress[] =>
-    CHAIN_IDS.flatMap(chainId => {
-        const address = chainAccountOf(account, chainId)?.address
-        return address === undefined ? [] : [{ chainId, address }]
-    })
-
-/** The first of `candidate`'s addresses that `existing` also holds on the same chain. */
-const sharedChainAddress = (
-    candidate: readonly ChainAddress[],
-    existing: readonly ChainAddress[],
-): Optional<ChainAddress> => {
-    const existingByChain = new Map(
-        existing.map(({ chainId, address }) => [chainId, address]),
-    )
-    return candidate.find(({ chainId, address }) => {
-        const theirs = existingByChain.get(chainId)
-        return theirs !== undefined && isSameAddress(chainId, address, theirs)
-    })
-}
-
-const throwIfAddressHeld = (
-    account: WalletAccount,
-    accounts: readonly WalletAccount[],
-): void => {
-    const candidate = chainAddressesOf(account)
-    for (const existing of accounts) {
-        const shared = sharedChainAddress(candidate, chainAddressesOf(existing))
-        if (shared !== undefined) {
-            throw new DuplicateAccountError(shared.address, existing)
-        }
-    }
-}
-
-const duplicateRankOn = (chainId: ChainId, account: WalletAccount): number =>
-    accountsChainAdapters.has(chainId)
-        ? (accountsChainAdapters.get(chainId).duplicateRank?.(account) ?? 0)
-        : 0
-
-/**
- * Collapse accounts that hold the same address on the same chain, the
- * account that chain ranks higher winning (`duplicateRank`) and equal ranks
- * keeping the first occurrence. One account holding one address on two
- * chains is not a duplicate. The survivor sits at the index where it *first*
- * collided:
- * `manualAccountOrder`, `selectedAccountId` and the rendered list all read
- * this array, so a dedupe that reorders accounts would be a worse bug than the
- * one it fixes.
- *
- * The winner is kept wholesale — fields are deliberately NOT merged between
- * the two entries. Merging watch state into a signing account is a specific,
- * intentional operation (`upgradeWatchAccountToHardware` below); doing it
- * implicitly here would be far too subtle to reason about at a call site that
- * just wanted to write a list of accounts.
- */
-const resolveDuplicateAccounts = (
-    accounts: readonly WalletAccount[],
-): WalletAccount[] => {
-    const resolved: WalletAccount[] = []
-    const resolvedAddresses: ChainAddress[][] = []
-
-    for (const account of accounts) {
-        const addresses = chainAddressesOf(account)
-        let position = -1
-        let shared: Optional<ChainAddress>
-        for (const [index, existing] of resolvedAddresses.entries()) {
-            shared = sharedChainAddress(addresses, existing)
-            if (shared) {
-                position = index
-                break
-            }
-        }
-        if (position === -1 || !shared) {
-            resolved.push(account)
-            resolvedAddresses.push(addresses)
-            continue
-        }
-        if (
-            duplicateRankOn(shared.chainId, account) >
-            duplicateRankOn(shared.chainId, resolved[position])
-        ) {
-            resolved[position] = account
-            resolvedAddresses[position] = addresses
-        }
-    }
-
-    return resolved
-}
+// Bumping this adds the new version's payload to
+// conformance/src/suites/store-migration/fixtures.ts. Declared here for
+// pera/store-migration-fixtures; the type ties it to the migration's version.
+const STORE_VERSION: typeof ACCOUNTS_STATE_VERSION = 8
 
 type AccountListState = Pick<
     AccountsState,
@@ -630,145 +206,6 @@ const withAccountList = (
     }
 }
 
-/**
- * `accounts` with `account` written over each watch account that holds one of
- * its addresses. A new account takes the first one's place and id, and its name
- * when it has none, so a selection, order or launch pin naming the watch
- * account still points at the address. Chains `account` isn't on stay watched.
- */
-const withWatchReplaced = (
-    accounts: readonly WalletAccount[],
-    account: WalletAccount,
-): { accounts: WalletAccount[]; written: WalletAccount } => {
-    const isTakenFrom = (held: WalletAccount, chainId: ChainId): boolean => {
-        const theirs = chainAccountOf(held, chainId)?.address
-        const own = chainAccountOf(account, chainId)?.address
-        return (
-            theirs !== undefined &&
-            own !== undefined &&
-            isSameAddress(chainId, theirs, own)
-        )
-    }
-    const isReplaced = (held: WalletAccount): boolean =>
-        held.id !== account.id &&
-        isWatchAccount(held) &&
-        (Object.keys(held.chains) as ChainId[]).some(chainId =>
-            isTakenFrom(held, chainId),
-        )
-    const place = accounts.some(({ id }) => id === account.id)
-        ? undefined
-        : accounts.find(isReplaced)
-    const written = place
-        ? {
-              ...account,
-              id: place.id,
-              name: isUnnamed(account) ? place.name : account.name,
-          }
-        : account
-    const stillWatched = (held: WalletAccount): WalletAccount[] => {
-        const chains = Object.fromEntries(
-            Object.entries(held.chains).filter(
-                ([chainId]) => !isTakenFrom(held, chainId as ChainId),
-            ),
-        )
-        if (Object.keys(chains).length === 0) return []
-        const id = held === place ? generateOrderedUniqueId() : held.id
-        return [{ ...held, id, chains }]
-    }
-    const next = accounts.flatMap(held => {
-        if (held === place) return [written, ...stillWatched(held)]
-        if (held.id === account.id) return [account]
-        return isReplaced(held) ? stillWatched(held) : [held]
-    })
-    return {
-        accounts: next.includes(written) ? next : [...next, written],
-        written,
-    }
-}
-
-/** The account that keeps `address` from being added; a watch account doesn't
- *  when the caller replaces it. */
-export const blockingHolder = (
-    accounts: readonly WalletAccount[],
-    scope: ChainScope,
-    address: string,
-    replacesWatch: Optional<boolean>,
-): Optional<WalletAccount> => {
-    const holder = findAddressHolder(accounts, scope, address)
-    return holder && replacesWatch && isWatchAccount(holder)
-        ? undefined
-        : holder
-}
-
-const withoutLocalKey = ({
-    address,
-    enabledAt,
-    enabledBy,
-}: ChainAccount): ChainAccount => ({
-    address,
-    ...(enabledBy !== undefined ? { enabledAt, enabledBy } : {}),
-})
-
-const withoutLocalKeys = (chains: AccountChains): AccountChains =>
-    Object.fromEntries(
-        Object.entries(chains).map(([id, entry]) => [
-            id,
-            entry ? withoutLocalKey(entry) : entry,
-        ]),
-    )
-
-/**
- * The account rebound to the hardware wallet, keeping its id, name and chain
- * entries; `chainId` is the chain the device proved its address on.
- */
-const rebindToHardware = (
-    current: WalletAccount,
-    details: HardwareWalletDetails,
-    chainId: ChainId,
-): Optional<WalletAccount> => {
-    if (!chainAccountOf(current, chainId)) return undefined
-    const { accountIndex, ...device } = details
-    return buildAccount({
-        id: current.id,
-        name: current.name,
-        custody: { kind: 'hardware', device, accountIndex },
-        chainId,
-        chains: withoutLocalKeys(current.chains),
-    })
-}
-
-// The device that just proved the seed is the one a later connect can reach:
-// a web USB id names a model, so a joined account keeping another model's id
-// would not find it.
-const boundToDevice = (
-    holder: HardwareWalletAccount,
-    {
-        manufacturer,
-        deviceId,
-        deviceName,
-        transportType,
-    }: HardwareWalletDetails,
-): HardwareWalletAccount => ({
-    ...holder,
-    custody: {
-        ...holder.custody,
-        device: { manufacturer, deviceId, deviceName, transportType },
-    },
-})
-
-/** `holder` with `source`'s entries, keyless, on the chains it has none of. */
-const withEntriesOf = (
-    holder: WalletAccount,
-    source: WalletAccount,
-): WalletAccount => {
-    const chains: AccountChains = { ...holder.chains }
-    for (const [id, entry] of Object.entries(withoutLocalKeys(source.chains))) {
-        const chainId = id as ChainId
-        if (entry && !chains[chainId]) chains[chainId] = entry
-    }
-    return { ...holder, chains }
-}
-
 /** Removes a KMS entry no account references; a failure is logged so the caller's own error is the one thrown. */
 const removeUnreferencedKey = async (
     accounts: readonly WalletAccount[],
@@ -791,26 +228,6 @@ const assertExpectedAddress = (
         throw new AddressMismatchError(expected, derived)
     }
 }
-
-// Structural over the union of keys (all scalar) so a future device field
-// can't silently skip a re-bind by being left out of a hand-listed check.
-const sameDevice = (
-    a: Record<string, unknown>,
-    b: Record<string, unknown>,
-): boolean =>
-    [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
-        key => a[key] === b[key],
-    )
-
-const holdsAddressOn = (
-    accounts: readonly WalletAccount[],
-    address: string,
-    chainId: ChainId,
-): boolean =>
-    accounts.some(account => {
-        const held = chainAccountOf(account, chainId)?.address
-        return held !== undefined && isSameAddress(chainId, held, address)
-    })
 
 const scopeOn = (chainId: ChainId): ChainScope => ({
     chainId,
@@ -1092,15 +509,6 @@ const withCreatedChains = async <A extends WalletAccount>(
     return account
 }
 
-/**
- * Binds `current` to the device at `details`. Its entries join the hardware
- * account `joinId` when that account is a join candidate at `details`'
- * position on none of `current`'s chains, that account binds to `details`'
- * device, and `current` goes, so one device position stays one account.
- * Otherwise `current` rebinds in place: a position
- * can hold several seeds, so only a caller that read the joined account's
- * address off the device may name it.
- */
 const moveToHardware = (
     get: StoreApi<AccountsState>['getState'],
     set: StoreApi<AccountsState>['setState'],
@@ -1109,37 +517,17 @@ const moveToHardware = (
     chainId: ChainId,
     joinId: Optional<string>,
 ): boolean => {
-    if (!chainAccountOf(current, chainId)) return false
     const { accounts, selectedAccountId } = get()
-    const holder =
-        joinId === undefined
-            ? undefined
-            : hardwareJoinCandidates(
-                  accounts.filter(account => account.id !== current.id),
-                  details,
-                  Object.keys(current.chains) as ChainId[],
-              ).find(account => account.id === joinId)
-    if (holder) {
-        const merged = withEntriesOf(boundToDevice(holder, details), current)
-        get().setAccounts(
-            accounts.flatMap(account =>
-                account.id === current.id
-                    ? []
-                    : [account.id === holder.id ? merged : account],
-            ),
-        )
-        if (selectedAccountId === current.id) {
-            set({ selectedAccountId: holder.id })
-        }
+    const binding = bindToHardware(accounts, current, details, chainId, joinId)
+    if (!binding) return false
+    if (binding.joinedId === undefined) {
+        set({ accounts: binding.accounts })
         return true
     }
-    const rebound = rebindToHardware(current, details, chainId)
-    if (!rebound) return false
-    set({
-        accounts: accounts.map(account =>
-            account.id === current.id ? rebound : account,
-        ),
-    })
+    get().setAccounts(binding.accounts)
+    if (selectedAccountId === current.id) {
+        set({ selectedAccountId: binding.joinedId })
+    }
     return true
 }
 
@@ -1278,18 +666,13 @@ export const useAccountsStore: UseBoundStore<
             writeAccountOverWatch: (account: WalletAccount) => {
                 let writtenId = account.id
                 writeAccounts(set, held => {
-                    const { accounts, written } = withWatchReplaced(
+                    const next = withAccountOverWatch(
                         held,
                         account,
+                        generateOrderedUniqueId,
                     )
-                    const resolved = resolveDuplicateAccounts(accounts)
-                    // Another account can take the address while the caller
-                    // builds this one, and dedupe would then drop it silently.
-                    if (!resolved.includes(written)) {
-                        throwIfAddressHeld(written, resolved)
-                    }
-                    writtenId = written.id
-                    return resolved
+                    writtenId = next.writtenId
+                    return next.accounts
                 })
                 return findAccountById(get().accounts, writtenId)
             },
@@ -1957,11 +1340,7 @@ export const useAccountsStore: UseBoundStore<
                 const current = get().accounts.find(a => a.id === id)
                 if (!current || !isHardwareWalletAccount(current)) return false
 
-                const { accountIndex, ...device } = hardwareDetails
-                const unchanged =
-                    current.custody.accountIndex === accountIndex &&
-                    sameDevice(current.custody.device, device)
-                if (unchanged) return false
+                if (hasHardwareDetails(current, hardwareDetails)) return false
 
                 return moveToHardware(
                     get,

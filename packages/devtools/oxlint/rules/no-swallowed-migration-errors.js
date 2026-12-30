@@ -69,7 +69,7 @@ export const isMigrationSource = filename => {
         return false
     }
     return (
-        /\.v\d+\.migration\.ts$/.test(file) ||
+        /\.(?:v\d+\.)?migration\.ts$/.test(file) ||
         MIGRATION_LINT_PATHS.some(entry => atEntry(file, entry))
     )
 }

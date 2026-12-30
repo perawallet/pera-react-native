@@ -275,6 +275,7 @@ describe('isMigrationSource', () => {
             true,
         ],
         ['/repo/packages/accounts/src/stores/useX.v3.migration.ts', true],
+        ['/repo/packages/accounts/src/store/accounts-store.migration.ts', true],
         ['packages/shared/src/utils/guarded-persist-core.ts', true],
         ['C:\\repo\\packages\\migrate\\src\\migrate\\runMigration.ts', true],
         ['/repo/packages/migrate/src/__tests__/runMigration.spec.ts', false],

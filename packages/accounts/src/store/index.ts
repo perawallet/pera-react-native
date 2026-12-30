@@ -11,6 +11,8 @@
  */
 
 export * from './store'
+export { migrateAccountsState } from './accounts-store.migration'
+export { blockingHolder } from './accountListRules'
 export * from './backfillAccountRecords'
 export {
     accountIdsNeedingAttention,
