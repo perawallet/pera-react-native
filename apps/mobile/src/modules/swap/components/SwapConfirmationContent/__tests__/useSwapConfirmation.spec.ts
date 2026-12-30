@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { renderHook } from '@testing-library/react'
+import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { formatNumber } from '@perawallet/wallet-core-shared'
@@ -550,7 +550,10 @@ describe('useSwapConfirmation', () => {
 
             const { result } = renderConfirmation(quote)
 
-            expect(result.current.hasHighPriceImpact).toBe(hasHighPriceImpact)
+            expect(result.current.priceImpactWarning !== null).toBe(
+                hasHighPriceImpact,
+            )
+            expect(result.current.isConfirmAllowed).toBe(!hasHighPriceImpact)
             expect(result.current.priceImpactDisplay).toBe(priceImpactDisplay)
             expect(result.current.priceImpactStyle).toBe(STYLES[style])
         },
@@ -568,8 +571,20 @@ describe('useSwapConfirmation', () => {
                 makeQuote({ priceImpact: new Decimal(impact) }),
             )
 
-            expect(result.current.hasHighPriceImpact).toBe(hasHighPriceImpact)
+            expect(result.current.priceImpactWarning !== null).toBe(
+                hasHighPriceImpact,
+            )
             expect(result.current.priceImpactStyle).toBe(STYLES[style])
         },
     )
+
+    it('holds confirm on a quote with no price impact until acknowledged', () => {
+        const { result } = renderConfirmation(makeQuote({ priceImpact: null }))
+        expect(result.current.priceImpactWarning).toEqual({ kind: 'unknown' })
+        expect(result.current.isConfirmAllowed).toBe(false)
+
+        act(() => result.current.togglePriceImpactAcknowledgement())
+
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
 })

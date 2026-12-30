@@ -97,7 +97,7 @@ const offer = (
     ],
     funding_method: 'wallet',
     expires_at: null,
-    extras: { price_impact: '0.1' },
+    extras: { price_impact: '0.001' },
 })
 
 const requestQuotes = () => {

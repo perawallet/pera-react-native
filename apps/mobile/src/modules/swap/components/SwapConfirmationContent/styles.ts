@@ -118,6 +118,10 @@ export const useStyles = makeStyles(theme => {
         warningText: {
             color: theme.colors.negative,
         },
+        headerWarnings: {
+            gap: theme.spacing.md,
+            paddingHorizontal: theme.spacing.lg,
+        },
         noteBanner: {
             padding: theme.spacing.md,
             backgroundColor: theme.colors.layerGrayLighter,

@@ -445,6 +445,7 @@ Large Amount Warns About Price Impact
     Tap    ${SWAP_BUTTON}
     Wait Until Settled    ${CONFIRM_SLIDE}
     Page Should Contain Element    ${CONFIRM_WARNING}
+    Tap    ${CONFIRM_IMPACT_ACKNOWLEDGE}
     Tap    ${CONFIRM_CLOSE}
 
 Confirmation Shows Every Quote Detail
@@ -514,6 +515,9 @@ Cross Chain Confirmation Shows Its Route
     Page Should Contain Element    ${CONFIRM_ROUTE}
     ${note}=    Text Under    ${CONFIRM_CROSS_CHAIN_NOTE}
     Should Not Be Empty    ${note.strip()}    The cross-network note is empty.
+    # Cross-network quotes carry no price impact, so the sheet asks for an acknowledgement.
+    Page Should Contain Element    ${CONFIRM_WARNING}
+    Tap    ${CONFIRM_IMPACT_ACKNOWLEDGE}
     Tap    ${CONFIRM_CLOSE}
 
 Real ALGO To USDC Swap Completes And Lands In History

@@ -63,6 +63,8 @@ Confirmation Shows The Quote Details On Ethereum
     Tap    ${SWAP_BUTTON}
     Wait Until Settled    ${CONFIRM_SLIDE}
     Page Should Contain Element    ${CONFIRM_TITLE}
+    # Ethereum quotes carry no price impact.
+    Page Should Contain Element    ${CONFIRM_IMPACT_ACKNOWLEDGE}
     FOR    ${test_id}    IN    @{CONFIRM_ALWAYS_IDS}
         ${value}=    Displayed Value    ${test_id}
         Should Not Be Empty    ${value.strip()}    ${test_id} is rendered but empty.

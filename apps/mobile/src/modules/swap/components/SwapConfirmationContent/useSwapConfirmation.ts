@@ -25,6 +25,8 @@ import { useCurrency } from '@perawallet/wallet-core-currencies'
 import { useRemoteConfig } from '@perawallet/wallet-core-remote-config'
 import {
     formatSwapRate,
+    hasHighPriceImpact,
+    type PriceImpactWarning,
     readSwapPriceImpactThresholds,
     swapRate,
     scopeOfSwapAsset,
@@ -37,7 +39,7 @@ import { useHapticOnCrossing } from '@hooks/useHapticOnCrossing'
 import { useLanguage } from '@hooks/useLanguage'
 import type { SwapExecutionStatus } from '../../hooks/useSwapExecution'
 import { formatSwapFee, formatSwapSlippage } from '../../utils/formatSwapFee'
-import { hasHighPriceImpact } from '../../utils/priceImpact'
+import { usePriceImpactAcknowledgement } from '../../hooks/usePriceImpactAcknowledgement'
 import { useStyles } from './styles'
 import { useSwapNetworkFeeWarning } from './useSwapNetworkFeeWarning'
 
@@ -74,7 +76,11 @@ type UseSwapConfirmationResult = {
     /** Set when the network fee is more than 10% of the swap's value; confirm stays on. */
     highNetworkFeeMessage: Nullable<string>
     slippageDisplay: string
-    hasHighPriceImpact: boolean
+    /** Null when the quote needs no extra confirmation. */
+    priceImpactWarning: Nullable<PriceImpactWarning>
+    isPriceImpactAcknowledged: boolean
+    isConfirmAllowed: boolean
+    togglePriceImpactAcknowledgement: () => void
     /** Null when the route reports no price impact. */
     priceImpactDisplay: Nullable<string>
     priceImpactStyle: object
@@ -211,6 +217,13 @@ export const useSwapConfirmation = ({
 
     useHapticOnCrossing(isPriceImpactHigh, haptics.warning)
 
+    const {
+        warning: priceImpactWarning,
+        isAcknowledged: isPriceImpactAcknowledged,
+        isConfirmAllowed,
+        toggle: togglePriceImpactAcknowledgement,
+    } = usePriceImpactAcknowledgement(quote)
+
     const priceImpactDisplay = useMemo(() => {
         if (!quote.priceImpact) return null
         return `${quote.priceImpact.toDecimalPlaces(2).toString()}%`
@@ -251,7 +264,10 @@ export const useSwapConfirmation = ({
         insufficientFeeMessage,
         highNetworkFeeMessage,
         slippageDisplay,
-        hasHighPriceImpact: isPriceImpactHigh,
+        priceImpactWarning,
+        isPriceImpactAcknowledged,
+        isConfirmAllowed,
+        togglePriceImpactAcknowledgement,
         priceImpactDisplay,
         priceImpactStyle,
         crossChainNote,

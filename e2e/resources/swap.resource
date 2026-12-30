@@ -85,6 +85,8 @@ ${HISTORY_ROW_FIRST}                xpath=(//*[starts-with(@content-desc, 'swap-
 
 ${CONFIRM_SLIDE}                    tid=swap-confirm-slide
 ${CONFIRM_WARNING}                  tid=swap-confirm-warning
+# A very high or unknown price impact holds the slider until this is ticked.
+${CONFIRM_IMPACT_ACKNOWLEDGE}       tid=swap-confirm-price-impact-acknowledge
 ${CONFIRM_CLOSE}                    tid=swap-confirm-close
 ${CONFIRM_ROUTE}                    tid=swap-confirm-route
 ${CONFIRM_CROSS_CHAIN_NOTE}         tid=swap-confirm-cross-chain-note

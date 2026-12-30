@@ -370,7 +370,42 @@ describe('useCardConfirmSwapScreen', () => {
         mockSwap.quote = { ...QUOTE, priceImpact: new Decimal(priceImpact) }
         const { result } = renderHook(() => useCardConfirmSwapScreen())
 
-        expect(result.current.isPriceImpactHigh).toBe(expected)
+        expect(result.current.priceImpactWarning !== null).toBe(expected)
+    })
+
+    it.each([
+        ['a very high', new Decimal('12')],
+        ['an unknown', null],
+    ])(
+        'swaps nothing on %s price impact until it is acknowledged',
+        async (_, priceImpact) => {
+            mockSwap.quote = { ...QUOTE, priceImpact }
+            const { result } = renderHook(() => useCardConfirmSwapScreen())
+            expect(result.current.isConfirmDisabled).toBe(true)
+
+            act(() => result.current.handleConfirm())
+            expect(result.current.step).toBe('idle')
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+
+            act(() => result.current.togglePriceImpactAcknowledgement())
+            expect(result.current.isConfirmDisabled).toBe(false)
+            act(() => result.current.handleConfirm())
+
+            await waitFor(() => expect(mockExecuteSwap).toHaveBeenCalled())
+        },
+    )
+
+    it('asks again when the refreshed quote has a worse price impact', () => {
+        mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('6') }
+        const { result, rerender } = renderHook(() =>
+            useCardConfirmSwapScreen(),
+        )
+        act(() => result.current.togglePriceImpactAcknowledgement())
+
+        mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('9') }
+        rerender()
+
+        expect(result.current.isConfirmDisabled).toBe(true)
     })
 
     it('follows a remote limit that warns earlier', () => {
@@ -379,7 +414,7 @@ describe('useCardConfirmSwapScreen', () => {
         const { result } = renderHook(() => useCardConfirmSwapScreen())
         mockHighImpact.value = 5
 
-        expect(result.current.isPriceImpactHigh).toBe(true)
+        expect(result.current.priceImpactWarning?.kind).toBe('very-high')
     })
 
     it.each([0, 10])(
@@ -390,7 +425,7 @@ describe('useCardConfirmSwapScreen', () => {
             const { result } = renderHook(() => useCardConfirmSwapScreen())
             mockHighImpact.value = 5
 
-            expect(result.current.isPriceImpactHigh).toBe(true)
+            expect(result.current.priceImpactWarning?.kind).toBe('very-high')
         },
     )
 

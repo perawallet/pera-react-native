@@ -1,0 +1,115 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
+import { describe, expect, it, vi } from 'vitest'
+import { Decimal } from 'decimal.js'
+import { renderHook, act } from '@test-utils/render'
+import type { SwapQuote } from '@perawallet/wallet-core-swaps'
+import { usePriceImpactAcknowledgement } from '../usePriceImpactAcknowledgement'
+
+vi.mock('@perawallet/wallet-core-remote-config', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-remote-config')
+    >()),
+    useRemoteConfig: () => ({ getNumberValue: () => 5 }),
+}))
+
+const quoteWith = (
+    priceImpact: string | null,
+    overrides: { provider?: string; amount?: string; slippage?: string } = {},
+) =>
+    ({
+        provider: overrides.provider ?? 'tinyman',
+        request: {
+            sourceAsset: { chainId: 'algorand', assetId: '0' },
+            destinationAsset: { chainId: 'algorand', assetId: '1' },
+            sourceAmount: new Decimal(overrides.amount ?? '100'),
+            slippage: overrides.slippage ?? null,
+        },
+        priceImpact: priceImpact === null ? null : new Decimal(priceImpact),
+    }) as unknown as SwapQuote
+
+const render = (quote: SwapQuote | null) =>
+    renderHook(
+        ({ current }: { current: SwapQuote | null }) =>
+            usePriceImpactAcknowledgement(current),
+        { initialProps: { current: quote } },
+    )
+
+describe('usePriceImpactAcknowledgement', () => {
+    it('lets a normal impact through with nothing to tick', () => {
+        const { result } = render(quoteWith('0.3'))
+
+        expect(result.current.warning).toBeNull()
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
+
+    it('asks for nothing while there is no quote', () => {
+        const { result } = render(null)
+
+        expect(result.current.warning).toBeNull()
+    })
+
+    it.each(['12', null])(
+        'holds confirm until an impact of %s is acknowledged, and again once unticked',
+        impact => {
+            const { result } = render(quoteWith(impact))
+            expect(result.current.isConfirmAllowed).toBe(false)
+
+            act(() => result.current.toggle())
+            expect(result.current.isAcknowledged).toBe(true)
+            expect(result.current.isConfirmAllowed).toBe(true)
+
+            act(() => result.current.toggle())
+            expect(result.current.isConfirmAllowed).toBe(false)
+        },
+    )
+
+    it.each([
+        ['the same', quoteWith('12')],
+        ['a better', quoteWith('9')],
+        ['a normal', quoteWith('1')],
+    ])('does not ask again for %s impact on a refresh', (_, next) => {
+        const { result, rerender } = render(quoteWith('12'))
+        act(() => result.current.toggle())
+
+        rerender({ current: next })
+
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
+
+    it.each([
+        ['a worse impact', quoteWith('13')],
+        ['an unknown impact', quoteWith(null)],
+        ['another amount', quoteWith('12', { amount: '200' })],
+        ['another slippage', quoteWith('12', { slippage: '1' })],
+        ['another provider', quoteWith('12', { provider: 'vestige-v4' })],
+    ])('asks again for %s', (_, next) => {
+        const { result, rerender } = render(quoteWith('12'))
+        act(() => result.current.toggle())
+
+        rerender({ current: next })
+
+        expect(result.current.isAcknowledged).toBe(false)
+        expect(result.current.isConfirmAllowed).toBe(false)
+    })
+
+    it('records the figure on screen when a worse quote is ticked', () => {
+        const { result, rerender } = render(quoteWith('12'))
+        act(() => result.current.toggle())
+        rerender({ current: quoteWith('20') })
+
+        act(() => result.current.toggle())
+
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
+})
