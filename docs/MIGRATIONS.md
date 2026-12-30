@@ -91,7 +91,7 @@ This is the contract the kit is built to, not a description of code that exists:
    `manifest.json`, which pins every file of the set by hash; `releaseFixtureSets.spec.ts` checks
    those file hashes. The hash reads CRLF as LF and drops a leading licence block comment, so the
    yearly header bump is not an edit. The hash covers the SQL file and the keystore
-   preflight or repairs module file. Store migrations (inline or `<store>.v<n>.migration.ts`) and
+   preflight or repairs module file. Store migrations (inline, `<store>.migration.ts` or `<store>.v<n>.migration.ts`) and
    upstream `keystore-core` revisions are not covered by the rule. A legacy-import step is fixed in
    place and re-run by bumping its version in `stepVersions.ts`, so it is not hashed, and no check
    holds a step-file change to a bump.
@@ -179,7 +179,7 @@ The lint rules apply to these paths, and to nothing else:
 | Database        | `packages/database/src/migrations/`, `packages/database/src/migrator.ts`                                                                                                                                                                                                                                                                                            |
 | Import          | `packages/migrate/src/`, `packages/chain-algorand/src/backup/migrate/`, `extensions/platform-react-native/src/services/migration.ts`, `apps/mobile/native-modules/migration/ios/`, `apps/mobile/native-modules/migration/android/src/main/`                                                                                                                         |
 | Keystore        | `extensions/provider/src/keystore/migrations/`, `extensions/provider/src/keystore/withPeraKeystorePreflight.ts`, `extensions/provider/src/keystore/withPeraKeystoreRepairs.ts`, `extensions/provider/src/keystore/repairQuantumMaterial.ts`, `extensions/provider/src/keystore/passkeyCredentials/`, `extensions/provider/src/keystore/resealLegacyMaterial.web.ts` |
-| Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                                                      |
+| Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.migration.ts` and `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                           |
 
 Excluded from the TypeScript rules: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, and the
 kit's own `src/migration/` folder, where the gate, reader and snapshot work. In the native folders,
@@ -188,7 +188,7 @@ kit's own `src/migration/` folder, where the gate, reader and snapshot work. In 
 excludes nothing there, since those folders ship whole, simulator and fixtures included.
 
 `.oxlintrc.json` mirrors the TypeScript rows; a persisted-store `migrate` is checked only when it is
-inline or declared in the file that calls `guardedPersist`.
+inline, declared in the file that calls `guardedPersist`, or in one of the store migration files.
 
 ## Read result
 
@@ -759,8 +759,8 @@ skipped. Then run the harness (see "Checking an upgrade").
 ### Persisted store
 
 - **Add:** bump `version` in the `guardedPersist(...)` options, add `<store>.v<n>.migration.ts`
-  beside the store and a `migrate` branch calling it. Keep `migrate` inline or declared in the file
-  that calls `guardedPersist`, or the lint rules don't see it.
+  beside the store and a `migrate` branch calling it. Keep `migrate` inline, in the file that calls
+  `guardedPersist` or in a `<store>.migration.ts` beside it, or the lint rules don't see it.
 - **Kit:** `guardedPersist` takes the snapshot before `migrate` runs and emits the `run` event.
   Counts go through the `migrationCounts` option, diagnostics through `logger.debug`. A `migrate`
   that throws boots the store on defaults with the old bytes quarantined, so throw only on a blob it

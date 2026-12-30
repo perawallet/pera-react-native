@@ -69,9 +69,10 @@ account must sign through its authority, and LocalNet must accept both.
 Any change to `migrateAccountsState`, and any `STORE_VERSION` bump, adds the
 outgoing version's payload to `fixtures.ts`, written as plain JSON the way that
 version persisted it. A lanekeep rule could enforce this by failing a diff that
-touches `STORE_VERSION` or `migrateAccountsState` in
-`packages/accounts/src/store/store.ts` without touching `fixtures.ts`; nothing
-enforces it yet.
+touches `STORE_VERSION` in `packages/accounts/src/store/store.ts`, or
+`migrateAccountsState` in
+`packages/accounts/src/store/accounts-store.migration.ts`, without touching
+`fixtures.ts`; nothing enforces it yet.
 
 ## `dist/` dependency (CI-relevant)
 
