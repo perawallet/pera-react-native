@@ -71,7 +71,7 @@ describe('pickRefreshedQuote', () => {
         })
 
     it('takes a same-provider fresh offer whose floor equals the confirmed floor', () => {
-        const picked = pickRefreshedQuote(confirmed, [offer()], NOW)
+        const picked = pickRefreshedQuote(confirmed, [offer()], 5, NOW)
 
         expect(picked?.quoteId).toBe('quote-2')
     })
@@ -79,14 +79,14 @@ describe('pickRefreshedQuote', () => {
     it('takes an offer whose floor beats the confirmed floor', () => {
         const better = offer({ minimumAmountOut: new Decimal('1195') })
 
-        expect(pickRefreshedQuote(confirmed, [better], NOW)).toBe(better)
+        expect(pickRefreshedQuote(confirmed, [better], 5, NOW)).toBe(better)
     })
 
     it('skips another provider and a stale offer', () => {
         const other = offer({ provider: 'tinyman' })
         const stale = offer({ fetchedAt: NOW - SWAP_QUOTE_TTL_MS - 1 })
 
-        expect(pickRefreshedQuote(confirmed, [other, stale], NOW)).toBeNull()
+        expect(pickRefreshedQuote(confirmed, [other, stale], 5, NOW)).toBeNull()
     })
 
     it('rejects a floor below the confirmed one even when the amount out is higher', () => {
@@ -95,7 +95,7 @@ describe('pickRefreshedQuote', () => {
             minimumAmountOut: new Decimal('1189'),
         })
 
-        expect(pickRefreshedQuote(confirmed, [lowFloor], NOW)).toBeNull()
+        expect(pickRefreshedQuote(confirmed, [lowFloor], 5, NOW)).toBeNull()
     })
 
     it('uses the amount out as the floor when there is no minimum', () => {
@@ -115,6 +115,7 @@ describe('pickRefreshedQuote', () => {
                         minimumAmountOut: null,
                     }),
                 ],
+                5,
                 NOW,
             ),
         ).toBeNull()
@@ -127,6 +128,7 @@ describe('pickRefreshedQuote', () => {
                         minimumAmountOut: null,
                     }),
                 ],
+                5,
                 NOW,
             ),
         ).not.toBeNull()
@@ -138,7 +140,7 @@ describe('pickRefreshedQuote', () => {
             minimumAmountOut: null,
         })
 
-        expect(pickRefreshedQuote(confirmed, [unguarded], NOW)).toBeNull()
+        expect(pickRefreshedQuote(confirmed, [unguarded], 5, NOW)).toBeNull()
     })
 
     it('chooses the highest amount out among qualifying offers', () => {
@@ -154,7 +156,7 @@ describe('pickRefreshedQuote', () => {
         })
 
         expect(
-            pickRefreshedQuote(confirmed, [first, unsafe, higher], NOW),
+            pickRefreshedQuote(confirmed, [first, unsafe, higher], 5, NOW),
         ).toBe(higher)
     })
 
@@ -173,14 +175,14 @@ describe('pickRefreshedQuote', () => {
                 fees: [feeOf(kind, '1')],
             })
 
-            expect(pickRefreshedQuote(confirmed, [dearer], NOW)).toBeNull()
+            expect(pickRefreshedQuote(confirmed, [dearer], 5, NOW)).toBeNull()
         },
     )
 
     it('takes an offer with a higher network fee', () => {
         const busier = offer({ fees: [feeOf('network', '9000')] })
 
-        expect(pickRefreshedQuote(confirmed, [busier], NOW)).toBe(busier)
+        expect(pickRefreshedQuote(confirmed, [busier], 5, NOW)).toBe(busier)
     })
 
     it("picks the provider's offer that doesn't charge more", () => {
@@ -191,13 +193,38 @@ describe('pickRefreshedQuote', () => {
         })
         const same = offer({ quoteId: 'same' })
 
-        expect(pickRefreshedQuote(confirmed, [dearer, same], NOW)).toBe(same)
+        expect(pickRefreshedQuote(confirmed, [dearer, same], 5, NOW)).toBe(same)
     })
 
     it('keeps the first qualifying offer when amounts are equal', () => {
         const first = offer({ quoteId: 'first' })
         const second = offer({ quoteId: 'second' })
 
-        expect(pickRefreshedQuote(confirmed, [first, second], NOW)).toBe(first)
+        expect(pickRefreshedQuote(confirmed, [first, second], 5, NOW)).toBe(
+            first,
+        )
     })
+
+    it.each([
+        ['turned very high', '1', '6'],
+        ['turned unknown', '1', null],
+        ['got worse', '6', '8'],
+    ])(
+        'rejects an offer whose price impact %s',
+        (_, confirmedImpact, offered) => {
+            const picked = pickRefreshedQuote(
+                { ...confirmed, priceImpact: new Decimal(confirmedImpact) },
+                [
+                    offer({
+                        priceImpact:
+                            offered === null ? null : new Decimal(offered),
+                    }),
+                ],
+                5,
+                NOW,
+            )
+
+            expect(picked).toBeNull()
+        },
+    )
 })

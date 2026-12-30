@@ -258,6 +258,7 @@ card: card-wallet-balance-retry  # needs an account at the card provider
 card: card_add_funds_deposit_button  # needs an account at the card provider
 card: card_authorize_delegation_cancel  # needs an account at the card provider
 card: card_authorize_delegation_confirm  # needs an account at the card provider
+card: card-confirm-swap-price-impact-acknowledge  # needs an account at the card provider
 card: card_confirm_swap_button  # needs an account at the card provider
 card: card_confirm_swap_retry_deposit_button  # needs an account at the card provider
 card: card_connect_create_account_button  # needs an account at the card provider

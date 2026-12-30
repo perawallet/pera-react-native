@@ -18,6 +18,7 @@ import {
     isQuoteFresh,
     isSwapQuoteOrdered,
     pickRefreshedQuote,
+    readSwapPriceImpactThresholds,
     swapFunnel,
     SWAP_QUOTE_EXECUTION_MARGIN_MS,
     swapFailureStepOf,
@@ -38,6 +39,7 @@ import {
 } from '@perawallet/wallet-core-swaps'
 import { AssetFrozenError } from '@perawallet/wallet-core-transactions'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
+import { useRemoteConfig } from '@perawallet/wallet-core-remote-config'
 import {
     AppError,
     baseUnitsToDisplayUnits,
@@ -287,6 +289,8 @@ export const useSwapExecution = ({
 
     const { t } = useLanguage()
     const { getMessage } = useNodeErrorMessage()
+    const { high: highImpactThreshold } =
+        readSwapPriceImpactThresholds(useRemoteConfig())
     const { handleSubmitError, playFailure } = useTransactionOutcomeHaptics()
     const { mutateAsync: executeSwap, reset: resetMutation } =
         useExecuteSwapMutation()
@@ -455,7 +459,11 @@ export const useSwapExecution = ({
                     return []
                 },
             )
-            const picked = pickRefreshedQuote(confirmed, offers)
+            const picked = pickRefreshedQuote(
+                confirmed,
+                offers,
+                highImpactThreshold,
+            )
             return {
                 quote: picked,
                 hasHigherFee:
@@ -467,7 +475,7 @@ export const useSwapExecution = ({
                     ),
             }
         },
-        [createQuotes],
+        [createQuotes, highImpactThreshold],
     )
 
     const runSwap = useCallback(

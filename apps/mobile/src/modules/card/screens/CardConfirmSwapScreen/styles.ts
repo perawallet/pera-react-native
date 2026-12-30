@@ -43,14 +43,8 @@ export const useStyles = makeStyles(theme => ({
         paddingHorizontal: 0,
         paddingTop: theme.spacing.lg,
     },
-    warningBanner: {
+    priceImpact: {
         marginTop: theme.spacing.lg,
-        padding: theme.spacing.md,
-        backgroundColor: theme.colors.negativeLighter,
-        borderRadius: theme.spacing.sm,
-    },
-    warningText: {
-        color: theme.colors.negative,
     },
     detailsTitle: {
         marginTop: theme.spacing.xxl,

@@ -25,6 +25,7 @@ import type {
 import { SwapQuoteMismatchError } from '../../errors'
 import { transformSwapAsset } from '../assets/transformers'
 import type { ResolveSwapAssetRef } from '../router-ids'
+import { parsePriceImpact } from './priceImpact'
 import type { SwapOfferApiResponse } from './schema'
 
 const routeKindOf = (from: SwapAssetRef, to: SwapAssetRef): SwapRouteKind =>
@@ -74,7 +75,6 @@ export const transformSwapQuote = (
               ]
             : []
     })
-    const priceImpact = offer.extras?.price_impact
     return {
         quoteId: offer.quote_id,
         request,
@@ -94,10 +94,7 @@ export const transformSwapQuote = (
         amountInUsdValue: offer.source_amount_usd_value,
         amountOutUsdValue: offer.destination_amount_usd_value,
         fees,
-        priceImpact:
-            priceImpact === null || priceImpact === undefined
-                ? null
-                : new Decimal(priceImpact),
+        priceImpact: parsePriceImpact(offer.extras?.price_impact),
         expiresAt: toEpochMs(offer.expires_at),
         fetchedAt: Date.now(),
         depositAddress: offer.deposit_address ?? null,

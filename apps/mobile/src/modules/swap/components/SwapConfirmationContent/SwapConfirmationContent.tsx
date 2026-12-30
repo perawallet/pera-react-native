@@ -13,6 +13,7 @@
 import { PWDivider, PWSheetLayout, PWText, PWView } from '@components/core'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 import { SheetHeader } from '@modules/bottom-sheet'
+import { SwapPriceImpactAcknowledgement } from '../SwapPriceImpactAcknowledgement'
 import { useLanguage } from '@hooks/useLanguage'
 import { AccountDisplay } from '@components/AccountDisplay'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -79,77 +80,103 @@ export const SwapConfirmationContent = ({
         insufficientFeeMessage,
         highNetworkFeeMessage,
         slippageDisplay,
-        hasHighPriceImpact,
+        priceImpactWarning,
+        isPriceImpactAcknowledged,
+        isConfirmAllowed,
+        togglePriceImpactAcknowledgement,
         priceImpactDisplay,
         priceImpactStyle,
         crossChainNote,
     } = useSwapConfirmation({ scope, quote, swapStatus })
 
+    const feeWarnings = (
+        <>
+            {highNetworkFeeMessage && (
+                <PWView
+                    style={styles.warningBanner}
+                    testID='swap-confirm-high-network-fee'
+                >
+                    <PWText style={styles.warningText}>
+                        {highNetworkFeeMessage}
+                    </PWText>
+                </PWView>
+            )}
+
+            {insufficientFeeMessage && (
+                <PWView
+                    style={styles.warningBanner}
+                    testID='swap-confirm-insufficient-fee'
+                >
+                    <PWText style={styles.warningText}>
+                        {insufficientFeeMessage}
+                    </PWText>
+                </PWView>
+            )}
+        </>
+    )
+
     return (
         <PWSheetLayout
             horizontalPadding='none'
             header={
-                <SheetHeader
-                    onClose={handleClose}
-                    testID='swap-confirm'
-                    title={
-                        <PWView style={styles.headerCenter}>
-                            <PWText variant='h4'>
-                                {t('swap.quote.confirm_swap')}
-                            </PWText>
-                            {swapAccount && (
-                                <AccountDisplay
-                                    account={swapAccount}
-                                    chainId={scope.chainId}
-                                    iconProps={{ size: 'sm' }}
-                                    textProps={{ variant: 'caption' }}
-                                    showChevron={false}
-                                    style={styles.accountRow}
-                                />
-                            )}
-                        </PWView>
-                    }
-                />
+                <>
+                    <SheetHeader
+                        onClose={handleClose}
+                        testID='swap-confirm'
+                        title={
+                            <PWView style={styles.headerCenter}>
+                                <PWText variant='h4'>
+                                    {t('swap.quote.confirm_swap')}
+                                </PWText>
+                                {swapAccount && (
+                                    <AccountDisplay
+                                        account={swapAccount}
+                                        chainId={scope.chainId}
+                                        iconProps={{ size: 'sm' }}
+                                        textProps={{ variant: 'caption' }}
+                                        showChevron={false}
+                                        style={styles.accountRow}
+                                    />
+                                )}
+                            </PWView>
+                        }
+                    />
+                    {/* The footer doesn't scroll, so beside the price impact
+                    block these stay on screen up here instead. */}
+                    {priceImpactWarning &&
+                        (highNetworkFeeMessage || insufficientFeeMessage) && (
+                            <PWView style={styles.headerWarnings}>
+                                {feeWarnings}
+                            </PWView>
+                        )}
+                </>
             }
             footer={
                 <PWView style={styles.footer}>
-                    {hasHighPriceImpact && (
-                        <PWView
-                            style={styles.warningBanner}
+                    {priceImpactWarning && (
+                        <SwapPriceImpactAcknowledgement
+                            warning={priceImpactWarning}
+                            isAcknowledged={isPriceImpactAcknowledged}
+                            onToggle={togglePriceImpactAcknowledgement}
+                            isDisabled={
+                                isProcessing || swapStatus === 'success'
+                            }
                             testID='swap-confirm-warning'
-                        >
-                            <PWText style={styles.warningText}>
-                                {t('swap.quote.high_price_impact_warning')}
-                            </PWText>
-                        </PWView>
+                            checkboxTestID='swap-confirm-price-impact-acknowledge'
+                        />
                     )}
 
-                    {highNetworkFeeMessage && (
-                        <PWView
-                            style={styles.warningBanner}
-                            testID='swap-confirm-high-network-fee'
-                        >
-                            <PWText style={styles.warningText}>
-                                {highNetworkFeeMessage}
-                            </PWText>
-                        </PWView>
-                    )}
-
-                    {insufficientFeeMessage && (
-                        <PWView
-                            style={styles.warningBanner}
-                            testID='swap-confirm-insufficient-fee'
-                        >
-                            <PWText style={styles.warningText}>
-                                {insufficientFeeMessage}
-                            </PWText>
-                        </PWView>
-                    )}
+                    {!priceImpactWarning && feeWarnings}
                     <ConfirmAction
                         title={t('swap.quote.slide_to_confirm')}
-                        onConfirm={() => void handleSlideConfirm()}
+                        // The slide reports after its animation, so an untick
+                        // in that window must still count.
+                        onConfirm={() => {
+                            if (isConfirmAllowed) void handleSlideConfirm()
+                        }}
                         isLoading={isProcessing}
                         isConfirmed={swapStatus === 'success'}
+                        isDisabled={!isConfirmAllowed}
                         style={CONFIRM_ACTION_LAYOUT}
                         testID='swap-confirm-slide'
                     />

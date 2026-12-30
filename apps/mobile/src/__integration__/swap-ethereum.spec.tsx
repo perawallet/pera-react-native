@@ -478,6 +478,16 @@ const renderConfirmation = (quote: SwapQuote) =>
         'SwapConfirmation',
     )
 
+/** Every XO quote has no price impact, so it is acknowledged before confirming. */
+const acknowledgePriceImpact = async () =>
+    fireEvent.click(
+        await screen.findByTestId(
+            'swap-confirm-price-impact-acknowledge',
+            undefined,
+            FORM_TIMEOUT,
+        ),
+    )
+
 /** Takes a token swap from the real form as far as the open confirmation. */
 const openConfirmation = async (offer = tokenToEtherOffer) => {
     selectSender(ETHEREUM_SENDER)
@@ -593,6 +603,7 @@ describe('Flow: Swap from an Ethereum account', () => {
         host!.queryClient.setQueryDefaults(balanceKey, { gcTime: Infinity })
         host!.queryClient.setQueryData(balanceKey, { seeded: true })
 
+        await acknowledgePriceImpact()
         fireEvent.click(
             await findEnabledByTestId('swap-confirm-slide', FORM_TIMEOUT),
         )
@@ -621,6 +632,7 @@ describe('Flow: Swap from an Ethereum account', () => {
                 FORM_TIMEOUT,
             ),
         ).toBeTruthy()
+        await acknowledgePriceImpact()
         expect(
             isElementDisabled(screen.getByTestId('swap-confirm-slide')),
         ).toBe(false)
@@ -651,17 +663,48 @@ describe('Flow: Swap from an Ethereum account', () => {
         expect(screen.queryByTestId('swap-confirm-insufficient-fee')).toBeNull()
     })
 
-    it('Given a high price impact, when the confirmation opens, then the warning shows beside the enabled slider', async () => {
+    it.each([
+        ['a very high', { price_impact: '0.12' }],
+        ['no', null],
+    ])(
+        'Given a quote with %s price impact, when the confirmation opens, then nothing can be confirmed until it is acknowledged',
+        async (_, extras) => {
+            const sent = fakeNode()
+            await openConfirmation({ ...tokenToEtherOffer, extras })
+
+            expect(
+                await screen.findByTestId(
+                    'swap-confirm-warning',
+                    undefined,
+                    FORM_TIMEOUT,
+                ),
+            ).toBeTruthy()
+            const slide = screen.getByTestId('swap-confirm-slide')
+            expect(isElementDisabled(slide)).toBe(true)
+            fireEvent.click(slide)
+            await settleRender()
+            expect(sent).toHaveLength(0)
+
+            await acknowledgePriceImpact()
+            fireEvent.click(
+                await findEnabledByTestId('swap-confirm-slide', FORM_TIMEOUT),
+            )
+
+            await waitFor(() => expect(sent).toHaveLength(2), FORM_TIMEOUT)
+        },
+    )
+
+    it('Given a normal price impact, when the confirmation opens, then there is nothing to acknowledge', async () => {
         fakeNode()
         await openConfirmation({
             ...tokenToEtherOffer,
-            extras: { price_impact: '12' },
+            extras: { price_impact: '0.003' },
         })
 
         expect(
             await findEnabledByTestId('swap-confirm-slide', FORM_TIMEOUT),
         ).toBeTruthy()
-        expect(screen.getByTestId('swap-confirm-warning')).toBeTruthy()
+        expect(screen.queryByTestId('swap-confirm-warning')).toBeNull()
     })
 
     it('Given the router says the amount is too small, when the quote is refused, then the form names the minimum, offers neither Swap nor Retry, and Use minimum fills it', async () => {

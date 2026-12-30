@@ -41,11 +41,10 @@ import {
     type ChainId,
     type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
-import { useRemoteConfig } from '@perawallet/wallet-core-remote-config'
 import {
-    readSwapPriceImpactThresholds,
     swapFunnel,
     swapRate,
+    type PriceImpactWarning,
 } from '@perawallet/wallet-core-swaps'
 import {
     logger,
@@ -60,7 +59,7 @@ import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptic
 import { useSingleFlight } from '@hooks/useSingleFlight'
 import {
     formatSwapFee,
-    hasHighPriceImpact,
+    usePriceImpactAcknowledgement,
     type SwapQuoteErrorProps,
     staleQuoteBodyKey,
 } from '@modules/swap'
@@ -163,7 +162,10 @@ type UseCardConfirmSwapScreenResult = {
     priceDisplay: string
     slippageDisplay: string
     priceImpactDisplay: string
-    isPriceImpactHigh: boolean
+    /** Null when the quote needs no extra confirmation. */
+    priceImpactWarning: Nullable<PriceImpactWarning>
+    isPriceImpactAcknowledged: boolean
+    togglePriceImpactAcknowledgement: () => void
     minimumReceivedDisplay: string
     exchangeFeeDisplay: string
     peraFeeDisplay: string
@@ -184,8 +186,6 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     const navigation =
         useNavigation<NativeStackNavigationProp<PeraCardFlowParamList>>()
     const { t } = useLanguage()
-    const { high: highImpactThreshold } =
-        readSwapPriceImpactThresholds(useRemoteConfig())
     const { successToast, errorToast, infoToast } = useToast()
     const { playSuccess } = useTransactionOutcomeHaptics()
     const { invalidate: invalidateBalances } = useAccountBalancesInvalidator()
@@ -259,6 +259,13 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         // never offers the swap), but the type still admits it.
         enabled: usdcAssetId !== null,
     })
+
+    const {
+        warning: priceImpactWarning,
+        isAcknowledged: isPriceImpactAcknowledged,
+        isConfirmAllowed,
+        toggle: togglePriceImpactAcknowledgement,
+    } = usePriceImpactAcknowledgement(quote)
 
     // The swap earns the same fee here as on the Swap tab, so it reports the
     // same steps; the quote is on screen as soon as it arrives.
@@ -411,6 +418,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     }, [runOnce, depositCredit])
 
     const handleConfirm = useCallback(() => {
+        if (!isConfirmAllowed) return
         const run = async () => {
             setStep('swapping')
             try {
@@ -475,6 +483,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         void runOnce(run)
     }, [
         runOnce,
+        isConfirmAllowed,
         scope,
         accountAddress,
         readUsdcBalance,
@@ -501,15 +510,17 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         priceDisplay,
         slippageDisplay,
         priceImpactDisplay,
-        isPriceImpactHigh:
-            quote !== null && hasHighPriceImpact(quote, highImpactThreshold),
+        priceImpactWarning,
+        isPriceImpactAcknowledged,
+        togglePriceImpactAcknowledgement,
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
         providerFeeDisplay,
         isQuoteLoading: isQuoteFetching && !quote,
         quoteError,
-        isConfirmDisabled: !quote || isQuoteFetching || isBusy,
+        isConfirmDisabled:
+            !quote || isQuoteFetching || isBusy || !isConfirmAllowed,
         isConfirming: isBusy,
         step,
         steps: STEP_ROWS[step],

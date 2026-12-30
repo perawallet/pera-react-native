@@ -74,8 +74,14 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
         typeof import('@packages/swaps/src/utils/quoteFreshness')
     >('@packages/swaps/src/utils/quoteFreshness')),
     ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/priceImpact')
+    >('@packages/swaps/src/utils/priceImpact')),
+    ...(await vi.importActual<
         typeof import('@packages/swaps/src/utils/swapFees')
     >('@packages/swaps/src/utils/swapFees')),
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapPriceImpactThresholds')
+    >('@packages/swaps/src/utils/swapPriceImpactThresholds')),
     ...(await vi.importActual<
         typeof import('@packages/swaps/src/utils/routerErrors')
     >('@packages/swaps/src/utils/routerErrors')),
@@ -85,6 +91,12 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
     ...(await vi.importActual<typeof import('@packages/swaps/src/errors')>(
         '@packages/swaps/src/errors',
     )),
+}))
+
+vi.mock('@perawallet/wallet-core-remote-config', () => ({
+    useRemoteConfig: () => ({
+        getNumberValue: (_key: string, fallback: number) => fallback,
+    }),
 }))
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
@@ -1647,6 +1659,79 @@ describe('useSwapExecution', () => {
             expect(outcome).toEqual({ kind: 'cancelled' })
             expect(mockExecuteSwap).not.toHaveBeenCalled()
             expect(result.current.status).toBe('idle')
+        })
+    })
+
+    describe('a re-quote whose price impact the user has not confirmed', () => {
+        const quoteWith = (
+            quoteId: string,
+            priceImpact: string | null,
+            overrides: Partial<SwapQuote> = {},
+        ) =>
+            makeQuote(quoteId, {
+                priceImpact:
+                    priceImpact === null ? null : new Decimal(priceImpact),
+                ...overrides,
+            })
+        const lapsing = { fetchedAt: Date.now() - 50_000 }
+
+        const executeQuote = async (quote: SwapQuote) => {
+            const { result } = renderHook(() => useSwapExecution())
+            let outcome: Optional<SwapExecutionOutcome>
+            await act(async () => {
+                outcome = await result.current.execute(quote)
+            })
+            return outcome
+        }
+
+        it.each([
+            ['a normal impact that turned very high', '1', '6'],
+            ['a normal impact that turned unknown', '1', null],
+            ['a confirmed impact that got worse', '6', '8'],
+            ['a confirmed figure that turned unknown', '6', null],
+        ])('asks again for %s', async (_, confirmed, refreshed) => {
+            mockCreateQuotes.mockResolvedValue([
+                quoteWith('quote-new', refreshed),
+            ])
+
+            const outcome = await executeQuote(
+                quoteWith('quote-old', confirmed, lapsing),
+            )
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['a normal impact', '1', '2'],
+            ['a better very high impact', '8', '6'],
+            ['an impact still unknown', null, null],
+        ])('runs on %s', async (_, confirmed, refreshed) => {
+            resolveWith({ kind: 'success', orderId: '1', txIds: ['TX'] })
+            mockCreateQuotes.mockResolvedValue([
+                quoteWith('quote-new', refreshed),
+            ])
+
+            await executeQuote(quoteWith('quote-old', confirmed, lapsing))
+
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    quote: expect.objectContaining({ quoteId: 'quote-new' }),
+                }),
+            )
+        })
+
+        it('does not spend the sent approval on a worse impact', async () => {
+            resolveWith({ kind: 'stale-quote', approvalTxId: '0xapproval' })
+            mockCreateQuotes.mockResolvedValue([quoteWith('quote-new', '9')])
+
+            const outcome = await executeQuote(quoteWith('quote-1', '6'))
+
+            expect(outcome).toEqual({
+                kind: 'stale-quote',
+                isApprovalSent: true,
+            })
+            expect(mockExecuteSwap).toHaveBeenCalledTimes(1)
         })
     })
 
