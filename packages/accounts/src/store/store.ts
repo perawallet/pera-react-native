@@ -511,7 +511,7 @@ const duplicateRankOn = (chainId: ChainId, account: WalletAccount): number =>
  * just wanted to write a list of accounts.
  */
 const resolveDuplicateAccounts = (
-    accounts: WalletAccount[],
+    accounts: readonly WalletAccount[],
 ): WalletAccount[] => {
     const resolved: WalletAccount[] = []
     const resolvedAddresses: ChainAddress[][] = []
@@ -542,6 +542,82 @@ const resolveDuplicateAccounts = (
     }
 
     return resolved
+}
+
+type AccountListState = Pick<
+    AccountsState,
+    | 'accounts'
+    | 'connectionRevokedThrough'
+    | 'selectedAccountId'
+    | 'manualAccountOrder'
+    | 'launchAccountMode'
+    | 'launchAccountId'
+>
+
+/**
+ * The state a write of `list` over `state` leaves. Every account write goes
+ * through here, so duplicates by chain address are resolved (`duplicateRank`)
+ * and every account leaves with a name; callers that must surface a duplicate
+ * throw before reaching it.
+ */
+const withAccountList = (
+    state: AccountsState,
+    list: readonly WalletAccount[],
+    revokedConnectionAddresses?: readonly string[],
+): AccountListState => {
+    const accounts = withAccountNames(resolveDuplicateAccounts(list))
+    const revokedThrough = state.connectionRevokedThrough
+    const now = Date.now()
+    // A cutoff ahead of a clock since corrected backwards would revoke the
+    // re-added account's fresh grants. Keying checks each address's checksum
+    // and every account write lands here, so accounts are only keyed when
+    // some cutoff is ahead.
+    const clampedConnections = Object.values(revokedThrough).some(
+        cutoff => cutoff > now,
+    )
+        ? accounts
+              .flatMap(chainAddressesOf)
+              .map(({ address }) => addressKeyOf(address))
+              .filter(key => (revokedThrough[key] ?? 0) > now)
+              .map(key => [key, now] as const)
+        : []
+    const revokedConnections =
+        revokedConnectionAddresses?.map(address => {
+            const key = addressKeyOf(address)
+            return [key, Math.max(now, revokedThrough[key] ?? 0)] as const
+        }) ?? []
+    const connectionChanges = [...clampedConnections, ...revokedConnections]
+
+    const accountIds = new Set(accounts.map(a => a.id))
+    const keptOrder = state.manualAccountOrder.filter(id => accountIds.has(id))
+    const appended = accounts
+        .map(a => a.id)
+        .filter(id => !keptOrder.includes(id))
+    // A launch pin whose account is gone would leave the Launch Settings
+    // screen pointing at nothing, so it reverts here rather than dangling
+    // until the next cold start.
+    const isPinGone =
+        state.launchAccountMode === LaunchAccountModes.specific &&
+        !accountIds.has(state.launchAccountId ?? '')
+
+    return {
+        accounts,
+        connectionRevokedThrough:
+            connectionChanges.length > 0
+                ? {
+                      ...revokedThrough,
+                      ...Object.fromEntries(connectionChanges),
+                  }
+                : revokedThrough,
+        selectedAccountId: accountIds.has(state.selectedAccountId ?? '')
+            ? state.selectedAccountId
+            : (accounts.at(0)?.id ?? null),
+        manualAccountOrder: [...keptOrder, ...appended],
+        launchAccountMode: isPinGone
+            ? LaunchAccountModes.lastUsed
+            : state.launchAccountMode,
+        launchAccountId: isPinGone ? null : state.launchAccountId,
+    }
 }
 
 /**
@@ -612,15 +688,6 @@ export const blockingHolder = (
     return holder && replacesWatch && isWatchAccount(holder)
         ? undefined
         : holder
-}
-
-const writeOverWatch = (
-    get: StoreApi<AccountsState>['getState'],
-    account: WalletAccount,
-): WalletAccount => {
-    const { accounts, written } = withWatchReplaced(get().accounts, account)
-    get().setAccounts(accounts)
-    return findAccountById(get().accounts, written.id)
 }
 
 const withoutLocalKey = ({
@@ -1129,6 +1196,34 @@ export const isAccountsStoreWriteBlocked = (): boolean => isWriteBlocked
 export const isAccountsStoreTrustedForDeletion = (): boolean =>
     useAccountsStore.persist.hasHydrated() && !isWriteBlocked
 
+/**
+ * Writes the list `compose` builds from the one held at the time of the write,
+ * so no add can be composed from a stale read.
+ */
+const writeAccounts = (
+    set: StoreApi<AccountsState>['setState'],
+    compose: (held: readonly WalletAccount[]) => readonly WalletAccount[],
+    revokedConnectionAddresses?: readonly string[],
+): void => {
+    let written: WalletAccount[] = []
+    set(state => {
+        const next = withAccountList(
+            state,
+            compose(state.accounts),
+            revokedConnectionAddresses,
+        )
+        if (isWriteBlocked) {
+            const heldIds = new Set(state.accounts.map(a => a.id))
+            if (next.accounts.some(a => !heldIds.has(a.id))) {
+                throw new AccountsStorageUnavailableError()
+            }
+        }
+        written = next.accounts
+        return next
+    })
+    useAccountRemovalTombstoneStore.getState().forgetReferencedBy(written)
+}
+
 const initialState = {
     accounts: [] as WalletAccount[],
     selectedAccountId: null as Nullable<string>,
@@ -1157,113 +1252,42 @@ export const useAccountsStore: UseBoundStore<
                 return accounts.find(a => a.id === selectedAccountId) ?? null
             },
             setAccounts: (accounts, revokedConnectionAddresses) => {
-                // Single chokepoint for every account write — dedupe by
-                // chain address so no caller can ever persist the same account
-                // twice, keeping the account its chain ranks higher
-                // (`duplicateRank`) rather than whichever happened to come
-                // first. Callers that need to surface duplicates to the user
-                // use addAccount or throw DuplicateAccountError before
-                // reaching here; this is the structural safety net. Every
-                // account leaves with a name.
-                accounts = withAccountNames(resolveDuplicateAccounts(accounts))
-
-                if (isWriteBlocked) {
-                    const heldIds = new Set(get().accounts.map(a => a.id))
-                    if (accounts.some(a => !heldIds.has(a.id))) {
-                        throw new AccountsStorageUnavailableError()
-                    }
-                }
-
-                const currentSelected = get().selectedAccountId
-                const currentManualOrder = get().manualAccountOrder
-                const revokedThrough = get().connectionRevokedThrough
-                const now = Date.now()
-                // A cutoff ahead of a clock since corrected backwards would
-                // revoke the re-added account's fresh grants. Keying checks each
-                // address's checksum and every account write lands here, so
-                // accounts are only keyed when some cutoff is ahead.
-                const clampedConnections = Object.values(revokedThrough).some(
-                    cutoff => cutoff > now,
-                )
-                    ? accounts
-                          .flatMap(chainAddressesOf)
-                          .map(({ address }) => addressKeyOf(address))
-                          .filter(key => (revokedThrough[key] ?? 0) > now)
-                          .map(key => [key, now] as const)
-                    : []
-                const revokedConnections =
-                    revokedConnectionAddresses?.map(address => {
-                        const key = addressKeyOf(address)
-                        return [
-                            key,
-                            Math.max(now, revokedThrough[key] ?? 0),
-                        ] as const
-                    }) ?? []
-                const connectionChanges = [
-                    ...clampedConnections,
-                    ...revokedConnections,
-                ]
-                set({
-                    accounts,
-                    connectionRevokedThrough:
-                        connectionChanges.length > 0
-                            ? {
-                                  ...revokedThrough,
-                                  ...Object.fromEntries(connectionChanges),
-                              }
-                            : revokedThrough,
-                })
-
-                useAccountRemovalTombstoneStore
-                    .getState()
-                    .forgetReferencedBy(accounts)
-
-                const accountIds = new Set(accounts.map(a => a.id))
-                if (currentSelected == null && accounts.length) {
-                    set({ selectedAccountId: accounts.at(0)?.id })
-                } else if (!accountIds.has(currentSelected ?? '')) {
-                    set({ selectedAccountId: accounts.at(0)?.id ?? null })
-                }
-
-                const prunedOrder = currentManualOrder.filter(id =>
-                    accountIds.has(id),
-                )
-                const newIds = accounts
-                    .map(a => a.id)
-                    .filter(id => !prunedOrder.includes(id))
-                set({ manualAccountOrder: [...prunedOrder, ...newIds] })
-
-                // A launch pin whose account is gone would leave the Launch
-                // Settings screen pointing at nothing, so revert it here rather
-                // than tolerating a dangling id until the next cold start.
-                const { launchAccountMode, launchAccountId } = get()
-                if (
-                    launchAccountMode === LaunchAccountModes.specific &&
-                    !accountIds.has(launchAccountId ?? '')
-                ) {
-                    set({
-                        launchAccountMode: LaunchAccountModes.lastUsed,
-                        launchAccountId: null,
-                    })
-                }
+                writeAccounts(set, () => accounts, revokedConnectionAddresses)
             },
             addAccount: (account: WalletAccount) => {
-                const { accounts } = get()
-                const candidate = chainAddressesOf(account)
-                for (const existing of accounts) {
-                    const shared = sharedChainAddress(
-                        candidate,
-                        chainAddressesOf(existing),
-                    )
-                    if (shared !== undefined) {
-                        throw new DuplicateAccountError(
-                            shared.address,
-                            existing,
+                writeAccounts(set, held => {
+                    const candidate = chainAddressesOf(account)
+                    for (const existing of held) {
+                        const shared = sharedChainAddress(
+                            candidate,
+                            chainAddressesOf(existing),
                         )
+                        if (shared !== undefined) {
+                            throw new DuplicateAccountError(
+                                shared.address,
+                                existing,
+                            )
+                        }
                     }
-                }
-                get().setAccounts([...accounts, account])
+                    return [...held, account]
+                })
                 return findAccountById(get().accounts, account.id)
+            },
+            addAccounts: (accounts: readonly WalletAccount[]) => {
+                if (accounts.length === 0) return
+                writeAccounts(set, held => [...held, ...accounts])
+            },
+            writeAccountOverWatch: (account: WalletAccount) => {
+                let writtenId = account.id
+                writeAccounts(set, held => {
+                    const { accounts, written } = withWatchReplaced(
+                        held,
+                        account,
+                    )
+                    writtenId = written.id
+                    return accounts
+                })
+                return findAccountById(get().accounts, writtenId)
             },
             importAccountFromPrivateKey: async (
                 chainId: ChainId,
@@ -1332,7 +1356,7 @@ export const useAccountsStore: UseBoundStore<
                               )
                             : { account: draft, unusedKeys: [] }
                         const stored = replacesWatch
-                            ? writeOverWatch(get, account)
+                            ? get().writeAccountOverWatch(account)
                             : get().addAccount(account)
                         await removeUnreferencedKeys(get().accounts, unusedKeys)
                         return stored
@@ -1417,7 +1441,7 @@ export const useAccountsStore: UseBoundStore<
                                 holder,
                             )
                         }
-                        return writeOverWatch(get, {
+                        return get().writeAccountOverWatch({
                             ...current,
                             chains: {
                                 ...current.chains,
@@ -1756,14 +1780,14 @@ export const useAccountsStore: UseBoundStore<
                         chains: { [chainId]: entry },
                     })
                     return replacesWatch
-                        ? writeOverWatch(get, account)
+                        ? get().writeAccountOverWatch(account)
                         : get().addAccount(account)
                 }
                 const existing = chainAccountOf(holder, chainId)
                 if (existing) {
                     throw new DuplicateAccountError(existing.address, holder)
                 }
-                return writeOverWatch(get, {
+                return get().writeAccountOverWatch({
                     ...holder,
                     chains: { ...holder.chains, [chainId]: entry },
                 })
@@ -1907,7 +1931,7 @@ export const useAccountsStore: UseBoundStore<
                     ),
                 })
 
-                get().setAccounts([...current, ...watchAccounts])
+                get().addAccounts(watchAccounts)
                 get().recordAuthorities({
                     [key]: Object.fromEntries(
                         newAddresses.map(address => [address, sourceAddress]),

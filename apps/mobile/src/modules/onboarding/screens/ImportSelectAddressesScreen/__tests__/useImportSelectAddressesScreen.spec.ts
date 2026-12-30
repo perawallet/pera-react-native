@@ -30,7 +30,7 @@ const {
     mockGoBack,
     mockAllAccounts,
     mockRouteParams,
-    mockSetAccounts,
+    mockAddAccounts,
     mockSetSelectedAccountId,
     mockDiscoverDelegatedAccounts,
     mockExitAccountFlow,
@@ -46,7 +46,7 @@ const {
     mockGoBack: vi.fn(),
     mockAllAccounts: { current: [] as WalletAccount[] },
     mockRouteParams: { current: {} as Record<string, unknown> },
-    mockSetAccounts: vi.fn(),
+    mockAddAccounts: vi.fn(),
     mockSetSelectedAccountId: vi.fn(),
     mockDiscoverDelegatedAccounts: vi.fn(),
     mockExitAccountFlow: vi.fn(),
@@ -111,7 +111,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
         typeof import('@perawallet/wallet-core-accounts')
     >()),
     useAllAccounts: () => mockAllAccounts.current,
-    useSetAccounts: () => ({ setAccounts: mockSetAccounts }),
+    useAddAccounts: () => ({ addAccounts: mockAddAccounts }),
     useSelectedAccountId: () => ({
         setSelectedAccountId: mockSetSelectedAccountId,
     }),
@@ -806,15 +806,13 @@ describe('useImportSelectAddressesScreen — legacy (non-import) mode', () => {
         useAccountsStore.getState().setAccounts([])
     })
 
-    test('reads the store fresh inside the deferred write so a concurrent add is not dropped', async () => {
+    test('adds only the picked accounts, so one added since render survives', async () => {
         const concurrent = {
             id: 'c',
             name: 'Concurrent',
             chains: { algorand: { address: 'CONCURRENT', keyPairId: 'kp-c' } },
             custody: { kind: 'local', seed: null },
         } as WalletAccount
-        // Lands after render (useAllAccounts snapshot) but before the
-        // deferred commit — e.g. background sync or another import flow.
         useAccountsStore.getState().setAccounts([concurrent])
 
         const { result } = renderHook(() => useImportSelectAddressesScreen())
@@ -823,10 +821,7 @@ describe('useImportSelectAddressesScreen — legacy (non-import) mode', () => {
             await result.current.handleContinue()
         })
 
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            concurrent,
-            ...sampleDiscovered,
-        ])
+        expect(mockAddAccounts).toHaveBeenCalledWith(sampleDiscovered)
     })
 })
 

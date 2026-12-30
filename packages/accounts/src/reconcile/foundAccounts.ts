@@ -225,7 +225,7 @@ export const buildFoundAccounts = (input: {
 export const restoreFoundAccounts = (): WalletAccount[] => {
     const { foundAccounts, clearFoundAccounts } =
         useAccountRecoveryStore.getState()
-    const { accounts, setAccounts } = useAccountsStore.getState()
+    const { addAccounts } = useAccountsStore.getState()
     const keys = getKeystoreStore().state.keys
     const held = heldKeyIds(useAccountsStore.getState(), keys)
     const kept = foundAccounts.filter(account =>
@@ -237,7 +237,7 @@ export const restoreFoundAccounts = (): WalletAccount[] => {
         ),
     )
     if (kept.length > 0) {
-        setAccounts([...accounts, ...kept])
+        addAccounts(kept)
         backfillAccountRecords()
     }
     clearFoundAccounts()

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { DuplicateAccountError, InvalidChainAddressError } from '../../errors'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
 import {
@@ -89,6 +89,31 @@ describe('importWatchAccount', () => {
         for (const probe of families.checkActivity.values()) {
             expect(probe).not.toHaveBeenCalled()
         }
+    })
+
+    test('keeps an account added while it waits on the activity probe', async () => {
+        let answer: (activity: Map<string, boolean>) => void = () => {}
+        families.checkActivity.get(POLYGON)?.mockImplementation(
+            () =>
+                new Promise(resolve => {
+                    answer = resolve
+                }),
+        )
+        const added = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { [ALGORAND]: { address: ALGORAND_ADDRESS } },
+            { id: 'added' },
+        )
+
+        const importing = state().importWatchAccount(ETHEREUM, EVM_KEY_ADDRESS)
+        await vi.waitFor(() =>
+            expect(families.checkActivity.get(POLYGON)).toHaveBeenCalled(),
+        )
+        state().addAccounts([added])
+        answer(new Map())
+        const imported = await importing
+
+        expect(state().accounts).toEqual([added, imported])
     })
 
     test('enables a new chain on the watch account already holding the address', async () => {

@@ -28,7 +28,7 @@ import {
     updateHardwareDetails,
     upgradeWatchAccountToHardware,
     useSelectedAccountId,
-    useSetAccounts,
+    useAddAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -202,7 +202,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     )
     const { t } = useLanguage()
     const { showError } = useErrorToast()
-    const { setAccounts } = useSetAccounts()
+    const { addAccounts } = useAddAccounts()
     const { setSelectedAccountId } = useSelectedAccountId()
     const { exitAccountFlow } = useExitAccountFlow()
     const { setShouldPlayConfetti } = useShouldPlayConfetti()
@@ -606,7 +606,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             for (const { address, authorityAddress } of authorities) {
                 recordAuthority(scope, address, authorityAddress)
             }
-            setAccounts([...getAllAccounts(), ...batch])
+            addAccounts(batch)
         }
         accountFunnel.added('hardware', chainId, before)
 
@@ -645,7 +645,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         selectedAccounts,
         proveClaims,
         requestBottomSheet,
-        setAccounts,
+        addAccounts,
         setSelectedAccountId,
         setShouldPlayConfetti,
         exitAccountFlow,

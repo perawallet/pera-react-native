@@ -40,6 +40,7 @@ const mockAddListener = vi.fn(
 )
 const mockSetOptions = vi.fn()
 const mockUseAllAccounts = vi.fn((): WalletAccount[] => [])
+const mockGetAllAccounts = vi.fn((): WalletAccount[] => [])
 const mockUseDeviceID = vi.fn(() => 'device-id')
 const mockDeriveMultisigAddress = vi.fn(
     (_version: number, _threshold: number, _addresses: string[]) =>
@@ -81,6 +82,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
+        getAllAccounts: () => mockGetAllAccounts(),
         ensureAccountsWritable: () => mockEnsureAccountsWritable(),
         addSharedAccount: (_scope: unknown, account: unknown) =>
             mockAddSharedAccount(account),
@@ -191,6 +193,8 @@ describe('useNameMultisigScreen', () => {
             (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown,
         )
         mockUseAllAccounts.mockReturnValue([])
+        // What the store holds, which is what was rendered unless a test says otherwise.
+        mockGetAllAccounts.mockImplementation(() => mockUseAllAccounts())
         mockUseDeviceID.mockReturnValue('device-id')
         mockMutateAsync.mockResolvedValue(undefined)
         mockAddSharedAccount.mockReturnValue({ id: 'saved' })
@@ -428,6 +432,28 @@ describe('useNameMultisigScreen', () => {
         // Loading flag is reset (the `finally` block runs after the early
         // return) so the user can correct their input and try again.
         expect(result.current.isCreating).toBe(false)
+    })
+
+    it('skips the remote create when the address was added after the screen rendered', async () => {
+        const { result } = renderHook(() => useNameMultisigScreen())
+        mockGetAllAccounts.mockReturnValue([
+            {
+                chains: { algorand: { address: 'MULTISIG_ADDR' } },
+                name: 'Restored',
+                custody: { kind: 'multisig' },
+            } as WalletAccount,
+        ])
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'multisig.name.duplicate_account_title',
+            'multisig.name.duplicate_account_body',
+        )
+        expect(mockMutateAsync).not.toHaveBeenCalled()
+        expect(mockAddSharedAccount).not.toHaveBeenCalled()
     })
 
     it('creates the account on the Algorand route chain', async () => {

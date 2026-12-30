@@ -20,7 +20,7 @@ import {
     getAllAccounts,
     useAllAccounts,
     withAccountNames,
-    useSetAccounts,
+    useAddAccounts,
     useSelectedAccountId,
     useHDImportSession,
     chainAccountOf,
@@ -124,7 +124,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
     const { exitAccountFlow, exitFailedAccountFlow } = useExitAccountFlow()
     const { scanRekeyed } = useDelegationScanNoticeResult()
     const { setSelectedAccountId } = useSelectedAccountId()
-    const { setAccounts } = useSetAccounts()
+    const { addAccounts } = useAddAccounts()
     const { seedIdOf } = useKMS()
 
     // An account already held is shown whole and disabled; any other shows
@@ -246,11 +246,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                         markBackupComplete(account)
                     }
                 } else if (accountsToAdd.length > 0) {
-                    // Read the store fresh: this is a replace-array write,
-                    // and a concurrent store write since render must not be
-                    // dropped with the stale snapshot.
-                    const currentAccounts = getAllAccounts()
-                    setAccounts([...currentAccounts, ...accountsToAdd])
+                    addAccounts(accountsToAdd)
                     accountFunnel.added('import_phrase', scope.chainId, before)
                     hasCommittedRef.current = true
                     setSelectedAccountId(accountsToAdd[0].id)
@@ -370,7 +366,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
         exitFailedAccountFlow,
         navigation,
         setSelectedAccountId,
-        setAccounts,
+        addAccounts,
         seedIdOf,
         errorToast,
         haptics,

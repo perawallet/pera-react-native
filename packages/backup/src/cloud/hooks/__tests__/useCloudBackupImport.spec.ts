@@ -98,13 +98,21 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
             'buildAccount' | 'withEnablement'
         >
     >('@perawallet/wallet-core-accounts/build-account')
-    const { withWatchReplaced } = await vi.importActual<
+    const { useAccountsStore: realStore } = await vi.importActual<
         typeof import('@perawallet/wallet-core-accounts')
     >('@perawallet/wallet-core-accounts')
+    // The store's own watch replacement, run over the list the test holds.
+    // `setAccountsMock` records each resulting list.
+    const writeAccountOverWatch = (account: WalletAccount) => {
+        realStore.setState({ accounts: storeState.accounts })
+        const stored = realStore.getState().writeAccountOverWatch(account)
+        setAccountsMock(realStore.getState().accounts)
+        return stored
+    }
     const useAccountsStore = (selector?: (s: unknown) => unknown) => {
         const state = {
             accounts: storeState.accounts,
-            setAccounts: setAccountsMock,
+            writeAccountOverWatch,
         }
         return selector ? selector(state) : state
     }
@@ -154,7 +162,6 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
                     account.chains[scope.chainId as 'algorand']?.address ===
                     address,
             ),
-        withWatchReplaced,
         useAccountsStore,
         useImportAccount: (scope: unknown) => {
             importScopes.push(scope)
@@ -568,7 +575,7 @@ describe('useCloudBackupImport', () => {
         expect(summary.failed[0].address).toBe('ALGO25_ADDR')
     })
 
-    test('appends a watch account via setAccounts', async () => {
+    test('appends a watch account to the store', async () => {
         const { current } = renderImport()
 
         const summary = await current.importAccounts([
@@ -1703,10 +1710,16 @@ describe('useCloudBackupImport on another chain', () => {
         test('merges an hdWallet item into the Ethereum-only account at its position', async () => {
             const holder = {
                 id: 'eth-first',
+                name: 'Eth first',
                 address: '0xeth',
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 0, keyIndex: 1 },
+                },
                 chains: { ethereum: { address: '0xeth' } },
             }
-            storeState.accounts = [holder]
+            storeState.accounts = [holder as never]
             findPathHolderMock.mockReturnValue(holder)
             const { current } = renderImport()
 
@@ -1990,6 +2003,7 @@ describe('useCloudBackupImport on another chain', () => {
         test('keeps a chain the account already holds at another address, importing the entry as its own account', async () => {
             const held = {
                 id: 'held',
+                name: 'Held',
                 address: 'WALGO',
                 custody: { kind: 'watch' },
                 chains: {
@@ -2167,6 +2181,7 @@ describe('useCloudBackupImport hardware on several chains', () => {
     test('restores an entry sharing no address with the account at its device position as its own account', async () => {
         const existing: WalletAccount = {
             id: 'existing',
+            name: 'Existing',
             custody: {
                 kind: 'hardware',
                 device: LEDGER_DEVICE,

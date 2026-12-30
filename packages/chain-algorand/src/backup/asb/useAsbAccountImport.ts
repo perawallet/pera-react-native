@@ -46,13 +46,7 @@ export type UseAsbAccountImportResult = {
  */
 export const useAsbAccountImport = (): UseAsbAccountImportResult => {
     const { importFromSeed } = useImportAlgo25FromSeed()
-    // Watch-account writes read+write the accounts store inside a loop the
-    // caller drives (see `useAsbImportSelectAccountsScreen.handleContinue`).
-    // Using the hook-subscribed `accounts` would close over the render's
-    // snapshot, so back-to-back watch imports — or a watch following an
-    // algo25 mint — would clobber whichever write came first. Pull the
-    // latest list from the store inside `importAccount` instead.
-    const setAccounts = useAccountsStore(state => state.setAccounts)
+    const addAccounts = useAccountsStore(state => state.addAccounts)
 
     const importAccount = useCallback(
         async (account: SecureBackupAccount): Promise<WalletAccount> => {
@@ -69,17 +63,15 @@ export const useAsbAccountImport = (): UseAsbAccountImportResult => {
                 })
             }
 
-            // Watch path: no KMS interaction, just append to the store.
-            // Read from the live store rather than a hook-snapshot — the
-            // caller imports accounts in a loop and we must see writes from
-            // the previous iteration.
+            // Watch path: no KMS interaction, just append to the store. The
+            // duplicate check reads the live store, since the caller imports
+            // accounts in a loop.
             if (!isValidAlgorandAddress(account.address)) {
                 throw new Error(`Invalid Algorand address: ${account.address}`)
             }
-            const currentAccounts = useAccountsStore.getState().accounts
-            const isDuplicate = currentAccounts.some(
-                a => algorandAddressOf(a) === account.address,
-            )
+            const isDuplicate = useAccountsStore
+                .getState()
+                .accounts.some(a => algorandAddressOf(a) === account.address)
             if (isDuplicate) {
                 throw new DuplicateAccountError(account.address)
             }
@@ -91,10 +83,10 @@ export const useAsbAccountImport = (): UseAsbAccountImportResult => {
                 ...(account.name ? { name: account.name } : {}),
             })
 
-            setAccounts([...currentAccounts, newWatch])
+            addAccounts([newWatch])
             return newWatch
         },
-        [importFromSeed, setAccounts],
+        [importFromSeed, addAccounts],
     )
 
     return { importAccount }

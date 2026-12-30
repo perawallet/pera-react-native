@@ -196,6 +196,17 @@ export type AccountsState = BaseStoreState & {
      */
     addAccount: (account: WalletAccount) => WalletAccount
     /**
+     * Appends to the list the store holds when it runs, resolving duplicates as
+     * `setAccounts` does. Every add goes through this or `addAccount`: a list
+     * built from an earlier read drops whatever was added since.
+     */
+    addAccounts: (accounts: readonly WalletAccount[]) => void
+    /**
+     * Writes `account` over any watch account holding one of its addresses, or
+     * over the one with its id, else appends it. Returns the stored account.
+     */
+    writeAccountOverWatch: (account: WalletAccount) => WalletAccount
+    /**
      * Imports `privateKey` through the chain's KMS derivation and adds it as a
      * standalone account on `chainId`. Throws `RawKeyImportUnsupportedError`
      * before the KMS is reached when the chain imports no raw keys, and

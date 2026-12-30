@@ -72,7 +72,6 @@ export {
     addHardwareChainAccount,
     upgradeWatchAccountToHardware,
     updateHardwareDetails,
-    withWatchReplaced,
     type AccountChainStateSlice,
     type AccountReconciliationResult,
     type HiddenTokens,

@@ -91,7 +91,7 @@ export const useRemoveAccount = () => {
         // a record whose key is gone.
         if (tombstone) tombstones.addTombstone(tombstone)
         try {
-            setAccounts([...remaining], revokedAddresses)
+            setAccounts(remaining, revokedAddresses)
         } catch (error) {
             if (tombstone) tombstones.clearTombstone(tombstone.accountId)
             throw error

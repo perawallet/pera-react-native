@@ -410,6 +410,144 @@ describe('useAccountsStore', () => {
         })
     })
 
+    describe('addAccounts', () => {
+        test('appends to the list held when it runs, whatever the caller read earlier', async () => {
+            useAccountsStore.getState().setAccounts([account('watch', 'A')])
+            const addAfterAWait = async (address: string) => {
+                const { addAccounts } = useAccountsStore.getState()
+                await Promise.resolve()
+                addAccounts([account('watch', address)])
+            }
+
+            await Promise.all([addAfterAWait('B'), addAfterAWait('C')])
+
+            expect(useAccountsStore.getState().accounts.map(a => a.id)).toEqual(
+                ['A', 'B', 'C'],
+            )
+            expect(useAccountsStore.getState().manualAccountOrder).toEqual([
+                'A',
+                'B',
+                'C',
+            ])
+        })
+
+        test('tells subscribers once, with the selection and order already in step', () => {
+            const seen: unknown[] = []
+            const unsubscribe = useAccountsStore.subscribe(state =>
+                seen.push({
+                    selected: state.selectedAccountId,
+                    order: state.manualAccountOrder,
+                }),
+            )
+
+            useAccountsStore
+                .getState()
+                .addAccounts([account('watch', 'A'), account('watch', 'B')])
+            unsubscribe()
+
+            expect(seen).toEqual([{ selected: 'A', order: ['A', 'B'] }])
+        })
+
+        test('keeps the higher ranked of two accounts on one address', () => {
+            useAccountsStore.getState().setAccounts([account('watch', 'DUPE')])
+            const hardware = account('hardware', 'DUPE', { id: 'hardware' })
+
+            useAccountsStore.getState().addAccounts([hardware])
+
+            expect(useAccountsStore.getState().accounts).toEqual([hardware])
+            expect(useAccountsStore.getState().selectedAccountId).toBe(
+                'hardware',
+            )
+        })
+
+        test('names an unnamed account past the numbers already held', () => {
+            useAccountsStore
+                .getState()
+                .setAccounts([account('watch', 'A', { name: 'Account #2' })])
+
+            useAccountsStore
+                .getState()
+                .addAccounts([account('watch', 'B', { name: '' })])
+
+            expect(useAccountsStore.getState().accounts[1].name).toBe(
+                'Account #3',
+            )
+        })
+
+        test('keeps a selection and a launch pin that still resolve', () => {
+            useAccountsStore
+                .getState()
+                .setAccounts([account('watch', 'A'), account('watch', 'B')])
+            useAccountsStore.getState().setSelectedAccountId('B')
+            useAccountsStore
+                .getState()
+                .setLaunchAccountPreference('specific', 'B')
+
+            useAccountsStore.getState().addAccounts([account('watch', 'C')])
+
+            expect(useAccountsStore.getState().selectedAccountId).toBe('B')
+            expect(useAccountsStore.getState().launchAccountId).toBe('B')
+        })
+
+        test('writes nothing for an empty list', () => {
+            const listener = vi.fn()
+            const unsubscribe = useAccountsStore.subscribe(listener)
+
+            useAccountsStore.getState().addAccounts([])
+            unsubscribe()
+
+            expect(listener).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('writeAccountOverWatch', () => {
+        test('takes the place and id of the watch account holding its address', () => {
+            useAccountsStore
+                .getState()
+                .setAccounts([
+                    account('watch', 'A'),
+                    account('watch', 'DUPE', { id: 'watched', name: 'Cold' }),
+                    account('watch', 'B'),
+                ])
+
+            const stored = useAccountsStore
+                .getState()
+                .writeAccountOverWatch(
+                    account('local', 'DUPE', { id: 'signer', name: '' }),
+                )
+
+            expect(stored).toMatchObject({ id: 'watched', name: 'Cold' })
+            expect(useAccountsStore.getState().accounts.map(a => a.id)).toEqual(
+                ['A', 'watched', 'B'],
+            )
+            expect(useAccountsStore.getState().accounts[1]).toBe(stored)
+        })
+
+        test('replaces the account with its id', () => {
+            const held = account('local', 'A', { name: 'Old' })
+            useAccountsStore.getState().setAccounts([held])
+
+            const stored = useAccountsStore
+                .getState()
+                .writeAccountOverWatch({ ...held, name: 'New' })
+
+            expect(useAccountsStore.getState().accounts).toEqual([stored])
+            expect(stored.name).toBe('New')
+        })
+
+        test('appends an account nothing watches', () => {
+            useAccountsStore.getState().setAccounts([account('watch', 'A')])
+
+            useAccountsStore
+                .getState()
+                .writeAccountOverWatch(account('local', 'B'))
+
+            expect(useAccountsStore.getState().accounts.map(a => a.id)).toEqual(
+                ['A', 'B'],
+            )
+        })
+    })
+
     describe('addDelegatedWatchAccounts', () => {
         test('appends watch accounts holding just the address, and records the source as their authority on the scanned network', async () => {
             const added = useAccountsStore
@@ -1425,6 +1563,11 @@ describe('useAccountsStore', () => {
                 module.useAccountsStore
                     .getState()
                     .addAccount(account('watch', 'NEW-ADDR')),
+            ).toThrow(errors.AccountsStorageUnavailableError)
+            expect(() =>
+                module.useAccountsStore
+                    .getState()
+                    .addAccounts([account('watch', 'NEW-ADDR')]),
             ).toThrow(errors.AccountsStorageUnavailableError)
             expect(module.useAccountsStore.getState().accounts).toEqual([])
             expect(setItem).not.toHaveBeenCalled()

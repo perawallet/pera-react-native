@@ -49,6 +49,7 @@ import { seedEntropyGuardedRead } from './rules/seed-entropy-guarded-read.js'
 import { noOutcomeLogsInMigrations } from './rules/no-outcome-logs-in-migrations.js'
 import { migrationRunnersReport } from './rules/migration-runners-report.js'
 import { noSwallowedMigrationErrors } from './rules/no-swallowed-migration-errors.js'
+import { noAccountAppendBySpread } from './rules/no-account-append-by-spread.js'
 
 // A mobile-source rule needs its own override in apps/mobile/.oxlintrc.json:
 // oxlint resolves an inherited override's globs from the extending config's
@@ -95,5 +96,6 @@ export default {
         'no-outcome-logs-in-migrations': noOutcomeLogsInMigrations,
         'migration-runners-report': migrationRunnersReport,
         'no-swallowed-migration-errors': noSwallowedMigrationErrors,
+        'no-account-append-by-spread': noAccountAppendBySpread,
     },
 }
