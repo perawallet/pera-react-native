@@ -21,8 +21,9 @@ import {
     shouldClearCustomCache,
     useCustomNode,
     useNetworkStore,
+    type CustomNodeConfig,
 } from '@perawallet/wallet-core-chain-shared'
-import type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
+import type { CustomNetworkConfig } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { isValidEndpoint } from '@modules/settings'
@@ -56,17 +57,14 @@ const BLANK_DRAFT: CustomNetworkDraft = {
     genesisId: '',
 }
 
-const toDraft = (config: Optional<CustomNetworkConfig>): CustomNetworkDraft =>
-    config === undefined
-        ? { ...BLANK_DRAFT }
-        : {
-              algodUrl: config.algodUrl,
-              algodToken: config.algodToken ?? '',
-              indexerUrl: config.indexerUrl,
-              indexerToken: config.indexerToken ?? '',
-              genesisHash: config.genesisHash,
-              genesisId: config.genesisId,
-          }
+const toDraft = (config: Optional<CustomNodeConfig>): CustomNetworkDraft => ({
+    algodUrl: config?.algodUrl ?? '',
+    algodToken: config?.algodToken ?? '',
+    indexerUrl: config?.indexerUrl ?? '',
+    indexerToken: config?.indexerToken ?? '',
+    genesisHash: config?.genesisHash ?? '',
+    genesisId: config?.genesisId ?? '',
+})
 
 export type UseAlgorandCustomNodeFormResult = {
     draft: CustomNetworkDraft

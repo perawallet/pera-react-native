@@ -41,10 +41,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         displayName: 'Ethereum',
         nativeAsset: ETHER,
         explorerName: 'Etherscan',
-        explorerBase: {
-            mainnet: 'https://etherscan.io',
-            sepolia: 'https://sepolia.etherscan.io',
-        },
         fee: { kind: 'eip1559' },
         blockTimeMs: 12_000,
         finality: { kind: 'confirmations', recommended: 12 },
@@ -60,10 +56,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         displayName: 'Base',
         nativeAsset: ETHER,
         explorerName: 'Basescan',
-        explorerBase: {
-            mainnet: 'https://basescan.org',
-            sepolia: 'https://sepolia.basescan.org',
-        },
         fee: {
             kind: 'eip1559-op-stack',
             gasPriceOracleAddress: OP_STACK_GAS_PRICE_ORACLE,
@@ -84,10 +76,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
             slip44: '714',
         },
         explorerName: 'BscScan',
-        explorerBase: {
-            mainnet: 'https://bscscan.com',
-            testnet: 'https://testnet.bscscan.com',
-        },
         // The base fee is zero, so the tip is the whole price, and validators drop a price below their minimum.
         fee: {
             kind: 'eip1559-min-tip',
@@ -105,10 +93,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         displayName: 'Arbitrum One',
         nativeAsset: ETHER,
         explorerName: 'Arbiscan',
-        explorerBase: {
-            mainnet: 'https://arbiscan.io',
-            sepolia: 'https://sepolia.arbiscan.io',
-        },
         fee: { kind: 'eip1559' },
         isL1FeeInGas: true,
         blockTimeMs: 250,
@@ -127,10 +111,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
             slip44: '9000',
         },
         explorerName: 'Snowtrace',
-        explorerBase: {
-            mainnet: 'https://snowtrace.io',
-            fuji: 'https://testnet.snowtrace.io',
-        },
         fee: { kind: 'eip1559' },
         blockTimeMs: 2000,
         finality: { kind: 'instant' },
@@ -146,10 +126,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
             slip44: '966',
         },
         explorerName: 'Polygonscan',
-        explorerBase: {
-            mainnet: 'https://polygonscan.com',
-            amoy: 'https://amoy.polygonscan.com',
-        },
         fee: {
             kind: 'eip1559-min-tip',
             minPriorityFeePerGas: { mainnet: 25n * GWEI, amoy: 25n * GWEI },
@@ -164,10 +140,6 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         displayName: 'Optimism',
         nativeAsset: ETHER,
         explorerName: 'Optimistic Etherscan',
-        explorerBase: {
-            mainnet: 'https://optimistic.etherscan.io',
-            sepolia: 'https://sepolia-optimism.etherscan.io',
-        },
         fee: {
             kind: 'eip1559-op-stack',
             gasPriceOracleAddress: OP_STACK_GAS_PRICE_ORACLE,

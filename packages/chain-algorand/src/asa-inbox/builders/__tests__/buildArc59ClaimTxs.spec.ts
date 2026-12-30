@@ -24,27 +24,14 @@ vi.mock('@algorandfoundation/algokit-utils', () => ({
     // returns, so buildGroup() resolves to the stub transactions.
     populateAppCallResources: vi.fn(async (atc: unknown) => atc),
 }))
-vi.mock('@perawallet/wallet-core-config', () => {
-    const config = {
-        arc59: {
-            testnet: {
-                appId: 643020148n,
-                appAddress: 'TESTNET_APP_ADDRESS',
-            },
-            mainnet: {
-                appId: 2449590623n,
-                appAddress: 'MAINNET_APP_ADDRESS',
-            },
-        },
-    }
-    return {
-        config,
-        getArc59Config: (scope: { networkId: string }) =>
-            scope.networkId === 'mainnet'
-                ? config.arc59.mainnet
-                : config.arc59.testnet,
-    }
-})
+const arc59Apps = vi.hoisted(() => ({
+    testnet: { appId: 643020148n, appAddress: 'TESTNET_APP_ADDRESS' },
+    mainnet: { appId: 2449590623n, appAddress: 'MAINNET_APP_ADDRESS' },
+}))
+vi.mock('../../arc59-config', () => ({
+    getArc59Config: (scope: { networkId: string }) =>
+        scope.networkId === 'mainnet' ? arc59Apps.mainnet : arc59Apps.testnet,
+}))
 
 let mockParamsClaimAlgo: Mock
 let mockParamsClaim: Mock

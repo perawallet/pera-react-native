@@ -22,8 +22,9 @@ import { config } from '../main'
 import {
     PERA_SERVICES,
     configuredScopes,
-    getAlgorandChainConfig,
     getChainConfig,
+    getExplorerUrl,
+    isCompleteCustomNode,
     getPeraDeploymentConfig,
     getPeraServicesConfig,
     hasPeraBackend,
@@ -33,7 +34,7 @@ import {
     peraServicesFor,
     registerCustomNetworkSource,
     setPeraBackendSwitch,
-    type CustomNetworkEndpoints,
+    type CustomNodeValues,
     type PeraService,
 } from '../network-config'
 
@@ -47,13 +48,29 @@ const FIXTURE_MAINNET: ChainScope = {
     networkId: 'mainnet',
 }
 
-const SAVED_NODE: CustomNetworkEndpoints = {
-    algodUrl: 'http://10.0.0.5:4001',
-    indexerUrl: 'http://10.0.0.5:8980',
-    algodToken: 'a'.repeat(64),
-    indexerToken: 'b'.repeat(64),
-    genesisHash: 'MvoAmMBVQX32w2gqkfMKShsYCbYio8wyepw6Zk5CgOw=',
-    genesisId: 'dockernet-v1',
+const SAVED_NODE: CustomNodeValues = {
+    endpoints: {
+        algod: ['http://10.0.0.5:4001'],
+        indexer: ['http://10.0.0.5:8980'],
+    },
+    params: {
+        algodToken: 'a'.repeat(64),
+        indexerToken: 'b'.repeat(64),
+        genesisHash: 'MvoAmMBVQX32w2gqkfMKShsYCbYio8wyepw6Zk5CgOw=',
+        genesisId: 'dockernet-v1',
+    },
+}
+
+const EMPTY_NODE = {
+    endpoints: { algod: [], indexer: [] },
+    explorerUrl: '',
+    dispenserUrl: '',
+    params: {
+        genesisHash: '',
+        genesisId: '',
+        algodToken: '',
+        indexerToken: '',
+    },
 }
 
 const NO_PERA_SERVICES = {
@@ -82,65 +99,58 @@ afterEach(() => {
 })
 
 describe('getChainConfig', () => {
-    test('mainnet resolves its baked endpoints', () => {
-        expect(getChainConfig(algorandScope('mainnet'))).toStrictEqual({
-            algodUrl: config.mainnetAlgodUrl,
-            indexerUrl: config.mainnetIndexerUrl,
-            genesisHash: config.mainnetGenesisHash,
-            genesisId: 'mainnet-v1.0',
-            explorerUrl: config.mainnetExplorerUrl,
-            algodToken: config.algodApiKey,
-            indexerToken: config.indexerApiKey,
-            dispenserUrl: config.mainnetDispenserUrl,
-        })
-    })
-
-    test('testnet resolves its baked endpoints', () => {
-        expect(getChainConfig(algorandScope('testnet'))).toStrictEqual({
-            algodUrl: config.testnetAlgodUrl,
-            indexerUrl: config.testnetIndexerUrl,
-            genesisHash: config.testnetGenesisHash,
-            genesisId: 'testnet-v1.0',
-            explorerUrl: config.testnetExplorerUrl,
-            algodToken: config.algodApiKey,
-            indexerToken: config.indexerApiKey,
-            dispenserUrl: config.dispenserUrl,
-        })
-    })
+    test.each([
+        ['mainnet', 'mainnet-v1.0', config.mainnetDispenserUrl],
+        ['testnet', 'testnet-v1.0', 'https://lora.algokit.io/testnet/fund/'],
+    ] as const)(
+        '%s resolves its baked endpoints',
+        (network, genesisId, dispenserUrl) => {
+            expect(getChainConfig(algorandScope(network))).toStrictEqual({
+                endpoints: {
+                    algod: [config[`${network}AlgodUrl`]],
+                    indexer: [config[`${network}IndexerUrl`]],
+                },
+                explorerUrl: config[`${network}ExplorerUrl`],
+                dispenserUrl,
+                params: {
+                    genesisHash: config[`${network}GenesisHash`],
+                    genesisId,
+                    algodToken: config.algodApiKey,
+                    indexerToken: config.indexerApiKey,
+                },
+            })
+        },
+    )
 
     test('betanet resolves its public endpoints with no Pera token', () => {
         expect(getChainConfig(algorandScope('betanet'))).toStrictEqual({
-            algodUrl: config.betanetAlgodUrl,
-            indexerUrl: config.betanetIndexerUrl,
-            genesisHash: config.betanetGenesisHash,
-            genesisId: 'betanet-v1.0',
+            endpoints: {
+                algod: [config.betanetAlgodUrl],
+                indexer: [config.betanetIndexerUrl],
+            },
             explorerUrl: config.betanetExplorerUrl,
-            algodToken: '',
-            indexerToken: '',
             dispenserUrl: 'https://lora.algokit.io/betanet/fund/',
+            params: {
+                genesisHash: config.betanetGenesisHash,
+                genesisId: 'betanet-v1.0',
+                algodToken: '',
+                indexerToken: '',
+            },
         })
     })
 
     test('custom is the empty placeholder while no node is saved', () => {
-        expect(getChainConfig(algorandScope('custom'))).toStrictEqual({
-            algodUrl: '',
-            indexerUrl: '',
-            genesisHash: '',
-            genesisId: '',
-            explorerUrl: '',
-            algodToken: '',
-            indexerToken: '',
-            dispenserUrl: '',
-        })
+        expect(getChainConfig(algorandScope('custom'))).toStrictEqual(
+            EMPTY_NODE,
+        )
     })
 
     test('a saved custom node is laid over the placeholder, explorer and dispenser stay empty', () => {
         registerSavedCustomNode()
 
         expect(getChainConfig(algorandScope('custom'))).toStrictEqual({
+            ...EMPTY_NODE,
             ...SAVED_NODE,
-            explorerUrl: '',
-            dispenserUrl: '',
         })
     })
 
@@ -163,7 +173,9 @@ describe('getChainConfig', () => {
 
         unregister()
 
-        expect(getChainConfig(algorandScope('custom')).algodUrl).toBe('')
+        expect(getChainConfig(algorandScope('custom'))).toStrictEqual(
+            EMPTY_NODE,
+        )
     })
 
     test('a stale unregister leaves a newer source in place', () => {
@@ -172,8 +184,8 @@ describe('getChainConfig', () => {
 
         unregisterFirst()
 
-        expect(getChainConfig(algorandScope('custom')).algodUrl).toBe(
-            SAVED_NODE.algodUrl,
+        expect(getChainConfig(algorandScope('custom')).endpoints).toStrictEqual(
+            SAVED_NODE.endpoints,
         )
     })
 
@@ -196,40 +208,67 @@ describe('getChainConfig', () => {
 
     test('returns a copy, so a caller cannot change the table', () => {
         const scope = algorandScope('mainnet')
+        const first = getChainConfig(scope)
 
-        getChainConfig(scope).algodUrl = 'https://mutated.example'
+        ;(first.endpoints.algod as string[]).push('https://mutated.example')
+        first.explorerUrl = 'https://mutated.example'
 
-        expect(getChainConfig(scope).algodUrl).toBe(config.mainnetAlgodUrl)
+        expect(getChainConfig(scope).endpoints.algod).toStrictEqual([
+            config.mainnetAlgodUrl,
+        ])
+        expect(getChainConfig(scope).explorerUrl).toBe(
+            config.mainnetExplorerUrl,
+        )
     })
 })
 
-describe('getAlgorandChainConfig', () => {
-    test('serves the saved custom node too', () => {
+describe('getExplorerUrl', () => {
+    test("is the network's explorer", () => {
+        expect(getExplorerUrl(algorandScope('testnet'))).toBe(
+            config.testnetExplorerUrl,
+        )
+        expect(getExplorerUrl({ chainId: 'base', networkId: 'mainnet' })).toBe(
+            'https://basescan.org',
+        )
+    })
+
+    test('is undefined for a network with none, or one no row configures', () => {
         registerSavedCustomNode()
 
-        expect(getAlgorandChainConfig(algorandScope('custom'))).toMatchObject({
-            ...SAVED_NODE,
-            explorerUrl: '',
-            dispenserUrl: '',
-        })
-        expect(getPeraServicesConfig(algorandScope('custom'))).toStrictEqual(
-            NO_PERA_SERVICES,
-        )
+        expect(getExplorerUrl(algorandScope('custom'))).toBeUndefined()
+        expect(getExplorerUrl(FIXTURE_MAINNET)).toBeUndefined()
+    })
+})
+
+describe('isCompleteCustomNode', () => {
+    const saved = {
+        algodUrl: 'http://10.0.0.5:4001',
+        indexerUrl: 'http://10.0.0.5:8980',
+        genesisHash: 'hash',
+        genesisId: 'dockernet-v1',
+    }
+
+    test('accepts an entry with every required field, tokens or not', () => {
+        expect(isCompleteCustomNode('algorand', saved)).toBe(true)
+        expect(
+            isCompleteCustomNode('algorand', { ...saved, algodToken: 'a' }),
+        ).toBe(true)
     })
 
-    test('throws UnconfiguredScopeError for a network no row configures', () => {
-        expect(() => getAlgorandChainConfig(algorandScope('fnet'))).toThrow(
-            UnconfiguredScopeError,
-        )
+    test.each(Object.keys(saved))('rejects an entry without %s', field => {
+        const entry: Record<string, string> = { ...saved }
+        delete entry[field]
+
+        expect(isCompleteCustomNode('algorand', entry)).toBe(false)
     })
 
-    test('throws UnconfiguredScopeError for another chain', () => {
-        expect(() =>
-            getAlgorandChainConfig({
-                chainId: 'ethereum',
-                networkId: 'mainnet',
-            }),
-        ).toThrow(UnconfiguredScopeError)
+    test.each([null, undefined, 'node', 4])('rejects %j', value => {
+        expect(isCompleteCustomNode('algorand', value)).toBe(false)
+    })
+
+    test('is false for a chain that takes no custom node', () => {
+        expect(isCompleteCustomNode('ethereum', saved)).toBe(false)
+        expect(isCompleteCustomNode(FIXTURE_MAINNET.chainId, saved)).toBe(false)
     })
 })
 
@@ -455,6 +494,13 @@ const ETHEREUM_SEPOLIA: ChainScope = {
     networkId: 'sepolia',
 }
 
+const ethereumSepolia = (rpcUrls: string[]) => ({
+    endpoints: { rpc: rpcUrls },
+    explorerUrl: 'https://sepolia.etherscan.io',
+    dispenserUrl: '',
+    params: {},
+})
+
 describe('ethereum scopes', () => {
     afterEach(() => {
         vi.doUnmock('../main')
@@ -467,15 +513,11 @@ describe('ethereum scopes', () => {
             ethereumSepoliaRpcUrl: ['https://sepolia.rpc.example'],
         })
 
-        expect(
-            fresh({ chainId: 'ethereum', networkId: 'sepolia' }),
-        ).toStrictEqual({
-            rpcUrls: ['https://sepolia.rpc.example'],
-        })
-        expect(
-            fresh({ chainId: 'ethereum', networkId: 'mainnet' }),
-        ).toStrictEqual({
-            rpcUrls: ['https://mainnet.rpc.example'],
+        expect(fresh(ETHEREUM_SEPOLIA)).toStrictEqual(
+            ethereumSepolia(['https://sepolia.rpc.example']),
+        )
+        expect(fresh(ETHEREUM_MAINNET).endpoints).toStrictEqual({
+            rpc: ['https://mainnet.rpc.example'],
         })
     })
 
@@ -487,9 +529,9 @@ describe('ethereum scopes', () => {
         const unregister = register(() => SAVED_NODE)
 
         try {
-            expect(fresh(ETHEREUM_SEPOLIA)).toStrictEqual({
-                rpcUrls: ['https://sepolia.rpc.example'],
-            })
+            expect(fresh(ETHEREUM_SEPOLIA)).toStrictEqual(
+                ethereumSepolia(['https://sepolia.rpc.example']),
+            )
         } finally {
             unregister()
         }
@@ -503,26 +545,6 @@ describe('ethereum scopes', () => {
             })
 
         expect(() => fresh(ETHEREUM_SEPOLIA)).toThrow(FreshError)
-    })
-
-    test('getAlgorandChainConfig refuses an Ethereum scope', async () => {
-        const { getAlgorandChainConfig, UnconfiguredScopeError: FreshError } =
-            await withEthereumConfig({
-                ethereumMainnetRpcUrl: ['https://mainnet.rpc.example'],
-            })
-
-        expect(() => getAlgorandChainConfig(ETHEREUM_MAINNET)).toThrow(
-            FreshError,
-        )
-    })
-
-    test('getAlgorandChainConfig serves an Algorand scope', async () => {
-        const { getAlgorandChainConfig, config: fresh } =
-            await withEthereumConfig({})
-
-        expect(getAlgorandChainConfig(algorandScope('mainnet')).algodUrl).toBe(
-            fresh.mainnetAlgodUrl,
-        )
     })
 
     test('peraServicesFor reflects the configured list', async () => {
@@ -698,8 +720,8 @@ describe('a scope generated from the EVM table', () => {
                 baseSepoliaPeraServices: ['assets'],
             })
 
-        expect(fresh(BASE_SEPOLIA)).toStrictEqual({
-            rpcUrls: ['https://base-sepolia.rpc.example'],
+        expect(fresh(BASE_SEPOLIA).endpoints).toStrictEqual({
+            rpc: ['https://base-sepolia.rpc.example'],
         })
         expect(freshFor(BASE_SEPOLIA)).toStrictEqual(new Set(['assets']))
     })
@@ -712,11 +734,15 @@ describe('a scope generated from the EVM table', () => {
         expect(freshDeployment(BASE_MAINNET)).toBeUndefined()
     })
 
-    test('without an RPC URL is unconfigured', async () => {
-        const { getChainConfig: fresh, UnconfiguredScopeError: FreshError } =
-            await withEthereumConfig({ baseMainnetRpcUrl: [] })
+    test('without an RPC URL is unconfigured, and still has its explorer', async () => {
+        const {
+            getChainConfig: fresh,
+            getExplorerUrl: freshExplorer,
+            UnconfiguredScopeError: FreshError,
+        } = await withEthereumConfig({ baseMainnetRpcUrl: [] })
 
         expect(() => fresh(BASE_MAINNET)).toThrow(FreshError)
+        expect(freshExplorer(BASE_MAINNET)).toBe('https://basescan.org')
     })
 
     test("is served by its tier's deployment", async () => {
@@ -787,7 +813,7 @@ describe('chainEndpointsFor', () => {
         expect(chainEndpointsFor('ethereum')).toStrictEqual({})
     })
 
-    test('is empty for Algorand, whose node URLs come from getAlgorandChainConfig', async () => {
+    test('is empty for Algorand, which reads its own node on every request', async () => {
         const { chainEndpointsFor } = await withEthereumConfig({})
 
         expect(chainEndpointsFor('algorand')).toStrictEqual({})

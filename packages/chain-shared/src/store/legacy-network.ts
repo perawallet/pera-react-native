@@ -21,7 +21,7 @@ import {
     type NetworkId,
     type WalletMode,
 } from '@perawallet/wallet-core-chain-contract'
-import { isCustomNetworkConfig } from '@perawallet/wallet-core-config'
+import { isCompleteCustomNode } from '@perawallet/wallet-core-config'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 
@@ -74,7 +74,8 @@ export const isLegacyOverrideUsable = (
     (override !== CUSTOM_NETWORK_ID ||
         customNetworks.some(
             entry =>
-                entry.id === CUSTOM_NETWORK_ID && isCustomNetworkConfig(entry),
+                entry.id === CUSTOM_NETWORK_ID &&
+                isCompleteCustomNode(PRE_MODE_CHAIN_ID, entry),
         ))
 
 export const readLegacyCustomNetworks = (): unknown[] => {

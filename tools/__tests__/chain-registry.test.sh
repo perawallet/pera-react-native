@@ -114,8 +114,10 @@ done <<'ROWS'
 lanekeep/shared/chains.generated.ts fixturehex|Fixturehex
 lanekeep/shared/chains.generated.ts @perawallet/wallet-core-chain-fixture
 packages/config/src/chain-request-timeouts.generated.ts fixturehex:
-packages/config/src/scope-configs/scope-configs.generated.ts ...FIXTURE_SCOPE_CONFIGS
-packages/config/src/scope-configs/scope-configs.generated.ts fixturehex: FixtureChainConfig
+packages/chain-contract/src/models/chain-networks.generated.ts fixturehex:
+packages/config/src/scope-configs/scope-configs.generated.ts fixturehexMainRpcUrl:
+packages/config/src/scope-configs/scope-configs.generated.ts field: 'fixturehexTestRpcUrl'
+packages/config/src/scope-configs/scope-configs.generated.ts fixturehex: {
 packages/shared/src/utils/address-formats.generated.ts fixture: /fx
 packages/site-safety/src/address-formats.generated.ts fixture: {
 apps/mobile/src/bootstrap/chain-modules.generated.ts ...fixtureChainModules
@@ -127,14 +129,32 @@ turbo.json "FIXTUREHEX_*"
 apps/mobile/package.json "@perawallet/wallet-core-chain-fixture": "workspace:*"
 ROWS
 
+check "turbo.json gets no entry for env globalEnv already hashes" \
+    "0" "$(grep -c '"ALGORAND_\*"' "$EXTRA/turbo.json")"
+check "the network list carries no config" \
+    "0" "$(grep -c 'config' "$EXTRA/packages/chain-contract/src/models/chain-networks.generated.ts")"
+
 # $1 name, $2 function body returning the table's entries, with the descriptors,
-# the extra-family table, chainIdsOf and toChainPackage in scope. Prints the
-# table's path.
+# the extra-family table, chainIdsOf and toChainPackage in scope, plus
+# withNetworks(descriptor, chainId, edit), a package whose chain has each network
+# config passed through edit. Prints the table's path.
 table() {
     cat >"$WORK/$1.cjs" <<JS
 const { chainIdsOf, toChainPackage } = require('$TABLE')
 const table = require('$EXTRA_FAMILY').CHAIN_PACKAGES
 const ethereum = require('$ROOT_DIR/packages/chain-ethereum/chain-package.cjs')
+const algorand = require('$ROOT_DIR/packages/chain-algorand/chain-package.cjs')
+const withNetworks = (dir, descriptor, chainId, edit) => {
+    const chain = descriptor.chains[chainId]
+    const networks = chain.networks.map((network, index) => ({
+        ...network,
+        config: edit(network.config, index),
+    }))
+    return toChainPackage(dir, {
+        ...descriptor,
+        chains: { ...descriptor.chains, [chainId]: { ...chain, networks } },
+    })
+}
 module.exports = { CHAIN_PACKAGES: (() => { $2 })() }
 JS
     echo "$WORK/$1.cjs"
@@ -209,6 +229,123 @@ rejects "a duplicate family" "$(table twice "
 # Which unlisted folder gets named depends on the folder order.
 rejects "an unlisted package" "$(table unlisted "return [table[0]]")" \
     packages/chain- "/chain-package.cjs isn't listed in CHAIN_PACKAGE_DIRS"
+
+rejects "no home chain" "$(table homeless "
+    const { isHome, ...chain } = algorand.chains.algorand
+    return [
+        toChainPackage('chain-algorand', { ...algorand, chains: { algorand: chain } }),
+        table[1],
+    ]")" isHome
+rejects "two home chains" "$(table twohomes "
+    return [
+        table[0],
+        toChainPackage('chain-ethereum', {
+            ...ethereum,
+            chains: { ...ethereum.chains, base: { ...ethereum.chains.base, isHome: true } },
+        }),
+    ]")" isHome algorand base
+rejects "networks with different endpoint names" "$(table endpoints "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', (config, index) =>
+            index === 0 ? config : { ...config, endpoints: { other: {} } }),
+    ]")" base endpoint
+rejects "networks with different param names" "$(table params "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', (config, index) =>
+            index === 0 ? { ...config, params: { extra: 'x' } } : config),
+    ]")" base param
+rejects "a url with no fallback" "$(table fallbackless "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            explorerUrl: {},
+        })),
+    ]")" baseMainnetExplorerUrl fallback
+rejects "one key with two definitions" "$(table redefined "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', (config, index) => ({
+            ...config,
+            explorerUrl: { env: 'SHARED_URL', key: 'sharedUrl', fallback: 'https://a.example/' + index },
+        })),
+    ]")" sharedUrl
+rejects "several endpoints without a custom node" "$(table manyendpoints "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            endpoints: { ...config.endpoints, second: {} },
+        })),
+    ]")" base customNode
+
+rejects "Pera services without a deployment" "$(table undeployed "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            deployment: undefined,
+            peraServices: 'all',
+        })),
+    ]")" base peraServices deployment
+rejects "a fallback on an endpoint list" "$(table listfallback "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            endpoints: { rpc: { maxUrls: 2, fallback: 'https://rpc.example' } },
+        })),
+    ]")" base rpc fallback
+rejects "a custom node requiring an unknown field" "$(table unknownfield "
+    const chain = {
+        ...algorand.chains.algorand,
+        customNode: { requiredFields: ['algodURL'] },
+    }
+    return [
+        toChainPackage('chain-algorand', { ...algorand, chains: { algorand: chain } }),
+        table[1],
+    ]")" algorand requiredFields algodUrl
+rejects "a custom node requiring nothing" "$(table nofields "
+    const chain = { ...algorand.chains.algorand, customNode: { requiredFields: [] } }
+    return [
+        toChainPackage('chain-algorand', { ...algorand, chains: { algorand: chain } }),
+        table[1],
+    ]")" algorand requiredFields
+rejects "a deployment without Pera services" "$(table serviceless "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            peraServices: undefined,
+        })),
+    ]")" base deployment peraServices
+rejects "a list on a value that isn't an endpoint" "$(table listexplorer "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            explorerUrl: { maxUrls: 2, fallback: 'https://explorer.example' },
+        })),
+    ]")" baseMainnetExplorerUrl maxUrls
+# The build requires a key only of the first chain that declares it.
+rejects "a required key two chains share" "$(table sharedrequired "
+    const apiKey = { env: 'SHARED_KEY', key: 'sharedKey', isRequired: true }
+    const keyed = chainId => ({
+        ...ethereum.chains[chainId],
+        networks: ethereum.chains[chainId].networks.map(network => ({
+            ...network,
+            config: { ...network.config, params: { apiKey } },
+        })),
+    })
+    return [
+        table[0],
+        toChainPackage('chain-ethereum', {
+            ...ethereum,
+            chains: { ...ethereum.chains, ethereum: keyed('ethereum'), base: keyed('base') },
+        }),
+    ]")" sharedKey ethereum base
 
 if [ "$failures" -gt 0 ]; then
     echo "chain-registry: ${failures} failure(s)"

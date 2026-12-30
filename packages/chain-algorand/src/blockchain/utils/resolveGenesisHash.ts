@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { getChainConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '../../chain-config'
 import { algorandScope, type AlgorandNetworkId } from '../../network-id'
 
 /**
@@ -26,4 +26,4 @@ import { algorandScope, type AlgorandNetworkId } from '../../network-id'
  * a valid chain identity, so this fails closed.
  */
 export const getExpectedGenesisHash = (network: AlgorandNetworkId): string =>
-    getChainConfig(algorandScope(network)).genesisHash
+    getAlgorandChainConfig(algorandScope(network)).genesisHash

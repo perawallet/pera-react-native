@@ -25,6 +25,7 @@ const CODE_CHECKED_PACKAGES = [
     'background',
     'banners',
     'chain-shared',
+    'config',
     'connections',
     'currencies',
     'discover',
@@ -54,6 +55,9 @@ const PROSE_WORDS = new Set(
         word => !PLAIN_ENGLISH_WORDS.has(word),
     ),
 )
+
+// A support or product page may carry a chain's name in its path.
+const URL_LITERAL = /^(['"`])https?:\/\/\S*\1$/
 
 const PROSE_KINDS = new Set(['comment', 'jsx_text'])
 export const PROSE_CHECKED_PATH = new RegExp(
@@ -97,7 +101,8 @@ export default defineRule({
         pathMatches: [
             `**/packages/{${CHAIN_NEUTRAL_PACKAGES.join(',')}}/src/**`,
         ],
-        pathNotMatches: [...TEST_SUPPORT],
+        // A generated table holds what each chain package declares, as data.
+        pathNotMatches: [...TEST_SUPPORT, '**/*.generated.ts'],
     }),
     query: referencesQuery(CHAIN_TERMS_PATTERN),
     check(ctx, m) {
@@ -107,6 +112,7 @@ export default defineRule({
         if (isProse && !PROSE_CHECKED_PATH.test(ctx.filePath)) return
         const text = ownText(ctx, token)
         if (CONTRACT_TRAITS.has(text) || isRoundingCall(ctx, token)) return
+        if (URL_LITERAL.test(text)) return
         const excepted = exceptedWords(ctx.filePath)
         const word = chainTermsIn(text).find(
             term => !excepted.has(term) && (!isProse || PROSE_WORDS.has(term)),

@@ -42,14 +42,14 @@ const mockErrorToast = vi.fn()
 const {
     mockCanSignWith,
     mockUseAllAccounts,
-    mockGetArc59Config,
+    mockPeraDeploymentOf,
     mockSendScope,
     mockSelectedAccount,
     mockChainName,
 } = vi.hoisted(() => ({
     mockCanSignWith: vi.fn(),
     mockUseAllAccounts: vi.fn(),
-    mockGetArc59Config: vi.fn(),
+    mockPeraDeploymentOf: vi.fn(),
     mockSendScope: { value: { chainId: 'algorand', networkId: 'testnet' } },
     mockSelectedAccount: {
         value: {
@@ -94,7 +94,7 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-config', () => ({
-    getArc59Config: mockGetArc59Config,
+    peraDeploymentOf: mockPeraDeploymentOf,
 }))
 
 // Algorand routes opt-in sends through its send-flow adapter.
@@ -215,10 +215,7 @@ describe('useSelectDestinationScreen', () => {
             isError: false,
         })
 
-        mockGetArc59Config.mockReturnValue({
-            appId: 643_020_148n,
-            appAddress: 'APP_ADDRESS',
-        })
+        mockPeraDeploymentOf.mockReturnValue('developer')
     })
 
     it('navigates to ConfirmTransaction for ALGO sends', async () => {
@@ -394,11 +391,11 @@ describe('useSelectDestinationScreen', () => {
     })
 
     // ARC-59 needs the router contract + Pera backend; on networks without
-    // them (getArc59Config → null) the route is blocked with a toast instead
-    // of landing on a summary screen that can never load.
+    // them (peraDeploymentOf → undefined) the route is blocked with a toast
+    // instead of landing on a summary screen that can never load.
     describe('inbox unavailable on network', () => {
         it('blocks the inbox route with a toast for a local unsignable receiver', async () => {
-            mockGetArc59Config.mockReturnValue(null)
+            mockPeraDeploymentOf.mockReturnValue(undefined)
             mockUseAllAccounts.mockReturnValue([
                 {
                     chains: { algorand: { address: INTERNAL_WATCH_ADDR } },
@@ -427,7 +424,7 @@ describe('useSelectDestinationScreen', () => {
         })
 
         it('blocks the inbox route with a toast for an external receiver not opted in', async () => {
-            mockGetArc59Config.mockReturnValue(null)
+            mockPeraDeploymentOf.mockReturnValue(undefined)
             ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
                 data: { holdings: [] },
                 isFetching: false,

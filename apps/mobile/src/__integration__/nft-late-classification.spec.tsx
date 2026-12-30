@@ -63,7 +63,7 @@ import { NFT_TEST_ASSET, NFT_TEST_ASSET_ID } from './__fixtures__/assets'
 import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
 import {
-    getAlgorandChainConfig,
+    getChainConfig,
     getPeraServicesConfig,
 } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -195,7 +195,7 @@ describe('Flow: an NFT the backend classifies late still reaches the gallery', (
             // collectible.
             mockAssetItems({ items: { [NFT_TEST_ASSET_ID]: CLASSIFIED_ITEM } }),
             http.get(
-                `${getAlgorandChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const).indexerUrl}/v2/accounts/:address/assets`,
+                `${getChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const).endpoints.indexer?.[0]}/v2/accounts/:address/assets`,
                 () =>
                     HttpResponse.json({
                         'current-round': 30_000,

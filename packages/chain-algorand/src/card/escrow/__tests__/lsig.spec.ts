@@ -34,8 +34,8 @@ vi.mock('@perawallet/wallet-core-config', async () => ({
             cardAutoDrawTemplateHash: templateHash.value,
         }
     },
-    getAlgorandChainConfig,
 }))
+vi.mock('../../../chain-config', () => ({ getAlgorandChainConfig }))
 vi.mock('../../config', () => ({ algorandCardConfig }))
 vi.mock('../../../blockchain', async () => ({
     ...(await vi.importActual('../../../blockchain')),

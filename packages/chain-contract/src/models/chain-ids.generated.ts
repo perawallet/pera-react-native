@@ -24,3 +24,5 @@ export const CHAIN_IDS = [
 ] as const
 
 export const CHAIN_FAMILIES = ['algorand', 'evm'] as const
+
+export const DEFAULT_HOME_CHAIN_ID = 'algorand'

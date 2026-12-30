@@ -10,9 +10,9 @@
  limitations under the License
  */
 
-import { getArc59Config } from '@perawallet/wallet-core-config'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import { algorandScope, type AlgorandNetworkId } from '../../network-id'
+import { getArc59Config } from '../arc59-config'
 
 /**
  * The network's ARC-59 inbox config, or throw if the inbox app is not deployed

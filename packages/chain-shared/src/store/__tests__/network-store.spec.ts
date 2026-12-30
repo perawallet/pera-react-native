@@ -18,7 +18,7 @@ import {
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
+import type { CustomNodeConfig } from '../../custom-node'
 
 const registerStoreMock = vi.hoisted(() => vi.fn())
 
@@ -44,7 +44,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     }
 })
 
-const CONFIG: CustomNetworkConfig = {
+const CONFIG: CustomNodeConfig = {
     algodUrl: 'http://192.168.1.50:4001',
     algodToken: 'a'.repeat(64),
     indexerUrl: 'http://192.168.1.50:8980',
@@ -127,7 +127,7 @@ const networkOf = ({ useNetworkStore, selectChainNetworkId }: Store) =>
 const savedCustom = ({ useNetworkStore, selectCustomNetwork }: Store) =>
     selectCustomNetwork(useNetworkStore.getState(), ALGORAND, 'custom')
 
-const saveCustom = ({ useNetworkStore }: Store, config: CustomNetworkConfig) =>
+const saveCustom = ({ useNetworkStore }: Store, config: CustomNodeConfig) =>
     useNetworkStore
         .getState()
         .setCustomNetwork(ALGORAND, { ...config, id: 'custom' })
@@ -177,6 +177,21 @@ describe('chain-shared network-store', () => {
             expect(state.mode).toBe('developer')
             expect(savedCustom(store)).toMatchObject(CONFIG)
         })
+
+        test.each(['algodUrl', 'indexerUrl', 'genesisHash', 'genesisId'])(
+            'a v1 custom selection whose node has no %s is dropped',
+            async field => {
+                seedV1(
+                    'custom',
+                    legacyEnvelope({ ...CONFIG, [field]: undefined }),
+                )
+
+                const store = await loadStore()
+
+                expect(networkOf(store)).toBe('mainnet')
+                expect(store.useNetworkStore.getState().mode).toBe('live')
+            },
+        )
 
         test('a v1 custom selection with no legacy record falls back to the default', async () => {
             seedV1('custom')

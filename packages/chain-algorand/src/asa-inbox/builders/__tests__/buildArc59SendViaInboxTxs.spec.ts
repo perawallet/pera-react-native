@@ -16,7 +16,6 @@ import { decodeAddress } from 'algosdk'
 import { FeeAboveShownError } from '@perawallet/wallet-core-transactions'
 import { ReviewRequiredError } from '@perawallet/wallet-core-signing'
 import { buildArc59SendViaInboxTxs } from '../buildArc59SendViaInboxTxs'
-import { config } from '@perawallet/wallet-core-config'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import {
     populateAppCallResources,
@@ -28,28 +27,17 @@ vi.mock('@algorandfoundation/algokit-utils', () => ({
     // composer.build(), so buildGroup() resolves to the stub transactions.
     populateAppCallResources: vi.fn(async (atc: unknown) => atc),
 }))
-vi.mock('@perawallet/wallet-core-config', () => {
-    const config = {
-        arc59: {
-            testnet: {
-                appId: 643020148n,
-                appAddress: 'TESTNET_APP_ADDRESS',
-            },
-            mainnet: {
-                appId: 2449590623n,
-                appAddress: 'MAINNET_APP_ADDRESS',
-            },
-        },
-    }
-    return {
-        config,
-        getArc59Config: (scope: { networkId: string }) => {
-            if (scope.networkId === 'mainnet') return config.arc59.mainnet
-            if (scope.networkId === 'betanet') return null
-            return config.arc59.testnet
-        },
-    }
-})
+const arc59Apps = vi.hoisted(() => ({
+    testnet: { appId: 643020148n, appAddress: 'TESTNET_APP_ADDRESS' },
+    mainnet: { appId: 2449590623n, appAddress: 'MAINNET_APP_ADDRESS' },
+}))
+vi.mock('../../arc59-config', () => ({
+    getArc59Config: (scope: { networkId: string }) => {
+        if (scope.networkId === 'mainnet') return arc59Apps.mainnet
+        if (scope.networkId === 'betanet') return null
+        return arc59Apps.testnet
+    },
+}))
 
 // Track ARC59Client constructor calls and allow per-test instance configuration
 let arc59ClientConstructorArgs: unknown[] = []
@@ -163,7 +151,7 @@ describe('buildArc59SendViaInboxTxs', () => {
 
         expect(arc59ClientConstructorArgs[0]).toEqual(
             expect.objectContaining({
-                appId: config.arc59.testnet.appId,
+                appId: arc59Apps.testnet.appId,
             }),
         )
     })
@@ -175,7 +163,7 @@ describe('buildArc59SendViaInboxTxs', () => {
 
         expect(arc59ClientConstructorArgs[0]).toEqual(
             expect.objectContaining({
-                appId: config.arc59.mainnet.appId,
+                appId: arc59Apps.mainnet.appId,
             }),
         )
     })

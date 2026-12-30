@@ -179,28 +179,10 @@ append_config() {
   fi
 }
 
-# Algorand Node URLs
-append_config "MAINNET_ALGOD_URL" "mainnetAlgodUrl" "string"
-append_config "TESTNET_ALGOD_URL" "testnetAlgodUrl" "string"
-append_config "MAINNET_INDEXER_URL" "mainnetIndexerUrl" "string"
-append_config "TESTNET_INDEXER_URL" "testnetIndexerUrl" "string"
-append_config "MAINNET_GENESIS_HASH" "mainnetGenesisHash" "string"
-append_config "TESTNET_GENESIS_HASH" "testnetGenesisHash" "string"
-
-# Networks without a Pera backend (betanet). Chain endpoints only; their Pera
-# service traffic resolves to TestNet's via pera-service-fallback.ts.
-append_config "BETANET_ALGOD_URL" "betanetAlgodUrl" "string"
-append_config "BETANET_INDEXER_URL" "betanetIndexerUrl" "string"
-append_config "BETANET_GENESIS_HASH" "betanetGenesisHash" "string"
-append_config "BETANET_EXPLORER_URL" "betanetExplorerUrl" "string"
-append_config "MAINNET_DISPENSER_URL" "mainnetDispenserUrl" "string"
-
 # Backend URLs and API Keys
 append_config "MAINNET_BACKEND_URL" "mainnetBackendUrl" "string"
 append_config "TESTNET_BACKEND_URL" "testnetBackendUrl" "string"
 append_config "BACKEND_API_KEY" "backendAPIKey" "string"
-append_config "ALGOD_API_KEY" "algodApiKey" "string"
-append_config "INDEXER_API_KEY" "indexerApiKey" "string"
 
 # App Store ID (per-env: {PRODUCTION_,STAGING_}APP_STORE_APPLE_ID, aliased by setup-env-secrets.sh)
 append_config "APP_STORE_APPLE_ID" "appStoreAppID" "string"
@@ -238,10 +220,6 @@ append_config "BITRISE_GIT_TAG" "releaseTag" "string"
 # Incrementing CI build number, mirroring mobile's native build version.
 # Set by Bitrise; absent locally.
 append_config "BITRISE_BUILD_NUMBER" "appBuildNumber" "string"
-
-# Explorer URLs
-append_config "MAINNET_EXPLORER_URL" "mainnetExplorerUrl" "string"
-append_config "TESTNET_EXPLORER_URL" "testnetExplorerUrl" "string"
 
 # Base URLs
 append_config "BACKUP_BASE_URL" "backupBaseUrl" "string"

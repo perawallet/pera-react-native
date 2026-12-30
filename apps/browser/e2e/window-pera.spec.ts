@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import algosdk from 'algosdk'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getChainConfig } from '@perawallet/wallet-core-config'
 import { clickThroughPinPrompt, settlePinPrompt } from './pin-prompt'
 import {
     expectApprovalSurfaceUrl,
@@ -299,7 +299,7 @@ test('getAddresses returns the approved account', async () => {
 test('signTransactions opens the signing review and returns one signed transaction', async () => {
     const unsignedTxnB64 = buildUnsignedPaymentTxn(
         grantedAddress,
-        getAlgorandChainConfig({ chainId: 'algorand', networkId: 'mainnet' })
+        getChainConfig({ chainId: 'algorand', networkId: 'mainnet' }).params
             .genesisHash,
         'mainnet-v1.0',
     )

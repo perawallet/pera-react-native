@@ -18,7 +18,7 @@ import type {
     EVM_CHAIN_NETWORKS,
     EvmChainId,
 } from '../identity'
-import type evmNetworks from '../evm-networks.json'
+import type { CHAIN_NETWORKS } from '../chain-networks.generated'
 
 describe('ChainId', () => {
     it('stays a union of literals', () => {
@@ -31,7 +31,9 @@ describe('ChainId', () => {
 
 describe('EvmChainId', () => {
     it('keys the EVM network table', () => {
-        expectTypeOf<EvmChainId>().toEqualTypeOf<keyof typeof evmNetworks>()
+        expectTypeOf<EvmChainId>().toEqualTypeOf<
+            keyof typeof CHAIN_NETWORKS.evm
+        >()
         expectTypeOf<
             keyof typeof EVM_CHAIN_NETWORKS
         >().toEqualTypeOf<EvmChainId>()

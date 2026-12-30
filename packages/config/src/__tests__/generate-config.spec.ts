@@ -22,17 +22,9 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import {
-    EVM_CHAIN_NETWORKS,
-    type EvmChainId,
-} from '@perawallet/wallet-core-chain-contract'
+import { EVM_CHAIN_NETWORKS } from '@perawallet/wallet-core-chain-contract'
 
-import {
-    scopeConfigKeys,
-    getConfig,
-    overrideEnvironmentMap,
-    type Config,
-} from '../main'
+import { getConfig, overrideEnvironmentMap, type Config } from '../main'
 
 const SCRIPT = join(__dirname, '../../../../tools/dev/generate-config.sh')
 
@@ -42,7 +34,6 @@ type ChainPackage = {
     package: string
     networks: Record<string, ChainNetworkRow[]>
     mobileStubbedModules: string[]
-    scopeConfigFields: { name: string; isRequired: boolean }[]
 }
 
 type ChainScopeConfigKey = {
@@ -74,8 +65,6 @@ const TEST_CHAIN_PACKAGES = join(
     __dirname,
     '../../../../tools/dev/__tests__/fixtures/test-chain-packages.cjs',
 )
-
-const EVM_CHAIN_IDS = Object.keys(EVM_CHAIN_NETWORKS) as EvmChainId[]
 
 /**
  * Env var names the script's production guard refuses to leave unset, read out
@@ -156,6 +145,32 @@ describe('tools/dev/generate-config.sh', () => {
         throw new Error('expected generate-config.sh to exit non-zero')
     }
 
+    test("bakes a network's variables to its flat keys, and a shared one once", () => {
+        const output = run({
+            MAINNET_ALGOD_URL: 'https://algod.mainnet.example',
+            MAINNET_INDEXER_URL: 'https://indexer.mainnet.example',
+            MAINNET_GENESIS_HASH: 'mainnet-hash',
+            MAINNET_EXPLORER_URL: 'https://explorer.mainnet.example',
+            MAINNET_DISPENSER_URL: 'https://faucet.mainnet.example',
+            BETANET_ALGOD_URL: 'https://algod.betanet.example',
+            ALGOD_API_KEY: 'algod-key',
+            INDEXER_API_KEY: 'indexer-key',
+        })
+
+        for (const line of [
+            'mainnetAlgodUrl: "https://algod.mainnet.example"',
+            'mainnetIndexerUrl: "https://indexer.mainnet.example"',
+            'mainnetGenesisHash: "mainnet-hash"',
+            'mainnetExplorerUrl: "https://explorer.mainnet.example"',
+            'mainnetDispenserUrl: "https://faucet.mainnet.example"',
+            'betanetAlgodUrl: "https://algod.betanet.example"',
+            'algodApiKey: "algod-key"',
+            'indexerApiKey: "indexer-key"',
+        ]) {
+            expect(output.split(line)).toHaveLength(2)
+        }
+    })
+
     test('emits testnet genesis hash from TESTNET_GENESIS_HASH', () => {
         const output = run({ TESTNET_GENESIS_HASH: 'LOCALNETHASH=' })
         expect(output).toContain('testnetGenesisHash: "LOCALNETHASH="')
@@ -229,39 +244,6 @@ describe('tools/dev/generate-config.sh', () => {
         }
     })
 
-    test('names every EVM scope key as scopeConfigKeys does', () => {
-        const expected = EVM_CHAIN_IDS.flatMap(chainId =>
-            EVM_CHAIN_NETWORKS[chainId].networks.flatMap(network => {
-                const keys = scopeConfigKeys(chainId, network.id)
-                return [
-                    {
-                        chainId,
-                        field: 'rpcUrl',
-                        env: keys.rpcUrlEnv,
-                        key: keys.rpcUrl,
-                    },
-                    {
-                        chainId,
-                        field: 'peraServices',
-                        env: keys.peraServicesEnv,
-                        key: keys.peraServices,
-                    },
-                ]
-            }),
-        )
-
-        expect(
-            chainPackages
-                .chainPackageScopeConfigKeys()
-                .map(({ chainId, field, env, key }) => ({
-                    chainId,
-                    field,
-                    env,
-                    key,
-                })),
-        ).toEqual(expected)
-    })
-
     describe('validateChainPackages', () => {
         const testChainPackage = (
             name: string,
@@ -270,7 +252,6 @@ describe('tools/dev/generate-config.sh', () => {
             package: name,
             networks: { [chainId]: [{ id: 'mainnet', tier: 'mainnet' }] },
             mobileStubbedModules: [],
-            scopeConfigFields: [{ name: 'rpcUrl', isRequired: true }],
         })
 
         test('accepts the committed table', () => {
@@ -414,9 +395,6 @@ describe('tools/dev/generate-config.sh', () => {
                             'test-chain': [{ id: 'mainnet', tier: 'mainnet' }],
                         },
                         mobileStubbedModules: [],
-                        scopeConfigFields: [
-                            { name: 'rpcUrl', isRequired: true },
-                        ],
                     },
                 ])} }`,
             )

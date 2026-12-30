@@ -48,19 +48,19 @@ describe('shouldClearCustomCache', () => {
     })
 
     test('a host change on the SAME chain must not clear', () => {
-        expect(
-            shouldClearCustomCache(base, {
-                ...base,
-                algodUrl: 'http://b:4001',
-                indexerUrl: 'http://b:8980',
-            }),
-        ).toBe(false)
+        const rehosted = {
+            ...base,
+            algodUrl: 'http://b:4001',
+            indexerUrl: 'http://b:8980',
+        }
+
+        expect(shouldClearCustomCache(base, rehosted)).toBe(false)
     })
 
     test('a token change must not clear', () => {
-        expect(shouldClearCustomCache(base, { ...base, algodToken: 'x' })).toBe(
-            false,
-        )
+        const retokened = { ...base, algodToken: 'x' }
+
+        expect(shouldClearCustomCache(base, retokened)).toBe(false)
     })
 })
 

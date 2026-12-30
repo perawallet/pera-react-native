@@ -12,10 +12,8 @@
 
 import type { NetworkId } from '@perawallet/wallet-core-chain-contract'
 import type { NodeEndpointAdapter } from '@perawallet/wallet-core-chain-shared'
-import {
-    getAlgorandChainConfig,
-    UnconfiguredScopeError,
-} from '@perawallet/wallet-core-config'
+import { UnconfiguredScopeError } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '../chain-config'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 
 // Reports algod only: it is the node every Algorand request starts from, and

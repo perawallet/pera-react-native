@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getAlgorandChainConfig } from '../../chain-config'
 import {
     ARC0001_MAX_TXN_B64_LENGTH,
     Arc0001Error,
@@ -35,7 +36,6 @@ import {
 } from '../../__tests__/algorandAccounts'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { algorandDappRequestAdapter as adapter } from '../dappRequestAdapter'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 
 const signTxns = (txns: unknown) =>
     adapter.parseSigningParams('sign-transactions', { txns })

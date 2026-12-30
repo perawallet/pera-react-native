@@ -12,7 +12,7 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
+import type { CustomNetworkConfig } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import {
     customNodeAdapters,
     useNetworkStore,

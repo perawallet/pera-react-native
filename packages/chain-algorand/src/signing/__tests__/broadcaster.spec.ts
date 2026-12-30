@@ -24,6 +24,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { concatBytes } from '@perawallet/wallet-core-shared'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
+import { getAlgorandChainConfig } from '../../chain-config'
 import {
     mockAlgodPendingTransaction,
     mockAlgodStatus,
@@ -43,7 +44,6 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
 
 import { algorandBroadcasterAdapter } from '../broadcaster'
 import { signedAlgorandTransactionFromBytes } from '../signedTransactions'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 describe('algorandBroadcasterAdapter.submitTimeoutError', () => {

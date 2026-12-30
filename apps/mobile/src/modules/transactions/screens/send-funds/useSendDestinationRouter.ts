@@ -26,7 +26,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
-import { getArc59Config } from '@perawallet/wallet-core-config'
+import { peraDeploymentOf } from '@perawallet/wallet-core-config'
 import {
     sendFlowChainAdapters,
     transferChainAdapters,
@@ -115,7 +115,7 @@ export const useSendDestinationRouter = () => {
     // Pera-backed networks. Block the route up front instead of landing the
     // user on a summary screen that can never load.
     const routeToInbox = useCallback(() => {
-        if (!canUseAssetInbox || getArc59Config(scope) === null) {
+        if (!canUseAssetInbox || peraDeploymentOf(scope) === undefined) {
             sheetErrorToast(
                 t('send_funds.destination.inbox_unavailable_title'),
                 t('send_funds.destination.inbox_unavailable_body'),

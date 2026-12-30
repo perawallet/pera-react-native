@@ -26,4 +26,4 @@ export {
     setCustomNetwork,
     clearCustomNetwork,
 } from './store/custom-network'
-export type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
+export type { CustomNetworkConfig } from './store/custom-network'

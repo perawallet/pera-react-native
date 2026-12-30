@@ -33,7 +33,7 @@ import {
 } from './approval-surface'
 import algosdk from 'algosdk'
 import WalletConnect from '@perawallet/walletconnect'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getChainConfig } from '@perawallet/wallet-core-config'
 import { startFakeBridge } from './fixtures/fake-wc-bridge.mjs'
 import { skipPasskeyUnlockStep } from './passkey-unlock-step'
 
@@ -485,10 +485,10 @@ test.describe('offscreen ownership of a real WC v1 session (Task 11)', () => {
         // wallet's decoder has something genuine to decode. Its window is far
         // ahead of mainnet: a window already behind the chain is declined as
         // expired before any review opens.
-        const genesisHash = getAlgorandChainConfig({
+        const { genesisHash } = getChainConfig({
             chainId: 'algorand',
             networkId: 'mainnet',
-        }).genesisHash
+        }).params
         const suggestedParams = {
             fee: 1000n,
             minFee: 1000n,

@@ -51,7 +51,7 @@ import { GenesisHashMismatchError } from '@perawallet/wallet-core-signing'
 
 import { server } from '@test-utils/msw-server'
 import {
-    getAlgorandChainConfig,
+    getChainConfig,
     getPeraServicesConfig,
 } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -200,10 +200,10 @@ describe.each(FIXTURES)(
                 requested.some(url =>
                     matchesBase(
                         url,
-                        getAlgorandChainConfig({
+                        getChainConfig({
                             chainId: ALGORAND_CHAIN_ID,
                             networkId: 'testnet',
-                        } as const).algodUrl,
+                        } as const).endpoints.algod?.[0] ?? '',
                     ),
                 ),
             ).toBe(false)

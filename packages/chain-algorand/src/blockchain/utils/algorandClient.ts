@@ -11,8 +11,8 @@
  */
 
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { getAlgorandChainConfig } from '../../chain-config'
 // Side-effect import: registers the saved-node reader getChainConfig uses for `custom`.
 import '../store/custom-network'
 import { createTimeoutBoundedAlgorandClient } from './createAlgorandClient'

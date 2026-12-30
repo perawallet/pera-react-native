@@ -18,6 +18,7 @@ import {
     getConfig,
     overrideEnvironmentMap,
 } from '../main'
+import { CONFIG_FIELDS } from '../scope-configs/scope-configs.generated'
 
 describe('config/main', () => {
     describe('chains', () => {
@@ -182,6 +183,7 @@ describe('config/main', () => {
             'integrityCheckOrigin',
         )
         expect(overrideEnvironmentMap).not.toHaveProperty('stakingBaseUrl')
+        expect(overrideEnvironmentMap).not.toHaveProperty('stakingDefiUrl')
         expect(overrideEnvironmentMap).not.toHaveProperty('onrampBaseUrl')
     })
 
@@ -321,6 +323,12 @@ describe('config/main', () => {
                 ethereumSepoliaPeraServices: 'ETHEREUM_SEPOLIA_PERA_SERVICES',
             })
         })
+    })
+
+    test('maps every generated config field to its env var', () => {
+        for (const [key, field] of Object.entries(CONFIG_FIELDS)) {
+            expect(overrideEnvironmentMap).toHaveProperty(key, field.env)
+        }
     })
 
     test('keeps the web integrity flags off until their variables turn them on', () => {

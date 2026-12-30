@@ -14,11 +14,10 @@ import { z } from 'zod'
 import {
     CHAIN_CAPABILITIES,
     CHAIN_IDS,
-    EVM_CHAIN_NETWORKS,
+    DEFAULT_HOME_CHAIN_ID,
+    LEGACY_NETWORKS,
     type ChainId,
     type ChainSetupConfig,
-    type EvmChainId,
-    type NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     ONE_DAY,
@@ -29,97 +28,14 @@ import {
 } from './constants'
 import { CHAIN_REQUEST_TIMEOUTS } from './chain-request-timeouts.generated'
 import { generatedEnv } from './generated-env'
-import type { PeraService } from './pera-services'
-
-const csv = (value: string): string[] =>
-    value
-        .split(',')
-        .map(item => item.trim())
-        .filter(Boolean)
-
-/** The Pera services an EVM scope can list; the rest are Algorand-only. */
-export const EVM_PERA_SERVICES = [
-    'prices',
-    'assets',
-    'history',
-    'blockFollowing',
-    'nfts',
-    'contracts',
-    'simulations',
-    'approvals',
-    'tokenSearch',
-] as const satisfies readonly PeraService[]
-
-// The build bakes the list as one flat string; a missing or empty list means
-// the backend serves nothing for that scope.
-const evmPeraServicesSchema = z.preprocess(
-    value => (typeof value === 'string' ? csv(value) : value),
-    z.array(z.enum(EVM_PERA_SERVICES)),
-)
-
-// The build bakes the list as one comma string: the main node, then at most one
-// public fallback. Empty means the build ships no endpoint for the network.
-const evmRpcUrlsSchema = z.preprocess(
-    value => (typeof value === 'string' ? csv(value) : value),
-    z.array(z.url()).max(2),
-)
-
-export type ScopeConfigKeys<C extends ChainId = ChainId> = {
-    rpcUrl: `${C}${string}RpcUrl`
-    peraServices: `${C}${string}PeraServices`
-    rpcUrlEnv: string
-    peraServicesEnv: string
-}
-
-type EvmRpcUrlConfigKey = ScopeConfigKeys<EvmChainId>['rpcUrl']
-type EvmPeraServicesConfigKey = ScopeConfigKeys<EvmChainId>['peraServices']
-
-const pascalCase = (id: string): string =>
-    id
-        .split('-')
-        .map(part => part.charAt(0).toUpperCase() + part.slice(1))
-        .join('')
-
-/**
- * Must follow the naming tools/dev/chain-packages.cjs gives a chain package's
- * per-network fields, which the config generator and the browser allowlist
- * read; generate-config.spec pins both.
- */
-export const scopeConfigKeys = <C extends ChainId>(
-    chainId: C,
-    networkId: NetworkId,
-): ScopeConfigKeys<C> => {
-    const key = `${chainId}${pascalCase(networkId)}`
-    const env = `${chainId}_${networkId}`.toUpperCase().replaceAll('-', '_')
-    return {
-        rpcUrl: `${key}RpcUrl` as ScopeConfigKeys<C>['rpcUrl'],
-        peraServices:
-            `${key}PeraServices` as ScopeConfigKeys<C>['peraServices'],
-        rpcUrlEnv: `${env}_RPC_URL`,
-        peraServicesEnv: `${env}_PERA_SERVICES`,
-    }
-}
-
-const EVM_CHAIN_IDS = Object.keys(EVM_CHAIN_NETWORKS) as EvmChainId[]
-
-const EVM_SCOPE_CONFIG_KEYS: readonly ScopeConfigKeys<EvmChainId>[] =
-    EVM_CHAIN_IDS.flatMap(chainId =>
-        EVM_CHAIN_NETWORKS[chainId].networks.map(network =>
-            scopeConfigKeys(chainId, network.id),
-        ),
-    )
-
-// JSON-RPC endpoints: the main node, which may carry its provider's API key in
-// its URL, then a public fallback. Empty in builds that
-// don't ship the chain; generate-config.sh refuses a build whose CHAINS lists
-// a chain without every one of its networks' URLs.
-const evmConfigShape = Object.fromEntries(
-    EVM_SCOPE_CONFIG_KEYS.flatMap(keys => [
-        [keys.rpcUrl, evmRpcUrlsSchema],
-        [keys.peraServices, evmPeraServicesSchema],
-    ]),
-) as Record<EvmRpcUrlConfigKey, typeof evmRpcUrlsSchema> &
-    Record<EvmPeraServicesConfigKey, typeof evmPeraServicesSchema>
+import {
+    configFieldDefaults,
+    configFieldEnv,
+    configFieldShape,
+    csv,
+    type ConfigFields,
+    type ListConfigFieldKey,
+} from './scope-configs/fields'
 
 const chainSetupSchema = z.object({
     enabled: z.array(z.enum(CHAIN_IDS)).min(1),
@@ -147,28 +63,7 @@ export const configSchema = z
     .object({
         mainnetBackendUrl: z.url(),
         testnetBackendUrl: z.url(),
-        mainnetAlgodUrl: z.url(),
-        testnetAlgodUrl: z.url(),
-        mainnetIndexerUrl: z.url(),
-        testnetIndexerUrl: z.url(),
         backendAPIKey: z.string(),
-        algodApiKey: z.string(),
-        indexerApiKey: z.string(),
-        mainnetGenesisHash: z.string(),
-        testnetGenesisHash: z.string(),
-
-        mainnetExplorerUrl: z.url(),
-        testnetExplorerUrl: z.url(),
-
-        // Networks without a Pera backend. Chain endpoints only — their Pera
-        // service traffic has no Pera backend and fails typed (see createPeraClient).
-        betanetAlgodUrl: z.url(),
-        betanetIndexerUrl: z.url(),
-        betanetGenesisHash: z.string(),
-        betanetExplorerUrl: z.url(),
-        /** Per-network faucet. Empty for MainNet, which has none. */
-        mainnetDispenserUrl: z.string(),
-
         appStoreAppID: z.string(),
         playIntegrityCloudProjectNumber: z.string(),
 
@@ -211,7 +106,8 @@ export const configSchema = z
         // a production build without one fails in tools/dev/generate-config.sh.
         reownProjectId: z.string(),
 
-        ...evmConfigShape,
+        // Each chain's per-network values, as its package declares them.
+        ...configFieldShape,
 
         notificationRefreshTime: z.number().int(),
         remoteConfigRefreshTime: z.number().int(),
@@ -246,13 +142,12 @@ export const configSchema = z
         termsOfServiceUrl: z.url(),
         privacyPolicyUrl: z.url(),
         peraDemoDappUrl: z.url(),
-        dispenserUrl: z.url(),
 
         sendFundsFaqUrl: z.url(),
         assetInboxSupportUrl: z.url(),
         swapSupportUrl: z.url(),
         multisigSupportUrl: z.url(),
-        algorandDefiUrl: z.url(),
+        stakingDefiUrl: z.url(),
         asaVerificationUrl: z.url(),
         accountTypeSupportUrl: z.url(),
         quantumAccountSupportUrl: z.url(),
@@ -317,24 +212,13 @@ export const configSchema = z
         /** The chain the wallet's currency and totals are read on; `chains.enabled` must include it. */
         homeChainId: z.enum(CHAIN_IDS),
 
-        arc59: z.object({
-            testnet: z.object({
-                appId: z.bigint(),
-                appAddress: z.string(),
-            }),
-            mainnet: z.object({
-                appId: z.bigint(),
-                appAddress: z.string(),
-            }),
-        }),
-
         /**
-         * Deliberately NOT every Algorand network id: `custom` has no baked chain
-         * config, so no build-time value could make it valid — and defaulting to
-         * it would leave every endpoint `''` on first launch.
+         * Not every persisted network id: `custom` has no baked chain config,
+         * so defaulting to it would leave every endpoint empty on first launch.
          */
         defaultNetwork: z
-            .enum(['mainnet', 'testnet', 'betanet'])
+            .enum(LEGACY_NETWORKS)
+            .exclude(['custom'])
             .default('mainnet'),
 
         /** Build channel. Sourced from APP_ENV; defaults to development when unset. */
@@ -383,22 +267,15 @@ export const configSchema = z
         })
     })
 
-// zod drops the generated EVM fields from its inferred type: their keys are
-// template patterns, which only a mapped type keeps.
-type EvmScopeConfigFields = {
-    [Field in EvmRpcUrlConfigKey]: string[]
-} & {
-    [Field in EvmPeraServicesConfigKey]: (typeof EVM_PERA_SERVICES)[number][]
-}
-
-export type Config = z.infer<typeof configSchema> & EvmScopeConfigFields
-
-type ListField = EvmPeraServicesConfigKey | EvmRpcUrlConfigKey
+export type Config = z.infer<typeof configSchema> & ConfigFields
 
 // generate-config.sh bakes the list fields as flat strings the schema splits.
 type ConfigOverrides = Partial<
-    Omit<Config, 'discoverBaseUrl' | 'integrityCheckOrigin' | ListField> & {
-        [Field in ListField]: Config[Field] | string
+    Omit<
+        Config,
+        'discoverBaseUrl' | 'integrityCheckOrigin' | ListConfigFieldKey
+    > & {
+        [Field in ListConfigFieldKey]: Config[Field] | string
     }
 >
 
@@ -425,20 +302,14 @@ const productionConfig: Omit<
     Config,
     'discoverBaseUrl' | 'integrityCheckOrigin'
 > = {
-    mainnetAlgodUrl: 'https://mainnet-api.algonode.cloud',
-    testnetAlgodUrl: 'https://testnet-api.algonode.cloud',
-    mainnetIndexerUrl: 'https://mainnet-idx.algonode.cloud',
-    testnetIndexerUrl: 'https://testnet-idx.algonode.cloud',
-    mainnetGenesisHash: 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
-    testnetGenesisHash: 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=',
+    ...configFieldDefaults,
+
     mainnetBackendUrl: 'https://mainnet.staging.api.perawallet.app',
     testnetBackendUrl: 'https://testnet.staging.api.perawallet.app',
     // Injected at build time from the BACKEND_API_KEY env var via
     // tools/dev/generate-config.sh (bitrise secrets in CI, .env locally). Empty
     // here so no key literal ships in the open-source source tree.
     backendAPIKey: '',
-    algodApiKey: '',
-    indexerApiKey: '',
 
     appStoreAppID: '',
     playIntegrityCloudProjectNumber: '',
@@ -469,21 +340,7 @@ const productionConfig: Omit<
     firebaseVapidKey: '',
     sentryDsn: '',
     reownProjectId: '',
-    ...(Object.fromEntries(
-        EVM_SCOPE_CONFIG_KEYS.flatMap(keys => [
-            [keys.rpcUrl, []],
-            [keys.peraServices, []],
-        ]),
-    ) as Record<EvmRpcUrlConfigKey, string[]> &
-        Record<EvmPeraServicesConfigKey, (typeof EVM_PERA_SERVICES)[number][]>),
 
-    mainnetExplorerUrl: 'https://explorer.perawallet.app',
-    testnetExplorerUrl: 'https://testnet.explorer.perawallet.app',
-    betanetAlgodUrl: 'https://betanet-api.algonode.cloud',
-    betanetIndexerUrl: 'https://betanet-idx.algonode.cloud',
-    betanetGenesisHash: 'mFgazF+2uRS1tMiL9dsj01hJGySEmPN28B/TjjvpVW0=',
-    betanetExplorerUrl: 'https://lora.algokit.io/betanet',
-    mainnetDispenserUrl: '',
     onrampSupportEmail: 'support@xoswap.com',
     cardSupportEmail: 'support@baanx.com',
     backupBaseUrl: 'https://staging.backup.perawallet.app/',
@@ -499,8 +356,7 @@ const productionConfig: Omit<
         'https://support.perawallet.app/en/article/pera-swap-swapping-with-pera-1ep84ky/',
     multisigSupportUrl:
         'https://support.perawallet.app/en/article/introduction-to-joint-accounts-1j0dt2g/',
-    dispenserUrl: 'https://lora.algokit.io/testnet/fund/',
-    algorandDefiUrl: 'https://algorand.co/ecosystem/overview#defioverview',
+    stakingDefiUrl: 'https://algorand.co/ecosystem/overview#defioverview',
     asaVerificationUrl: 'https://explorer.perawallet.app/asa-verification/',
     accountTypeSupportUrl:
         'https://support.perawallet.app/en/article/create-a-new-algorand-account-on-pera-wallet-1ehbj11/',
@@ -579,21 +435,8 @@ const productionConfig: Omit<
     mainnetCardUsdcAssetId: '31566704',
     testnetCardUsdcAssetId: '10458941',
 
-    chains: { enabled: ['algorand'], capabilities: {} },
-    homeChainId: 'algorand',
-
-    arc59: {
-        testnet: {
-            appId: 643_020_148n,
-            appAddress:
-                'YIIC6GF4DUJYZTYTZ5UEOAXONUUKZRDFOTV4EKSGD5E7BYE6EE3IVPYEDQ',
-        },
-        mainnet: {
-            appId: 2_449_590_623n,
-            appAddress:
-                'EZRVNZFJGOUZC67FUMEC7ZMVP232TPICFTQCVZ6EQEIRRT3TIHSKZULRNI',
-        },
-    },
+    chains: { enabled: [DEFAULT_HOME_CHAIN_ID], capabilities: {} },
+    homeChainId: DEFAULT_HOME_CHAIN_ID,
 
     defaultNetwork: 'mainnet',
     appEnvironment: 'development',
@@ -603,18 +446,12 @@ const productionConfig: Omit<
 
 // A map of which environment variable (if any) to read config overrides from
 export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
-    mainnetAlgodUrl: 'MAINNET_ALGOD_URL',
-    testnetAlgodUrl: 'TESTNET_ALGOD_URL',
-    mainnetIndexerUrl: 'MAINNET_INDEXER_URL',
-    testnetIndexerUrl: 'TESTNET_INDEXER_URL',
-    mainnetGenesisHash: 'MAINNET_GENESIS_HASH',
-    testnetGenesisHash: 'TESTNET_GENESIS_HASH',
+    ...configFieldEnv,
+
     mainnetBackendUrl: 'MAINNET_BACKEND_URL',
     testnetBackendUrl: 'TESTNET_BACKEND_URL',
 
     backendAPIKey: 'BACKEND_API_KEY',
-    algodApiKey: 'ALGOD_API_KEY',
-    indexerApiKey: 'INDEXER_API_KEY',
 
     signingTransportTimeout: 'SIGNING_TRANSPORT_TIMEOUT',
 
@@ -636,20 +473,7 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     gaMeasurementApiSecret: 'GA_MEASUREMENT_API_SECRET',
     sentryDsn: 'SENTRY_DSN',
     reownProjectId: 'REOWN_PROJECT_ID',
-    ...Object.fromEntries(
-        EVM_SCOPE_CONFIG_KEYS.flatMap(keys => [
-            [keys.rpcUrl, keys.rpcUrlEnv],
-            [keys.peraServices, keys.peraServicesEnv],
-        ]),
-    ),
 
-    mainnetExplorerUrl: 'MAINNET_EXPLORER_URL',
-    testnetExplorerUrl: 'TESTNET_EXPLORER_URL',
-    betanetAlgodUrl: 'BETANET_ALGOD_URL',
-    betanetIndexerUrl: 'BETANET_INDEXER_URL',
-    betanetGenesisHash: 'BETANET_GENESIS_HASH',
-    betanetExplorerUrl: 'BETANET_EXPLORER_URL',
-    mainnetDispenserUrl: 'MAINNET_DISPENSER_URL',
     onrampSupportEmail: 'ONRAMP_SUPPORT_EMAIL',
     cardSupportEmail: 'CARD_SUPPORT_EMAIL',
     backupBaseUrl: 'BACKUP_BASE_URL',
@@ -661,7 +485,6 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     assetInboxSupportUrl: 'ASSET_INBOX_SUPPORT_URL',
     swapSupportUrl: 'SWAP_SUPPORT_URL',
     multisigSupportUrl: 'MULTISIG_SUPPORT_URL',
-    algorandDefiUrl: 'ALGORAND_DEFI_URL',
     asaVerificationUrl: 'ASA_VERIFICATION_URL',
     accountTypeSupportUrl: 'ACCOUNT_TYPE_SUPPORT_URL',
     quantumAccountSupportUrl: 'QUANTUM_ACCOUNT_SUPPORT_URL',
@@ -673,7 +496,6 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     rekeyToLedgerSupportUrl: 'REKEY_TO_LEDGER_SUPPORT_URL',
     undoRekeySupportUrl: 'UNDO_REKEY_SUPPORT_URL',
     peraCardLearnMoreUrl: 'PERA_CARD_LEARN_MORE_URL',
-    dispenserUrl: 'DISPENSER_URL',
 
     debugEnabled: 'DEBUG_ENABLED',
     webIntegrityMintEnabled: 'WEB_INTEGRITY_MINT_ENABLED',

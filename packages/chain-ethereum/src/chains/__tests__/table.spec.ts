@@ -103,6 +103,27 @@ describe('the EVM chain table', () => {
         expect(explorer.homeUrl?.('custom')).toBeUndefined()
     })
 
+    it.each([
+        ['ethereum', 'mainnet', 'https://etherscan.io'],
+        ['ethereum', 'sepolia', 'https://sepolia.etherscan.io'],
+        ['base', 'mainnet', 'https://basescan.org'],
+        ['base', 'sepolia', 'https://sepolia.basescan.org'],
+        ['bsc', 'mainnet', 'https://bscscan.com'],
+        ['bsc', 'testnet', 'https://testnet.bscscan.com'],
+        ['arbitrum', 'mainnet', 'https://arbiscan.io'],
+        ['arbitrum', 'sepolia', 'https://sepolia.arbiscan.io'],
+        ['avalanche', 'mainnet', 'https://snowtrace.io'],
+        ['avalanche', 'fuji', 'https://testnet.snowtrace.io'],
+        ['polygon', 'mainnet', 'https://polygonscan.com'],
+        ['polygon', 'amoy', 'https://amoy.polygonscan.com'],
+        ['optimism', 'mainnet', 'https://optimistic.etherscan.io'],
+        ['optimism', 'sepolia', 'https://sepolia-optimism.etherscan.io'],
+    ] as const)('links %s %s to %s', (chainId, networkId, explorerUrl) => {
+        const { explorer } = evmChainOf(chainId).descriptor
+
+        expect(explorer.homeUrl?.(networkId)).toBe(explorerUrl)
+    })
+
     it('builds each chain once, so its native asset keeps one identity', () => {
         expect(evmChainOf('base')).toBe(evmChainOf('base'))
         expect(evmChainOf('ethereum').nativeAsset).toBe(

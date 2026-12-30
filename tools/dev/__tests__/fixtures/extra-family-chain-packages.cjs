@@ -7,6 +7,11 @@ const {
     toChainPackage,
 } = require('../../chain-packages.cjs')
 
+const config = {
+    endpoints: { rpc: { isRequired: true, maxUrls: 2 } },
+    explorerUrl: 'https://explorer.fixture.example',
+}
+
 module.exports = {
     CHAIN_PACKAGES: [
         ...CHAIN_PACKAGES,
@@ -16,15 +21,15 @@ module.exports = {
                 fixturehex: {
                     position: CHAIN_PACKAGES.flatMap(chainIdsOf).length + 1,
                     networks: [
-                        { id: 'main', tier: 'mainnet' },
-                        { id: 'test', tier: 'testnet' },
+                        { id: 'main', tier: 'mainnet', config },
+                        { id: 'test', tier: 'testnet', config },
                     ],
                 },
             },
             isBuildGated: true,
             uiModule: 'fixture',
             uriSchemes: ['fixturehex'],
-            scopeConfigFields: [{ name: 'rpcUrl', isRequired: true }],
+            hasPartnerServices: false,
             requestTimeouts: { readMs: 10_000, submitMs: 30_000 },
             addressFormats: {
                 listed: { shape: /^fx[0-9a-f]{40}$/i, isCaseSensitive: false },

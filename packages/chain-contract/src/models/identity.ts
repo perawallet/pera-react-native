@@ -10,8 +10,12 @@
  limitations under the License
  */
 
-import { CHAIN_FAMILIES, CHAIN_IDS } from './chain-ids.generated'
-import evmNetworks from './evm-networks.json'
+import {
+    CHAIN_FAMILIES,
+    CHAIN_IDS,
+    DEFAULT_HOME_CHAIN_ID,
+} from './chain-ids.generated'
+import { CHAIN_NETWORKS } from './chain-networks.generated'
 import type { ChainFamilyUnion } from './family'
 
 /**
@@ -20,6 +24,9 @@ import type { ChainFamilyUnion } from './family'
  * fallback drops the last chain first, as the newest.
  */
 export { CHAIN_IDS }
+
+/** The chain every build ships and a new install starts on. */
+export { DEFAULT_HOME_CHAIN_ID }
 
 export type ChainId = (typeof CHAIN_IDS)[number]
 
@@ -42,12 +49,9 @@ const evmChainIdsOf = <T extends Partial<Record<ChainId, unknown>>>(
 ): readonly Extract<keyof T, ChainId>[] =>
     Object.keys(table) as unknown as readonly Extract<keyof T, ChainId>[]
 
-// Not annotated: the inferred literal union is what the emitted .d.ts keeps,
-// where a `keyof typeof evmNetworks` would leave an import of a JSON that
-// declaration emit never copies into dist.
-const EVM_CHAIN_IDS = evmChainIdsOf(evmNetworks)
+const EVM_CHAIN_IDS = evmChainIdsOf(CHAIN_NETWORKS.evm)
 
-/** The chains chain-ethereum serves: the keys of evm-networks.json. */
+/** The chains chain-ethereum serves, from its chain-package.cjs. */
 export type EvmChainId = (typeof EVM_CHAIN_IDS)[number]
 
 export type EvmNetworkIdentity = {
@@ -57,16 +61,9 @@ export type EvmNetworkIdentity = {
     readonly eip155ChainId: number
 }
 
-/**
- * Plain JSON so the config generator, Metro and the browser build read the same
- * networks the app registers, without importing a chain package.
- */
 export const EVM_CHAIN_NETWORKS: Readonly<
     Record<EvmChainId, { readonly networks: readonly EvmNetworkIdentity[] }>
-> = evmNetworks as Record<
-    EvmChainId,
-    { readonly networks: readonly EvmNetworkIdentity[] }
->
+> = CHAIN_NETWORKS.evm
 
 /**
  * Chain-local: lowercase letters, digits and `-` (see `isNetworkId`), so it

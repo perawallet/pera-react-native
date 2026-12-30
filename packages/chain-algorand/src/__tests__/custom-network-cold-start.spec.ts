@@ -28,8 +28,8 @@ const CONFIG = {
 const coldStartCustomChainConfig = async () => {
     vi.resetModules()
     await import('../register')
-    const { getChainConfig } = await import('@perawallet/wallet-core-config')
-    return getChainConfig({
+    const { getAlgorandChainConfig } = await import('../chain-config')
+    return getAlgorandChainConfig({
         chainId: ALGORAND_CHAIN_ID,
         networkId: 'custom',
     } as const)

@@ -44,7 +44,7 @@ export const StakingTypeRow = ({
     const handleDefiPress = () => {
         onClose()
         pushWebView({
-            url: config.algorandDefiUrl,
+            url: config.stakingDefiUrl,
         })
     }
 

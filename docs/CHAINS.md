@@ -154,7 +154,8 @@ chain first, and a contact's backup record is keyed on its first family.
 ## Home chain
 
 `homeChainId` in `packages/config/src/main.ts` names the chain currency and totals are read on, and app
-code reads it through `useHomeChainScope`. Config refuses to load when `CHAINS` leaves that chain out,
+code reads it through `useHomeChainScope`. It is the chain whose descriptor says `isHome`, and the
+generator refuses a repo with none or two. Config refuses to load when `CHAINS` leaves that chain out,
 so another chain never takes its place. It has no env variable, since it's the same in every channel.
 
 Registration order still decides an account's own chain (`accountChainIdOf` in
@@ -266,12 +267,14 @@ The build bakes these into `packages/config/src/generated-env.ts` through
 | `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id, or a list without the [home chain](#home-chain), at import.     |
 | `CHAIN_<ID>_CAPABILITIES`     | Comma list replacing the chain's build layer: exactly these capabilities are on, every other one is off.        | An unknown capability name, or at startup one the chain doesn't support.       |
 | `<CHAIN>_<NET>_RPC_URL`       | Comma list of an EVM network's JSON-RPC URLs: the main node, then at most one public fallback. No default.      | `CHAINS` lists the chain and any of its networks has no URL, or more than two. |
-| `<CHAIN>_<NET>_PERA_SERVICES` | Comma list of the Pera services the backend serves for the network. Empty means no Pera backend for that scope. | A service outside `EVM_PERA_SERVICES`.                                         |
+| `<CHAIN>_<NET>_PERA_SERVICES` | Comma list of the Pera services the backend serves for the network. Empty means no Pera backend for that scope. | A service the network's `peraServices.allowed` leaves out.                     |
 
-The per-network variable names come from the chain package table, `tools/dev/chain-packages.cjs`,
-which builds them from each package's `scopeConfigFields` and networks; EVM's networks are in
-`packages/chain-contract/src/models/evm-networks.json`. The build script reads the table, and `scopeConfigKeys` in `packages/config/src/main.ts` names the same keys for the app.
-`packages/config/README.md` covers the schema and how each CI channel sets `CHAINS`;
+Each network row in a descriptor has a `config`: its endpoints, explorer, dispenser and other values,
+each a fixed string or a value the build bakes and an env var can override. A baked variable is named
+`<CHAIN>_<NET>_<FIELD>` unless the descriptor spells the name out, as Algorand's unprefixed ones do.
+`tools/dev/chain-packages.cjs` resolves the names, the build script reads them from it, and the
+generator writes the same keys into `packages/config/src/scope-configs/scope-configs.generated.ts`,
+which is all config knows about any chain. `packages/config/README.md` covers the schema and how each CI channel sets `CHAINS`;
 `tools/__tests__/bitrise-chains.test.sh` pins the CI values. How the client fails over between RPC
 URLs, how they are checked before a build is signed, and which are pinned is in
 [Architecture: How a chain reaches its backends](ARCHITECTURE.md#how-a-chain-reaches-its-backends).
@@ -288,13 +291,13 @@ hyphenated id would bake its capability list under a key the app never reads. Th
 
 ## Adding an EVM chain
 
-Most EVM wiring reads `evm-networks.json` and the chain table, so the list is short.
+Most EVM wiring reads the descriptor's networks and the chain table, so the list is short.
 
-- [ ] `packages/chain-contract/src/models/evm-networks.json`: the chain's `position`, one past the
-      highest in any package, and its mainnet and testnet networks, each with its `tier` and
-      `eip155ChainId`. Then `pnpm generate:chain-registry`.
+- [ ] `packages/chain-ethereum/chain-package.cjs`: the chain's `position`, one past the highest in any
+      package, and its mainnet and testnet networks, each with its `eip155ChainId` and explorer URL.
+      Then `pnpm generate:chain-registry`.
 - [ ] `packages/chain-ethereum/src/chains/table.ts`: an `EvmChainRow` with native asset and SLIP-44
-      coin type, explorer per network, fee strategy, block time, finality, `enabledByDefault: false`,
+      coin type, explorer name, fee strategy, block time, finality, `enabledByDefault: false`,
       and any per-chain `capabilities` or `restrictions`. Update `src/chains/__tests__/table.spec.ts`
       and `src/__tests__/evm-chains.ts` where they enumerate rows.
 - [ ] `packages/chain-ethereum/src/signing/known-contracts.ts`: the mainnet's routers, Permit2, wrapped
@@ -338,7 +341,7 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] `packages/chain-<id>/chain-package.cjs`: the descriptor, whose fields are documented on
       `ChainPackageDescriptor` in `tools/dev/chain-packages.cjs`. It holds what the rest of the repo
       only repeats: chains with their `position` and networks, URI schemes, request timeouts, per-network
-      config fields, the address shapes the phishing list and the log redaction match, the SDKs only
+      config, the address shapes the phishing list and the log redaction match, the SDKs only
       this package may depend on and the words lint keeps out of chain-neutral packages.
 - [ ] `CHAIN_PACKAGE_DIRS` in `tools/dev/chain-packages.cjs`: append the folder name.
 - [ ] `pnpm generate:chain-registry`, then `pnpm install` for the dependency it adds.
@@ -371,11 +374,14 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 
 **Config and build**
 
-- [ ] `packages/config/src/scope-configs/<family>.ts`: `<Family>ChainConfig` and
-      `<FAMILY>_SCOPE_CONFIGS`, one row per chain and network.
-- [ ] `packages/config/src/main.ts`: the schema for any field the descriptor declares, and any
-      family-specific fields. `generate-config.sh` bakes `CHAIN_<ID>_CAPABILITIES` and every declared
-      field, and fails a build whose `CHAINS` lists the chain without a required one.
+- [ ] `packages/chain-<id>/chain-package.cjs`: a `config` on every network row, `hasPartnerServices`,
+      and `customNode` if the chain takes a user's node. Config reads the generated table, so it needs
+      no edit. `generate-config.sh` bakes `CHAIN_<ID>_CAPABILITIES` and every baked value, and fails a
+      build whose `CHAINS` lists the chain without a required one.
+- [ ] The package reads its own endpoints: `chainEndpointsFor` lists them under the chain's one
+      endpoint name, through `ChainContext`. A chain with `customNode` calls `getChainConfig` on every
+      request instead, as `packages/chain-algorand/src/chain-config.ts` does, and may name several
+      endpoints. Explorer links use `getExplorerUrl`, which answers for a network with no endpoint.
 
 **App wiring**
 

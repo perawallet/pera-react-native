@@ -4,23 +4,147 @@
 
 // @ts-check
 
+// One credential for both Pera-facing networks. Betanet's tokens stay fixed and
+// empty: its hosts are third party, so our keys can't go there.
+const ALGOD_TOKEN = { env: 'ALGOD_API_KEY', key: 'algodApiKey' }
+const INDEXER_TOKEN = { env: 'INDEXER_API_KEY', key: 'indexerApiKey' }
+
 /** @type {import('../../tools/dev/chain-packages.cjs').ChainPackageDescriptor} */
 module.exports = {
     family: 'algorand',
     chains: {
         algorand: {
             position: 1,
+            isHome: true,
+            customNode: {
+                requiredFields: [
+                    'algodUrl',
+                    'indexerUrl',
+                    'genesisHash',
+                    'genesisId',
+                ],
+            },
             networks: [
-                { id: 'mainnet', tier: 'mainnet' },
-                { id: 'testnet', tier: 'testnet' },
-                { id: 'betanet', tier: 'testnet' },
+                {
+                    id: 'mainnet',
+                    tier: 'mainnet',
+                    config: {
+                        endpoints: {
+                            algod: {
+                                env: 'MAINNET_ALGOD_URL',
+                                key: 'mainnetAlgodUrl',
+                                fallback: 'https://mainnet-api.algonode.cloud',
+                            },
+                            indexer: {
+                                env: 'MAINNET_INDEXER_URL',
+                                key: 'mainnetIndexerUrl',
+                                fallback: 'https://mainnet-idx.algonode.cloud',
+                            },
+                        },
+                        explorerUrl: {
+                            env: 'MAINNET_EXPLORER_URL',
+                            key: 'mainnetExplorerUrl',
+                            fallback: 'https://explorer.perawallet.app',
+                        },
+                        // Empty by default: MainNet has no faucet.
+                        dispenserUrl: {
+                            env: 'MAINNET_DISPENSER_URL',
+                            key: 'mainnetDispenserUrl',
+                        },
+                        params: {
+                            genesisHash: {
+                                env: 'MAINNET_GENESIS_HASH',
+                                key: 'mainnetGenesisHash',
+                                fallback:
+                                    'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
+                            },
+                            genesisId: 'mainnet-v1.0',
+                            algodToken: ALGOD_TOKEN,
+                            indexerToken: INDEXER_TOKEN,
+                        },
+                        deployment: 'live',
+                        peraServices: 'all',
+                    },
+                },
+                {
+                    id: 'testnet',
+                    tier: 'testnet',
+                    config: {
+                        endpoints: {
+                            algod: {
+                                env: 'TESTNET_ALGOD_URL',
+                                key: 'testnetAlgodUrl',
+                                fallback: 'https://testnet-api.algonode.cloud',
+                            },
+                            indexer: {
+                                env: 'TESTNET_INDEXER_URL',
+                                key: 'testnetIndexerUrl',
+                                fallback: 'https://testnet-idx.algonode.cloud',
+                            },
+                        },
+                        explorerUrl: {
+                            env: 'TESTNET_EXPLORER_URL',
+                            key: 'testnetExplorerUrl',
+                            fallback: 'https://testnet.explorer.perawallet.app',
+                        },
+                        dispenserUrl: 'https://lora.algokit.io/testnet/fund/',
+                        params: {
+                            genesisHash: {
+                                env: 'TESTNET_GENESIS_HASH',
+                                key: 'testnetGenesisHash',
+                                fallback:
+                                    'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=',
+                            },
+                            genesisId: 'testnet-v1.0',
+                            algodToken: ALGOD_TOKEN,
+                            indexerToken: INDEXER_TOKEN,
+                        },
+                        deployment: 'developer',
+                        peraServices: 'all',
+                    },
+                },
+                {
+                    id: 'betanet',
+                    tier: 'testnet',
+                    config: {
+                        endpoints: {
+                            algod: {
+                                env: 'BETANET_ALGOD_URL',
+                                key: 'betanetAlgodUrl',
+                                fallback: 'https://betanet-api.algonode.cloud',
+                            },
+                            indexer: {
+                                env: 'BETANET_INDEXER_URL',
+                                key: 'betanetIndexerUrl',
+                                fallback: 'https://betanet-idx.algonode.cloud',
+                            },
+                        },
+                        explorerUrl: {
+                            env: 'BETANET_EXPLORER_URL',
+                            key: 'betanetExplorerUrl',
+                            fallback: 'https://lora.algokit.io/betanet',
+                        },
+                        dispenserUrl: 'https://lora.algokit.io/betanet/fund/',
+                        params: {
+                            genesisHash: {
+                                env: 'BETANET_GENESIS_HASH',
+                                key: 'betanetGenesisHash',
+                                fallback:
+                                    'mFgazF+2uRS1tMiL9dsj01hJGySEmPN28B/TjjvpVW0=',
+                            },
+                            genesisId: 'betanet-v1.0',
+                            algodToken: '',
+                            indexerToken: '',
+                        },
+                    },
+                },
             ],
         },
     },
+    hasPartnerServices: true,
     isBuildGated: false,
     uiModule: 'algorand',
     uriSchemes: ['algorand'],
-    scopeConfigFields: [],
     requestTimeouts: { readMs: 10_000, submitMs: 30_000 },
     addressFormats: {
         listed: { shape: /^[a-z2-7]{58}$/i, isCaseSensitive: false },

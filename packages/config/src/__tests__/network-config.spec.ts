@@ -19,8 +19,7 @@ import {
 import { config } from '../main'
 import {
     configuredScopes,
-    getAlgorandChainConfig,
-    getArc59Config,
+    getChainConfig,
     getIframeOrigins,
     getPeraServicesConfig,
     hasPeraBackend,
@@ -32,62 +31,28 @@ const algorand = (networkId: NetworkId): ChainScope => ({
 })
 
 describe('network-config', () => {
-    test('mainnet carries its chain endpoints and live Pera services', () => {
-        const scope = algorand('mainnet')
+    test.each([
+        ['mainnet', 'mainnet'],
+        ['testnet', 'testnet'],
+    ] as const)(
+        "%s carries its chain endpoints and its deployment's Pera services",
+        (network, tier) => {
+            const scope = algorand(network)
 
-        expect(getAlgorandChainConfig(scope)).toEqual({
-            algodUrl: config.mainnetAlgodUrl,
-            indexerUrl: config.mainnetIndexerUrl,
-            genesisHash: config.mainnetGenesisHash,
-            genesisId: 'mainnet-v1.0',
-            explorerUrl: config.mainnetExplorerUrl,
-            algodToken: config.algodApiKey,
-            indexerToken: config.indexerApiKey,
-            dispenserUrl: config.mainnetDispenserUrl,
-        })
-        expect(getPeraServicesConfig(scope)).toEqual({
-            backendUrl: config.mainnetBackendUrl,
-            bidaliBaseUrl: config.mainnetBidaliBaseUrl,
-            bidaliApiKey: config.mainnetBidaliApiKey,
-            baanxBaseUrl: config.mainnetBaanxBaseUrl,
-            baanxClientKey: config.mainnetBaanxClientKey,
-            baanxTenantId: config.mainnetBaanxTenantId,
-        })
-    })
-
-    test('testnet carries its chain endpoints and developer Pera services', () => {
-        const scope = algorand('testnet')
-
-        expect(getAlgorandChainConfig(scope)).toEqual({
-            algodUrl: config.testnetAlgodUrl,
-            indexerUrl: config.testnetIndexerUrl,
-            genesisHash: config.testnetGenesisHash,
-            genesisId: 'testnet-v1.0',
-            explorerUrl: config.testnetExplorerUrl,
-            algodToken: config.algodApiKey,
-            indexerToken: config.indexerApiKey,
-            dispenserUrl: config.dispenserUrl,
-        })
-        expect(getPeraServicesConfig(scope)).toEqual({
-            backendUrl: config.testnetBackendUrl,
-            bidaliBaseUrl: config.testnetBidaliBaseUrl,
-            bidaliApiKey: config.testnetBidaliApiKey,
-            baanxBaseUrl: config.testnetBaanxBaseUrl,
-            baanxClientKey: config.testnetBaanxClientKey,
-            baanxTenantId: config.testnetBaanxTenantId,
-        })
-    })
-
-    test('custom carries no baked chain config', () => {
-        const custom = getAlgorandChainConfig(algorand('custom'))
-
-        expect(custom.algodUrl).toBe('')
-        expect(custom.indexerUrl).toBe('')
-        expect(custom.genesisHash).toBe('')
-        expect(custom.genesisId).toBe('')
-        expect(custom.explorerUrl).toBe('')
-        expect(custom.dispenserUrl).toBe('')
-    })
+            expect(getChainConfig(scope).endpoints).toEqual({
+                algod: [config[`${tier}AlgodUrl`]],
+                indexer: [config[`${tier}IndexerUrl`]],
+            })
+            expect(getPeraServicesConfig(scope)).toEqual({
+                backendUrl: config[`${tier}BackendUrl`],
+                bidaliBaseUrl: config[`${tier}BidaliBaseUrl`],
+                bidaliApiKey: config[`${tier}BidaliApiKey`],
+                baanxBaseUrl: config[`${tier}BaanxBaseUrl`],
+                baanxClientKey: config[`${tier}BaanxClientKey`],
+                baanxTenantId: config[`${tier}BaanxTenantId`],
+            })
+        },
+    )
 
     test('hasPeraBackend is true only where a Pera backend is deployed', () => {
         expect(hasPeraBackend(algorand('mainnet'))).toBe(true)
@@ -124,20 +89,13 @@ describe('network-config', () => {
         }
     })
 
-    test('chain truth is untouched by the Pera-services change', () => {
-        // Guards the one thing that must NOT go empty alongside the services.
-        const betanet = getAlgorandChainConfig(algorand('betanet'))
+    test('betanet keeps its chain identity though it has no Pera services', () => {
+        const { endpoints, params } = getChainConfig(algorand('betanet'))
 
-        expect(betanet.algodUrl).not.toBe('')
-        expect(betanet.genesisHash).not.toBe('')
-    })
-
-    test('betanet keeps its pinned chain identity', () => {
-        const betanet = getAlgorandChainConfig(algorand('betanet'))
-
-        expect(betanet.genesisHash).toBe(config.betanetGenesisHash)
-        expect(betanet.genesisId).toBe('betanet-v1.0')
-        expect(betanet.genesisHash).not.toBe(config.testnetGenesisHash)
+        expect(endpoints.algod).toHaveLength(1)
+        expect(params.genesisHash).toBe(config.betanetGenesisHash)
+        expect(params.genesisId).toBe('betanet-v1.0')
+        expect(params.genesisHash).not.toBe(config.testnetGenesisHash)
     })
 
     test('betanet and custom carry no algod/indexer token, even with a real key configured', async () => {
@@ -161,64 +119,26 @@ describe('network-config', () => {
             }
         })
 
-        const { getAlgorandChainConfig: freshChainConfig } =
+        const { getChainConfig: freshChainConfig } =
             await import('../network-config')
 
         // The mock took effect: mainnet correctly uses the real key.
-        expect(freshChainConfig(algorand('mainnet')).algodToken).toBe(
-            'REAL_PERA_ALGOD_SECRET',
-        )
+        for (const network of ['mainnet', 'testnet']) {
+            expect(freshChainConfig(algorand(network)).params).toMatchObject({
+                algodToken: 'REAL_PERA_ALGOD_SECRET',
+                indexerToken: 'REAL_PERA_INDEXER_SECRET',
+            })
+        }
         // betanet/custom must not, even though the same real secret is
         // configured for the process.
         for (const network of ['betanet', 'custom']) {
-            expect(freshChainConfig(algorand(network)).algodToken).toBe('')
-            expect(freshChainConfig(algorand(network)).indexerToken).toBe('')
+            expect(freshChainConfig(algorand(network)).params).toMatchObject({
+                algodToken: '',
+                indexerToken: '',
+            })
         }
 
         vi.doUnmock('../main')
-    })
-})
-
-describe('getArc59Config', () => {
-    test('returns the inbox app of Algorand MainNet and TestNet', () => {
-        expect(getArc59Config(algorand('mainnet'))).toEqual(
-            config.arc59.mainnet,
-        )
-        expect(getArc59Config(algorand('testnet'))).toEqual(
-            config.arc59.testnet,
-        )
-    })
-
-    test('is null where the inbox app is not deployed', () => {
-        // TestNet's app id aimed at another chain would fail opaquely.
-        expect(getArc59Config(algorand('betanet'))).toBeNull()
-        expect(getArc59Config(algorand('custom'))).toBeNull()
-        expect(
-            getArc59Config({ chainId: 'ethereum', networkId: 'mainnet' }),
-        ).toBeNull()
-    })
-})
-
-describe('Algorand genesis', () => {
-    test('returns the canonical genesis hashes', () => {
-        expect(getAlgorandChainConfig(algorand('mainnet')).genesisHash).toBe(
-            'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
-        )
-        expect(getAlgorandChainConfig(algorand('testnet')).genesisHash).toBe(
-            'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=',
-        )
-    })
-
-    test('returns the canonical genesis ids', () => {
-        expect(getAlgorandChainConfig(algorand('mainnet')).genesisId).toBe(
-            'mainnet-v1.0',
-        )
-        expect(getAlgorandChainConfig(algorand('testnet')).genesisId).toBe(
-            'testnet-v1.0',
-        )
-        expect(getAlgorandChainConfig(algorand('betanet')).genesisId).toBe(
-            'betanet-v1.0',
-        )
     })
 })
 

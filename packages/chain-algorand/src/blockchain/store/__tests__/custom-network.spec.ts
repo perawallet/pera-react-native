@@ -11,7 +11,7 @@
  */
 
 import { describe, test, expect, vi } from 'vitest'
-import type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
+import type { CustomNetworkConfig } from '../custom-network'
 
 const registerCustomNetworkSourceMock = vi.hoisted(() => vi.fn())
 
@@ -53,6 +53,19 @@ describe('Algorand custom network', () => {
         expect(
             useNetworkStore.getState().customNetworksByChain.algorand,
         ).toEqual([{ ...CONFIG, id: 'custom' }])
+    })
+
+    test('accepts a node with or without tokens, and no other shape', async () => {
+        const { isCustomNetworkConfig } = await load()
+
+        expect(isCustomNetworkConfig(CONFIG)).toBe(true)
+        expect(
+            isCustomNetworkConfig({ ...CONFIG, algodToken: undefined }),
+        ).toBe(true)
+        expect(isCustomNetworkConfig({ ...CONFIG, genesisId: undefined })).toBe(
+            false,
+        )
+        expect(isCustomNetworkConfig(null)).toBe(false)
     })
 
     test('ignores a saved node missing a required field', async () => {
@@ -113,12 +126,16 @@ describe('Algorand custom network', () => {
             expect(
                 source({ chainId: 'algorand', networkId: 'custom' }),
             ).toEqual({
-                algodUrl: CONFIG.algodUrl,
-                indexerUrl: CONFIG.indexerUrl,
-                algodToken: CONFIG.algodToken,
-                indexerToken: '',
-                genesisHash: CONFIG.genesisHash,
-                genesisId: CONFIG.genesisId,
+                endpoints: {
+                    algod: [CONFIG.algodUrl],
+                    indexer: [CONFIG.indexerUrl],
+                },
+                params: {
+                    genesisHash: CONFIG.genesisHash,
+                    genesisId: CONFIG.genesisId,
+                    algodToken: CONFIG.algodToken,
+                    indexerToken: '',
+                },
             })
         })
     })

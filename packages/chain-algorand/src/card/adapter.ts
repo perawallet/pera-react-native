@@ -11,6 +11,7 @@
  */
 
 import { isValidAddress } from 'algosdk'
+import { getAlgorandChainConfig } from '../chain-config'
 import { toUnsignedAlgorandTransactions } from '../signing/unsignedTransaction'
 import { toAlgodError } from '../blockchain'
 import { FeeDelegationUnavailableError } from '../fee-delegation/errors'
@@ -23,7 +24,6 @@ import {
     CardEscrowNotConfiguredError,
     type CardChainAdapter,
 } from '@perawallet/wallet-core-card'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { algorandAuthority } from '../accounts/authority'
 import {
     algorandAddressOf,

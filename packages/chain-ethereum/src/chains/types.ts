@@ -43,7 +43,6 @@ export type EvmChainRow = {
         slip44: string
     }
     explorerName: string
-    explorerBase: Readonly<Record<NetworkId, string>>
     fee: EvmFeeStrategy
     /**
      * `eth_estimateGas` folds the L1 data fee into gas, as gas the L1 cost

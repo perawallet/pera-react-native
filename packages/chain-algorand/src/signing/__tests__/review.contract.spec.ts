@@ -16,6 +16,7 @@ import {
     TransactionType,
     type Address,
 } from 'algosdk'
+import { getAlgorandChainConfig } from '../../chain-config'
 import { standaloneAccount } from '../../__tests__/algorandAccounts'
 import { decodeFromBase64 } from '@perawallet/wallet-core-shared'
 import type { SignableGroup } from '@perawallet/wallet-core-signing'
@@ -28,7 +29,6 @@ import {
     makeTestAddress,
     makeTestPaymentTx,
 } from './transactions'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 const WALLET = makeTestAddress(1)

@@ -2,9 +2,8 @@
 // Every chain package the app ships, each described by its own
 // chain-package.cjs. The build reads from it the mobile entry modules Metro
 // swaps for their `.stub.ts` twins and the per-network config keys
-// generate-config.sh bakes (packages/config's scopeConfigKeys must name the same
-// keys; generate-config.spec pins the two), and generate-chain-registry.mjs
-// writes every file that repeats the chain list.
+// generate-config.sh bakes, and generate-chain-registry.mjs writes every file
+// that repeats the chain list or a network's config.
 //
 // Run directly, it prints one line per entry for generate-config.sh:
 //   chain <chainId> <CAPABILITIES_ENV> <capabilitiesKey>
@@ -17,21 +16,62 @@
 const path = require('path')
 
 /**
- * @typedef {{ id: string, tier: string } & Record<string, unknown>} ChainNetworkRow
- * @typedef {{ name: string, isRequired: boolean }} ScopeConfigField
- *   `name` is camelCase. A required field's env must be set in any build whose
- *   CHAINS lists the chain.
+ * @typedef {{
+ *   env?: string,
+ *   key?: string,
+ *   fallback?: string,
+ *   isRequired?: boolean,
+ *   maxUrls?: number,
+ * }} BakedValue
+ *   A value an env var can override. `env` and `key` default to
+ *   `<CHAIN>_<NET>_<FIELD>` and `<chain><Net><Field>`, where the field of an
+ *   endpoint `rpc` is `rpcUrl`. A required value's env must be set in any build
+ *   whose CHAINS lists the chain, so two chains can't share one. `maxUrls` is
+ *   for endpoints: one taking over one URL is a comma list and has no fallback,
+ *   while a single URL needs one.
+ * @typedef {string | BakedValue} ConfigValue a fixed string, or a baked one
+ * @typedef {{
+ *   endpoints: Readonly<Record<string, ConfigValue>>,
+ *   explorerUrl: ConfigValue,
+ *   dispenserUrl?: ConfigValue,
+ *   params?: Readonly<Record<string, ConfigValue>>,
+ *   deployment?: 'live' | 'developer',
+ *   peraServices?: 'all' | { allowed: readonly string[] },
+ * }} NetworkConfig
+ *   `deployment` is the Pera deployment serving the network's chain data.
+ *   It goes together with `peraServices`, which is every service or an env list
+ *   drawn from `allowed`.
+ * @typedef {{ id: string, tier: string, config: NetworkConfig } & Record<string, unknown>} ChainNetworkRow
+ * @typedef {{
+ *   env: string,
+ *   key: string,
+ *   kind: 'url' | 'urls' | 'text' | 'services',
+ *   fallback: string,
+ *   isRequired: boolean,
+ *   maxUrls?: number,
+ *   allowed?: readonly string[],
+ * }} ConfigField
+ * @typedef {{
+ *   endpoints: Readonly<Record<string, string | ConfigField>>,
+ *   explorerUrl: string | ConfigField,
+ *   dispenserUrl: string | ConfigField,
+ *   params: Readonly<Record<string, string | ConfigField>>,
+ *   deployment: 'live' | 'developer' | undefined,
+ *   peraServices: 'all' | 'none' | ConfigField,
+ * }} ResolvedNetworkConfig
  * @typedef {{
  *   family: string,
  *   chains: Readonly<Record<string, {
  *     position: number,
+ *     isHome?: true,
+ *     customNode?: { requiredFields: readonly string[] },
  *     networks: readonly ChainNetworkRow[],
  *   }>>,
  *   modulesExport?: string,
  *   isBuildGated: boolean,
  *   uiModule: string,
  *   uriSchemes: readonly string[],
- *   scopeConfigFields: readonly ScopeConfigField[],
+ *   hasPartnerServices: boolean,
  *   requestTimeouts: { readMs: number, submitMs: number },
  *   addressFormats: {
  *     listed: { shape: RegExp, isCaseSensitive: boolean },
@@ -41,7 +81,11 @@ const path = require('path')
  *   lintTerms: Readonly<Record<string, string>>,
  * }} ChainPackageDescriptor
  *   What a package's chain-package.cjs exports. `position` is the chain's place
- *   in CHAIN_IDS, from 1. `modulesExport` names the package export holding a
+ *   in CHAIN_IDS, from 1. `isHome` marks the one chain a build can't leave out.
+ *   `customNode` gives the chain a `custom` network holding a node the user
+ *   saves, usable once it has every `requiredFields` name, each an
+ *   `<endpoint>Url` or a param. `hasPartnerServices`
+ *   says whether Bidali and Baanx serve its chains. `modulesExport` names the package export holding a
  *   chain id to module map; without it the package exports one `chainModule`.
  *   Metro stubs a build-gated package out of a build whose CHAINS lists none of
  *   its chains. `uiModule` is a folder under apps/mobile/src/modules. Only the
@@ -135,26 +179,132 @@ const chainPackageCapabilityConfigKeys = (packages = CHAIN_PACKAGES) =>
         })),
     )
 
+/** @param {string} endpoint */
+const endpointField = endpoint => `${endpoint}Url`
+
 /**
+ * A network's config with every part present and every baked value named.
+ *
+ * @param {string} chainId
+ * @param {ChainNetworkRow} network
+ * @returns {ResolvedNetworkConfig}
+ */
+const resolveNetworkConfig = (chainId, network) => {
+    const {
+        endpoints,
+        explorerUrl,
+        dispenserUrl = '',
+        params = {},
+        deployment,
+        peraServices,
+    } = network.config
+
+    /**
+     * @param {string} field camelCase
+     * @param {BakedValue} value
+     * @param {ConfigField['kind']} kind
+     * @returns {ConfigField}
+     */
+    const named = (field, value, kind) => ({
+        env:
+            value.env ??
+            `${envName(chainId)}_${envName(network.id)}_${snakeCase(field)}`,
+        key:
+            value.key ??
+            `${chainId}${pascalCase(network.id)}${capitalize(field)}`,
+        kind,
+        fallback: value.fallback ?? '',
+        isRequired: value.isRequired ?? false,
+        ...(value.maxUrls !== undefined && { maxUrls: value.maxUrls }),
+    })
+    /** @param {string} field @param {ConfigValue} value @param {ConfigField['kind']} kind */
+    const resolved = (field, value, kind) =>
+        typeof value === 'string' ? value : named(field, value, kind)
+
+    return {
+        endpoints: Object.fromEntries(
+            Object.entries(endpoints).map(([name, value]) => {
+                const isList =
+                    typeof value !== 'string' && (value.maxUrls ?? 1) > 1
+                return [
+                    name,
+                    resolved(
+                        endpointField(name),
+                        value,
+                        isList ? 'urls' : 'url',
+                    ),
+                ]
+            }),
+        ),
+        explorerUrl: resolved('explorerUrl', explorerUrl, 'url'),
+        dispenserUrl: resolved('dispenserUrl', dispenserUrl, 'text'),
+        params: Object.fromEntries(
+            Object.entries(params).map(([name, value]) => [
+                name,
+                resolved(name, value, 'text'),
+            ]),
+        ),
+        deployment,
+        peraServices:
+            typeof peraServices === 'object'
+                ? {
+                      ...named('peraServices', {}, 'services'),
+                      allowed: peraServices.allowed,
+                  }
+                : (peraServices ?? 'none'),
+    }
+}
+
+/**
+ * @param {string} chainId
+ * @param {ChainNetworkRow} network
+ * @returns {[string, ConfigField][]} each baked value with its field name
+ */
+const bakedFields = (chainId, network) => {
+    const config = resolveNetworkConfig(chainId, network)
+    const values = /** @type {[string, string | ConfigField][]} */ ([
+        ...Object.entries(config.endpoints).map(([name, value]) => [
+            endpointField(name),
+            value,
+        ]),
+        ['explorerUrl', config.explorerUrl],
+        ['dispenserUrl', config.dispenserUrl],
+        ...Object.entries(config.params),
+        ['peraServices', config.peraServices],
+    ])
+    return /** @type {[string, ConfigField][]} */ (
+        values.filter(([, value]) => typeof value !== 'string')
+    )
+}
+
+/**
+ * Each key once: a value two networks share, such as an API key, is listed
+ * under the first.
+ *
  * @param {readonly ChainPackage[]} [packages]
  * @returns {ChainScopeConfigKey[]}
  */
-const chainPackageScopeConfigKeys = (packages = CHAIN_PACKAGES) =>
-    packages.flatMap(chainPackage =>
+const chainPackageScopeConfigKeys = (packages = CHAIN_PACKAGES) => {
+    const keys = packages.flatMap(chainPackage =>
         chainIdsOf(chainPackage).flatMap(chainId =>
             chainPackage.networks[chainId].flatMap(network =>
-                chainPackage.scopeConfigFields.map(field => ({
-                    package: chainPackage.package,
-                    chainId,
-                    network,
-                    field: field.name,
-                    env: `${envName(chainId)}_${envName(network.id)}_${snakeCase(field.name)}`,
-                    key: `${chainId}${pascalCase(network.id)}${capitalize(field.name)}`,
-                    isRequired: field.isRequired,
-                })),
+                bakedFields(chainId, network).map(
+                    ([field, { env, key, isRequired }]) => ({
+                        package: chainPackage.package,
+                        chainId,
+                        network,
+                        field,
+                        env,
+                        key,
+                        isRequired,
+                    }),
+                ),
             ),
         ),
     )
+    const listed = new Set()
+    return keys.filter(({ key }) => !listed.has(key) && listed.add(key))
+}
 
 /**
  * Throws on a name the table lacks, so a renamed package fails its callers
@@ -249,6 +399,7 @@ module.exports = {
     CHAIN_PACKAGES,
     CHAIN_PACKAGE_DIRS,
     EVM_CHAIN_PACKAGE,
+    bakedFields,
     chainIdsOf,
     chainPackageCapabilityConfigKeys,
     chainPackageFieldConfigKeys,
@@ -256,6 +407,7 @@ module.exports = {
     chainPackageScopeConfigKeys,
     chainUriSchemes,
     loadChainPackages,
+    resolveNetworkConfig,
     toChainPackage,
     validateChainPackages,
 }

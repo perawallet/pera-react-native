@@ -156,21 +156,6 @@ const ALLOWED: readonly Allowed[] = [
         reason: "Opt-out is bound to the account's own chain; compares a holding's chain with it, never a named chain.",
     },
     {
-        file: 'packages/config/src/network-config.ts',
-        text: 'row.scope.chainId === scope.chainId',
-        reason: "Compares a table row's scope against whichever scope the caller passes, never a named chain.",
-    },
-    {
-        file: 'packages/config/src/scope-configs/algorand.ts',
-        text: "'algorand'",
-        reason: "Algorand's own rows of the build's endpoint table; every family writes its rows in its own file.",
-    },
-    {
-        file: 'packages/config/src/main.ts',
-        text: "'algorand'",
-        reason: "The chain a build enables when its environment names none, and the wallet's home chain.",
-    },
-    {
         file: 'apps/mobile/src/modules/assets/components/holdings/AssetActionButtons/useAssetActionButtons.ts',
         text: 'useSwapScope(account ?? null)?.chainId === chainId',
         reason: "Checks the account's swap scope lands on whichever asset chain the caller passes, never a named chain.",

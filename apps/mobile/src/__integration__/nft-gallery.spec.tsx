@@ -63,7 +63,7 @@ import {
 } from './__fixtures__/assets'
 import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 const MAINNET_SCOPE = {
@@ -180,7 +180,7 @@ describe('Flow: NFT gallery hook (useAccountNfts)', () => {
         // first.
         server.use(
             http.get(
-                `${getAlgorandChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const).indexerUrl}/v2/accounts/:address/assets`,
+                `${getChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const).endpoints.indexer?.[0]}/v2/accounts/:address/assets`,
                 () =>
                     HttpResponse.json({
                         'current-round': 30_000,
@@ -240,7 +240,7 @@ describe('Flow: NFT gallery hook (useAccountNfts)', () => {
         // [2, 3, 1], the old sink behavior gave [1, 2, 3].
         server.use(
             http.get(
-                `${getAlgorandChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const).indexerUrl}/v2/accounts/:address/assets`,
+                `${getChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const).endpoints.indexer?.[0]}/v2/accounts/:address/assets`,
                 () =>
                     HttpResponse.json({
                         'current-round': 30_000,
