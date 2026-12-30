@@ -17,6 +17,8 @@ import {
     passkeyMainKeyId,
 } from '@perawallet/wallet-extension-provider'
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
+import { KeyManagementError } from '../errors'
+import { entropyChildIdOf } from '../utils'
 
 export { PASSKEY_MAIN_KEY_SCHEME, passkeyMainKeyId }
 
@@ -51,3 +53,27 @@ export const generatePasskeyMainKey = (
             id: passkeyMainKeyId(seedKeyId),
         },
     })
+
+/** The device's passkey main key, minted from `seedKeyId`'s entropy child if there is none. */
+export const ensurePasskeyMainKey = async (
+    keyStore: KeyStoreAPI,
+    seedKeyId: KeyId,
+): Promise<KeyId> => {
+    const existing = findPasskeyMainKey()
+    if (existing) return existing.id
+
+    // The BIP39 entropy child, never the XHD root: `generateDP256Main`
+    // PBKDF2s the parent's stored bytes as-is, and the 96-byte extended
+    // root is not what the passkey hierarchy is defined against.
+    const entropyChildId = entropyChildIdOf(
+        seedKeyId,
+        getKeystoreStore().state.keys,
+    )
+    if (!entropyChildId) {
+        throw new KeyManagementError(
+            `Seed ${seedKeyId} has no entropy child to derive a passkey main key from`,
+        )
+    }
+
+    return generatePasskeyMainKey(keyStore, seedKeyId, entropyChildId)
+}
