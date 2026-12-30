@@ -189,6 +189,24 @@ export const transactionPlannerContractTests = (
                 expect(signed.isPartiallySigned).toBe(true)
             })
 
+            it('fills a later slot while an earlier one stays empty', async () => {
+                const planner = makePlanner()
+                const [, later] = await signAll(
+                    planner.plan(partial().transaction),
+                )
+
+                const signed = await planner.assemble(partial().transaction, [
+                    later,
+                ])
+
+                expect(partial().signaturesIn(signed)).toEqual([
+                    null,
+                    expect.any(Uint8Array),
+                    null,
+                ])
+                expect(signed.isPartiallySigned).toBe(true)
+            })
+
             it('plans only the slots a received transaction still misses, numbered from 0', async () => {
                 const planner = makePlanner()
                 const planned = planner.plan(partial().transaction)

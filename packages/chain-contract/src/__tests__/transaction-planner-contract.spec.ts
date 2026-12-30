@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { describe, expect, it } from 'vitest'
 import { transactionPlannerContractTests } from './transaction-planner-contract'
 import {
     FIXTURE_CHAIN_ID,
@@ -35,6 +36,12 @@ const fixtureTransaction = (payload: unknown): UnsignedTransaction => ({
     chainData: { family: 'evm' },
 })
 
+const cosignedTransaction = fixtureTransaction({
+    signer: SIGNER,
+    cosigners: COSIGNERS,
+    body: 'pay 5',
+} satisfies FixturePayload)
+
 transactionPlannerContractTests(() => fixturePlanner, {
     transaction: fixtureTransaction({
         signer: SIGNER,
@@ -53,15 +60,23 @@ transactionPlannerContractTests(() => fixturePlanner, {
         ),
     stranger: `fx${'cd'.repeat(20)}`,
     partialSigning: {
-        transaction: fixtureTransaction({
-            signer: SIGNER,
-            cosigners: COSIGNERS,
-            body: 'pay 5',
-        } satisfies FixturePayload),
+        transaction: cosignedTransaction,
         receive: signed => fixtureTransaction(readFixtureSigned(signed)),
         signaturesIn: signed =>
             readFixtureSigned(signed).signatures.map(
                 signature => signature && new Uint8Array(signature),
             ),
     },
+})
+
+describe('fixture planner', () => {
+    it('gives no id to a transaction its first signer has not signed', async () => {
+        const [, cosigner] = fixturePlanner.plan(cosignedTransaction)
+
+        const signed = await fixturePlanner.assemble(cosignedTransaction, [
+            { ...cosigner, bytes: new Uint8Array([1]) },
+        ])
+
+        expect(signed.id).toBe('')
+    })
 })

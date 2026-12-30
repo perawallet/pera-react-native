@@ -164,6 +164,16 @@ describe('a partly signed transaction', () => {
         },
     )
 
+    it('is found in a merged result that has holes', async () => {
+        registerFakeBroadcaster()
+        const merged: SignedTransaction[] = []
+        merged[1] = partly
+
+        await expect(
+            submitAndAutoRefresh(SCOPE, merged),
+        ).rejects.toBeInstanceOf(TransportError)
+    })
+
     it('is told apart from a complete one, which goes through with its arguments unchanged', async () => {
         const { adapter, send } = registerWithSend()
         const result = resultOf('signed-transactions', [complete])
