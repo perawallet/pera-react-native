@@ -10,48 +10,13 @@
  limitations under the License
  */
 
-import { bottomSheetNotifier } from '@components/core'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
-import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
-import {
-    nameServiceOf,
-    verifyNameAddress,
-    type NameAddressVerification,
-    type NameServiceId,
-} from '@perawallet/wallet-core-names'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useChainNameWhenMultiChain } from '@hooks/useChainNameWhenMultiChain'
-import { useLanguage } from '@hooks/useLanguage'
-import { useToast } from '@hooks/useToast'
-import { NAME_EXPIRED_COPY, NAME_SERVICE_COPY } from '@utils/nameServiceCopy'
-import { useCallback, useEffect, useState, useRef } from 'react'
+import { useNameVerification } from '@hooks/useNameVerification'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import { useSendDestinationRouter } from '../useSendDestinationRouter'
-
-const refusalKeys = (
-    service: NameServiceId,
-    verdict: Exclude<NameAddressVerification, 'verified'>,
-): { titleKey: I18nKey; bodyKey: I18nKey } => {
-    const copy = NAME_SERVICE_COPY[service]
-    switch (verdict) {
-        case 'mismatch': {
-            return {
-                titleKey: copy.mismatchTitleKey,
-                bodyKey: copy.mismatchBodyKey,
-            }
-        }
-        case 'expired': {
-            return NAME_EXPIRED_COPY
-        }
-        case 'unavailable': {
-            return {
-                titleKey: copy.unavailableTitleKey,
-                bodyKey: copy.unavailableBodyKey,
-            }
-        }
-    }
-}
 
 export const useSelectDestinationScreen = () => {
     const { destination, prefilledDestination, setDestination } = useSendFunds()
@@ -116,44 +81,15 @@ export const useSelectDestinationScreen = () => {
         ? addressOn(selectedAccount, scope)
         : undefined
     const chainBadgeName = useChainNameWhenMultiChain(scope.chainId)
-    const { errorToast } = useToast()
-    const { t } = useLanguage()
-    const [isVerifyingName, setIsVerifyingName] = useState(false)
-    const verificationRef = useRef<Nullable<AbortController>>(null)
-    useEffect(() => () => verificationRef.current?.abort(), [])
+    const { verifyName, isVerifyingName } = useNameVerification(scope)
 
     const verifyThenResolve = useCallback(
         async (address: string, name: string) => {
-            verificationRef.current?.abort()
-            const controller = new AbortController()
-            verificationRef.current = controller
-            setIsVerifyingName(true)
-            try {
-                const verification = await verifyNameAddress({
-                    name,
-                    address,
-                    scope,
-                    signal: controller.signal,
-                })
-                if (verification === 'verified') {
-                    void resolveDestination(address)
-                    return
-                }
-                const { titleKey, bodyKey } = refusalKeys(
-                    nameServiceOf(scope),
-                    verification,
-                )
-                errorToast(t(titleKey, { name }), t(bodyKey, { name }), {
-                    notifier: bottomSheetNotifier.current ?? undefined,
-                })
-            } catch (error) {
-                if (controller.signal.aborted) return
-                throw error
-            } finally {
-                if (!controller.signal.aborted) setIsVerifyingName(false)
+            if (await verifyName(name, address)) {
+                void resolveDestination(address)
             }
         },
-        [scope, resolveDestination, errorToast, t],
+        [verifyName, resolveDestination],
     )
 
     const handleSelected = useCallback(

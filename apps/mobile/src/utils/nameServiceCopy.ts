@@ -11,7 +11,10 @@
  */
 
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
-import type { NameServiceId } from '@perawallet/wallet-core-names'
+import type {
+    NameAddressVerification,
+    NameServiceId,
+} from '@perawallet/wallet-core-names'
 
 export type NameServiceCopy = {
     resultsTitleKey: I18nKey
@@ -53,11 +56,45 @@ export const NAME_SERVICE_COPY: Readonly<
     },
 }
 
-/** No service's own: what to do about a lapsed name is the same everywhere. */
-export const NAME_EXPIRED_COPY: Readonly<{
+export type NameRefusalCopy = Readonly<{
     titleKey: I18nKey
     bodyKey: I18nKey
-}> = {
+}>
+
+/** No service's own: what to do about a lapsed name is the same everywhere. */
+export const NAME_EXPIRED_COPY: NameRefusalCopy = {
     titleKey: i18nKey('send_funds.destination.name_expired_title'),
     bodyKey: i18nKey('send_funds.destination.name_expired_body'),
+}
+
+/** For an address being saved rather than sent to. */
+export const NAME_EXPIRED_SAVE_COPY: NameRefusalCopy = {
+    titleKey: NAME_EXPIRED_COPY.titleKey,
+    bodyKey: i18nKey('address_entry.name_expired_save_body'),
+}
+
+/** Why a name's address is refused, given what the chain said about it. */
+export const nameRefusalCopy = (
+    service: NameServiceId,
+    verdict: Exclude<NameAddressVerification, 'verified'>,
+    expiredCopy: NameRefusalCopy = NAME_EXPIRED_COPY,
+): NameRefusalCopy => {
+    const copy = NAME_SERVICE_COPY[service]
+    switch (verdict) {
+        case 'mismatch': {
+            return {
+                titleKey: copy.mismatchTitleKey,
+                bodyKey: copy.mismatchBodyKey,
+            }
+        }
+        case 'expired': {
+            return expiredCopy
+        }
+        case 'unavailable': {
+            return {
+                titleKey: copy.unavailableTitleKey,
+                bodyKey: copy.unavailableBodyKey,
+            }
+        }
+    }
 }
