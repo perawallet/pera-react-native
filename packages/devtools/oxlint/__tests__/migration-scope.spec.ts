@@ -31,6 +31,7 @@ describe('isMigrationSourcePath', () => {
         '/repo/extensions/provider/src/keystore/withPeraKeystoreRepairs.ts',
         '/repo/extensions/provider/src/keystore/resealLegacyMaterial.web.ts',
         '/repo/packages/accounts/src/accounts.v2.migration.ts',
+        '/repo/packages/accounts/src/store/accounts-store.migration.ts',
         'packages/migrate/src/index.ts',
         'C:\\repo\\packages\\migrate\\src\\index.ts',
     ])('is true for %s', filename => {

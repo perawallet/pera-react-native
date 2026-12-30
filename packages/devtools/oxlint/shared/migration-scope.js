@@ -31,7 +31,7 @@ export const MIGRATION_LINT_PATHS = [
 
 // The gate, reader and snapshot work here, so the rules never apply to them.
 const KIT_DIR = 'packages/shared/src/migration/'
-const STORE_MIGRATION_FILE = /\.v\d+\.migration\.ts$/
+const STORE_MIGRATION_FILE = /\.(?:v\d+\.)?migration\.ts$/
 const EXCLUDED =
     /\/(?:__tests__|__fixtures__)\/|\.(?:spec|test)\.[cm]?[jt]sx?$|Fixture/
 
