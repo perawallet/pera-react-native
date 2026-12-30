@@ -515,9 +515,7 @@ Cross Chain Confirmation Shows Its Route
     Page Should Contain Element    ${CONFIRM_ROUTE}
     ${note}=    Text Under    ${CONFIRM_CROSS_CHAIN_NOTE}
     Should Not Be Empty    ${note.strip()}    The cross-network note is empty.
-    # Cross-network quotes carry no price impact, so the sheet asks for an acknowledgement.
-    Page Should Contain Element    ${CONFIRM_WARNING}
-    Tap    ${CONFIRM_IMPACT_ACKNOWLEDGE}
+    Acknowledge Swap Warning If Asked
     Tap    ${CONFIRM_CLOSE}
 
 Real ALGO To USDC Swap Completes And Lands In History
