@@ -281,6 +281,39 @@ rejects "several endpoints without a custom node" "$(table manyendpoints "
         })),
     ]")" base customNode
 
+rejects "Pera services without a deployment" "$(table undeployed "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            deployment: undefined,
+            peraServices: 'all',
+        })),
+    ]")" base peraServices deployment
+rejects "a fallback on an endpoint list" "$(table listfallback "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            endpoints: { rpc: { maxUrls: 2, fallback: 'https://rpc.example' } },
+        })),
+    ]")" base rpc fallback
+rejects "a custom node requiring an unknown field" "$(table unknownfield "
+    const chain = {
+        ...algorand.chains.algorand,
+        customNode: { requiredFields: ['algodURL'] },
+    }
+    return [
+        toChainPackage('chain-algorand', { ...algorand, chains: { algorand: chain } }),
+        table[1],
+    ]")" algorand requiredFields algodUrl
+rejects "a custom node requiring nothing" "$(table nofields "
+    const chain = { ...algorand.chains.algorand, customNode: { requiredFields: [] } }
+    return [
+        toChainPackage('chain-algorand', { ...algorand, chains: { algorand: chain } }),
+        table[1],
+    ]")" algorand requiredFields
+
 if [ "$failures" -gt 0 ]; then
     echo "chain-registry: ${failures} failure(s)"
     exit 1

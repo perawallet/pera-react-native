@@ -94,9 +94,19 @@ const validateNetworks = (dir, chainId, { networks, customNode }) => {
     const fail = problem => {
         throw new Error(`${dir}: chain "${chainId}" ${problem}`)
     }
-    for (const { config } of networks) {
+    for (const { id, config } of networks) {
         if (!isRecord(config?.endpoints) || config.explorerUrl === undefined) {
             fail('has a network with no config endpoints or explorerUrl')
+        }
+        // The app gives such a network no Pera services at all.
+        if (config.peraServices && !config.deployment) {
+            fail(`declares peraServices with no deployment on "${id}"`)
+        }
+        for (const [name, value] of Object.entries(config.endpoints)) {
+            // A list is baked from its env alone.
+            if (value.maxUrls > 1 && value.fallback !== undefined) {
+                fail(`gives the endpoint list "${name}" a fallback on "${id}"`)
+            }
         }
     }
     const [first] = networks
@@ -113,6 +123,17 @@ const validateNetworks = (dir, chainId, { networks, customNode }) => {
     // list per network.
     if (!customNode && Object.keys(first.config.endpoints).length !== 1) {
         fail('must declare exactly one endpoint without a customNode')
+    }
+    // A name no saved node holds would leave every one of them incomplete.
+    if (customNode) {
+        const names = [
+            ...Object.keys(first.config.endpoints).map(name => `${name}Url`),
+            ...Object.keys(first.config.params ?? {}),
+        ]
+        const required = customNode.requiredFields ?? []
+        if (!required.length || !required.every(name => names.includes(name))) {
+            fail(`needs customNode.requiredFields drawn from ${names.join(', ')}`)
+        }
     }
 }
 

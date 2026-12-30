@@ -5,6 +5,7 @@
 const config = {
     endpoints: { rpc: { isRequired: true, maxUrls: 2 } },
     explorerUrl: 'https://explorer.testchain.example',
+    deployment: 'live',
     peraServices: { allowed: ['prices'] },
 }
 

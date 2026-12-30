@@ -27,7 +27,7 @@ const path = require('path')
  *   `<CHAIN>_<NET>_<FIELD>` and `<chain><Net><Field>`, where the field of an
  *   endpoint `rpc` is `rpcUrl`. A required value's env must be set in any build
  *   whose CHAINS lists the chain. An endpoint taking over one URL is a comma
- *   list and has no fallback.
+ *   list and has no fallback, while a single URL needs one.
  * @typedef {string | BakedValue} ConfigValue a fixed string, or a baked one
  * @typedef {{
  *   endpoints: Readonly<Record<string, ConfigValue>>,
@@ -38,7 +38,8 @@ const path = require('path')
  *   peraServices?: 'all' | { allowed: readonly string[] },
  * }} NetworkConfig
  *   `deployment` is the Pera deployment serving the network's chain data.
- *   `peraServices` is every service, or an env list drawn from `allowed`.
+ *   `peraServices` needs one, and is every service or an env list drawn from
+ *   `allowed`.
  * @typedef {{ id: string, tier: string, config: NetworkConfig } & Record<string, unknown>} ChainNetworkRow
  * @typedef {{
  *   env: string,
@@ -81,7 +82,8 @@ const path = require('path')
  *   What a package's chain-package.cjs exports. `position` is the chain's place
  *   in CHAIN_IDS, from 1. `isHome` marks the one chain a build can't leave out.
  *   `customNode` gives the chain a `custom` network holding a node the user
- *   saves, usable once it has every `requiredFields` name. `hasPartnerServices`
+ *   saves, usable once it has every `requiredFields` name, each an
+ *   `<endpoint>Url` or a param. `hasPartnerServices`
  *   says whether Bidali and Baanx serve its chains. `modulesExport` names the package export holding a
  *   chain id to module map; without it the package exports one `chainModule`.
  *   Metro stubs a build-gated package out of a build whose CHAINS lists none of
