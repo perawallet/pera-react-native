@@ -121,7 +121,7 @@ export const CHAIN_TERM_EXCEPTIONS: readonly ChainTermException[] = [
     ...exceptions(
         "The user's opt-in to biometric unlock, not an asset's.",
         ['opt-in'],
-        ['packages/security/src/hooks/useBiometrics.ts'],
+        ['packages/security/src/biometrics/createBiometricsController.ts'],
     ),
     ...exceptions(
         OPT_IN_FLOW,

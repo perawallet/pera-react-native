@@ -28,13 +28,11 @@ const kmsMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
-    useKMSService: () => ({
-        commitSecret: kmsMocks.commitSecret,
-        withSecret: kmsMocks.withSecret,
-        hasSecret: kmsMocks.hasSecret,
-        removeSecret: kmsMocks.removeSecret,
-        getSecretMetadata: kmsMocks.getSecretMetadata,
-    }),
+    commitSecret: kmsMocks.commitSecret,
+    withSecret: kmsMocks.withSecret,
+    hasSecret: kmsMocks.hasSecret,
+    removeSecret: kmsMocks.removeSecret,
+    getSecretMetadata: kmsMocks.getSecretMetadata,
 }))
 
 const mockCheckBiometricsAvailable = vi.fn()
