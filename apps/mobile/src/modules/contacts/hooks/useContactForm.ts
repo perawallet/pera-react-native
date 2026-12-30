@@ -34,11 +34,11 @@ import {
     type ContactFormValues,
     type NewContact,
 } from '@perawallet/wallet-core-contacts'
-import { isSameName } from '@perawallet/wallet-core-names'
 import { useImagePicker } from '@hooks/useImagePicker'
 import { useCapableChainIds } from '@hooks/useCapableChainIds'
 import { useNameResolve } from '@hooks/useNameResolve'
 import { useNameVerification } from '@hooks/useNameVerification'
+import { matchesTypedName } from '@utils/matchesTypedName'
 import { NAME_EXPIRED_SAVE_COPY } from '@utils/nameServiceCopy'
 
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
@@ -137,13 +137,11 @@ export const useContactForm = (
         isNameLookupFailed,
         retryNameLookup,
     } = useNameResolve(rawAddressInput, nameChainIds)
-    // A search isn't limited to the name asked for, and another name's own
-    // on-chain record would pass the check.
-    const isTypedNameResolved =
-        isNameResolved &&
-        !!resolvedScope &&
-        !!resolvedName &&
-        isSameName(resolvedScope, resolvedName, rawAddressInput)
+    const isTypedNameResolved = matchesTypedName(rawAddressInput, {
+        isNameResolved,
+        resolvedName,
+        resolvedScope,
+    })
     const {
         verifyName,
         isVerifyingName: isCheckingName,
