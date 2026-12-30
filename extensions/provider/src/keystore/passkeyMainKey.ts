@@ -12,7 +12,7 @@
 
 /**
  * The deterministic-P256 passkey main key's identity, in one place because two
- * writers mint it: `usePasskeyMainKey` (`@perawallet/wallet-core-kms`) for a
+ * writers mint it: `ensurePasskeyMainKey` (`@perawallet/wallet-core-kms`) for a
  * new wallet, and `repairs/0003-mint-passkey-main-key` for an existing one. If
  * they disagreed, the back-fill would mint a second root beside the app's and
  * the native providers would pick whichever their scan reached first.

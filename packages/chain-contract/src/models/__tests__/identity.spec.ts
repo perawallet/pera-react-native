@@ -20,6 +20,26 @@ import {
     isWalletMode,
 } from '../identity'
 
+// Both lists are generated, and stored data depends on their order.
+describe('the shipped lists', () => {
+    it('keeps the chain ids in shipped order', () => {
+        expect(CHAIN_IDS.slice(0, 8)).toEqual([
+            'algorand',
+            'ethereum',
+            'base',
+            'bsc',
+            'arbitrum',
+            'avalanche',
+            'polygon',
+            'optimism',
+        ])
+    })
+
+    it('keeps the families in shipped order', () => {
+        expect(CHAIN_FAMILIES.slice(0, 2)).toEqual(['algorand', 'evm'])
+    })
+})
+
 describe('isChainId', () => {
     it.each(CHAIN_IDS)('accepts %s', chainId => {
         expect(isChainId(chainId)).toBe(true)

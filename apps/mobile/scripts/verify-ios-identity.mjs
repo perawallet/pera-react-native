@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { URL_SCHEMES } from '../url-schemes.js'
 
 const mobileRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const iosRoot = join(mobileRoot, 'ios')
@@ -109,15 +110,7 @@ for (const domain of [
     assert(entitlements.includes(domain), `associated-domain ${domain} not found`)
 }
 // 4b. Info.plist — every custom URL scheme registered.
-for (const scheme of [
-    'perawallet',
-    'algorand',
-    'wc',
-    'perawallet-wc',
-    'algorand-wc',
-    'liquid',
-    'ethereum',
-]) {
+for (const scheme of URL_SCHEMES) {
     assert(
         infoPlist.includes(`<string>${scheme}</string>`),
         `URL scheme ${scheme} not found in CFBundleURLSchemes`,

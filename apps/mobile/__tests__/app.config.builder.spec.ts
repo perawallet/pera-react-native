@@ -589,11 +589,11 @@ describe('buildAppConfig — deep-link scheme parity', () => {
     const SCHEMES = [
         'perawallet',
         'algorand',
+        'ethereum',
         'wc',
         'perawallet-wc',
         'algorand-wc',
         'liquid',
-        'ethereum',
     ]
 
     it('registers every iOS URL scheme across every variant', () => {

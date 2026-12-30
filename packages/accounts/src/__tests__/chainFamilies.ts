@@ -14,6 +14,8 @@ import { vi } from 'vitest'
 import {
     addressCodecs,
     CHAIN_CAPABILITIES,
+    CHAIN_IDS,
+    isEvmChainId,
     keyDerivations,
     type AddressCodec,
     type ChainCapabilities,
@@ -37,15 +39,7 @@ import {
 import type { HdIndex } from '../models'
 
 export const ALGORAND = 'algorand' as ChainId
-export const EVM_CHAINS = [
-    'ethereum',
-    'base',
-    'bsc',
-    'arbitrum',
-    'avalanche',
-    'polygon',
-    'optimism',
-] as ChainId[]
+export const EVM_CHAINS: ChainId[] = CHAIN_IDS.filter(isEvmChainId)
 export const [ETHEREUM, BASE, , , , POLYGON] = EVM_CHAINS
 const DEFAULT_CHAINS: readonly ChainId[] = [ALGORAND, ETHEREUM]
 

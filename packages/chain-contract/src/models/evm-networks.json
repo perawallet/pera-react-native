@@ -1,5 +1,6 @@
 {
     "ethereum": {
+        "position": 2,
         "networks": [
             {
                 "id": "mainnet",
@@ -16,6 +17,7 @@
         ]
     },
     "base": {
+        "position": 3,
         "networks": [
             {
                 "id": "mainnet",
@@ -32,6 +34,7 @@
         ]
     },
     "bsc": {
+        "position": 4,
         "networks": [
             {
                 "id": "mainnet",
@@ -48,6 +51,7 @@
         ]
     },
     "arbitrum": {
+        "position": 5,
         "networks": [
             {
                 "id": "mainnet",
@@ -64,6 +68,7 @@
         ]
     },
     "avalanche": {
+        "position": 6,
         "networks": [
             {
                 "id": "mainnet",
@@ -80,6 +85,7 @@
         ]
     },
     "polygon": {
+        "position": 7,
         "networks": [
             {
                 "id": "mainnet",
@@ -96,6 +102,7 @@
         ]
     },
     "optimism": {
+        "position": 8,
         "networks": [
             {
                 "id": "mainnet",

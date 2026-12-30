@@ -2,25 +2,10 @@
  * Copyright (c) Pera Wallet. All rights reserved.
  */
 
-/**
- * Mirrors `CHAIN_IDS` and `CHAIN_FAMILIES` in
- * packages/chain-contract/src/models/identity.ts, which lanekeep's rule loader
- * can't import. The spec fails until they match.
- */
-export const CHAIN_IDS = [
-    'algorand',
-    'ethereum',
-    'base',
-    'bsc',
-    'arbitrum',
-    'avalanche',
-    'polygon',
-    'optimism',
-] as const
-
-export const CHAIN_FAMILIES = ['algorand', 'evm'] as const
-
-export type ChainFamilyName = (typeof CHAIN_FAMILIES)[number]
+// Generated from the chain table, since lanekeep's rule loader can't import
+// chain-contract.
+export { CHAIN_FAMILIES, CHAIN_IDS } from './chains.generated.js'
+export type { ChainFamilyName } from './chains.generated.js'
 
 export type NotChainName = {
     file: string

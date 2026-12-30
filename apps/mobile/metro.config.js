@@ -240,7 +240,7 @@ const bakedChainIds = readBakedChainIds(
     path.resolve(monorepoRoot, 'packages/config/src/generated-env.ts'),
 );
 
-for (const chainPackage of CHAIN_PACKAGES) {
+for (const chainPackage of CHAIN_PACKAGES.filter(p => p.isBuildGated)) {
     console.log(
         `[metro] ${chainPackage.package}: ${isChainPackageIncluded(chainPackage, bakedChainIds ?? []) ? 'included' : 'stubbed'} (chainIds=${bakedChainIds?.join(',') ?? 'unset'})`,
     );

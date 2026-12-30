@@ -98,6 +98,8 @@ export const ethereumChainUi: Optional<ChainUi> = {
     familyLabel: i18nKey('chain_families.evm'),
     addressCopiedTitle: i18nKey('common.address_copied.evm'),
     passphraseCompatibilityKey: i18nKey('view_passphrase.compatibility.evm'),
+    // Discover's EVM directory is curated per chain, so EVM always sends mainnet.
+    discoverNetworkTier: 'mainnet',
     derivationPathHelpKey: EVM_DERIVATION_PATH_HELP_KEY,
     transactionDetails: {
         ReviewBody: EthereumTransactionReviewBody,

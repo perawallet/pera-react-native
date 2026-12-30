@@ -10,19 +10,6 @@
  limitations under the License
  */
 
-import type {
-    KeyStoreAPI,
-    KeyData,
-    KeyId,
-} from '@algorandfoundation/keystore-core'
-import {
-    getKeystoreStore,
-    getProvider,
-} from '@perawallet/wallet-extension-provider'
-import { zeroBytes } from '../crypto/secure-memory'
-import { checkAccess } from '../core/access'
-import { KeyNotFoundError } from '../errors'
-import { useCallback } from 'react'
 import {
     commitSecret,
     getSecretMetadata,
@@ -30,72 +17,12 @@ import {
     removeSecret,
     withSecret,
 } from '../storage/secrets'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 
-export { checkAccess }
-
-type WithExportedKey = <T>(
-    keyId: KeyId,
-    domain: string,
-    handler: (keyData: KeyData) => T | Promise<T>,
-) => Promise<T>
-
-type UseKMSServiceResult = {
-    deleteKey: (id: string) => Promise<void>
-    checkAccess: typeof checkAccess
-    keyStore: KeyStoreAPI
-    withExportedKey: WithExportedKey
-    commitSecret: typeof commitSecret
-    withSecret: <T>(
-        id: string,
-        handler: (bytes: Uint8Array) => T | Promise<T>,
-    ) => Promise<Nullable<T>>
-    hasSecret: (id: string) => boolean
-    getSecretMetadata: (id: string) => Nullable<Record<string, unknown>>
-    removeSecret: (id: string) => Promise<void>
-}
-
-export const useKMSService = (): UseKMSServiceResult => {
-    const keyStore = getProvider().key.store
-
-    // The keystore is the single source of truth — `keyStore.remove` mutates
-    // the reactive store that `useKeystoreKeys` subscribes to, so React
-    // consumers re-render automatically.
-    const deleteKey = useCallback(
-        async (id: string) => {
-            await keyStore.remove(id)
-        },
-        [keyStore],
-    )
-
-    const withExportedKey: WithExportedKey = async (keyId, domain, handler) => {
-        // The gate lives here rather than at the call sites: this is the raw
-        // private-key read, and a caller that forgets `checkAccess` skips it.
-        const key = getKeystoreStore().state.keys.find(k => k.id === keyId)
-        if (!key) throw new KeyNotFoundError(keyId)
-        checkAccess(key, domain)
-
-        const keyData = await keyStore.export(keyId)
-        try {
-            return await handler(keyData)
-        } finally {
-            // The keystore no longer exports a scrubber, so wipe the exported
-            // material here — `keyData` is a detached copy the engine will not
-            // clean up for us.
-            zeroBytes(keyData.privateKey)
-            delete keyData.privateKey
-        }
-    }
-
-    return {
-        deleteKey,
-        checkAccess,
-        keyStore,
-        withExportedKey,
-        commitSecret,
-        withSecret,
-        hasSecret,
-        getSecretMetadata,
-        removeSecret,
-    }
-}
+/** The secret records (PIN, biometric blobs), for hooks outside kms. */
+export const useKMSService = () => ({
+    commitSecret,
+    withSecret,
+    hasSecret,
+    getSecretMetadata,
+    removeSecret,
+})

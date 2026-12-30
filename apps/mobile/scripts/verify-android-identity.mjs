@@ -20,6 +20,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { URL_SCHEMES } from '../url-schemes.js'
 
 const mobileRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const androidRoot = join(mobileRoot, 'android')
@@ -215,15 +216,7 @@ assert(
     'fullBackupContent not wired',
 )
 // 4b. Deep-link continuity — custom schemes + autoVerify App Links.
-for (const scheme of [
-    'perawallet',
-    'algorand',
-    'wc',
-    'perawallet-wc',
-    'algorand-wc',
-    'liquid',
-    'ethereum',
-]) {
+for (const scheme of URL_SCHEMES) {
     assert(
         manifest.includes(`android:scheme="${scheme}"`),
         `intent-filter scheme ${scheme} not found in merged manifest`,

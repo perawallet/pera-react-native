@@ -169,11 +169,15 @@ vi.mock('@perawallet/wallet-core-chain-algorand', async () => {
 })
 
 // A getter so each test decides whether the Metro gate left the real module in.
-vi.mock('../evm-chain-modules', () => ({
-    get evmChainModules() {
-        return mocks.evmChainModules
-    },
-}))
+vi.mock('../chain-modules.generated', async () => {
+    const { chainModule } =
+        await import('@perawallet/wallet-core-chain-algorand')
+    return {
+        get chainModules() {
+            return { algorand: chainModule, ...mocks.evmChainModules }
+        },
+    }
+})
 
 import {
     rehydrateAccountsStore,

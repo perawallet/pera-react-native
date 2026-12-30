@@ -21,18 +21,11 @@ import type {
 import type evmNetworks from '../evm-networks.json'
 
 describe('ChainId', () => {
-    it('is exactly the shipped chains', () => {
-        expectTypeOf<ChainId>().toEqualTypeOf<
-            | 'algorand'
-            | 'ethereum'
-            | 'base'
-            | 'bsc'
-            | 'arbitrum'
-            | 'avalanche'
-            | 'polygon'
-            | 'optimism'
-        >()
-        expectTypeOf<ChainFamily>().toEqualTypeOf<'algorand' | 'evm'>()
+    it('stays a union of literals', () => {
+        expectTypeOf<string>().not.toExtend<ChainId>()
+        expectTypeOf<'algorand' | 'ethereum'>().toExtend<ChainId>()
+        expectTypeOf<string>().not.toExtend<ChainFamily>()
+        expectTypeOf<'algorand' | 'evm'>().toExtend<ChainFamily>()
     })
 })
 
@@ -47,7 +40,6 @@ describe('EvmChainId', () => {
     it('is a chain id, and never algorand', () => {
         expectTypeOf<EvmChainId>().toExtend<ChainId>()
         expectTypeOf<'algorand'>().not.toExtend<EvmChainId>()
-        expectTypeOf<Exclude<ChainId, EvmChainId>>().toEqualTypeOf<'algorand'>()
     })
 })
 

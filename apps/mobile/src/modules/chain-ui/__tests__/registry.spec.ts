@@ -13,7 +13,10 @@
 // @vitest-environment node
 
 import { describe, expect, it, vi } from 'vitest'
-import type { ChainFamily } from '@perawallet/wallet-core-chain-contract'
+import {
+    CHAIN_FAMILIES,
+    type ChainFamily,
+} from '@perawallet/wallet-core-chain-contract'
 import { algorandChainUi } from '@modules/algorand/chain-ui'
 import { ethereumChainUi } from '@modules/ethereum/chain-ui'
 import { chainUiFor } from '../registry'
@@ -34,6 +37,10 @@ vi.mock('@modules/ethereum/chain-ui', async importOriginal => ({
 }))
 
 describe('chainUiFor', () => {
+    it.each(CHAIN_FAMILIES)('names the %s family', family => {
+        expect(chainUiFor(family).familyLabel).toBeDefined()
+    })
+
     it("returns Algorand's entry for the algorand family", () => {
         const ui = chainUiFor('algorand')
 

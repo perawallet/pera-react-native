@@ -26,6 +26,11 @@ import {
     isPasskeyMainKey,
 } from './passkeyMainKey'
 
+/** The seeds allowed to inherit the passkey main key, out of the surviving keys. */
+export type GetPasskeyAnchorSeedIds = (
+    keys: readonly Key[],
+) => ReadonlySet<string>
+
 /**
  * Removes a top-level key (typically a seed) and every keystore entry
  * reachable from it through `metadata.parentKeyId`. Transitive, because the
@@ -46,7 +51,7 @@ import {
  */
 export const removeKeyTree = async (
     rootKeyId: string,
-    getPasskeyAnchorSeedIds?: (keys: readonly Key[]) => ReadonlySet<string>,
+    getPasskeyAnchorSeedIds?: GetPasskeyAnchorSeedIds,
 ): Promise<void> => {
     const keyStore = getProvider().key.store
     const liveKeys = getKeystoreStore().state.keys

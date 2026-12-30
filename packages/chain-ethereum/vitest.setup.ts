@@ -11,7 +11,10 @@
  */
 
 import { vi } from 'vitest'
-import { createChainRegistry } from '@perawallet/wallet-core-chain-contract'
+import {
+    createChainRegistry,
+    isEvmChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import { evmCapabilityDefaults } from './src/capability-defaults'
 
 // The accounts package reaches the platform provider, whose storage is a
@@ -26,21 +29,11 @@ const keyValueStorage = {
 }
 const registry = createChainRegistry()
 // Specs run EVM code without registering its chain; any other id still throws,
-// as in production. Listed, not read from the chain table: importing that here
-// loads modules before the specs' own config.
-const evmChainIds = new Set<string>([
-    'ethereum',
-    'base',
-    'bsc',
-    'arbitrum',
-    'avalanche',
-    'polygon',
-    'optimism',
-])
+// as in production.
 const chains = {
     ...registry,
     capabilities: (chainId: Parameters<typeof registry.capabilities>[0]) =>
-        !registry.has(chainId) && evmChainIds.has(chainId)
+        !registry.has(chainId) && isEvmChainId(chainId)
             ? evmCapabilityDefaults
             : registry.capabilities(chainId),
 }

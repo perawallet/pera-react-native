@@ -14,10 +14,7 @@ import {
     rehydrateAccountsStore,
     requirePasskeyAnchorSeedIds,
 } from '@perawallet/wallet-core-accounts'
-import {
-    ALGORAND_CHAIN_ID,
-    chainModule as algorandChainModule,
-} from '@perawallet/wallet-core-chain-algorand'
+import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand'
 import {
     buildChainSetup,
     CHAIN_IDS,
@@ -55,7 +52,7 @@ import {
     getProvider,
     setKeystorePasskeyAnchorResolver,
 } from '@perawallet/wallet-extension-provider'
-import { evmChainModules } from './evm-chain-modules'
+import { chainModules } from './chain-modules.generated'
 
 const chainContextFor = (entry: ChainSetupEntry): ChainContext => ({
     getScope: () => ({
@@ -123,10 +120,7 @@ export const registerChainAdapters = (): void => {
     setPeraBackendSwitch(chainId => chains.isSwitchedOff(chainId))
     const setup = buildChainSetup(
         config.chains,
-        {
-            algorand: algorandChainModule,
-            ...evmChainModules,
-        },
+        chainModules,
         chainEndpointsFor,
     )
     registerChainSetup(setup, chains, chainContextFor)

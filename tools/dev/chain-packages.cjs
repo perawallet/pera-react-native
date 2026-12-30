@@ -1,8 +1,10 @@
 // tools/dev/chain-packages.cjs
-// The chain packages a build can leave out, and what each one needs from the
-// build: the mobile entry modules Metro swaps for their `.stub.ts` twins, and
-// the per-network config keys generate-config.sh bakes. packages/config's
-// scopeConfigKeys must name the same keys; generate-config.spec pins the two.
+// Every chain package the app ships, each described by its own
+// chain-package.cjs. The build reads from it the mobile entry modules Metro
+// swaps for their `.stub.ts` twins and the per-network config keys
+// generate-config.sh bakes (packages/config's scopeConfigKeys must name the same
+// keys; generate-config.spec pins the two), and generate-chain-registry.mjs
+// writes every file that repeats the chain list.
 //
 // Run directly, it prints one line per entry for generate-config.sh:
 //   chain <chainId> <CAPABILITIES_ENV> <capabilitiesKey>
@@ -20,10 +22,36 @@ const path = require('path')
  *   `name` is camelCase. A required field's env must be set in any build whose
  *   CHAINS lists the chain.
  * @typedef {{
+ *   family: string,
+ *   chains: Readonly<Record<string, {
+ *     position: number,
+ *     networks: readonly ChainNetworkRow[],
+ *   }>>,
+ *   modulesExport?: string,
+ *   isBuildGated: boolean,
+ *   uiModule: string,
+ *   uriSchemes: readonly string[],
+ *   scopeConfigFields: readonly ScopeConfigField[],
+ *   requestTimeouts: { readMs: number, submitMs: number },
+ *   addressFormats: {
+ *     listed: { shape: RegExp, isCaseSensitive: boolean },
+ *     logged: RegExp,
+ *   },
+ *   sdks: readonly string[],
+ *   lintTerms: Readonly<Record<string, string>>,
+ * }} ChainPackageDescriptor
+ *   What a package's chain-package.cjs exports. `position` is the chain's place
+ *   in CHAIN_IDS, from 1. `modulesExport` names the package export holding a
+ *   chain id to module map; without it the package exports one `chainModule`.
+ *   Metro stubs a build-gated package out of a build whose CHAINS lists none of
+ *   its chains. `uiModule` is a folder under apps/mobile/src/modules. Only the
+ *   package may depend on its `sdks` at runtime. `lintTerms` maps a word to a
+ *   regex source without lookarounds or flags.
+ * @typedef {ChainPackageDescriptor & {
+ *   dir: string,
  *   package: string,
  *   networks: Readonly<Record<string, readonly ChainNetworkRow[]>>,
  *   mobileStubbedModules: readonly string[],
- *   scopeConfigFields: readonly ScopeConfigField[],
  * }} ChainPackage
  *   `mobileStubbedModules` are relative to apps/mobile, without extension, and
  *   each has a sibling `.stub.ts`.
@@ -39,27 +67,45 @@ const path = require('path')
  * }} ChainScopeConfigKey
  */
 
+// Append only: CHAIN_FAMILIES and the app's chain registration follow it.
+/** @type {readonly string[]} */
+const CHAIN_PACKAGE_DIRS = ['chain-algorand', 'chain-ethereum']
+
 const EVM_CHAIN_PACKAGE = '@perawallet/wallet-core-chain-ethereum'
 
-/** @type {readonly ChainPackage[]} */
-const CHAIN_PACKAGES = [
-    {
-        package: EVM_CHAIN_PACKAGE,
+/**
+ * @param {string} dir the package's folder under packages/
+ * @param {ChainPackageDescriptor} descriptor
+ * @returns {ChainPackage}
+ */
+const toChainPackage = (dir, descriptor) => {
+    // Checked here too: Metro and the app config load the table without the
+    // generator's validator.
+    if (!descriptor.chains) {
+        throw new Error(`${dir}: chains is missing or invalid`)
+    }
+    return {
+        ...descriptor,
+        dir,
+        package: `@perawallet/wallet-core-${dir}`,
         networks: Object.fromEntries(
-            Object.entries(
-                require('../../packages/chain-contract/src/models/evm-networks.json'),
-            ).map(([chainId, { networks }]) => [chainId, networks]),
+            Object.entries(descriptor.chains).map(
+                ([chainId, { networks }]) => [chainId, networks],
+            ),
         ),
-        mobileStubbedModules: [
-            'src/bootstrap/evm-chain-modules',
-            'src/modules/ethereum/chain-ui',
-        ],
-        scopeConfigFields: [
-            { name: 'rpcUrl', isRequired: true },
-            { name: 'peraServices', isRequired: false },
-        ],
-    },
-]
+        mobileStubbedModules: descriptor.isBuildGated
+            ? [
+                  `src/bootstrap/${descriptor.family}-chain-modules.generated`,
+                  `src/modules/${descriptor.uiModule}/chain-ui`,
+              ]
+            : [],
+    }
+}
+
+/** @type {readonly ChainPackage[]} */
+const CHAIN_PACKAGES = CHAIN_PACKAGE_DIRS.map(dir =>
+    toChainPackage(dir, require(`../../packages/${dir}/chain-package.cjs`)),
+)
 
 /** @param {string} word */
 const capitalize = word => word.charAt(0).toUpperCase() + word.slice(1)
@@ -176,24 +222,46 @@ const validateChainPackages = packages => {
     }
 }
 
-module.exports = {
-    CHAIN_PACKAGES,
-    EVM_CHAIN_PACKAGE,
-    chainIdsOf,
-    chainPackageCapabilityConfigKeys,
-    chainPackageFieldConfigKeys,
-    chainPackageNamed,
-    chainPackageScopeConfigKeys,
-    validateChainPackages,
-}
-
-if (require.main === module) {
+/**
+ * The table this run uses: the committed one, or the one CHAIN_PACKAGES_TABLE
+ * points at.
+ *
+ * @returns {readonly ChainPackage[]}
+ */
+const loadChainPackages = () => {
     const tablePath = process.env.CHAIN_PACKAGES_TABLE
     /** @type {readonly ChainPackage[]} */
     const packages = tablePath
         ? require(path.resolve(tablePath)).CHAIN_PACKAGES
         : CHAIN_PACKAGES
     validateChainPackages(packages)
+    return packages
+}
+
+/**
+ * @param {readonly ChainPackage[]} [packages]
+ * @returns {string[]}
+ */
+const chainUriSchemes = (packages = CHAIN_PACKAGES) =>
+    packages.flatMap(chainPackage => chainPackage.uriSchemes)
+
+module.exports = {
+    CHAIN_PACKAGES,
+    CHAIN_PACKAGE_DIRS,
+    EVM_CHAIN_PACKAGE,
+    chainIdsOf,
+    chainPackageCapabilityConfigKeys,
+    chainPackageFieldConfigKeys,
+    chainPackageNamed,
+    chainPackageScopeConfigKeys,
+    chainUriSchemes,
+    loadChainPackages,
+    toChainPackage,
+    validateChainPackages,
+}
+
+if (require.main === module) {
+    const packages = loadChainPackages()
     const lines = [
         ...chainPackageCapabilityConfigKeys(packages).map(c =>
             ['chain', c.chainId, c.env, c.key].join(' '),

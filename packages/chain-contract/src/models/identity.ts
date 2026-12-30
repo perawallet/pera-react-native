@@ -10,32 +10,25 @@
  limitations under the License
  */
 
+import { CHAIN_FAMILIES, CHAIN_IDS } from './chain-ids.generated'
 import evmNetworks from './evm-networks.json'
 import type { ChainFamilyUnion } from './family'
 
 /**
- * A chain package adds its own id here in the change that creates it; an EVM
- * chain also adds its networks to evm-networks.json. Append only: device
- * registration's refusal fallback drops the last chain first, as the newest.
+ * Generated from each chain package's chain-package.cjs, so a chain takes its
+ * place there. Append only, by `position`: device registration's refusal
+ * fallback drops the last chain first, as the newest.
  */
-export const CHAIN_IDS = [
-    'algorand',
-    'ethereum',
-    'base',
-    'bsc',
-    'arbitrum',
-    'avalanche',
-    'polygon',
-    'optimism',
-] as const
+export { CHAIN_IDS }
 
 export type ChainId = (typeof CHAIN_IDS)[number]
 
 /**
- * Append only: a contact's backup record is keyed on its first family in this
- * order, so reordering would move every contact to a new key.
+ * Append only, in the order of each family's first `position`: a contact's
+ * backup record is keyed on its first family in this order, so reordering would
+ * move every contact to a new key.
  */
-export const CHAIN_FAMILIES = ['algorand', 'evm'] as const
+export { CHAIN_FAMILIES }
 
 export type ChainFamily = (typeof CHAIN_FAMILIES)[number]
 

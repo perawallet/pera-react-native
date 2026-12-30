@@ -25,12 +25,11 @@ import {
     ONE_HOUR,
     ONE_MINUTE,
     ONE_SECOND,
-    TEN_SECONDS,
     THIRTY_SECONDS,
 } from './constants'
-
+import { CHAIN_REQUEST_TIMEOUTS } from './chain-request-timeouts.generated'
 import { generatedEnv } from './generated-env'
-import type { PeraService } from './network-config'
+import type { PeraService } from './pera-services'
 
 const csv = (value: string): string[] =>
     value
@@ -525,17 +524,7 @@ const productionConfig: Omit<
 
     notificationRefreshTime: THIRTY_SECONDS,
     remoteConfigRefreshTime: ONE_HOUR,
-    chainRequestTimeouts: {
-        algorand: { readMs: TEN_SECONDS, submitMs: THIRTY_SECONDS },
-        // One request carries a JSON-RPC batch of up to 100 calls, so reads get
-        // more room than a single algod GET.
-        ...(Object.fromEntries(
-            EVM_CHAIN_IDS.map(chainId => [
-                chainId,
-                { readMs: 15 * ONE_SECOND, submitMs: THIRTY_SECONDS },
-            ]),
-        ) as Record<EvmChainId, { readMs: number; submitMs: number }>),
-    },
+    chainRequestTimeouts: CHAIN_REQUEST_TIMEOUTS,
     // Leaves room for the largest submitMs plus submitAndAutoRefresh's landing checks, but not for
     // their worst case (about 212 s with every read near its limit). If it fires first, the outcome
     // is reported as unknown, even for a transaction that landed.

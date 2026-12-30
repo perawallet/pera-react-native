@@ -53,8 +53,8 @@ export {
     indicesToAlgo25Seed,
 } from './crypto/algo25-utils'
 // Re-exported so consumers that need to derive a real Falcon keypair outside
-// the hook (e.g. quantum test fixtures) use the same PQ provider `useQuantum`
-// and `useKMS` do, rather than hand-rolling their own derivation.
+// kms (e.g. quantum test fixtures) use the same PQ provider it does, rather
+// than hand-rolling their own derivation.
 export {
     getPQProvider,
     type PQSchemeId,
@@ -90,10 +90,8 @@ export {
     findPasskeyMainKey,
     generatePasskeyMainKey,
     passkeyMainKeyId,
-    usePasskeyMainKey,
     PASSKEY_MAIN_KEY_SCHEME,
-    type UsePasskeyMainKeyResult,
-} from './hooks/usePasskeyMainKey'
+} from './core/passkeyMainKey'
 export {
     commitSecret,
     getSecretMetadata,

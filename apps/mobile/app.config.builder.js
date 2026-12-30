@@ -17,6 +17,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const bootsplashManifest = require('./assets/bootsplash/manifest.json');
 const { version: packageVersion, versionCodeBase } = require('./package.json');
+const { URL_SCHEMES } = require('./url-schemes');
 
 // iOS build number / Android versionCode floor. The committed base clears the
 // live store values (in-place update over the native apps); adding
@@ -174,7 +175,7 @@ function buildAppConfig(env) {
     version: resolveMarketingVersion(env),
     orientation: 'portrait',
     icon: appIconIos,
-    scheme: ['perawallet', 'algorand', 'wc', 'perawallet-wc', 'algorand-wc', 'liquid', 'ethereum'],
+    scheme: URL_SCHEMES,
     userInterfaceStyle: 'automatic',
 
     // iOS-specific configuration
@@ -317,19 +318,7 @@ function buildAppConfig(env) {
       intentFilters: [
         {
           action: 'VIEW',
-          data: [
-            { scheme: 'perawallet' },
-            { scheme: 'algorand' },
-            { scheme: 'wc' },
-            { scheme: 'perawallet-wc' },
-            // Native iOS parity (algorand-wc) + Liquid Auth (liquid). Registered
-            // on Android too so there's a single source of truth.
-            { scheme: 'algorand-wc' },
-            { scheme: 'liquid' },
-            // EIP-681 payment links. Other installed wallets claim it too and
-            // the OS picks one; Pera's own surfaces issue perawallet:// with chain=.
-            { scheme: 'ethereum' },
-          ],
+          data: URL_SCHEMES.map(scheme => ({ scheme })),
           category: ['DEFAULT', 'BROWSABLE'],
         },
         {
