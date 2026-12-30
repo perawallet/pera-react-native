@@ -23,6 +23,9 @@ vi.mock('@react-navigation/native', () => ({
     NavigationContainer: ({ children }: { children: ReactNode }) => children,
     useNavigationContainerRef: () => ({ navigate: vi.fn() }),
 }))
+vi.mock('@modules/settings/web', () => ({
+    LeftoverDataPresenter: () => <div data-testid='leftover-data-presenter' />,
+}))
 vi.mock('@modules/prompts', () => ({
     PromptContainer: () => <div data-testid='prompt-container' />,
 }))
@@ -77,4 +80,20 @@ describe('ShellRouter (web)', () => {
         rerender(<ShellRouter />)
         expect(screen.queryByTestId('prompt-container')).toBeNull()
     })
+
+    it.each([
+        ['create-password', true],
+        ['onboarding', false],
+        ['main', false],
+    ])(
+        'offers to clear leftover data in the %s shell: %s',
+        (state, isOffered) => {
+            shell.state = state
+            render(<ShellRouter />)
+
+            expect(
+                screen.queryByTestId('leftover-data-presenter') !== null,
+            ).toBe(isOffered)
+        },
+    )
 })

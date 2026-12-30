@@ -3861,6 +3861,9 @@
             "remove_confirm": "Evet, tüm hesapları sil ve çıkış yap",
             "remove_cancel": "Kalsın",
             "remove_success_title": "Verilerin başarıyla silindi",
+            "remove_incomplete_title": "Bazı veriler hâlâ bu cihazda",
+            "remove_incomplete_message": "Hesapların ve anahtarları bu cihazdan silindi. İşlem geçmişin gibi bazı kayıtlı veriler silinemedi. Şimdi tekrar deneyebilirsin.",
+            "remove_incomplete_failed_message": "Bazı kayıtlı veriler hâlâ silinemedi. Hesapların ve anahtarları silindi. Tekrar deneyebilir veya bu mesajı kapatabilirsin.",
             "version_footer": "Pera Wallet sürüm {{version}} ({{build}})"
         },
         "theme": {

@@ -3861,6 +3861,9 @@
             "remove_confirm": "Yes, Remove All Accounts and Logout",
             "remove_cancel": "Keep it",
             "remove_success_title": "Your data has been deleted successfully",
+            "remove_incomplete_title": "Some data is still on this device",
+            "remove_incomplete_message": "Your accounts and their keys were deleted from this device. Some saved data, such as your transaction history, couldn't be removed. You can try again now.",
+            "remove_incomplete_failed_message": "Some saved data still couldn't be removed. Your accounts and their keys are deleted. You can try again or close this message.",
             "version_footer": "Pera Wallet Version {{version}} ({{build}})"
         },
         "theme": {

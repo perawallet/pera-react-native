@@ -3861,6 +3861,9 @@
             "remove_confirm": "Oui, supprimer tous les comptes et se déconnecter",
             "remove_cancel": "Conserver",
             "remove_success_title": "Vos données ont été supprimées",
+            "remove_incomplete_title": "Certaines données sont encore sur cet appareil",
+            "remove_incomplete_message": "Vos comptes et leurs clés ont été supprimés de cet appareil. Certaines données enregistrées, comme votre historique de transactions, n’ont pas pu être supprimées. Vous pouvez réessayer maintenant.",
+            "remove_incomplete_failed_message": "Certaines données enregistrées n’ont toujours pas pu être supprimées. Vos comptes et leurs clés sont supprimés. Vous pouvez réessayer ou fermer ce message.",
             "version_footer": "Pera Wallet version {{version}} ({{build}})"
         },
         "theme": {

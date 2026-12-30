@@ -69,6 +69,7 @@ import { ConnectionApprovalSuccessView } from '@modules/walletconnect/components
 import { WalletConnectErrorContent } from '@modules/walletconnect/components/WalletConnectErrorContent'
 import { ContactQRContent } from '@modules/contacts/components/ContactQRContent'
 import { DeleteAllSuccessContent } from '@modules/settings/components/DeleteAllSuccessContent'
+import { leftoverDataSheetRequest } from '@modules/settings/utils/leftoverDataSheet'
 import { NotificationSettingsContent } from '@modules/messages/components/NotificationSettingsContent'
 import { StakingDisclaimerContent } from '@modules/staking/components/StakingDisclaimerContent'
 import { StakingHelpContent } from '@modules/staking/components/StakingHelpContent'
@@ -1074,6 +1075,28 @@ export const getSheetSections = (): GallerySection[] => [
                         ),
                         options: { enablePanDownToClose: true },
                     }),
+                },
+            },
+            {
+                id: 'sheet-delete-all-incomplete',
+                label: 'Delete all incomplete',
+                launch: {
+                    kind: 'sheet',
+                    request: () => {
+                        const request = leftoverDataSheetRequest({
+                            run: async () => 'cleared',
+                            isRevoked: () => false,
+                            dispose: () => {},
+                        })
+                        return {
+                            ...request,
+                            contents: (
+                                <GallerySheetBoundary>
+                                    {request.contents}
+                                </GallerySheetBoundary>
+                            ),
+                        }
+                    },
                 },
             },
             {

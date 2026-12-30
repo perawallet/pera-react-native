@@ -26,6 +26,7 @@ import { useWebView } from '@modules/webview'
 import { clearAccountsStore, useDeleteAllData } from '@hooks/useDeleteAllData'
 import { routeCapabilities } from '@routes/capabilities'
 import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
+import { useLeftoverDataStore } from '@modules/settings/hooks/useLeftoverDataStore'
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
@@ -71,6 +72,23 @@ vi.mock('@modules/settings/components/DeleteAllSuccessContent', () => ({
     DeleteAllSuccessContent: () => null,
 }))
 
+const { mockRetry, mockAccounts } = vi.hoisted(() => ({
+    mockRetry: { run: vi.fn(), isRevoked: vi.fn(), dispose: vi.fn() },
+    mockAccounts: [] as unknown[],
+}))
+
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    getAllAccounts: () => mockAccounts,
+}))
+
+vi.mock('@modules/settings/utils/leftoverDataRetry', () => ({
+    createLeftoverDataRetry: () => mockRetry,
+}))
+
+vi.mock('@modules/settings/utils/leftoverDataSheet', () => ({
+    leftoverDataSheetRequest: (retry: unknown) => ({ leftoverRetry: retry }),
+}))
+
 vi.mock('@modules/settings/components/RatingsContent', () => ({
     RatingsContent: () => null,
 }))
@@ -103,10 +121,14 @@ describe('useSettingsScreen', () => {
     const mockPush = vi.fn()
     const mockPushWebView = vi.fn()
     const mockNavigate = vi.fn()
-    const mockDeleteAllData = vi.fn().mockResolvedValue(undefined)
+    const mockDeleteAllData = vi
+        .fn()
+        .mockResolvedValue({ hasLeftoverData: false })
 
     beforeEach(() => {
         vi.clearAllMocks()
+        mockAccounts.length = 0
+        useLeftoverDataStore.setState({ retry: null })
         mockHasUnimported.mockResolvedValue(false)
         routeCapabilities.deleteAllDataSuccessSheet = true
         mockRequestBottomSheet.mockResolvedValue(undefined)
@@ -349,6 +371,109 @@ describe('useSettingsScreen', () => {
             expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
             expect(clearAccountsStore).toHaveBeenCalledTimes(1)
             expect(mockNavigate).not.toHaveBeenCalled()
+        })
+
+        const confirmDelete = async () => {
+            mockRequestBottomSheet.mockResolvedValueOnce(true)
+            const { result } = renderHook(() => useSettingsScreen())
+            await act(async () => {
+                await result.current.openDeleteConfirm()
+                await vi.runOnlyPendingTimersAsync()
+            })
+        }
+
+        const leaveDataBehind = () =>
+            mockDeleteAllData.mockResolvedValueOnce({ hasLeftoverData: true })
+
+        it('says data was left instead of reporting success, then goes to onboarding', async () => {
+            leaveDataBehind()
+
+            await confirmDelete()
+
+            expect(mockRequestBottomSheet).toHaveBeenCalledTimes(2)
+            expect(mockRequestBottomSheet).toHaveBeenLastCalledWith({
+                leftoverRetry: mockRetry,
+            })
+            expect(clearAccountsStore).toHaveBeenCalledTimes(1)
+            expect(
+                (clearAccountsStore as Mock).mock.invocationCallOrder[0],
+            ).toBeLessThan(mockRequestBottomSheet.mock.invocationCallOrder[1])
+            expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('Onboarding', {
+                screen: 'OnboardingHome',
+            })
+        })
+
+        it('stays put when a wallet exists by the time the notice closes', async () => {
+            leaveDataBehind()
+            mockRequestBottomSheet
+                .mockResolvedValueOnce(true)
+                .mockImplementationOnce(async () => {
+                    mockAccounts.push({ id: 'new' })
+                })
+            const { result } = renderHook(() => useSettingsScreen())
+
+            await act(async () => {
+                await result.current.openDeleteConfirm()
+                await vi.runOnlyPendingTimersAsync()
+            })
+
+            expect(mockNavigate).not.toHaveBeenCalled()
+        })
+
+        it.each([true, false])(
+            'leaves a wallet made during the wipe alone (success sheet: %s)',
+            async hasSuccessSheet => {
+                routeCapabilities.deleteAllDataSuccessSheet = hasSuccessSheet
+                mockDeleteAllData.mockImplementationOnce(async () => {
+                    mockAccounts.push({ id: 'new' })
+                    return { hasLeftoverData: true }
+                })
+
+                await confirmDelete()
+
+                expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+                expect(clearAccountsStore).not.toHaveBeenCalled()
+                expect(useLeftoverDataStore.getState().retry).toBeNull()
+                expect(mockNavigate).not.toHaveBeenCalled()
+            },
+        )
+
+        it('hands the retry to the next screen when there is no success sheet', async () => {
+            routeCapabilities.deleteAllDataSuccessSheet = false
+            leaveDataBehind()
+
+            await confirmDelete()
+
+            expect(useLeftoverDataStore.getState().retry).toBe(mockRetry)
+            expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+            expect(clearAccountsStore).toHaveBeenCalledTimes(1)
+            expect(mockNavigate).not.toHaveBeenCalled()
+        })
+
+        it('drops the retry when the notice cannot be shown', async () => {
+            leaveDataBehind()
+            mockRequestBottomSheet
+                .mockResolvedValueOnce(true)
+                .mockRejectedValueOnce(new Error('no host'))
+            const { result } = renderHook(() => useSettingsScreen())
+
+            await act(async () => {
+                await result.current.openDeleteConfirm()
+                await vi.runOnlyPendingTimersAsync()
+            })
+
+            expect(mockRetry.dispose).toHaveBeenCalled()
+            expect(mockNavigate).toHaveBeenCalledTimes(1)
+        })
+
+        // Keys may be left too, so nothing may claim they were deleted.
+        it('offers no retry when the wipe itself fails', async () => {
+            mockDeleteAllData.mockRejectedValueOnce(new Error('keystore busy'))
+
+            await confirmDelete()
+
+            expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+            expect(useLeftoverDataStore.getState().retry).toBeNull()
         })
     })
 })

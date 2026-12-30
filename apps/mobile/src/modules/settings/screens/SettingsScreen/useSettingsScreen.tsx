@@ -13,6 +13,7 @@
 import { useCallback } from 'react'
 import { Linking } from 'react-native'
 
+import { getAllAccounts } from '@perawallet/wallet-core-accounts'
 import {
     hasUnimportedLegacyAccounts,
     useMigrationGateStore,
@@ -30,6 +31,9 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { clearAccountsStore, useDeleteAllData } from '@hooks/useDeleteAllData'
 import { DeleteAllSuccessContent } from '@modules/settings/components/DeleteAllSuccessContent'
+import { useLeftoverDataStore } from '@modules/settings/hooks/useLeftoverDataStore'
+import { createLeftoverDataRetry } from '@modules/settings/utils/leftoverDataRetry'
+import { leftoverDataSheetRequest } from '@modules/settings/utils/leftoverDataSheet'
 import { useWebView } from '@modules/webview'
 import { routeCapabilities } from '@routes/capabilities'
 import {
@@ -109,6 +113,14 @@ export const useSettingsScreen = () => {
         }
     }
 
+    const goToOnboarding = useCallback(() => {
+        void deferToNextCycle(() => {
+            navigation.navigate('Onboarding', {
+                screen: 'OnboardingHome',
+            })
+        })
+    }, [navigation])
+
     const showDeleteSuccess = useCallback(async () => {
         await requestBottomSheet({
             contents: <DeleteAllSuccessContent />,
@@ -120,12 +132,32 @@ export const useSettingsScreen = () => {
 
         clearAccountsStore()
 
-        void deferToNextCycle(() => {
-            navigation.navigate('Onboarding', {
-                screen: 'OnboardingHome',
-            })
-        })
-    }, [navigation, requestBottomSheet])
+        goToOnboarding()
+    }, [goToOnboarding, requestBottomSheet])
+
+    const reportLeftoverData = useCallback(async () => {
+        const hasNewWallet = () => getAllAccounts().length > 0
+        // Another extension page can have made one during the wipe.
+        if (hasNewWallet()) return
+
+        const retry = createLeftoverDataRetry()
+        if (!routeCapabilities.deleteAllDataSuccessSheet) {
+            // The wipe unmounts this screen's sheets; the next shell shows it.
+            useLeftoverDataStore.getState().setRetry(retry)
+            clearAccountsStore()
+            return
+        }
+
+        // Before the sheet: clearing after it could drop a new wallet.
+        clearAccountsStore()
+        try {
+            await requestBottomSheet(leftoverDataSheetRequest(retry))
+        } catch (error) {
+            logger.warn('Could not show the leftover data notice', { error })
+            retry.dispose()
+        }
+        if (!hasNewWallet()) goToOnboarding()
+    }, [goToOnboarding, requestBottomSheet])
 
     const openDeleteConfirm = useCallback(async () => {
         const mayHaveUnimportedAccounts = await hasUnimportedLegacyAccounts(
@@ -155,20 +187,29 @@ export const useSettingsScreen = () => {
             options: { size: 'auto', enablePanDownToClose: true },
         })
         if (!confirmed) return
+        let hasLeftoverData: boolean
         try {
-            await deleteAllData()
+            ;({ hasLeftoverData } = await deleteAllData())
         } catch (error) {
             logger.error('Delete all data did not complete', { error })
             clearAccountsStore()
             return
         }
-        if (routeCapabilities.deleteAllDataSuccessSheet) {
+        if (hasLeftoverData) {
+            await reportLeftoverData()
+        } else if (routeCapabilities.deleteAllDataSuccessSheet) {
             await showDeleteSuccess()
         } else {
             // The vault shell owns navigation after the wipe.
             clearAccountsStore()
         }
-    }, [requestBottomSheet, t, deleteAllData, showDeleteSuccess])
+    }, [
+        requestBottomSheet,
+        t,
+        deleteAllData,
+        showDeleteSuccess,
+        reportLeftoverData,
+    ])
 
     return {
         openDeleteConfirm,

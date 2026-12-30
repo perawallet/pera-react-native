@@ -19,11 +19,7 @@ import {
     getActiveConnectionRegistry,
     useOptionalConnectionRegistry,
 } from '@perawallet/wallet-core-connections'
-import {
-    clearDatabase,
-    discardKeptDatabase,
-    endDatabaseSessions,
-} from '@perawallet/wallet-core-database'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import {
     captureDevicesForDeletion,
     removeLeftoverDeviceSecrets,
@@ -56,6 +52,7 @@ import { useCallback, useRef } from 'react'
 import { suspendWebViews } from '@modules/webview'
 import { QUERY_CACHE_STORAGE_KEY } from '@providers/query-cache-persister'
 import { clearStagedFiles } from '@utils/stagedFiles'
+import { clearWalletDatabase } from './clearWalletDatabase'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 import { withDevicesHeld } from './withDevicesHeld'
@@ -136,8 +133,13 @@ export const clearAccountsStore = () => {
     useAccountsStore.getState().resetState()
 }
 
+export type DeleteAllDataOutcome = {
+    /** The wallet is gone, but some saved data couldn't be removed. */
+    hasLeftoverData: boolean
+}
+
 type UseDeleteAllDataResult = {
-    deleteAllData: () => Promise<void>
+    deleteAllData: () => Promise<DeleteAllDataOutcome>
     /**
      * The same destructive sequence without the settings-flow modal coupling,
      * for the duress wipe. The caller owns any post-wipe routing. A `duress`
@@ -319,21 +321,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // close + delete + reopen. Tearing the connection down while the sync
         // service has a statement in flight frees the sqlite3 handle under it
         // and SIGSEGVs libexpo-sqlite.so.
-        try {
-            await clearDatabase()
-        } catch (e) {
-            logger.error('Failed to clear database', { error: e })
-        }
-
-        // A rebuild keeps the file it replaced for diagnosis; emptying the live
-        // tables doesn't touch it.
-        try {
-            await discardKeptDatabase(getProvider().database)
-        } catch (e) {
-            logger.error('Failed to discard the kept database copies', {
-                error: e,
-            })
-        }
+        const hasLeftoverData = !(await clearWalletDatabase())
 
         // 12. The v1 keys go with their session, which a failed disconnect leaves.
         try {
@@ -402,10 +390,12 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
                 'Some wallet data could not be cleared',
             )
         }
+
+        return { hasLeftoverData }
     }, [queryClient, keys, deleteKey, savePin, contextRegistry])
 
-    const wipeAllUserData = useCallback(
-        async (kind: WipeKind = 'delete-all') => {
+    const wipe = useCallback(
+        async (kind: WipeKind): Promise<DeleteAllDataOutcome> => {
             // Stored rather than only switched off, and before the marker, so a
             // relaunch into the rest of the wipe sends nothing either.
             denyAnalyticsConsent()
@@ -420,8 +410,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             }
             storage.setItem(WIPE_IN_PROGRESS_KEY, kind)
             try {
-                await withDevicesHeld(runWipe)
+                const outcome = await withDevicesHeld(runWipe)
                 if (kind !== 'duress') clearPendingWipe()
+                return outcome
             } catch (error) {
                 // Under duress a recovery screen would show the coercer that
                 // something was wiped; the marker alone finishes it next launch.
@@ -433,6 +424,16 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         [runWipe],
     )
 
+    const deleteAllData = useCallback(() => wipe('delete-all'), [wipe])
+
+    // Returns nothing, so a duress caller has no leftover data to react to.
+    const wipeAllUserData = useCallback(
+        async (kind: WipeKind = 'delete-all') => {
+            await wipe(kind)
+        },
+        [wipe],
+    )
+
     const finishPendingWipe = useCallback(async () => {
         const pending = readPendingWipe()
         if (pending === null) return
@@ -441,7 +442,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
     }, [wipeAllUserData])
 
     return {
-        deleteAllData: wipeAllUserData,
+        deleteAllData,
         wipeAllUserData,
         finishPendingWipe,
     }

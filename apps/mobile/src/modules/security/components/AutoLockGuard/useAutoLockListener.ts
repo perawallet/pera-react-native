@@ -48,7 +48,7 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
         clearAutoLockTimer,
         checkPinEnabled,
     } = usePinCode()
-    const { deleteAllData } = useDeleteAllData()
+    const { wipeAllUserData } = useDeleteAllData()
     const { performDuressWipe } = useDuressWipe()
     const isWipeRecoveryRequired = useWipeRecoveryStore()
     const isMounted = useIsMounted()
@@ -154,12 +154,12 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
 
     const handleResetData = useCallback(async () => {
         try {
-            await deleteAllData()
+            await wipeAllUserData()
         } catch (error) {
             // Staying locked would strand the user on a wallet with no PIN.
             logger.error('Lock-screen reset did not complete', { error })
         }
-        // deleteAllData skips the accounts store so the settings-flow success
+        // wipeAllUserData skips the accounts store so the settings-flow success
         // modal can render before the route tree switches to Onboarding.
         // On the lock screen there is no success modal — clearing it here is
         // what actually drops the user back to Onboarding instead of leaving
@@ -168,7 +168,7 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
         setIsChecking(false)
         setIsLocked(false)
         clearAutoLockTimer()
-    }, [deleteAllData, clearAutoLockTimer])
+    }, [wipeAllUserData, clearAutoLockTimer])
 
     // A wipe the process died in has already removed the PIN record, so the
     // check below would unlock straight onto whatever it had not deleted yet.
@@ -182,13 +182,13 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
         if (pending === 'duress') {
             await performDuressWipe()
         } else if (pending) {
-            await deleteAllData()
+            await wipeAllUserData()
             clearAccountsStore()
         } else {
             // Not awaited: it must not hold the lock screen.
             void retryWebViewDataClear()
         }
-    }, [performDuressWipe, deleteAllData])
+    }, [performDuressWipe, wipeAllUserData])
 
     const retryWipeRecovery = useCallback(() => {
         pendingWipeRef.current = null

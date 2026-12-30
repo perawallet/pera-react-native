@@ -21,6 +21,7 @@ import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { CreatePasswordScreen, PasskeyUnlockSetupScreen } from '@modules/vault'
 import { OnboardingStackNavigator } from '@modules/onboarding/routes'
 import { PromptContainer } from '@modules/prompts'
+import { LeftoverDataPresenter } from '@modules/settings/web'
 import { FoundWalletsScreen } from '@modules/account-recovery/routes'
 import { useLedgerHandoffTabExit } from '@modules/ledger'
 import { PWView } from '@components/core'
@@ -102,6 +103,8 @@ export const ShellRouter = (): React.JSX.Element => {
                         }}
                     />
                     <BottomSheetManager />
+                    {/* After the manager, so its host is registered first. */}
+                    <LeftoverDataPresenter />
                 </>
             )
         }
