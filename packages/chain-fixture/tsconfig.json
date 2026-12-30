@@ -1,0 +1,20 @@
+{
+    "extends": "@perawallet/wallet-core-devtools/tsconfig/vite.json",
+    "compilerOptions": {
+        "outDir": "./dist",
+        // The source paths below reach into sibling packages.
+        "rootDir": "../..",
+        "types": ["node", "vitest/globals"],
+        // Must match the aliases in vitest.config.ts. The bare name maps to source
+        // too, so the suites and the adapters share one set of types.
+        "paths": {
+            "@perawallet/wallet-core-chain-contract/testing": [
+                "../chain-contract/src/__tests__/testing.ts"
+            ],
+            "@perawallet/wallet-core-chain-contract": [
+                "../chain-contract/src/index.ts"
+            ]
+        }
+    },
+    "include": ["src"]
+}
