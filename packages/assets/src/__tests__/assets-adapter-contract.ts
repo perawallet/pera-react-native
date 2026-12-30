@@ -36,6 +36,7 @@ import type {
     AssetPriceAnswer,
     AssetsChainAdapter,
 } from '../chain-adapter'
+import type { PeraAsset } from '../models'
 
 export type AssetMetadataOps = Pick<
     AssetsChainAdapter,
@@ -315,5 +316,53 @@ export const assetPriceContractTests = (
                 ),
             ).rejects.toThrow()
         })
+    })
+}
+
+export type AssetChainDataOps = Pick<
+    AssetsChainAdapter,
+    'chainId' | 'chainData'
+>
+
+export interface AssetChainDataContractFixtures {
+    /** Assets the chain keeps data of its own for. */
+    stored: readonly PeraAsset[]
+    /** An asset the codec has nothing to keep for, if the chain has one. */
+    nothingToStore?: PeraAsset
+}
+
+/** For a chain whose adapter declares a `chainData` codec. */
+export const assetChainDataContractTests = (
+    makeOps: () => AssetChainDataOps,
+    fixtures: AssetChainDataContractFixtures,
+): void => {
+    describe(`AssetsChainAdapter stored data contract: ${makeOps().chainId}`, () => {
+        const codecOf = () => {
+            const { chainData } = makeOps()
+            if (!chainData) throw new Error('The adapter declares no chainData')
+            return chainData
+        }
+
+        it.each(fixtures.stored)(
+            'reads back the creator it stored for $assetId',
+            asset => {
+                const codec = codecOf()
+                const encoded = codec.encode(asset)
+                if (encoded === null) {
+                    throw new Error(`Nothing was stored for ${asset.assetId}`)
+                }
+
+                const stored = JSON.parse(JSON.stringify(encoded))
+
+                expect(codec.decode(stored).creator).toEqual(asset.creator)
+            },
+        )
+
+        const { nothingToStore } = fixtures
+        if (nothingToStore) {
+            it('stores nothing for an asset with no data to keep', () => {
+                expect(codecOf().encode(nothingToStore)).toBeNull()
+            })
+        }
     })
 }

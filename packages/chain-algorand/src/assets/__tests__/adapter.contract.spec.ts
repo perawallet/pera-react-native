@@ -23,6 +23,7 @@ import { Decimal } from 'decimal.js'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import {
+    assetChainDataContractTests,
     assetMetadataContractTests,
     assetPriceContractTests,
 } from '@perawallet/wallet-core-assets/testing/adapter-contract'
@@ -190,6 +191,13 @@ runMetadata(
 // No Pera deployment: the Pera lanes fail before any request, so the chain's
 // own indexer is the only source and there is no catalogue search.
 runMetadata('betanet', 'indexer only', [indexerHandler])
+
+assetChainDataContractTests(() => algorandAssetsAdapter, {
+    stored: [
+        { ...ALGORAND_NATIVE_ASSET, creator: { address: 'CREATOR' } },
+        ALGORAND_NATIVE_ASSET,
+    ],
+})
 
 // The same backend asset, served by Django plus the group-only v4 read on a
 // production build and by the full v4 item on staging, must store the same row.
