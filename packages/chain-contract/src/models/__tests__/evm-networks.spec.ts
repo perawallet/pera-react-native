@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+    DEFAULT_HOME_CHAIN_ID,
     EVM_CHAIN_NETWORKS,
     isChainId,
     isEvmChainId,
@@ -57,6 +58,12 @@ describe('EVM_CHAIN_NETWORKS', () => {
                 eip155ChainId: 11_155_111,
             },
         ])
+    })
+})
+
+describe('DEFAULT_HOME_CHAIN_ID', () => {
+    it("is Algorand, from its package's descriptor", () => {
+        expect(DEFAULT_HOME_CHAIN_ID).toBe('algorand')
     })
 })
 

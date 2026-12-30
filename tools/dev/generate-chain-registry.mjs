@@ -25,13 +25,19 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** @typedef {import('./chain-packages.cjs').ChainPackage} ChainPackage */
+/** @typedef {import('./chain-packages.cjs').ChainNetworkRow} ChainNetworkRow */
+/** @typedef {import('./chain-packages.cjs').ConfigField} ConfigField */
 /** @typedef {{ path: string, content: string }} OutputFile */
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
 const REPO_ROOT = resolve(dirname(SCRIPT_PATH), '../..')
-const { chainIdsOf, loadChainPackages } = createRequire(import.meta.url)(
-    './chain-packages.cjs',
-)
+const {
+    bakedFields,
+    chainIdsOf,
+    chainPackageScopeConfigKeys,
+    loadChainPackages,
+    resolveNetworkConfig,
+} = createRequire(import.meta.url)('./chain-packages.cjs')
 
 const TURBO_JSON = 'turbo.json'
 const MOBILE_MANIFEST = 'apps/mobile/package.json'
@@ -54,7 +60,7 @@ const FIELDS = {
     isBuildGated: value => typeof value === 'boolean',
     uiModule: isText,
     uriSchemes: Array.isArray,
-    scopeConfigFields: Array.isArray,
+    hasPartnerServices: value => typeof value === 'boolean',
     requestTimeouts: value =>
         isTimeout(value?.readMs) && isTimeout(value?.submitMs),
     addressFormats: value =>
@@ -76,6 +82,71 @@ const chainsByPosition = packages =>
             })),
         )
         .sort((a, b) => a.position - b.position)
+
+const namesOf = record => Object.keys(record ?? {}).sort().join(', ')
+
+/**
+ * @param {string} dir
+ * @param {string} chainId
+ * @param {ChainPackage['chains'][string]} chain
+ */
+const validateNetworks = (dir, chainId, { networks, customNode }) => {
+    const fail = problem => {
+        throw new Error(`${dir}: chain "${chainId}" ${problem}`)
+    }
+    for (const { config } of networks) {
+        if (!isRecord(config?.endpoints) || config.explorerUrl === undefined) {
+            fail('has a network with no config endpoints or explorerUrl')
+        }
+    }
+    const [first] = networks
+    for (const [part, label] of [
+        ['endpoints', 'endpoint'],
+        ['params', 'param'],
+    ]) {
+        const expected = namesOf(first.config[part])
+        if (networks.some(n => namesOf(n.config[part]) !== expected)) {
+            fail(`has networks declaring different ${label} names`)
+        }
+    }
+    // Only a customNode chain reads its own endpoints; any other is handed one
+    // list per network.
+    if (!customNode && Object.keys(first.config.endpoints).length !== 1) {
+        fail('must declare exactly one endpoint without a customNode')
+    }
+}
+
+/**
+ * Every baked value, once per key, in chain and network order.
+ *
+ * @param {readonly ChainPackage[]} packages
+ * @returns {Map<string, ConfigField>}
+ */
+const configFields = packages => {
+    const fields = new Map()
+    for (const { chainId, chainPackage } of chainsByPosition(packages)) {
+        for (const network of chainPackage.networks[chainId]) {
+            for (const [, field] of bakedFields(chainId, network)) {
+                const previous = fields.get(field.key)
+                if (
+                    previous !== undefined &&
+                    JSON.stringify(previous) !== JSON.stringify(field)
+                ) {
+                    throw new Error(
+                        `${chainPackage.dir}: config key "${field.key}" has two definitions`,
+                    )
+                }
+                if (field.kind === 'url' && field.fallback === '') {
+                    throw new Error(
+                        `${chainPackage.dir}: ${field.key} is a URL with no fallback`,
+                    )
+                }
+                fields.set(field.key, field)
+            }
+        }
+    }
+    return fields
+}
 
 /**
  * @param {readonly ChainPackage[]} packages
@@ -109,6 +180,7 @@ export const validateDescriptors = packages => {
             if (!Array.isArray(chain.networks) || chain.networks.length === 0) {
                 throw new Error(`${dir}: chain "${chainId}" has no networks`)
             }
+            validateNetworks(dir, chainId, chain)
         }
     }
 
@@ -127,6 +199,16 @@ export const validateDescriptors = packages => {
             )
         }
     })
+
+    const homes = chains
+        .filter(c => c.chainPackage.chains[c.chainId].isHome)
+        .map(c => c.chainId)
+    if (homes.length !== 1) {
+        throw new Error(
+            `Exactly one chain must be marked isHome, found: ${homes.join(', ') || 'none'}`,
+        )
+    }
+    configFields(packages)
 
     const listed = new Set(packages.map(chainPackage => chainPackage.dir))
     for (const dir of readdirSync(join(REPO_ROOT, 'packages'))) {
@@ -172,6 +254,18 @@ const objectText = entries =>
         '}',
     )
 const arrayText = items => block('[', items, ']')
+/** Plain data as source text. */
+const valueText = value => {
+    if (typeof value === 'string') return quote(value)
+    if (typeof value === 'number') return numberText(value)
+    if (Array.isArray(value)) return arrayText(value.map(valueText))
+    if (isRecord(value)) {
+        return objectText(
+            Object.entries(value).map(([name, v]) => [name, valueText(v)]),
+        )
+    }
+    return String(value)
+}
 const importText = (names, from) => {
     const line = `import { ${names.join(', ')} } from ${from}`
     return line.length <= 80
@@ -199,6 +293,72 @@ const fileText = (header, sections) =>
 
 // --- outputs ----------------------------------------------------------------
 
+/** @param {ConfigField} field */
+const fieldText = ({ env, kind, fallback, maxUrls, allowed }) =>
+    valueText({
+        env,
+        kind,
+        ...((kind === 'url' || kind === 'text') && { fallback }),
+        ...(kind === 'urls' && { maxUrls }),
+        ...(kind === 'services' && { allowed }),
+    })
+
+/** @param {string | ConfigField} value */
+const sourceValue = value =>
+    typeof value === 'string' ? value : { field: value.key }
+
+const sourceValues = record =>
+    Object.fromEntries(
+        Object.entries(record).map(([name, value]) => [
+            name,
+            sourceValue(value),
+        ]),
+    )
+
+/** @param {string} chainId @param {ChainNetworkRow} network */
+const networkSource = (chainId, network) => {
+    const config = resolveNetworkConfig(chainId, network)
+    const { deployment, peraServices } = config
+    return {
+        endpoints: sourceValues(config.endpoints),
+        explorerUrl: sourceValue(config.explorerUrl),
+        dispenserUrl: sourceValue(config.dispenserUrl),
+        params: sourceValues(config.params),
+        ...(deployment && { deployment }),
+        peraServices:
+            typeof peraServices === 'string'
+                ? peraServices
+                : sourceValue(peraServices),
+    }
+}
+
+const emptied = record =>
+    Object.fromEntries(Object.keys(record ?? {}).map(name => [name, '']))
+
+/** The slot a saved node is laid over: the chain's shape with every value empty. */
+const customNodeSource = ([{ config }]) => ({
+    endpoints: emptied(config.endpoints),
+    explorerUrl: '',
+    dispenserUrl: '',
+    params: emptied(config.params),
+    peraServices: 'none',
+    isCustomNode: true,
+})
+
+/** @param {ChainPackage} chainPackage @param {string} chainId */
+const chainSource = (chainPackage, chainId) => {
+    const { networks, customNode } = chainPackage.chains[chainId]
+    const rows = Object.fromEntries(
+        networks.map(network => [network.id, networkSource(chainId, network)]),
+    )
+    if (customNode) rows.custom = customNodeSource(networks)
+    return {
+        hasPartnerServices: chainPackage.hasPartnerServices,
+        customNodeFields: customNode?.requiredFields ?? [],
+        networks: rows,
+    }
+}
+
 /**
  * Each output's path and sections.
  *
@@ -222,6 +382,21 @@ const sourceFiles = packages => {
         `export const CHAIN_IDS = ${arrayText(chainIds.map(quote))} as const`,
         `export const CHAIN_FAMILIES = [${families.map(p => quote(p.family)).join(', ')}] as const`,
     ]
+    const home = chains.find(c => c.chainPackage.chains[c.chainId].isHome)
+    const chainNetworks = perFamily(p =>
+        objectText(
+            chains
+                .filter(c => c.chainPackage === p)
+                .map(c => [
+                    c.chainId,
+                    valueText({
+                        networks: p.networks[c.chainId].map(
+                            ({ config, ...identity }) => identity,
+                        ),
+                    }),
+                ]),
+        ),
+    )
 
     const moduleImports = packages.map(p => {
         if (p.isBuildGated) return undefined
@@ -299,7 +474,17 @@ const sourceFiles = packages => {
         `export const ${name}: Record<ChainFamily, ${type}> = ${perFamily(p => `${camelCase(p.uiModule)}${suffix}`)}`
 
     return [
-        ['packages/chain-contract/src/models/chain-ids.generated.ts', chainLists],
+        [
+            'packages/chain-contract/src/models/chain-ids.generated.ts',
+            [
+                ...chainLists,
+                `export const DEFAULT_HOME_CHAIN_ID = ${quote(home.chainId)}`,
+            ],
+        ],
+        [
+            'packages/chain-contract/src/models/chain-networks.generated.ts',
+            [`export const CHAIN_NETWORKS = ${chainNetworks} as const`],
+        ],
         [
             'lanekeep/shared/chains.generated.ts',
             [
@@ -335,31 +520,16 @@ const sourceFiles = packages => {
         [
             'packages/config/src/scope-configs/scope-configs.generated.ts',
             [
-                families
-                    .map(p =>
-                        importText(
-                            [
-                                `${constantCase(p.family)}_SCOPE_CONFIGS`,
-                                `type ${pascalCase(p.family)}ChainConfig`,
-                            ],
-                            quote(`./${p.family}`),
-                        ),
-                    )
-                    .join('\n'),
-                `export type ChainConfigByChain = {\n${indent(
-                    chains
-                        .map(
-                            c =>
-                                `${propertyKey(c.chainId)}: ${pascalCase(c.chainPackage.family)}ChainConfig`,
-                        )
-                        .join('\n'),
-                )}\n}`,
-                `export const SCOPE_CONFIGS = ${arrayText(
-                    families.map(
-                        p => `...${constantCase(p.family)}_SCOPE_CONFIGS`,
-                    ),
-                )}`,
-                'export type ScopeConfig = (typeof SCOPE_CONFIGS)[number]',
+                `import type { ChainId } from ${CONTRACT}\nimport type { ChainConfigSource, ConfigField } from './types'`,
+                `export const CONFIG_FIELDS = ${objectText(
+                    [...configFields(packages)].map(([key, field]) => [
+                        key,
+                        fieldText(field),
+                    ]),
+                )} as const satisfies Record<string, ConfigField>`,
+                `export const CHAIN_CONFIG_SOURCES = ${perChain((p, chainId) =>
+                    valueText(chainSource(p, chainId)),
+                )} as const satisfies Record<\n    ChainId,\n    ChainConfigSource<keyof typeof CONFIG_FIELDS>\n>`,
             ],
         ],
         [
@@ -434,19 +604,30 @@ const sourceFiles = packages => {
     ]
 }
 
+/** turbo matches a `*` in globalEnv against any run of characters. */
+const isHashed = (name, globalEnv) =>
+    globalEnv.some(entry =>
+        entry.endsWith('*')
+            ? name.startsWith(entry.slice(0, -1))
+            : entry === name,
+    )
+
 /**
- * turbo.json with a `<ID>_*` entry for each chain that reads its own env. Only
- * adds: the file is otherwise written by hand.
+ * turbo.json hashing every env var a chain's config bakes: `<ID>_*` for one
+ * named after its chain, else the name itself. Only adds: the file is otherwise
+ * written by hand.
  *
  * @param {string} text
  * @param {readonly ChainPackage[]} packages
  */
 const withGlobalEnv = (text, packages) => {
     const { globalEnv } = JSON.parse(text)
-    const missing = chainsByPosition(packages)
-        .filter(c => c.chainPackage.scopeConfigFields.length > 0)
-        .map(c => `${constantCase(c.chainId)}_*`)
-        .filter(entry => !globalEnv.includes(entry))
+    const missing = []
+    for (const { chainId, env } of chainPackageScopeConfigKeys(packages)) {
+        if (isHashed(env, [...globalEnv, ...missing])) continue
+        const prefix = `${constantCase(chainId)}_`
+        missing.push(env.startsWith(prefix) ? `${prefix}*` : env)
+    }
     if (missing.length === 0) return text
     return text.replace(
         /("globalEnv":\s*\[[^\]]*?)(\s*\])/,

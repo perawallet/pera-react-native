@@ -19,7 +19,6 @@ import {
     type WalletMode,
 } from '@perawallet/wallet-core-chain-contract'
 import { UnconfiguredScopeError } from './errors'
-import { config } from './main'
 import {
     EMPTY_PERA_SERVICES,
     peraServicesByDeployment,
@@ -27,101 +26,64 @@ import {
     type PeraServices,
 } from './pera-services'
 import {
-    ALGORAND_SCOPE_CONFIGS,
-    type AlgorandChainConfig,
-} from './scope-configs/algorand'
-import {
+    findScopeConfig,
+    lookupKeyOf,
     SCOPE_CONFIGS,
-    type ChainConfigByChain,
-    type ScopeConfig,
-} from './scope-configs/scope-configs.generated'
+} from './scope-configs/resolve'
+import { CHAIN_CONFIG_SOURCES } from './scope-configs/scope-configs.generated'
+import type { ChainConfig } from './scope-configs/types'
 
 export {
     PERA_SERVICES,
     type PeraService,
     type PeraServices,
 } from './pera-services'
-export type { AlgorandChainConfig } from './scope-configs/algorand'
-export type { EvmChainConfig } from './scope-configs/evm'
-
-export type ChainConfig = ChainConfigByChain[ChainId]
+export type { ChainConfig } from './scope-configs/types'
 
 /** What a saved custom node supplies; its explorer and dispenser stay empty. */
-export type CustomNetworkEndpoints = Pick<
-    AlgorandChainConfig,
-    | 'algodUrl'
-    | 'indexerUrl'
-    | 'algodToken'
-    | 'indexerToken'
-    | 'genesisHash'
-    | 'genesisId'
->
-
-/**
- * The node as the user saved it; the tokens are optional there. Saved as a
- * single unit, never merged: a half-updated config (new host, stale genesis
- * hash) would fail every signing attempt with a confusing cross-network
- * mismatch rather than anything pointing at the real cause.
- */
-export type CustomNetworkConfig = Omit<
-    CustomNetworkEndpoints,
-    'algodToken' | 'indexerToken'
-> & {
-    algodToken?: string
-    indexerToken?: string
-}
-
-/** Persisted configs are untyped; one missing a required field is not a usable node. */
-export const isCustomNetworkConfig = (
-    value: unknown,
-): value is CustomNetworkConfig => {
-    if (typeof value !== 'object' || value === null) return false
-    const entry = value as Record<string, unknown>
-    return (
-        typeof entry.algodUrl === 'string' &&
-        typeof entry.indexerUrl === 'string' &&
-        typeof entry.genesisHash === 'string' &&
-        typeof entry.genesisId === 'string'
-    )
-}
+export type CustomNodeValues = Pick<ChainConfig, 'endpoints' | 'params'>
 
 export type CustomNetworkSource = (
     scope: ChainScope,
-) => CustomNetworkEndpoints | undefined
+) => CustomNodeValues | undefined
 
-// Algorand's rows carry no endpoints: its node URLs come from
-// getAlgorandChainConfig, which overlays a saved custom node per request. An
-// EVM network without an RPC URL is left out.
+const customNodeFieldsOf = (chainId: ChainId): readonly string[] =>
+    CHAIN_CONFIG_SOURCES[chainId]?.customNodeFields ?? []
+
+/**
+ * Persisted nodes are untyped; one missing a field its chain requires is not a
+ * usable node. False for a chain that takes no custom node.
+ */
+export const isCompleteCustomNode = (
+    chainId: ChainId,
+    value: unknown,
+): boolean => {
+    const fields = customNodeFieldsOf(chainId)
+    if (fields.length === 0) return false
+    if (typeof value !== 'object' || value === null) return false
+    const entry = value as Record<string, unknown>
+    return fields.every(field => typeof entry[field] === 'string')
+}
+
+// A chain that takes a custom node is left out: it reads its node on every
+// request, to pick up a saved one. A network without a URL is left out too.
 const chainEndpoints = (): Record<ChainId, ChainEndpoints> => {
     const byChain = Object.fromEntries(
         CHAIN_IDS.map(chainId => [chainId, {}]),
     ) as Record<ChainId, Record<NetworkId, readonly string[]>>
-    for (const { scope, endpoints } of SCOPE_CONFIGS) {
-        if (endpoints) byChain[scope.chainId][scope.networkId] = endpoints
+    for (const { scope, chain } of SCOPE_CONFIGS) {
+        if (customNodeFieldsOf(scope.chainId).length > 0) continue
+        const [urls] = Object.values(chain.endpoints)
+        if (urls?.length) byChain[scope.chainId][scope.networkId] = urls
     }
     return byChain
 }
 
 const CHAIN_ENDPOINTS = chainEndpoints()
 
+/** Network id to node URLs. */
 export const chainEndpointsFor = (chainId: ChainId): ChainEndpoints =>
     CHAIN_ENDPOINTS[chainId]
-
-// Compared field by field, not through toScopeKey: that validates the chain id
-// against the compiled-in union and throws for a test's fixture chain, and
-// nothing here is persisted.
-const findRow = <R extends { scope: ChainScope }>(
-    rows: readonly R[],
-    scope: ChainScope,
-): R | undefined =>
-    rows.find(
-        row =>
-            row.scope.chainId === scope.chainId &&
-            row.scope.networkId === scope.networkId,
-    )
-
-const findScopeConfig = (scope: ChainScope): ScopeConfig | undefined =>
-    findRow(SCOPE_CONFIGS, scope)
 
 let customNetworkSource: CustomNetworkSource | undefined
 
@@ -158,11 +120,6 @@ export const setPeraBackendSwitch = (
 export const isPeraBackendSwitchedOff = (chainId: ChainId): boolean =>
     peraBackendSwitch?.(chainId) ?? false
 
-// Plain interpolation, not toScopeKey: that validates the chain id, and a
-// request path must not throw on one.
-const refusalKeyOf = ({ chainId, networkId }: ChainScope): string =>
-    `${chainId}/${networkId}`
-
 const servedScopesByDeployment = new Map<WalletMode, ReadonlySet<string>>()
 // Until relaunch: the backend switches a chain on without an app release, and
 // asking again on every sync only repeats the refusal.
@@ -196,13 +153,13 @@ export const setPeraServedScopes = (
     deployment: WalletMode,
     served: readonly ChainScope[],
 ): void => {
-    servedScopesByDeployment.set(deployment, new Set(served.map(refusalKeyOf)))
+    servedScopesByDeployment.set(deployment, new Set(served.map(lookupKeyOf)))
     notifyRefusalsChanged()
 }
 
 /** Records a request for the scope that the backend refused as a chain it doesn't serve. */
 export const markPeraScopeRefused = (scope: ChainScope): void => {
-    const key = refusalKeyOf(scope)
+    const key = lookupKeyOf(scope)
     // Every request for a refused scope lands here, so only a new refusal notifies.
     if (refusedScopes.has(key)) return
     refusedScopes.add(key)
@@ -217,7 +174,7 @@ export const markPeraScopeRefused = (scope: ChainScope): void => {
 export const isPeraScopeRefused = (scope: ChainScope): boolean => {
     const deployment = peraDeploymentOf(scope)
     if (deployment === undefined) return false
-    const key = refusalKeyOf(scope)
+    const key = lookupKeyOf(scope)
     if (refusedScopes.has(key)) return true
     const served = servedScopesByDeployment.get(deployment)
     return served !== undefined && !served.has(key)
@@ -233,34 +190,34 @@ export const resetPeraScopeRefusals = (): void => {
 export const configuredScopes = (): readonly ChainScope[] =>
     SCOPE_CONFIGS.map(row => row.scope)
 
+const copyEndpoints = (endpoints: ChainEndpoints): ChainEndpoints =>
+    Object.fromEntries(
+        Object.entries(endpoints).map(([name, urls]) => [name, [...urls]]),
+    )
+
 /**
- * Throws for a scope no row configures, rather than handing back empty
- * endpoints that fail later somewhere unrelated.
+ * Throws for a scope with no endpoint URL, rather than handing back empty
+ * endpoints that fail later somewhere unrelated. The custom slot resolves
+ * empty until a node is saved.
  */
-export const getChainConfig = <C extends ChainId>(
-    scope: ChainScope & { chainId: C },
-): ChainConfigByChain[C] => {
+export const getChainConfig = (scope: ChainScope): ChainConfig => {
     const row = findScopeConfig(scope)
-    if (row?.chain === undefined) {
+    if (row === undefined || !(row.isConfigured || row.isCustomNode)) {
         throw new UnconfiguredScopeError(scope)
     }
-    const chain = row.acceptsCustomNode
-        ? { ...row.chain, ...customNetworkSource?.(scope) }
-        : { ...row.chain }
-    // The row matched scope.chainId, so its config is C's.
-    return chain as ChainConfigByChain[C]
+    const saved = row.isCustomNode ? customNetworkSource?.(scope) : undefined
+    const { endpoints, explorerUrl, dispenserUrl, params } = row.chain
+    return {
+        endpoints: copyEndpoints({ ...endpoints, ...saved?.endpoints }),
+        explorerUrl,
+        dispenserUrl,
+        params: { ...params, ...saved?.params },
+    }
 }
 
-/** For Algorand-only code holding an arbitrary scope; any other chain throws. */
-export const getAlgorandChainConfig = (
-    scope: ChainScope,
-): AlgorandChainConfig => {
-    const row = findRow(ALGORAND_SCOPE_CONFIGS, scope)
-    if (row === undefined) {
-        throw new UnconfiguredScopeError(scope)
-    }
-    return getChainConfig(row.scope)
-}
+/** Resolves with no endpoint URL too, so a link outlives a missing one. */
+export const getExplorerUrl = (scope: ChainScope): string | undefined =>
+    findScopeConfig(scope)?.chain.explorerUrl || undefined
 
 export const getPeraServicesConfig = (scope: ChainScope): PeraServices => ({
     ...(findScopeConfig(scope)?.peraServices ?? EMPTY_PERA_SERVICES),
@@ -319,22 +276,4 @@ export const getIframeOrigins = (url: string): string[] => {
         GIFTCARDS_HOST_PREFIX +
         parsed.hostname.slice(COMMERCE_HOST_PREFIX.length)
     return [origin, parsed.origin]
-}
-
-/**
- * ARC-59 inbox app id/address for `scope`, or `null` where the inbox app is
- * not deployed.
- *
- * Returned `null` rather than TestNet's ids: those ids do not exist on another
- * chain, so building against them aims a wrong app id at the real chain's
- * algod. Group atomicity meant no funds moved, but it failed opaquely — the
- * caller now fails with a typed error instead.
- */
-export const getArc59Config = (
-    scope: ChainScope,
-): { appId: bigint; appAddress: string } | null => {
-    const networkId = findRow(ALGORAND_SCOPE_CONFIGS, scope)?.scope.networkId
-    if (networkId === 'mainnet') return config.arc59.mainnet
-    if (networkId === 'testnet') return config.arc59.testnet
-    return null
 }

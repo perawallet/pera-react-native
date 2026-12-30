@@ -75,6 +75,17 @@ describe('production staging-URL guard', () => {
         },
     )
 
+    it('rejects a first-party explorer URL a chain declares, too', () => {
+        const candidate: Config = {
+            ...baseProdConfig,
+            testnetExplorerUrl: 'https://staging.explorer.perawallet.app',
+        }
+
+        expect(() => configSchema.parse(candidate)).toThrowError(
+            /TESTNET_EXPLORER_URL/,
+        )
+    })
+
     it('ignores discoverBaseUrl, which getConfig derives instead of reading from env', () => {
         const candidate: Config = {
             ...baseProdConfig,

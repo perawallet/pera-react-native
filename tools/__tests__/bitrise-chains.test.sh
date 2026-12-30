@@ -137,11 +137,10 @@ done
 # credits, and the extension can't use the proxy: it carries no API key and the
 # proxy refuses web tokens.
 EVM_PROXY_ROUTES="$(node -e '
-    const nets = require(process.argv[1])
-    for (const [chain, { networks }] of Object.entries(nets))
-        for (const n of networks)
-            console.log(`${chain}_${n.id}_RPC_URL`.toUpperCase(), n.tier, n.eip155ChainId)
-' "$ROOT_DIR/packages/chain-contract/src/models/evm-networks.json")"
+    const { EVM_CHAIN_PACKAGE, chainPackageFieldConfigKeys } = require(process.argv[1])
+    for (const { env, network } of chainPackageFieldConfigKeys(EVM_CHAIN_PACKAGE, "rpcUrl"))
+        console.log(env, network.tier, network.eip155ChainId)
+' "$ROOT_DIR/tools/dev/chain-packages.cjs")"
 for source in bitrise pipelines; do
     env_of="${source}_env"
     echo "${source} RPC proxy"

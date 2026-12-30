@@ -63,6 +63,28 @@ describe('WEB_CONFIG_ALLOWLIST', () => {
         expect(unknown).toEqual([])
     })
 
+    it('still allows every Algorand network key', () => {
+        expect(WEB_CONFIG_ALLOWLIST).toEqual(
+            expect.arrayContaining([
+                'mainnetAlgodUrl',
+                'testnetAlgodUrl',
+                'mainnetIndexerUrl',
+                'testnetIndexerUrl',
+                'mainnetGenesisHash',
+                'testnetGenesisHash',
+                'betanetAlgodUrl',
+                'betanetIndexerUrl',
+                'betanetGenesisHash',
+                'betanetExplorerUrl',
+                'mainnetDispenserUrl',
+                'algodApiKey',
+                'indexerApiKey',
+                'mainnetExplorerUrl',
+                'testnetExplorerUrl',
+            ]),
+        )
+    })
+
     it('leaves out the native-only keys', () => {
         for (const key of [
             'appStoreAppID',
