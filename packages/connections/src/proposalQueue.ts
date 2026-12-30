@@ -193,8 +193,8 @@ export const createProposalQueue = (ui: ProposalQueueUi): ProposalQueue => {
             ...proposal,
             // Only a successful approve settles: a delivery failure leaves the
             // sheet open so Connect can be retried. Reject always settles.
-            approve: accounts =>
-                proposal.approve(accounts).then(connection => {
+            approve: (accounts, options) =>
+                proposal.approve(accounts, options).then(connection => {
                     dropQueued(proposal)
                     settle(true, connection)
                     return connection

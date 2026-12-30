@@ -150,6 +150,18 @@ describe('createProposalQueue', () => {
         )
     })
 
+    it('hands the approval options on to the proposal', async () => {
+        const { ui, wrapped } = makeUi()
+        const proposal = makeProposal('p1')
+        createProposalQueue(ui).enqueue(proposal)
+
+        await wrapped(0).approve(['AAAA'], { shownSiteWarning: 'unchecked' })
+
+        expect(proposal.approve).toHaveBeenCalledWith(['AAAA'], {
+            shownSiteWarning: 'unchecked',
+        })
+    })
+
     it('dismisses, shows success, then opens the next proposal once approve succeeds', async () => {
         const { ui, approvals, successes, wrapped } = makeUi()
         const queue = createProposalQueue(ui)
@@ -160,7 +172,7 @@ describe('createProposalQueue', () => {
         const connection = await wrapped(0).approve(['AAAA'])
         await flush()
 
-        expect(first.approve).toHaveBeenCalledWith(['AAAA'])
+        expect(first.approve).toHaveBeenCalledWith(['AAAA'], undefined)
         expect(connection.id).toBe('p1')
         expect(approvals[0].close).toHaveBeenCalledTimes(1)
         expect(ui.openSuccess).toHaveBeenCalledWith(connection)

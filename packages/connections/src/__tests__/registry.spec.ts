@@ -439,6 +439,28 @@ describe('createConnectionRegistry', () => {
             expect(beta.abandonPairing).not.toHaveBeenCalled()
         })
 
+        it('hands the approval options through to a paired proposal', async () => {
+            const beta = makeHandler('beta')
+            const registry = createConnectionRegistry({ store })
+            registry.register(beta)
+            const proposals: ConnectionProposal[] = []
+            registry.subscribeToProposals(proposal => proposals.push(proposal))
+            await registry.initialize()
+            const pairingId = await registry.pair('beta:xyz')
+            const approve = vi.fn(async () => makeConnection())
+            capturedContext(beta).onProposal(
+                makeProposal({ pairingId, approve }),
+            )
+
+            await proposals[0].approve(['AAAA'], {
+                shownSiteWarning: 'blocked',
+            })
+
+            expect(approve).toHaveBeenCalledWith(['AAAA'], {
+                shownSiteWarning: 'blocked',
+            })
+        })
+
         it('stops routing a pairing id once its proposal is rejected', async () => {
             const beta = makeHandler('beta')
             const registry = createConnectionRegistry({ store })

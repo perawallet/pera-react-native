@@ -13,8 +13,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Connection } from '@perawallet/wallet-extension-connections'
 import {
+    acceptedSiteWarning,
     canSiteSeeAccounts,
     eip1193ApprovedChainIdsOf,
+    readSiteWarning,
     type Eip1193Connection,
     type SiteWarningLevel,
 } from '../models'
@@ -58,6 +60,31 @@ describe('canSiteSeeAccounts', () => {
         ).toBe(false)
     })
 
+    it('keeps showing them while the site cannot be checked', async () => {
+        expect(
+            await canSiteSeeAccounts(
+                false,
+                approvedWith(),
+                ORIGIN,
+                async () => 'unchecked',
+            ),
+        ).toBe(true)
+    })
+
+    it.each(['look-alike', 'blocked'] as const)(
+        'hides them from a site accepted unchecked once it is %s',
+        async warning => {
+            expect(
+                await canSiteSeeAccounts(
+                    false,
+                    approvedWith('unchecked'),
+                    ORIGIN,
+                    async () => warning,
+                ),
+            ).toBe(false)
+        },
+    )
+
     it('hides them while locked, without running the site check', async () => {
         const siteWarningOf = vi.fn(
             async (): Promise<SiteWarningLevel> => 'clear',
@@ -72,6 +99,30 @@ describe('canSiteSeeAccounts', () => {
             ),
         ).toBe(false)
         expect(siteWarningOf).not.toHaveBeenCalled()
+    })
+})
+
+describe('readSiteWarning', () => {
+    it('counts a check that fails as unchecked, never as clear or blocked', async () => {
+        expect(
+            await readSiteWarning(async () => {
+                throw new Error('lists unavailable')
+            }, ORIGIN),
+        ).toBe('unchecked')
+    })
+})
+
+describe('acceptedSiteWarning', () => {
+    it.each([
+        ['nothing was reported', 'look-alike', undefined, 'look-alike'],
+        ['the user was shown the same', 'blocked', 'blocked', 'blocked'],
+        ['both rank the same', 'clear', 'unchecked', 'clear'],
+        ['a milder warning was shown', 'blocked', 'unchecked', 'unchecked'],
+        ['a worse warning was shown', 'look-alike', 'blocked', 'look-alike'],
+        ['the report is unknown', 'blocked', 'nonsense', 'unchecked'],
+        ['the report names a prototype key', 'blocked', 'toString', 'unchecked'],
+    ] as const)('when %s', (_case, read, shown, accepted) => {
+        expect(acceptedSiteWarning(read, shown)).toBe(accepted)
     })
 })
 

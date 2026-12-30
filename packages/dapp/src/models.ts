@@ -29,24 +29,42 @@ export type DappAccount = { address: string; name: string }
 
 /**
  * How strongly the wallet warns about a site: on a phishing list (`blocked`),
- * imitating a known dApp (`look-alike`), or neither. `clear` never vouches.
+ * imitating a known dApp (`look-alike`), impossible to check (`unchecked`), or
+ * neither. `clear` never vouches.
  */
-export type SiteWarningLevel = 'clear' | 'look-alike' | 'blocked'
+export type SiteWarningLevel = 'clear' | 'unchecked' | 'look-alike' | 'blocked'
 
+// `unchecked` ranks with `clear`: a database problem must not hide accounts from
+// every connected site, and any later real warning still ranks higher.
 const SITE_WARNING_RANK: Record<SiteWarningLevel, number> = {
     clear: 0,
+    unchecked: 0,
     'look-alike': 1,
     blocked: 2,
 }
 
 const isSiteWarningLevel = (value: unknown): value is SiteWarningLevel =>
-    typeof value === 'string' && value in SITE_WARNING_RANK
+    typeof value === 'string' && Object.hasOwn(SITE_WARNING_RANK, value)
 
 /** Whether a site's warning got worse than the one the user accepted. */
 export const isWorseSiteWarning = (
     current: SiteWarningLevel,
     acknowledged: SiteWarningLevel,
 ): boolean => SITE_WARNING_RANK[current] > SITE_WARNING_RANK[acknowledged]
+
+/**
+ * What the user accepted at approval. `shown` is the warning their surface
+ * showed, which can differ from the one read here: the two read the lists
+ * separately. Answers the milder of the two.
+ */
+export const acceptedSiteWarning = (
+    read: SiteWarningLevel,
+    shown: Optional<string>,
+): SiteWarningLevel => {
+    if (shown === undefined) return read
+    if (!isSiteWarningLevel(shown)) return 'unchecked'
+    return isWorseSiteWarning(read, shown) ? shown : read
+}
 
 /** Recorded at approval, so a warning the user accepted doesn't hide the site's accounts. */
 export type SiteWarningMetadata = { acknowledgedSiteWarning?: SiteWarningLevel }
@@ -59,12 +77,12 @@ export const acknowledgedSiteWarningOf = (
     return isSiteWarningLevel(level) ? level : 'clear'
 }
 
-/** A check that fails counts as `blocked`: the approval that forces is safe. */
+/** A check that fails is `unchecked`: nothing was found against the site. */
 export const readSiteWarning = async (
     check: Optional<(origin: string) => Promise<SiteWarningLevel>>,
     origin: string,
 ): Promise<SiteWarningLevel> =>
-    check ? check(origin).catch((): SiteWarningLevel => 'blocked') : 'clear'
+    check ? check(origin).catch((): SiteWarningLevel => 'unchecked') : 'clear'
 
 /**
  * A locked wallet, or a site flagged worse than at its approval, shows the
