@@ -192,6 +192,7 @@ export type AccountsState = BaseStoreState & {
     /**
      * Writes `account` over any watch account holding one of its addresses, or
      * over the one with its id, else appends it. Returns the stored account.
+     * Throws `DuplicateAccountError` when another account holds its address.
      */
     writeAccountOverWatch: (account: WalletAccount) => WalletAccount
     /**
