@@ -182,9 +182,7 @@ const unreadVerdictOf = (
     if (lookAlike.kind === 'look-alike') {
         return { ...lookAlike, isListUnread: true }
     }
-    const unknown = hosts.find(
-        host => !isSiteOfDapp(host.ascii, PERA_DOMAIN),
-    )
+    const unknown = hosts.find(host => !isSiteOfDapp(host.ascii, PERA_DOMAIN))
     return unknown
         ? { kind: 'unchecked', host: unknown.ascii }
         : { kind: 'clear' }

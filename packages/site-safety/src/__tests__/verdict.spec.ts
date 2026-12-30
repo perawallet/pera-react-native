@@ -12,11 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { SiteSafetyVerdict } from '../models'
-import {
-    canShowSiteAsVerified,
-    isSiteFlagged,
-    wasListUnread,
-} from '../verdict'
+import { canShowSiteAsVerified, isSiteFlagged, wasListUnread } from '../verdict'
 
 const imitates = { name: 'Uniswap', domain: 'uniswap.org' }
 

@@ -44,9 +44,7 @@ const toAsciiHosts = (urls: readonly string[]): string[] => [
 // `assessSiteSafety` never rejects; should the query fail anyway, the site
 // still wasn't checked.
 const failedVerdictFor = (hosts: readonly string[]): SiteSafetyVerdict => {
-    const host = hosts.find(
-        candidate => !isSiteOfDapp(candidate, PERA_DOMAIN),
-    )
+    const host = hosts.find(candidate => !isSiteOfDapp(candidate, PERA_DOMAIN))
     return host ? { kind: 'unchecked', host } : CLEAR
 }
 

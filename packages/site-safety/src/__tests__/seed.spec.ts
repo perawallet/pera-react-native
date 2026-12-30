@@ -19,10 +19,7 @@ import {
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { assessSiteSafety } from '../assess'
 import { countGenerationRows } from '../db/repository'
-import {
-    ensurePhishingListsSeeded,
-    LIST_ARRIVAL_TIMEOUT_MS,
-} from '../seed'
+import { ensurePhishingListsSeeded, LIST_ARRIVAL_TIMEOUT_MS } from '../seed'
 import { usePhishingListStore } from '../store/store'
 import { findPhishingListedAddresses } from '../listedAddresses'
 import { BUNDLED_SCAM_ADDRESS, FIXTURE_SNAPSHOT } from './fixtures'

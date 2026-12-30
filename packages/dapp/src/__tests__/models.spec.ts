@@ -120,7 +120,12 @@ describe('acceptedSiteWarning', () => {
         ['a milder warning was shown', 'blocked', 'unchecked', 'unchecked'],
         ['a worse warning was shown', 'look-alike', 'blocked', 'look-alike'],
         ['the report is unknown', 'blocked', 'nonsense', 'unchecked'],
-        ['the report names a prototype key', 'blocked', 'toString', 'unchecked'],
+        [
+            'the report names a prototype key',
+            'blocked',
+            'toString',
+            'unchecked',
+        ],
     ] as const)('when %s', (_case, read, shown, accepted) => {
         expect(acceptedSiteWarning(read, shown)).toBe(accepted)
     })

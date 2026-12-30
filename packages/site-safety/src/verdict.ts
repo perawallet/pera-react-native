@@ -37,13 +37,16 @@ export const wasListUnread = (
 ): boolean => {
     if (!verdict) return false
     switch (verdict.kind) {
-        case 'unchecked':
+        case 'unchecked': {
             return true
-        case 'look-alike':
+        }
+        case 'look-alike': {
             return verdict.isListUnread === true
+        }
         case 'clear':
-        case 'blocked':
+        case 'blocked': {
             return false
+        }
         default: {
             const exhaustive: never = verdict
             return exhaustive
