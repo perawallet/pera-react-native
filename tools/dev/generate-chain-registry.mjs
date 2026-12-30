@@ -83,6 +83,12 @@ export const validateDescriptors = packages => {
                 throw new Error(`${dir}: ${field} is missing or invalid`)
             }
         }
+        // Only one chain of a lone `chainModule` export would reach the app.
+        if (!chainPackage.modulesExport && chainIdsOf(chainPackage).length > 1) {
+            throw new Error(
+                `${dir}: modulesExport is required with more than one chain`,
+            )
+        }
         if (familyOwners.has(family)) {
             throw new Error(
                 `Family "${family}" is declared by both ${familyOwners.get(family)} and ${dir}`,

@@ -78,23 +78,29 @@ const EVM_CHAIN_PACKAGE = '@perawallet/wallet-core-chain-ethereum'
  * @param {ChainPackageDescriptor} descriptor
  * @returns {ChainPackage}
  */
-const toChainPackage = (dir, descriptor) => ({
-    ...descriptor,
-    dir,
-    package: `@perawallet/wallet-core-${dir}`,
-    networks: Object.fromEntries(
-        Object.entries(descriptor.chains).map(([chainId, { networks }]) => [
-            chainId,
-            networks,
-        ]),
-    ),
-    mobileStubbedModules: descriptor.isBuildGated
-        ? [
-              `src/bootstrap/${descriptor.family}-chain-modules.generated`,
-              `src/modules/${descriptor.uiModule}/chain-ui`,
-          ]
-        : [],
-})
+const toChainPackage = (dir, descriptor) => {
+    // Checked here too: Metro and the app config load the table without the
+    // generator's validator.
+    if (!descriptor.chains) {
+        throw new Error(`${dir}: chains is missing or invalid`)
+    }
+    return {
+        ...descriptor,
+        dir,
+        package: `@perawallet/wallet-core-${dir}`,
+        networks: Object.fromEntries(
+            Object.entries(descriptor.chains).map(
+                ([chainId, { networks }]) => [chainId, networks],
+            ),
+        ),
+        mobileStubbedModules: descriptor.isBuildGated
+            ? [
+                  `src/bootstrap/${descriptor.family}-chain-modules.generated`,
+                  `src/modules/${descriptor.uiModule}/chain-ui`,
+              ]
+            : [],
+    }
+}
 
 /** @type {readonly ChainPackage[]} */
 const CHAIN_PACKAGES = CHAIN_PACKAGE_DIRS.map(dir =>

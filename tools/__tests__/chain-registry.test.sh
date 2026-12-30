@@ -191,6 +191,12 @@ rejects "a missing position" "$(table unplaced "
 rejects "a missing field" "$(table fieldless "
     const { uriSchemes, ...rest } = ethereum
     return [table[0], toChainPackage('chain-ethereum', rest)]")" chain-ethereum uriSchemes
+rejects "a package with no chains" "$(table chainless "
+    const { chains, ...rest } = ethereum
+    return [table[0], toChainPackage('chain-ethereum', rest)]")" chain-ethereum chains
+rejects "several chains without a modulesExport" "$(table unexported "
+    const { modulesExport, ...rest } = ethereum
+    return [table[0], toChainPackage('chain-ethereum', rest)]")" chain-ethereum modulesExport
 rejects "a duplicate family" "$(table twice "
     return [table[0], toChainPackage('chain-ethereum', { ...ethereum, family: 'algorand' })]")" \
     chain-algorand chain-ethereum
