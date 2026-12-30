@@ -41,6 +41,8 @@ export const AddContactScreen = ({
         isAddressInputVisible,
         rawAddressInput,
         isAddressInputInvalid,
+        isCheckingName,
+        isNameLookupFailed,
         pendingReplacement,
         imageUri,
         nameResolution,
@@ -62,7 +64,7 @@ export const AddContactScreen = ({
                 variant='linkPositive'
                 title={t('contacts.add_contact.add')}
                 onPress={submit}
-                isDisabled={!isValid}
+                isDisabled={!isValid || isCheckingName}
                 paddingStyle='none'
                 testID='add_contact_button'
             />
@@ -77,7 +79,7 @@ export const AddContactScreen = ({
                         onPress={submit}
                         title={t('contacts.edit_contact.add_contact')}
                         variant='primary'
-                        isDisabled={!isValid}
+                        isDisabled={!isValid || isCheckingName}
                         style={styles.footerButton}
                         testID='add_contact_button'
                     />
@@ -95,6 +97,7 @@ export const AddContactScreen = ({
                         rawInput={rawAddressInput}
                         isInputInvalid={isAddressInputInvalid}
                         isResolvingName={nameResolution.isNameResolving}
+                        isNameLookupFailed={isNameLookupFailed}
                         pendingReplacement={pendingReplacement}
                         onShowInput={showAddressInput}
                         onInputChange={onAddressInputChange}

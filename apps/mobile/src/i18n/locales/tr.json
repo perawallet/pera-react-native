@@ -410,6 +410,8 @@
         "ens_results": "ENS",
         "name_resolving": "İsim çözümleniyor...",
         "name_resolved": "{{name}} üzerinden çözümlendi",
+        "name_expired_save_body": "Süresi dolan bir ad el değiştirebilir, bu yüzden Pera bu adın adresini eklemez. Sahibinden adresini iste.",
+        "name_lookup_failed": "Bu ad aranamadı. Bağlantını kontrol edip tekrar dene ya da adresi doğrudan yapıştır.",
         "wrong_network": {
             "title": {
                 "algorand": "Bu bir Algorand adresi",

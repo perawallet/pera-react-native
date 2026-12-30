@@ -410,6 +410,8 @@
         "ens_results": "ENS",
         "name_resolving": "Resolviendo nombre...",
         "name_resolved": "Resuelto desde {{name}}",
+        "name_expired_save_body": "Un nombre caducado puede cambiar de dueño, así que Pera no añade su dirección. Pide su dirección al propietario.",
+        "name_lookup_failed": "No se pudo buscar este nombre. Comprueba tu conexión e inténtalo de nuevo, o pega la dirección directamente.",
         "wrong_network": {
             "title": {
                 "algorand": "Esta es una dirección de Algorand",

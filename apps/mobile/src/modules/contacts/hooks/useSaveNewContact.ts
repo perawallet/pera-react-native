@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import {
     contactFromFormValues,
@@ -30,11 +30,15 @@ export const useSaveNewContact = (): UseSaveNewContactResult => {
     const { successToast } = useToast()
     const { addContact, setSelectedContact } = useContacts()
     const navigation = useNavigation()
+    // A second tap lands before the screen has left.
+    const hasSavedRef = useRef(false)
 
     return useCallback(
         (data: ContactFormValues) => {
+            if (hasSavedRef.current) return
             const contact = contactFromFormValues(data)
             addContact(contact)
+            hasSavedRef.current = true
             // From the Send flow this runs inside a sheet, which covers the
             // root notifier; the sheet's own one is null when no sheet is up.
             successToast(

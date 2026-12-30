@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     useForm,
     type Control,
@@ -34,9 +34,12 @@ import {
     type ContactFormValues,
     type NewContact,
 } from '@perawallet/wallet-core-contacts'
+import { isSameName } from '@perawallet/wallet-core-names'
 import { useImagePicker } from '@hooks/useImagePicker'
 import { useCapableChainIds } from '@hooks/useCapableChainIds'
 import { useNameResolve } from '@hooks/useNameResolve'
+import { useNameVerification } from '@hooks/useNameVerification'
+import { NAME_EXPIRED_SAVE_COPY } from '@utils/nameServiceCopy'
 
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 
@@ -68,6 +71,10 @@ export type UseContactFormResult = {
     rawAddressInput: string
     /** Typed or pasted text that no registered family's codec accepts. */
     isAddressInputInvalid: boolean
+    /** A name's address is being checked on-chain and isn't on the form yet. */
+    isCheckingName: boolean
+    /** The entered name couldn't be searched, so it can't be checked. */
+    isNameLookupFailed: boolean
     /** An entered address for a family that already holds another, waiting
      *  for the user to confirm the replacement. */
     pendingReplacement: Optional<AddressFamilyMatch>
@@ -121,8 +128,29 @@ export const useContactForm = (
     // A contact's EVM address covers every EVM chain, so the name's record on
     // the default one is the one saved.
     const nameChainIds = useCapableChainIds('nameService')
-    const { resolvedAddress, isNameResolved, isNameResolving, resolvedName } =
-        useNameResolve(rawAddressInput, nameChainIds)
+    const {
+        resolvedAddress,
+        isNameResolved,
+        isNameResolving,
+        resolvedName,
+        resolvedScope,
+        isNameLookupFailed,
+    } = useNameResolve(rawAddressInput, nameChainIds)
+    // A search isn't limited to the name asked for, and another name's own
+    // on-chain record would pass the check.
+    const isTypedNameResolved =
+        isNameResolved &&
+        !!resolvedScope &&
+        !!resolvedName &&
+        isSameName(resolvedScope, resolvedName, rawAddressInput)
+    const {
+        verifyName,
+        isVerifyingName: isCheckingName,
+        cancelNameVerification,
+    } = useNameVerification(resolvedScope, {
+        expiredCopy: NAME_EXPIRED_SAVE_COPY,
+    })
+    const [checkAttempt, setCheckAttempt] = useState(0)
 
     const setAddresses = useCallback(
         (next: ContactAddresses) =>
@@ -156,19 +184,37 @@ export const useContactForm = (
 
     const onAddressInputChange = useCallback(
         (text: string) => {
+            cancelNameVerification()
+            setCheckAttempt(attempt => attempt + 1)
             const sanitized = text.replace(/\s/g, '')
             setRawAddressInput(sanitized)
             const match = addressFamilyOf(sanitized)
             if (match) commitAddress(match)
         },
-        [commitAddress],
+        [commitAddress, cancelNameVerification],
     )
 
+    // Read when the check answers, so a row removed meanwhile stays removed
+    // and editing rows never restarts a check.
+    const commitAddressRef = useRef(commitAddress)
+    commitAddressRef.current = commitAddress
+
     useEffect(() => {
-        if (!isNameResolved) return
+        if (!isTypedNameResolved || !resolvedName) return
         const match = addressFamilyOf(resolvedAddress)
-        if (match) commitAddress(match)
-    }, [isNameResolved, resolvedAddress, commitAddress])
+        if (!match) return
+        void verifyName(resolvedName, resolvedAddress).then(isVerified => {
+            if (isVerified) commitAddressRef.current(match)
+        })
+        return cancelNameVerification
+    }, [
+        isTypedNameResolved,
+        resolvedName,
+        resolvedAddress,
+        checkAttempt,
+        verifyName,
+        cancelNameVerification,
+    ])
 
     const confirmReplacement = useCallback(() => {
         if (!pendingReplacement) return
@@ -223,17 +269,24 @@ export const useContactForm = (
     const isAddressInputInvalid =
         rawAddressInput.length > 0 &&
         !isNameResolving &&
-        !isNameResolved &&
+        !isTypedNameResolved &&
+        !isNameLookupFailed &&
         addressFamilyOf(rawAddressInput) === undefined
 
     const nameResolution = useMemo<NameResolutionState>(
         () => ({
             resolvedAddress,
-            isNameResolved,
-            isNameResolving,
+            isNameResolved: isTypedNameResolved,
+            isNameResolving: isNameResolving || isCheckingName,
             resolvedName,
         }),
-        [resolvedAddress, isNameResolved, isNameResolving, resolvedName],
+        [
+            resolvedAddress,
+            isTypedNameResolved,
+            isNameResolving,
+            isCheckingName,
+            resolvedName,
+        ],
     )
 
     return useMemo(
@@ -248,6 +301,8 @@ export const useContactForm = (
             isAddressInputVisible,
             rawAddressInput,
             isAddressInputInvalid,
+            isCheckingName,
+            isNameLookupFailed,
             pendingReplacement,
             imageUri,
             nameResolution,
@@ -269,6 +324,8 @@ export const useContactForm = (
             isAddressInputVisible,
             rawAddressInput,
             isAddressInputInvalid,
+            isCheckingName,
+            isNameLookupFailed,
             pendingReplacement,
             imageUri,
             nameResolution,
