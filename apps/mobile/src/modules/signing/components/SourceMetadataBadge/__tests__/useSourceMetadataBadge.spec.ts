@@ -252,6 +252,23 @@ describe('useSourceMetadataBadge — observed origin vs claimed site', () => {
         expect(result.current.requestOriginLabel).toBeUndefined()
     })
 
+    it('neither verifies nor flags a site that could not be checked', () => {
+        stubProjectQuery(verifiedTinyman)
+        vi.mocked(useSiteSafetyQuery).mockReturnValueOnce({
+            verdict: { kind: 'unchecked', host: 'tinyman.org' },
+            isChecking: false,
+        })
+
+        const { result } = renderHook(() =>
+            useSourceMetadataBadge(
+                { url: 'https://tinyman.org' },
+                'https://tinyman.org',
+            ),
+        )
+
+        expect(result.current.verificationTier).toBeUndefined()
+    })
+
     describe('with a site warning', () => {
         beforeEach(() => {
             vi.mocked(useSiteSafetyQuery).mockReturnValue({
@@ -302,9 +319,9 @@ describe('useSourceMetadataBadge — observed origin vs claimed site', () => {
 
             expect(useSiteSafetyQuery).toHaveBeenLastCalledWith({
                 urls: [
-                    'https://tinyman.org',
                     'https://observed.example',
                     'https://attested.example',
+                    'https://tinyman.org',
                 ],
                 isFlaggedByWalletConnectVerify: true,
                 isEnabled: true,

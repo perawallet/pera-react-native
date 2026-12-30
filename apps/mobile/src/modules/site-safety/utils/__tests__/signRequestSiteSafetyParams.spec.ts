@@ -25,7 +25,7 @@ const requestWith = (verification?: {
     }) as unknown as SignRequest
 
 describe('signRequestSiteSafetyParams', () => {
-    it('lists the source url, the verified origin and the Verify origin in order', () => {
+    it("lists the observed origin and Verify's before the source url", () => {
         const params = signRequestSiteSafetyParams(
             requestWith({
                 status: 'valid',
@@ -34,9 +34,9 @@ describe('signRequestSiteSafetyParams', () => {
         )
 
         expect(params.urls).toEqual([
-            'https://source.example',
             'https://verified.example',
             'https://verify.example',
+            'https://source.example',
         ])
     })
 

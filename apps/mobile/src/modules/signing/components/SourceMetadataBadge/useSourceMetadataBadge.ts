@@ -26,7 +26,11 @@ import {
     useSigningRequest,
     type SignRequestSource,
 } from '@perawallet/wallet-core-signing'
-import { useSiteSafetyQuery } from '@perawallet/wallet-core-site-safety'
+import {
+    canShowSiteAsVerified,
+    isSiteFlagged,
+    useSiteSafetyQuery,
+} from '@perawallet/wallet-core-site-safety'
 import { useLanguage } from '@hooks/useLanguage'
 import { getPreferredDappIcon } from '@modules/walletconnect'
 import { toPeerDisplayText } from '@utils/peerDisplay'
@@ -55,7 +59,7 @@ export const useSourceMetadataBadge = (
     // Same inputs as the sign gate, so this reads its cached verdict.
     const attestedOrigin = metadata.verification?.verifiedOrigin
     const { verdict } = useSiteSafetyQuery({
-        urls: [metadata.url, verifiedOrigin, attestedOrigin],
+        urls: [verifiedOrigin, attestedOrigin, metadata.url],
         isFlaggedByWalletConnectVerify:
             metadata.verification?.status === 'scam',
         isEnabled: !!(metadata.url || verifiedOrigin || attestedOrigin),
@@ -65,8 +69,8 @@ export const useSourceMetadataBadge = (
     // trusted only against the platform-observed origin.
     const verificationTier = resolveDisplayableVerificationTier(
         project,
-        verifiedOrigin,
-        verdict.kind !== 'clear',
+        canShowSiteAsVerified(verdict) ? verifiedOrigin : undefined,
+        isSiteFlagged(verdict),
     )
 
     const url = useMemo(() => stripUrlScheme(metadata.url), [metadata.url])

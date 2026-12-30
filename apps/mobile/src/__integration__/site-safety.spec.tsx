@@ -54,6 +54,7 @@ import {
     useConnectionRegistry,
     type ConnectionRegistryClient,
 } from '@perawallet/wallet-core-connections'
+import { getDatabase } from '@perawallet/wallet-core-database'
 import type { ConnectionOrigin } from '@perawallet/wallet-extension-connections'
 import { encodeToBase64, type Optional } from '@perawallet/wallet-core-shared'
 import { AlgorandWalletConnectChainId } from '@perawallet/wallet-core-walletconnect'
@@ -88,6 +89,11 @@ import {
 } from '@packages/walletconnect/src/v2/__tests__/fakeWalletKit'
 import { ConnectionsProvider } from '@modules/connections/shell'
 import { BottomSheetManager } from '@modules/bottom-sheet'
+import {
+    useBrowserDeeplink,
+    type BrowserDeeplinkHandler,
+} from '@modules/deeplink/handlers/useBrowserDeeplink'
+import { useWebViewStore } from '@modules/webview'
 import { SigningOverlays } from '@modules/signing/shell'
 import { WcConnectScreen } from '@modules/dapp/screens/WcConnectScreen'
 import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
@@ -310,6 +316,24 @@ const pairAndHandshakeV1 = async (url: string) => {
 const findBlockedView = () =>
     waitFor(() => screen.getByTestId('site_blocked_view'), { timeout: 15_000 })
 
+// Every domain lookup fails while its table is gone. resetTestDatabase brings it
+// back for the next test.
+const breakDomainList = () =>
+    getDatabase().run(
+        'ALTER TABLE phishing_list_domains RENAME TO phishing_list_domains_away',
+    )
+const restoreDomainList = () =>
+    getDatabase().run(
+        'ALTER TABLE phishing_list_domains_away RENAME TO phishing_list_domains',
+    )
+
+const continuePastUncheckedNotice = async (): Promise<void> => {
+    await waitFor(() => screen.getByTestId('site_unchecked_warning'), {
+        timeout: 15_000,
+    })
+    fireEvent.click(screen.getByTestId('site_unchecked_continue'))
+}
+
 describe('Flow: a dApp on a phishing list or imitating a known one', () => {
     setSuiteUnhandledRequestMode('bypass')
 
@@ -442,6 +466,83 @@ describe('Flow: a dApp on a phishing list or imitating a known one', () => {
         expect(screen.queryByTestId('site_blocked_view')).toBeNull()
     })
 
+    it('Given the unsafe site lists cannot be read, when a listed dApp proposes, then the user is told before Connect and can go on, and it is blocked once they can be read', async () => {
+        await breakDomainList()
+        await mountProvider()
+        const connector = await pairAndHandshakeV1(`https://${LISTED_HOST}`)
+
+        await waitFor(() => screen.getByTestId('site_unchecked_warning'), {
+            timeout: 15_000,
+        })
+        expect(screen.getByTestId('site_unchecked_host').textContent).toBe(
+            LISTED_HOST,
+        )
+        expect(screen.queryByTestId('site_blocked_view')).toBeNull()
+        expect(findButton('common.connect.label')).toBeUndefined()
+
+        fireEvent.click(screen.getByTestId('site_unchecked_continue'))
+        await approveViaUi(SIGNING_ACCOUNT.name as string)
+        await waitFor(() =>
+            expect(connector.approveSessionCalls).toHaveLength(1),
+        )
+
+        await restoreDomainList()
+        await pairAndHandshakeV1(`https://${LISTED_HOST}`)
+
+        await findBlockedView()
+    })
+
+    it('Given the lists cannot be read, when a look-alike domain proposes, then its warning also says the list was not read', async () => {
+        await breakDomainList()
+        await mountProvider()
+        await pairAndProposeV2({ url: 'https://uniswap-app.org' })
+
+        await waitFor(() => screen.getByTestId('site_look_alike_warning'), {
+            timeout: 15_000,
+        })
+        expect(screen.getByTestId('site_look_alike_list_unread')).toBeTruthy()
+    })
+
+    it('Given the lists cannot be read, when a link to another site opens, then one prompt says so and confirming opens it', async () => {
+        await breakDomainList()
+        useWebViewStore.getState().clearWebViews()
+        const link: { open: Optional<BrowserDeeplinkHandler> } = {
+            open: undefined,
+        }
+        const LinkProbe = () => {
+            link.open = useBrowserDeeplink()
+            return null
+        }
+        render(
+            <>
+                <LinkProbe />
+                <BottomSheetManager />
+            </>,
+        )
+
+        act(() => {
+            link.open!({
+                url: `https://${LISTED_HOST}/`,
+                sourceUrl: 'perawallet://internal-browser',
+            })
+        })
+
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByText('deeplink.open_site.body_unchecked'),
+                ).toBeTruthy(),
+            { timeout: 15_000 },
+        )
+        expect(screen.queryByTestId('site_unchecked_warning')).toBeNull()
+
+        fireEvent.click(screen.getByTestId('open_site_confirm_button'))
+
+        await waitFor(() =>
+            expect(useWebViewStore.getState().openWebViews).toHaveLength(1),
+        )
+    })
+
     describe('signing', () => {
         let signSpy: MockInstance
 
@@ -517,6 +618,64 @@ describe('Flow: a dApp on a phishing list or imitating a known one', () => {
             const [{ response }] = walletKit.respondSessionRequest.mock.calls[0]
             expect('error' in response).toBe(true)
             expect(signSpy).not.toHaveBeenCalled()
+        })
+
+        it('Given the lists cannot be read, when a dApp asks to sign, then the notice comes first and the review adds no second warning', async () => {
+            await breakDomainList()
+            const signer = await seedAlgo25Signer()
+            renderWithNavigation(
+                ConnectionsWithSigning,
+                'ConnectionsWithSigning',
+            )
+            await waitFor(() => expect(captured.registry).toBeTruthy())
+            const walletKit = await pairAndProposeV2()
+            await continuePastUncheckedNotice()
+            await approveViaUi(signer.name as string)
+            await waitFor(async () => {
+                expect(
+                    await getProvider().connections.store.get(V2_SESSION_TOPIC),
+                ).toBeTruthy()
+            })
+
+            const requested = buildPaymentTransaction({
+                sender: addressOf(signer),
+                receiver: HD_TEST_ADDRESS,
+                amount: 1_000_000n,
+            })
+            act(() => {
+                walletKit.emit(
+                    'session_request',
+                    makeRequest({
+                        id: 9603,
+                        params: [
+                            [
+                                {
+                                    txn: encodeToBase64(
+                                        encodeTransactionRaw(requested),
+                                    ),
+                                },
+                            ],
+                        ],
+                    }),
+                )
+            })
+            await continuePastUncheckedNotice()
+
+            await waitFor(
+                () =>
+                    expect(
+                        isElementDisabled(
+                            screen.getByTestId('signing-confirm-slide'),
+                        ),
+                    ).toBe(false),
+                { timeout: 15_000 },
+            )
+            expect(screen.queryByTestId('request_site_warning')).toBeNull()
+            // Left pending, the request would still be up in the next test.
+            fireEvent.click(screen.getByTestId('signing_reject_button'))
+            await waitFor(() =>
+                expect(walletKit.respondSessionRequest).toHaveBeenCalled(),
+            )
         })
 
         it('Given the user continued past the blocked view, when the review opens, then it names the site again and holds the slide until acknowledged', async () => {
@@ -625,6 +784,27 @@ describe('Flow: a dApp on a phishing list or imitating a known one', () => {
             fireEvent.click(screen.getByTestId('site_blocked_reject'))
             expect(dappRequest.reject).toHaveBeenCalled()
             expect(dappRequest.approve).not.toHaveBeenCalled()
+        })
+
+        it('Given the lists cannot be read, when the approval window connects after the notice, then the approval says the page was not checked', async () => {
+            await breakDomainList()
+            dappRequest.approval = proposalApproval(`https://${LISTED_HOST}`)
+
+            render(<WcConnectScreen />)
+
+            await continuePastUncheckedNotice()
+            fireEvent.click(rowFor(SIGNING_ACCOUNT.name as string))
+            const connect = () =>
+                closestPressable(screen.getByTestId('wc-connect-connect'))!
+            await waitFor(() =>
+                expect(isElementDisabled(connect())).toBe(false),
+            )
+            fireEvent.click(connect())
+
+            expect(dappRequest.approve).toHaveBeenCalledWith(
+                [ALGO25_TEST_ADDRESS],
+                'unchecked',
+            )
         })
 
         it('Given an unlisted page, when the approval window opens, then Connect is offered as before', async () => {

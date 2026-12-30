@@ -29,6 +29,11 @@ const LOOK_ALIKE: SiteSafetyVerdict = {
     imitates: { name: 'Uniswap', domain: 'uniswap.org' },
 }
 
+const UNCHECKED: SiteSafetyVerdict = {
+    kind: 'unchecked',
+    host: 'site.example',
+}
+
 const withVerdict = (verdict: SiteSafetyVerdict, isChecking = false) => {
     vi.mocked(useSiteSafetyQuery).mockReturnValue({ verdict, isChecking })
 }
@@ -82,6 +87,43 @@ describe('useSiteSafetyGate', () => {
         act(() => result.current.handleAcknowledgeLookAlike())
 
         expect(result.current.isLookAlikeWarningShown).toBe(false)
+        expect(result.current.isApprovalAllowed).toBe(true)
+    })
+
+    it('holds an unchecked site until the user continues', () => {
+        withVerdict(UNCHECKED)
+        const { result } = render()
+        expect(result.current.isUncheckedWarningShown).toBe(true)
+        expect(result.current.isApprovalAllowed).toBe(false)
+
+        act(() => result.current.handleContinueUnchecked())
+
+        expect(result.current.isUncheckedWarningShown).toBe(false)
+        expect(result.current.isApprovalAllowed).toBe(true)
+    })
+
+    it.each([BLOCKED, LOOK_ALIKE])(
+        'holds again when a continued unchecked site turns out to be $kind',
+        verdict => {
+            withVerdict(UNCHECKED)
+            const { result, rerender } = render()
+            act(() => result.current.handleContinueUnchecked())
+
+            withVerdict(verdict)
+            rerender()
+
+            expect(result.current.isApprovalAllowed).toBe(false)
+        },
+    )
+
+    it('lets the real verdict replace the notice once the lists are read', () => {
+        withVerdict(UNCHECKED)
+        const { result, rerender } = render()
+
+        withVerdict({ kind: 'clear' })
+        rerender()
+
+        expect(result.current.isUncheckedWarningShown).toBe(false)
         expect(result.current.isApprovalAllowed).toBe(true)
     })
 

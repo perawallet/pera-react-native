@@ -23,6 +23,7 @@ export type UseSiteSafetyGateResult = {
     isChecking: boolean
     isBlockedViewShown: boolean
     isLookAlikeWarningShown: boolean
+    isUncheckedWarningShown: boolean
     /** False until the check settles and any block or warning has been passed. */
     isApprovalAllowed: boolean
     isContinueAnywayRevealed: boolean
@@ -31,6 +32,7 @@ export type UseSiteSafetyGateResult = {
     handleToggleRiskAcknowledged: () => void
     handleContinueAnyway: () => void
     handleAcknowledgeLookAlike: () => void
+    handleContinueUnchecked: () => void
 }
 
 export const useSiteSafetyGate = (
@@ -46,13 +48,22 @@ export const useSiteSafetyGate = (
     const [hasContinuedAnyway, setHasContinuedAnyway] = useState(false)
     const [hasAcknowledgedLookAlike, setHasAcknowledgedLookAlike] =
         useState(false)
+    const [hasContinuedUnchecked, setHasContinuedUnchecked] = useState(false)
 
-    const isBlockedViewShown =
-        !isChecking && verdict.kind === 'blocked' && !hasContinuedAnyway
+    // Each kind keeps its own flag, so passing one warning never passes another.
+    const isPassedByKind: Record<SiteSafetyVerdict['kind'], boolean> = {
+        clear: true,
+        unchecked: hasContinuedUnchecked,
+        'look-alike': hasAcknowledgedLookAlike,
+        blocked: hasContinuedAnyway,
+    }
+    const isPassed = isPassedByKind[verdict.kind]
+    const isWarningShown = !isChecking && !isPassed
+    const isBlockedViewShown = isWarningShown && verdict.kind === 'blocked'
     const isLookAlikeWarningShown =
-        !isChecking &&
-        verdict.kind === 'look-alike' &&
-        !hasAcknowledgedLookAlike
+        isWarningShown && verdict.kind === 'look-alike'
+    const isUncheckedWarningShown =
+        isWarningShown && verdict.kind === 'unchecked'
 
     const handleRevealContinueAnyway = useCallback((): void => {
         setIsContinueAnywayRevealed(true)
@@ -71,18 +82,23 @@ export const useSiteSafetyGate = (
         setHasAcknowledgedLookAlike(true)
     }, [])
 
+    const handleContinueUnchecked = useCallback((): void => {
+        setHasContinuedUnchecked(true)
+    }, [])
+
     return {
         verdict,
         isChecking,
         isBlockedViewShown,
         isLookAlikeWarningShown,
-        isApprovalAllowed:
-            !isChecking && !isBlockedViewShown && !isLookAlikeWarningShown,
+        isUncheckedWarningShown,
+        isApprovalAllowed: !isChecking && isPassed,
         isContinueAnywayRevealed,
         isRiskAcknowledged,
         handleRevealContinueAnyway,
         handleToggleRiskAcknowledged,
         handleContinueAnyway,
         handleAcknowledgeLookAlike,
+        handleContinueUnchecked,
     }
 }

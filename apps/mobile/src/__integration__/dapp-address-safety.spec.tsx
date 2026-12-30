@@ -173,7 +173,8 @@ const listOf = (addresses: string) => ({
 const SNAPSHOT: PhishingListSnapshot = {
     generatedAt: '2026-01-01T00:00:00.000Z',
     sources: {
-        metamask: listOf(''),
+        // A source with no domains reads as unread and would hold every review.
+        metamask: { ...listOf(''), deny: 'bundled-evm.example' },
         polkadot: { ...listOf(''), deny: 'bundled-dot.example' },
         'mew-darklist': listOf(DRAINER.toLowerCase()),
     },

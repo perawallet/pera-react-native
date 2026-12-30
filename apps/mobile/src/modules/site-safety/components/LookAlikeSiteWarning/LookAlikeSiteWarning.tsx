@@ -25,6 +25,8 @@ import { useStyles } from './styles'
 export type LookAlikeSiteWarningProps = {
     host: string
     imitates: ImpersonationTarget
+    /** The list of unsafe sites couldn't be read, so this one may be on it. */
+    isListUnread: boolean
     onReject: () => void
     onContinue: () => void
 }
@@ -32,6 +34,7 @@ export type LookAlikeSiteWarningProps = {
 export const LookAlikeSiteWarning = ({
     host,
     imitates,
+    isListUnread,
     onReject,
     onContinue,
 }: LookAlikeSiteWarningProps) => {
@@ -80,6 +83,14 @@ export const LookAlikeSiteWarning = ({
                               domain: imitates.domain,
                           })}
                 </PWText>
+                {isListUnread && (
+                    <PWText
+                        style={styles.body}
+                        testID='site_look_alike_list_unread'
+                    >
+                        {t('site_safety.look_alike.list_unread')}
+                    </PWText>
+                )}
             </PWView>
             <PWView style={styles.actions}>
                 <PWCheckbox

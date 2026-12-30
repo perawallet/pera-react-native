@@ -638,7 +638,9 @@ describe('useConnectionApprovalView', () => {
 
             await act(() => result.current.handleConnect())
 
-            expect(proposal.approve).toHaveBeenCalledWith(['0xCCCC'])
+            expect(proposal.approve).toHaveBeenCalledWith(['0xCCCC'], {
+                shownSiteWarning: 'clear',
+            })
         })
 
         it('falls back to the first account that can sign on the EVM chains', () => {
@@ -732,7 +734,9 @@ describe('useConnectionApprovalView', () => {
             await act(() => result.current.handleConnect())
 
             expect(result.current.canConnect).toBe(true)
-            expect(proposal.approve).toHaveBeenCalledWith(['AAAA'])
+            expect(proposal.approve).toHaveBeenCalledWith(['AAAA'], {
+                shownSiteWarning: 'clear',
+            })
         })
 
         it('says why the EVM row is empty on a mixed proposal, and keeps the list for Algorand', () => {
@@ -774,7 +778,9 @@ describe('useConnectionApprovalView', () => {
         act(() => result.current.handleAccountPress('acct-algo'))
         await act(() => result.current.handleConnect())
 
-        expect(proposal.approve).toHaveBeenCalledWith(['AAAA'])
+        expect(proposal.approve).toHaveBeenCalledWith(['AAAA'], {
+            shownSiteWarning: 'clear',
+        })
     })
 
     describe('site safety', () => {
@@ -804,12 +810,37 @@ describe('useConnectionApprovalView', () => {
 
             expect(useSiteSafetyQuery).toHaveBeenLastCalledWith({
                 urls: [
-                    'https://tinyman.org',
                     'https://observed.example',
                     'https://attested.example',
+                    'https://tinyman.org',
                 ],
                 isFlaggedByWalletConnectVerify: true,
                 isEnabled: true,
+            })
+        })
+
+        it('approves a site that could not be checked once continued, and says so', async () => {
+            vi.mocked(useSiteSafetyQuery).mockReturnValue({
+                verdict: { kind: 'unchecked', host: 'tinyman.org' },
+                isChecking: false,
+            })
+            const proposal = makeProposal({
+                peer: {
+                    name: 'Tinyman',
+                    verification: { status: 'valid' },
+                },
+            })
+            const { result } = renderHook(() =>
+                useConnectionApprovalView(proposal as never),
+            )
+
+            expect(result.current.isOriginVerified).toBe(false)
+            act(() => result.current.handleAccountPress('acct-algo'))
+            act(() => result.current.siteSafety.handleContinueUnchecked())
+            await act(() => result.current.handleConnect())
+
+            expect(proposal.approve).toHaveBeenCalledWith(expect.any(Array), {
+                shownSiteWarning: 'unchecked',
             })
         })
 
@@ -864,11 +895,12 @@ describe('useConnectionApprovalView', () => {
         await act(() => result.current.handleConnect())
 
         // acct-both is checked for Algorand only: its 0x address is not granted.
-        expect(proposal.approve).toHaveBeenCalledWith([
-            '0xCCCC',
-            'BBBB',
-            'AAAA',
-        ])
+        expect(proposal.approve).toHaveBeenCalledWith(
+            ['0xCCCC', 'BBBB', 'AAAA'],
+            {
+                shownSiteWarning: 'clear',
+            },
+        )
         expect(confirmQuantumDappUsage).toHaveBeenCalledWith(
             ['0xCCCC', 'BBBB', 'AAAA'],
             'algorand',
@@ -884,7 +916,9 @@ describe('useConnectionApprovalView', () => {
         act(() => result.current.handleAccountPress('acct-both'))
         await act(() => result.current.handleConnect())
 
-        expect(proposal.approve).toHaveBeenCalledWith(['BBBB'])
+        expect(proposal.approve).toHaveBeenCalledWith(['BBBB'], {
+            shownSiteWarning: 'clear',
+        })
     })
 
     it('toggles account selection', () => {
