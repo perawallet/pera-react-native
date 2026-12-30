@@ -10,19 +10,13 @@
  limitations under the License
  */
 
-// @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
-import type { Key } from '@algorandfoundation/keystore-core'
+import type { Key, KeyStoreAPI } from '@algorandfoundation/keystore-core'
 
 const mockKeyStoreGenerate = vi.fn()
-vi.mock('../useKMSServices', () => ({
-    useKMSService: () => ({
-        keyStore: {
-            generate: (...args: unknown[]) => mockKeyStoreGenerate(...args),
-        },
-    }),
-}))
+const keyStore = {
+    generate: mockKeyStoreGenerate,
+} as unknown as KeyStoreAPI
 
 const mockReactiveKeys: Key[] = []
 vi.mock('@perawallet/wallet-extension-provider', async () => ({
@@ -37,10 +31,10 @@ vi.mock('@perawallet/wallet-extension-provider', async () => ({
 }))
 
 import {
+    ensurePasskeyMainKey,
     findPasskeyMainKey,
     passkeyMainKeyId,
-    usePasskeyMainKey,
-} from '../usePasskeyMainKey'
+} from '../passkeyMainKey'
 import { KeyManagementError } from '../../errors'
 
 const seedKey = (id: string): Key =>
@@ -70,7 +64,7 @@ const mainKey = (id: string, parentKeyId: string): Key =>
         metadata: { scheme: 'pbkdf2-p256', parentKeyId },
     }) as unknown as Key
 
-describe('usePasskeyMainKey', () => {
+describe('passkey main key', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockReactiveKeys.length = 0
@@ -79,9 +73,7 @@ describe('usePasskeyMainKey', () => {
 
     test('mints a pbkdf2-p256 root parented on the entropy child', async () => {
         mockReactiveKeys.push(seedKey('hd-1'), entropyChild('ent-1', 'hd-1'))
-        const { result } = renderHook(() => usePasskeyMainKey())
-
-        await result.current.ensurePasskeyMainKey('hd-1')
+        await ensurePasskeyMainKey(keyStore, 'hd-1')
 
         expect(mockKeyStoreGenerate).toHaveBeenCalledTimes(1)
         expect(mockKeyStoreGenerate).toHaveBeenCalledWith({
@@ -108,9 +100,7 @@ describe('usePasskeyMainKey', () => {
             entropyChild('ent-1', 'hd-1'),
             mainKey('already-here', 'ent-1'),
         )
-        const { result } = renderHook(() => usePasskeyMainKey())
-
-        const id = await result.current.ensurePasskeyMainKey('hd-1')
+        const id = await ensurePasskeyMainKey(keyStore, 'hd-1')
 
         expect(id).toBe('already-here')
         expect(mockKeyStoreGenerate).not.toHaveBeenCalled()
@@ -118,12 +108,10 @@ describe('usePasskeyMainKey', () => {
 
     test('derives the same main key id from the same seed', async () => {
         mockReactiveKeys.push(seedKey('hd-1'), entropyChild('ent-1', 'hd-1'))
-        const { result } = renderHook(() => usePasskeyMainKey())
-
-        await result.current.ensurePasskeyMainKey('hd-1')
+        await ensurePasskeyMainKey(keyStore, 'hd-1')
         mockReactiveKeys.length = 0
         mockReactiveKeys.push(seedKey('hd-1'), entropyChild('ent-9', 'hd-1'))
-        await result.current.ensurePasskeyMainKey('hd-1')
+        await ensurePasskeyMainKey(keyStore, 'hd-1')
 
         const ids = mockKeyStoreGenerate.mock.calls.map(
             ([options]) => (options as { params: { id: string } }).params.id,
@@ -136,10 +124,8 @@ describe('usePasskeyMainKey', () => {
 
     test('throws rather than minting from the wrong parent when the seed has no entropy child', async () => {
         mockReactiveKeys.push(seedKey('hd-1'))
-        const { result } = renderHook(() => usePasskeyMainKey())
-
         await expect(
-            result.current.ensurePasskeyMainKey('hd-1'),
+            ensurePasskeyMainKey(keyStore, 'hd-1'),
         ).rejects.toBeInstanceOf(KeyManagementError)
         expect(mockKeyStoreGenerate).not.toHaveBeenCalled()
     })

@@ -13,6 +13,10 @@
 export { canAccess } from './access'
 export { kmsCore } from './kmsCore'
 export { removeKeyTree } from './removeKeyTree'
+export type { Algo25KeyResult } from './algo25Key'
+export type { HDWalletKeyResult } from './hdWalletKey'
+export type { QuantumKeyResult } from './quantumKey'
+export type { ExecuteWithMnemonicHandler } from './recoveryPhrase'
 export type {
     KmsDerivationRequest,
     KmsDerivedKey,

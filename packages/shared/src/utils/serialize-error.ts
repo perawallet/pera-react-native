@@ -24,7 +24,7 @@ const capNativeStack = (nativeStack: unknown): unknown => {
     return nativeStack
 }
 
-// Wrapped re-throws are normal in this codebase (useAlgo25.ts, useHDWallet.ts,
+// Wrapped re-throws are normal in this codebase (algo25Key.ts, hdWalletKey.ts,
 // useCreateAccount.ts), so the cause chain can be several Errors deep. The cap
 // bounds recursion regardless of shape, including a mutual cycle (x.cause = y,
 // y.cause = x) that a same-node self-reference check wouldn't catch; the

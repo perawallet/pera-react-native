@@ -14,6 +14,7 @@ import nacl from 'tweetnacl'
 import type {
     DeriveOptions,
     Key,
+    KeyData,
     KeyId,
     KeyStoreAPI,
 } from '@algorandfoundation/keystore-core'
@@ -36,9 +37,10 @@ import {
     isValidSecp256k1PrivateKey,
     type Secp256k1Signature,
 } from '../models/keys'
-import { entropyChildIdOf, expiresAtOf, seedSchemeOf } from '../utils'
+import { entropyChildIdOf, seedSchemeOf } from '../utils'
 import { checkAccess as defaultCheckAccess } from './access'
-import { parentIdOf, resolveSeedKeyFrom } from './resolveSeed'
+import { createKeyLookup } from './keyLookup'
+import { parentIdOf } from './resolveSeed'
 import type {
     KmsDerivationRequest,
     KmsDerivedKey,
@@ -74,8 +76,6 @@ export type KmsCoreDeps = {
     keyStore: () => KeyStoreAPI
     keys: () => readonly Key[]
     checkAccess?: (key: Key, domain: string) => void
-    /** Seed that governs `id`'s access; throws when there is none. */
-    resolveSeedKey?: (id: string) => Key
 }
 
 export type KmsCore = ReturnType<typeof createKmsCore>
@@ -112,17 +112,8 @@ const assertId = (id: Optional<string>): void => {
 export const createKmsCore = (deps: KmsCoreDeps) => {
     const checkAccess = deps.checkAccess ?? defaultCheckAccess
 
-    // Non-mutating: removing an expired seed stays the store binding's job.
-    const resolveSeedKey =
-        deps.resolveSeedKey ??
-        ((id: string): Key => {
-            const seed = resolveSeedKeyFrom(deps.keys(), id)
-            const expiresAt = expiresAtOf(seed)
-            if (expiresAt && Date.now() > expiresAt.getTime()) {
-                throw new KeyNotFoundError(seed.id)
-            }
-            return seed
-        })
+    const lookup = createKeyLookup(deps)
+    const { resolveSeedKey } = lookup
 
     /**
      * The only way to read a seed's BIP39 entropy, which is its recovery phrase
@@ -154,6 +145,34 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
             return await handler(entropy)
         } finally {
             zeroBytes(entropy)
+        }
+    }
+
+    const deleteKey = async (keyId: KeyId): Promise<void> => {
+        await deps.keyStore().remove(keyId)
+    }
+
+    /**
+     * The raw private-key read. The access check lives here rather than at the
+     * call sites, so no caller can skip it. The exported bytes are zeroed once
+     * `handler` settles, so it must return a copy.
+     */
+    const withExportedKey = async <T>(
+        keyId: KeyId,
+        domain: string,
+        handler: (keyData: KeyData) => T | Promise<T>,
+    ): Promise<T> => {
+        const key = deps.keys().find(k => k.id === keyId)
+        if (!key) throw new KeyNotFoundError(keyId)
+        checkAccess(key, domain)
+
+        const keyData = await deps.keyStore().export(keyId)
+        try {
+            return await handler(keyData)
+        } finally {
+            // `keyData` is a detached copy the engine will not clean up.
+            zeroBytes(keyData.privateKey)
+            delete keyData.privateKey
         }
     }
 
@@ -295,6 +314,20 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
         const keyStore = deps.keyStore()
         return Promise.all(payloads.map(p => keyStore.sign(keyPairId, p)))
     }
+
+    // Scheme-agnostic on purpose: Ed25519 and Falcon-1024 children are both
+    // keystore-native, so the private material never reaches JS.
+    const signTransactionsWithKey = async (
+        childKeyId: string,
+        domain: string,
+        encodedTxs: Uint8Array[],
+    ): Promise<Uint8Array[]> => signEach(childKeyId, encodedTxs, domain)
+
+    const signDataWithKey = async (
+        childKeyId: string,
+        domain: string,
+        data: Uint8Array[],
+    ): Promise<Uint8Array[]> => signEach(childKeyId, data, domain)
 
     /**
      * For a secp256k1 key `payload` must be the 32-byte digest, and the result
@@ -512,6 +545,11 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
     }
 
     return {
+        ...lookup,
+        deleteKey,
+        withExportedKey,
+        signTransactionsWithKey,
+        signDataWithKey,
         withSeedEntropy,
         deriveChild,
         deriveFromSeed,

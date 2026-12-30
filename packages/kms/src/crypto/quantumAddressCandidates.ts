@@ -62,7 +62,7 @@ export const quantumAddressCandidates = (
     } finally {
         // The engine hands back real Falcon secret-key halves even though
         // only the public key is used here — heap garbage in a managed
-        // runtime is still garbage; see useKMSServices.ts's withExportedKey
+        // runtime is still garbage; see createKmsCore.ts's withExportedKey
         // for the same "detached copy the engine won't clean up" rationale.
         zeroBytes(canonicalSeed, canonical?.secretKey, legacy?.secretKey)
     }

@@ -172,7 +172,7 @@ const createFakeEngine = (store: Store<KeyStoreState>): FakeEngine => {
         },
     }
 
-    // The wallet's own root, as `useHDWallet` writes it on this branch: the
+    // The wallet's own root, as `persistHDMasterKey` writes it on this branch: the
     // 96-byte XHD extended root, NOT the BIP39 entropy.
     material.set(WALLET_ROOT_ID, ROOT_BYTES)
     put({
@@ -212,7 +212,7 @@ const createFakeEngine = (store: Store<KeyStoreState>): FakeEngine => {
         metadata: { parentKeyId: 'some-other-root', entropyKey: true },
     } as Key)
 
-    // The 32-byte BIP39 entropy, stored apart from the root by `useHDWallet`.
+    // The 32-byte BIP39 entropy, stored apart from the root by `persistHDMasterKey`.
     material.set(ENTROPY_CHILD_ID, ENTROPY_BYTES)
     put({
         id: ENTROPY_CHILD_ID,
@@ -423,7 +423,7 @@ describe('vault-chrome webauthn signer', () => {
             expect([...publicKeyXY]).toEqual([...x, ...y])
         })
 
-        // Same formula as `usePasskeyMainKey`/`repairs/0003` on mobile, so a
+        // Same formula as `ensurePasskeyMainKey`/`repairs/0003` on mobile, so a
         // keystore written by either side is recognised by the other.
         it('names the main key with the shared `<seedKeyId>-passkey-main` id', async () => {
             const signer = createKeystoreSigner(engine, store, everyKey)

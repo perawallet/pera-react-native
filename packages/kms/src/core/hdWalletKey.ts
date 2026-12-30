@@ -10,15 +10,21 @@
  limitations under the License
  */
 
-import type { Key, KeyData } from '@algorandfoundation/keystore-core'
+import type {
+    Key,
+    KeyData,
+    KeyId,
+    KeyStoreAPI,
+} from '@algorandfoundation/keystore-core'
 import { generateOrderedUniqueId, logger } from '@perawallet/wallet-core-shared'
-import { buildSeedMetadata, entropyChildMetadata } from '../utils'
-import { useKMSService } from './useKMSServices'
-import { usePasskeyMainKey } from './usePasskeyMainKey'
-import { prepareHDMasterKey } from '../crypto/prepare-hd-master-key'
-import { commitSecret } from '../storage/secrets'
-import { handOffSecret, zeroBytes } from '../crypto/secure-memory'
 import { SeedScheme } from '../constants'
+import {
+    prepareHDMasterKey,
+    type PreparedHDMasterKey,
+} from '../crypto/prepare-hd-master-key'
+import { handOffSecret, zeroBytes } from '../crypto/secure-memory'
+import type { commitSecret } from '../storage/secrets'
+import { buildSeedMetadata, entropyChildMetadata } from '../utils'
 
 export type HDWalletKeyResult = {
     seedKey: Key
@@ -28,30 +34,26 @@ export type PersistHDMasterKeyOptions = {
     shouldMintPasskeyMainKey?: boolean
 }
 
-export const useHDWallet = () => {
-    const { keyStore } = useKMSService()
-    const { ensurePasskeyMainKey } = usePasskeyMainKey()
+export type HDWalletKeyParams = {
+    id?: string
+    /** Wordlist indices (`mnemonicWordsToIndices`) — never the phrase
+     * itself, so no mnemonic string reaches the key path. */
+    mnemonicIndices?: Uint16Array
+}
 
-    const createHDWalletKey = async (params?: {
-        id?: string
-        /** Wordlist indices (`mnemonicWordsToIndices`) — never the phrase
-         * itself, so no mnemonic string reaches the key path. */
-        mnemonicIndices?: Uint16Array
-    }): Promise<HDWalletKeyResult> => {
-        const prepared = await prepareHDMasterKey(params)
-        return persistHDMasterKey({
-            keyId: prepared.keyId,
-            rootKey: handOffSecret(prepared.rootKey),
-            entropy: handOffSecret(prepared.entropy),
-        })
-    }
+export type HDWalletKeyDeps = {
+    keyStore: () => KeyStoreAPI
+    commitSecret: typeof commitSecret
+    ensurePasskeyMainKey: (seedKeyId: KeyId) => Promise<KeyId>
+}
 
+export const createHDWalletKeyOps = (deps: HDWalletKeyDeps) => {
     // Degraded, not broken: the wallet is complete without a passkey main key,
     // and `repairs/0003-mint-passkey-main-key` back-fills it on a later launch.
     // Rolling the seed back here would destroy a wallet the user can still use.
-    const mintPasskeyMainKey = async (keyId: string): Promise<void> => {
+    const mintPasskeyMainKey = async (seedKeyId: string): Promise<void> => {
         try {
-            await ensurePasskeyMainKey(keyId)
+            await deps.ensurePasskeyMainKey(seedKeyId)
         } catch (error) {
             logger.error('ensurePasskeyMainKey failed', { error })
         }
@@ -63,11 +65,7 @@ export const useHDWallet = () => {
      * `mintPasskeyMainKey`, for a seed saved before the user confirmed it.
      */
     const persistHDMasterKey = async (
-        prepared: {
-            keyId: string
-            rootKey: Uint8Array
-            entropy: Uint8Array
-        },
+        prepared: PreparedHDMasterKey,
         { shouldMintPasskeyMainKey = true }: PersistHDMasterKeyOptions = {},
     ): Promise<HDWalletKeyResult> => {
         const { keyId, rootKey, entropy } = prepared
@@ -90,6 +88,7 @@ export const useHDWallet = () => {
                 metadata,
             }
 
+            const keyStore = deps.keyStore()
             await keyStore.import(rootKeyData, 'raw')
 
             // Entropy lives in a separate `secret-key` child, not in the seed
@@ -102,7 +101,7 @@ export const useHDWallet = () => {
             // mnemonic, so it's unrecoverable. If the commit fails, roll back
             // the just-imported seed rather than persist that partial state.
             try {
-                await commitSecret({
+                await deps.commitSecret({
                     id: generateOrderedUniqueId(),
                     bytes: entropy,
                     metadata: entropyChildMetadata(keyId),
@@ -126,6 +125,17 @@ export const useHDWallet = () => {
                 metadata,
             },
         }
+    }
+
+    const createHDWalletKey = async (
+        params?: HDWalletKeyParams,
+    ): Promise<HDWalletKeyResult> => {
+        const prepared = await prepareHDMasterKey(params)
+        return persistHDMasterKey({
+            keyId: prepared.keyId,
+            rootKey: handOffSecret(prepared.rootKey),
+            entropy: handOffSecret(prepared.entropy),
+        })
     }
 
     return {

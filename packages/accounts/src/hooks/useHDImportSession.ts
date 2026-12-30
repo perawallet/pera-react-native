@@ -253,9 +253,6 @@ export const useHDImportSession = (
         [scope, persistHDMasterKey, discardSeed],
     )
 
-    // NOTE: `persistHDMasterKey`'s identity is unstable across renders, so the
-    // `useCallback`s that depend on it (here and in `discoverImportAccounts`)
-    // don't memoize; they are kept for consistency with the rest of the hook.
     const commitImport = useCallback(
         async ({
             walletKeyId,

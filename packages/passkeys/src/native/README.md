@@ -112,7 +112,7 @@ Credentials are P256 (`hd-derived-p256`), derived by
 are unrelated and unaffected.
 
 **The `pbkdf2-p256` main key those credentials hang off is parented on the BIP39 entropy child, not
-the wallet root.** That holds on mobile (`usePasskeyMainKey.ts`) and in the browser extension
+the wallet root.** That holds on mobile (`passkeyMainKey.ts`) and in the browser extension
 (`keystore-signer.ts`) alike, with `repairs/0003-mint-passkey-main-key.ts` back-filling existing
 wallets. The parent is load-bearing rather than a label: upstream's `generateDP256Main` calls
 `withSeed(…, { wantSeed: false })`, which feeds the parent's raw stored bytes straight into PBKDF2.
