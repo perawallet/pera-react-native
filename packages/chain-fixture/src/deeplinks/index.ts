@@ -17,15 +17,15 @@ import {
     type DeeplinkChainAdapter,
     type DeeplinkParseResult,
 } from '@perawallet/wallet-core-deeplinks'
-import {
-    i18nKey,
-    type AssetRef,
-    type ChainActionData,
-    type ChainId,
+import type {
+    AssetRef,
+    ChainActionData,
+    ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { fixtureCodec } from '@perawallet/wallet-core-chain-contract/testing'
 import { assertFixtureScope, FIXTURE_CHAIN_ID } from '../chain'
 import type { Complete } from '../complete'
+import { buildFixtureTransaction, fixtureSummary } from '../transaction'
 
 const PREFIX = /^fixturehex:/i
 const ASSET_ID = /^(fx|token-\d+)$/
@@ -122,20 +122,18 @@ export const fixtureDeeplinkAdapter: Complete<DeeplinkChainAdapter> = {
                 'The link carries no fixturehex action',
             )
         }
-        return {
+        return buildFixtureTransaction(
             scope,
-            payload: {
+            {
                 signer: chainData.sender,
                 body: `call:stake:${chainData.validator}`,
             },
-            summary: {
+            fixtureSummary({
                 kind: 'contract-call',
-                title: { key: i18nKey('errors.general.title') },
                 direction: 'none',
                 icon: 'contract-call',
-            },
-            chainData: { family: 'fixture' },
-        }
+            }),
+        )
     },
     toPeraLinkAction: (sender, fields) => toStake(sender, fields.validator),
     toPeraLinkPaymentData: fields =>

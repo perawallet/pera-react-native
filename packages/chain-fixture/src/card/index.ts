@@ -17,10 +17,9 @@ import {
     type CardChainAdapter,
     type CardEscrowWithdrawals,
 } from '@perawallet/wallet-core-card'
-import {
-    i18nKey,
-    type ChainScope,
-    type UnsignedTransaction,
+import type {
+    ChainScope,
+    UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     assertFixtureScope,
@@ -39,6 +38,7 @@ import {
     type FixtureNodeStatus,
     type FixtureNodeWithdrawal,
 } from '../node-client'
+import { buildFixtureTransaction, fixtureSummary } from '../transaction'
 
 /** The `network` label the fixture's card legs carry. */
 const LEG_NETWORK = 'fixturehex'
@@ -54,20 +54,12 @@ const cardTransaction = (
     scope: ChainScope,
     sender: string,
     body: string,
-): UnsignedTransaction => {
-    assertFixtureScope(scope)
-    return {
+): UnsignedTransaction =>
+    buildFixtureTransaction(
         scope,
-        payload: { signer: sender, body },
-        summary: {
-            kind: 'transfer',
-            title: { key: i18nKey('fixture.transfer') },
-            direction: 'out',
-            icon: 'send',
-        },
-        chainData: { family: 'fixture' },
-    }
-}
+        { signer: sender, body },
+        fixtureSummary({ kind: 'transfer', direction: 'out', icon: 'send' }),
+    )
 
 const cardOwnerOf = async (
     scope: ChainScope,

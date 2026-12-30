@@ -29,6 +29,7 @@ export type FixtureTransferPayload = {
     amount?: string
     /** Base units of the native asset. */
     fee?: string
+    cosigners?: string[]
 }
 
 export const fixtureSummary = (

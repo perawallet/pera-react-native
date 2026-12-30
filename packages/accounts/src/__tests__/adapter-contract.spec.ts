@@ -34,6 +34,7 @@ import {
     FIXTURE_NODE_URL,
     type FixtureNodeAccount,
     type FixtureNodeAsset,
+    type FixtureNodePage,
 } from '@perawallet/wallet-core-chain-fixture/node-client'
 import { kmsCore } from '@perawallet/wallet-core-kms'
 import {
@@ -83,7 +84,7 @@ const token: FixtureNodeAsset = {
 
 const history = (timestamp: number) =>
     http.get(`${FIXTURE_NODE_URL}/accounts/${FUNDED}/transactions`, () =>
-        HttpResponse.json({
+        HttpResponse.json<FixtureNodePage>({
             transactions: [
                 {
                     id: 'TX1',
@@ -91,7 +92,6 @@ const history = (timestamp: number) =>
                     to: EMPTY,
                     assetId: FIXTURE_NATIVE_ASSET_ID,
                     amount: '1',
-                    fee: '1000',
                     timestamp,
                 },
             ],

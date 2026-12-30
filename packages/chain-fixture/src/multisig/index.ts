@@ -16,16 +16,14 @@ import type {
     MultisigChainAdapter,
     MultisigParameters,
 } from '@perawallet/wallet-core-multisig'
-import {
-    i18nKey,
-    isSameSigningScheme,
-} from '@perawallet/wallet-core-chain-contract'
+import { isSameSigningScheme } from '@perawallet/wallet-core-chain-contract'
 import {
     fixtureCodec,
     TEST_SIGNING_SCHEMES,
 } from '@perawallet/wallet-core-chain-contract/testing'
-import { assertFixtureScope, FIXTURE_CHAIN_ID } from '../chain'
+import { FIXTURE_CHAIN_ID } from '../chain'
 import type { Complete } from '../complete'
+import { buildFixtureTransaction, fixtureSummary } from '../transaction'
 
 /** A raw fixturehex transaction: this, as JSON. */
 type RawTransaction = { signer: string; body: string }
@@ -119,19 +117,16 @@ export const fixtureMultisigAdapter: Complete<MultisigChainAdapter> = {
             : { kind: 'unauthorized-sender', txIndex }
     },
     decodeTransaction: (bytes, scope, { addresses }) => {
-        assertFixtureScope(scope)
         const [signer, ...cosigners] = addresses
-        return {
+        return buildFixtureTransaction(
             scope,
-            payload: { signer, body: readRaw(bytes).body, cosigners },
-            summary: {
+            { signer, body: readRaw(bytes).body, cosigners },
+            fixtureSummary({
                 kind: 'transfer',
-                title: { key: i18nKey('errors.general.title') },
                 direction: 'out',
                 icon: 'send',
-            },
-            chainData: { family: 'fixture' },
-        }
+            }),
+        )
     },
     acceptsParticipantScheme: scheme =>
         isSameSigningScheme(scheme, TEST_SIGNING_SCHEMES.ed25519),

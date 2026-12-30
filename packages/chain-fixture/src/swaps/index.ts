@@ -37,12 +37,10 @@ import {
 } from '../router-asset-id'
 import {
     buildFixtureTransaction,
+    FIXTURE_MIN_FEE,
     fixtureSummary,
     type FixtureTransferPayload,
 } from '../transaction'
-
-/** Base units of the native asset. */
-const NETWORK_FEE = 1
 
 const ensureReceivable: EnsureSwapReceivable = async () => true
 
@@ -133,11 +131,11 @@ export const fixtureSwapAdapter: Complete<SwapChainAdapter> = {
     defaultReceiveAssetId: FIXTURE_TOKEN_ID,
     toRouterAssetId: toFixtureRouterAssetId,
     fromRouterAssetId: fromFixtureRouterAssetId,
-    maxAmountFeeReserve: async () => new Decimal(NETWORK_FEE),
+    maxAmountFeeReserve: async () => new Decimal(FIXTURE_MIN_FEE),
     holdingReserve: () => new Decimal(0),
     estimateSourceCost: async () => ({
-        networkFee: new Decimal(NETWORK_FEE),
-        expectedNetworkFee: new Decimal(NETWORK_FEE),
+        networkFee: new Decimal(FIXTURE_MIN_FEE),
+        expectedNetworkFee: new Decimal(FIXTURE_MIN_FEE),
         shortfall: null,
         nativeSymbol: fixtureDescriptor.nativeAsset.symbol,
         nativeDecimals: fixtureDescriptor.nativeAsset.decimals,

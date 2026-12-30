@@ -44,6 +44,7 @@ import {
 } from '../chain'
 import type { Complete } from '../complete'
 import { fixtureDescriptor } from '../descriptor'
+import { FIXTURE_MIN_FEE } from '../transaction'
 import { toDisplayUnits } from '../units'
 import { toBase64, toHex } from './bytes'
 import {
@@ -65,8 +66,7 @@ import {
     unsignedFixtureTransaction,
 } from './transactions'
 
-/** Base units of the native asset. */
-const MIN_FEE = 1n
+const MIN_FEE = BigInt(FIXTURE_MIN_FEE)
 
 /** `DappSignRequest.payload`, and what the planner resolves it to. */
 type DappPayload = {
