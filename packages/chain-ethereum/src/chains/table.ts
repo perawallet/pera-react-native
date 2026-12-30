@@ -16,6 +16,7 @@ import type {
 } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { Decimal } from 'decimal.js'
 import { createEvmChain } from './create-evm-chain'
 import type { EvmChain, EvmChainRow } from './types'
 
@@ -34,6 +35,10 @@ const GWEI = 1_000_000_000n
 const ETHEREUM_USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
 const ARBITRUM_USDC = '0xaf88d065e77c8cC2239327C5EDB3A432268e5831'
+const BSC_USDC = '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d'
+const AVALANCHE_USDC = '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E'
+const POLYGON_USDC = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+const OPTIMISM_USDC = '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85'
 
 export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
     {
@@ -87,6 +92,8 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         blockTimeMs: 750,
         finality: { kind: 'confirmations', recommended: 15 },
         enabledByDefault: false,
+        capabilities: { swap: true },
+        defaultSwapReceiveAssetId: BSC_USDC,
     },
     {
         id: 'arbitrum',
@@ -115,6 +122,8 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         blockTimeMs: 2000,
         finality: { kind: 'instant' },
         enabledByDefault: false,
+        capabilities: { swap: true },
+        defaultSwapReceiveAssetId: AVALANCHE_USDC,
     },
     {
         id: 'polygon',
@@ -134,6 +143,10 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         blockTimeMs: 2000,
         finality: { kind: 'confirmations', recommended: 32 },
         enabledByDefault: false,
+        capabilities: { swap: true },
+        defaultSwapReceiveAssetId: POLYGON_USDC,
+        // Gas costs hundreds of gwei here, past what the shared fallback covers.
+        fallbackSwapFeeReserve: new Decimal('0.1'),
     },
     {
         id: 'optimism',
@@ -147,6 +160,8 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         blockTimeMs: 2000,
         finality: { kind: 'confirmations', recommended: 10 },
         enabledByDefault: false,
+        capabilities: { swap: true },
+        defaultSwapReceiveAssetId: OPTIMISM_USDC,
     },
 ]
 
