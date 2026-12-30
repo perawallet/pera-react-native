@@ -16,10 +16,40 @@ import {
     type TransactionSummary,
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { assertFixtureScope, FIXTURE_CHAIN_ID } from './chain'
 
 /** Base units of the native asset. */
 export const FIXTURE_MIN_FEE = 1000
+
+const TRANSFER_PREFIX = 'to:'
+
+export type TransferBody = {
+    to: string
+    assetId?: string
+    /** Base units. */
+    amount?: string
+}
+
+// Signed bytes keep only the body, so a node can only learn what moves from it.
+export const transferBodyOf = (
+    to: string,
+    assetId: string,
+    amount: string,
+): string => `${TRANSFER_PREFIX}${to}?asset=${assetId}&amount=${amount}`
+
+/** `undefined` for a body that isn't a transfer. */
+export const readTransferBody = (body: string): Optional<TransferBody> => {
+    if (!body.startsWith(TRANSFER_PREFIX)) return undefined
+    const [to = '', query] = body.slice(TRANSFER_PREFIX.length).split('?')
+    if (query === undefined) return { to }
+    const params = new URLSearchParams(query)
+    return {
+        to,
+        assetId: params.get('asset') ?? undefined,
+        amount: params.get('amount') ?? undefined,
+    }
+}
 
 export type FixtureTransferPayload = {
     signer: string
