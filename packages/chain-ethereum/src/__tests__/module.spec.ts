@@ -88,13 +88,12 @@ describe.each(EVM_TEST_CHAINS)('the $row.id module', chain => {
             .filter(([, isOn]) => isOn)
             .map(([capability]) => capability)
 
-        // The rows that default swap on, in this test environment.
+        // Every row defaults swap on; only Ethereum has onramp, in this test
+        // environment.
         const launch =
             id === 'ethereum'
                 ? [...ENABLED, 'swap', 'onramp']
-                : id === 'base' || id === 'arbitrum'
-                  ? [...ENABLED, 'swap']
-                  : ENABLED
+                : [...ENABLED, 'swap']
         expect(enabled.sort()).toEqual([...launch].sort())
     })
 
@@ -255,13 +254,15 @@ describe('a row override', () => {
     })
 
     it('keeps the shared defaults for a row without overrides', () => {
-        expect(evmChainModules.bsc.capabilityDefaults).toBe(
-            evmCapabilityDefaults,
+        const plain = createEvmChainModule(
+            createEvmChain({ ...BASE.row, capabilities: undefined }),
         )
-        expect(evmChainModules.bsc.supportedCapabilities).toBe(
+
+        expect(plain.capabilityDefaults).toBe(evmCapabilityDefaults)
+        expect(plain.supportedCapabilities).toBe(
             evmChainModules.ethereum.supportedCapabilities,
         )
-        expect(evmChainModules.bsc.capabilityRestrictions).toEqual({
+        expect(plain.capabilityRestrictions).toEqual({
             onramp: ['developer', 'developer-override'],
         })
     })

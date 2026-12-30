@@ -56,6 +56,7 @@ import type {
     SwapQuote,
 } from '@perawallet/wallet-core-swaps'
 import { EvmError, EvmErrorCode } from '../../blockchain/errors'
+import type { EvmChain } from '../../chains/types'
 import {
     fakeNode,
     ROUTER,
@@ -66,10 +67,14 @@ import {
 } from '../../connect/callBatch/__tests__/harness'
 import { testChainContext } from '../../__tests__/context'
 import {
+    AVALANCHE,
     BASE,
+    BSC,
     eip155IdOf,
     ETHEREUM,
     evmScopeOf,
+    OPTIMISM,
+    POLYGON,
 } from '../../__tests__/evm-chains'
 import { readEvmTransaction } from '../../signing/adapter'
 import { OP_STACK_ORACLE_ADDRESS } from '../../transfer/__tests__/op-stack-oracle'
@@ -271,6 +276,105 @@ const attempt = (status: SubmissionAttempt['status'], txId = '0xother') =>
     ({ status, txIds: [txId] }) as unknown as SubmissionAttempt
 
 const flushCancelReport = () => new Promise(resolve => setTimeout(resolve))
+
+const callOn = (
+    chain: EvmChain,
+    { to, data, value }: { to: Address; data?: Hex; value?: bigint },
+) =>
+    serializeTransaction({
+        type: 'eip1559',
+        chainId: eip155IdOf(chain),
+        to,
+        data,
+        value,
+        nonce: ROUTER_NONCE,
+        gas: 1n,
+        maxFeePerGas: 1n,
+        maxPriorityFeePerGas: 1n,
+    })
+
+// The node takes any signature, so one borrowed from a fixture stands in for
+// the sender's on every chain.
+const signsOn =
+    (chain: EvmChain): Signing =>
+    async request => {
+        const [unsigned] = request.txs as UnsignedTransaction[]
+        const { transaction } = readEvmTransaction(unsigned, chain)
+        const { r, s } = parseTransaction(VIEM_TRANSFER_NONCE_0)
+        const bytes = serializeTransaction(
+            { ...transaction, type: 'eip1559' },
+            { r: r as Hex, s: s as Hex, yParity: 0 },
+        )
+        await request.approve?.([
+            {
+                scope: unsigned.scope,
+                id: keccak256(bytes),
+                bytes: hexToBytes(bytes),
+            },
+        ])
+    }
+
+const fakeNodeForAnyChain = () =>
+    fakeNode({
+        balance: RICH,
+        callResult: params => {
+            const { to } = params[0] as { to: Address }
+            return isAddressEqual(to, OP_STACK_ORACLE_ADDRESS)
+                ? numberToHex(1_000n, { size: 32 })
+                : '0x'
+        },
+    })
+
+const runOn = async (
+    chain: EvmChain,
+    {
+        sourceAssetId,
+        destinationAssetId,
+        transactions,
+    }: {
+        sourceAssetId: string
+        destinationAssetId: string
+        transactions: string[]
+    },
+) => {
+    const chainScope = evmScopeOf(chain)
+    const quote = quoteOf(sourceAssetId)
+    const context = contextOf(
+        {
+            ...orderOf(transactions),
+            steps: [
+                {
+                    kind: 'sign-transactions',
+                    scope: chainScope,
+                    purpose: 'swap',
+                    transactions,
+                    presignedTransactions: null,
+                    feeDelegation: null,
+                },
+            ],
+        },
+        signsOn(chain),
+    )
+    const result = await executeEvmSwap({
+        ctx: testChainContext({ chain }),
+        chain,
+        input: inputOf({
+            quote: {
+                ...quote,
+                request: {
+                    ...quote.request,
+                    sourceAsset: { ...chainScope, assetId: sourceAssetId },
+                    destinationAsset: {
+                        ...chainScope,
+                        assetId: destinationAssetId,
+                    },
+                },
+            } as SwapQuote,
+        }),
+        context: { ...context, scope: chainScope },
+    })
+    return { result, signed: context.signed, scope: chainScope }
+}
 
 describe('executeEvmSwap', () => {
     let teardown: () => void
@@ -824,99 +928,62 @@ describe('executeEvmSwap', () => {
             isPaidOutLater: true,
         })
     })
-    it('runs the same approval then swap on Base, signed and sent for Base', async () => {
-        const baseScope = evmScopeOf(BASE)
-        const baseId = eip155IdOf(BASE)
-        const baseUsdc = getAddress(
-            '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-        )
-        const baseCall = (to: Address, data: Hex) =>
-            serializeTransaction({
-                type: 'eip1559',
-                chainId: baseId,
-                to,
-                data,
-                nonce: ROUTER_NONCE,
-                gas: 1n,
-                maxFeePerGas: 1n,
-                maxPriorityFeePerGas: 1n,
+    it.each([BASE, BSC, AVALANCHE, POLYGON, OPTIMISM])(
+        'runs the same approval then swap on $row.id, signed and sent for it',
+        async chain => {
+            const token = getAddress(chain.row.defaultSwapReceiveAssetId!)
+            const approve = callOn(chain, {
+                to: token,
+                data: encodeFunctionData({
+                    abi: erc20Abi,
+                    functionName: 'approve',
+                    args: [ROUTER, AMOUNT],
+                }),
             })
-        const approve = baseCall(
-            baseUsdc,
-            encodeFunctionData({
-                abi: erc20Abi,
-                functionName: 'approve',
-                args: [ROUTER, AMOUNT],
-            }),
-        )
-        const { r, s: sValue } = parseTransaction(VIEM_TRANSFER_NONCE_0)
-        const node = fakeNode({
-            balance: RICH,
-            callResult: params => {
-                const { to } = params[0] as { to: Address }
-                return isAddressEqual(to, OP_STACK_ORACLE_ADDRESS)
-                    ? numberToHex(1_000n, { size: 32 })
-                    : '0x'
-            },
-        })
-        const context = contextOf(
-            {
-                ...orderOf([approve, baseCall(ROUTER, '0x3593564c')]),
-                steps: [
-                    {
-                        kind: 'sign-transactions',
-                        scope: baseScope,
-                        purpose: 'swap',
-                        transactions: [approve, baseCall(ROUTER, '0x3593564c')],
-                        presignedTransactions: null,
-                        feeDelegation: null,
-                    },
+            const node = fakeNodeForAnyChain()
+
+            const { result, signed, scope } = await runOn(chain, {
+                sourceAssetId: token,
+                destinationAssetId: chain.nativeAsset.assetId,
+                transactions: [
+                    approve,
+                    callOn(chain, { to: ROUTER, data: '0x3593564c' }),
                 ],
-            },
-            async request => {
-                const [unsigned] = request.txs as UnsignedTransaction[]
-                const { transaction } = readEvmTransaction(unsigned, BASE)
-                const bytes = serializeTransaction(
-                    { ...transaction, type: 'eip1559' },
-                    { r: r as Hex, s: sValue as Hex, yParity: 0 },
-                )
-                await request.approve?.([
-                    {
-                        scope: unsigned.scope,
-                        id: keccak256(bytes),
-                        bytes: hexToBytes(bytes),
-                    },
-                ])
-            },
-        )
-        const quote = {
-            ...quoteOf(baseUsdc),
-            request: {
-                ...quoteOf(baseUsdc).request,
-                sourceAsset: { ...baseScope, assetId: baseUsdc },
-                destinationAsset: {
-                    ...baseScope,
-                    assetId: BASE.nativeAsset.assetId,
-                },
-            },
-        } as SwapQuote
+            })
 
-        const result = await executeEvmSwap({
-            ctx: testChainContext({ chain: BASE }),
-            chain: BASE,
-            input: inputOf({ quote }),
-            context: { ...context, scope: baseScope },
-        })
+            const chainId = eip155IdOf(chain)
+            expect(result.kind).toBe('success')
+            expect(
+                [...node.sent.values()].map(
+                    raw => parseTransaction(raw).chainId,
+                ),
+            ).toEqual([chainId, chainId])
+            expect(signed.map(tx => tx.scope)).toEqual([scope, scope])
+        },
+    )
 
-        expect(result.kind).toBe('success')
-        expect(
-            [...node.sent.values()].map(raw => parseTransaction(raw).chainId),
-        ).toEqual([baseId, baseId])
-        expect(context.signed.map(tx => tx.scope)).toEqual([
-            baseScope,
-            baseScope,
-        ])
-    })
+    it.each([BSC, AVALANCHE, POLYGON, OPTIMISM])(
+        'sends a native deposit on $row.id',
+        async chain => {
+            const node = fakeNodeForAnyChain()
+
+            const { result } = await runOn(chain, {
+                sourceAssetId: chain.nativeAsset.assetId,
+                destinationAssetId: chain.row.defaultSwapReceiveAssetId!,
+                transactions: [callOn(chain, { to: STRANGER, value: AMOUNT })],
+            })
+
+            expect(result.kind).toBe('success')
+            const [sent] = [...node.sent.values()].map(raw =>
+                parseTransaction(raw),
+            )
+            expect(sent).toMatchObject({
+                chainId: eip155IdOf(chain),
+                value: AMOUNT,
+            })
+            expect(sent.data).toBeUndefined()
+        },
+    )
 
     describe('with an approval an earlier run landed', () => {
         const APPROVAL_HASH = '0xapproval'

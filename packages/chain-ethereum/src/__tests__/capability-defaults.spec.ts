@@ -95,6 +95,10 @@ describe('the swap capability', () => {
 describe.each([
     ['base', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'],
     ['arbitrum', '0xaf88d065e77c8cC2239327C5EDB3A432268e5831'],
+    ['bsc', '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d'],
+    ['avalanche', '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E'],
+    ['polygon', '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'],
+    ['optimism', '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85'],
 ])('the %s swap defaults', (chainId, usdc) => {
     afterEach(() => {
         vi.doUnmock('@perawallet/wallet-core-config')
@@ -111,30 +115,20 @@ describe.each([
         await expectRemoteCanSwitchSwapOff(chainId)
     })
 
-    it('receive native USDC by default', async () => {
+    it.each(ENVIRONMENTS)(
+        'leave onramp off in %s, where remote config can still switch it',
+        async env => {
+            const { supported, defaults } = await loadWith(env, chainId)
+
+            expect(defaults.onramp).toBe(false)
+            expect(defaults.discover).toBe(true)
+            expect(supported).toContain('onramp')
+        },
+    )
+
+    it('receive USDC by default', async () => {
         const { row } = await loadWith('development', chainId)
 
         expect(row.defaultSwapReceiveAssetId).toBe(usdc)
     })
-})
-
-describe('the optimism capabilities', () => {
-    afterEach(() => {
-        vi.doUnmock('@perawallet/wallet-core-config')
-        vi.resetModules()
-    })
-
-    it.each(ENVIRONMENTS)(
-        'leave swap and onramp off in %s, where remote config can still switch them',
-        async env => {
-            const { row, supported, defaults } = await loadWith(env, 'optimism')
-
-            expect(row.capabilities).toBeUndefined()
-            expect(defaults.swap).toBe(false)
-            expect(defaults.onramp).toBe(false)
-            expect(defaults.discover).toBe(true)
-            expect(supported).toContain('swap')
-            expect(supported).toContain('onramp')
-        },
-    )
 })

@@ -124,7 +124,8 @@ export const estimateEvmSwapFeeReserve = async (params: {
         return await readEvmSwapFeeReserve(params)
     } catch {
         return displayUnitsToBaseUnits(
-            FALLBACK_MAX_AMOUNT_FEE_RESERVE,
+            params.chain.row.fallbackSwapFeeReserve ??
+                FALLBACK_MAX_AMOUNT_FEE_RESERVE,
             params.chain.row.nativeAsset.decimals,
         )
     }

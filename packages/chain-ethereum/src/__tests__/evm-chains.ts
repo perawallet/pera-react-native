@@ -21,6 +21,7 @@ export const ETHEREUM: EvmChain = evmChainOf('ethereum')
 export const BASE: EvmChain = evmChainOf('base')
 export const BSC: EvmChain = evmChainOf('bsc')
 export const POLYGON: EvmChain = evmChainOf('polygon')
+export const AVALANCHE: EvmChain = evmChainOf('avalanche')
 export const OPTIMISM: EvmChain = evmChainOf('optimism')
 export const ARBITRUM: EvmChain = evmChainOf('arbitrum')
 

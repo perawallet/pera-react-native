@@ -55,9 +55,13 @@ describe('createEvmSwapAdapter', () => {
 
     it("defaults the receive side to the row's asset, or the native one", () => {
         expect(adapter.defaultReceiveAssetId).toBe(USDC)
-        expect(createEvmSwapAdapter(ctx, BSC).defaultReceiveAssetId).toBe(
-            BSC.nativeAsset.assetId,
-        )
+        const withoutDefault = {
+            ...BSC,
+            row: { ...BSC.row, defaultSwapReceiveAssetId: undefined },
+        }
+        expect(
+            createEvmSwapAdapter(ctx, withoutDefault).defaultReceiveAssetId,
+        ).toBe(BSC.nativeAsset.assetId)
     })
 
     it('reserves no holding', () => {

@@ -11,6 +11,7 @@
  */
 
 import type { Address } from 'viem'
+import type { Decimal } from 'decimal.js'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type {
     ChainCapabilities,
@@ -59,6 +60,8 @@ export type EvmChainRow = {
     nativeTokenContract?: Address
     /** Checksummed contract of the token a fresh swap receives here; the native asset when absent. */
     defaultSwapReceiveAssetId?: string
+    /** In display units of the native coin: what a MAX native swap holds back when the fee can't be read. The shared fallback applies when absent. */
+    fallbackSwapFeeReserve?: Decimal
     /** The developer modes a capability is off in, on this chain alone. */
     restrictions?: ChainCapabilityRestrictions
 }

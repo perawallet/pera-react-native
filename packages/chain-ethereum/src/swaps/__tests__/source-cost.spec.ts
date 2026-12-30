@@ -33,7 +33,9 @@ import {
 } from '../../connect/callBatch/__tests__/harness'
 import { TEST_RPC_URL, testChainContext } from '../../__tests__/context'
 import {
+    AVALANCHE,
     BASE,
+    BSC,
     ETHEREUM,
     OPTIMISM,
     POLYGON,
@@ -394,6 +396,50 @@ describe('estimateEvmSwapFeeReserve', () => {
             .toSignificantDigits(2, Decimal.ROUND_UP)
             .toString()
 
+    // No tip here is under its row's floor, so `signedDepositOf` applies none.
+    const LIVE_FEES = [
+        {
+            name: 'BNB Chain',
+            chain: BSC,
+            fallback: ETH / 200n,
+            fees: { baseFee: 0n, tip: GWEI / 20n },
+        },
+        {
+            name: 'Avalanche',
+            chain: AVALANCHE,
+            fallback: ETH / 200n,
+            fees: { baseFee: 20n * GWEI, tip: 2n * GWEI },
+        },
+        {
+            name: 'Polygon',
+            chain: POLYGON,
+            fallback: ETH / 10n,
+            fees: { baseFee: 250n * GWEI, tip: 77n * GWEI },
+        },
+        {
+            name: 'Optimism',
+            chain: OPTIMISM,
+            fallback: ETH / 200n,
+            fees: {
+                baseFee: GWEI / 100n,
+                tip: GWEI / 1000n,
+                l1Fee: 100_000_000_000n,
+            },
+        },
+    ]
+
+    const signedDepositOf = ({
+        baseFee,
+        tip,
+        l1Fee = 0n,
+    }: {
+        baseFee: bigint
+        tip: bigint
+        l1Fee?: bigint
+    }) =>
+        INTRINSIC_TRANSFER_GAS * (2n * baseFee + tip) +
+        SURCHARGE_HEADROOM * l1Fee
+
     const reserveOn = (
         chain: EvmChain,
         {
@@ -509,24 +555,54 @@ describe('estimateEvmSwapFeeReserve', () => {
         expect(before.greaterThanOrEqualTo(raw.toString())).toBe(true)
     })
 
-    it('falls back to a flat reserve when the fee read fails', async () => {
-        server.use(
-            ...evmRpcHandlers({
-                rpcUrl: TEST_RPC_URL,
-                responses: {
-                    eth_feeHistory: new EvmRpcErrorFixture(-32_603, 'down'),
-                },
-            }),
-        )
+    it.each(LIVE_FEES)(
+        'holds back more than the signed deposit on $name',
+        async ({ chain, fees }) => {
+            const reserve = await reserveOn(chain, fees)
 
-        const reserve = await estimateEvmSwapFeeReserve({
-            client: createEvmClient(scope, ctx, ETHEREUM),
+            expect(reserve.greaterThan(signedDepositOf(fees).toString())).toBe(
+                true,
+            )
+        },
+    )
+
+    it.each([
+        {
+            name: 'Ethereum',
             chain: ETHEREUM,
-            scope,
-        })
+            fees: { baseFee: 40n * GWEI, tip: GWEI },
+            fallback: ETH / 200n,
+        },
+        ...LIVE_FEES,
+    ])(
+        'falls back to a flat reserve on $name, still above the signed deposit',
+        async ({ chain, fees, fallback }) => {
+            server.use(
+                ...evmRpcHandlers({
+                    rpcUrl: TEST_RPC_URL,
+                    responses: {
+                        eth_feeHistory: new EvmRpcErrorFixture(-32_603, 'down'),
+                    },
+                }),
+            )
+            const chainScope = evmScopeOf(chain)
 
-        expect(reserve.toString()).toBe((ETH / 200n).toString())
-    })
+            const reserve = await estimateEvmSwapFeeReserve({
+                client: createEvmClient(
+                    chainScope,
+                    testChainContext({ chain }),
+                    chain,
+                ),
+                chain,
+                scope: chainScope,
+            })
+
+            expect(reserve.toString()).toBe(fallback.toString())
+            expect(reserve.greaterThan(signedDepositOf(fees).toString())).toBe(
+                true,
+            )
+        },
+    )
 })
 
 describe('evmShortfallOf', () => {
