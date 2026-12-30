@@ -76,4 +76,25 @@ describe('useBottomSheetResult', () => {
         })
         await expect(promise).resolves.toBeUndefined()
     })
+
+    it('isOpen() turns false once the sheet is dismissed, before it unmounts', () => {
+        void useBottomSheetStore
+            .getState()
+            .request({ id: 'x', contents: 'A' })
+        const wrapper = ({ children }: { children: React.ReactNode }) => (
+            <BottomSheetIdContext.Provider value='x'>
+                {children}
+            </BottomSheetIdContext.Provider>
+        )
+        const { result } = renderHook(() => useBottomSheetResult(), {
+            wrapper,
+        })
+        expect(result.current.isOpen()).toBe(true)
+
+        act(() => {
+            useBottomSheetStore.getState().dismiss('x')
+        })
+
+        expect(result.current.isOpen()).toBe(false)
+    })
 })

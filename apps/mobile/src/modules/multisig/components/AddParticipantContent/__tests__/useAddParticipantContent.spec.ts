@@ -47,6 +47,19 @@ const { mockDismiss } = vi.hoisted(() => ({ mockDismiss: vi.fn() }))
 const { mockMultisigQuery } = vi.hoisted(() => ({
     mockMultisigQuery: vi.fn(),
 }))
+const { mockIsOpen, mockVerifyNameAddress } = vi.hoisted(() => ({
+    mockIsOpen: vi.fn(),
+    mockVerifyNameAddress: vi.fn(),
+}))
+
+vi.mock('@perawallet/wallet-core-names', () => ({
+    verifyNameAddress: mockVerifyNameAddress,
+    nameServiceOf: () => 'nfd',
+}))
+
+vi.mock('@components/core', () => ({
+    bottomSheetNotifier: { current: null },
+}))
 
 const multisigCheckState: {
     data: { isMultisig: boolean } | undefined
@@ -64,6 +77,7 @@ vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheetResult: () => ({
         resolve: mockResolve,
         dismiss: mockDismiss,
+        isOpen: mockIsOpen,
     }),
 }))
 
@@ -130,6 +144,8 @@ describe('useAddParticipantContent', () => {
         multisigCheckState.data = undefined
         multisigCheckState.isFetching = false
         multisigCheckState.isSuccess = true
+        mockIsOpen.mockReturnValue(true)
+        mockVerifyNameAddress.mockResolvedValue('verified')
     })
 
     it('resolves immediately with the address when the user picks a local non-watch account', () => {
@@ -138,14 +154,15 @@ describe('useAddParticipantContent', () => {
         )
 
         act(() => {
-            result.current.handleSelected(LOCAL_ALGO_ADDR, 'alice.algo')
+            result.current.handleSelected(LOCAL_ALGO_ADDR)
         })
 
         expect(mockResolve).toHaveBeenCalledWith({
             address: LOCAL_ALGO_ADDR,
-            nfdName: 'alice.algo',
+            nfdName: undefined,
         })
         expect(mockErrorToast).not.toHaveBeenCalled()
+        expect(mockVerifyNameAddress).not.toHaveBeenCalled()
     })
 
     it('refuses a held account whose key is gone from this device', () => {
@@ -358,5 +375,178 @@ describe('useAddParticipantContent', () => {
         })
 
         expect(mockDismiss).toHaveBeenCalled()
+    })
+
+    const renderContent = (scope: ChainScope = ALGORAND_SCOPE) =>
+        renderHook(
+            (props: { scope: ChainScope }) => useAddParticipantContent(props),
+            { initialProps: { scope } },
+        )
+
+    type Content = ReturnType<typeof renderContent>['result']
+
+    const pick = (result: Content, address: string, nfdName?: string) =>
+        act(async () => result.current.handleSelected(address, nfdName))
+
+    const heldVerdict = () => {
+        let answer: (verdict: string) => void = () => {}
+        mockVerifyNameAddress.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    answer = resolve
+                }),
+        )
+        return (verdict: string) => act(async () => answer(verdict))
+    }
+
+    it.each([
+        ['external', EXTERNAL_ADDR],
+        ['own', LOCAL_ALGO_ADDR],
+    ])(
+        "checks a name pick on chain before resolving an %s account's address",
+        async (_, address) => {
+            multisigCheckState.data = { isMultisig: false }
+            const { result } = renderContent()
+
+            await pick(result, address, 'alice.algo')
+
+            expect(mockVerifyNameAddress).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    name: 'alice.algo',
+                    address,
+                    scope: ALGORAND_SCOPE,
+                }),
+            )
+            expect(mockResolve).toHaveBeenCalledExactlyOnceWith({
+                address,
+                nfdName: 'alice.algo',
+            })
+        },
+    )
+
+    it.each([
+        [
+            'mismatch',
+            'send_funds.destination.nfd_mismatch_title',
+            'send_funds.destination.nfd_mismatch_body',
+        ],
+        [
+            'expired',
+            'send_funds.destination.name_expired_title',
+            'address_entry.name_expired_save_body',
+        ],
+        [
+            'unavailable',
+            'send_funds.destination.nfd_unavailable_title',
+            'send_funds.destination.nfd_unavailable_body',
+        ],
+    ])('refuses a %s name pick and says why', async (verdict, title, body) => {
+        multisigCheckState.data = { isMultisig: false }
+        mockVerifyNameAddress.mockResolvedValue(verdict)
+        const { result } = renderContent()
+
+        await pick(result, EXTERNAL_ADDR, 'alice.algo')
+        await pick(result, LOCAL_ALGO_ADDR, 'alice.algo')
+
+        expect(mockResolve).not.toHaveBeenCalled()
+        expect(mockErrorToast).toHaveBeenCalledWith(title, body, {
+            notifier: undefined,
+        })
+    })
+
+    it('reports the check while it runs', async () => {
+        const answer = heldVerdict()
+        const { result } = renderContent()
+
+        await pick(result, LOCAL_ALGO_ADDR, 'alice.algo')
+        expect(result.current.isVerifyingName).toBe(true)
+
+        await answer('verified')
+        expect(result.current.isVerifyingName).toBe(false)
+    })
+
+    it('ignores a name answer that arrives after another pick', async () => {
+        multisigCheckState.data = { isMultisig: false }
+        const answer = heldVerdict()
+        const { result } = renderContent()
+
+        await pick(result, EXTERNAL_ADDR, 'alice.algo')
+        await pick(result, CONTACT_ADDR)
+        await answer('verified')
+
+        expect(mockResolve).toHaveBeenCalledExactlyOnceWith({
+            address: CONTACT_ADDR,
+            nfdName: undefined,
+        })
+    })
+
+    it('resolves once for a double tap on a name', async () => {
+        const answerFirst = heldVerdict()
+        const { result } = renderContent()
+
+        await pick(result, LOCAL_ALGO_ADDR, 'alice.algo')
+        await pick(result, LOCAL_ALGO_ADDR, 'alice.algo')
+        await answerFirst('verified')
+
+        expect(mockResolve).toHaveBeenCalledOnce()
+    })
+
+    it('stops checking when closed, and ignores the late answer', async () => {
+        const answer = heldVerdict()
+        const { result } = renderContent()
+        await pick(result, LOCAL_ALGO_ADDR, 'alice.algo')
+
+        act(() => result.current.dismiss())
+        await answer('verified')
+
+        expect(mockResolve).not.toHaveBeenCalled()
+        expect(result.current.isVerifyingName).toBe(false)
+    })
+
+    it.each([
+        ['a name pick', LOCAL_ALGO_ADDR, 'alice.algo'],
+        ['an own account', LOCAL_ALGO_ADDR, undefined],
+        ['an external address', EXTERNAL_ADDR, undefined],
+    ])(
+        'resolves nothing for %s once the sheet is on its way out',
+        async (_, address, nfdName) => {
+            multisigCheckState.data = { isMultisig: false }
+            mockIsOpen.mockReturnValue(false)
+            const { result } = renderContent()
+
+            await pick(result, address, nfdName)
+
+            expect(mockResolve).not.toHaveBeenCalled()
+        },
+    )
+
+    it('drops a pick still waiting on the shared-account check when a name is picked', async () => {
+        multisigCheckState.isFetching = true
+        heldVerdict()
+        const { result, rerender } = renderContent()
+        await pick(result, EXTERNAL_ADDR)
+        await pick(result, LOCAL_ALGO_ADDR, 'alice.algo')
+
+        multisigCheckState.isFetching = false
+        multisigCheckState.data = { isMultisig: false }
+        await act(async () => rerender({ scope: { ...ALGORAND_SCOPE } }))
+
+        expect(mockResolve).not.toHaveBeenCalled()
+    })
+
+    it('drops a pick made on another network', async () => {
+        multisigCheckState.isFetching = true
+        const { result, rerender } = renderContent()
+        await pick(result, EXTERNAL_ADDR)
+
+        multisigCheckState.isFetching = false
+        multisigCheckState.data = { isMultisig: false }
+        await act(async () =>
+            rerender({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+            }),
+        )
+
+        expect(mockResolve).not.toHaveBeenCalled()
     })
 })
