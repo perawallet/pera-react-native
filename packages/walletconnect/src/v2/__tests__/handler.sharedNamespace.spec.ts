@@ -110,7 +110,6 @@ const evmAdapter = ({
             message: 'Missing payload',
         }),
         resolveReportedNetwork: () => undefined,
-        emptySignaturesFor: () => ({}),
         walletConnect: {
             namespace: 'eip155',
             caip2ChainIdFor: networkId =>

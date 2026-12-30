@@ -102,7 +102,8 @@ const isWithinTxnBounds = (txns: unknown): boolean =>
             entry.txn.length <= ARC0001_MAX_TXN_B64_LENGTH,
     )
 
-export const algorandDappRequestAdapter: DappRequestChainAdapter = {
+export const algorandDappRequestAdapter: DappRequestChainAdapter &
+    Required<Pick<DappRequestChainAdapter, 'emptySignaturesFor'>> = {
     chainId: ALGORAND_CHAIN_ID,
     accountTypeOf: bridgeAccountTypeOf,
     // ARC-0001 requires a message that only echoes the dApp's own request, and

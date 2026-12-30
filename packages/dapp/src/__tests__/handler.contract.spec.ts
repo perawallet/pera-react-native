@@ -23,7 +23,6 @@ dappRequestChainAdapters.register({
     accountTypeOf: () => 'Fixture',
     parseSigningParams: (_type, params) => ({ ok: true, payload: params.txns }),
     resolveReportedNetwork: scope => scope.networkId,
-    emptySignaturesFor: () => ({}),
     walletConnect: {
         namespace: 'algorand',
         caip2ChainIdFor: () => null,

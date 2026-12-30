@@ -69,8 +69,6 @@ export const createEthereumDappRequestAdapter = (
             ? scope.networkId
             : undefined,
 
-    emptySignaturesFor: () => ({}),
-
     walletConnect: createEvmWalletConnectSupport(ctx, chain),
 
     nodeReads: createEthereumNodeReads(ctx, chain),

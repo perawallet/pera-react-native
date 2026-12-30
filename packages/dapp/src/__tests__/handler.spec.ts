@@ -76,7 +76,6 @@ const fakeChainAdapter = (
         if (scope.networkId !== 'custom') return scope.networkId
         return customGenesisHash === KNOWN_GENESIS_HASH ? 'testnet' : undefined
     },
-    emptySignaturesFor: () => ({}),
     walletConnect: {
         namespace: 'algorand',
         caip2ChainIdFor: () => null,
@@ -1031,6 +1030,21 @@ describe('DappConnectionHandler', () => {
             expect(resultOf(response)).toEqual({ [ADDR_A]: 'gA==' })
             expect(proposals).toHaveLength(0)
             expect(messages).toHaveLength(0)
+        })
+
+        it('answers none on a chain without empty signatures', async () => {
+            const { transport, registry } = setup([connected()], {
+                adapter: fakeChainAdapter(),
+            })
+            await registry.initialize()
+
+            const response = await transport.send(
+                ORIGIN,
+                'getEmptySignatures',
+                { network: 'mainnet' },
+            )
+
+            expect(resultOf(response)).toEqual({})
         })
 
         it('refuses an origin that is not connected', async () => {

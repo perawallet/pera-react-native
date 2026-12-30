@@ -106,7 +106,6 @@ const ethereumAdapter: DappRequestChainAdapter = {
         message: 'Missing payload',
     }),
     resolveReportedNetwork: () => undefined,
-    emptySignaturesFor: () => ({}),
     walletConnect: {
         namespace: 'eip155',
         caip2ChainIdFor: networkId =>
