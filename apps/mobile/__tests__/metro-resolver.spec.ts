@@ -271,3 +271,37 @@ describe('AsyncStorage stub', () => {
         expect(() => useAsyncStorage()).toThrow(/not available in Pera/i)
     })
 })
+
+describe('metro resolver: test-only packages', () => {
+    const ORIGIN = path.resolve(__dirname, '../src/App.tsx')
+
+    // Resolves a request to a file the way Metro's own resolver would.
+    const fileSystemContext = (): ResolverContext => ({
+        resolveRequest: vi.fn((_context, moduleName) => ({
+            type: 'sourceFile',
+            filePath: path.resolve(path.dirname(ORIGIN), moduleName),
+        })),
+    })
+
+    it.each([
+        '@perawallet/wallet-core-chain-fixture',
+        '@perawallet/wallet-core-chain-fixture/signing',
+        '../../../packages/chain-fixture/src/index.ts',
+    ])('fails the build on %s', request => {
+        expect(() =>
+            resolveRequest(fileSystemContext(), request, 'ios'),
+        ).toThrow('test-only package "chain-fixture"')
+    })
+
+    it('resolves a shipped chain package', () => {
+        const resolved = resolveRequest(
+            fileSystemContext(),
+            '@perawallet/wallet-core-chain-algorand',
+            'ios',
+        )
+
+        expect(resolved.filePath).toContain(
+            path.join('packages', 'chain-algorand', 'src', 'index.ts'),
+        )
+    })
+})

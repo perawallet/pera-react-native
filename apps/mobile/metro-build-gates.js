@@ -161,6 +161,27 @@ const isUpgradeCheckBuild = ({
     return true
 }
 
+// Packages only specs may load. Metro maps every `@perawallet/wallet-core-*` to
+// its source whether the app lists it or not, so leaving one out of the
+// manifests doesn't keep it out of a bundle.
+const TEST_ONLY_PACKAGES = ['chain-fixture']
+
+/**
+ * @param {string} filePath a resolved module path
+ */
+const assertNotTestOnly = filePath => {
+    const name = TEST_ONLY_PACKAGES.find(packageName =>
+        filePath.startsWith(
+            path.resolve(__dirname, '../../packages', packageName) + path.sep,
+        ),
+    )
+    if (name) {
+        throw new Error(
+            `${filePath} belongs to the test-only package "${name}", which no app build may load.`,
+        )
+    }
+}
+
 /**
  * Maps each module's resolved `.ts` path to its sibling `.stub.ts`.
  *
@@ -179,6 +200,8 @@ const toStubMap = (projectRoot, modulePaths) =>
 module.exports = {
     DEVELOPER_GALLERY_MODULES,
     E2E_FIXTURE_MODULES,
+    TEST_ONLY_PACKAGES,
+    assertNotTestOnly,
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,

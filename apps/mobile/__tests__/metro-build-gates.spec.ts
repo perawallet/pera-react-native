@@ -23,6 +23,8 @@ import {
 import {
     DEVELOPER_GALLERY_MODULES,
     E2E_FIXTURE_MODULES,
+    TEST_ONLY_PACKAGES,
+    assertNotTestOnly,
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
@@ -354,5 +356,25 @@ describe('isUpgradeCheckBuild', () => {
         expect(isUpgradeCheckBuild({ bakedAppEnvironment: 'production' })).toBe(
             false,
         )
+    })
+})
+
+describe('assertNotTestOnly', () => {
+    const repoFile = (...segments: string[]): string =>
+        path.resolve(PROJECT_ROOT, '../..', ...segments)
+
+    it.each(TEST_ONLY_PACKAGES)('refuses a file of %s', name => {
+        const file = repoFile('packages', name, 'src', 'index.ts')
+
+        expect(() => assertNotTestOnly(file)).toThrow(
+            `${file} belongs to the test-only package "${name}"`,
+        )
+    })
+
+    it.each([
+        repoFile('packages', 'chain-algorand', 'src', 'index.ts'),
+        repoFile('packages', 'chain-fixture-like', 'src', 'index.ts'),
+    ])('lets %s through', file => {
+        expect(() => assertNotTestOnly(file)).not.toThrow()
     })
 })
