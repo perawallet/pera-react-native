@@ -19,6 +19,7 @@ import {
     toAlgodError,
 } from '@perawallet/wallet-core-chain-algorand/blockchain/errors'
 import { groupTransactions } from '@perawallet/wallet-core-chain-algorand/blockchain/utils/transact'
+import { rejectionOf } from '@perawallet/wallet-core-conformance-core'
 
 import { createAlgo25Account, fundAccount } from '../../harness/accounts'
 import { base32Encode } from '../../harness/base32'
@@ -30,15 +31,6 @@ import {
 } from '../../harness/build'
 import { getConformanceClient } from '../../harness/client'
 import { createConformanceKeyStore } from '../../harness/keystore'
-
-const rejectionOf = async (submit: () => Promise<unknown>): Promise<Error> => {
-    try {
-        await submit()
-    } catch (error) {
-        return error as Error
-    }
-    throw new Error('expected the submission to be rejected, but it landed')
-}
 
 /**
  * Asserts the app's TYPED `AlgodErrorCode` for six real algod rejections,
@@ -91,7 +83,9 @@ describe('typed rejection paths conformance', () => {
         }
         const signedBytes = await signWithKeystore(keyStore, sender, txn)
 
-        const error = await rejectionOf(() => submitAndConfirm(signedBytes))
+        const error = (await rejectionOf(() =>
+            submitAndConfirm(signedBytes),
+        )) as Error
         // amount/1000n: algod's debug stringer renders MicroAlgos abbreviated
         // to "mA" (e.g. "900mA" for 900_000 microAlgo); chosen as a multiple
         // of 1000 so this holds without guessing the renderer's rounding.
@@ -149,7 +143,9 @@ describe('typed rejection paths conformance', () => {
         })
         const signedBytes = await signWithKeystore(keyStore, creator, txn)
 
-        const error = await rejectionOf(() => submitAndConfirm(signedBytes))
+        const error = (await rejectionOf(() =>
+            submitAndConfirm(signedBytes),
+        )) as Error
         expect(error.message).toContain(
             `asset ${assetId} missing from ${receiver.address}`,
         )
@@ -206,7 +202,9 @@ describe('typed rejection paths conformance', () => {
         // auth address post-rekey.
         const signedBytes = await signWithKeystore(keyStore, source, spendTxn)
 
-        const error = await rejectionOf(() => submitAndConfirm(signedBytes))
+        const error = (await rejectionOf(() =>
+            submitAndConfirm(signedBytes),
+        )) as Error
         expect(error.message).toContain(
             `should have been authorized by ${newAuth.address} but was actually authorized by ${source.address}`,
         )
@@ -256,7 +254,9 @@ describe('typed rejection paths conformance', () => {
             await signWithKeystore(keyStore, sender, g1),
         ]
 
-        const error = await rejectionOf(() => submitAndConfirm(signed))
+        const error = (await rejectionOf(() =>
+            submitAndConfirm(signed),
+        )) as Error
         expect(error.message).toContain(
             `inconsistent group values: ${base32Encode(corruptedGroupId)} != ${base32Encode(validGroupId)}`,
         )
@@ -310,7 +310,9 @@ describe('typed rejection paths conformance', () => {
         })
         const signedBytes = await signWithKeystore(keyStore, sender, txn)
 
-        const error = await rejectionOf(() => submitAndConfirm(signedBytes))
+        const error = (await rejectionOf(() =>
+            submitAndConfirm(signedBytes),
+        )) as Error
         expect(error.message).toContain('txn dead:')
         expect(error.message).toContain(
             `outside of ${firstValid}--${lastValid}`,
@@ -394,7 +396,9 @@ describe('typed rejection paths conformance', () => {
         }
         const signedBytes = await signWithKeystore(keyStore, holder, txn)
 
-        const error = await rejectionOf(() => submitAndConfirm(signedBytes))
+        const error = (await rejectionOf(() =>
+            submitAndConfirm(signedBytes),
+        )) as Error
         expect(error.message).toContain(
             `account ${holder.address} balance ${renderedBalance} below min ${requiredMinBalance} (1 assets)`,
         )

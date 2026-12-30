@@ -38,8 +38,7 @@ export default defineConfig({
                 '@algorandfoundation/react-native-keystore':
                     '../chain-fixture/src/__tests__/keystore-stub.ts',
                 // Test-only fixture chain, never built or exported.
-                '@perawallet/wallet-core-chain-fixture':
-                    '../chain-fixture/src',
+                '@perawallet/wallet-core-chain-fixture': '../chain-fixture/src',
                 '@perawallet/wallet-core-chain-contract/testing':
                     '../chain-contract/src/__tests__/testing.ts',
                 '@perawallet/wallet-core-chain-contract':

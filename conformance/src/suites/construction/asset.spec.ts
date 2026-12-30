@@ -33,31 +33,16 @@ import {
     signWithKeystore,
     submitAndConfirm,
 } from '../../harness/build'
-import { balanceOf, getConformanceClient } from '../../harness/client'
+import { balanceOf, holdingOf } from '../../harness/client'
 import {
     createConformanceKeyStore,
     type ConformanceKeyStore,
 } from '../../harness/keystore'
 import { localNetScope } from '../../harness/scope'
 
-const holdingOf = async (
-    address: string,
-    assetId: bigint,
-): Promise<bigint | undefined> => {
-    const info = await getConformanceClient()
-        .client.algod.accountInformation(address)
-        .do()
-    return info.assets?.find(asset => asset.assetId === assetId)?.amount
-}
-
-// The units the 'transfers' case sends the holder, and the exact amount the
-// 'opts out' case asserts before it returns them — not just presence. These three
-// cases run as a chain against one holder (opt-in, transfer, opt-out), and a
-// filtered `-t` run that skips 'transfers' would otherwise leave the holder's
-// balance at its post-opt-in 0n, which a mere `!== undefined` guard would
-// accept and then assert vacuously true (0n === 0n) on both sides of the
-// close-out. Pinning the expected value turns that into a loud failure.
-const TRANSFER_AMOUNT = 400n
+// Non-zero, so the early opt-out has something to be refused over. A filtered
+// run that skips the opt-in fails on the send, not vacuously.
+const HELD_UNITS = 400n
 
 // Built by the app's send-flow builders, the ones the opt-in, opt-out and send
 // hooks reach through the chain adapter.
@@ -116,47 +101,18 @@ describe('asset transfer construction conformance', () => {
         expect(await holdingOf(holder.address, assetId)).toBe(0n)
     })
 
-    it('transfers units from the creator to the opted-in holder', async () => {
-        const amount = TRANSFER_AMOUNT
-        const senderBalanceBefore = await balanceOf(creator.address)
-
-        const txn = onlyTxn(
+    it('opts out only once the holding is empty', async () => {
+        const send = onlyTxn(
             await buildTransferTxs({
                 scope,
                 sender: creator.address,
                 receiver: holder.address,
                 assetId: assetId.toString(),
-                amount,
+                amount: HELD_UNITS,
             }),
         )
-        const signedBytes = await signWithKeystore(keyStore, creator, txn)
-        const { txId } = await submitAndConfirm(signedBytes)
-
-        const intent: TxnIntent = {
-            type: 'axfer',
-            sender: creator.address,
-            receiver: holder.address,
-            assetId,
-            amount,
-            fee: txn.fee,
-        }
-
-        await expectConformant({
-            intent,
-            signedBytes,
-            txId,
-            senderBalanceBefore,
-        })
-        expect(await holdingOf(holder.address, assetId)).toBe(amount)
-    })
-
-    it('opts out only once the holding is empty', async () => {
-        const remaining = await holdingOf(holder.address, assetId)
-        if (remaining !== TRANSFER_AMOUNT) {
-            throw new Error(
-                `holder's holding is ${remaining}, expected the ${TRANSFER_AMOUNT} the 'transfers' case establishes — run the whole file, not a filtered subset`,
-            )
-        }
+        await submitAndConfirm(await signWithKeystore(keyStore, creator, send))
+        expect(await holdingOf(holder.address, assetId)).toBe(HELD_UNITS)
         const creatorHoldingBefore = await holdingOf(creator.address, assetId)
         if (creatorHoldingBefore === undefined) {
             throw new Error('creator has no holding to receive the units back')
@@ -184,7 +140,7 @@ describe('asset transfer construction conformance', () => {
         await expect(submitAndConfirm(early)).rejects.toThrow(
             /not zero \(400\) after closing/,
         )
-        expect(await holdingOf(holder.address, assetId)).toBe(remaining)
+        expect(await holdingOf(holder.address, assetId)).toBe(HELD_UNITS)
 
         const giveBack = onlyTxn(
             await buildTransferTxs({
@@ -192,7 +148,7 @@ describe('asset transfer construction conformance', () => {
                 sender: holder.address,
                 receiver: creator.address,
                 assetId: assetId.toString(),
-                amount: remaining,
+                amount: HELD_UNITS,
             }),
         )
         await submitAndConfirm(
@@ -222,7 +178,7 @@ describe('asset transfer construction conformance', () => {
         })
         expect(await holdingOf(holder.address, assetId)).toBeUndefined()
         expect(await holdingOf(creator.address, assetId)).toBe(
-            creatorHoldingBefore + remaining,
+            creatorHoldingBefore + HELD_UNITS,
         )
     })
 })

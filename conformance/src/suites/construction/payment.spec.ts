@@ -49,38 +49,8 @@ describe('payment construction conformance', () => {
         sender = await createAlgo25Account(keyStore)
         receiver = await createAlgo25Account(keyStore)
         await fundAccount(sender.address, 10_000_000n)
-    })
-
-    it('submits a simple payment', async () => {
-        const senderBalanceBefore = await balanceOf(sender.address)
-        const amount = 250_000n
-
-        const txn = onlyTxn(
-            await buildTransferTxs({
-                scope,
-                sender: sender.address,
-                receiver: receiver.address,
-                assetId: algorandDescriptor.nativeAsset.ref.assetId,
-                amount,
-            }),
-        )
-        const signedBytes = await signWithKeystore(keyStore, sender, txn)
-        const { txId } = await submitAndConfirm(signedBytes)
-
-        const intent: TxnIntent = {
-            type: 'pay',
-            sender: sender.address,
-            receiver: receiver.address,
-            amount,
-            fee: txn.fee,
-        }
-
-        await expectConformant({
-            intent,
-            signedBytes,
-            txId,
-            senderBalanceBefore,
-        })
+        // The note payment alone would leave it under the minimum balance.
+        await fundAccount(receiver.address, 100_000n)
     })
 
     it('sends MAX as a close-out, not a fee-math trick', async () => {

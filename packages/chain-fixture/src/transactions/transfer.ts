@@ -113,7 +113,11 @@ const transactionOf = (
                 context.scope,
                 {
                     signer: from,
-                    body: transferBodyOf(to, assetRef.assetId, amount.toFixed()),
+                    body: transferBodyOf(
+                        to,
+                        assetRef.assetId,
+                        amount.toFixed(),
+                    ),
                     assetId: assetRef.assetId,
                     amount: amount.toFixed(),
                     fee,

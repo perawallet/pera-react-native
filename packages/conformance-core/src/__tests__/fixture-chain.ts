@@ -141,9 +141,7 @@ const createNode = (faults: NodeFaults) => {
         url: string,
         init?: { body?: string },
     ): Promise<Response> => {
-        const [resource, id] = url
-            .slice(FIXTURE_NODE_URL.length + 1)
-            .split('/')
+        const [resource, id] = url.slice(FIXTURE_NODE_URL.length + 1).split('/')
         if (resource === 'accounts') return Response.json(accountOf(id))
         if (init?.body !== undefined) {
             const { transactions: signed } = JSON.parse(init.body) as {
@@ -176,11 +174,7 @@ const readAccountState = (address: string) =>
     })
 
 const balanceOf = async (address: string): Promise<bigint> =>
-    BigInt(
-        (
-            await readAccountState(address)
-        ).nativeBalanceBaseUnits.toFixed(),
-    )
+    BigInt((await readAccountState(address)).nativeBalanceBaseUnits.toFixed())
 
 const expectConfirmedAsDeclared = async (
     _wallet: FixtureWallet,
@@ -206,9 +200,9 @@ const expectConfirmedAsDeclared = async (
         assetId: expected.assetId,
         amount: expected.amount,
     })
-    expect(
-        await requestFixtureNode(`/transactions/${txId}`),
-    ).toMatchObject(expected)
+    expect(await requestFixtureNode(`/transactions/${txId}`)).toMatchObject(
+        expected,
+    )
 
     const isNativeSpend =
         expected.assetId === FIXTURE_NATIVE_ASSET_ID &&
@@ -220,11 +214,7 @@ const expectConfirmedAsDeclared = async (
 
 export const fixtureChainConformance = (
     faults: NodeFaults = {},
-): ConformanceFixtures<
-    FixtureWallet,
-    FixtureAccount,
-    UnsignedTransaction
-> => {
+): ConformanceFixtures<FixtureWallet, FixtureAccount, UnsignedTransaction> => {
     const node = createNode(faults)
     const minted = new Map<string, KeyObject>()
 

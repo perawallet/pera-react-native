@@ -12,8 +12,12 @@
 
 import algosdk, { type modelsv2, type Transaction } from 'algosdk'
 
+import {
+    failWithDiff as fail,
+    formatFieldDiff,
+} from '@perawallet/wallet-core-conformance-core'
+
 import { getConformanceClient } from '../client'
-import { formatFieldDiff } from './diff'
 import { assertIntentComplete, compareIntent, type TxnIntent } from './intent'
 
 export type ConfirmedTxn = modelsv2.PendingTransactionResponse
@@ -34,10 +38,6 @@ export type ExpectConformantParams = {
 
 /** How many rounds to wait; LocalNet in dev mode confirms on the next block. */
 const CONFIRMATION_ROUNDS = 10
-
-const fail = (summary: string, diff?: string): never => {
-    throw new Error(diff ? `${summary}\n${diff}` : summary)
-}
 
 const assertMatchesIntent = (
     label: string,

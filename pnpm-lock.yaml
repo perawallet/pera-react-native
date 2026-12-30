@@ -1266,6 +1266,9 @@ importers:
       '@perawallet/wallet-core-config':
         specifier: workspace:*
         version: link:../packages/config
+      '@perawallet/wallet-core-conformance-core':
+        specifier: workspace:*
+        version: link:../packages/conformance-core
       '@perawallet/wallet-core-database':
         specifier: workspace:*
         version: link:../packages/database

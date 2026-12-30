@@ -69,6 +69,15 @@ export const accountInformationOf = async (
 export const balanceOf = async (address: string): Promise<bigint> =>
     (await accountInformationOf(address)).amount
 
+/** The holding of `assetId` in base units, `undefined` if not opted in. */
+export const holdingOf = async (
+    address: string,
+    assetId: bigint,
+): Promise<bigint | undefined> =>
+    (await accountInformationOf(address)).assets.find(
+        asset => asset.assetId === assetId,
+    )?.amount
+
 /** The account's `auth-addr`, or `undefined` if it is not rekeyed. */
 export const authAddrOf = async (
     address: string,
