@@ -11,7 +11,6 @@
  */
 
 import type { NetworkId } from '@perawallet/wallet-core-chain-contract'
-import { getChainConfig } from '@perawallet/wallet-core-config'
 import type {
     DappRequestChainAdapter,
     WalletConnectV2ChainSupport,
@@ -23,6 +22,7 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { MAX_TRANSACTION_SIGN_REQUESTS } from '@perawallet/wallet-core-signing/constants'
+import { getAlgorandChainConfig } from '../chain-config'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import {
     arc60WireSchema,
@@ -64,8 +64,10 @@ const CAIP2_CHAIN_ID_BY_NETWORK: ReadonlyMap<
         networkId === 'custom'
             ? null
             : toCaip2ChainId(
-                  getChainConfig({ chainId: ALGORAND_CHAIN_ID, networkId })
-                      .genesisHash,
+                  getAlgorandChainConfig({
+                      chainId: ALGORAND_CHAIN_ID,
+                      networkId,
+                  }).genesisHash,
               ),
     ]),
 )

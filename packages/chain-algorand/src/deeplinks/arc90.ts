@@ -17,9 +17,9 @@ import {
     type NetworkId,
     type PaymentUriOpts,
 } from '@perawallet/wallet-core-chain-contract'
-import { getChainConfig } from '@perawallet/wallet-core-config'
 import { uriSchemeOf } from '@perawallet/wallet-core-deeplinks'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { getAlgorandChainConfig } from '../chain-config'
 import { isValidAlgorandAddress } from '../blockchain'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { algorandDescriptor, isAlgorandNativeAssetId } from '../descriptor'
@@ -130,7 +130,7 @@ const savedCustomNode = (): Optional<{
     genesisHash: string
 }> => {
     try {
-        return getChainConfig({
+        return getAlgorandChainConfig({
             chainId: ALGORAND_CHAIN_ID,
             networkId: CUSTOM_NETWORK_ID,
         })

@@ -12,8 +12,8 @@
 
 import { dappRequestContractTests } from '@perawallet/wallet-core-connections/testing'
 import { MAX_TRANSACTION_SIGN_REQUESTS } from '@perawallet/wallet-core-signing/constants'
+import { getAlgorandChainConfig } from '../../chain-config'
 import { algorandDappRequestAdapter } from '../dappRequestAdapter'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 dappRequestContractTests(() => algorandDappRequestAdapter, {

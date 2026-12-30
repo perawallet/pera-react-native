@@ -26,11 +26,8 @@ vi.mock('../createAlgorandClient', async importOriginal => {
     }
 })
 
-import {
-    getAlgorandChainConfig,
-    getChainConfig,
-} from '@perawallet/wallet-core-config'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
+import { getAlgorandChainConfig } from '../../../chain-config'
 import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 import { setCustomNetwork, clearCustomNetwork } from '../../store'
 import { getAlgorandClient } from '../algorandClient'
@@ -41,13 +38,13 @@ const CUSTOM_SCOPE = {
     networkId: 'custom',
 } as const
 
-describe('getChainConfig for the custom network (real store, end-to-end)', () => {
+describe('getAlgorandChainConfig for the custom network (real store, end-to-end)', () => {
     beforeEach(() => {
         useNetworkStore.getState().resetState()
     })
 
     test('an unconfigured custom slot resolves to the empty placeholder', () => {
-        expect(getChainConfig(CUSTOM_SCOPE)).toStrictEqual({
+        expect(getAlgorandChainConfig(CUSTOM_SCOPE)).toStrictEqual({
             algodUrl: '',
             indexerUrl: '',
             genesisHash: '',
@@ -67,7 +64,7 @@ describe('getChainConfig for the custom network (real store, end-to-end)', () =>
             genesisId: 'dockernet-v1',
         })
 
-        expect(getChainConfig(CUSTOM_SCOPE)).toStrictEqual({
+        expect(getAlgorandChainConfig(CUSTOM_SCOPE)).toStrictEqual({
             algodUrl: 'http://10.0.0.5:4001',
             indexerUrl: 'http://10.0.0.5:8980',
             genesisHash: 'HASH',
@@ -95,34 +92,16 @@ describe('getChainConfig for the custom network (real store, end-to-end)', () =>
             genesisId: 'dockernet-v1',
         })
 
-        expect(getChainConfig(CUSTOM_SCOPE)).toMatchObject({
+        expect(getAlgorandChainConfig(CUSTOM_SCOPE)).toMatchObject({
             algodToken: 'a'.repeat(64),
             indexerToken: 'a'.repeat(64),
-        })
-    })
-
-    test('getAlgorandChainConfig serves the saved node for custom', () => {
-        setCustomNetwork({
-            algodUrl: 'http://10.0.0.5:4001',
-            indexerUrl: 'http://10.0.0.5:8980',
-            genesisHash: 'HASH',
-            genesisId: 'dockernet-v1',
-        })
-
-        expect(getAlgorandChainConfig(CUSTOM_SCOPE)).toMatchObject({
-            algodUrl: 'http://10.0.0.5:4001',
-            indexerUrl: 'http://10.0.0.5:8980',
-            genesisHash: 'HASH',
-            genesisId: 'dockernet-v1',
-            algodToken: '',
-            indexerToken: '',
         })
     })
 
     test('the baked networks ignore the saved node', () => {
         const bakedNetworks = ['mainnet', 'testnet', 'betanet'] as const
         const before = bakedNetworks.map(network =>
-            getChainConfig({
+            getAlgorandChainConfig({
                 chainId: ALGORAND_CHAIN_ID,
                 networkId: network,
             } as const),
@@ -137,7 +116,7 @@ describe('getChainConfig for the custom network (real store, end-to-end)', () =>
 
         expect(
             bakedNetworks.map(network =>
-                getChainConfig({
+                getAlgorandChainConfig({
                     chainId: ALGORAND_CHAIN_ID,
                     networkId: network,
                 } as const),
@@ -155,7 +134,7 @@ describe('getChainConfig for the custom network (real store, end-to-end)', () =>
 
         clearCustomNetwork()
 
-        expect(getChainConfig(CUSTOM_SCOPE).algodUrl).toBe('')
+        expect(getAlgorandChainConfig(CUSTOM_SCOPE).algodUrl).toBe('')
     })
 
     test('getAlgorandClient builds against the saved node', () => {

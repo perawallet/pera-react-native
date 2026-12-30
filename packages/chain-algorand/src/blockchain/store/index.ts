@@ -16,4 +16,3 @@ export {
     mergePersistedNetwork,
     type CustomNetwork,
 } from '@perawallet/wallet-core-chain-shared'
-export type { CustomNetworkConfig } from '@perawallet/wallet-core-config'

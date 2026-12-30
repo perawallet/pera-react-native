@@ -40,15 +40,18 @@ vi.mock('@perawallet/wallet-core-config', () => ({
     config: {
         // Legacy global fields. No production code reads these anymore
         // (see createAlgorandClient.ts) — kept here, deliberately DIFFERENT
-        // from the getChainConfig-sourced tokens below, as a trap: if a
+        // from the per-network tokens below, as a trap: if a
         // regression reverted createTimeoutBoundedAlgorandClient to read
         // these globals instead of the per-network config it was given, the
         // header assertions below would observe THESE values and fail.
         algodApiKey: 'ALGOD_KEY',
         indexerApiKey: 'INDEXER_KEY',
     },
-    getAlgorandChainConfig: mocks.getAlgorandChainConfig,
     registerCustomNetworkSource: mocks.registerCustomNetworkSource,
+}))
+
+vi.mock('../../../chain-config', () => ({
+    getAlgorandChainConfig: mocks.getAlgorandChainConfig,
 }))
 
 vi.mock('../../errors', () => ({ toAlgodError: mocks.toAlgodError }))

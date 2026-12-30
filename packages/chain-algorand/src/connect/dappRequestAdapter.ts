@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { getAlgorandChainConfig } from '../chain-config'
 import { arc0001SignTxnRequestSchema } from '../blockchain/arc0001/schema'
 import { ARC0001_MAX_TXN_B64_LENGTH } from '../blockchain/arc0001/limits'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
@@ -17,7 +18,6 @@ import type {
     ChainScope,
     NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import {
     describeZodIssues,
     type DappRequestChainAdapter,

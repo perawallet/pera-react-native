@@ -16,7 +16,7 @@ import {
     CardEscrowNotConfiguredError,
 } from '@perawallet/wallet-core-card'
 import { bytesToHex, decodeFromBase64 } from '@perawallet/wallet-core-shared'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '../../chain-config'
 import { getAlgorandClient } from '../../blockchain'
 import { algorandCardConfig } from '../config'
 import {

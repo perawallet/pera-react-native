@@ -12,9 +12,9 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
+import { getAlgorandChainConfig } from '../../../chain-config'
 import { setCustomNetwork } from '../../store'
 import { getExpectedGenesisHash } from '../resolveGenesisHash'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 
 describe('getExpectedGenesisHash', () => {

@@ -15,9 +15,8 @@ import {
     toScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
 import {
-    isCustomNetworkConfig,
+    isCompleteCustomNode,
     registerCustomNetworkSource,
-    type CustomNetworkConfig,
 } from '@perawallet/wallet-core-config'
 import {
     selectCustomNetwork,
@@ -29,6 +28,26 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { fetchGenesisFromNode } from '../utils/fetchGenesisFromNode'
 import { algorandScope } from '../../network-id'
+
+/**
+ * The node as the user saved it. Saved as a single unit, never merged: a
+ * half-updated config (new host, stale genesis hash) would fail every signing
+ * attempt with a confusing cross-network mismatch rather than anything pointing
+ * at the real cause.
+ */
+export type CustomNetworkConfig = {
+    algodUrl: string
+    indexerUrl: string
+    genesisHash: string
+    genesisId: string
+    algodToken?: string
+    indexerToken?: string
+}
+
+export const isCustomNetworkConfig = (
+    value: unknown,
+): value is CustomNetworkConfig =>
+    isCompleteCustomNode(ALGORAND_CHAIN_ID, value)
 
 export type AlgorandCustomNetwork = CustomNetwork & CustomNetworkConfig
 
@@ -86,11 +105,15 @@ registerCustomNetworkSource(scope => {
         return undefined
     }
     return {
-        algodUrl: saved.algodUrl,
-        indexerUrl: saved.indexerUrl,
-        algodToken: saved.algodToken ?? '',
-        indexerToken: saved.indexerToken ?? '',
-        genesisHash: saved.genesisHash,
-        genesisId: saved.genesisId,
+        endpoints: {
+            algod: [saved.algodUrl],
+            indexer: [saved.indexerUrl],
+        },
+        params: {
+            genesisHash: saved.genesisHash,
+            genesisId: saved.genesisId,
+            algodToken: saved.algodToken ?? '',
+            indexerToken: saved.indexerToken ?? '',
+        },
     }
 })

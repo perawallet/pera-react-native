@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { getChainConfig } from '@perawallet/wallet-core-config'
 import { logger } from '@perawallet/wallet-core-shared'
+import { getAlgorandChainConfig } from '../../chain-config'
 import type {
     PeraEncodedTransactionSigner,
     PeraTransactionSigner,
@@ -39,7 +39,7 @@ export const createWalletAlgorandClient = (
     signer?: PeraTransactionSigner,
 ) => {
     const client = createTimeoutBoundedAlgorandClient(
-        getChainConfig(algorandScope(network)),
+        getAlgorandChainConfig(algorandScope(network)),
     )
     // algokit-utils defaults this to 10 rounds (~30s) on non-localnet,
     // which expires before a hardware-wallet user can confirm on-device.

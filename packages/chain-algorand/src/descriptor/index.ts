@@ -16,7 +16,7 @@ import {
     type ChainNetwork,
     type NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
-import { getChainConfig } from '@perawallet/wallet-core-config'
+import { getExplorerUrl } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { ALGORAND_HD_PATH } from '../hd-path'
@@ -78,7 +78,7 @@ const explorerLink =
         if (!networks.some(network => network.id === networkId)) {
             return undefined
         }
-        const { explorerUrl } = getChainConfig({
+        const explorerUrl = getExplorerUrl({
             chainId: ALGORAND_CHAIN_ID,
             networkId,
         })
@@ -142,6 +142,10 @@ export const isAlgorandNativeAssetId = (
 // A subpath free of the adapter graph, so a consumer's tests can read the
 // descriptor without resolving the native modules the adapters pull in.
 export { ALGORAND_CHAIN_ID }
+export {
+    getAlgorandChainConfig,
+    type AlgorandChainConfig,
+} from '../chain-config'
 export {
     algorandCapabilityDefaults,
     algorandCapabilityRestrictions,

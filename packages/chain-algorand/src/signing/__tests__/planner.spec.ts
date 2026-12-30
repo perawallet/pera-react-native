@@ -25,6 +25,7 @@ import {
     decodeFromBase64,
     encodeToBase64,
 } from '@perawallet/wallet-core-shared'
+import { getAlgorandChainConfig } from '../../chain-config'
 import { encodeSignedTransaction } from '../../blockchain/utils/transact'
 import { generateMultisigAddress } from '../../multisig/address'
 import { assembleSignedMultisigTransactions } from '../../multisig/assemble'
@@ -35,7 +36,6 @@ import {
     type AlgorandTransactionPayload,
 } from '../planner'
 import { makeTestPaymentTx } from './transactions'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 const MAINNET_GENESIS = decodeFromBase64(

@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildHdPath } from '@perawallet/wallet-core-chain-contract'
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
-import { getChainConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '../chain-config'
 import { chainModule } from '..'
 import { algorandApplicationExplorerUrl } from '../descriptor'
 
@@ -26,7 +26,7 @@ describe('algorand descriptor', () => {
         '%s matches the configured genesis and derives its CAIP-2 id from it',
         networkId => {
             const network = descriptor.networks.find(n => n.id === networkId)
-            const { genesisId, genesisHash } = getChainConfig({
+            const { genesisId, genesisHash } = getAlgorandChainConfig({
                 chainId: 'algorand',
                 networkId,
             })

@@ -12,15 +12,15 @@
 
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
-    getAlgorandChainConfig,
-    type AlgorandChainConfig,
-} from '@perawallet/wallet-core-config'
-import {
     PeraNetworkError,
     isPeraNetworkError,
     logger,
     parsePrecisionSafeJson,
 } from '@perawallet/wallet-core-shared'
+import {
+    getAlgorandChainConfig,
+    type AlgorandChainConfig,
+} from '../../chain-config'
 import { getAlgorandChainContext } from '../../chain-context'
 import { TimeoutHttpClient } from './TimeoutHttpClient'
 import { algorandScope, type AlgorandNetworkId } from '../../network-id'
