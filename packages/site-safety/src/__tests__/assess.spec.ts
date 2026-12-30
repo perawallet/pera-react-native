@@ -18,6 +18,12 @@ import {
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { assessSiteSafety } from '../assess'
+import {
+    deleteOtherGenerations,
+    findImpersonationTargetDomains,
+    findListedDomains,
+    LIST_READ_TIMEOUT_MS,
+} from '../db/repository'
 import { ensurePhishingListsSeeded } from '../seed'
 import { usePhishingListStore } from '../store/store'
 import { FIXTURE_SNAPSHOT } from './fixtures'
@@ -27,6 +33,36 @@ vi.mock('@perawallet/wallet-core-database', async importOriginal => ({
     ...(await importOriginal<object>()),
     getDatabase: () => database.current,
 }))
+vi.mock('../db/repository', async importOriginal => {
+    const actual = await importOriginal<typeof import('../db/repository')>()
+    return {
+        ...actual,
+        findListedDomains: vi.fn(actual.findListedDomains),
+        findImpersonationTargetDomains: vi.fn(
+            actual.findImpersonationTargetDomains,
+        ),
+    }
+})
+
+const sourcesNow = () => usePhishingListStore.getState().sources
+
+const activateEmptyCopy = (source: 'metamask' | 'polkadot') =>
+    usePhishingListStore.getState().activateGeneration(source, {
+        generation: 1,
+        refreshedAt: 1,
+        origin: 'downloaded',
+    })
+
+const afterReadTimeout = async <T>(run: () => Promise<T>): Promise<T> => {
+    vi.useFakeTimers()
+    try {
+        const pending = run()
+        await vi.advanceTimersByTimeAsync(LIST_READ_TIMEOUT_MS)
+        return await pending
+    } finally {
+        vi.useRealTimers()
+    }
+}
 
 describe('assessSiteSafety', () => {
     let teardown: () => void
@@ -158,13 +194,10 @@ describe('assessSiteSafety', () => {
             kind: 'blocked',
         })
 
-        usePhishingListStore.getState().activateGeneration('metamask', {
-            generation: 1,
-            refreshedAt: 1,
-            origin: 'downloaded',
-        })
+        activateEmptyCopy('metamask')
         expect(await assessSiteSafety({ urls: [url] })).toEqual({
-            kind: 'clear',
+            kind: 'unchecked',
+            host: 'bundled-phish.example',
         })
     })
 
@@ -173,7 +206,162 @@ describe('assessSiteSafety', () => {
 
         expect(
             await assessSiteSafety({ urls: ['https://uniswap-app.org'] }),
-        ).toMatchObject({ kind: 'look-alike' })
+        ).toMatchObject({ kind: 'look-alike', isListUnread: true })
+    })
+
+    it('answers unchecked, with the punycode host, when the read fails', async () => {
+        const readable = database.current
+
+        database.current = null
+        expect(
+            await assessSiteSafety({ urls: ['https://bücher.example'] }),
+        ).toEqual({ kind: 'unchecked', host: 'xn--bcher-kva.example' })
+        expect(
+            await assessSiteSafety({ urls: ['https://bundled-phish.example'] }),
+        ).toEqual({ kind: 'unchecked', host: 'bundled-phish.example' })
+
+        database.current = readable
+        expect(
+            await assessSiteSafety({ urls: ['https://bundled-phish.example'] }),
+        ).toMatchObject({ kind: 'blocked' })
+    })
+
+    it('stops waiting for a read that hangs, and reads again next time', async () => {
+        const url = 'https://bundled-phish.example'
+        vi.mocked(findListedDomains).mockReturnValueOnce(new Promise(() => {}))
+
+        expect(
+            await afterReadTimeout(() => assessSiteSafety({ urls: [url] })),
+        ).toEqual({ kind: 'unchecked', host: 'bundled-phish.example' })
+        expect(await assessSiteSafety({ urls: [url] })).toMatchObject({
+            kind: 'blocked',
+        })
+    })
+
+    it('does not keep a hung read of the look-alike targets', async () => {
+        const url = 'https://cryptokitties-claim.io'
+        vi.mocked(findImpersonationTargetDomains).mockReturnValueOnce(
+            new Promise(() => {}),
+        )
+
+        expect(
+            await afterReadTimeout(() => assessSiteSafety({ urls: [url] })),
+        ).toEqual({ kind: 'unchecked', host: 'cryptokitties-claim.io' })
+        expect(await assessSiteSafety({ urls: [url] })).toMatchObject({
+            kind: 'look-alike',
+        })
+    })
+
+    it.each([
+        ['has no rows', () => activateEmptyCopy('metamask')],
+        [
+            'holds no deny entry',
+            async () => {
+                activateEmptyCopy('metamask')
+                await database.current!.run(
+                    "INSERT INTO phishing_list_domains (source, generation, kind, domain) VALUES ('metamask', 1, 'allow', 'allowed.example')",
+                )
+            },
+        ],
+        [
+            'was pruned by another process',
+            () =>
+                deleteOtherGenerations({
+                    source: 'metamask',
+                    keepGeneration: -1,
+                }),
+        ],
+        [
+            'is missing',
+            () =>
+                usePhishingListStore.setState({
+                    sources: { polkadot: sourcesNow().polkadot },
+                }),
+        ],
+    ])(
+        'does not clear a site when a domain list %s, but still blocks from the other',
+        async (_case, breakList) => {
+            await breakList()
+
+            expect(
+                await assessSiteSafety({ urls: ['https://clean.example'] }),
+            ).toEqual({ kind: 'unchecked', host: 'clean.example' })
+            expect(
+                await assessSiteSafety({
+                    urls: ['https://bundled-dot.example'],
+                }),
+            ).toMatchObject({ kind: 'blocked' })
+        },
+    )
+
+    it('does not trust a list activated after the read started', async () => {
+        const { polkadot, metamask } = sourcesNow()
+        usePhishingListStore.setState({ sources: { metamask } })
+        vi.mocked(findListedDomains).mockImplementationOnce(async () => {
+            usePhishingListStore.setState({ sources: { metamask, polkadot } })
+            return { denied: [], allowed: [] }
+        })
+
+        expect(
+            await assessSiteSafety({ urls: ['https://clean.example'] }),
+        ).toEqual({ kind: 'unchecked', host: 'clean.example' })
+    })
+
+    it('needs no address list to clear a site', async () => {
+        const { metamask, polkadot } = sourcesNow()
+        usePhishingListStore.setState({ sources: { metamask, polkadot } })
+
+        expect(
+            await assessSiteSafety({ urls: ['https://clean.example'] }),
+        ).toEqual({ kind: 'clear' })
+    })
+
+    it('keeps the readable look-alike targets when one list is missing', async () => {
+        usePhishingListStore.setState({
+            sources: { metamask: sourcesNow().metamask },
+        })
+
+        expect(
+            await assessSiteSafety({
+                urls: ['https://cryptokitties-claim.io'],
+            }),
+        ).toMatchObject({
+            kind: 'look-alike',
+            imitates: { domain: 'cryptokitties.co' },
+            isListUnread: true,
+        })
+    })
+
+    it.each(['https://perawallet.app', 'https://web.perawallet.app/connect'])(
+        "needs no list for Pera's own %s",
+        async url => {
+            database.current = null
+
+            expect(await assessSiteSafety({ urls: [url] })).toEqual({
+                kind: 'clear',
+            })
+        },
+    )
+
+    it.each([
+        'https://perawallet.app.evil.example',
+        'https://notperawallet.app',
+    ])('does not take %s for Pera', async url => {
+        database.current = null
+
+        const verdict = await assessSiteSafety({ urls: [url] })
+
+        expect(verdict.kind).not.toBe('clear')
+    })
+
+    it("names the other site when only one of them is Pera's", async () => {
+        database.current = null
+
+        expect(
+            await assessSiteSafety({
+                urls: ['https://perawallet.app', 'https://evil.example'],
+            }),
+        ).toEqual({ kind: 'unchecked', host: 'evil.example' })
     })
 
     it('sends nothing over the network', async () => {

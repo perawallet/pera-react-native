@@ -247,6 +247,11 @@ export type RawInboundMessage =
           event: ConnectionEvent
       }
 
+export type ApproveProposalOptions = {
+    /** The site warning level the approving surface showed the user. */
+    shownSiteWarning?: string
+}
+
 /**
  * Carries its own capabilities rather than an id the caller could forge.
  * Transient and never persisted, so the closures are safe.
@@ -284,6 +289,9 @@ export interface ConnectionProposal {
         methods: string[]
     }
     expiresAt: number
-    approve(accounts: string[]): Promise<Connection>
+    approve(
+        accounts: string[],
+        options?: ApproveProposalOptions,
+    ): Promise<Connection>
     reject(reason?: string): Promise<void>
 }

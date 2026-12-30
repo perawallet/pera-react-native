@@ -696,6 +696,107 @@ describe('createEip1193ConnectionHandler', () => {
             ).toEqual([])
         })
 
+        it('keeps a connected site’s accounts, and asks nothing, while it cannot be checked', async () => {
+            const { transport, registry, proposals } = setup(
+                [connectedOn('ethereum')],
+                { siteWarningOf: async () => 'unchecked' },
+            )
+            await registry.initialize()
+
+            const accounts = await transport.send(ORIGIN, 'eth_accounts')
+            const reconnect = await transport.send(
+                ORIGIN,
+                'eth_requestAccounts',
+                undefined,
+                { hasUserActivation: false },
+            )
+
+            expect(resultOf(accounts)).toEqual([ADDR_X])
+            expect(resultOf(reconnect)).toEqual([ADDR_X])
+            expect(proposals).toHaveLength(0)
+        })
+
+        it.each(['look-alike', 'blocked'] as const)(
+            'hides the accounts of a site accepted unchecked once it is %s',
+            async warning => {
+                const connection = connectedOn('ethereum')
+                const { transport, registry } = setup(
+                    [
+                        {
+                            ...connection,
+                            metadata: {
+                                ...connection.metadata,
+                                acknowledgedSiteWarning: 'unchecked',
+                            },
+                        },
+                    ],
+                    { siteWarningOf: async () => warning },
+                )
+                await registry.initialize()
+
+                expect(
+                    resultOf(await transport.send(ORIGIN, 'eth_accounts')),
+                ).toEqual([])
+            },
+        )
+
+        it.each([
+            ['clear', 'unchecked'],
+            ['unchecked', 'clear'],
+            ['unchecked', 'unchecked'],
+            ['look-alike', 'blocked'],
+        ] as const)(
+            'connects a site read as %s after the user was shown %s',
+            async (read, shown) => {
+                const { transport, registry, proposals, store } = setup([], {
+                    siteWarningOf: async () => read,
+                })
+                await registry.initialize()
+                const pending = transport.send(ORIGIN, 'eth_requestAccounts')
+                await flush()
+
+                await proposals[0].approve([ADDR_X], {
+                    shownSiteWarning: shown,
+                })
+
+                expect(resultOf(await pending)).toEqual([ADDR_X])
+                expect((await store.get(ID))?.metadata).toMatchObject({
+                    acknowledgedSiteWarning: read,
+                })
+            },
+        )
+
+        it.each([
+            ['blocked', 'unchecked'],
+            ['blocked', 'look-alike'],
+            ['look-alike', 'unchecked'],
+            ['look-alike', 'clear'],
+        ] as const)(
+            'refuses a site read as %s when the user was only shown %s, and asks again',
+            async (read, shown) => {
+                const { transport, registry, proposals, store } = setup([], {
+                    siteWarningOf: async () => read,
+                })
+                await registry.initialize()
+                const pending = transport.send(ORIGIN, 'eth_requestAccounts')
+                await flush()
+
+                await expect(
+                    proposals[0].approve([ADDR_X], {
+                        shownSiteWarning: shown,
+                    }),
+                ).rejects.toThrow()
+
+                expect(errorOf(await pending)?.code).toBe(
+                    EIP1193_ERROR_CODE.userRejected,
+                )
+                expect(await store.get(ID)).toBeUndefined()
+                void transport.send(ORIGIN, 'eth_requestAccounts')
+                await flush()
+                expect(proposals).toHaveLength(2)
+            },
+        )
+
         it('still answers an unflagged connected site silently', async () => {
             const { transport, registry, proposals } = setup(
                 [connectedOn('ethereum')],

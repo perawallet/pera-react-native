@@ -105,6 +105,16 @@ describe('useRequestSiteSafety', () => {
         expect(result.current.isConfirmBlocked).toBe(false)
     })
 
+    it('adds nothing for a site that could not be checked', () => {
+        requestWith('request-1')
+        withVerdict({ kind: 'unchecked', host: 'dapp.example' })
+
+        const { result } = renderHook(() => useRequestSiteSafety())
+
+        expect(result.current.blockedSite).toBeUndefined()
+        expect(result.current.isConfirmBlocked).toBe(false)
+    })
+
     it('asks about the same urls and Verify flag as the sign gate', () => {
         requestWith('request-1', {
             sourceMetadata: {
@@ -120,9 +130,9 @@ describe('useRequestSiteSafety', () => {
 
         expect(useSiteSafetyQuery).toHaveBeenCalledWith({
             urls: [
-                'https://dapp.example',
                 'https://verified.example',
                 'https://verify.example',
+                'https://dapp.example',
             ],
             isFlaggedByWalletConnectVerify: true,
             isEnabled: true,

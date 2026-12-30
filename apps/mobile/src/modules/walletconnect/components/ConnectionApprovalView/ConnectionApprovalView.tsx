@@ -13,6 +13,7 @@
 import { useCallback } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ConnectionProposal } from '@perawallet/wallet-core-connections'
+import { isSiteFlagged } from '@perawallet/wallet-core-site-safety'
 import { PWButton, PWFlatList, PWText, PWView } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
@@ -104,7 +105,7 @@ export const ConnectionApprovalView = ({
                         onPressUrl={handlePressUrl}
                         originWarning={originWarning}
                         verifiedOriginLabel={verifiedOriginLabel}
-                        hasSiteWarning={siteSafety.verdict.kind !== 'clear'}
+                        hasSiteWarning={isSiteFlagged(siteSafety.verdict)}
                         evmAccountRow={
                             evmChainId !== undefined && (
                                 <>

@@ -131,8 +131,13 @@ export const getCurrentApproval = async (): Promise<
 export const resolveApproval = async (
     requestId: string,
     approvedAddresses: string[],
+    shownSiteWarning?: string,
 ): Promise<void> =>
-    deliverDecision('resolve-approval', { requestId, approvedAddresses })
+    deliverDecision('resolve-approval', {
+        requestId,
+        approvedAddresses,
+        shownSiteWarning,
+    })
 
 export const rejectApproval = async (requestId: string): Promise<void> =>
     deliverDecision('reject-approval', { requestId })

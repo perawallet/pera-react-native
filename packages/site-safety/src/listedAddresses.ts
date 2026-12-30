@@ -10,10 +10,10 @@
  limitations under the License
  */
 
-import { logger } from '@perawallet/wallet-core-shared'
-import { findListedAddresses } from './db/repository'
+import { logger, withTimeout } from '@perawallet/wallet-core-shared'
+import { findListedAddresses, LIST_READ_TIMEOUT_MS } from './db/repository'
 import { toListedAddressKey } from './listedAddressKey'
-import { whenPhishingListsSeeded } from './seed'
+import { whenPhishingListsReady } from './seed'
 import { selectActiveGenerations, usePhishingListStore } from './store/store'
 
 /** The `toListedAddressKey` keys of the given addresses that are on a list. */
@@ -21,14 +21,18 @@ export const findPhishingListedAddresses = async (
     addresses: readonly string[],
 ): Promise<string[]> => {
     if (addresses.length === 0) return []
-    await whenPhishingListsSeeded()
+    await whenPhishingListsReady()
     try {
-        return await findListedAddresses({
-            generations: selectActiveGenerations(
-                usePhishingListStore.getState(),
-            ),
-            addresses: [...new Set(addresses.map(toListedAddressKey))],
-        })
+        return await withTimeout(
+            findListedAddresses({
+                generations: selectActiveGenerations(
+                    usePhishingListStore.getState(),
+                ),
+                addresses: [...new Set(addresses.map(toListedAddressKey))],
+            }),
+            LIST_READ_TIMEOUT_MS,
+            'Scam address lookup',
+        )
     } catch (error) {
         // Rethrown so the query retries; until one succeeds no address reads
         // as listed, and the look-alike check still runs.

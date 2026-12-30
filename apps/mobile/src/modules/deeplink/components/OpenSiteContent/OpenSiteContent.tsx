@@ -13,7 +13,8 @@
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
-import { SiteSafetyGate, useSiteSafetyGate } from '@modules/site-safety'
+import { SiteSafetyGate } from '@modules/site-safety'
+import { useOpenSiteContent } from './useOpenSiteContent'
 
 export type OpenSiteContentProps = {
     url: string
@@ -25,22 +26,28 @@ export type OpenSiteContentProps = {
 export const OpenSiteContent = ({ url, host }: OpenSiteContentProps) => {
     const { t } = useLanguage()
     const { dismiss } = useBottomSheetResult<boolean>()
-    const gate = useSiteSafetyGate({ urls: [url] })
+    const { gate, message, isPromptAlone } = useOpenSiteContent({ url, host })
+
+    const prompt = (
+        <ConfirmActionContent
+            icon='globe'
+            title={t('deeplink.open_site.title')}
+            message={message}
+            confirmLabel={t('deeplink.open_site.confirm')}
+            cancelLabel={t('common.cancel.label')}
+            confirmTestID='open_site_confirm_button'
+            cancelTestID='open_site_cancel_button'
+        />
+    )
+
+    if (isPromptAlone) return prompt
 
     return (
         <SiteSafetyGate
             gate={gate}
             onReject={dismiss}
         >
-            <ConfirmActionContent
-                icon='globe'
-                title={t('deeplink.open_site.title')}
-                message={t('deeplink.open_site.body', { host })}
-                confirmLabel={t('deeplink.open_site.confirm')}
-                cancelLabel={t('common.cancel.label')}
-                confirmTestID='open_site_confirm_button'
-                cancelTestID='open_site_cancel_button'
-            />
+            {prompt}
         </SiteSafetyGate>
     )
 }

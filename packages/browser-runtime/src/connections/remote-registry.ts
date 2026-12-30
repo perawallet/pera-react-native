@@ -50,11 +50,12 @@ export const createRemoteConnectionRegistry = (options: {
         summary: Extract<ConnectionsEvent, { kind: 'proposal' }>['proposal'],
     ): ConnectionProposal => ({
         ...summary,
-        approve: async accounts => {
+        approve: async (accounts, options) => {
             const { connection } = await sendConnectionsControlMessage({
                 kind: 'approve-proposal',
                 proposalId: summary.proposalId,
                 accounts,
+                shownSiteWarning: options?.shownSiteWarning,
             })
             return connection
         },

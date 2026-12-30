@@ -16,6 +16,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import type { UseSiteSafetyGateResult } from '../../hooks/useSiteSafetyGate'
 import { LookAlikeSiteWarning } from '../LookAlikeSiteWarning'
 import { SiteBlockedView } from '../SiteBlockedView'
+import { UncheckedSiteWarning } from '../UncheckedSiteWarning'
 import { useStyles } from './styles'
 
 export type SiteSafetyGateProps = {
@@ -48,30 +49,51 @@ export const SiteSafetyGate = ({
         )
     }
 
-    if (gate.isBlockedViewShown && verdict.kind === 'blocked') {
-        return (
-            <SiteBlockedView
-                host={verdict.host}
-                reason={verdict.reason}
-                isContinueAnywayRevealed={gate.isContinueAnywayRevealed}
-                isRiskAcknowledged={gate.isRiskAcknowledged}
-                onReject={onReject}
-                onRevealContinueAnyway={gate.handleRevealContinueAnyway}
-                onToggleRiskAcknowledged={gate.handleToggleRiskAcknowledged}
-                onContinueAnyway={gate.handleContinueAnyway}
-            />
-        )
-    }
-
-    if (gate.isLookAlikeWarningShown && verdict.kind === 'look-alike') {
-        return (
-            <LookAlikeSiteWarning
-                host={verdict.host}
-                imitates={verdict.imitates}
-                onReject={onReject}
-                onContinue={gate.handleAcknowledgeLookAlike}
-            />
-        )
+    switch (verdict.kind) {
+        case 'blocked': {
+            if (!gate.isBlockedViewShown) break
+            return (
+                <SiteBlockedView
+                    host={verdict.host}
+                    reason={verdict.reason}
+                    isContinueAnywayRevealed={gate.isContinueAnywayRevealed}
+                    isRiskAcknowledged={gate.isRiskAcknowledged}
+                    onReject={onReject}
+                    onRevealContinueAnyway={gate.handleRevealContinueAnyway}
+                    onToggleRiskAcknowledged={gate.handleToggleRiskAcknowledged}
+                    onContinueAnyway={gate.handleContinueAnyway}
+                />
+            )
+        }
+        case 'look-alike': {
+            if (!gate.isLookAlikeWarningShown) break
+            return (
+                <LookAlikeSiteWarning
+                    host={verdict.host}
+                    imitates={verdict.imitates}
+                    isListUnread={verdict.isListUnread === true}
+                    onReject={onReject}
+                    onContinue={gate.handleAcknowledgeLookAlike}
+                />
+            )
+        }
+        case 'unchecked': {
+            if (!gate.isUncheckedWarningShown) break
+            return (
+                <UncheckedSiteWarning
+                    host={verdict.host}
+                    onReject={onReject}
+                    onContinue={gate.handleContinueUnchecked}
+                />
+            )
+        }
+        case 'clear': {
+            break
+        }
+        default: {
+            const exhaustive: never = verdict
+            return exhaustive
+        }
     }
 
     return <>{children}</>

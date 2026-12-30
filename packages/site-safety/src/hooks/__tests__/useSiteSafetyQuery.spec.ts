@@ -30,9 +30,9 @@ const BLOCKED = {
     reason: 'phishing-list',
 } as const
 
-const createWrapper = () => {
+const createWrapper = (staleTime = 0) => {
     const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
+        defaultOptions: { queries: { retry: false, staleTime } },
     })
     return ({ children }: { children: ReactNode }) =>
         createElement(QueryClientProvider, { client: queryClient }, children)
@@ -142,6 +142,98 @@ describe('useSiteSafetyQuery', () => {
         )
 
         await waitFor(() => expect(result.current.verdict).toEqual(BLOCKED))
+    })
+
+    it.each([
+        ['an unchecked answer', { kind: 'unchecked', host: 'a.example' }],
+        [
+            'a look-alike found without the lists',
+            {
+                kind: 'look-alike',
+                host: 'a.example',
+                imitates: { name: 'Uniswap', domain: 'uniswap.org' },
+                isListUnread: true,
+            },
+        ],
+    ] as const)(
+        'reads again on the next mount after %s, without checking anew',
+        async (_case, unread) => {
+            vi.mocked(assessSiteSafety).mockResolvedValueOnce(unread)
+            const wrapper = createWrapper(60_000)
+            const first = renderHook(
+                () => useSiteSafetyQuery({ urls: ['https://a.example'] }),
+                { wrapper },
+            )
+            await waitFor(() =>
+                expect(first.result.current.verdict).toEqual(unread),
+            )
+
+            const second = renderHook(
+                () => useSiteSafetyQuery({ urls: ['https://a.example'] }),
+                { wrapper },
+            )
+
+            expect(second.result.current).toEqual({
+                verdict: unread,
+                isChecking: false,
+            })
+            await waitFor(() =>
+                expect(second.result.current.verdict).toEqual(BLOCKED),
+            )
+            expect(assessSiteSafety).toHaveBeenCalledTimes(2)
+        },
+    )
+
+    it('reuses a fresh answer from a good read', async () => {
+        const wrapper = createWrapper(60_000)
+        const first = renderHook(
+            () => useSiteSafetyQuery({ urls: ['https://phish.example'] }),
+            { wrapper },
+        )
+        await waitFor(() =>
+            expect(first.result.current.verdict).toEqual(BLOCKED),
+        )
+
+        renderHook(
+            () => useSiteSafetyQuery({ urls: ['https://phish.example'] }),
+            { wrapper },
+        )
+
+        expect(assessSiteSafety).toHaveBeenCalledTimes(1)
+    })
+
+    it('checks the hosts in the order the caller gave them', async () => {
+        const { result } = renderHook(
+            () =>
+                useSiteSafetyQuery({
+                    urls: ['https://z.example', 'https://a.example'],
+                }),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isChecking).toBe(false))
+        expect(assessSiteSafety).toHaveBeenCalledWith({
+            urls: ['z.example', 'a.example'],
+            isFlaggedByWalletConnectVerify: false,
+        })
+    })
+
+    it('never reads a failed check as clear', async () => {
+        vi.mocked(assessSiteSafety).mockRejectedValue(new Error('boom'))
+
+        const { result } = renderHook(
+            () =>
+                useSiteSafetyQuery({
+                    urls: ['https://perawallet.app', 'https://a.example'],
+                }),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isChecking).toBe(false))
+        expect(result.current.verdict).toEqual({
+            kind: 'unchecked',
+            host: 'a.example',
+        })
     })
 
     it('neither checks nor waits when disabled', () => {

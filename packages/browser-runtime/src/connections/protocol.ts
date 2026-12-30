@@ -401,7 +401,13 @@ export type ConnectionsControlMessage = {
           address: string
       }
     | { kind: 'reconnect-all' }
-    | { kind: 'approve-proposal'; proposalId: string; accounts: string[] }
+    | {
+          kind: 'approve-proposal'
+          proposalId: string
+          accounts: string[]
+          /** The site warning level the approval window showed the user. */
+          shownSiteWarning?: string
+      }
     | { kind: 'reject-proposal'; proposalId: string; reason?: string }
     /** Broadcast a send the approval surface signed, and answer its request. */
     | {
@@ -516,7 +522,8 @@ export const isConnectionsControlMessage = (
         case 'approve-proposal': {
             return (
                 typeof value.proposalId === 'string' &&
-                isStringArray(value.accounts)
+                isStringArray(value.accounts) &&
+                isOptionalString(value.shownSiteWarning)
             )
         }
         case 'reject-proposal': {

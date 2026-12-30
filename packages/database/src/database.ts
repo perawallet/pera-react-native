@@ -48,9 +48,9 @@ let instance: Nullable<Database> = null
 // A resync can't rebuild the submission ledger, its batches, the reviews that
 // approved them or the tokens the user added by hand: losing the first three
 // strands in-flight broadcasts the reconciler would otherwise settle, and
-// batches part-way through their transactions. The phishing lists aren't user data and a resync
-// can't rebuild them; emptied, every site would read as unlisted until the
-// next refresh.
+// batches part-way through their transactions. The phishing lists aren't user
+// data and a resync can't rebuild them; emptied, no site could be checked until
+// the next refresh.
 export const PHISHING_LIST_TABLES = [
     'phishing_list_domains',
     'phishing_list_addresses',

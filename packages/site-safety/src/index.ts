@@ -38,6 +38,7 @@ export { listLookupCandidates, toSiteHost } from './host'
 export { toConfusableSkeleton } from './confusables'
 export { findImpersonatedTarget } from './lookAlike'
 export { WELL_KNOWN_DAPPS, isSiteOfDapp } from './wellKnownDapps'
+export { canShowSiteAsVerified, isSiteFlagged } from './verdict'
 export {
     PhishingListAddressesSchema,
     PhishingListDomainsSchema,
@@ -60,7 +61,7 @@ export {
 export {
     ensurePhishingListsSeeded,
     loadBundledPhishingLists,
-    whenPhishingListsSeeded,
+    whenPhishingListsReady,
     type EnsurePhishingListsSeededOptions,
 } from './seed'
 export {

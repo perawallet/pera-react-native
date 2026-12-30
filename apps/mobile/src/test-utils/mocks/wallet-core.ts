@@ -65,6 +65,9 @@ vi.mock('@perawallet/wallet-core-discover', () => ({
 // exercise it unmock this.
 vi.mock('@perawallet/wallet-core-site-safety', async () => ({
     // Pure leaves the app needs for real, loaded by path like the others here.
+    ...(await vi.importActual<
+        typeof import('@packages/site-safety/src/verdict')
+    >('@packages/site-safety/src/verdict')),
     isSiteOfDapp: (
         await vi.importActual<
             typeof import('@packages/site-safety/src/wellKnownDapps')

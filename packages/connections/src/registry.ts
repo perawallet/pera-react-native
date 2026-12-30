@@ -211,11 +211,13 @@ export const createConnectionRegistry = (options: {
                     ? proposal
                     : {
                           ...proposal,
-                          approve: accounts =>
-                              proposal.approve(accounts).then(connection => {
-                                  forget()
-                                  return connection
-                              }),
+                          approve: (accounts, options) =>
+                              proposal
+                                  .approve(accounts, options)
+                                  .then(connection => {
+                                      forget()
+                                      return connection
+                                  }),
                           reject: reason =>
                               proposal.reject(reason).finally(forget),
                       }

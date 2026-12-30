@@ -32,7 +32,7 @@ type UseDappRequestResult = {
     requestId: Nullable<string>
     approval: Nullable<PendingApproval>
     isLoading: boolean
-    approve: (addresses: string[]) => Promise<void>
+    approve: (addresses: string[], shownSiteWarning?: string) => Promise<void>
     reject: () => Promise<void>
     /**
      * Set when a decision could not reach the bridge (MV3 evicted the service
@@ -99,12 +99,15 @@ export const useDappRequest = (): UseDappRequestResult => {
     }, [requestId])
 
     const approve = useCallback(
-        async (addresses: string[]): Promise<void> => {
+        async (
+            addresses: string[],
+            shownSiteWarning?: string,
+        ): Promise<void> => {
             if (!requestId) return
             settledRef.current = true
             const hasConsentHeld = watchConsent()
             try {
-                await resolveApproval(requestId, addresses)
+                await resolveApproval(requestId, addresses, shownSiteWarning)
             } catch {
                 // Undelivered: leave the window open and say so. Re-arm the
                 // pagehide reject too — the request is still unsettled from

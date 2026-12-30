@@ -16,6 +16,7 @@ import type {
     NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    DappRequestFailedError,
     dappRequestChainAdapters,
     isDappUserRejection,
     walletNoticeChainId,
@@ -50,6 +51,7 @@ import {
 } from './codec'
 import { sanitizeDappIcons } from './icons'
 import {
+    acceptedSiteWarning,
     acknowledgedSiteWarningOf,
     canSiteSeeAccounts,
     isWorseSiteWarning,
@@ -427,12 +429,31 @@ export const createDappConnectionHandler = (
                 methods: [...PERMISSION_METHODS],
             },
             expiresAt,
-            approve: async accounts => {
+            approve: async (accounts, options) => {
                 if (settled)
                     throw new Error(
                         'The connection proposal has already been settled',
                     )
                 settle()
+                const accepted = acceptedSiteWarning(
+                    siteWarning,
+                    options?.shownSiteWarning,
+                )
+                // The user never saw this warning; the next request shows it.
+                if (isWorseSiteWarning(siteWarning, accepted)) {
+                    releaseSlot()
+                    await deliver(
+                        respond,
+                        jsonRpcError(
+                            request.id,
+                            JsonRpcErrorCode.UserRejected,
+                            sanitizeRejectReason(undefined),
+                        ),
+                    )
+                    throw new DappRequestFailedError(
+                        'The site has a warning the user was not shown',
+                    )
+                }
                 const connection: DappConnection = {
                     id: ctx.origin,
                     kind: DAPP_KIND,
@@ -442,7 +463,7 @@ export const createDappConnectionHandler = (
                     status: 'active',
                     createdAt: now(),
                     lastActiveAt: now(),
-                    metadata: { acknowledgedSiteWarning: siteWarning },
+                    metadata: { acknowledgedSiteWarning: accepted },
                 }
                 try {
                     await store().upsert(connection)

@@ -91,6 +91,24 @@ describe('useDappRequest', () => {
         )
     })
 
+    it('sends the warning the user was shown with the approval', async () => {
+        sendMessage.mockResolvedValueOnce({
+            requestId: 'q1',
+            origin: 'https://x.com',
+            kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
+        })
+        sendMessage.mockResolvedValueOnce({ ok: true })
+        const { result } = renderHook(() => useDappRequest())
+        await waitFor(() => expect(result.current.approval).not.toBeNull())
+
+        await act(async () => result.current.approve(['ADDR'], 'unchecked'))
+
+        expect(sendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ shownSiteWarning: 'unchecked' }),
+        )
+    })
+
     describe('after a delivered approve', () => {
         const approveDelivered = async (): Promise<
             ReturnType<

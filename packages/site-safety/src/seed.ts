@@ -10,7 +10,12 @@
  limitations under the License
  */
 
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    withTimeout,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     countGenerationRows,
     deleteOtherGenerations,
@@ -87,7 +92,12 @@ const seedMissingSources = async (
     }
 }
 
+export const SEED_WAIT_TIMEOUT_MS = 30_000
+export const LIST_ARRIVAL_TIMEOUT_MS = 10_000
+
 let inFlight: Nullable<Promise<void>> = null
+// Set only where a seed has run, which is the context that writes the lists.
+let latestSeedSettled: Optional<Promise<void>>
 
 /**
  * Writes the bundled lists for any source with no usable copy: a fresh install,
@@ -96,18 +106,45 @@ let inFlight: Nullable<Promise<void>> = null
 export const ensurePhishingListsSeeded = (
     options: EnsurePhishingListsSeededOptions = {},
 ): Promise<void> => {
-    inFlight ??= seedMissingSources(
-        options.loadSnapshot ?? loadBundledPhishingLists,
-    ).finally(() => {
-        inFlight = null
-    })
+    if (!inFlight) {
+        inFlight = seedMissingSources(
+            options.loadSnapshot ?? loadBundledPhishingLists,
+        ).finally(() => {
+            inFlight = null
+        })
+        latestSeedSettled = withTimeout(
+            inFlight,
+            SEED_WAIT_TIMEOUT_MS,
+            'Seeding the phishing lists',
+        ).catch(() => {})
+    }
     return inFlight
 }
 
+const hasEveryList = (): boolean => {
+    const { sources } = usePhishingListStore.getState()
+    return PHISHING_LIST_SOURCES.every(({ id }) => sources[id] !== undefined)
+}
+
+const whenEveryListArrives = (): Promise<void> => {
+    if (hasEveryList()) return Promise.resolve()
+    return new Promise(resolve => {
+        const finish = (): void => {
+            clearTimeout(timer)
+            unsubscribe()
+            resolve()
+        }
+        const timer = setTimeout(finish, LIST_ARRIVAL_TIMEOUT_MS)
+        const unsubscribe = usePhishingListStore.subscribe(() => {
+            if (hasEveryList()) finish()
+        })
+    })
+}
+
 /**
- * Settles once a seed started in this context has finished. Readers wait on
- * this instead of seeding: in the extension several contexts share one
- * database, and only the context running the refresh may write it.
+ * Resolves once the lists are as ready as they are going to be; never rejects.
+ * Readers wait on this instead of seeding: in the extension several contexts
+ * share one database, and only the context running the refresh may write it.
  */
-export const whenPhishingListsSeeded = (): Promise<void> =>
-    inFlight ?? Promise.resolve()
+export const whenPhishingListsReady = (): Promise<void> =>
+    latestSeedSettled ?? whenEveryListArrives()

@@ -144,9 +144,10 @@ chain capability is off, whatever its source.
   it, so the bridge's trusted-origin gate (`usePeraWebviewInterface`) is what keeps other origins out.
 - **A browser link asks before it leaves Pera's sites.** `internal-browser` and
   `discover-browser` open `perawallet.app` and its subdomains at once; for any other site the user
-  sees its domain and agrees first, after the phishing-list check. Refused: a URL with no readable
-  domain, one with a backslash or userinfo before its path, and a `perawallet.app/qr/` link, which
-  the opened page would hand back to the app as Pera's own.
+  sees its domain and agrees first, after the phishing-list check; when the list can't be read,
+  the same prompt says so. Refused: a URL with no readable domain, one with a backslash or
+  userinfo before its path, and a `perawallet.app/qr/` link, which the opened page would hand back
+  to the app as Pera's own.
 - **A browser link from an untrusted page never stacks a sheet.** `internal-browser` and
   `discover-browser` open a browser sheet or its prompt only from the top frame of the trusted
   Discover origin or another Pera site, and once per WebView from a page whose URL iOS does not know

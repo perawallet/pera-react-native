@@ -17,6 +17,8 @@ import { assessSiteSafety } from '../assess'
 import { toSiteHost } from '../host'
 import type { AssessSiteSafetyParams, SiteSafetyVerdict } from '../models'
 import { selectActiveGenerations, usePhishingListStore } from '../store/store'
+import { wasListUnread } from '../verdict'
+import { isSiteOfDapp, PERA_DOMAIN } from '../wellKnownDapps'
 import { siteSafetyQueryKeys } from './querykeys'
 
 export type UseSiteSafetyQueryParams = AssessSiteSafetyParams & {
@@ -30,15 +32,21 @@ export type UseSiteSafetyQueryResult = {
 
 const CLEAR: SiteSafetyVerdict = { kind: 'clear' }
 
-const toAsciiHosts = (urls: readonly string[]): string[] =>
-    [
-        ...new Set(
-            urls.flatMap(url => {
-                const host = toSiteHost(url)
-                return host ? [host.ascii] : []
-            }),
-        ),
-    ].sort()
+const toAsciiHosts = (urls: readonly string[]): string[] => [
+    ...new Set(
+        urls.flatMap(url => {
+            const host = toSiteHost(url)
+            return host ? [host.ascii] : []
+        }),
+    ),
+]
+
+// `assessSiteSafety` never rejects; should the query fail anyway, the site
+// still wasn't checked.
+const failedVerdictFor = (hosts: readonly string[]): SiteSafetyVerdict => {
+    const host = hosts.find(candidate => !isSiteOfDapp(candidate, PERA_DOMAIN))
+    return host ? { kind: 'unchecked', host } : CLEAR
+}
 
 type VerdictKey = ReturnType<typeof siteSafetyQueryKeys.verdict>
 
@@ -75,18 +83,23 @@ export const useSiteSafetyQuery = ({
     // Keyed on the joined text: callers pass a fresh array every render.
     const urlsKey = urls.join('\n')
     const hosts = useMemo(() => toAsciiHosts(urlsKey.split('\n')), [urlsKey])
+    // Sorted for the key only: the check names the first host it was given.
+    const keyHosts = useMemo(() => [...hosts].sort(), [hosts])
 
     const query = useQuery({
         queryKey: siteSafetyQueryKeys.verdict(
-            hosts,
+            keyHosts,
             isFlaggedByWalletConnectVerify,
             generations,
         ),
         queryFn: () =>
             assessSiteSafety({ urls: hosts, isFlaggedByWalletConnectVerify }),
         enabled: isEnabled,
+        // An answer given without the lists is shown, but asked for again.
+        refetchOnMount: ({ state }) =>
+            wasListUnread(state.data) ? 'always' : true,
         placeholderData: keepVerdictForSameSite(
-            hosts,
+            keyHosts,
             isFlaggedByWalletConnectVerify,
         ),
         // Local only: it must answer offline, where the default mode pauses.
@@ -94,7 +107,8 @@ export const useSiteSafetyQuery = ({
     })
 
     return {
-        verdict: query.data ?? CLEAR,
+        verdict:
+            query.data ?? (query.isError ? failedVerdictFor(hosts) : CLEAR),
         isChecking: isEnabled && query.isPending,
     }
 }

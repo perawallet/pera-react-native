@@ -343,6 +343,36 @@ describe('ApprovalWindowBridge', () => {
         expect(await decision).toEqual({ approvedAddresses: ['A'] })
     })
 
+    it.each([
+        [
+            'carries the shown site warning',
+            'unchecked',
+            { approvedAddresses: ['A'], shownSiteWarning: 'unchecked' },
+        ],
+        ['drops a warning that is no string', 42, { approvedAddresses: ['A'] }],
+    ])('%s with the approval', async (_case, shownSiteWarning, expected) => {
+        const { chromeLike, fireMessage } = makeChrome()
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        bridge.listen()
+        const decision = bridge.openConnectionProposal(
+            proposalCtx('q1', 'https://x.com'),
+        )
+        await flush()
+
+        await fireMessage(
+            {
+                scope: DAPP_APPROVAL_SCOPE,
+                kind: 'resolve-approval',
+                requestId: 'q1',
+                approvedAddresses: ['A'],
+                shownSiteWarning,
+            },
+            trustedSender,
+        )
+
+        expect(await decision).toStrictEqual(expected)
+    })
+
     it('resolves null when the approval window is closed without a decision', async () => {
         const { chromeLike, closeWindow } = makeChrome()
         const bridge = new ApprovalWindowBridge(chromeLike)

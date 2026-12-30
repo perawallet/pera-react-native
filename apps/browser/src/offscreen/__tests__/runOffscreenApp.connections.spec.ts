@@ -405,6 +405,16 @@ describe('runOffscreenApp connections wiring', () => {
             urls: ['https://uniswap-app.org'],
         })
 
+        siteSafety.assessSiteSafety.mockResolvedValue({
+            kind: 'unchecked',
+            host: 'uniswap.org',
+        })
+        expect(
+            await siteWarningOfHandler(createDappConnectionHandler)(
+                'https://uniswap.org',
+            ),
+        ).toBe('unchecked')
+
         siteSafety.assessSiteSafety.mockResolvedValue({ kind: 'clear' })
         expect(
             await siteWarningOfHandler(createEip1193ConnectionHandler)(

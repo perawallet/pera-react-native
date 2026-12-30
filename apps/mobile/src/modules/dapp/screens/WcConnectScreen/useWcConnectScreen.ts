@@ -37,6 +37,10 @@ import {
 } from '@perawallet/wallet-core-projects'
 import type { ConnectionPeer } from '@perawallet/wallet-extension-connections'
 import type { Nullable, Maybe, Optional } from '@perawallet/wallet-core-shared'
+import {
+    canShowSiteAsVerified,
+    isSiteFlagged,
+} from '@perawallet/wallet-core-site-safety'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     useSiteSafetyGate,
@@ -168,9 +172,9 @@ export const useWcConnectScreen = (): UseWcConnectScreenResult => {
     const registryScope = useSelectedScope(ALGORAND_CHAIN_ID)
     const { selectedAccountId } = useSelectedAccountId()
 
-    // The page's claimed url and the tab the browser says sent the request.
+    // The tab the browser says sent the request, then the page's claimed url.
     const siteSafety = useSiteSafetyGate({
-        urls: [proposal?.peer.url, proposal?.requesterOrigin],
+        urls: [proposal?.requesterOrigin, proposal?.peer.url],
     })
 
     const isArmed = useApprovalArming()
@@ -245,12 +249,13 @@ export const useWcConnectScreen = (): UseWcConnectScreenResult => {
         // No `finally` reset: approve() settles the approval and closes this
         // window. A failed approve leaves the button spinning rather than
         // inviting a second grant against a half-completed handshake.
-        void approve(addresses)
+        void approve(addresses, siteSafety.verdict.kind)
     }, [
         approve,
         addresses,
         isArmed,
         siteSafety.isApprovalAllowed,
+        siteSafety.verdict.kind,
         isConnecting,
     ])
 
@@ -269,8 +274,10 @@ export const useWcConnectScreen = (): UseWcConnectScreenResult => {
     // someone else's url never inherits their checkmark.
     const verificationTier = resolveDisplayableVerificationTier(
         project,
-        isRequesterOriginDistinct ? undefined : proposal?.requesterOrigin,
-        siteSafety.verdict.kind !== 'clear',
+        isRequesterOriginDistinct || !canShowSiteAsVerified(siteSafety.verdict)
+            ? undefined
+            : proposal?.requesterOrigin,
+        isSiteFlagged(siteSafety.verdict),
     )
 
     const handleCancel = useCallback((): void => {

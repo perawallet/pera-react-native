@@ -28,6 +28,7 @@ import type { ConnectionProposal } from '@perawallet/wallet-core-connections'
 import { track, type EventValue } from '@perawallet/wallet-core-device'
 import type { ConnectionPeerVerificationStatus } from '@perawallet/wallet-extension-connections'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { canShowSiteAsVerified } from '@perawallet/wallet-core-site-safety'
 import {
     AppError,
     generateOrderedUniqueId,
@@ -305,13 +306,13 @@ export const useConnectionApprovalView = (
         [accounts, otherChainIds, proposal.requested.chains, t],
     )
     const [isConnecting, setIsConnecting] = useState(false)
-    // Every origin the proposal carries: the claimed url, the one the browser
-    // or webview observed, and the one WalletConnect Verify attested.
+    // Every origin the proposal carries: the one the browser or webview
+    // observed, the one WalletConnect Verify attested, then the claimed url.
     const siteSafety = useSiteSafetyGate({
         urls: [
-            proposal.peer.url,
             proposal.requesterOrigin,
             proposal.peer.verification?.verifiedOrigin,
+            proposal.peer.url,
         ],
         isFlaggedByWalletConnectVerify:
             proposal.peer.verification?.status === 'scam',
@@ -393,7 +394,9 @@ export const useConnectionApprovalView = (
 
             setIsConnecting(true)
             try {
-                await proposal.approve(addresses)
+                await proposal.approve(addresses, {
+                    shownSiteWarning: siteSafety.verdict.kind,
+                })
                 trackResult('approved')
             } catch (error) {
                 trackResult('failed')
@@ -427,6 +430,7 @@ export const useConnectionApprovalView = (
         grantedAddresses,
         canConnect,
         isApprovalAllowed,
+        siteSafety.verdict.kind,
         confirmQuantumDappUsage,
         rejectProposal,
         trackResult,
@@ -457,7 +461,7 @@ export const useConnectionApprovalView = (
         permissions,
         isOriginVerified:
             proposal.peer.verification?.status === 'valid' &&
-            siteSafety.verdict.kind === 'clear',
+            canShowSiteAsVerified(siteSafety.verdict),
         selectedAccounts,
         isConnecting,
         handleAccountPress,

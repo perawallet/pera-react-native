@@ -365,6 +365,7 @@
         "open_site": {
             "title": "Bu site açılsın mı?",
             "body": "Bu bağlantı, bir Pera sitesi olmayan {{host}} adresini açar. Yalnızca siteyi tanıyor ve güveniyorsan devam et.",
+            "body_unchecked": "Bu bağlantı, bir Pera sitesi olmayan {{host}} adresini açar. Bu adresin güvenli olmayan siteler listesinde olup olmadığını kontrol edemedik. Yalnızca siteyi tanıyor ve güveniyorsan devam et.",
             "confirm": "Siteyi aç"
         },
         "select_chain": {
@@ -4349,6 +4350,13 @@
             "body": "{{name}} ({{domain}}) sitesine benziyor ama farklı bir site. Devam etmeden önce adresi kontrol et.",
             "body_domain": "{{domain}} sitesine benziyor ama farklı bir site. Devam etmeden önce adresi kontrol et.",
             "acknowledge": "Bu sitenin {{name}} olmadığını anlıyorum",
+            "continue": "Devam et",
+            "reject": "Reddet",
+            "list_unread": "Güvenli olmayan sitelerin listesini de okuyamadık, bu yüzden bu sitenin listede olup olmadığını bilmiyoruz."
+        },
+        "unchecked": {
+            "title": "Bu siteyi kontrol edemedik",
+            "body": "Güvenli olmayan sitelerin listesini okuyamadık, bu yüzden bu sitenin listede olup olmadığını bilmiyoruz. Yalnızca siteyi tanıyor ve güveniyorsan devam et.",
             "continue": "Devam et",
             "reject": "Reddet"
         }

@@ -10,11 +10,17 @@
  limitations under the License
  */
 
-import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    withTimeout,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     findAllowedDomains,
     findImpersonationTargetDomains,
     findListedDomains,
+    hasDenyEntry,
+    LIST_READ_TIMEOUT_MS,
 } from './db/repository'
 import { listLookupCandidates, registrableDomainOf, toSiteHost } from './host'
 import { findImpersonatedTarget } from './lookAlike'
@@ -25,9 +31,10 @@ import type {
     SiteHost,
     SiteSafetyVerdict,
 } from './models'
-import { whenPhishingListsSeeded } from './seed'
+import { whenPhishingListsReady } from './seed'
+import { PHISHING_LIST_SOURCES } from './sources'
 import { selectActiveGenerations, usePhishingListStore } from './store/store'
-import { WELL_KNOWN_DAPPS } from './wellKnownDapps'
+import { isSiteOfDapp, PERA_DOMAIN, WELL_KNOWN_DAPPS } from './wellKnownDapps'
 
 const uniqueHosts = (urls: AssessSiteSafetyParams['urls']): SiteHost[] => {
     const hosts = new Map<string, SiteHost>()
@@ -89,6 +96,20 @@ const findListedHost = async (
     return undefined
 }
 
+// An empty or missing domain list says nothing about a site. Asked after the
+// lookup and never remembered: another process can prune a copy at any time.
+const hasEveryDomainList = async (
+    generations: ActiveGenerations,
+): Promise<boolean> => {
+    for (const { id, minimumDenyEntries } of PHISHING_LIST_SOURCES) {
+        if (minimumDenyEntries === 0) continue
+        const generation = generations[id]
+        if (generation === undefined) return false
+        if (!(await hasDenyEntry({ source: id, generation }))) return false
+    }
+    return true
+}
+
 // Accounts are re-read on every eth_accounts poll; within one copy of the
 // lists a site's verdict cannot change, so it is reused until the copy does.
 const MAX_CACHED_VERDICTS = 500
@@ -147,9 +168,31 @@ const impersonationTargets = (
     ]
 }
 
+const builtInListContext = (): ListContext => ({
+    allowDomains: [],
+    targets: impersonationTargets([]),
+})
+
+// The look-alike rules need no database, so they still run.
+const unreadVerdictOf = (
+    hosts: readonly SiteHost[],
+    context: ListContext,
+): SiteSafetyVerdict => {
+    const lookAlike = lookAlikeVerdictOf(hosts, context)
+    if (lookAlike.kind === 'look-alike') {
+        return { ...lookAlike, isListUnread: true }
+    }
+    const unknown = hosts.find(host => !isSiteOfDapp(host.ascii, PERA_DOMAIN))
+    return unknown
+        ? { kind: 'unchecked', host: unknown.ascii }
+        : { kind: 'clear' }
+}
+
 /**
  * Checks every URL a surface knows for a dApp against the on-device lists and
- * the well-known dApps; the worst result wins. Nothing leaves the device.
+ * the well-known dApps; the worst result wins, and among equals the first URL
+ * given. Never rejects: lists that can't be read answer `unchecked`, or a
+ * look-alike marked `isListUnread`. Nothing leaves the device.
  */
 export const assessSiteSafety = async ({
     urls,
@@ -167,8 +210,9 @@ export const assessSiteSafety = async ({
     if (hosts.length === 0) return { kind: 'clear' }
 
     const hostsKey = hosts.map(host => host.ascii).join('\n')
+    let readContext: Optional<ListContext>
     try {
-        await whenPhishingListsSeeded()
+        await whenPhishingListsReady()
         const generations = selectActiveGenerations(
             usePhishingListStore.getState(),
         )
@@ -177,21 +221,31 @@ export const assessSiteSafety = async ({
             const cached = cachedVerdicts.get(hostsKey)
             if (cached) return cached
         }
-        const listed = await findListedHost(hosts, generations)
-        const verdict: SiteSafetyVerdict = listed
-            ? { kind: 'blocked', host: listed.unicode, reason: 'phishing-list' }
-            : lookAlikeVerdictOf(
-                  hosts,
-                  await listContextFor(generationsKey, generations),
-              )
+        const read = async (): Promise<SiteSafetyVerdict> => {
+            const listed = await findListedHost(hosts, generations)
+            if (listed) {
+                return {
+                    kind: 'blocked',
+                    host: listed.unicode,
+                    reason: 'phishing-list',
+                }
+            }
+            readContext = await listContextFor(generationsKey, generations)
+            if (!(await hasEveryDomainList(generations))) {
+                throw new Error('A domain list is missing or empty')
+            }
+            return lookAlikeVerdictOf(hosts, readContext)
+        }
+        const verdict = await withTimeout(
+            read(),
+            LIST_READ_TIMEOUT_MS,
+            'Phishing list lookup',
+        )
         return rememberVerdict(generationsKey, hostsKey, verdict)
     } catch (error) {
-        // The look-alike rules need no database, so a failed read still
-        // leaves them running. Not cached: the next check retries the lists.
         logger.warn('[site-safety] phishing list lookup failed', { error })
-        return lookAlikeVerdictOf(hosts, {
-            allowDomains: [],
-            targets: impersonationTargets([]),
-        })
+        // A hung read would otherwise be reused for this copy from now on.
+        cachedListContext = undefined
+        return unreadVerdictOf(hosts, readContext ?? builtInListContext())
     }
 }

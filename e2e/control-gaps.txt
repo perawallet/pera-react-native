@@ -752,6 +752,8 @@ site-safety: site_blocked_reject  # needs a site on the backend's block list
 site-safety: site_look_alike_acknowledge  # needs a site on the backend's block list
 site-safety: site_look_alike_continue  # needs a site on the backend's block list
 site-safety: site_look_alike_reject  # needs a site on the backend's block list
+site-safety: site_unchecked_continue  # needs a phishing list that can't be read
+site-safety: site_unchecked_reject  # needs a phishing list that can't be read
 staking: staking-retry-button
 swap: info-button
 swap: swap-config-close

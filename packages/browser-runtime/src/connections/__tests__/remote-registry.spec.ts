@@ -252,6 +252,25 @@ describe('createRemoteConnectionRegistry', () => {
             )
         })
 
+        it('sends the warning the user was shown with the approval', async () => {
+            const received = installHost()
+            const registry = createRemoteConnectionRegistry({
+                handlers: [makeHandler()],
+            })
+            const seen: ConnectionProposal[] = []
+            registry.subscribeToProposals(proposal => seen.push(proposal))
+
+            await broadcastConnectionsEvent(proposalEvent('pair-1'))
+            await seen[0].approve(['AAAA'], { shownSiteWarning: 'unchecked' })
+
+            expect(received).toContainEqual(
+                expect.objectContaining({
+                    kind: 'approve-proposal',
+                    shownSiteWarning: 'unchecked',
+                }),
+            )
+        })
+
         it('routes reject with its reason to the host', async () => {
             const received = installHost()
             const registry = createRemoteConnectionRegistry({

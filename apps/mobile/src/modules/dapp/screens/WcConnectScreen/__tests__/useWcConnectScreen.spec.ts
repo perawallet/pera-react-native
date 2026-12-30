@@ -203,7 +203,7 @@ describe('useWcConnectScreen', () => {
             act(() => result.current.handleConnect())
 
             expect([...result.current.selected]).toEqual(['evm-a'])
-            expect(mocks.approve).toHaveBeenCalledWith(['0xAAAA'])
+            expect(mocks.approve).toHaveBeenCalledWith(['0xAAAA'], 'clear')
         })
 
         it('swaps to the account pressed next, since the chain grants one', () => {
@@ -216,7 +216,7 @@ describe('useWcConnectScreen', () => {
             act(() => result.current.handleConnect())
 
             expect([...result.current.selected]).toEqual(['evm-b'])
-            expect(mocks.approve).toHaveBeenCalledWith(['0xBBBB'])
+            expect(mocks.approve).toHaveBeenCalledWith(['0xBBBB'], 'clear')
         })
 
         it('keeps the account picked when it is pressed again', () => {
@@ -454,7 +454,7 @@ describe('useWcConnectScreen', () => {
         act(() => {
             result.current.handleConnect()
         })
-        expect(mocks.approve).toHaveBeenCalledWith(['BBBB'])
+        expect(mocks.approve).toHaveBeenCalledWith(['BBBB'], 'clear')
     })
 
     it('approves an account by its address on the proposal’s chain, not its first chain', () => {
@@ -479,7 +479,7 @@ describe('useWcConnectScreen', () => {
         act(() => result.current.handleAccountPress('account-a'))
         act(() => result.current.handleConnect())
 
-        expect(mocks.approve).toHaveBeenCalledWith(['0xAAAA'])
+        expect(mocks.approve).toHaveBeenCalledWith(['0xAAAA'], 'clear')
     })
 
     it('approves several accounts in the order they were picked', () => {
@@ -489,7 +489,7 @@ describe('useWcConnectScreen', () => {
         act(() => result.current.handleAccountPress('account-a'))
         act(() => result.current.handleConnect())
 
-        expect(mocks.approve).toHaveBeenCalledWith(['BBBB', 'AAAA'])
+        expect(mocks.approve).toHaveBeenCalledWith(['BBBB', 'AAAA'], 'clear')
     })
 
     it('does not approve a picked account that stopped being offered', () => {
@@ -500,7 +500,7 @@ describe('useWcConnectScreen', () => {
         mocks.useSigningAccountsOn.mockReturnValue([ACCOUNT_B])
         rerender()
         act(() => result.current.handleConnect())
-        expect(mocks.approve).toHaveBeenCalledWith(['BBBB'])
+        expect(mocks.approve).toHaveBeenCalledWith(['BBBB'], 'clear')
     })
 
     it('sends no grant when every picked account stopped being offered', () => {
@@ -523,11 +523,11 @@ describe('useWcConnectScreen', () => {
             })
         })
 
-        it('checks the claimed url and the tab that sent the request', () => {
+        it('checks the tab that sent the request before the claimed url', () => {
             render(proposalApproval({ requesterOrigin: 'https://tab.example' }))
 
             expect(useSiteSafetyQuery).toHaveBeenLastCalledWith({
-                urls: [PEER.url, 'https://tab.example'],
+                urls: ['https://tab.example', PEER.url],
                 isEnabled: true,
             })
         })
@@ -552,6 +552,30 @@ describe('useWcConnectScreen', () => {
 
             expect(result.current.canConnect).toBe(false)
             expect(mocks.approve).not.toHaveBeenCalled()
+        })
+
+        it('neither verifies nor flags a site that could not be checked, and reports what was shown', () => {
+            vi.mocked(useSiteSafetyQuery).mockReturnValue({
+                verdict: { kind: 'unchecked', host: 'dapp.example' },
+                isChecking: false,
+            })
+            mocks.useProjectByUrlQuery.mockReturnValue({
+                data: { url: PEER.url, verificationTier: 'verified' },
+            })
+            const { result } = render(
+                proposalApproval({ requesterOrigin: 'https://dapp.example' }),
+            )
+
+            expect(result.current.verificationTier).toBeUndefined()
+            act(() => result.current.handleAccountPress('account-b'))
+            expect(result.current.canConnect).toBe(false)
+            act(() => result.current.siteSafety.handleContinueUnchecked())
+            act(() => result.current.handleConnect())
+
+            expect(mocks.approve).toHaveBeenCalledWith(
+                expect.any(Array),
+                'unchecked',
+            )
         })
 
         it('shows suspicious for a flagged site the registry verifies', () => {

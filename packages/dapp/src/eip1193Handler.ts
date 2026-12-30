@@ -17,6 +17,7 @@ import type {
 } from '@perawallet/wallet-core-chain-contract'
 import {
     ConnectionsError,
+    DappRequestFailedError,
     dappRequestChainAdapters,
     dappRequestFailureOf,
     isDappUserRejection,
@@ -64,6 +65,7 @@ import {
 import { sanitizeDappIcons } from './icons'
 import {
     acknowledgedSiteWarningOf,
+    acceptedSiteWarning,
     canSiteSeeAccounts,
     eip1193ApprovedChainIdsOf,
     eip1193ConnectionIdOf,
@@ -518,13 +520,32 @@ export const createEip1193ConnectionHandler = (
                 methods: [...EIP1193_PERMISSION_METHODS],
             },
             expiresAt: now() + proposalTtlMs,
-            approve: async accounts => {
+            approve: async (accounts, options) => {
                 if (isSettled()) {
                     throw new Error(
                         'The connection proposal has already been settled',
                     )
                 }
                 settle()
+                const accepted = acceptedSiteWarning(
+                    siteWarning,
+                    options?.shownSiteWarning,
+                )
+                // The user never saw this warning; the next request shows it.
+                if (isWorseSiteWarning(siteWarning, accepted)) {
+                    releaseSlot()
+                    await deliver(
+                        respond,
+                        jsonRpcError(
+                            request.id,
+                            EIP1193_ERROR_CODE.userRejected,
+                            sanitizeRejectReason(undefined),
+                        ),
+                    )
+                    throw new DappRequestFailedError(
+                        'The site has a warning the user was not shown',
+                    )
+                }
                 const held = new Set(
                     deps
                         .getAccounts(chain.scope.chainId)
@@ -573,7 +594,7 @@ export const createEip1193ConnectionHandler = (
                                         granted.includes(address),
                                     ),
                             ),
-                        acknowledgedSiteWarning: siteWarning,
+                        acknowledgedSiteWarning: accepted,
                     },
                     origin: { requesterOrigin: origin },
                 }

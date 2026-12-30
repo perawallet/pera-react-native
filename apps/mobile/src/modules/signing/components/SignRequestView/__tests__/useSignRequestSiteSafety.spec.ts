@@ -30,7 +30,7 @@ describe('useSignRequestSiteSafety', () => {
         vi.clearAllMocks()
     })
 
-    it("checks the claimed url, the observed origin and Verify's origin", () => {
+    it("checks the observed origin and Verify's before the claimed url", () => {
         renderHook(() =>
             useSignRequestSiteSafety(
                 request({
@@ -48,9 +48,9 @@ describe('useSignRequestSiteSafety', () => {
 
         expect(useSiteSafetyQuery).toHaveBeenLastCalledWith({
             urls: [
-                'https://claimed.example',
                 'https://observed.example',
                 'https://attested.example',
+                'https://claimed.example',
             ],
             isFlaggedByWalletConnectVerify: true,
             isEnabled: true,

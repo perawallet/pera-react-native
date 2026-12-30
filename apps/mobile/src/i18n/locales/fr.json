@@ -365,6 +365,7 @@
         "open_site": {
             "title": "Ouvrir ce site ?",
             "body": "Ce lien ouvre {{host}}, qui n’est pas un site de Pera. Ne continuez que si vous le connaissez et lui faites confiance.",
+            "body_unchecked": "Ce lien ouvre {{host}}, qui n’est pas un site de Pera. Nous n’avons pas pu vérifier s’il figure sur la liste des sites dangereux. Ne continuez que si vous le connaissez et lui faites confiance.",
             "confirm": "Ouvrir le site"
         },
         "select_chain": {
@@ -4349,6 +4350,13 @@
             "body": "Il ressemble à {{name}} ({{domain}}), mais c’est un autre site. Vérifiez l’adresse avant de continuer.",
             "body_domain": "Il ressemble à {{domain}}, mais c’est un autre site. Vérifiez l’adresse avant de continuer.",
             "acknowledge": "Je comprends que ce site n’est pas {{name}}",
+            "continue": "Continuer",
+            "reject": "Refuser",
+            "list_unread": "Nous n’avons pas non plus pu lire la liste des sites dangereux, nous ne savons donc pas si ce site y figure."
+        },
+        "unchecked": {
+            "title": "Nous n’avons pas pu vérifier ce site",
+            "body": "Nous n’avons pas pu lire la liste des sites dangereux, nous ne savons donc pas si ce site y figure. Ne continuez que si vous le connaissez et lui faites confiance.",
             "continue": "Continuer",
             "reject": "Refuser"
         }

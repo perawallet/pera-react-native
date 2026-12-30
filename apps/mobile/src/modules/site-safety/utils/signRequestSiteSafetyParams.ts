@@ -19,10 +19,12 @@ export const signRequestSiteSafetyParams = (
 ): AssessSiteSafetyParams => {
     const verification = request.sourceMetadata?.verification
     return {
+        // Observed and attested origins first: the check names the first one, and
+        // the claimed url is only the peer's word.
         urls: [
-            request.sourceMetadata?.url,
             request.verifiedOrigin,
             verification?.verifiedOrigin,
+            request.sourceMetadata?.url,
         ],
         isFlaggedByWalletConnectVerify: verification?.status === 'scam',
     }

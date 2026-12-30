@@ -43,6 +43,7 @@ import { Decimal } from 'decimal.js'
 // step that reaches them would log a failure; the in-memory driver implements them.
 vi.unmock('@perawallet/wallet-extension-platform-driver')
 vi.unmock('@perawallet/wallet-extension-platform')
+vi.unmock('@perawallet/wallet-core-site-safety')
 // The accelerometer it listens to has no test double.
 vi.mock('@modules/security/hooks/useShakeToLockHandler', () => ({
     useShakeToLockHandler: () => {},
@@ -71,6 +72,10 @@ import {
     useDeviceStore,
 } from '@perawallet/wallet-core-device'
 import { usePinCode } from '@perawallet/wallet-core-security'
+import {
+    ensurePhishingListsSeeded,
+    usePhishingListStore,
+} from '@perawallet/wallet-core-site-safety'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import {
     setDeviceSecretProvider,
@@ -192,6 +197,34 @@ describe('delete-all-data', () => {
         await wipe()
 
         expect(readConsent()).toBeNull()
+    })
+
+    it('Given the phishing lists on the device, when delete-all-data runs, then they are still there', async () => {
+        const list = {
+            deny: 'listed-phish.example',
+            allow: '',
+            impersonationTargets: '',
+            addresses: '',
+        }
+        await ensurePhishingListsSeeded({
+            loadSnapshot: async () => ({
+                generatedAt: '2026-01-01T00:00:00.000Z',
+                sources: {
+                    metamask: list,
+                    polkadot: list,
+                    'mew-darklist': { ...list, deny: '' },
+                },
+            }),
+        })
+        const sources = usePhishingListStore.getState().sources
+        expect(sources.metamask).toBeDefined()
+
+        await wipe()
+
+        expect(usePhishingListStore.getState().sources).toEqual(sources)
+        expect(
+            await getDatabase().values('SELECT * FROM phishing_list_domains'),
+        ).toHaveLength(2)
     })
 
     it('Given UI state left by the previous wallet, when delete-all-data runs, then each store is back to its initial state', async () => {

@@ -311,7 +311,7 @@ describe('DappConnectionHandler', () => {
             expect(proposals).toHaveLength(0)
         })
 
-        it('treats a failed site check as flagged', async () => {
+        it('answers a reconnect without a proposal when the site check fails', async () => {
             const { transport, registry, proposals } = setup([connected()], {
                 siteWarningOf: async () => {
                     throw new Error('lists unavailable')
@@ -319,11 +319,111 @@ describe('DappConnectionHandler', () => {
             })
             await registry.initialize()
 
-            void transport.send(ORIGIN, 'connect')
-            await flush()
+            const response = await transport.send(
+                ORIGIN,
+                'connect',
+                undefined,
+                { hasUserActivation: false },
+            )
 
-            expect(proposals).toHaveLength(1)
+            expect(resultOf(response)).toMatchObject({ network: 'mainnet' })
+            expect(proposals).toHaveLength(0)
         })
+
+        it('keeps a connected site’s accounts while it cannot be checked', async () => {
+            const { transport, registry, proposals } = setup([connected()], {
+                siteWarningOf: async () => 'unchecked',
+            })
+            await registry.initialize()
+
+            const response = await transport.send(ORIGIN, 'getAddresses')
+
+            expect(resultOf(response)).toEqual([
+                { address: ADDR_A, name: 'Main' },
+            ])
+            expect(proposals).toHaveLength(0)
+        })
+
+        it.each(['look-alike', 'blocked'] as const)(
+            'hides addresses from a site accepted unchecked once it is %s',
+            async warning => {
+                const { transport, registry } = setup(
+                    [
+                        {
+                            ...connected(),
+                            metadata: { acknowledgedSiteWarning: 'unchecked' },
+                        },
+                    ],
+                    { siteWarningOf: async () => warning },
+                )
+                await registry.initialize()
+
+                const response = await transport.send(ORIGIN, 'getAddresses')
+
+                expect(errorOf(response)?.code).toBe(
+                    JsonRpcErrorCode.Unauthorized,
+                )
+            },
+        )
+
+        it.each([
+            ['clear', 'unchecked'],
+            ['unchecked', 'clear'],
+            ['unchecked', 'unchecked'],
+            ['look-alike', 'blocked'],
+        ] as const)(
+            'connects a site read as %s after the user was shown %s',
+            async (read, shown) => {
+                const { transport, registry, proposals, store } = setup([], {
+                    siteWarningOf: async () => read,
+                })
+                await registry.initialize()
+                const pending = transport.send(ORIGIN, 'connect')
+                await flush()
+
+                await proposals[0].approve([ADDR_A], {
+                    shownSiteWarning: shown,
+                })
+
+                expect(resultOf(await pending)).toMatchObject({
+                    network: 'mainnet',
+                })
+                expect((await store.get(ORIGIN))?.metadata).toEqual({
+                    acknowledgedSiteWarning: read,
+                })
+            },
+        )
+
+        it.each([
+            ['blocked', 'unchecked'],
+            ['blocked', 'look-alike'],
+            ['look-alike', 'unchecked'],
+            ['look-alike', 'clear'],
+        ] as const)(
+            'refuses a site read as %s when the user was only shown %s, and asks again',
+            async (read, shown) => {
+                const { transport, registry, proposals, store } = setup([], {
+                    siteWarningOf: async () => read,
+                })
+                await registry.initialize()
+                const pending = transport.send(ORIGIN, 'connect')
+                await flush()
+
+                await expect(
+                    proposals[0].approve([ADDR_A], {
+                        shownSiteWarning: shown,
+                    }),
+                ).rejects.toThrow()
+
+                expect(errorOf(await pending)?.code).toBe(
+                    JsonRpcErrorCode.UserRejected,
+                )
+                expect(await store.get(ORIGIN)).toBeUndefined()
+                void transport.send(ORIGIN, 'connect')
+                await flush()
+                expect(proposals).toHaveLength(2)
+            },
+        )
 
         it('removes the grant of a flagged site the user turns away', async () => {
             const { transport, registry, proposals, store } = setup(
