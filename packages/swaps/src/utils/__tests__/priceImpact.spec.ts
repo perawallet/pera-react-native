@@ -18,11 +18,23 @@ import {
     type PriceImpactWarning,
 } from '../priceImpact'
 
-const quoteWith = (priceImpact: string | null) => ({
+const quoteWith = (
+    priceImpact: string | null,
+    [amountInUsdValue, amountOutUsdValue]: [string | null, string | null] = [
+        null,
+        null,
+    ],
+) => ({
     priceImpact: priceImpact === null ? null : new Decimal(priceImpact),
+    amountInUsdValue,
+    amountOutUsdValue,
 })
 const veryHigh = (percent: string): PriceImpactWarning => ({
     kind: 'very-high',
+    percent: new Decimal(percent),
+})
+const usdLoss = (percent: string): PriceImpactWarning => ({
+    kind: 'usd-loss',
     percent: new Decimal(percent),
 })
 const UNKNOWN: PriceImpactWarning = { kind: 'unknown' }
@@ -44,6 +56,39 @@ describe('priceImpactWarningOf', () => {
     it('calls a missing impact unknown, not zero', () => {
         expect(priceImpactWarningOf(quoteWith(null), 5)).toEqual(UNKNOWN)
     })
+
+    it('asks for nothing on a small USD loss with no price impact', () => {
+        const quote = quoteWith(null, ['100', '95.001'])
+
+        expect(priceImpactWarningOf(quote, 5)).toBeNull()
+    })
+
+    it.each([
+        ['95', '5'],
+        ['80', '20'],
+    ])('reports the loss on receiving %s for 100 USD', (received, loss) => {
+        const quote = quoteWith(null, ['100', received])
+
+        expect(priceImpactWarningOf(quote, 5)).toEqual(usdLoss(loss))
+    })
+
+    it.each<[string | null, string | null]>([
+        [null, '95'],
+        ['100', null],
+    ])('is unknown with USD values %s and %s', (paid, received) => {
+        const quote = quoteWith(null, [paid, received])
+
+        expect(priceImpactWarningOf(quote, 5)).toEqual(UNKNOWN)
+    })
+
+    it('reads the price impact alone when there is one', () => {
+        expect(
+            priceImpactWarningOf(quoteWith('0.3', ['100', '50']), 5),
+        ).toBeNull()
+        expect(
+            priceImpactWarningOf(quoteWith('12', ['100', '100']), 5),
+        ).toEqual(veryHigh('12'))
+    })
 })
 
 describe('isPriceImpactWarningCovered', () => {
@@ -54,6 +99,16 @@ describe('isPriceImpactWarningCovered', () => {
         ['a lower impact', veryHigh('12'), veryHigh('8')],
         ['a change too small to show', veryHigh('12.001'), veryHigh('12.004')],
         ['unknown again', UNKNOWN, UNKNOWN],
+        ['no warning after a high impact', veryHigh('12'), null],
+        ['no warning after a USD loss', usdLoss('12'), null],
+        ['no warning after unknown', UNKNOWN, null],
+        ['the same USD loss', usdLoss('12'), usdLoss('12')],
+        ['a lower USD loss', usdLoss('12'), usdLoss('8')],
+        [
+            'a USD loss change too small to show',
+            usdLoss('12.001'),
+            usdLoss('12.004'),
+        ],
     ])('covers %s', (_, confirmed, next) => {
         expect(isPriceImpactWarningCovered(confirmed, next)).toBe(true)
     })
@@ -64,6 +119,12 @@ describe('isPriceImpactWarningCovered', () => {
         ['an unknown impact nothing was confirmed for', null, UNKNOWN],
         ['unknown after a known figure', veryHigh('50'), UNKNOWN],
         ['a figure after unknown', UNKNOWN, veryHigh('6')],
+        ['a worse USD loss', usdLoss('12'), usdLoss('12.01')],
+        ['a USD loss nothing was confirmed for', null, usdLoss('6')],
+        ['a USD loss after an impact', veryHigh('50'), usdLoss('6')],
+        ['an impact after a USD loss', usdLoss('50'), veryHigh('6')],
+        ['unknown after a USD loss', usdLoss('50'), UNKNOWN],
+        ['a USD loss after unknown', UNKNOWN, usdLoss('6')],
     ])('does not cover %s', (_, confirmed, next) => {
         expect(isPriceImpactWarningCovered(confirmed, next)).toBe(false)
     })
