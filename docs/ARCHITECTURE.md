@@ -369,12 +369,16 @@ signed transaction. The bytes the key store signs are always ones a planner comp
 transaction or message it parsed, never a hash the payload carries, so a request can't have arbitrary
 bytes signed. That is what `eth_sign` would allow, and Ethereum's message signer refuses it.
 
-The planner signs a local key only in the scheme it plans and assembles only a complete signature
-set. An Algorand quantum key, a Ledger, a multisig proposal and a multisig cosignature therefore sign
-through Algorand's own strategies, which sign the transaction they read from the payload, never its
-bytes. Their result is the signed transactions alone, the planner's carries history entries beside
-them, and one request can't be delivered as a mix of the two, so the machine refuses such a request
-before anything signs.
+The payload may already carry other parties' signatures: `plan` leaves those slots out and
+`assemble` keeps them as they came. A chain that can sign in parts leaves a slot it has no signature
+for empty and marks the result `isPartiallySigned`, and a marked result is never broadcast.
+
+The planner signs a local key only in the scheme it plans, and Algorand's and Ethereum's planners
+still need every signature. An Algorand quantum key, a Ledger, a multisig proposal and a multisig
+cosignature therefore sign through Algorand's own strategies, which sign the transaction they read
+from the payload, never its bytes. Their result is the signed transactions alone, the planner's
+carries history entries beside them, and one request can't be delivered as a mix of the two, so the
+machine refuses such a request before anything signs.
 
 A chain whose review reads only chain-neutral transactions registers a `TransactionReviewer` in
 chain-contract's `transactionReviewers`, as with planners, and the signing pipeline bridges it into
