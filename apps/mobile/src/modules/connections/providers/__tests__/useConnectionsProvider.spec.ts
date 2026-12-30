@@ -768,7 +768,7 @@ describe('useConnectionsProvider', () => {
             await wrapped.approve(['AAAA'])
             await flush()
 
-            expect(first.approve).toHaveBeenCalledWith(['AAAA'])
+            expect(first.approve).toHaveBeenCalledWith(['AAAA'], undefined)
             expect(dismissBottomSheet).toHaveBeenCalledTimes(1)
             // p1's success sheet, then the queued p2 — mirroring the legacy
             // provider, which read the next entry off `sessionRequests` only

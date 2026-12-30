@@ -194,7 +194,10 @@ describe("Flow: the extension's connect window lists accounts on the dApp's chai
         fireEvent.click(rowOf(UNIVERSAL_ACCOUNT))
         fireEvent.click(screen.getByTestId('wc-connect-connect'))
 
-        expect(dappRequest.approve).toHaveBeenCalledWith([STORED_ETH_ADDRESS])
+        expect(dappRequest.approve).toHaveBeenCalledWith(
+            [STORED_ETH_ADDRESS],
+            'clear',
+        )
     })
 
     it('Given an Algorand dApp, when the window opens, then both accounts show their Algorand addresses with the Algorand badge', async () => {
