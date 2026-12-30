@@ -157,6 +157,32 @@ describe('each case fails on the fault it guards against', () => {
         )
     })
 
+    it('a transfer not as declared, with no independent signer', async () => {
+        const fixtures = withKeyKind(
+            { signIndependently: null },
+            withTransfers({
+                expectConfirmedAsDeclared: async () => {
+                    throw new Error('not as declared')
+                },
+            }),
+        )
+
+        await expect(run(fixtures, SIGNS_ALONE)).rejects.toThrow(
+            'not as declared',
+        )
+    })
+
+    it('a recipient credited one unit short, with no independent signer', async () => {
+        const fixtures = withKeyKind(
+            { signIndependently: null },
+            onBrokenNode({ credit: amount => amount - 1n }),
+        )
+
+        await expect(run(fixtures, SIGNS_ALONE)).rejects.toThrow(
+            /expected 249n to be 250n/,
+        )
+    })
+
     it('a signature that differs from the independent one', async () => {
         const fixtures = withKeyKind({
             signIndependently: async () => new Uint8Array([1]),
