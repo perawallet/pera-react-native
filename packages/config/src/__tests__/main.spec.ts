@@ -11,6 +11,7 @@
  */
 
 import { describe, test, expect } from 'vitest'
+import { CHAIN_IDS, isEvmChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     config,
     configSchema,
@@ -336,16 +337,16 @@ describe('config/main', () => {
     })
 
     test('exposes bounded-timeout defaults in milliseconds', () => {
-        expect(config.chainRequestTimeouts).toEqual({
-            algorand: { readMs: 10_000, submitMs: 30_000 },
-            ethereum: { readMs: 15_000, submitMs: 30_000 },
-            base: { readMs: 15_000, submitMs: 30_000 },
-            bsc: { readMs: 15_000, submitMs: 30_000 },
-            arbitrum: { readMs: 15_000, submitMs: 30_000 },
-            avalanche: { readMs: 15_000, submitMs: 30_000 },
-            polygon: { readMs: 15_000, submitMs: 30_000 },
-            optimism: { readMs: 15_000, submitMs: 30_000 },
+        expect(config.chainRequestTimeouts.algorand).toEqual({
+            readMs: 10_000,
+            submitMs: 30_000,
         })
+        for (const chainId of CHAIN_IDS.filter(isEvmChainId)) {
+            expect(config.chainRequestTimeouts[chainId]).toEqual({
+                readMs: 15_000,
+                submitMs: 30_000,
+            })
+        }
         expect(config.signingTransportTimeout).toBe(120_000)
     })
 

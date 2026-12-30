@@ -22,8 +22,8 @@ EVM_STAGING_SERVICES="prices,assets,history,blockFollowing,contracts,simulations
 EVM_NFT_SERVICES="prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch"
 EVM_NFT_APPROVALS_SERVICES="prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch"
 
-# Every build-gated chain and network, from the table generate-config.sh bakes
-# from. The expectations below are chain-ethereum's; another chain package
+# Every chain and network, from the table generate-config.sh bakes from. The
+# service and RPC expectations below are chain-ethereum's; another chain package
 # needs its own.
 CHAIN_CONFIG="$(node "$ROOT_DIR/tools/dev/chain-packages.cjs")"
 EVM_PACKAGE="@perawallet/wallet-core-chain-ethereum"
@@ -31,10 +31,10 @@ evm_field_envs() { # $1 field
     awk -v pkg="$EVM_PACKAGE" -v field="$1" \
         '$1 == "scope" && $6 == pkg && $7 == field { print $4 }' <<< "$CHAIN_CONFIG"
 }
-GATED_CHAIN_IDS="$(awk '$1 == "chain" { print $2 }' <<< "$CHAIN_CONFIG")"
+CHAIN_IDS="$(awk '$1 == "chain" { print $2 }' <<< "$CHAIN_CONFIG")"
 EVM_RPC_URL_ENVS="$(evm_field_envs rpcUrl)"
 EVM_SERVICES_ENVS="$(evm_field_envs peraServices)"
-if [ -z "$GATED_CHAIN_IDS" ] || [ -z "$EVM_RPC_URL_ENVS" ] || [ -z "$EVM_SERVICES_ENVS" ]; then
+if [ -z "$CHAIN_IDS" ] || [ -z "$EVM_RPC_URL_ENVS" ] || [ -z "$EVM_SERVICES_ENVS" ]; then
     echo "FAIL  chain-packages.cjs listed no chains, or no ${EVM_PACKAGE} RPC URLs or service lists"
     exit 1
 fi
@@ -112,7 +112,7 @@ for source in bitrise pipelines; do
     [ "$source" = bitrise ] && jobs="$jobs ios-e2e android-e2e"
     for job in $jobs; do
         check "${job} ships every chain" \
-            "$(sorted_csv "algorand,$(paste -sd, - <<< "$GATED_CHAIN_IDS")")" \
+            "$(sorted_csv "$(paste -sd, - <<< "$CHAIN_IDS")")" \
             "$(sorted_csv "$("$env_of" "$job" CHAINS)")"
         while read -r rpc_env; do
             check "${job} gives ${rpc_env} a main node and a fallback provider" "yes" \

@@ -17,7 +17,7 @@ import {
     type AssetDisplayParams,
     type CollectibleDetailsDisplay,
 } from '@modules/assets'
-import type { ChainUi } from '@modules/chain-ui'
+import type { ChainUi, ChainUiOverride } from '@modules/chain-ui'
 import {
     AlgorandAccountSection,
     useHasAlgorandAccountSection,
@@ -122,3 +122,8 @@ export const algorandChainUi: ChainUi = {
         ),
     },
 }
+
+// A chain whose UI differs from the Algorand family's adds its slots here.
+export const algorandChainUiOverrides: Partial<
+    Record<'algorand', ChainUiOverride>
+> = {}

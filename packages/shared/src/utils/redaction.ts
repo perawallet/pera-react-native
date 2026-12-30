@@ -11,6 +11,7 @@
  */
 
 import type { ChainFamily } from '@perawallet/wallet-core-chain-contract'
+import { CHAIN_ADDRESS_FORMATS } from './address-formats.generated'
 import { serializeError } from './serialize-error'
 
 export interface LogContext {
@@ -116,14 +117,11 @@ const dropWebUrlQueries = (input: string): string =>
 const ADDRESS_FORMATS: Readonly<
     Record<ChainFamily | 'solana' | 'bitcoin', RegExp>
 > = {
-    // Unanchored, so a longer base32 run holding an address is masked too.
-    algorand: /[A-Z2-7]{58}/,
-    // The end lookahead keeps 64-hex transaction hashes readable. Log topics
-    // and ABI arguments pad an address with 24 zeros; 8 more make it a number.
-    evm: /0x(?:0{24}(?!0{8}))?[0-9a-f]{40}(?![0-9a-f])/i,
     solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
     bitcoin:
         /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
+    // Last, so tsc flags a row above once a descriptor takes that family over.
+    ...CHAIN_ADDRESS_FORMATS,
 }
 
 // A percent escape or a JSON `\n` is its own token, or it would hide the address

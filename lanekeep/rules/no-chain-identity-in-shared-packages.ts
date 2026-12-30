@@ -161,9 +161,9 @@ const ALLOWED: readonly Allowed[] = [
         reason: "Compares a table row's scope against whichever scope the caller passes, never a named chain.",
     },
     {
-        file: 'packages/config/src/network-config.ts',
+        file: 'packages/config/src/scope-configs/algorand.ts',
         text: "'algorand'",
-        reason: "The build's endpoint table types each chain's rows by its chain id; a new chain adds its own rows.",
+        reason: "Algorand's own rows of the build's endpoint table; every family writes its rows in its own file.",
     },
     {
         file: 'packages/config/src/main.ts',
@@ -230,6 +230,7 @@ export default defineRule({
         pathNotMatches: [
             `**/packages/chain-{${CHAIN_IDS.join(',')}}/**`,
             '**/packages/chain-contract/src/models/identity.ts',
+            '**/packages/chain-contract/src/models/chain-ids.generated.ts',
             ...TEST_SUPPORT,
             ...COMPOSITION_ROOTS.map(root => root.glob),
         ],

@@ -12,26 +12,11 @@
 
 import type { ComponentType } from 'react'
 import type { SvgProps } from 'react-native-svg'
-import type {
-    ChainFamily,
-    ChainId,
-} from '@perawallet/wallet-core-chain-contract'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { algorandChainIcon } from '@modules/algorand/chain-icons'
-import { ethereumChainIcon } from '@modules/ethereum/chain-icons'
-
-// Kept out of the chain-UI registry: the assets barrel draws chain icons, and
-// the registry would drag every chain's transaction UI in with them. Total, so a
-// new family fails to compile until it has icons.
-const CHAIN_ICONS: Record<
-    ChainFamily,
-    (chainId: ChainId) => Optional<ComponentType<SvgProps>>
-> = {
-    algorand: algorandChainIcon,
-    evm: ethereumChainIcon,
-}
+import { CHAIN_ICONS } from '../../icons.generated'
 
 export type UseChainIconResult = {
     Icon: Optional<ComponentType<SvgProps>>

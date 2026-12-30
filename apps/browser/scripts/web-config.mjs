@@ -105,10 +105,9 @@ export const WEB_CONFIG_ALLOWLIST = [
     // Read by the Metro chain gate and by config.chains, so a build whose
     // CHAINS lists an EVM chain ships it and every other build stays viem-free.
     'chainIds',
-    'chainAlgorandCapabilities',
-    // Every build-gated chain's capabilities, and per network each config field
-    // its package declares; generate-config.sh refuses a listed chain without
-    // a required one.
+    // Every chain's capabilities, and per network each config field its package
+    // declares; generate-config.sh refuses a listed chain without a required
+    // one.
     ...chainPackageConfigKeys(),
 ]
 

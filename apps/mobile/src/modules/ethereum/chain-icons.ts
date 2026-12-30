@@ -59,3 +59,6 @@ export const ethereumNativeAssetIcon = (
     chainId: ChainId,
 ): Optional<ComponentType<SvgProps>> =>
     isEvmChainId(chainId) ? EVM_NATIVE_ASSET_ICONS[chainId] : undefined
+
+// None: the bundled font only carries the Algo mark.
+export const ethereumNativeAssetGlyph = undefined

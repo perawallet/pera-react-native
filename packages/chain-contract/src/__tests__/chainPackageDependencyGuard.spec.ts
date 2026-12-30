@@ -11,6 +11,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 // The lint rules see imports; this sees manifests, which is where a chain
@@ -35,15 +36,16 @@ const RUNTIME_FIELDS = [
     'optionalDependencies',
 ] as const
 
+const { CHAIN_PACKAGES } = createRequire(import.meta.url)(
+    '../../../../tools/dev/chain-packages.cjs',
+) as { CHAIN_PACKAGES: { package: string; sdks: string[] }[] }
+
 // Each chain SDK and the one package that may list it at runtime.
-const CHAIN_SDK_OWNERS: ReadonlyMap<string, string> = new Map([
-    ['algosdk', '@perawallet/wallet-core-chain-algorand'],
-    [
-        '@algorandfoundation/algokit-utils',
-        '@perawallet/wallet-core-chain-algorand',
-    ],
-    ['viem', '@perawallet/wallet-core-chain-ethereum'],
-])
+const CHAIN_SDK_OWNERS: ReadonlyMap<string, string> = new Map(
+    CHAIN_PACKAGES.flatMap(chainPackage =>
+        chainPackage.sdks.map(sdk => [sdk, chainPackage.package] as const),
+    ),
+)
 
 // A chain package that only declares types has no SDK to own. It may list
 // these and nothing else, so its first library has to be given an owner above.

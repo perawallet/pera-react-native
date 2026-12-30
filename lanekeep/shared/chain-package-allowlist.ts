@@ -2,6 +2,8 @@
  * Copyright (c) Pera Wallet. All rights reserved.
  */
 
+import { CHAIN_UI_PACKAGES } from './chains.generated.js'
+
 interface ExemptPath {
     glob: string
     reason: string
@@ -15,17 +17,14 @@ interface ChainUiModule {
     reason: string
 }
 
-const ALGORAND = '@perawallet/wallet-core-chain-algorand'
-const ETHEREUM = '@perawallet/wallet-core-chain-ethereum'
-
 export const COMPOSITION_ROOTS: ExemptPath[] = [
     {
         glob: '**/apps/mobile/src/bootstrap/chain-adapters.ts',
         reason: 'mobile composition root: registers each chain and its per-package adapters',
     },
     {
-        glob: '**/apps/mobile/src/bootstrap/evm-chain-modules.ts',
-        reason: "build-gated EVM chain modules for the mobile composition root; metro.config.js stubs them out of builds whose CHAINS lists none of chain-ethereum's chains in tools/dev/chain-packages.cjs",
+        glob: '**/apps/mobile/src/bootstrap/*.generated.ts',
+        reason: "the mobile composition root's chain modules, generated from tools/dev/chain-packages.cjs; metro.config.js stubs a build-gated family's out of builds whose CHAINS lists none of its chains",
     },
     {
         glob: '**/apps/mobile/src/bootstrap/keystore-maintenance.ts',
@@ -43,18 +42,13 @@ export const COMPOSITION_ROOTS: ExemptPath[] = [
 
 // A chain's own UI: the app's only code that reads that chain's transaction and
 // account shapes, so the rest of the app stays chain-neutral.
-export const CHAIN_UI_MODULES: ChainUiModule[] = [
-    {
-        path: 'apps/mobile/src/modules/algorand/',
-        pkg: ALGORAND,
-        reason: "Algorand's review and detail UI: renders TransactionNative's algorand member with chain-algorand's view types and classifiers",
-    },
-    {
-        path: 'apps/mobile/src/modules/ethereum/',
-        pkg: ETHEREUM,
-        reason: "Ethereum's review and detail UI: renders TransactionNative's evm member with chain-ethereum's EthereumTransactionView; metro stubs its chain-ui entry out of builds whose CHAINS lists none of chain-ethereum's chains in tools/dev/chain-packages.cjs",
-    },
-]
+export const CHAIN_UI_MODULES: ChainUiModule[] = CHAIN_UI_PACKAGES.map(
+    ({ module, pkg }) => ({
+        path: `apps/mobile/src/modules/${module}/`,
+        pkg,
+        reason: "A chain's review and detail UI: renders its own member of TransactionNative with its package's view types",
+    }),
+)
 
 // Test support not named as a test; `withoutTests()` already drops `__tests__/` and `*.spec.*`.
 export const TEST_PATHS: ExemptPath[] = [

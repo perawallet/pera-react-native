@@ -85,8 +85,8 @@ if [ "${APP_ENV:-}" == "production" ] && [ -n "${CHAIN_PACKAGES_TABLE:-}" ]; the
   exit 1
 fi
 
-# Every chain of every build-gated chain package, with its per-network config
-# keys; see tools/dev/chain-packages.cjs for the line format.
+# Every chain of every chain package, with its per-network config keys; see
+# tools/dev/chain-packages.cjs for the line format.
 CHAIN_CONFIG="$(node "$SCRIPT_DIR/chain-packages.cjs")"
 
 # A required per-network value has no committed default, so in any channel a
@@ -295,10 +295,9 @@ append_config "TESTNET_CARD_USDC_ASSET_ID" "testnetCardUsdcAssetId" "string"
 # Chains this build ships (comma list of chain ids), and per chain the exact
 # capability set to enable (comma list). Unset means the module's defaults.
 append_config "CHAINS" "chainIds" "string"
-append_config "CHAIN_ALGORAND_CAPABILITIES" "chainAlgorandCapabilities" "string"
 
-# Per build-gated chain its capabilities, and per network each config field its
-# package declares.
+# Per chain its capabilities, and per network each config field its package
+# declares.
 while read -r kind _ a b c _; do
   case "$kind" in
     chain) append_config "$a" "$b" "string" ;;
