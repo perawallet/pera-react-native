@@ -294,6 +294,9 @@ patchedDependencies:
   # MMKV's default would empty it (docs/MIGRATIONS.md, "Key-value file").
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
+  # On iOS every master-key write is `AfterFirstUnlockThisDeviceOnly`, so a new
+  # key can't travel in a backup or transfer; without it react-native-keychain
+  # writes `AfterFirstUnlock`, which does. Writes only: older keys lack it.
   # The Falcon adapter hands the native module a copy of the seed or private key
   # and drops it unwiped; the patch zeroes each copy once the call returns. Keep
   # until upstream does the same.
@@ -625,6 +628,11 @@ overrides:
   # Eight advisories patched in 8.12.2 (TLS validation, cache poisoning, DoS).
   # GHSA-6jpm-p5cq-9q44 (input sourcemap sourcesContent leaks), patched in 5.51.3.
   terser@>=5.0.0 <5.51.3: 5.51.3
+  # GHSA-xmcr-vgrj-vxj8 (slow Naver and Archos regexes), patched in 0.7.42 and
+  # 1.0.42. expo-device and fbjs already admit the fix; the floors keep a stale
+  # lock entry from holding them below it.
+  ua-parser-js@>=0.7.0 <0.7.42: 0.7.42
+  ua-parser-js@>=1.0.0 <1.0.42: 1.0.42
   undici@>=8.0.0 <8.12.2: 8.12.2
   uuid@<14: 14.0.0
   # The 0.8.x advisories (message corruption, header crash, unbounded
