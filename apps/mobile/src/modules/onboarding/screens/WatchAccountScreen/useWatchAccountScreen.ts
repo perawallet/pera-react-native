@@ -154,14 +154,10 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
             try {
                 // Nothing may be awaited for a plain address, so a second tap
                 // finds the import already marked as running.
-                if (
-                    !isDirectAddress &&
-                    !(
-                        resolvedName &&
-                        (await verifyName(resolvedName, resolvedAddress))
-                    )
-                ) {
-                    return
+                if (!isDirectAddress) {
+                    if (!resolvedName) return
+                    if (!(await verifyName(resolvedName, resolvedAddress)))
+                        return
                 }
                 isWatchingRef.current = true
                 try {
