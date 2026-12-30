@@ -25,6 +25,7 @@ export {
 export {
     nameServiceChainAdapters,
     nameServiceOf,
+    isSameName,
     type NameServiceChainAdapter,
     type VerifyForwardResolutionParams,
 } from './chain-adapter'

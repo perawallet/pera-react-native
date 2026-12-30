@@ -15,16 +15,22 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapabilityCheck } from '@perawallet/wallet-core-chain-shared'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { nameSearchQueryOptions } from './nameSearchQuery'
+import { isSameName } from '../chain-adapter'
 import type { NameSearchResult } from '../models'
 
 export type UseNameResolutionQueryResult = {
     data: Optional<NameSearchResult>
     isLoading: boolean
+    /** The scope `data` was searched on. */
+    scope: Optional<ChainScope>
+    /** No result, and a search failed or is paused offline. */
+    isError: boolean
 }
 
 /**
  * Searches `name` on each scope with the `nameService` capability and returns
- * the first result of the first scope that has one.
+ * the result for that very name from any of them. A search is not limited to
+ * the name asked for, so without one it returns the first result there is.
  */
 export const useNameResolutionQuery = (
     scopes: readonly ChainScope[],
@@ -49,8 +55,23 @@ export const useNameResolutionQuery = (
         })),
     })
 
+    const matches = scopes.flatMap((scope, index) =>
+        (results[index].data ?? []).map(data => ({ scope, data })),
+    )
+    const match =
+        matches.find(({ scope, data }) =>
+            isSameName(scope, data.name, name),
+        ) ?? matches.at(0)
+
     return {
-        data: results.find(query => query.data?.length)?.data?.at(0),
+        data: match?.data,
+        scope: match?.scope,
         isLoading: results.some(query => query.isLoading),
+        isError:
+            isEnabled &&
+            !match &&
+            results.some(
+                query => query.isError || query.fetchStatus === 'paused',
+            ),
     }
 }
