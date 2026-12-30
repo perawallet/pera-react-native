@@ -643,18 +643,56 @@ describe('createBiometricsController', () => {
             expect(pendingAtRead).toBe(false)
         })
 
-        test('does not re-arm for an unlock that lands mid-sweep', async () => {
+        test('flags the re-arm before removing the legacy blob', async () => {
             storeLegacyBlob()
+            const pendingAtRemoval: boolean[] = []
+            secrets.removeSecret.mockImplementation(async id => {
+                pendingAtRemoval.push(security().isBiometricRearmPending)
+                secrets.records.delete(id)
+            })
+
+            await controller.checkBiometricsEnabled()
+
+            expect(pendingAtRemoval).toEqual([true])
+        })
+
+        test('a check that lands mid-sweep waits for it instead of starting another', async () => {
+            storeLegacyBlob()
+            const clear = pending<void>()
+            biometrics.clearEnrollmentBinding.mockReturnValueOnce(clear.promise)
+            const settled = vi.fn()
+
+            const sweep = controller.checkBiometricsEnabled()
+            await flush()
+            const check = controller.checkBiometricsEnabled().then(settled)
+            await flush()
+
+            expect(settled).not.toHaveBeenCalled()
+            clear.release()
+            await Promise.all([sweep, check])
+            expect(
+                biometrics.checkLegacyEnrollmentBinding,
+            ).toHaveBeenCalledTimes(1)
+        })
+
+        test('does not prompt for an unlock that lands mid-sweep', async () => {
+            storeLegacyBlob()
+            storeBlob()
             const clear = pending<void>()
             biometrics.clearEnrollmentBinding.mockReturnValueOnce(clear.promise)
 
             const sweep = controller.reconcile()
             await flush()
             const unlock = controller.unlockWithBiometrics(PROMPT)
-            clear.release()
-            await Promise.all([sweep, unlock])
+            await flush()
 
-            expect(biometrics.armBiometricBinding).not.toHaveBeenCalled()
+            expect(biometrics.beginBiometricUnwrap).not.toHaveBeenCalled()
+            clear.release()
+            await sweep
+            expect(await unlock).toEqual({
+                kind: 'failed',
+                reason: 'unavailable',
+            })
         })
     })
 
@@ -692,6 +730,37 @@ describe('createBiometricsController', () => {
             expect(secrets.records.get(BIOMETRIC_BLOB_KEY_ID)?.bytes).toEqual(
                 framed('ct'),
             )
+        })
+
+        test('zeroes the token the confirmation releases', async () => {
+            armable()
+            const token = new Uint8Array([7, 7, 7])
+            biometrics.unwrapBiometricToken.mockResolvedValue({
+                success: true,
+                token,
+            })
+
+            await controller.enableBiometrics(PROMPT)
+
+            expect(token).toEqual(new Uint8Array(3))
+        })
+
+        test('clears the binding when the released token does not match the armed one', async () => {
+            armable()
+            const token = new Uint8Array([9, 9, 9])
+            biometrics.unwrapBiometricToken.mockResolvedValue({
+                success: true,
+                token,
+            })
+
+            expect(await controller.enableBiometrics(PROMPT)).toEqual({
+                ok: false,
+                reason: 'error',
+            })
+            expect(biometrics.clearEnrollmentBinding).toHaveBeenCalled()
+            expect(secrets.commitSecret).not.toHaveBeenCalled()
+            expect(security().isBiometricsEnabled).toBe(false)
+            expect(token).toEqual(new Uint8Array(3))
         })
 
         test('succeeds with no PIN record at all', async () => {
@@ -939,6 +1008,31 @@ describe('createBiometricsController', () => {
             expect(security().isBiometricRearmPending).toBe(false)
         })
 
+        test('falls back to the offer and clears the binding when the write fails', async () => {
+            security().setBiometricRearmPending(true)
+            armable()
+            secrets.commitSecret.mockRejectedValueOnce(new Error('boom'))
+
+            await controller.completePendingBiometricRearm()
+
+            expect(biometrics.clearEnrollmentBinding).toHaveBeenCalled()
+            expect(security().isBiometricsEnabled).toBe(false)
+            expect(security().biometricsDisabledReason).toBe('rebind-required')
+            expect(security().isBiometricRearmPending).toBe(false)
+        })
+
+        test('arms once for two callers while a re-arm is in flight', async () => {
+            security().setBiometricRearmPending(true)
+            armable()
+
+            await Promise.all([
+                controller.completePendingBiometricRearm(),
+                controller.completePendingBiometricRearm(),
+            ])
+
+            expect(biometrics.armBiometricBinding).toHaveBeenCalledTimes(1)
+        })
+
         test('does nothing when no re-arm is pending', async () => {
             await controller.completePendingBiometricRearm()
 
@@ -988,6 +1082,16 @@ describe('createBiometricsController', () => {
             storeBlob(sha256Hex(token))
             return token
         }
+
+        test('zeroes the released token', async () => {
+            const token = sealed()
+            releasing(token)
+
+            expect(await controller.unlockWithBiometrics(PROMPT)).toEqual({
+                kind: 'ok',
+            })
+            expect(token).toEqual(new Uint8Array(2))
+        })
 
         const holdBlobRead = () => {
             const reads = pending<void>()
