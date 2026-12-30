@@ -546,6 +546,24 @@ describe('useAccountsStore', () => {
                 ['A', 'B'],
             )
         })
+
+        test('rejects an address another account already signs for, writing nothing', async () => {
+            const { DuplicateAccountError } = await import('../../errors')
+            useAccountsStore
+                .getState()
+                .setAccounts([account('local', 'DUPE', { id: 'held' })])
+            const before = useAccountsStore.getState().accounts
+
+            const write = () =>
+                useAccountsStore
+                    .getState()
+                    .writeAccountOverWatch(
+                        account('local', 'DUPE', { id: 'late' }),
+                    )
+
+            expect(write).toThrow(DuplicateAccountError)
+            expect(useAccountsStore.getState().accounts).toBe(before)
+        })
     })
 
     describe('addDelegatedWatchAccounts', () => {

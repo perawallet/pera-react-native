@@ -486,6 +486,19 @@ const sharedChainAddress = (
     })
 }
 
+const throwIfAddressHeld = (
+    account: WalletAccount,
+    accounts: readonly WalletAccount[],
+): void => {
+    const candidate = chainAddressesOf(account)
+    for (const existing of accounts) {
+        const shared = sharedChainAddress(candidate, chainAddressesOf(existing))
+        if (shared !== undefined) {
+            throw new DuplicateAccountError(shared.address, existing)
+        }
+    }
+}
+
 const duplicateRankOn = (chainId: ChainId, account: WalletAccount): number =>
     accountsChainAdapters.has(chainId)
         ? (accountsChainAdapters.get(chainId).duplicateRank?.(account) ?? 0)
@@ -623,7 +636,7 @@ const withAccountList = (
  * when it has none, so a selection, order or launch pin naming the watch
  * account still points at the address. Chains `account` isn't on stay watched.
  */
-export const withWatchReplaced = (
+const withWatchReplaced = (
     accounts: readonly WalletAccount[],
     account: WalletAccount,
 ): { accounts: WalletAccount[]; written: WalletAccount } => {
@@ -1253,19 +1266,7 @@ export const useAccountsStore: UseBoundStore<
             },
             addAccount: (account: WalletAccount) => {
                 writeAccounts(set, held => {
-                    const candidate = chainAddressesOf(account)
-                    for (const existing of held) {
-                        const shared = sharedChainAddress(
-                            candidate,
-                            chainAddressesOf(existing),
-                        )
-                        if (shared !== undefined) {
-                            throw new DuplicateAccountError(
-                                shared.address,
-                                existing,
-                            )
-                        }
-                    }
+                    throwIfAddressHeld(account, held)
                     return [...held, account]
                 })
                 return findAccountById(get().accounts, account.id)
@@ -1281,8 +1282,14 @@ export const useAccountsStore: UseBoundStore<
                         held,
                         account,
                     )
+                    const resolved = resolveDuplicateAccounts(accounts)
+                    // Another account can take the address while the caller
+                    // builds this one, and dedupe would then drop it silently.
+                    if (!resolved.includes(written)) {
+                        throwIfAddressHeld(written, resolved)
+                    }
                     writtenId = written.id
-                    return accounts
+                    return resolved
                 })
                 return findAccountById(get().accounts, writtenId)
             },
