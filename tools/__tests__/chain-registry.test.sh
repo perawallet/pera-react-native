@@ -128,10 +128,11 @@ apps/mobile/package.json "@perawallet/wallet-core-chain-fixture": "workspace:*"
 ROWS
 
 # $1 name, $2 function body returning the table's entries, with the descriptors,
-# the extra-family table and toChainPackage in scope. Prints the table's path.
+# the extra-family table, chainIdsOf and toChainPackage in scope. Prints the
+# table's path.
 table() {
     cat >"$WORK/$1.cjs" <<JS
-const { toChainPackage } = require('$TABLE')
+const { chainIdsOf, toChainPackage } = require('$TABLE')
 const table = require('$EXTRA_FAMILY').CHAIN_PACKAGES
 const ethereum = require('$ROOT_DIR/packages/chain-ethereum/chain-package.cjs')
 module.exports = { CHAIN_PACKAGES: (() => { $2 })() }
@@ -141,18 +142,17 @@ JS
 
 echo "an EVM chain added after another family"
 later="$(table later "
-    return [
-        table[0],
-        toChainPackage('chain-ethereum', {
-            ...ethereum,
-            chains: { ...ethereum.chains, zora: { ...ethereum.chains.base, position: 10 } },
-        }),
-        table[2],
-    ]")"
+    const position = table.flatMap(chainIdsOf).length + 1
+    const fixturelater = { ...ethereum.chains.base, position }
+    const grown = toChainPackage('chain-ethereum', {
+        ...ethereum,
+        chains: { ...ethereum.chains, fixturelater },
+    })
+    return table.map(entry => (entry.dir === grown.dir ? grown : entry))")"
 LATER="$(new_root)"
 CHAIN_PACKAGES_TABLE="$later" node "$SCRIPT" --out "$LATER" >/dev/null 2>&1
 check "lands last, not beside the other EVM chains" \
-    "$SHIPPED_IDS,fixturehex,zora" "$(list_of "$LATER/$IDS_FILE" CHAIN_IDS)"
+    "$SHIPPED_IDS,fixturehex,fixturelater" "$(list_of "$LATER/$IDS_FILE" CHAIN_IDS)"
 
 # $1 label  $2 table  $3.. words the error must hold
 rejects() {
@@ -206,8 +206,9 @@ rejects "several chains without a modulesExport" "$(table unexported "
 rejects "a duplicate family" "$(table twice "
     return [table[0], toChainPackage('chain-ethereum', { ...ethereum, family: 'algorand' })]")" \
     chain-algorand chain-ethereum
+# Which unlisted folder gets named depends on the folder order.
 rejects "an unlisted package" "$(table unlisted "return [table[0]]")" \
-    packages/chain-ethereum/chain-package.cjs
+    packages/chain- "/chain-package.cjs isn't listed in CHAIN_PACKAGE_DIRS"
 
 if [ "$failures" -gt 0 ]; then
     echo "chain-registry: ${failures} failure(s)"
