@@ -12,397 +12,67 @@
 
 import { useCallback, useMemo } from 'react'
 import type { Key } from '@algorandfoundation/keystore-core'
-import type { PQSchemeId } from '../crypto/pq/types'
-import {
-    generateOrderedUniqueId,
-    type Optional,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
-import {
-    InvalidKeyError,
-    KeyManagementError,
-    KeyNotFoundError,
-    MissingEntropyError,
-    PassphraseMismatchError,
-} from '../errors'
-import { equalBytes, handOffSecret, zeroBytes } from '../crypto/secure-memory'
-import { prepareHDMasterKey } from '../crypto/prepare-hd-master-key'
-import {
-    entropyChildIdOf,
-    entropyChildMetadata,
-    expiresAtOf,
-    isSeedKey,
-    seedSchemeOf,
-} from '../utils'
-import { SeedScheme } from '../constants'
-import { FALCON_CHILD_KEY_TYPE } from '../models/keys'
-import { useAlgo25 } from './useAlgo25'
-export type { Algo25KeyResult } from './useAlgo25'
-import { useQuantum } from './useQuantum'
-export type { QuantumKeyResult } from './useQuantum'
-import { useHDWallet } from './useHDWallet'
-export type { HDWalletKeyResult } from './useHDWallet'
-import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
-import { useKMSService } from './useKMSServices'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import { kmsCore } from '../core/kmsCore'
+import type { GetPasskeyAnchorSeedIds } from '../core/removeKeyTree'
+import { isSeedKey } from '../utils'
 import { useKeystoreKeys } from './useKeystoreState'
-import { entropyToIndices, isValidBip39Indices } from '../crypto/hdwallet-utils'
-import { algo25SeedToIndices } from '../crypto/algo25-utils'
-import { commitSecret } from '../storage/secrets'
-import { resolvePQSigningInfo } from '../crypto/pq/resolvePQSigningInfo'
-import { createKmsCore } from '../core/createKmsCore'
-import { removeKeyTree } from '../core/removeKeyTree'
-
-export type ExecuteWithMnemonicHandler<T> = (
-    indices: Uint16Array,
-) => T | Promise<T>
 
 type UseKMSOptions = {
-    getPasskeyAnchorSeedIds: (keys: readonly Key[]) => ReadonlySet<string>
+    getPasskeyAnchorSeedIds: GetPasskeyAnchorSeedIds
 }
 
+// Without a resolver no surviving seed may inherit the passkey main key.
+const NO_ANCHOR_SEEDS: GetPasskeyAnchorSeedIds = () => new Set<string>()
+
 const useKMSImpl = (options?: UseKMSOptions) => {
-    const getPasskeyAnchorSeedIds = options?.getPasskeyAnchorSeedIds
+    const getPasskeyAnchorSeedIds =
+        options?.getPasskeyAnchorSeedIds ?? NO_ANCHOR_SEEDS
     const keystoreKeys = useKeystoreKeys()
-    const { createAlgo25Key } = useAlgo25()
-    const { createQuantumKey } = useQuantum()
-    const { createHDWalletKey, persistHDMasterKey, mintPasskeyMainKey } =
-        useHDWallet()
-    const { deleteKey, keyStore, withExportedKey, checkAccess } =
-        useKMSService()
 
-    // All seed keys mapped by id for quick lookup. No private data is exposed here
-    const seeds = useMemo(() => {
-        const out = new Map<string, Key>()
+    const lookups = useMemo(() => {
+        // All seed keys mapped by id. No private data is exposed here.
+        const seeds = new Map<string, Key>()
         for (const k of keystoreKeys) {
-            if (isSeedKey(k)) out.set(k.id, k)
+            if (isSeedKey(k)) seeds.set(k.id, k)
         }
-        return out
-    }, [keystoreKeys])
-
-    // A map of child key id to parent seed id, derived from the reactive keystore. No private data is exposed here.
-    const childToParent = useMemo(() => {
-        const m = new Map<string, string>()
-        for (const k of keystoreKeys) {
-            const parentKeyId = (k.metadata as Record<string, unknown>)
-                ?.parentKeyId
-            if (typeof parentKeyId === 'string') m.set(k.id, parentKeyId)
+        return {
+            keys: seeds,
+            // Arrows so that consumers memoizing on them recompute when keys change.
+            getKey: (keyId: string) => kmsCore.getKey(keyId),
+            getKeyOrThrow: (keyId: string) => kmsCore.getKeyOrThrow(keyId),
+            seedIdOf: (childKeyId: Optional<string>) =>
+                kmsCore.seedIdOf(childKeyId),
         }
-        return m
     }, [keystoreKeys])
-
-    /**
-     * Resolves a child keystore id to its parent seed id
-     */
-    const seedIdOf = useCallback(
-        (childId: Optional<string>): Optional<string> => {
-            if (!childId) return undefined
-            const cached = childToParent.get(childId)
-            if (cached !== undefined) return cached
-            const live = getKeystoreStore().state.keys.find(
-                k => k.id === childId,
-            )
-            const parentKeyId = (
-                live?.metadata as Optional<Record<string, unknown>>
-            )?.parentKeyId
-            return typeof parentKeyId === 'string' ? parentKeyId : undefined
-        },
-        [childToParent],
-    )
 
     const removeKeyAndChildren = useCallback(
         (rootKeyId: string): Promise<void> =>
-            removeKeyTree(rootKeyId, getPasskeyAnchorSeedIds),
+            kmsCore.removeKeyAndChildren(rootKeyId, getPasskeyAnchorSeedIds),
         [getPasskeyAnchorSeedIds],
     )
 
-    const getKey = useCallback(
-        (keyId: string): Nullable<Key> => {
-            const key = keystoreKeys.find(k => k.id === keyId) ?? null
-            if (!key) return null
-            // Expiry is stamped on the seed (the wallet-domain root). If
-            // the caller is asking about a child, walk up before checking.
-            const seedKey = isSeedKey(key)
-                ? key
-                : (keystoreKeys.find(k => k.id === seedIdOf(keyId)) ?? null)
-            if (seedKey) {
-                const expiresAt = expiresAtOf(seedKey)
-                if (expiresAt && Date.now() > expiresAt.getTime()) {
-                    void keyStore.remove(seedKey.id)
-                    return null
-                }
-            }
-            return key
-        },
-        [keystoreKeys, keyStore, seedIdOf],
-    )
-
-    const getKeyOrThrow = useCallback(
-        (keyId: string): Key => {
-            const key = getKey(keyId)
-            if (!key) {
-                throw new KeyNotFoundError(keyId)
-            }
-            return key
-        },
-        [getKey],
-    )
-
-    /**
-     * Returns the Falcon public-key bytes committed on the quantum signing
-     * child at `keyPairId` (the id `createQuantumKey` returns as
-     * `signKeyId`, and what `account.keyPairId` is set to for quantum
-     * accounts). Reads from the live reactive store rather than
-     * `keyStore.export`: the child is minted `extractable: false`, so only the
-     * public half the keystore records on the entry is readable at all.
-     */
-    const getQuantumPublicKey = (keyPairId: string): Uint8Array => {
-        const child = getKeystoreStore().state.keys.find(
-            k => k.id === keyPairId,
-        )
-        if (!child?.publicKey) {
-            throw new KeyManagementError(
-                `No quantum public key for keyPairId ${keyPairId}`,
-            )
-        }
-        // Guard the algorithm at the point of use: a non-quantum keyPairId
-        // (e.g. an Ed25519 child) also carries a `publicKey`, so without this
-        // check we would silently hand back the wrong bytes for a caller that
-        // resolved account.keyPairId to a non-Falcon child.
-        if (child.type !== FALCON_CHILD_KEY_TYPE) {
-            throw new KeyManagementError(
-                `keyPairId ${keyPairId} is not a quantum key (type: ${child.type})`,
-            )
-        }
-        return new Uint8Array(child.publicKey)
-    }
-
-    /**
-     * The reactive-store binding for {@link resolvePQSigningInfo}, which
-     * holds the scheme-decision rules and the reasoning behind them.
-     */
-    const getPQSigningInfo = (
-        keyPairId: string,
-    ): Nullable<{ schemeId: PQSchemeId; publicKey: Uint8Array }> => {
-        // Resolved through the hook's own `resolveSeedKey` first, purely for
-        // the side effects the pure resolver has no business owning: the
-        // expiry sweep in `getKey`, and `KeyNotFoundError` for an id that
-        // isn't in the reactive snapshot at all.
-        resolveSeedKey(keyPairId)
-        // One snapshot for both halves of the decision. The pre-extraction
-        // code read the seed off the reactive list and the child off the live
-        // store, so a key removed between the two reads could resolve against
-        // a seed that no longer existed.
-        return resolvePQSigningInfo(getKeystoreStore().state.keys, keyPairId)
-    }
-
-    const hasSeedWithEntropy = useCallback((seedKeyId: string): boolean => {
-        const keys = getKeystoreStore().state.keys
-        const seed = keys.find(k => k.id === seedKeyId)
-        if (!seed || !isSeedKey(seed)) return false
-        return entropyChildIdOf(seedKeyId, keys) !== undefined
-    }, [])
-
-    /**
-     * Signs each item with the child key at `childKeyId`.
-     *
-     * Scheme-agnostic on purpose: Ed25519 and Falcon-1024 children are both
-     * keystore-native, so the private material stays sealed and never
-     * reaches JS on the signing path.
-     */
-    const signTransactionsWithKey = async (
-        childKeyId: string,
-        domain: string,
-        encodedTxs: Uint8Array[],
-    ): Promise<Uint8Array[]> => core.signEach(childKeyId, encodedTxs, domain)
-
-    const signDataWithKey = async (
-        childKeyId: string,
-        domain: string,
-        data: Uint8Array[],
-    ): Promise<Uint8Array[]> => core.signEach(childKeyId, data, domain)
-
-    const resolveSeedKey = useCallback(
-        (childKeyId: string): Key => {
-            const parentId = seedIdOf(childKeyId)
-            if (!parentId) {
-                // Caller might have passed a seed id directly — accept it
-                // as a convenience for callers that haven't migrated yet.
-                const direct = getKeyOrThrow(childKeyId)
-                if (isSeedKey(direct)) return direct
-                throw new InvalidKeyError(childKeyId)
-            }
-            return getKeyOrThrow(parentId)
-        },
-        [seedIdOf, getKeyOrThrow],
-    )
-
-    const core = createKmsCore({
-        keyStore: () => keyStore,
-        keys: () => getKeystoreStore().state.keys,
-        checkAccess,
-    })
-
-    /**
-     * Runs `handler` with the mnemonic for the seed that minted `childKeyId`,
-     * passed as a zeroable `Uint16Array` of BIP39 wordlist indices. The phrase
-     * is rebuilt from keystore material (the BIP39 entropy secret-key, or the
-     * algo25 seed) only for the duration of this call; the intermediate byte
-     * buffers and the index buffer are all zeroed in `finally`.
-     *
-     * Indices (not `string[]`) are the currency here so the secret retained
-     * across the handler's work — which may be async and PIN-gated — is a
-     * buffer we can actually scrub, and holds opaque numbers rather than the
-     * dictionary words a memory scanner could grep for. Handlers materialize
-     * individual words via `mnemonicIndexToWord` only at the point of use.
-     */
-    const executeWithMnemonic = async <T>(
-        childKeyId: string,
-        domain: string,
-        handler: ExecuteWithMnemonicHandler<T>,
-    ): Promise<T> => {
-        const seedKey = resolveSeedKey(childKeyId)
-        checkAccess(seedKey, domain)
-        const scheme = seedSchemeOf(seedKey)
-        if (!scheme) throw new InvalidKeyError(seedKey.id)
-
-        const runWithIndices = async (indices: Uint16Array): Promise<T> => {
-            try {
-                return await handler(indices)
-            } finally {
-                zeroBytes(indices)
-            }
-        }
-
-        if (scheme === SeedScheme.Bip39) {
-            // The HD entropy lives in its own `secret-key` child (located by
-            // metadata, not a derived id), so the seed's XHD root is never
-            // exported just to recover the phrase. entropy → indices directly:
-            // the phrase is never a string on the heap.
-            let indices: Nullable<Uint16Array> = null
-            try {
-                indices = await core.withSeedEntropy(
-                    seedKey.id,
-                    domain,
-                    entropy => handOffSecret(entropyToIndices(entropy)),
-                )
-            } catch (error) {
-                throw new MissingEntropyError(
-                    seedKey.id,
-                    error instanceof Error ? error : undefined,
-                )
-            }
-            if (!indices) throw new MissingEntropyError(seedKey.id)
-            return runWithIndices(indices)
-        }
-
-        // algo25 / quantum: the phrase derives from the seed's own
-        // private-key bytes — both schemes share the 25-word format
-        // (24 data words + 1 checksum over 32 bytes of entropy).
-        return withExportedKey(seedKey.id, domain, async seedData => {
-            if (!seedData.privateKey) {
-                throw new KeyManagementError('Seed has no private key bytes')
-            }
-            const seedBytes = new Uint8Array(seedData.privateKey)
-            let indices: Uint16Array
-            try {
-                indices = algo25SeedToIndices(seedBytes)
-            } finally {
-                zeroBytes(seedBytes)
-            }
-            return runWithIndices(handOffSecret(indices))
-        })
-    }
-
-    /**
-     * Re-saves a Universal Wallet's entropy from the phrase the user typed, for
-     * a wallet whose record is missing or unreadable ({@link MissingEntropyError}).
-     * The phrase is accepted only if it reproduces the stored XHD root byte for
-     * byte. `mnemonicIndices` stay the caller's to zero.
-     */
-    const restoreHDEntropy = async (
-        childKeyId: string,
-        domain: string,
-        mnemonicIndices: Uint16Array,
-    ): Promise<void> => {
-        const seedKey = resolveSeedKey(childKeyId)
-        checkAccess(seedKey, domain)
-        if (seedSchemeOf(seedKey) !== SeedScheme.Bip39) {
-            throw new InvalidKeyError(seedKey.id)
-        }
-        // A mistyped phrase fails its checksum; to the user that is the same
-        // as a phrase from another wallet.
-        if (!isValidBip39Indices(mnemonicIndices)) {
-            throw new PassphraseMismatchError(seedKey.id)
-        }
-
-        const { rootKey, entropy } = await prepareHDMasterKey({
-            mnemonicIndices,
-        })
-        try {
-            const isSameWallet = await withExportedKey(
-                seedKey.id,
-                domain,
-                seedData => {
-                    if (!seedData.privateKey) return false
-                    const stored = new Uint8Array(seedData.privateKey)
-                    try {
-                        return equalBytes(stored, rootKey)
-                    } finally {
-                        zeroBytes(stored)
-                    }
-                },
-            )
-            if (!isSameWallet) throw new PassphraseMismatchError(seedKey.id)
-
-            // Rewriting an unreadable record in place keeps the passkey main
-            // key, which is parented on that id, attached to the wallet.
-            const entropyId =
-                entropyChildIdOf(seedKey.id, getKeystoreStore().state.keys) ??
-                generateOrderedUniqueId()
-            await commitSecret({
-                id: entropyId,
-                bytes: entropy,
-                metadata: entropyChildMetadata(seedKey.id),
-            })
-            const isReadBack = await core.withSeedEntropy(
-                seedKey.id,
-                domain,
-                stored => equalBytes(stored, entropy),
-            )
-            if (!isReadBack) {
-                throw new MissingEntropyError(seedKey.id)
-            }
-        } finally {
-            zeroBytes(rootKey, entropy)
-        }
-
-        await mintPasskeyMainKey(seedKey.id)
-    }
-
     return {
-        keys: seeds,
-        seedIdOf,
+        ...lookups,
         removeKeyAndChildren,
-        deleteKey,
-        getKey,
-        getKeyOrThrow,
-        hasSeedWithEntropy,
-        createAlgo25Key,
-        createQuantumKey,
-        createHDWalletKey,
-        persistHDMasterKey,
-        mintPasskeyMainKey,
-        getQuantumPublicKey,
-        getPQSigningInfo,
-        withExportedKey,
-        signTransactionsWithKey,
-        signDataWithKey,
-        executeWithMnemonic,
-        restoreHDEntropy,
-        deriveSecp256k1Child: core.deriveSecp256k1Child,
-        importSecp256k1Key: core.importSecp256k1Key,
-        exportSecp256k1Key: core.exportSecp256k1Key,
-        signSecp256k1Digest: core.signSecp256k1Digest,
+        createAlgo25Key: kmsCore.createAlgo25Key,
+        createHDWalletKey: kmsCore.createHDWalletKey,
+        createQuantumKey: kmsCore.createQuantumKey,
+        deleteKey: kmsCore.deleteKey,
+        deriveSecp256k1Child: kmsCore.deriveSecp256k1Child,
+        executeWithMnemonic: kmsCore.executeWithMnemonic,
+        exportSecp256k1Key: kmsCore.exportSecp256k1Key,
+        getPQSigningInfo: kmsCore.getPQSigningInfo,
+        getQuantumPublicKey: kmsCore.getQuantumPublicKey,
+        hasSeedWithEntropy: kmsCore.hasSeedWithEntropy,
+        importSecp256k1Key: kmsCore.importSecp256k1Key,
+        mintPasskeyMainKey: kmsCore.mintPasskeyMainKey,
+        persistHDMasterKey: kmsCore.persistHDMasterKey,
+        restoreHDEntropy: kmsCore.restoreHDEntropy,
+        signDataWithKey: kmsCore.signDataWithKey,
+        signSecp256k1Digest: kmsCore.signSecp256k1Digest,
+        signTransactionsWithKey: kmsCore.signTransactionsWithKey,
+        withExportedKey: kmsCore.withExportedKey,
     }
 }
 

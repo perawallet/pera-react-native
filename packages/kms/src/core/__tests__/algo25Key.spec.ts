@@ -10,10 +10,9 @@
  limitations under the License
  */
 
-// @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
 import nacl from 'tweetnacl'
+import type { KeyStoreAPI } from '@algorandfoundation/keystore-core'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 const mockIndicesToAlgo25Seed = vi.fn()
@@ -27,15 +26,11 @@ const mockKeyStoreImport = vi.fn()
 const mockKeyStoreGenerate = vi.fn()
 const mockKeyStoreRemove = vi.fn()
 
-vi.mock('../useKMSServices', () => ({
-    useKMSService: () => ({
-        keyStore: {
-            import: (...args: any[]) => mockKeyStoreImport(...args),
-            generate: (...args: any[]) => mockKeyStoreGenerate(...args),
-            remove: (...args: any[]) => mockKeyStoreRemove(...args),
-        },
-    }),
-}))
+const keyStore = {
+    import: mockKeyStoreImport,
+    generate: mockKeyStoreGenerate,
+    remove: mockKeyStoreRemove,
+} as unknown as KeyStoreAPI
 
 // Hoisted: `@perawallet/wallet-core-shared` is imported before this module's
 // const declarations would otherwise run.
@@ -51,14 +46,14 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     }
 })
 
-import { useAlgo25, type Algo25KeyResult } from '../useAlgo25'
+import { createAlgo25Key, type Algo25KeyResult } from '../algo25Key'
 import { algo25SignKeyId } from '../../models'
 import { SeedScheme } from '../../constants'
 
 // The codec is mocked, so any 25-entry buffer will do.
 const TEST_INDICES = new Uint16Array(25)
 
-describe('useAlgo25', () => {
+describe('algo25Key', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockKeyStoreImport.mockResolvedValue('my-key')
@@ -74,15 +69,11 @@ describe('useAlgo25', () => {
                 nacl.sign.keyPair.fromSeed(fakeSeed).publicKey,
             )
 
-            const { result } = renderHook(() => useAlgo25())
-
             let keyResult: Optional<Algo25KeyResult>
-            await act(async () => {
-                keyResult = await result.current.createAlgo25Key({
+            keyResult = await createAlgo25Key(keyStore, {
                     id: 'my-key',
                     mnemonicIndices: TEST_INDICES,
                 })
-            })
 
             expect(Array.from(keyResult!.publicKey)).toEqual(expectedPublicKey)
             expect(keyResult!.seedKey.id).toBe('my-key')
@@ -114,13 +105,10 @@ describe('useAlgo25', () => {
                 },
             )
 
-            const { result } = renderHook(() => useAlgo25())
-            await act(async () => {
-                await result.current.createAlgo25Key({
+            await createAlgo25Key(keyStore, {
                     id: 'my-key',
                     mnemonicIndices: TEST_INDICES,
                 })
-            })
 
             // Two imports: the seed, then its Ed25519 signing child.
             expect(mockKeyStoreImport).toHaveBeenCalledTimes(2)
@@ -162,13 +150,10 @@ describe('useAlgo25', () => {
                 return data.id
             })
 
-            const { result } = renderHook(() => useAlgo25())
-            await act(async () => {
-                await result.current.createAlgo25Key({
+            await createAlgo25Key(keyStore, {
                     id: 'my-key',
                     mnemonicIndices: TEST_INDICES,
                 })
-            })
 
             const child = seen.find(d => d.id === algo25SignKeyId('my-key'))
             expect(child).toMatchObject({
@@ -187,13 +172,10 @@ describe('useAlgo25', () => {
             mockIndicesToAlgo25Seed.mockReturnValue(new Uint8Array(32).fill(7))
             const fromSeedSpy = vi.spyOn(nacl.sign.keyPair, 'fromSeed')
 
-            const { result } = renderHook(() => useAlgo25())
-            await act(async () => {
-                await result.current.createAlgo25Key({
+            await createAlgo25Key(keyStore, {
                     id: 'my-key',
                     mnemonicIndices: TEST_INDICES,
                 })
-            })
 
             // The secretKey carries the seed in its first 32 bytes, so an
             // orphaned one leaves recovery material on the heap after
@@ -215,14 +197,11 @@ describe('useAlgo25', () => {
                 .mockRejectedValueOnce(new Error('boom'))
             const fromSeedSpy = vi.spyOn(nacl.sign.keyPair, 'fromSeed')
 
-            const { result } = renderHook(() => useAlgo25())
             await expect(
-                act(async () => {
-                    await result.current.createAlgo25Key({
+                createAlgo25Key(keyStore, {
                         id: 'my-key',
                         mnemonicIndices: TEST_INDICES,
-                    })
-                }),
+                    }),
             ).rejects.toThrow('boom')
 
             for (const call of fromSeedSpy.mock.results) {
@@ -237,13 +216,10 @@ describe('useAlgo25', () => {
         test('does not mint the sign child through generate', async () => {
             mockIndicesToAlgo25Seed.mockReturnValue(new Uint8Array(32).fill(1))
 
-            const { result } = renderHook(() => useAlgo25())
-            await act(async () => {
-                await result.current.createAlgo25Key({
+            await createAlgo25Key(keyStore, {
                     id: 'my-key',
                     mnemonicIndices: TEST_INDICES,
                 })
-            })
 
             // canary.14's `generateEd25519` ignores `parentKeyId` and mints a
             // random keypair, silently decoupling the key from the address.
@@ -252,13 +228,10 @@ describe('useAlgo25', () => {
 
         test('generates a uuid id when not provided', async () => {
             mockIndicesToAlgo25Seed.mockReturnValue(new Uint8Array(32))
-            const { result } = renderHook(() => useAlgo25())
             let keyResult: Optional<Algo25KeyResult>
-            await act(async () => {
-                keyResult = await result.current.createAlgo25Key({
+            keyResult = await createAlgo25Key(keyStore, {
                     mnemonicIndices: TEST_INDICES,
                 })
-            })
             expect(keyResult!.seedKey.id).toBe('mock-uuid-v7')
         })
 
@@ -269,14 +242,11 @@ describe('useAlgo25', () => {
                 .mockResolvedValueOnce('my-key')
                 .mockRejectedValueOnce(new Error('boom'))
 
-            const { result } = renderHook(() => useAlgo25())
             await expect(
-                act(async () => {
-                    await result.current.createAlgo25Key({
+                createAlgo25Key(keyStore, {
                         id: 'my-key',
                         mnemonicIndices: TEST_INDICES,
-                    })
-                }),
+                    }),
             ).rejects.toThrow('boom')
 
             expect(mockKeyStoreRemove).toHaveBeenCalledWith('my-key')
@@ -288,14 +258,11 @@ describe('useAlgo25', () => {
                 .mockResolvedValueOnce('my-key')
                 .mockRejectedValueOnce(new Error('keystore rejected'))
 
-            const { result } = renderHook(() => useAlgo25())
             await expect(
-                act(async () => {
-                    await result.current.createAlgo25Key({
+                createAlgo25Key(keyStore, {
                         id: 'my-key',
                         mnemonicIndices: TEST_INDICES,
-                    })
-                }),
+                    }),
             ).rejects.toThrow('keystore rejected')
 
             expect(mockLoggerError).toHaveBeenCalledWith(
@@ -310,14 +277,11 @@ describe('useAlgo25', () => {
                 new Error('keystore rejected'),
             )
 
-            const { result } = renderHook(() => useAlgo25())
             await expect(
-                act(async () => {
-                    await result.current.createAlgo25Key({
+                createAlgo25Key(keyStore, {
                         id: 'my-key',
                         mnemonicIndices: TEST_INDICES,
-                    })
-                }),
+                    }),
             ).rejects.toThrow('keystore rejected')
 
             expect(mockLoggerError).toHaveBeenCalledWith(
@@ -331,13 +295,10 @@ describe('useAlgo25', () => {
                 throw new Error('not a mnemonic')
             })
 
-            const { result } = renderHook(() => useAlgo25())
             await expect(
-                act(async () => {
-                    await result.current.createAlgo25Key({
+                createAlgo25Key(keyStore, {
                         mnemonicIndices: TEST_INDICES,
-                    })
-                }),
+                    }),
             ).rejects.toThrow()
 
             expect(mockLoggerError).toHaveBeenCalledWith(

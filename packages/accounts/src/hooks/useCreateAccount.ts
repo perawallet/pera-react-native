@@ -106,9 +106,6 @@ export const useCreateAccount = (scope: ChainScope) => {
 
     // Pure derivation primitive: given a seed that's already in the keystore,
     // derive the child at (account, keyIndex) and build the WalletAccount.
-    // Skips `getKey()` so it's safe to call right after `createHDWalletKey`
-    // in the same React tick — the keystore snapshot from `useKeystoreKeys`
-    // would still be stale, but `kmsCore` reads the live store.
     const buildHdWalletAccountForSeed = async ({
         seedKeyId,
         account,
