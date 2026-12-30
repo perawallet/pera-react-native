@@ -10,6 +10,9 @@
  limitations under the License
  */
 
+export * from './cases'
 export * from './diff'
+export * from './fixtures'
 export * from './keystore'
 export * from './rejection'
+export * from './suite'
