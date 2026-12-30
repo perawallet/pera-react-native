@@ -35,6 +35,8 @@ export const EditContactScreen = () => {
         isAddressInputVisible,
         rawAddressInput,
         isAddressInputInvalid,
+        isCheckingName,
+        isNameLookupFailed,
         pendingReplacement,
         imageUri,
         nameResolution,
@@ -57,7 +59,7 @@ export const EditContactScreen = () => {
                 variant='linkPositive'
                 title={t('contacts.edit_contact.done')}
                 onPress={() => void handleSubmit(save)()}
-                isDisabled={!isValid}
+                isDisabled={!isValid || isCheckingName}
                 paddingStyle='none'
                 testID='edit_contact_done_button'
             />
@@ -127,6 +129,7 @@ export const EditContactScreen = () => {
                         rawInput={rawAddressInput}
                         isInputInvalid={isAddressInputInvalid}
                         isResolvingName={nameResolution.isNameResolving}
+                        isNameLookupFailed={isNameLookupFailed}
                         pendingReplacement={pendingReplacement}
                         onShowInput={showAddressInput}
                         onInputChange={onAddressInputChange}

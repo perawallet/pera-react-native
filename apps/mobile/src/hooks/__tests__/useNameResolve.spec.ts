@@ -54,9 +54,14 @@ const ENS_ADDRESS = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
 const FIXTURE_ADDRESS = `fx${'a'.repeat(40)}`
 const CHAIN_IDS = ['algorand', 'base', 'ethereum'] as never
 
-const mockSearch = (data?: { name: string; address: string }) => {
+const mockSearch = (
+    data?: { name: string; address: string },
+    { isError = false } = {},
+) => {
     vi.mocked(useNameResolutionQuery).mockReturnValue({
         data,
+        scope: data && { chainId: 'algorand', networkId: network.id },
+        isError,
         isLoading: false,
     } as unknown as ReturnType<typeof useNameResolutionQuery>)
 }
@@ -177,6 +182,8 @@ describe('useNameResolve', () => {
                 isNameResolved: false,
                 isNameResolving,
                 resolvedName: undefined,
+                resolvedScope: undefined,
+                isNameLookupFailed: false,
             })
         },
     )
@@ -200,5 +207,29 @@ describe('useNameResolve', () => {
 
         expect(result.current.isNameResolved).toBe(false)
         expect(result.current.resolvedAddress).toBe('')
+    })
+
+    it('says which scope the address was searched on', () => {
+        mockSearch({ name: 'alice.algo', address: NFD_ADDRESS })
+
+        const { result } = renderHook(() =>
+            useNameResolve('alice.algo', CHAIN_IDS),
+        )
+
+        expect(result.current.resolvedScope).toEqual({
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
+    })
+
+    it('tells a failed lookup apart from a name that resolves to nothing', () => {
+        mockSearch(undefined, { isError: true })
+
+        const { result } = renderHook(() =>
+            useNameResolve('alice.algo', CHAIN_IDS),
+        )
+
+        expect(result.current.isNameLookupFailed).toBe(true)
+        expect(result.current.isNameResolved).toBe(false)
     })
 })

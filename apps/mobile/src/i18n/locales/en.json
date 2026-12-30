@@ -410,6 +410,8 @@
         "ens_results": "ENS",
         "name_resolving": "Resolving name...",
         "name_resolved": "Resolved from {{name}}",
+        "name_expired_save_body": "An expired name can change hands, so Pera won't add its address. Ask the owner for their address.",
+        "name_lookup_failed": "Couldn't look up this name. Check your connection and try again, or paste the address directly.",
         "wrong_network": {
             "title": {
                 "algorand": "This is an Algorand address",

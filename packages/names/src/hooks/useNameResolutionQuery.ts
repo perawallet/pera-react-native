@@ -15,16 +15,24 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapabilityCheck } from '@perawallet/wallet-core-chain-shared'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { nameSearchQueryOptions } from './nameSearchQuery'
+import { isSameName } from '../chain-adapter'
 import type { NameSearchResult } from '../models'
 
 export type UseNameResolutionQueryResult = {
     data: Optional<NameSearchResult>
     isLoading: boolean
+    /** The scope `data` was searched on. */
+    scope: Optional<ChainScope>
+    /** No result for the asked name, and a search failed or is paused offline. */
+    isError: boolean
+    /** Searches again where a search failed. */
+    retry: () => void
 }
 
 /**
  * Searches `name` on each scope with the `nameService` capability and returns
- * the first result of the first scope that has one.
+ * the result for that very name from any of them. A search is not limited to
+ * the name asked for, so without one it returns the first result there is.
  */
 export const useNameResolutionQuery = (
     scopes: readonly ChainScope[],
@@ -49,8 +57,28 @@ export const useNameResolutionQuery = (
         })),
     })
 
+    const matches = scopes.flatMap((scope, index) =>
+        (results[index].data ?? []).map(data => ({ scope, data })),
+    )
+    const exactMatch = matches.find(({ scope, data }) =>
+        isSameName(scope, data.name, name),
+    )
+    const match = exactMatch ?? matches.at(0)
+
     return {
-        data: results.find(query => query.data?.length)?.data?.at(0),
+        data: match?.data,
+        scope: match?.scope,
         isLoading: results.some(query => query.isLoading),
+        isError:
+            isEnabled &&
+            !exactMatch &&
+            results.some(
+                query => query.isError || query.fetchStatus === 'paused',
+            ),
+        retry: () => {
+            for (const query of results) {
+                if (query.isError) void query.refetch()
+            }
+        },
     }
 }

@@ -42,13 +42,18 @@ type UseNameResolveResult = {
     isNameResolving: boolean
     /** The matching name, if one was resolved. */
     resolvedName: Optional<string>
+    /** The scope the address was searched on, to check it against. */
+    resolvedScope: Optional<ChainScope>
+    /** The search itself failed, so nothing is known about the name. */
+    isNameLookupFailed: boolean
+    retryNameLookup: () => void
 }
 
 /**
  * Resolves a typed name through Pera's backend, one search per name service:
  * on the scope of the chain `preferDefaultChain` picks among the `chainIds`
  * that share it. Nothing here reads a node, so the address is the backend's
- * word; only a send checks it on-chain.
+ * word until the caller checks it on-chain.
  */
 export const useNameResolve = (
     input: string,
@@ -79,7 +84,7 @@ export const useNameResolve = (
         })
     }, [capableScopes])
 
-    const { data, isLoading } = useNameResolutionQuery(
+    const { data, scope, isLoading, isError, retry } = useNameResolutionQuery(
         searchScopes,
         debouncedInput,
         {
@@ -100,5 +105,8 @@ export const useNameResolve = (
         isNameResolved: !isDirectAddress && !!match,
         isNameResolving,
         resolvedName: match?.name,
+        resolvedScope: match ? scope : undefined,
+        isNameLookupFailed: isSettled && isError,
+        retryNameLookup: retry,
     }
 }

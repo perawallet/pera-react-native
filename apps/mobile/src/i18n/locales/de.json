@@ -410,6 +410,8 @@
         "ens_results": "ENS",
         "name_resolving": "Name wird aufgelöst...",
         "name_resolved": "Aufgelöst von {{name}}",
+        "name_expired_save_body": "Ein abgelaufener Name kann den Besitzer wechseln, daher fügt Pera seine Adresse nicht hinzu. Frage den Inhaber nach seiner Adresse.",
+        "name_lookup_failed": "Dieser Name konnte nicht nachgeschlagen werden. Prüfe deine Verbindung und versuche es erneut oder füge die Adresse direkt ein.",
         "wrong_network": {
             "title": {
                 "algorand": "Das ist eine Algorand-Adresse",

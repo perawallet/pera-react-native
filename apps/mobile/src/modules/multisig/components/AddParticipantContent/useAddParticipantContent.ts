@@ -30,7 +30,9 @@ import {
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
+import { useNameVerification } from '@hooks/useNameVerification'
 import { useToast } from '@hooks/useToast'
+import { NAME_EXPIRED_SAVE_COPY } from '@utils/nameServiceCopy'
 import { signsWithParticipantScheme } from '../../utils/participantEligibility'
 
 /**
@@ -46,10 +48,16 @@ export type AddParticipantResult = {
 export type UseAddParticipantContentResult = {
     handleSelected: (address: string, nfdName?: string) => void
     dismiss: () => void
+    /** A picked name's address is being checked on-chain. */
+    isVerifyingName: boolean
 }
 
 export type UseAddParticipantContentParams = {
     scope: ChainScope
+}
+
+type PendingParticipant = AddParticipantResult & {
+    networkId: ChainScope['networkId']
 }
 
 export const useAddParticipantContent = ({
@@ -58,9 +66,17 @@ export const useAddParticipantContent = ({
     const { t } = useLanguage()
     const { errorToast } = useToast()
     const accounts = useAllAccounts()
-    const [selectedAddress, setSelectedAddress] = useState('')
-    const [selectedNfdName, setSelectedNfdName] = useState<Optional<string>>()
-    const { resolve, dismiss } = useBottomSheetResult<AddParticipantResult>()
+    // An external address waiting on the shared-account check.
+    const [pendingPick, setPendingPick] =
+        useState<Optional<PendingParticipant>>()
+    const selectedAddress = pendingPick?.address ?? ''
+    const {
+        resolve,
+        dismiss: dismissSheet,
+        isOpen,
+    } = useBottomSheetResult<AddParticipantResult>()
+    const { verifyName, isVerifyingName, cancelNameVerification } =
+        useNameVerification(scope, { expiredCopy: NAME_EXPIRED_SAVE_COPY })
 
     const isLocalAccount = useMemo(
         () =>
@@ -103,50 +119,57 @@ export const useAddParticipantContent = ({
     )
 
     useEffect(() => {
-        if (!selectedAddress || multisigCheck.isFetching) return
+        if (!pendingPick) return
+        if (pendingPick.networkId !== scope.networkId) {
+            setPendingPick(undefined)
+            return
+        }
+        if (multisigCheck.isFetching) return
 
         if (multisigCheck.data?.isMultisig) {
             showValidationError(new ParticipantIsMultisigError())
-            setSelectedAddress('')
-            setSelectedNfdName(undefined)
+            setPendingPick(undefined)
             return
         }
 
         if (
             !multisigChainAdapters
                 .get(scope.chainId)
-                .acceptsParticipantAddress(selectedAddress)
+                .acceptsParticipantAddress(pendingPick.address)
         ) {
             showValidationError(new ParticipantSchemeUnsupportedError())
-            setSelectedAddress('')
-            setSelectedNfdName(undefined)
+            setPendingPick(undefined)
             return
         }
 
         if (!multisigCheck.isSuccess) {
             errorToast(t('common.error.title'), t('common.error.body'))
-            setSelectedAddress('')
-            setSelectedNfdName(undefined)
+            setPendingPick(undefined)
             return
         }
 
-        resolve({ address: selectedAddress, nfdName: selectedNfdName })
-        setSelectedAddress('')
-        setSelectedNfdName(undefined)
+        if (isOpen()) {
+            resolve({
+                address: pendingPick.address,
+                nfdName: pendingPick.nfdName,
+            })
+        }
+        setPendingPick(undefined)
     }, [
-        selectedAddress,
-        selectedNfdName,
+        pendingPick,
         multisigCheck.data?.isMultisig,
         multisigCheck.isFetching,
         multisigCheck.isSuccess,
         errorToast,
         t,
         scope.chainId,
+        scope.networkId,
+        isOpen,
         resolve,
         showValidationError,
     ])
 
-    const handleSelected = useCallback(
+    const selectAddress = useCallback(
         (address: string, nfdName?: string) => {
             const localAccount = findAccountByAddressOn(
                 accounts,
@@ -173,17 +196,48 @@ export const useAddParticipantContent = ({
                     )
                     return
                 }
-                resolve({ address, nfdName })
+                if (isOpen()) resolve({ address, nfdName })
                 return
             }
             // Contacts are only saved addresses — their account type is
             // unknown, so they need the same remote validation as any other
             // external address.
-            setSelectedAddress(address)
-            setSelectedNfdName(nfdName)
+            setPendingPick({ address, nfdName, networkId: scope.networkId })
         },
-        [accounts, scope.chainId, resolve, showValidationError, errorToast, t],
+        [
+            accounts,
+            scope.chainId,
+            scope.networkId,
+            isOpen,
+            resolve,
+            showValidationError,
+            errorToast,
+            t,
+        ],
     )
 
-    return { handleSelected, dismiss }
+    const handleSelected = useCallback(
+        (address: string, nfdName?: string) => {
+            setPendingPick(undefined)
+            // A name's address is the backend's word until the chain agrees.
+            // An empty name is still a search result, so it's checked too.
+            if (nfdName !== undefined) {
+                void verifyName(nfdName, address).then(isVerified => {
+                    if (isVerified) selectAddress(address, nfdName)
+                })
+                return
+            }
+            cancelNameVerification()
+            selectAddress(address)
+        },
+        [verifyName, cancelNameVerification, selectAddress],
+    )
+
+    const dismiss = useCallback(() => {
+        cancelNameVerification()
+        setPendingPick(undefined)
+        dismissSheet()
+    }, [cancelNameVerification, dismissSheet])
+
+    return { handleSelected, dismiss, isVerifyingName }
 }

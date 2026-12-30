@@ -33,6 +33,7 @@ export type ContactAddressFieldsProps = {
     rawInput: string
     isInputInvalid: boolean
     isResolvingName: boolean
+    isNameLookupFailed: boolean
     pendingReplacement: Optional<AddressFamilyMatch>
     onShowInput: () => void
     onInputChange: (text: string) => void
@@ -47,6 +48,7 @@ export const ContactAddressFields = ({
     rawInput,
     isInputInvalid,
     isResolvingName,
+    isNameLookupFailed,
     pendingReplacement,
     onShowInput,
     onInputChange,
@@ -64,6 +66,12 @@ export const ContactAddressFields = ({
             confirmReplacement: onConfirmReplacement,
             cancelReplacement: onCancelReplacement,
         })
+    let inputError: Optional<string>
+    if (isNameLookupFailed) {
+        inputError = t('address_entry.name_lookup_failed')
+    } else if (isInputInvalid) {
+        inputError = t('contacts.edit_contact.invalid_address')
+    }
 
     return (
         <PWView style={styles.container}>
@@ -113,11 +121,7 @@ export const ContactAddressFields = ({
                         label={t('contacts.edit_contact.address_label')}
                         value={rawInput}
                         onChangeText={onInputChange}
-                        errorMessage={
-                            isInputInvalid
-                                ? t('contacts.edit_contact.invalid_address')
-                                : undefined
-                        }
+                        errorMessage={inputError}
                         testID='contact_address_input'
                     />
                     {isResolvingName ? (

@@ -54,6 +54,7 @@ describe('useDappDetailsSheet', () => {
         vi.mocked(useBottomSheetResult).mockReturnValue({
             resolve,
             dismiss: vi.fn(),
+            isOpen: () => true,
         })
         vi.mocked(useOpenDapp).mockReturnValue({
             openDapp,

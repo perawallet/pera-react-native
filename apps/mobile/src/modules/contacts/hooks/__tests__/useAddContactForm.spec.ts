@@ -198,4 +198,18 @@ describe('useAddContactForm', () => {
         expect(setSelectedContactMock).toHaveBeenCalledWith(null)
         expect(goBackMock).toHaveBeenCalled()
     })
+
+    it('saves once when the button is tapped twice', () => {
+        formState.isValid = true
+        const { result } = renderHook(() => useAddContactForm())
+        const data = { name: 'Bob', addresses: { algorand: 'B' } }
+
+        act(() => {
+            result.current.save(data)
+            result.current.save(data)
+        })
+
+        expect(addContactMock).toHaveBeenCalledOnce()
+        expect(goBackMock).toHaveBeenCalledOnce()
+    })
 })

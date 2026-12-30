@@ -14,6 +14,7 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { PWText, PWToolbar, PWTouchableIcon, PWView } from '@components/core'
 import { AddressSearchView } from '@components/AddressSearchView'
+import { LoadingView } from '@components/LoadingView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAddParticipantContent } from './useAddParticipantContent'
 import { useStyles } from './styles'
@@ -29,7 +30,8 @@ export const AddParticipantContent = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const scope = useSelectedScope(chainId)
-    const { handleSelected, dismiss } = useAddParticipantContent({ scope })
+    const { handleSelected, dismiss, isVerifyingName } =
+        useAddParticipantContent({ scope })
 
     return (
         <PWView style={styles.container}>
@@ -54,17 +56,21 @@ export const AddParticipantContent = ({
                 }
                 paddingStyle='dense'
             />
-            <AddressSearchView
-                onSelected={handleSelected}
-                scope={scope}
-                accountFilter={account =>
-                    canBeMultisigParticipant(account, chainId)
-                }
-                showAllContactsWhenEmpty
-                inBottomSheet
-                showAddIcon
-                showAccountBalance
-            />
+            {isVerifyingName ? (
+                <LoadingView variant='circle' />
+            ) : (
+                <AddressSearchView
+                    onSelected={handleSelected}
+                    scope={scope}
+                    accountFilter={account =>
+                        canBeMultisigParticipant(account, chainId)
+                    }
+                    showAllContactsWhenEmpty
+                    inBottomSheet
+                    showAddIcon
+                    showAccountBalance
+                />
+            )}
         </PWView>
     )
 }

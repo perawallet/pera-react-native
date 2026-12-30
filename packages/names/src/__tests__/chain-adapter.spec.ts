@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
 import {
+    isSameName,
     nameServiceAdapterFor,
     nameServiceChainAdapters,
 } from '../chain-adapter'
@@ -48,5 +49,34 @@ describe('nameServiceAdapterFor', () => {
                 networkId: 'mainnet',
             } as const),
         ).toThrow('No name service adapter is registered for chain "algorand"')
+    })
+})
+
+describe('isSameName', () => {
+    const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
+    beforeEach(() => {
+        nameServiceChainAdapters.reset()
+    })
+
+    it('ignores case where the service has no normal form of its own', () => {
+        nameServiceChainAdapters.register(fakeNameServiceAdapter())
+
+        expect(isSameName(SCOPE, 'Alice.ALGO', 'alice.algo')).toBe(true)
+        expect(isSameName(SCOPE, 'alice.algo', 'alice2.algo')).toBe(false)
+    })
+
+    it("compares the service's normal forms, and never matches a refused name", () => {
+        nameServiceChainAdapters.register(
+            fakeNameServiceAdapter({
+                normalizeName: name =>
+                    name.startsWith('!')
+                        ? undefined
+                        : name.replace('-', '').toLowerCase(),
+            }),
+        )
+
+        expect(isSameName(SCOPE, 'Al-ice.eth', 'alice.eth')).toBe(true)
+        expect(isSameName(SCOPE, '!alice.eth', '!alice.eth')).toBe(false)
     })
 })

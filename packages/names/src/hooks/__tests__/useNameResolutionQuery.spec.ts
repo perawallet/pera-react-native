@@ -12,10 +12,16 @@
 
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import {
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from '@tanstack/react-query'
 import React from 'react'
 import { useNameResolutionQuery } from '../useNameResolutionQuery'
+import { nameServiceChainAdapters } from '../../chain-adapter'
+import { fakeNameServiceAdapter } from '../../__tests__/fakeNameServiceAdapter'
 
 const ALGORAND = { chainId: 'algorand', networkId: 'mainnet' } as const
 const ETHEREUM = { chainId: 'ethereum', networkId: 'mainnet' } as const
@@ -48,6 +54,12 @@ describe('useNameResolutionQuery', () => {
         })
         vi.clearAllMocks()
         capable.chainIds = new Set(['algorand', 'ethereum'])
+        nameServiceChainAdapters.reset()
+        nameServiceChainAdapters.register(fakeNameServiceAdapter())
+        nameServiceChainAdapters.register(
+            fakeNameServiceAdapter({ chainId: 'ethereum', service: 'ens' }),
+        )
+        onlineManager.setOnline(true)
     })
 
     const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -133,5 +145,112 @@ describe('useNameResolutionQuery', () => {
         )
 
         expect(mockFetchNameSearch).not.toHaveBeenCalled()
+    })
+
+    it('takes the asked name over an earlier result, on whichever scope has it', async () => {
+        mockFetchNameSearch.mockImplementation(({ scope }) =>
+            Promise.resolve(
+                scope.chainId === 'algorand'
+                    ? [result('alice.algo.xyz', 'OTHER')]
+                    : [result('alice.algox', 'X'), result('Alice.Algo', '0x1')],
+            ),
+        )
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND, ETHEREUM], 'alice.algo'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.data?.address).toBe('0x1'))
+        expect(hook.current.scope).toBe(ETHEREUM)
+    })
+
+    it('reports the scope of the match it falls back to', async () => {
+        mockFetchNameSearch.mockImplementation(({ scope }) =>
+            Promise.resolve(
+                scope.chainId === 'ethereum' ? [result('b.eth', '0x1')] : [],
+            ),
+        )
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND, ETHEREUM], 'a.eth'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.scope).toBe(ETHEREUM))
+        expect(hook.current.isError).toBe(false)
+    })
+
+    it('reports a failed search when it left no result', async () => {
+        mockFetchNameSearch.mockRejectedValue(new Error('down'))
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND], 'a.algo'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.isError).toBe(true))
+        expect(hook.current.data).toBeUndefined()
+        expect(hook.current.scope).toBeUndefined()
+    })
+
+    it('searches again for a failed lookup when asked to retry', async () => {
+        mockFetchNameSearch
+            .mockRejectedValueOnce(new Error('down'))
+            .mockResolvedValue([result('a.algo', 'A')])
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND], 'a.algo'),
+            { wrapper },
+        )
+        await waitFor(() => expect(hook.current.isError).toBe(true))
+
+        act(() => hook.current.retry())
+
+        await waitFor(() => expect(hook.current.data?.address).toBe('A'))
+        expect(hook.current.isError).toBe(false)
+    })
+
+    it('reports a search paused offline as failed', async () => {
+        onlineManager.setOnline(false)
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND], 'a.algo'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.isError).toBe(true))
+        expect(hook.current.isLoading).toBe(false)
+    })
+
+    it('reports a failed search when the only answer is for another name', async () => {
+        mockFetchNameSearch.mockImplementation(({ scope }) =>
+            scope.chainId === 'algorand'
+                ? Promise.resolve([result('a.ethx', 'OTHER')])
+                : Promise.reject(new Error('down')),
+        )
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND, ETHEREUM], 'a.eth'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.isError).toBe(true))
+    })
+
+    it('reports no failure when another scope answered', async () => {
+        mockFetchNameSearch.mockImplementation(({ scope }) =>
+            scope.chainId === 'ethereum'
+                ? Promise.resolve([result('a.eth', '0x1')])
+                : Promise.reject(new Error('down')),
+        )
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND, ETHEREUM], 'a.eth'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.data?.address).toBe('0x1'))
+        expect(hook.current.isError).toBe(false)
     })
 })

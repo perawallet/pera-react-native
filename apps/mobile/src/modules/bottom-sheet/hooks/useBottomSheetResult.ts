@@ -18,6 +18,9 @@ import { useBottomSheetStore } from '../store/bottomSheetStore'
 type UseBottomSheetResultHook<T> = {
     resolve: (value: T) => void
     dismiss: () => void
+    /** False once the sheet is on its way out. It stays mounted, and can
+     *  still resolve, until its animation ends. */
+    isOpen: () => boolean
 }
 
 export const useBottomSheetResult = <
@@ -39,5 +42,18 @@ export const useBottomSheetResult = <
     )
     const dismiss = useCallback(() => storeDismiss(id), [storeDismiss, id])
 
-    return useMemo(() => ({ resolve, dismiss }), [resolve, dismiss])
+    const isOpen = useCallback(
+        () =>
+            useBottomSheetStore
+                .getState()
+                .requests.some(
+                    request => request.id === id && request.isVisible,
+                ),
+        [id],
+    )
+
+    return useMemo(
+        () => ({ resolve, dismiss, isOpen }),
+        [resolve, dismiss, isOpen],
+    )
 }
