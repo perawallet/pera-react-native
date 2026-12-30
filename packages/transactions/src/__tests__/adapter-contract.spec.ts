@@ -10,58 +10,64 @@
  limitations under the License
  */
 
-import { Decimal } from 'decimal.js'
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { describe } from 'vitest'
+import { omitOptional } from '@perawallet/wallet-core-chain-fixture/complete'
+import {
+    FIXTURE_NATIVE_ASSET_ID,
+    FIXTURE_TOKEN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureSendFlowAdapter } from '@perawallet/wallet-core-chain-fixture/transactions'
 import { toAssetInboxQuote, type SendFlowChainAdapter } from '../chain-adapter'
 import { sendFlowContractTests } from './adapter-contract'
 
-const isQuote = (quote: object): boolean => 'fee' in quote
-
-const minFeeEstimate: SendFlowChainAdapter['minFeeEstimate'] = minFee => ({
-    assetRef: { chainId: 'algorand', assetId: '0' },
-    presets: [
-        { id: 'only', label: { key: i18nKey('fixture.fee') }, amount: minFee },
-    ],
-    defaultPresetId: 'only',
-})
-
-const adapter: SendFlowChainAdapter = {
-    chainId: 'algorand',
-    buildTransferTxs: async () => [],
-    transactionFee: vi.fn(),
-    minFeeEstimate,
-    assetInbox: {
-        buildSendTxs: async ({ quote }) => {
-            if (!isQuote(quote)) throw new Error('malformed quote')
-            return []
-        },
-        buildClaimTxs: async () => [],
-        buildRejectTxs: async () => [],
-    },
+const scope = fixtureScope('testnet')
+const sender = `fx${'a'.repeat(40)}`
+const receiver = `fx${'b'.repeat(40)}`
+const assetId = FIXTURE_TOKEN_ID
+const inboxLeg = {
+    scope,
+    sender,
+    assetId,
+    shouldClaimNative: false,
+    inboxAddress: null,
+    senderMinFee: 1000n,
 }
+const transfer = { scope, sender, receiver, assetId, amount: 1n }
 
-describe('an adapter with an asset inbox', () => {
-    sendFlowContractTests(() => adapter, {
+describe('an adapter with every optional flow', () => {
+    sendFlowContractTests(() => fixtureSendFlowAdapter, {
         inboxSend: {
-            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
-            sender: 'SENDER',
-            receiver: 'RECEIVER',
-            assetId: '1',
-            amount: 1n,
-            quote: toAssetInboxQuote({ fee: 1 }),
+            ...transfer,
+            quote: toAssetInboxQuote({ fee: '1000' }),
             senderMinFee: 1000n,
+        },
+        inboxSendQuote: toAssetInboxQuote({ fee: '1000' }),
+        inboxClaim: inboxLeg,
+        inboxReject: { ...inboxLeg, assetCreator: receiver },
+        transfer: { ...transfer, assetId: FIXTURE_NATIVE_ASSET_ID },
+        express: { ...transfer, funding: 100n },
+        optIn: { scope, sender, assetId },
+        optOut: { scope, optOuts: [{ sender, assetId }] },
+        delegation: {
+            scope,
+            sourceAddress: sender,
+            authorityAddress: receiver,
+            minFee: 1000n,
         },
     })
 })
 
 describe('a transfer-only adapter', () => {
     sendFlowContractTests(
-        () => ({
-            chainId: 'algorand',
-            buildTransferTxs: async () => [],
-            transactionFee: () => new Decimal(0),
-            minFeeEstimate,
-        }),
-        {},
+        () =>
+            omitOptional<SendFlowChainAdapter>(
+                fixtureSendFlowAdapter,
+                'express',
+                'assetInbox',
+                'assetHolding',
+                'delegation',
+            ),
+        { transfer },
     )
 })

@@ -10,39 +10,21 @@
  limitations under the License
  */
 
-import type { HardwareWalletTransport } from '../types'
-import type { LedgerAppDriver } from '../app-driver'
+import { afterAll, beforeAll, vi } from 'vitest'
+import { fixtureLedgerAppDriver } from '@perawallet/wallet-core-chain-fixture/ledger'
 import { ledgerAppDriverContractTests } from './app-driver-contract'
 
 let failure: unknown
 
-const unused = () => Promise.reject(new Error('not exercised'))
+beforeAll(() =>
+    vi.stubGlobal('fetch', async () => {
+        if (failure) throw failure
+        return Response.json({ major: 1, minor: 0, patch: 0 })
+    }),
+)
+afterAll(() => vi.unstubAllGlobals())
 
-const driver: LedgerAppDriver = {
-    chainId: 'fixture',
-    appName: 'Fixture',
-    open: (transport, classifyError = error => error as never) =>
-        ({
-            getAddress: unused,
-            signTransaction: unused,
-            signMessage: unused,
-            getAppVersion: async () => {
-                if (failure) throw classifyError(failure)
-                return { major: 1, minor: 0, patch: 0 }
-            },
-            ...(transport.on
-                ? {
-                      onDisconnect: listener => {
-                          transport.on?.('disconnect', listener)
-                          return () => transport.off?.('disconnect', listener)
-                      },
-                  }
-                : {}),
-            disconnect: () => transport.close(),
-        }) satisfies HardwareWalletTransport,
-}
-
-ledgerAppDriverContractTests(() => driver, {
+ledgerAppDriverContractTests(() => fixtureLedgerAppDriver, {
     arrangeExchangeFailure: error => {
         failure = error
     },

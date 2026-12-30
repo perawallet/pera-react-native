@@ -41,4 +41,5 @@ addressCodecContractTests(() => fixtureCodec, {
         label: 'rent',
         note: 'march',
     },
+    networkIds: ['mainnet', 'testnet'],
 })

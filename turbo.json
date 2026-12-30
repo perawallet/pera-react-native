@@ -115,7 +115,8 @@
         "src/**/*.spec.ts",
         "src/**/*.spec.tsx",
         "vitest.config.ts",
-        "vitest.setup.ts"
+        "vitest.setup.ts",
+        "$TURBO_ROOT$/packages/chain-fixture/src/**"
       ]
     },
     "test:unit": {
@@ -131,7 +132,8 @@
         "src/**/*.spec.ts",
         "src/**/*.spec.tsx",
         "vitest.config.ts",
-        "vitest.setup.ts"
+        "vitest.setup.ts",
+        "$TURBO_ROOT$/packages/chain-fixture/src/**"
       ]
     },
     "@perawallet/wallet-core-chain-contract#test": {

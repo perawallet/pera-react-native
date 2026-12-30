@@ -10,121 +10,80 @@
  limitations under the License
  */
 
-import { chainAccountOf } from '@perawallet/wallet-core-accounts'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { ReviewerChainAdapter } from '../chain-adapter'
-import type { AnalysisContext, SignableGroup } from '../pipeline/types'
-import { fakeReviewerAdapter } from './fakeReviewerAdapter'
+import {
+    i18nKey,
+    type UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
+import { fixtureCodec } from '@perawallet/wallet-core-chain-contract/testing'
+import {
+    FIXTURE_CHAIN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureCapabilityDefaults } from '@perawallet/wallet-core-chain-fixture/capability-defaults'
+import { fixtureDescriptor } from '@perawallet/wallet-core-chain-fixture/descriptor'
+import { fixtureReviewerAdapter } from '@perawallet/wallet-core-chain-fixture/signing'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import type { SignableGroup } from '../pipeline/types'
 import { reviewerContractTests } from './reviewer-contract'
 
-// A second chain that exists only to pressure-test the contract: its
-// transactions are plain records, it warns about the ones marked risky and
-// about every call it can't read.
-const FIXTURE_CHAIN_ID = 'fixturehex' as ChainId
+const scope = fixtureScope('testnet')
+const WALLET = `fx${'a'.repeat(40)}`
+const STRANGER = `fx${'b'.repeat(40)}`
+const RECIPIENT = `fx${'c'.repeat(40)}`
 
-type FixtureTxn = {
-    sender: string
-    receiver?: string
-    fee: bigint
-    isRisky?: boolean
-    isOpaque?: boolean
-    networkId?: string
-}
+// The bridged reviewer reads the chain's capabilities.
+getProvider().chains.register(fixtureDescriptor, fixtureCapabilityDefaults)
 
-const WALLET = 'fx01'
-
-const txnsOf = (group: SignableGroup): FixtureTxn[] =>
-    group.data.type === 'transactions'
-        ? (group.data.transactions as unknown as FixtureTxn[])
-        : []
-
-const signsFor = (group: SignableGroup, context: AnalysisContext) =>
-    context.accounts.some(
-        a =>
-            chainAccountOf(a, FIXTURE_CHAIN_ID)?.address ===
-            group.signerAddress,
-    )
-
-const isOnOtherNetwork = (group: SignableGroup, context: AnalysisContext) =>
-    txnsOf(group).some(
-        txn =>
-            txn.networkId !== undefined &&
-            txn.networkId !== context.scope.networkId,
-    )
-
-const fixtureReviewer: ReviewerChainAdapter = {
-    ...fakeReviewerAdapter(),
-    chainId: FIXTURE_CHAIN_ID,
-    reviewedAddresses: native => {
-        const { receiver } = native as unknown as FixtureTxn
-        return receiver ? [{ address: receiver, role: 'recipient' }] : []
+const transaction = (
+    signer: string,
+    body: string,
+    networkId = scope.networkId,
+): UnsignedTransaction => ({
+    scope: { ...scope, networkId },
+    payload: { signer, body },
+    summary: {
+        kind: 'transfer',
+        title: { key: i18nKey('fixture.transfer') },
+        direction: 'out',
+        icon: 'send',
     },
-    decoder: {
-        decode: async (group, context) => {
-            if (isOnOtherNetwork(group, context)) {
-                throw new Error('built for another network')
-            }
-            const isSigner = signsFor(group, context)
-            return {
-                totalFees: isSigner
-                    ? txnsOf(group).reduce((sum, txn) => sum + txn.fee, 0n)
-                    : 0n,
-                signableAddresses: isSigner ? [group.signerAddress] : [],
-            }
-        },
-    },
-    warnings: {
-        detect: (group, decoded) =>
-            decoded.signableAddresses.length > 0 &&
-            txnsOf(group).some(t => t.isRisky || t.isOpaque)
-                ? [
-                      {
-                          type: 'suspicious',
-                          severity: 'warning',
-                          message: 'risky',
-                      },
-                  ]
-                : [],
-    },
-    policy: { autoApproveLocal: analysis => analysis.warnings.length === 0 },
-}
+    chainData: { family: 'fixture' },
+})
 
-const groupOf = (signerAddress: string, txns: FixtureTxn[]): SignableGroup =>
-    ({
-        signerAddress,
-        source: { type: 'local' },
-        data: {
-            type: 'transactions',
-            transactions: txns,
-            chainData: {},
-        },
-    }) as unknown as SignableGroup
+const groupOf = (
+    signerAddress: string,
+    transactions: UnsignedTransaction[],
+): SignableGroup => ({
+    signerAddress,
+    source: { type: 'local' },
+    data: { type: 'transactions', transactions, chainData: {} },
+    originalIndices: transactions.map((_, index) => index),
+})
 
-reviewerContractTests(() => fixtureReviewer, {
+reviewerContractTests(() => fixtureReviewerAdapter, {
     context: {
-        scope: { chainId: FIXTURE_CHAIN_ID, networkId: 'testnet' },
+        scope,
         accounts: [
             {
-                id: WALLET,
+                id: 'fixture',
+                name: 'fixture',
                 custody: { kind: 'watch' },
                 chains: { [FIXTURE_CHAIN_ID]: { address: WALLET } },
             },
         ],
     },
-    plainGroup: groupOf(WALLET, [
-        { sender: WALLET, receiver: 'fx03', fee: 3n },
-    ]),
-    riskyGroup: groupOf(WALLET, [{ sender: WALLET, fee: 3n, isRisky: true }]),
-    foreignGroup: groupOf('fx02', [{ sender: 'fx02', fee: 3n, isRisky: true }]),
-    opaqueGroup: groupOf(WALLET, [{ sender: WALLET, fee: 3n, isOpaque: true }]),
+    plainGroup: groupOf(WALLET, [transaction(WALLET, `to:${RECIPIENT}`)]),
+    riskyGroup: groupOf(WALLET, [transaction(WALLET, 'call:approve')]),
+    foreignGroup: groupOf(STRANGER, [transaction(STRANGER, 'call:approve')]),
+    opaqueGroup: groupOf(WALLET, [transaction(WALLET, 'call:approve')]),
     opaqueAutoApproves: false,
     wrongNetworkGroup: groupOf(WALLET, [
-        { sender: WALLET, fee: 3n, networkId: 'mainnet' },
+        transaction(WALLET, `to:${RECIPIENT}`, 'mainnet'),
     ]),
     messageGroup: {
         signerAddress: WALLET,
         source: { type: 'local' },
         data: { type: 'arbitrary-data', data: [] },
     } as unknown as SignableGroup,
-    isValidAddress: address => /^fx\d{2}$/.test(address),
+    isValidAddress: address => fixtureCodec.isValid(address),
 })

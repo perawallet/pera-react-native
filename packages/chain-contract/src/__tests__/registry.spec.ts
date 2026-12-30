@@ -21,7 +21,7 @@ import { createChainAdapterRegistry } from '../registry'
 type TestAdapter = { chainId: ChainId; label: string }
 
 describe('createChainAdapterRegistry', () => {
-    const registry = createChainAdapterRegistry<TestAdapter>('swaps')
+    const registry = createChainAdapterRegistry<TestAdapter>('swap')
 
     beforeEach(() => {
         registry.reset()
@@ -49,10 +49,10 @@ describe('createChainAdapterRegistry', () => {
         expect(caught).toBeInstanceOf(ChainAdapterNotRegisteredError)
         const error = caught as ChainAdapterNotRegisteredError
         expect(error.name).toBe('ChainAdapterNotRegisteredError')
-        expect(error.feature).toBe('swaps')
+        expect(error.feature).toBe('swap')
         expect(error.chainId).toBe('algorand')
         expect(error.message).toBe(
-            'No swaps adapter is registered for chain "algorand"',
+            'No swap adapter is registered for chain "algorand"',
         )
     })
 
@@ -79,7 +79,7 @@ describe('createChainAdapterRegistry', () => {
         expect(caught).toBeInstanceOf(DuplicateChainAdapterError)
         const error = caught as DuplicateChainAdapterError
         expect(error.name).toBe('DuplicateChainAdapterError')
-        expect(error.feature).toBe('swaps')
+        expect(error.feature).toBe('swap')
         expect(error.chainId).toBe('algorand')
         expect(registry.get('algorand')).toBe(first)
     })
@@ -105,7 +105,7 @@ describe('createChainAdapterRegistry', () => {
     })
 
     it('keeps registries for different features independent', () => {
-        const other = createChainAdapterRegistry<TestAdapter>('staking')
+        const other = createChainAdapterRegistry<TestAdapter>('card')
         registry.register({ chainId: 'algorand', label: 'a' })
 
         expect(other.has('algorand')).toBe(false)

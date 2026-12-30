@@ -2,6 +2,11 @@
   "extends": "@perawallet/wallet-core-devtools/tsconfig/vite.json",
   "compilerOptions": {
     "outDir": "./dist",
+    // Must match the aliases in vitest.config.ts.
+    "paths": {
+      "@perawallet/wallet-core-chain-fixture/*": ["../chain-fixture/src/*"],
+      "@perawallet/wallet-core-chain-contract/testing": ["../chain-contract/src/__tests__/testing.ts"]
+    },
     "rootDir": "./src"
   },
   "include": ["src"]

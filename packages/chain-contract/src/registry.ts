@@ -14,6 +14,7 @@ import {
     ChainAdapterNotRegisteredError,
     DuplicateChainAdapterError,
 } from './errors'
+import type { ChainAdapterName } from './adapter-names'
 import type { ChainId } from './models/identity'
 
 export interface ChainAdapterRegistry<T extends { chainId: ChainId }> {
@@ -33,7 +34,7 @@ export interface ChainAdapterRegistry<T extends { chainId: ChainId }> {
  * different instance throws rather than silently replacing a live adapter.
  */
 export const createChainAdapterRegistry = <T extends { chainId: ChainId }>(
-    feature: string,
+    feature: ChainAdapterName,
 ): ChainAdapterRegistry<T> => {
     const adapters = new Map<ChainId, T>()
 

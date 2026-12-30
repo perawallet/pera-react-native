@@ -60,4 +60,6 @@ export const TEST_SUPPORT: readonly string[] = [
     '**/apps/benchmarks/**',
     // The upgrade replay's boot, run only under vitest against LocalNet.
     '**/apps/mobile/src/__upgrade__/**',
+    // The fixture chain: only specs import it, and no app build may load it.
+    '**/packages/chain-fixture/**',
 ]

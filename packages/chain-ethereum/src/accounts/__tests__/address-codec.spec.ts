@@ -92,6 +92,7 @@ for (const chain of EVM_TEST_CHAINS) {
             assetRef: { chainId: chain.row.id, assetId: TOKEN },
             amount: new Decimal('1500000'),
         },
+        networkIds: chain.descriptor.networks.map(network => network.id),
     })
 }
 

@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AddressCodec } from '../contracts/address-codec'
 import type { DeriveOpts, PaymentUriOpts } from '../models/domain'
+import type { NetworkId } from '../models/identity'
 
 export interface AddressCodecContractFixtures {
     publicKey: Uint8Array
@@ -36,6 +37,8 @@ export interface AddressCodecContractFixtures {
     /** A payment URI of another scheme, which the codec must decline. */
     foreignUri: string
     paymentUriOpts: PaymentUriOpts
+    /** Every network the chain declares; addresses and payment URIs round-trip on each. */
+    networkIds: readonly NetworkId[]
 }
 
 /** Every chain package runs this against its own codec. */
@@ -219,6 +222,46 @@ export const addressCodecContractTests = (
             expect(parsed && codec.areEqual(parsed.address, address)).toBe(true)
             expect(parsed?.amount).toBeUndefined()
         })
+
+        it.each(fixtures.networkIds)(
+            'round-trips an address and its payment URI on %s',
+            networkId => {
+                const codec = makeCodec()
+                const address = codec.fromPublicKey(fixtures.publicKey, {
+                    ...fixtures.deriveOpts,
+                    networkId,
+                })
+
+                expect(codec.isValid(address, networkId)).toBe(true)
+
+                const bare = codec.parsePaymentUri(codec.toPaymentUri(address))
+                expect(bare && codec.areEqual(bare.address, address)).toBe(true)
+                expect(bare?.amount).toBeUndefined()
+
+                const opts = { ...fixtures.paymentUriOpts, networkId }
+                const parsed = codec.parsePaymentUri(
+                    codec.toPaymentUri(address, opts),
+                )
+
+                expect(parsed).toBeDefined()
+                const {
+                    address: parsedAddress,
+                    amount,
+                    // Unset on a chain whose URIs carry no network.
+                    networkId: parsedNetworkId = networkId,
+                    ...rest
+                } = parsed!
+                const {
+                    amount: expectedAmount,
+                    networkId: expectedNetworkId,
+                    ...expectedRest
+                } = opts
+                expect(codec.areEqual(parsedAddress, address)).toBe(true)
+                expect(amount?.toString()).toBe(expectedAmount?.toString())
+                expect(parsedNetworkId).toBe(expectedNetworkId)
+                expect(rest).toEqual(expectedRest)
+            },
+        )
 
         it('declines a payment URI of another scheme', () => {
             expect(

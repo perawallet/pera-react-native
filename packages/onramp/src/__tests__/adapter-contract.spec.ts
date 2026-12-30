@@ -10,14 +10,17 @@
  limitations under the License
  */
 
-import { FAKE_CHAIN_ID, FAKE_SCOPE } from './fakeChains'
-import { fakeRampAdapter } from './fakeRampAdapter'
+import { fixtureScope } from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureRampAdapter } from '@perawallet/wallet-core-chain-fixture/onramp'
 import { rampContractTests } from './adapter-contract'
 
-rampContractTests(() => fakeRampAdapter(), {
-    scope: FAKE_SCOPE,
-    native: { routerAssetId: 'fake:a/asset:0', assetId: '0' },
-    nonNative: { routerAssetId: 'fake:a/asset:42', assetId: '42' },
+rampContractTests(() => fixtureRampAdapter, {
+    scope: fixtureScope(),
+    native: { routerAssetId: 'fixturehex:main/asset:fx', assetId: 'fx' },
+    nonNative: {
+        routerAssetId: 'fixturehex:main/asset:token-1',
+        assetId: 'token-1',
+    },
     foreignRouterAssetId: 'fake:b/token:42',
-    malformedRouterAssetIds: ['', 'fake:a', 'fake:a/asset:'],
+    malformedRouterAssetIds: ['', 'fixturehex:main', 'fixturehex:main/asset:'],
 })

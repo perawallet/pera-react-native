@@ -11,35 +11,19 @@
  */
 
 import { vi } from 'vitest'
-import { fakeSwapAdapter } from './fakeSwapAdapter'
-import { signableStepsOn, type ExecuteSwapParams } from '../execution'
-import { isQuoteFresh } from '../utils/quoteFreshness'
+import { fixtureScope } from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureSwapAdapter } from '@perawallet/wallet-core-chain-fixture/swaps'
+import type { ExecuteSwapParams } from '../execution'
 import { swapContractTests } from './adapter-contract'
 
-const adapter = fakeSwapAdapter({
-    executeSwap: async ({ quote }, context) => {
-        if (!isQuoteFresh(quote)) return { kind: 'stale-quote' }
-        const order = await context.createOrder(quote.quoteId)
-        if (!signableStepsOn(order, context.scope.chainId)) {
-            await context.reportOrder({
-                orderId: order.orderId,
-                report: { status: 'cancelled' },
-            })
-            return {
-                kind: 'failed',
-                failure: { phase: 'prepare', reason: 'unsupported-steps' },
-            }
-        }
-        return { kind: 'success', orderId: order.orderId, txIds: [] }
-    },
-})
-
-swapContractTests(() => adapter, {
+swapContractTests(() => fixtureSwapAdapter, {
     params: {
         quote: { quoteId: 'quote-1', fetchedAt: Date.now(), expiresAt: null },
+        onProgress: () => {},
+        isCancelled: () => false,
     } as unknown as ExecuteSwapParams,
     makeContext: () => ({
-        scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        scope: fixtureScope(),
         deviceId: null,
         addSignRequest: vi.fn(),
         createOrder: vi.fn(),

@@ -2,10 +2,12 @@
  * Copyright (c) Pera Wallet. All rights reserved.
  */
 
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
     PRODUCTION_SOURCE_PATHS,
     TEST_FILES,
+    TEST_SUPPORT,
     productionSource,
     withoutTests,
 } from '../shared/scope.js'
@@ -42,5 +44,13 @@ describe('lanekeep/shared/scope', () => {
         )
 
         expect(locations(found)).toEqual(['shipped.ts:1'])
+    })
+
+    it('counts the fixture chain package as test support', () => {
+        const isSupport = (file: string): boolean =>
+            TEST_SUPPORT.some(glob => path.matchesGlob(file, glob))
+
+        expect(isSupport('packages/chain-fixture/src/adapters.ts')).toBe(true)
+        expect(isSupport('packages/chain-algorand/src/module.ts')).toBe(false)
     })
 })

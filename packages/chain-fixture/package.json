@@ -1,0 +1,39 @@
+{
+    "name": "@perawallet/wallet-core-chain-fixture",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "test:unit": "vitest run",
+        "lint": "oxlint --config ../../.oxlintrc.json src --ignore-pattern \"src/**/__tests__/**\""
+    },
+    "dependencies": {
+        "@perawallet/wallet-core-accounts": "workspace:*",
+        "@perawallet/wallet-core-assets": "workspace:*",
+        "@perawallet/wallet-core-backup": "workspace:*",
+        "@perawallet/wallet-core-card": "workspace:*",
+        "@perawallet/wallet-core-chain-contract": "workspace:*",
+        "@perawallet/wallet-core-chain-shared": "workspace:*",
+        "@perawallet/wallet-core-connections": "workspace:*",
+        "@perawallet/wallet-core-deeplinks": "workspace:*",
+        "@perawallet/wallet-core-device": "workspace:*",
+        "@perawallet/wallet-core-migrate": "workspace:*",
+        "@perawallet/wallet-core-multisig": "workspace:*",
+        "@perawallet/wallet-core-names": "workspace:*",
+        "@perawallet/wallet-core-onramp": "workspace:*",
+        "@perawallet/wallet-core-shared": "workspace:*",
+        "@perawallet/wallet-core-signing": "workspace:*",
+        "@perawallet/wallet-core-swaps": "workspace:*",
+        "@perawallet/wallet-core-transactions": "workspace:*",
+        "@perawallet/wallet-extension-hardware-wallet": "workspace:*",
+        "decimal.js": "catalog:"
+    },
+    "devDependencies": {
+        "@perawallet/wallet-core-devtools": "workspace:*",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    }
+}

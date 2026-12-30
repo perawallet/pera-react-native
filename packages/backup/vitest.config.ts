@@ -20,6 +20,15 @@ export default defineConfig({
     resolve: {
         conditions: ['default'],
         alias: {
+            // Test-only fixture chain, never built or exported.
+            '@perawallet/wallet-core-chain-fixture': path.resolve(
+                __dirname,
+                '../chain-fixture/src',
+            ),
+            '@perawallet/wallet-core-chain-contract/testing': path.resolve(
+                __dirname,
+                '../chain-contract/src/__tests__/testing.ts',
+            ),
             '@test-utils': path.resolve(
                 __dirname,
                 '../../extensions/platform/src/test-utils',
@@ -64,6 +73,11 @@ export default defineConfig({
             '@perawallet/wallet-core-passkeys': path.resolve(
                 __dirname,
                 '../passkeys/src/index.ts',
+            ),
+            // The fixture imports this package, which has to be the source under test.
+            '@perawallet/wallet-core-backup': path.resolve(
+                __dirname,
+                'src/index.ts',
             ),
         },
     },

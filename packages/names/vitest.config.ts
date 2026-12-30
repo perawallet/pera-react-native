@@ -42,6 +42,15 @@ export default defineConfig({
         // the querykeys.spec.ts drift-detection test, the first test in this
         // package to import real (unmocked) chain-shared code.
         alias: {
+            // Test-only fixture chain, never built or exported.
+            '@perawallet/wallet-core-chain-fixture': path.resolve(
+                __dirname,
+                '../chain-fixture/src',
+            ),
+            '@perawallet/wallet-core-chain-contract/testing': path.resolve(
+                __dirname,
+                '../chain-contract/src/__tests__/testing.ts',
+            ),
             '@perawallet/wallet-extension-provider': path.resolve(
                 __dirname,
                 '../../extensions/provider/src/index.ts',

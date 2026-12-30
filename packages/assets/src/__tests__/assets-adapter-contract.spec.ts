@@ -10,137 +10,128 @@
  limitations under the License
  */
 
+import { vi } from 'vitest'
 import { Decimal } from 'decimal.js'
+import { http, HttpResponse } from 'msw'
 import {
-    assetRefKey,
-    type AssetPrice,
-    type AssetRef,
-    type ChainScope,
-} from '@perawallet/wallet-core-chain-contract'
-import type { AssetAuthorities } from '../chain-adapter'
+    fixtureAssetRows,
+    fixtureAssetsAdapter,
+} from '@perawallet/wallet-core-chain-fixture/assets'
 import {
-    PeraAssetType,
-    PeraAssetVerificationTier,
-    type PeraAsset,
-} from '../models'
+    FIXTURE_CHAIN_ID,
+    FIXTURE_NATIVE_ASSET_ID,
+    FIXTURE_TOKEN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
+import { omitOptional } from '@perawallet/wallet-core-chain-fixture/complete'
 import {
+    FIXTURE_NODE_URL,
+    type FixtureNodeAsset,
+} from '@perawallet/wallet-core-chain-fixture/node-client'
+import type { AssetsChainAdapter } from '../chain-adapter'
+import type { PeraAsset } from '../models'
+import {
+    assetChainDataContractTests,
     assetMetadataContractTests,
     assetPriceContractTests,
+    type AssetMetadataContractFixtures,
 } from './assets-adapter-contract'
-import { FAKE_NATIVE_ASSET, fakeAssetsAdapter } from './fakeAssetsChain'
 
-const persisted: string[] = []
+// The barrel reaches the app's provider, whose real keystore can't load here.
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    getProvider: () => ({}),
+    getKeystoreStore: () => ({}),
+}))
 
-const TOKEN = { assetId: '31566704', unitName: 'USDC', decimals: 6 }
+const scope = fixtureScope()
+const UNPRICED_ID = 'token-2'
 
-const USDC: PeraAsset = {
-    ...TOKEN,
-    name: 'USDC',
-    totalSupply: new Decimal('18446744073709551615'),
-    creator: { address: '' },
-    peraMetadata: {
-        isDeleted: false,
-        verificationTier: PeraAssetVerificationTier.verified,
-        type: PeraAssetType.standard_asset,
+const nodeAsset = (id: string, usdPrice: string | null): FixtureNodeAsset => ({
+    id,
+    name: 'Token',
+    unitName: 'TKN',
+    decimals: 2,
+    totalSupply: '18446744073709551615',
+    creator: 'CREATOR',
+    usdPrice,
+})
+
+const NODE_ASSETS: Record<string, FixtureNodeAsset> = {
+    [FIXTURE_NATIVE_ASSET_ID]: nodeAsset(FIXTURE_NATIVE_ASSET_ID, '0.25'),
+    [FIXTURE_TOKEN_ID]: nodeAsset(FIXTURE_TOKEN_ID, '1.0001'),
+    [UNPRICED_ID]: nodeAsset(UNPRICED_ID, null),
+}
+
+const handlers = [
+    http.get(`${FIXTURE_NODE_URL}/assets`, () =>
+        HttpResponse.json({ assets: [NODE_ASSETS[FIXTURE_TOKEN_ID]] }),
+    ),
+    http.get(`${FIXTURE_NODE_URL}/assets/:id`, ({ params }) => {
+        const asset = NODE_ASSETS[String(params.id)]
+        return asset
+            ? HttpResponse.json(asset)
+            : new HttpResponse(null, { status: 404 })
+    }),
+]
+
+const metadata: AssetMetadataContractFixtures = {
+    scope,
+    nativeAssetId: FIXTURE_NATIVE_ASSET_ID,
+    token: { assetId: FIXTURE_TOKEN_ID, unitName: 'TKN', decimals: 2 },
+    handlers,
+    persistedIds: () => [...fixtureAssetRows.keys()],
+}
+
+const emptied = (adapter: AssetsChainAdapter): AssetsChainAdapter => {
+    fixtureAssetRows.clear()
+    return adapter
+}
+
+assetMetadataContractTests(() => emptied(fixtureAssetsAdapter), {
+    ...metadata,
+    tokenAuthorities: {
+        hasFreeze: false,
+        hasClawback: false,
+        freezeAddress: null,
+        clawbackAddress: null,
     },
-}
-
-const FAKE_CHAIN_ID = 'algorand'
-
-// A real chain rejects a scope or ref that isn't its own before any request.
-const check = (scope: ChainScope, refs: AssetRef[] = []): void => {
-    if (scope.chainId !== FAKE_CHAIN_ID) {
-        throw new Error('Not a fake-chain scope')
-    }
-    if (refs.some(r => r.chainId !== FAKE_CHAIN_ID)) {
-        throw new Error('Not a fake-chain asset')
-    }
-}
-
-const knownToken = async (ref: AssetRef, scope: ChainScope) => {
-    check(scope, [ref])
-    if (ref.assetId !== USDC.assetId) {
-        throw new Error(`Unknown asset ${ref.assetId}`)
-    }
-    return USDC
-}
-
-const NO_AUTHORITIES: AssetAuthorities = {
-    hasFreeze: false,
-    hasClawback: false,
-    freezeAddress: null,
-    clawbackAddress: null,
-}
+    search: { query: 'tkn', hitAssetIds: [FIXTURE_TOKEN_ID] },
+})
 
 assetMetadataContractTests(
     () =>
-        fakeAssetsAdapter({
-            syncAssets: async (refs, scope) => {
-                check(scope, refs)
-                persisted.push(...refs.map(r => r.assetId))
-            },
-            getAssetMetadata: async (ref, scope) => {
-                check(scope, [ref])
-                return ref.assetId === FAKE_NATIVE_ASSET.assetId
-                    ? FAKE_NATIVE_ASSET
-                    : knownToken(ref, scope)
-            },
-            fetchOnChainAsset: knownToken,
-            fetchAssetAuthorities: async (ref, scope) => {
-                check(scope, [ref])
-                return NO_AUTHORITIES
-            },
-            search: async ({ query }, scope) => {
-                check(scope)
-                return {
-                    results: query === 'usdc' ? [USDC] : [],
-                    nextCursor: undefined,
-                }
-            },
-        }),
-    {
-        scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
-        nativeAssetId: FAKE_NATIVE_ASSET.assetId,
-        token: TOKEN,
-        tokenAuthorities: NO_AUTHORITIES,
-        search: { query: 'usdc', hitAssetIds: [TOKEN.assetId] },
-        handlers: [],
-        persistedIds: () => persisted,
-    },
-    'fake',
+        emptied(
+            omitOptional<AssetsChainAdapter>(
+                fixtureAssetsAdapter,
+                'fetchAssetAuthorities',
+                'search',
+            ),
+        ),
+    metadata,
+    'no authorities or search',
 )
 
-const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
-const native: AssetRef = { chainId: scope.chainId, assetId: '0' }
-const priced: AssetPrice = {
-    assetRef: { chainId: scope.chainId, assetId: '31566704' },
-    usdPrice: new Decimal('1.0001'),
-}
-const unpriced: AssetRef = { chainId: scope.chainId, assetId: '386192725' }
-const nativeUsdPrice = new Decimal('0.25')
-
-const known = new Map<string, Decimal>([
-    [assetRefKey(native), nativeUsdPrice],
-    [assetRefKey(priced.assetRef), priced.usdPrice],
-])
-
-const fake = fakeAssetsAdapter({
-    getPrices: async (refs, requested) => {
-        if (requested.chainId !== scope.chainId) {
-            throw new Error('Not a fake-chain scope')
-        }
-        if (refs.some(r => r.chainId !== scope.chainId)) {
-            throw new Error('Not a fake-chain asset')
-        }
-        return refs.map(assetRef => ({
-            assetRef,
-            usdPrice: known.get(assetRefKey(assetRef)) ?? null,
-        }))
+assetPriceContractTests(() => fixtureAssetsAdapter, {
+    scope,
+    priced: {
+        assetRef: { chainId: FIXTURE_CHAIN_ID, assetId: FIXTURE_TOKEN_ID },
+        usdPrice: new Decimal('1.0001'),
     },
+    unpriced: { chainId: FIXTURE_CHAIN_ID, assetId: UNPRICED_ID },
+    nativeUsdPrice: new Decimal('0.25'),
+    handlers,
 })
 
-assetPriceContractTests(
-    () => fake,
-    { scope, priced, unpriced, nativeUsdPrice, handlers: [] },
-    'fake',
-)
+const issued: PeraAsset = {
+    assetId: FIXTURE_TOKEN_ID,
+    name: 'Token',
+    unitName: 'TKN',
+    decimals: 2,
+    totalSupply: new Decimal(1000),
+    creator: { address: 'CREATOR' },
+}
+
+assetChainDataContractTests(() => fixtureAssetsAdapter, {
+    stored: [issued],
+    nothingToStore: fixtureAssetsAdapter.getNativeAsset(),
+})

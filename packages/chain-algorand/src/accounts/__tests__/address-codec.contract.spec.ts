@@ -13,6 +13,7 @@
 import { Decimal } from 'decimal.js'
 import { addressCodecContractTests } from '@perawallet/wallet-core-chain-contract/testing'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
+import { algorandDescriptor } from '../../descriptor'
 import { algorandAddressCodec } from '../address-codec'
 import { ALGORAND_ED25519_SCHEME } from '../../signing-schemes'
 
@@ -51,4 +52,5 @@ addressCodecContractTests(() => algorandAddressCodec, {
         label: 'Coffee',
         note: 'thanks',
     },
+    networkIds: algorandDescriptor.networks.map(network => network.id),
 })

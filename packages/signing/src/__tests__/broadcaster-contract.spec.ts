@@ -10,79 +10,50 @@
  limitations under the License
  */
 
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { BroadcasterChainAdapter } from '../broadcaster'
-import { SubmissionError } from '../pipeline/errors'
+import { afterAll, beforeAll, vi } from 'vitest'
+import { fixtureScope } from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureBroadcasterAdapter } from '@perawallet/wallet-core-chain-fixture/signing'
 import { broadcasterContractTests } from './broadcaster-contract'
-import { fakeBroadcasterAdapter } from './fakeBroadcaster'
 
-// A second chain that exists only to pressure-test the contract: a
-// transaction's id is its bytes in hex, and the node is a switch the arrange
-// callbacks flip.
-const FIXTURE_CHAIN_ID = 'fixturehex' as ChainId
-
-type NodeMode = 'accepts' | 'knows' | 'rejects' | 'silent'
-
-const node: { mode: NodeMode; confirms: boolean } = {
-    mode: 'accepts',
-    confirms: false,
+// Null when the node gives no answer at all.
+const node: { submitStatus: number | null; isConfirmed: boolean } = {
+    submitStatus: 200,
+    isConfirmed: false,
 }
 
-const idOf = (bytes: Uint8Array) =>
-    Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
-
-const nodeError = (code: string) =>
-    Object.assign(new Error(`node: ${code}`), { code })
-
-const fixtureBroadcaster: BroadcasterChainAdapter = {
-    ...fakeBroadcasterAdapter(),
-    chainId: FIXTURE_CHAIN_ID,
-    submit: async (_scope, signedTransactions) => {
-        const ids = signedTransactions.map(idOf)
-        if (node.mode === 'rejects') {
-            throw new SubmissionError(
-                ids,
-                'rejected-by-node',
-                nodeError('rejected'),
-            )
+beforeAll(() =>
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST') {
+            return Response.json({ isConfirmed: node.isConfirmed })
         }
-        if (node.mode === 'silent') {
-            throw new SubmissionError(
-                ids,
-                'unknown-outcome',
-                nodeError('no_answer'),
-            )
-        }
-        return ids
-    },
-    waitForConfirmation: async (_scope, txIds) => {
-        if (txIds.length === 0 || node.confirms) return
-        throw new Error('not confirmed within the wait window')
-    },
+        if (node.submitStatus === null) throw new TypeError('no answer')
+        return Response.json({ ids: [] }, { status: node.submitStatus })
+    }),
+)
+afterAll(() => vi.unstubAllGlobals())
+
+const answerSubmitsWith = (status: number | null) => () => {
+    node.submitStatus = status
 }
 
-const SIGNED = [new Uint8Array([0xfe, 0x01])]
-
-broadcasterContractTests(() => fixtureBroadcaster, {
-    scope: { chainId: FIXTURE_CHAIN_ID, networkId: 'testnet' },
-    signedTransactions: SIGNED,
-    txIds: SIGNED.map(idOf),
-    arrangeAccepted: () => {
-        node.mode = 'accepts'
-    },
-    arrangeAlreadyKnown: () => {
-        node.mode = 'knows'
-    },
-    arrangeRejected: () => {
-        node.mode = 'rejects'
-    },
-    arrangeUnreachable: () => {
-        node.mode = 'silent'
-    },
+broadcasterContractTests(() => fixtureBroadcasterAdapter, {
+    scope: fixtureScope('testnet'),
+    signedTransactions: [new Uint8Array([0xfe, 0x01])],
+    txIds: ['fe01'],
+    arrangeAccepted: answerSubmitsWith(200),
+    arrangeAlreadyKnown: answerSubmitsWith(409),
+    arrangeRejected: answerSubmitsWith(400),
+    arrangeUnreachable: answerSubmitsWith(null),
     arrangeConfirmed: () => {
-        node.confirms = true
+        node.isConfirmed = true
     },
     arrangeNeverConfirmed: () => {
-        node.confirms = false
+        node.isConfirmed = false
+    },
+    replacement: {
+        signedTransactions: [new Uint8Array([0xfe, 0x02])],
+        txIds: ['fe02'],
+        arrangeUnderpriced: answerSubmitsWith(400),
+        arrangeOriginalLanded: answerSubmitsWith(400),
     },
 })
