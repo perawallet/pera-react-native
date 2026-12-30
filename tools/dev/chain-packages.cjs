@@ -26,8 +26,9 @@ const path = require('path')
  *   A value an env var can override. `env` and `key` default to
  *   `<CHAIN>_<NET>_<FIELD>` and `<chain><Net><Field>`, where the field of an
  *   endpoint `rpc` is `rpcUrl`. A required value's env must be set in any build
- *   whose CHAINS lists the chain. An endpoint taking over one URL is a comma
- *   list and has no fallback, while a single URL needs one.
+ *   whose CHAINS lists the chain, so two chains can't share one. `maxUrls` is
+ *   for endpoints: one taking over one URL is a comma list and has no fallback,
+ *   while a single URL needs one.
  * @typedef {string | BakedValue} ConfigValue a fixed string, or a baked one
  * @typedef {{
  *   endpoints: Readonly<Record<string, ConfigValue>>,
@@ -38,8 +39,8 @@ const path = require('path')
  *   peraServices?: 'all' | { allowed: readonly string[] },
  * }} NetworkConfig
  *   `deployment` is the Pera deployment serving the network's chain data.
- *   `peraServices` needs one, and is every service or an env list drawn from
- *   `allowed`.
+ *   It goes together with `peraServices`, which is every service or an env list
+ *   drawn from `allowed`.
  * @typedef {{ id: string, tier: string, config: NetworkConfig } & Record<string, unknown>} ChainNetworkRow
  * @typedef {{
  *   env: string,

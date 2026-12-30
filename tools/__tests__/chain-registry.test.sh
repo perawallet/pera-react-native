@@ -313,6 +313,39 @@ rejects "a custom node requiring nothing" "$(table nofields "
         toChainPackage('chain-algorand', { ...algorand, chains: { algorand: chain } }),
         table[1],
     ]")" algorand requiredFields
+rejects "a deployment without Pera services" "$(table serviceless "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            peraServices: undefined,
+        })),
+    ]")" base deployment peraServices
+rejects "a list on a value that isn't an endpoint" "$(table listexplorer "
+    return [
+        table[0],
+        withNetworks('chain-ethereum', ethereum, 'base', config => ({
+            ...config,
+            explorerUrl: { maxUrls: 2, fallback: 'https://explorer.example' },
+        })),
+    ]")" baseMainnetExplorerUrl maxUrls
+# The build requires a key only of the first chain that declares it.
+rejects "a required key two chains share" "$(table sharedrequired "
+    const apiKey = { env: 'SHARED_KEY', key: 'sharedKey', isRequired: true }
+    const keyed = chainId => ({
+        ...ethereum.chains[chainId],
+        networks: ethereum.chains[chainId].networks.map(network => ({
+            ...network,
+            config: { ...network.config, params: { apiKey } },
+        })),
+    })
+    return [
+        table[0],
+        toChainPackage('chain-ethereum', {
+            ...ethereum,
+            chains: { ...ethereum.chains, ethereum: keyed('ethereum'), base: keyed('base') },
+        }),
+    ]")" sharedKey ethereum base
 
 if [ "$failures" -gt 0 ]; then
     echo "chain-registry: ${failures} failure(s)"

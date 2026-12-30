@@ -98,9 +98,11 @@ const validateNetworks = (dir, chainId, { networks, customNode }) => {
         if (!isRecord(config?.endpoints) || config.explorerUrl === undefined) {
             fail('has a network with no config endpoints or explorerUrl')
         }
-        // The app gives such a network no Pera services at all.
-        if (config.peraServices && !config.deployment) {
-            fail(`declares peraServices with no deployment on "${id}"`)
+        // The app drops either one that comes without the other.
+        if (Boolean(config.peraServices) !== Boolean(config.deployment)) {
+            fail(
+                `declares only one of deployment and peraServices on "${id}"`,
+            )
         }
         for (const [name, value] of Object.entries(config.endpoints)) {
             // A list is baked from its env alone.
@@ -145,6 +147,7 @@ const validateNetworks = (dir, chainId, { networks, customNode }) => {
  */
 const configFields = packages => {
     const fields = new Map()
+    const declaredBy = new Map()
     for (const { chainId, chainPackage } of chainsByPosition(packages)) {
         for (const network of chainPackage.networks[chainId]) {
             for (const [, field] of bakedFields(chainId, network)) {
@@ -162,6 +165,21 @@ const configFields = packages => {
                         `${chainPackage.dir}: ${field.key} is a URL with no fallback`,
                     )
                 }
+                // Only an endpoint is read as a list.
+                if (field.maxUrls > 1 && field.kind !== 'urls') {
+                    throw new Error(
+                        `${chainPackage.dir}: ${field.key} takes maxUrls but isn't an endpoint`,
+                    )
+                }
+                // generate-config.sh checks a required key only for the first
+                // chain that declares it.
+                const owner = declaredBy.get(field.key) ?? chainId
+                if (field.isRequired && owner !== chainId) {
+                    throw new Error(
+                        `${chainPackage.dir}: required config key "${field.key}" is shared by chains "${owner}" and "${chainId}"`,
+                    )
+                }
+                declaredBy.set(field.key, chainId)
                 fields.set(field.key, field)
             }
         }
