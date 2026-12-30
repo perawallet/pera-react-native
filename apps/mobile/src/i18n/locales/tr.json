@@ -4873,6 +4873,7 @@
             "slide_to_confirm": "Onaylamak için kaydır",
             "high_price_impact_warning": "Bu swap’ın fiyat etkisi %{{impact}}. Beklediğinden belirgin şekilde daha az token alabilirsin.",
             "unknown_price_impact_warning": "Bu swap’ın fiyat etkisini bilmiyoruz, bu yüzden beklediğinden belirgin şekilde daha az token alabilirsin.",
+            "usd_loss_warning": "Alman beklenen tutar, ödediğinden yaklaşık %{{loss}} daha az değerde. Sağlayıcı ücretleri buna dahil, işlemini göndermenin ücreti ise dahil değil.",
             "price_impact_acknowledge": "Yine de swap yapmak istiyorum",
             "high_network_fee_warning": "Ağ ücreti (~{{fee}}) bu swap’ın %{{percent}} kadarı. Yine de devam edebilirsin.",
             "quote_error": "Teklifler alınamadı. Lütfen tekrar dene.",

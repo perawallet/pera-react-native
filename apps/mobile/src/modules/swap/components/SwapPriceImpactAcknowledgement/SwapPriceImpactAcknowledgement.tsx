@@ -38,18 +38,30 @@ export const SwapPriceImpactAcknowledgement = ({
     const styles = useStyles()
     const { t } = useLanguage()
 
+    const messageOf = (): string => {
+        switch (warning.kind) {
+            case 'very-high': {
+                return t('swap.quote.high_price_impact_warning', {
+                    impact: warning.percent.toDecimalPlaces(2).toString(),
+                })
+            }
+            case 'usd-loss': {
+                return t('swap.quote.usd_loss_warning', {
+                    loss: warning.percent.toDecimalPlaces(2).toString(),
+                })
+            }
+            case 'unknown': {
+                return t('swap.quote.unknown_price_impact_warning')
+            }
+        }
+    }
+
     return (
         <PWView
             style={[styles.container, style]}
             testID={testID}
         >
-            <PWText style={styles.message}>
-                {warning.kind === 'very-high'
-                    ? t('swap.quote.high_price_impact_warning', {
-                          impact: warning.percent.toDecimalPlaces(2).toString(),
-                      })
-                    : t('swap.quote.unknown_price_impact_warning')}
-            </PWText>
+            <PWText style={styles.message}>{messageOf()}</PWText>
             <PWCheckbox
                 label={t('swap.quote.price_impact_acknowledge')}
                 isChecked={isAcknowledged}

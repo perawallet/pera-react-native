@@ -408,6 +408,48 @@ describe('useCardConfirmSwapScreen', () => {
         expect(result.current.isConfirmDisabled).toBe(true)
     })
 
+    const losing = (percent: number) => ({
+        ...QUOTE,
+        priceImpact: null,
+        amountInUsdValue: '100',
+        amountOutUsdValue: String(100 - percent),
+    })
+
+    it('can confirm a small USD loss straight away', () => {
+        mockSwap.quote = losing(1)
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        expect(result.current.priceImpactWarning).toBeNull()
+        expect(result.current.isConfirmDisabled).toBe(false)
+    })
+
+    it('swaps nothing on a large USD loss until it is acknowledged', async () => {
+        mockSwap.quote = losing(8)
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        act(() => result.current.handleConfirm())
+        expect(result.current.step).toBe('idle')
+        expect(mockExecuteSwap).not.toHaveBeenCalled()
+
+        act(() => result.current.togglePriceImpactAcknowledgement())
+        act(() => result.current.handleConfirm())
+
+        await waitFor(() => expect(mockExecuteSwap).toHaveBeenCalled())
+    })
+
+    it('asks again when the refreshed quote loses more USD value', () => {
+        mockSwap.quote = losing(6)
+        const { result, rerender } = renderHook(() =>
+            useCardConfirmSwapScreen(),
+        )
+        act(() => result.current.togglePriceImpactAcknowledgement())
+
+        mockSwap.quote = losing(9)
+        rerender()
+
+        expect(result.current.isConfirmDisabled).toBe(true)
+    })
+
     it('follows a remote limit that warns earlier', () => {
         mockHighImpact.value = 3
         mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('4') }

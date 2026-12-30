@@ -44,6 +44,22 @@ const TOKEN_UNITS = 12_500_000n
 const WEI = 10n ** 17n
 const ALGO_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
+// The test i18n drops params, which would hide the loss the warning names.
+vi.mock('@hooks/useLanguage', async importOriginal => {
+    const { useLanguage } =
+        await importOriginal<typeof import('@hooks/useLanguage')>()
+    return {
+        useLanguage: () => {
+            const language = useLanguage()
+            return {
+                ...language,
+                t: (key: string, params?: { loss?: string }) =>
+                    params?.loss ? `${key} ${params.loss}` : language.t(key),
+            }
+        },
+    }
+})
+
 // The integration setup registers whichever chains config enables, and hands
 // each chain the endpoints config gives it; tests leave Ethereum's RPC unset.
 // The panel reads its account from the overview screen, which this flow doesn't mount.
@@ -478,7 +494,7 @@ const renderConfirmation = (quote: SwapQuote) =>
         'SwapConfirmation',
     )
 
-/** Every XO quote has no price impact, so it is acknowledged before confirming. */
+/** These offers have neither a price impact nor USD values, so they are acknowledged before confirming. */
 const acknowledgePriceImpact = async () =>
     fireEvent.click(
         await screen.findByTestId(
@@ -693,6 +709,48 @@ describe('Flow: Swap from an Ethereum account', () => {
             await waitFor(() => expect(sent).toHaveLength(2), FORM_TIMEOUT)
         },
     )
+
+    it('Given no price impact and a small USD loss, when the confirmation opens, then there is nothing to acknowledge', async () => {
+        fakeNode()
+        await openConfirmation({
+            ...tokenToEtherOffer,
+            source_amount_usd_value: '12.5',
+            destination_amount_usd_value: '12.4',
+        })
+
+        expect(
+            await findEnabledByTestId('swap-confirm-slide', FORM_TIMEOUT),
+        ).toBeTruthy()
+        expect(screen.queryByTestId('swap-confirm-warning')).toBeNull()
+    })
+
+    it('Given no price impact and a large USD loss, when the confirmation opens, then it shows the loss and sends only once acknowledged', async () => {
+        const sent = fakeNode()
+        await openConfirmation({
+            ...tokenToEtherOffer,
+            source_amount_usd_value: '12.5',
+            destination_amount_usd_value: '10',
+        })
+
+        const warning = await screen.findByTestId(
+            'swap-confirm-warning',
+            undefined,
+            FORM_TIMEOUT,
+        )
+        expect(warning.textContent).toContain('swap.quote.usd_loss_warning 20')
+        const slide = screen.getByTestId('swap-confirm-slide')
+        expect(isElementDisabled(slide)).toBe(true)
+        fireEvent.click(slide)
+        await settleRender()
+        expect(sent).toHaveLength(0)
+
+        await acknowledgePriceImpact()
+        fireEvent.click(
+            await findEnabledByTestId('swap-confirm-slide', FORM_TIMEOUT),
+        )
+
+        await waitFor(() => expect(sent).toHaveLength(2), FORM_TIMEOUT)
+    })
 
     it('Given a normal price impact, when the confirmation opens, then there is nothing to acknowledge', async () => {
         fakeNode()

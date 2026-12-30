@@ -85,7 +85,7 @@ ${HISTORY_ROW_FIRST}                xpath=(//*[starts-with(@content-desc, 'swap-
 
 ${CONFIRM_SLIDE}                    tid=swap-confirm-slide
 ${CONFIRM_WARNING}                  tid=swap-confirm-warning
-# A very high or unknown price impact holds the slider until this is ticked.
+# The slider is held until this is ticked, when the quote asks for it.
 ${CONFIRM_IMPACT_ACKNOWLEDGE}       tid=swap-confirm-price-impact-acknowledge
 ${CONFIRM_CLOSE}                    tid=swap-confirm-close
 ${CONFIRM_ROUTE}                    tid=swap-confirm-route
@@ -337,6 +337,14 @@ Open Confirmation
     Expect Element    ${SWAP_BUTTON}    enabled    timeout=30s
     Tap    ${SWAP_BUTTON}
     Wait Until Settled    ${CONFIRM_SLIDE}
+
+Acknowledge Swap Warning If Asked
+    [Documentation]    Live quotes decide whether the confirmation asks, so it is ticked only when it does.
+    ${asked}=    Run Keyword And Return Status    Page Should Contain Element    ${CONFIRM_IMPACT_ACKNOWLEDGE}
+    IF    ${asked}
+        Page Should Contain Element    ${CONFIRM_WARNING}
+        Tap    ${CONFIRM_IMPACT_ACKNOWLEDGE}
+    END
 
 Chain Filter Should Be Absent
     [Documentation]    With an asset picker open, passes when it offers no chain filter and skips when the wallet swaps on several networks.

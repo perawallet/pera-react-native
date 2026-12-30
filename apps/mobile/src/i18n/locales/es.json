@@ -4873,6 +4873,7 @@
             "slide_to_confirm": "Desliza para confirmar",
             "high_price_impact_warning": "Este swap tiene un impacto en el precio del {{impact}} %. Puedes recibir muchos menos tokens de lo esperado.",
             "unknown_price_impact_warning": "No sabemos cuál es el impacto en el precio de este swap, así que puedes recibir muchos menos tokens de lo esperado.",
+            "usd_loss_warning": "Lo que se espera que recibas vale aproximadamente un {{loss}} % menos que lo que pagas. Esto incluye las comisiones del proveedor, pero no la comisión por enviar tu transacción.",
             "price_impact_acknowledge": "Quiero hacer el swap de todos modos",
             "high_network_fee_warning": "La comisión de red (~{{fee}}) es el {{percent}} % de este swap. Puedes continuar de todos modos.",
             "quote_error": "No se pudieron obtener cotizaciones. Vuelve a intentarlo.",
