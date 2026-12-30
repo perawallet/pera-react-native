@@ -239,10 +239,11 @@ export const chainModuleContractTests = (
             expect(strayViolations(module, fixtures)).toEqual([])
         })
 
+        capabilityAdapterContractTests(chains, parityRegistries(fixtures))
+
+        // Last: a second registration may leave the registries half changed.
         it('can be registered a second time', () => {
             expect(repeatViolations(module, fixtures, chains)).toEqual([])
         })
-
-        capabilityAdapterContractTests(chains, parityRegistries(fixtures))
     })
 }

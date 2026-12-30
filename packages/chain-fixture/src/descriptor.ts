@@ -15,8 +15,10 @@ import type {
     ChainDescriptor,
     ChainExplorer,
     ChainFamily,
+    ChainNetwork,
     ChainProtocolFacts,
     ChainSigning,
+    NativeAssetInfo,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     TEST_SIGNING_SCHEMES,
@@ -44,7 +46,7 @@ export const fixtureDescriptor: Complete<ChainDescriptor> = {
             caip2: 'fixturehex:main',
             nativeRef: { family: 'fixture', genesisId: 'fixturehex-main' },
             status: 'active',
-        },
+        } satisfies Complete<ChainNetwork>,
         {
             id: 'testnet',
             tier: 'testnet',
@@ -53,14 +55,14 @@ export const fixtureDescriptor: Complete<ChainDescriptor> = {
             caip2: 'fixturehex:test',
             nativeRef: { family: 'fixture', genesisId: 'fixturehex-test' },
             status: 'active',
-        },
+        } satisfies Complete<ChainNetwork>,
     ],
     nativeAsset: {
         ref: { chainId: FIXTURE_CHAIN_ID, assetId: FIXTURE_NATIVE_ASSET_ID },
         symbol: 'FXH',
         name: 'Fixture Coin',
         decimals: 6,
-    },
+    } satisfies Complete<NativeAssetInfo>,
     signing: {
         schemes: [TEST_SIGNING_SCHEMES.ed25519],
         hdPaths: [testHdPath()],

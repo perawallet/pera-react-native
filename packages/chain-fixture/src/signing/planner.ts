@@ -235,6 +235,8 @@ export const fixturePlannerAdapter: Complete<PlannerChainAdapter> = {
         ) as FixturePayload
         return new TextEncoder().encode(JSON.stringify({ signer, body }))
     },
+    // One base unit per transaction, not FIXTURE_MIN_FEE: these two have to
+    // agree with what the bridged reviewer totals for the same group.
     reviewGroupFees: (transactions, signableAddresses) => ({
         totalFee: toDisplayUnits(
             new Decimal(signedBy(transactions, signableAddresses).length),

@@ -19,6 +19,7 @@ import {
     type AccountsChainAdapter,
     type DecodedLegacyAuthority,
     type DecodedLegacyRecord,
+    type LocalKeyKind,
     type RecoveredKeyRecord,
 } from '@perawallet/wallet-core-accounts'
 import type {
@@ -297,7 +298,7 @@ export const fixtureAccountsAdapter: Complete<AccountsChainAdapter> = {
             mnemonicWordCounts: [12, 24],
             typicalWordCounts: [12],
             isAutoDetected: true,
-        },
+        } satisfies Complete<LocalKeyKind>,
         {
             seed: null,
             signingScheme: TEST_SIGNING_SCHEMES.ed25519,
@@ -305,7 +306,7 @@ export const fixtureAccountsAdapter: Complete<AccountsChainAdapter> = {
             mnemonicWordCounts: [25],
             typicalWordCounts: [25],
             isAutoDetected: true,
-        },
+        } satisfies Complete<LocalKeyKind>,
     ],
     duplicateRank: account => (account.custody.kind === 'watch' ? 0 : 1),
     kindIdOf: account => accountKindId(`fx-${account.custody.kind}`),
