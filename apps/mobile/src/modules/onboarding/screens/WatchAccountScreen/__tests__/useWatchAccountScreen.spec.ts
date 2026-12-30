@@ -14,7 +14,12 @@ import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useWatchAccountScreen } from '../useWatchAccountScreen'
 import { type WalletAccount } from '@perawallet/wallet-core-accounts'
-import { useNameResolutionQuery } from '@perawallet/wallet-core-names'
+import { useFocusEffect } from '@react-navigation/native'
+import {
+    nameServiceChainAdapters,
+    useNameResolutionQuery,
+    type NameAddressVerification,
+} from '@perawallet/wallet-core-names'
 import {
     addressCodecs,
     type ChainId,
@@ -125,21 +130,93 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     }
 })
 
-vi.mock('@perawallet/wallet-core-names', () => ({
+const mockVerifyNameAddress = vi.hoisted(() => vi.fn())
+
+vi.mock('@perawallet/wallet-core-names', async importOriginal => ({
+    ...(await importOriginal<object>()),
     useNameResolutionQuery: vi.fn(),
-    nameServiceOf: vi.fn((scope: { chainId: string }) =>
-        scope.chainId === 'algorand' ? 'nfd' : 'ens',
-    ),
+    verifyNameAddress: mockVerifyNameAddress,
 }))
+
+const mockErrorToast = vi.hoisted(() => vi.fn())
+
+vi.mock('@hooks/useToast', () => ({
+    useToast: () => ({ errorToast: mockErrorToast }),
+}))
+
+const DEFAULT_FIXTURE_CHAIN_ID = 'fixturedefault' as ChainId
+
+const mockRetry = vi.fn()
 
 const mockResolution = (
     data?: { name: string; address: string },
-    isLoading = false,
+    {
+        isLoading = false,
+        isError = false,
+        chainId = data?.name.endsWith('.eth') ? 'ethereum' : 'algorand',
+        networkId = 'mainnet',
+    } = {},
 ) =>
     vi.mocked(useNameResolutionQuery).mockReturnValue({
         data,
+        scope: data ? { chainId, networkId } : undefined,
         isLoading,
+        isError,
+        retry: mockRetry,
     } as unknown as ReturnType<typeof useNameResolutionQuery>)
+
+const registerDefaultFixtureChain = () => {
+    const { chains } = getProvider()
+    if (!chains.has(DEFAULT_FIXTURE_CHAIN_ID)) {
+        chains.register(
+            {
+                ...fixtureEthereumDescriptor,
+                id: DEFAULT_FIXTURE_CHAIN_ID,
+                enabledByDefault: true,
+            },
+            allCapabilities(true),
+        )
+    }
+    if (!addressCodecs.has(DEFAULT_FIXTURE_CHAIN_ID)) {
+        addressCodecs.register({
+            ...fixtureCodec,
+            chainId: DEFAULT_FIXTURE_CHAIN_ID,
+        })
+    }
+}
+
+const heldVerdict = () => {
+    let answer: (verdict: NameAddressVerification) => void = () => {}
+    mockVerifyNameAddress.mockImplementationOnce(
+        () =>
+            new Promise(resolve => {
+                answer = resolve
+            }),
+    )
+    return (verdict: NameAddressVerification) =>
+        act(async () => answer(verdict))
+}
+
+const renderTyped = (text: string) => {
+    const view = renderHook(() => useWatchAccountScreen())
+    act(() => {
+        view.result.current.handleAddressChange(text)
+    })
+    return view
+}
+
+const tapWatch = (result: {
+    current: ReturnType<typeof useWatchAccountScreen>
+}) => act(async () => result.current.handleWatchAccount())
+
+const heldBy = (address: string) =>
+    mockUseAllAccounts.mockReturnValue([
+        {
+            id: 'existing',
+            chains: { algorand: { address } },
+            custody: { kind: 'watch' },
+        } as WalletAccount,
+    ])
 
 describe('useWatchAccountScreen', () => {
     beforeEach(() => {
@@ -159,8 +236,24 @@ describe('useWatchAccountScreen', () => {
         if (!addressCodecs.has(FIXTURE_CHAIN_ID)) {
             addressCodecs.register(fixtureCodec)
         }
+        nameServiceChainAdapters.reset()
+        for (const [chainId, service] of [
+            ['algorand', 'nfd'],
+            [ETHEREUM_CHAIN_ID, 'ens'],
+            [FIXTURE_CHAIN_ID, 'ens'],
+            [DEFAULT_FIXTURE_CHAIN_ID, 'ens'],
+        ] as const) {
+            nameServiceChainAdapters.register({
+                chainId,
+                service,
+                isValidAddress: () => true,
+            })
+        }
         watchAccountsOff.clear()
         vi.clearAllMocks()
+        mockImportWatchAccount.mockReset()
+        mockVerifyNameAddress.mockReset()
+        mockVerifyNameAddress.mockResolvedValue('verified')
         mockUseAllAccounts.mockReturnValue([])
         mockResolution()
     })
@@ -317,9 +410,7 @@ describe('useWatchAccountScreen', () => {
             act(() => {
                 result.current.handleAddressChange('alice.eth')
             })
-            act(() => {
-                result.current.handleWatchAccount()
-            })
+            await tapWatch(result)
 
             expect(result.current.truncatedResolvedAddress).toBe(
                 addressCodecs.get(ETHEREUM_CHAIN_ID).truncate(ETHEREUM_ADDRESS),
@@ -373,9 +464,7 @@ describe('useWatchAccountScreen', () => {
         act(() => {
             result.current.handleAddressChange('alice.algo')
         })
-        act(() => {
-            result.current.handleWatchAccount()
-        })
+        await tapWatch(result)
 
         expect(mockImportWatchAccount).toHaveBeenCalledWith(
             'algorand',
@@ -479,7 +568,7 @@ describe('useWatchAccountScreen', () => {
     })
 
     it('shows resolving state during NFD lookup', () => {
-        mockResolution(undefined, true)
+        mockResolution(undefined, { isLoading: true })
 
         const { result } = renderHook(() => useWatchAccountScreen())
 
@@ -621,24 +710,8 @@ describe('useWatchAccountScreen', () => {
         })
 
         it('watches on the default chain when a non-default chain registered first accepts the address too', async () => {
-            const defaultChainId = 'fixturedefault' as ChainId
-            const { chains } = getProvider()
-            if (!chains.has(defaultChainId)) {
-                chains.register(
-                    {
-                        ...fixtureEthereumDescriptor,
-                        id: defaultChainId,
-                        enabledByDefault: true,
-                    },
-                    allCapabilities(true),
-                )
-            }
-            if (!addressCodecs.has(defaultChainId)) {
-                addressCodecs.register({
-                    ...fixtureCodec,
-                    chainId: defaultChainId,
-                })
-            }
+            const defaultChainId = DEFAULT_FIXTURE_CHAIN_ID
+            registerDefaultFixtureChain()
             const { result } = renderHook(() => useWatchAccountScreen())
 
             act(() => {
@@ -660,5 +733,316 @@ describe('useWatchAccountScreen', () => {
                 }),
             )
         })
+    })
+
+    describe('watching by name', () => {
+        const NAME = 'alice.algo'
+
+        beforeEach(() => {
+            mockResolution({ name: NAME, address: VALID_ALGORAND_ADDRESS })
+        })
+
+        it('checks the resolved name, address and scope on chain, then watches that address', async () => {
+            const answer = heldVerdict()
+            const { result } = renderTyped('Alice.ALGO')
+
+            await tapWatch(result)
+
+            expect(result.current.isVerifyingName).toBe(true)
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+            await answer('verified')
+
+            expect(mockVerifyNameAddress.mock.calls).toEqual([
+                [
+                    {
+                        name: NAME,
+                        address: VALID_ALGORAND_ADDRESS,
+                        scope: { chainId: 'algorand', networkId: 'mainnet' },
+                        signal: expect.any(AbortSignal),
+                    },
+                ],
+            ])
+            expect(mockImportWatchAccount.mock.calls).toEqual([
+                ['algorand', VALID_ALGORAND_ADDRESS, NAME],
+            ])
+            expect(mockPush).toHaveBeenCalledWith('NameAccount', {
+                account: watched('algorand', VALID_ALGORAND_ADDRESS),
+                chainId: 'algorand',
+            })
+            expect(result.current.isVerifyingName).toBe(false)
+        })
+
+        it.each([
+            {
+                verdict: 'mismatch',
+                title: 'send_funds.destination.nfd_mismatch_title',
+                body: 'send_funds.destination.nfd_mismatch_body',
+            },
+            {
+                verdict: 'expired',
+                title: 'send_funds.destination.name_expired_title',
+                body: 'address_entry.name_expired_save_body',
+            },
+            {
+                verdict: 'unavailable',
+                title: 'send_funds.destination.nfd_unavailable_title',
+                body: 'send_funds.destination.nfd_unavailable_body',
+            },
+        ] as const)(
+            'adds nothing and says why when the check answers $verdict',
+            async ({ verdict, title, body }) => {
+                mockVerifyNameAddress.mockResolvedValue(verdict)
+                const { result } = renderTyped(NAME)
+
+                await tapWatch(result)
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    title,
+                    body,
+                    expect.anything(),
+                )
+                expect(mockImportWatchAccount).not.toHaveBeenCalled()
+                expect(mockPush).not.toHaveBeenCalled()
+                expect(result.current.isVerifyingName).toBe(false)
+            },
+        )
+
+        it('shows the error and adds nothing when the check throws', async () => {
+            const failure = new Error('no adapter')
+            mockVerifyNameAddress.mockRejectedValueOnce(failure)
+            const { result } = renderTyped(NAME)
+
+            await tapWatch(result)
+
+            expect(mockShowError).toHaveBeenCalledWith(
+                failure,
+                'errors.general.title',
+            )
+            expect(mockFunnel.failed).toHaveBeenCalledWith('watch', failure)
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+        })
+
+        it('checks nothing until the user submits', async () => {
+            const { result } = renderTyped(NAME)
+
+            expect(mockVerifyNameAddress).not.toHaveBeenCalled()
+            await tapWatch(result)
+
+            expect(mockVerifyNameAddress).toHaveBeenCalledTimes(1)
+        })
+
+        it('never checks a plain address', async () => {
+            mockResolution()
+            const { result } = renderTyped(VALID_ALGORAND_ADDRESS)
+
+            await tapWatch(result)
+
+            expect(mockImportWatchAccount).toHaveBeenCalledTimes(1)
+            expect(mockVerifyNameAddress).not.toHaveBeenCalled()
+        })
+
+        it("gives nothing for another name's result, even one whose address is held", async () => {
+            mockResolution({
+                name: 'alice2.algo',
+                address: VALID_ALGORAND_ADDRESS,
+            })
+            heldBy(VALID_ALGORAND_ADDRESS)
+            const { result } = renderTyped(NAME)
+
+            await tapWatch(result)
+
+            expect(result.current).toMatchObject({
+                resolvedAddress: '',
+                truncatedResolvedAddress: '',
+                resolvedName: undefined,
+                isNameResolved: false,
+                isValidAddress: false,
+                isDuplicateAddress: false,
+            })
+            expect(mockVerifyNameAddress).not.toHaveBeenCalled()
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+        })
+
+        type View = ReturnType<typeof renderTyped>
+
+        const INTERRUPTIONS = [
+            {
+                interruption: 'the field is edited',
+                interrupt: ({ result }: View) =>
+                    act(() => result.current.handleAddressChange('alice.alg')),
+            },
+            {
+                interruption: 'another screen takes focus',
+                interrupt: () => {
+                    const onFocus = vi.mocked(useFocusEffect).mock.lastCall?.[0]
+                    const onBlur = onFocus?.()
+                    expect(onBlur).toEqual(expect.any(Function))
+                    act(() => {
+                        onBlur?.()
+                    })
+                },
+            },
+            {
+                interruption: 'the screen unmounts',
+                interrupt: ({ unmount }: View) => unmount(),
+            },
+            {
+                interruption: 'the network changes',
+                interrupt: ({ rerender }: View) => {
+                    mockResolution(
+                        { name: NAME, address: VALID_ALGORAND_ADDRESS },
+                        { networkId: 'testnet' },
+                    )
+                    rerender()
+                },
+            },
+        ]
+
+        describe.each(['verified', 'mismatch'] as const)(
+            'when the answer is %s but came too late',
+            verdict => {
+                it.each(INTERRUPTIONS)(
+                    'does nothing with it once $interruption',
+                    async ({ interrupt }) => {
+                        const answer = heldVerdict()
+                        const view = renderTyped(NAME)
+                        await tapWatch(view.result)
+
+                        interrupt(view)
+                        await answer(verdict)
+
+                        expect(mockImportWatchAccount).not.toHaveBeenCalled()
+                        expect(mockPush).not.toHaveBeenCalled()
+                        expect(mockErrorToast).not.toHaveBeenCalled()
+                    },
+                )
+            },
+        )
+
+        it('keeps a plain address importing once when the abandoned check settles', async () => {
+            const answer = heldVerdict()
+            mockImportWatchAccount.mockImplementationOnce(
+                () => new Promise(() => {}),
+            )
+            const { result } = renderTyped(NAME)
+            await tapWatch(result)
+
+            mockResolution()
+            act(() => {
+                result.current.handleAddressChange(OTHER_ALGORAND_ADDRESS)
+            })
+            await tapWatch(result)
+            await answer('verified')
+            await tapWatch(result)
+
+            expect(mockImportWatchAccount.mock.calls).toEqual([
+                ['algorand', OTHER_ALGORAND_ADDRESS, undefined],
+            ])
+        })
+
+        it('checks again when the same name is retyped after a cancel, and imports once', async () => {
+            const answerFirst = heldVerdict()
+            const answerSecond = heldVerdict()
+            const { result } = renderTyped(NAME)
+            await tapWatch(result)
+
+            act(() => {
+                result.current.handleAddressChange(NAME)
+            })
+            await tapWatch(result)
+            await answerFirst('verified')
+            await answerSecond('verified')
+
+            expect(mockVerifyNameAddress).toHaveBeenCalledTimes(2)
+            expect(mockImportWatchAccount).toHaveBeenCalledTimes(1)
+        })
+
+        it('imports once, and only on the latest check, after a double tap', async () => {
+            const answerFirst = heldVerdict()
+            const answerSecond = heldVerdict()
+            const { result } = renderTyped(NAME)
+
+            await tapWatch(result)
+            await tapWatch(result)
+            await answerFirst('verified')
+
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+            await answerSecond('verified')
+            expect(mockImportWatchAccount).toHaveBeenCalledTimes(1)
+        })
+
+        it('watches on the chain the name was found on, not the default one', async () => {
+            registerDefaultFixtureChain()
+            mockResolution(
+                { name: 'alice.eth', address: FIXTURE_ADDRESS },
+                { chainId: FIXTURE_CHAIN_ID },
+            )
+            const { result } = renderTyped('alice.eth')
+
+            await tapWatch(result)
+
+            expect(mockImportWatchAccount.mock.calls).toEqual([
+                [FIXTURE_CHAIN_ID, FIXTURE_ADDRESS, 'alice.eth'],
+            ])
+        })
+
+        it('flags a name whose address is already held, without checking it', async () => {
+            heldBy(VALID_ALGORAND_ADDRESS)
+            const { result } = renderTyped(NAME)
+
+            await tapWatch(result)
+
+            expect(result.current.isDuplicateAddress).toBe(true)
+            expect(mockVerifyNameAddress).not.toHaveBeenCalled()
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+        })
+
+        it('reports a failed search and retries it when the same name is entered again', () => {
+            mockResolution(undefined, { isError: true })
+            const { result } = renderTyped(NAME)
+
+            expect(result.current.isNameLookupFailed).toBe(true)
+            expect(result.current.isValidAddress).toBe(false)
+            expect(mockRetry).not.toHaveBeenCalled()
+
+            act(() => {
+                result.current.handleAddressChange(NAME)
+            })
+
+            expect(mockRetry).toHaveBeenCalledTimes(1)
+        })
+
+        it('strips the whitespace a pasted name brings with it', async () => {
+            const { result } = renderTyped(` ${NAME}\n`)
+
+            await tapWatch(result)
+
+            expect(result.current.address).toBe(NAME)
+            expect(mockImportWatchAccount).toHaveBeenCalledWith(
+                'algorand',
+                VALID_ALGORAND_ADDRESS,
+                NAME,
+            )
+        })
+
+        it.each([
+            { shape: 'no chain accepts', address: 'not-an-address' },
+            {
+                shape: "another chain's than the one searched",
+                address: FIXTURE_ADDRESS,
+            },
+        ])(
+            'stays invalid when the search returns an address $shape',
+            async ({ address }) => {
+                mockResolution({ name: NAME, address })
+                const { result } = renderTyped(NAME)
+
+                await tapWatch(result)
+
+                expect(result.current.isValidAddress).toBe(false)
+                expect(mockVerifyNameAddress).not.toHaveBeenCalled()
+                expect(mockImportWatchAccount).not.toHaveBeenCalled()
+            },
+        )
     })
 })
