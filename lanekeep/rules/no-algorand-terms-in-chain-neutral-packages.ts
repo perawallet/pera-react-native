@@ -14,10 +14,15 @@ import {
 import { ownText, referencesQuery } from '../shared/references.js'
 import { TEST_SUPPORT, withoutTests } from '../shared/scope.js'
 
-// A package joins once its chain half sits behind adapters. These three also
-// keep their comments chain-free; the others explain adapter behaviour in
-// prose, so only their names and literals are checked.
-const PROSE_CHECKED_PACKAGES = ['backup', 'device', 'migrate']
+// A package joins once its chain half sits behind adapters. These also keep
+// their comments chain-free; the others explain adapter behaviour in prose, so
+// only their names and literals are checked.
+const PROSE_CHECKED_PACKAGES = [
+    'backup',
+    'conformance-core',
+    'device',
+    'migrate',
+]
 const CODE_CHECKED_PACKAGES = [
     'accounts',
     'app-integrity',

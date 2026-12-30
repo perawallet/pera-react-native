@@ -60,6 +60,11 @@ export const CHAIN_TERM_EXCEPTIONS: readonly ChainTermException[] = [
         ['packages/backup/src/cloud/crypto/wireFormat.ts'],
     ),
     ...exceptions(
+        "The keystore library's npm scope.",
+        ['algorand'],
+        ['packages/conformance-core/src/keystore.ts'],
+    ),
+    ...exceptions(
         "Repeats the app's route names, the only values a screen view may carry.",
         ['rekey', 'asb'],
         ['packages/device/src/analytics/screens.ts'],

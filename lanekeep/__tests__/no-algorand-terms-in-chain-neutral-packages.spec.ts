@@ -19,6 +19,7 @@ const CHECKED = [
     'banners',
     'chain-shared',
     'config',
+    'conformance-core',
     'connections',
     'currencies',
     'device',
@@ -108,7 +109,7 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
         )
     })
 
-    it('checks comments only in backup, device and migrate', async () => {
+    it('checks comments only in backup, conformance-core, device and migrate', async () => {
         const found = await runRule(RULE, FIXTURES)
 
         expect(
