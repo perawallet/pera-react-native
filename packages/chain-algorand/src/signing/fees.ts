@@ -34,6 +34,7 @@ export const calculateTotalFee = (
 // headroom: incentive-eligibility online keyreg legitimately pays 2 ALGO.
 const KEYREG_FEE_ALLOWANCE_MICRO_ALGO = 5_000_000n // 5 ALGO
 export const DEFAULT_FEE_ALLOWANCE_MICRO_ALGO = 500_000n // 0.5 ALGO
+const KEYREG_FEE_WARNING_THRESHOLD_MICRO_ALGO = 2_000_000n // 2 ALGO
 
 /**
  * Upper bound (µAlgo) on what the user should reasonably pay in fees for one
@@ -65,6 +66,16 @@ export const maxReasonableGroupFee = (
     return DEFAULT_FEE_ALLOWANCE_MICRO_ALGO + keyregAllowance
 }
 
+const signableFeeOf = (
+    transactions: AlgorandTransactionView[],
+    signableAddresses: Set<string>,
+): bigint =>
+    transactions.reduce(
+        (sum, tx) =>
+            signableAddresses.has(tx.sender) ? sum + (tx.fee ?? 0n) : sum,
+        0n,
+    )
+
 /**
  * Flags a request whose total fee across the user's signable transactions
  * exceeds the budget from {@link maxReasonableGroupFee}. Returns a single
@@ -74,11 +85,7 @@ export const detectHighGroupFee = (
     transactions: AlgorandTransactionView[],
     signableAddresses: Set<string>,
 ): Nullable<TransactionWarning> => {
-    const totalSignableFee = transactions.reduce(
-        (sum, tx) =>
-            signableAddresses.has(tx.sender) ? sum + (tx.fee ?? 0n) : sum,
-        0n,
-    )
+    const totalSignableFee = signableFeeOf(transactions, signableAddresses)
 
     if (
         totalSignableFee >
@@ -87,4 +94,27 @@ export const detectHighGroupFee = (
         return { type: 'high-fee', totalFee: totalSignableFee }
     }
     return null
+}
+
+// detectHighGroupFee also decides what is refused without review, so the
+// stricter keyreg rule lives here and only changes what the review shows.
+export const detectHighReviewFee = (
+    transactions: AlgorandTransactionView[],
+    signableAddresses: Set<string>,
+): Nullable<TransactionWarning> => {
+    const groupWarning = detectHighGroupFee(transactions, signableAddresses)
+    if (groupWarning) return groupWarning
+
+    const hasCostlyKeyreg = transactions.some(
+        tx =>
+            tx.txType === 'keyreg' &&
+            signableAddresses.has(tx.sender) &&
+            (tx.fee ?? 0n) > KEYREG_FEE_WARNING_THRESHOLD_MICRO_ALGO,
+    )
+    return hasCostlyKeyreg
+        ? {
+              type: 'high-fee',
+              totalFee: signableFeeOf(transactions, signableAddresses),
+          }
+        : null
 }

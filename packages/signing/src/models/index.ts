@@ -240,8 +240,8 @@ export type TransactionWarning =
               clawback?: string
           }
       }
-    // Group-level, so no sender/target: the total across signable
-    // transactions exceeded the per-group fee allowance (see detectHighGroupFee).
+    // Request-level, so no sender/target: the chain judged the fees on the
+    // signable transactions unusually high. totalFee is in base units.
     | {
           type: 'high-fee'
           totalFee: bigint

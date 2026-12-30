@@ -14,6 +14,7 @@ import { describe, test, expect } from 'vitest'
 import {
     calculateTotalFee,
     detectHighGroupFee,
+    detectHighReviewFee,
     maxReasonableGroupFee,
 } from '../fees'
 import { Decimal } from 'decimal.js'
@@ -186,4 +187,60 @@ describe('detectHighGroupFee', () => {
             })
         },
     )
+})
+
+describe('detectHighReviewFee', () => {
+    const signable = new Set(['ADDR1'])
+    const highFee = (totalFee: bigint) => ({ type: 'high-fee', totalFee })
+
+    test.each([
+        ['a keyreg at 2 ALGO', [makeTx(2_000_000n, 'keyreg')], null],
+        [
+            'a keyreg just above 2 ALGO',
+            [makeTx(2_000_001n, 'keyreg')],
+            highFee(2_000_001n),
+        ],
+        [
+            'a keyreg above 2 ALGO beside a cheap payment',
+            [makeTx(2_000_001n, 'keyreg'), makeTx(1000n)],
+            highFee(2_001_001n),
+        ],
+        [
+            'a keyreg above the refusal limit',
+            [makeTx(6_000_000n, 'keyreg')],
+            highFee(6_000_000n),
+        ],
+        ['a payment at 0.5 ALGO', [makeTx(500_000n)], null],
+        ['a payment above 0.5 ALGO', [makeTx(500_001n)], highFee(500_001n)],
+        [
+            'a keyreg the user does not sign for',
+            [makeTx(3_000_000n, 'keyreg', 'ADDR2')],
+            null,
+        ],
+        ['a keyreg with no fee', [makeTx(undefined, 'keyreg')], null],
+        [
+            'two keyregs of exactly 2 ALGO',
+            [makeTx(2_000_000n, 'keyreg'), makeTx(2_000_000n, 'keyreg')],
+            null,
+        ],
+        [
+            'a keyreg above 2 ALGO pooling for the rest of its group',
+            [makeTx(2_000_001n, 'keyreg'), ...padding(3, 'pay', 'ADDR1')],
+            highFee(2_000_001n),
+        ],
+        [
+            'a keyreg of 2 ALGO beside a payment with a fee',
+            [makeTx(2_000_000n, 'keyreg'), makeTx(1000n)],
+            null,
+        ],
+    ])('%s', (_case, txs, expected) => {
+        expect(detectHighReviewFee(txs, signable)).toEqual(expected)
+    })
+
+    test('leaves the group allowance check alone at a 3 ALGO keyreg', () => {
+        const txs = [makeTx(3_000_000n, 'keyreg')]
+
+        expect(detectHighGroupFee(txs, signable)).toBeNull()
+        expect(detectHighReviewFee(txs, signable)).toEqual(highFee(3_000_000n))
+    })
 })

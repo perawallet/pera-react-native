@@ -49,7 +49,7 @@ import {
     useAlgorandFeeConfig,
     useAlgorandSuggestedMinFeeQuery,
 } from './feeHooks'
-import { calculateTotalFee, detectHighGroupFee } from './fees'
+import { calculateTotalFee, detectHighReviewFee } from './fees'
 import {
     getRekeyedUnsignableReason,
     resolveAllSignerAddresses,
@@ -154,7 +154,7 @@ export const algorandPlannerAdapter: PlannerChainAdapter = {
         const views = transactions.map(algorandViewOf)
         return {
             totalFee: calculateTotalFee(views, signableAddresses),
-            highFeeWarning: detectHighGroupFee(views, signableAddresses),
+            highFeeWarning: detectHighReviewFee(views, signableAddresses),
         }
     },
     computeBalanceImpact: (transactions, userAddresses) =>

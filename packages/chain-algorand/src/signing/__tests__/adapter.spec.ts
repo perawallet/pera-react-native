@@ -87,6 +87,24 @@ describe('algorandPlannerAdapter', () => {
         expect(review.highFeeWarning).toBeNull()
     })
 
+    test('reviewGroupFees warns about a key registration fee above 2 ALGO', () => {
+        const keyreg = toAlgorandNative({
+            fee: 2_000_001n,
+            txType: 'keyreg',
+            sender: 'ADDR1',
+        } as AlgorandTransactionView)
+
+        const review = algorandPlannerAdapter.reviewGroupFees(
+            [keyreg],
+            new Set(['ADDR1']),
+        )
+
+        expect(review.highFeeWarning).toEqual({
+            type: 'high-fee',
+            totalFee: 2_000_001n,
+        })
+    })
+
     test('validateGroup skips the group-hash recompute only for a cosigner', () => {
         const pair = groupTransactions([
             makeTestPaymentTx(senderA, {
