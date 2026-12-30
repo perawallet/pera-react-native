@@ -36,8 +36,8 @@ import {
 
 const ALGOD_URL = 'https://mainnet-api.algonode.cloud'
 const INDEXER_URL = 'https://mainnet-idx.algonode.cloud'
-// Mirrors packages/config/src/main.ts `config.arc59.mainnet` — hardcoded
-// here (rather than importing @perawallet/wallet-core-config) because this
+// Mirrors the mainnet entry in
+// packages/chain-algorand/src/asa-inbox/arc59-config.ts, hardcoded because this
 // tool runs standalone via tsx from the repo root, outside the pnpm
 // workspace's package-to-package module resolution.
 const APP_ID = 2_449_590_623n

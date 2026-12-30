@@ -32,8 +32,9 @@ design, rather than an app that launches against the wrong backend.
 
 ## Adding a config value
 
-A new value needs four edits, and missing any one of them leaves it silently unreachable rather than
-broken:
+A per-network value goes in the `config` of its chain's `chain-package.cjs`, then
+`pnpm generate:chain-registry`. Anything else needs four edits, and missing any one of them leaves it
+silently unreachable rather than broken:
 
 1. A field on `configSchema` and a default on `productionConfig` (`src/main.ts`).
 2. An entry in `overrideEnvironmentMap` mapping that field to its variable name.
@@ -64,7 +65,11 @@ Algod and indexer URLs per network, Pera backend URLs, API keys, genesis hashes,
 dispenser URLs, support and external service links, card service configuration, timing and React
 Query cache settings, and the debug, profiling and polling flags.
 
-Each EVM network in `packages/chain-contract/src/models/evm-networks.json` carries
+Everything per network comes from the chain packages: each descriptor's `config` becomes the fields
+and rows of `src/scope-configs/scope-configs.generated.ts`. Config reads only that table, so a new
+network or chain family needs no edit here, and no hand-written source in this package names one.
+
+Each EVM network in `packages/chain-ethereum/chain-package.cjs` carries
 JSON-RPC URLs and the list of Pera services the backend serves for it, as
 `<CHAIN>_<NETWORK>_RPC_URL` and `<CHAIN>_<NETWORK>_PERA_SERVICES` (`BASE_SEPOLIA_RPC_URL` bakes
 `baseSepoliaRpcUrl`). `<CHAIN>_<NETWORK>_RPC_URL` is a comma list: the main node, then at most one public fallback, which the

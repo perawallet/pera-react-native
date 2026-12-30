@@ -15,9 +15,9 @@
 # Names tools/dev/generate-config.sh can also bake, left out on purpose: genesis/
 # explorer/support/legal URLs, ALGOD_API_KEY, INDEXER_API_KEY, the
 # Bidali/Baanx base URLs and the card USDC asset ids all carry safe non-empty
-# defaults in packages/config/src/main.ts; APP_STORE_APPLE_ID and the
-# Firebase Web SDK/GA4/Sentry vars are iOS- and browser-extension-only (see
-# device.ts / platform-chrome's services).
+# defaults in packages/config/src/main.ts or a chain's chain-package.cjs;
+# APP_STORE_APPLE_ID and the Firebase Web SDK/GA4/Sentry vars are iOS- and
+# browser-extension-only (see device.ts / platform-chrome's services).
 _android_secrets: &android_secrets
   - ANDROID_KEYSTORE_BASE64
   - ANDROID_KEYSTORE_PASSWORD

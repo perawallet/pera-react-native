@@ -391,8 +391,8 @@ describe('useSelectDestinationScreen', () => {
     })
 
     // ARC-59 needs the router contract + Pera backend; on networks without
-    // them (peraDeploymentOf → undefined) the route is blocked with a toast instead
-    // of landing on a summary screen that can never load.
+    // them (peraDeploymentOf → undefined) the route is blocked with a toast
+    // instead of landing on a summary screen that can never load.
     describe('inbox unavailable on network', () => {
         it('blocks the inbox route with a toast for a local unsignable receiver', async () => {
             mockPeraDeploymentOf.mockReturnValue(undefined)

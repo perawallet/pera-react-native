@@ -219,8 +219,8 @@ wallet mode's deployment with `queryClient({ backend: 'pera', deployment })` and
 network a chain is on. Device ids belong to a deployment too.
 
 A request for a chain's data names its scope instead, and reaches the deployment holding that
-chain's data (`peraDeploymentOf(scope)`). Each chain scope's configuration in `packages/config/src/scope-configs/` lists the Pera services
-its deployment serves (`peraServicesFor(scope)`, `hasPeraService(scope, service)`): Algorand MainNet
+chain's data (`peraDeploymentOf(scope)`). Each network's `config` in its chain's
+`chain-package.cjs` lists the Pera services its deployment serves (`peraServicesFor(scope)`, `hasPeraService(scope, service)`): Algorand MainNet
 and TestNet list every service, betanet and a custom node list none. A request declaring
 `backend: 'pera'` throws `PeraServiceUnavailableError` in `packages/shared/src/api/query-client.ts`
 before a socket opens when its scope has no Pera deployment, or when it names a `service` the
@@ -277,9 +277,9 @@ list instead.
 `queryClient` serves the Pera and backup backends only, never a chain's nodes, so a Pera credential
 cannot reach a third-party node. Each chain builds its own node clients from the `ChainContext` it
 registered with: its endpoints, and the request ceilings in `ctx.timeouts`, which come from the
-chain's row in config's `chainRequestTimeouts`. Algorand is the exception for endpoints: its record
-is empty, and its node URLs come from `getAlgorandChainConfig` on every request so a saved custom
-node applies. Algorand keeps the context in
+chain's row in config's `chainRequestTimeouts`. A chain that takes a custom node, which is Algorand,
+is the exception for endpoints: its record is empty, and its node URLs come from
+`getAlgorandChainConfig` on every request so a saved custom node applies. Algorand keeps the context in
 `packages/chain-algorand/src/chain-context.ts` and builds every algod and indexer client, for algosdk
 and for raw JSON reads alike, through `createNodeHttpClient` (`blockchain/utils/nodeHttp.ts`).
 Ethereum's JSON-RPC is a viem client built from `ctx.getEndpoints()`, which lists each network's

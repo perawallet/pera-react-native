@@ -114,6 +114,11 @@ export const CHAIN_TERM_EXCEPTIONS: readonly ChainTermException[] = [
         ],
     ),
     ...exceptions(
+        "Names of the support articles' flat config keys, which the app reads by these names.",
+        ['rekey'],
+        ['packages/config/src/main.ts'],
+    ),
+    ...exceptions(
         "The user's opt-in to biometric unlock, not an asset's.",
         ['opt-in'],
         ['packages/security/src/hooks/useBiometrics.ts'],

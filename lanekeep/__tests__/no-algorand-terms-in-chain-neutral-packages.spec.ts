@@ -18,6 +18,7 @@ const CHECKED = [
     'backup',
     'banners',
     'chain-shared',
+    'config',
     'connections',
     'currencies',
     'device',
@@ -123,6 +124,24 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
         expect(
             locations(found.filter(v => v.file.endsWith('utils.ts'))),
         ).toEqual(['utils.ts:3'])
+    })
+
+    it('lets a URL or a generated table name a chain, and nothing else', async () => {
+        const found = await withScratch(
+            {
+                'packages/config/src/main.ts': [
+                    "export const supportUrl = 'https://algorand.co/ecosystem'",
+                    "export const homeChain = 'algorand'",
+                    'export const algodHost = 1',
+                    '',
+                ].join('\n'),
+                'packages/config/src/table.generated.ts':
+                    "export const algorand = 'algorand'\n",
+            },
+            dir => runRule(RULE, `${dir}/packages/*/src/**/*.ts`),
+        )
+
+        expect(locations(found)).toEqual(['main.ts:2', 'main.ts:3'])
     })
 
     it('checks every chain-neutral package', async () => {
