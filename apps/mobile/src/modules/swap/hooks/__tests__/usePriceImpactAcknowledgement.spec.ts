@@ -10,19 +10,24 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { renderHook, act } from '@test-utils/render'
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
 import { usePriceImpactAcknowledgement } from '../usePriceImpactAcknowledgement'
 
-const mockHighImpact = vi.hoisted(() => ({ value: 5 }))
+const mockLimits = vi.hoisted(() => ({ high: 5, usdLoss: 5 }))
 
 vi.mock('@perawallet/wallet-core-remote-config', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-remote-config')
     >()),
-    useRemoteConfig: () => ({ getNumberValue: () => mockHighImpact.value }),
+    useRemoteConfig: () => ({
+        getNumberValue: (key: string) =>
+            key === 'swap_usd_loss_threshold'
+                ? mockLimits.usdLoss
+                : mockLimits.high,
+    }),
 }))
 
 const quoteWith = (
@@ -56,6 +61,11 @@ const render = (quote: SwapQuote | null) =>
     )
 
 describe('usePriceImpactAcknowledgement', () => {
+    beforeEach(() => {
+        mockLimits.high = 5
+        mockLimits.usdLoss = 5
+    })
+
     it('lets a normal impact through with nothing to tick', () => {
         const { result } = render(quoteWith('0.3'))
 
@@ -140,12 +150,31 @@ describe('usePriceImpactAcknowledgement', () => {
         expect(result.current.isConfirmAllowed).toBe(true)
     })
 
-    it('follows a remote limit that warns on an earlier USD loss', () => {
-        mockHighImpact.value = 3
-        const { result } = render(losing(4))
-        mockHighImpact.value = 5
+    it.each([
+        ['lowered', 3, 4, 'usd-loss'],
+        ['raised', 8, 6, undefined],
+    ])('follows a %s remote USD loss limit', (_, limit, loss, kind) => {
+        mockLimits.usdLoss = limit
 
-        expect(result.current.warning?.kind).toBe('usd-loss')
+        const { result } = render(losing(loss))
+
+        expect(result.current.warning?.kind).toBe(kind)
+    })
+
+    it('does not move the price impact warning with the USD loss limit', () => {
+        mockLimits.usdLoss = 8
+
+        const { result } = render(quoteWith('6'))
+
+        expect(result.current.warning?.kind).toBe('very-high')
+    })
+
+    it('does not move the USD loss warning with the price impact limit', () => {
+        mockLimits.high = 3
+
+        const { result } = render(losing(4))
+
+        expect(result.current.warning).toBeNull()
     })
 
     it.each([

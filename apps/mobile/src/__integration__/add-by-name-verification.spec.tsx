@@ -10,10 +10,11 @@
  limitations under the License
  */
 
-// An address that came from an NFD name is saved as a contact or a shared
-// account participant only once the NFD application on chain confirms it: the
-// real search, adapter and NFD algod reads, with only the network answering
-// from MSW. Copy is asserted by key: this project renders i18n keys.
+// An address that came from an NFD name is saved as a contact, added as a
+// shared account participant or watched only once the NFD application on chain
+// confirms it: the real search, adapter and NFD algod reads, with only the
+// network answering from MSW. Copy is asserted by key: this project renders
+// i18n keys.
 
 import {
     afterAll,
@@ -32,6 +33,7 @@ import { Notifier } from 'react-native-notifier'
 import { http, HttpResponse, server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { isElementDisabled } from '@test-utils/rnw'
+import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     resetTestDatabase,
     setupTestDatabase,
@@ -43,6 +45,9 @@ import { mockNameSearch } from '@perawallet/wallet-core-names/test-handlers'
 import { AddContactScreen } from '@modules/contacts/screens/AddContactScreen/AddContactScreen'
 import { useMultisigCreationStore } from '@modules/multisig'
 import { CreateMultisigScreen } from '@modules/multisig/screens/CreateMultisigScreen/CreateMultisigScreen'
+import { NameAccountScreen } from '@modules/onboarding/screens/NameAccountScreen/NameAccountScreen'
+import { WatchAccountScreen } from '@modules/onboarding/screens/WatchAccountScreen/WatchAccountScreen'
+import { addressOf } from './__fixtures__/accounts'
 import { SLOW_WAIT_TIMEOUT_MS } from './__fixtures__/timeouts'
 
 const APP_ID = 1234
@@ -226,6 +231,32 @@ const pickParticipant = async (name: string) => {
 
 const participants = () => useMultisigCreationStore.getState().participants
 
+const enterWatchAddress = (address: string) => {
+    renderWithNavigation(WatchAccountScreen, 'WatchAccount', {
+        additionalScreens: [
+            { name: 'NameAccount', component: NameAccountScreen },
+        ],
+    })
+    fireEvent.change(screen.getByTestId('watch_account_address_input'), {
+        target: { value: address },
+    })
+}
+
+const watchAccount = async () => {
+    await waitFor(
+        () =>
+            expect(
+                isElementDisabled(
+                    screen.getByTestId('watch_account_submit_button'),
+                ),
+            ).toBe(false),
+        { timeout: SLOW_WAIT_TIMEOUT_MS },
+    )
+    fireEvent.click(screen.getByTestId('watch_account_submit_button'))
+}
+
+const accounts = () => useAccountsStore.getState().accounts
+
 describe('Flow: add by name', () => {
     beforeAll(async () => {
         await setupTestDatabase()
@@ -237,6 +268,7 @@ describe('Flow: add by name', () => {
 
     beforeEach(async () => {
         await resetTestDatabase()
+        resetTestKeystore()
         useAccountsStore.getState().setAccounts([])
         useContactsStore.getState().resetState()
         useMultisigCreationStore.getState().resetState()
@@ -346,4 +378,65 @@ describe('Flow: add by name', () => {
             expect(savedContacts()).toEqual([])
         },
     )
+
+    it('Given the chain confirms dave.algo, when the name is watched, then its address is watched under that name', async () => {
+        serveSearch('dave.algo')
+        serveNfd({ name: 'dave.algo' })
+        enterWatchAddress('dave.algo')
+
+        await watchAccount()
+
+        await waitFor(() => expect(accounts()).toHaveLength(1), {
+            timeout: SLOW_WAIT_TIMEOUT_MS,
+        })
+        expect(accounts()[0].custody).toEqual({ kind: 'watch' })
+        expect(accounts()[0].name).toBe('dave.algo')
+        expect(addressOf(accounts()[0])).toBe(ALICE.address)
+    })
+
+    it.each(REFUSALS)(
+        'Given a name that $case, when it is watched, then no account is added and the user is told why',
+        async ({ serve, title, body }) => {
+            serveSearch('erin.algo')
+            serve('erin.algo')
+            enterWatchAddress('erin.algo')
+
+            await watchAccount()
+
+            await expectToast(title, body)
+            expect(accounts()).toEqual([])
+        },
+    )
+
+    it('Given the name search fails, when a name is entered to watch, then the field says it could not be looked up', async () => {
+        server.use(
+            mockNameSearch({
+                response: { count: 0, results: [] },
+                status: 503,
+            }),
+        )
+        enterWatchAddress('gone.algo')
+
+        expect(
+            await screen.findByText(
+                'address_entry.name_lookup_failed',
+                undefined,
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            ),
+        ).toBeTruthy()
+        expect(
+            screen.queryByText('onboarding.watch_account.invalid_address'),
+        ).toBeNull()
+    })
+
+    it('Given no network, when a plain address is watched, then the account is added', async () => {
+        onlineManager.setOnline(false)
+        server.use(http.all('*', () => HttpResponse.error()))
+        enterWatchAddress(ALICE.address)
+
+        await watchAccount()
+
+        await waitFor(() => expect(accounts()).toHaveLength(1))
+        expect(addressOf(accounts()[0])).toBe(ALICE.address)
+    })
 })

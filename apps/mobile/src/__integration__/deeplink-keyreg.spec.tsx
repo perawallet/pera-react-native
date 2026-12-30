@@ -26,9 +26,12 @@ import {
     vi,
 } from 'vitest'
 import { http, HttpResponse } from 'msw'
-import { waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { Notifier } from 'react-native-notifier'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import {
+    useAccountChainStateStore,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import {
     clearCustomNetwork,
     getExpectedGenesisHash,
@@ -38,6 +41,7 @@ import {
 import { assertTransactionsMatchNetwork } from '@perawallet/wallet-core-chain-algorand/signing'
 import {
     mockAlgodAccountInformation,
+    mockAlgodSimulate,
     mockAlgodTransactionParams,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { type UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
@@ -49,10 +53,12 @@ import {
 import {
     decodeFromBase64,
     encodeToBase64,
+    type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { server } from '@test-utils/msw-server'
+import { seedAuthority } from '@test-utils/algorandAccountsAdapter'
 import { render } from '@test-utils/render'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
@@ -63,12 +69,15 @@ import {
 } from '@test-utils/database-setup'
 import {
     drainPendingSignRequests,
+    renderSignReview,
     REVIEW_RECEIVER_ADDRESS,
     REVIEW_SIGNER_ADDRESS,
     seedAlgo25Signer,
+    seedQuantumSigner,
 } from '@test-utils/signing-review'
 import { ConnectionsProvider } from '@modules/connections/shell'
 import { useDeepLink } from '@modules/deeplink/hooks/useDeepLink'
+import { QUANTUM_TEST_ADDRESS } from './__fixtures__/quantum'
 
 // The mainnet genesis `mockAlgodTransactionParams` answers with by default.
 const MAINNET_GENESIS = 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='
@@ -86,20 +95,24 @@ const SELECTION_KEY = '-lfw-Y04lTnllJfncgMjXuAePe8i8YyVeoR9c1Xi78c'
 const STATE_PROOF_KEY =
     '3NoXc2sEWlvQZ7XIrwVJjgjM30ndhvwGgcqwKugk1u5W_iy_JITXrykuy0hUvAxbVv0njOgBPtGFsFif3yLJpg'
 
-const onlineKeyregQuery = [
-    'type=keyreg',
-    `votekey=${VOTE_KEY}`,
-    `selkey=${SELECTION_KEY}`,
-    `sprfkey=${STATE_PROOF_KEY}`,
-    'votefst=1300',
-    'votelst=11300',
-    'votekd=100',
-    'fee=2000',
-    'note=Consensus%20participation',
-].join('&')
+const onlineKeyregQuery = (fee: Nullable<number>) =>
+    [
+        'type=keyreg',
+        `votekey=${VOTE_KEY}`,
+        `selkey=${SELECTION_KEY}`,
+        `sprfkey=${STATE_PROOF_KEY}`,
+        'votefst=1300',
+        'votelst=11300',
+        'votekd=100',
+        ...(fee === null ? [] : [`fee=${fee}`]),
+        'note=Consensus%20participation',
+    ].join('&')
 
-const onlineKeyregLink = (sender = REVIEW_SIGNER_ADDRESS, path = '') =>
-    `algorand://${path}${sender}?${onlineKeyregQuery}`
+const onlineKeyregLink = (
+    sender = REVIEW_SIGNER_ADDRESS,
+    path = '',
+    fee: Nullable<number> = 2000,
+) => `algorand://${path}${sender}?${onlineKeyregQuery(fee)}`
 
 const keyBytes = (urlSafeUnpadded: string): number[] => {
     const standard = urlSafeUnpadded.replaceAll('-', '+').replaceAll('_', '/')
@@ -156,6 +169,23 @@ const queuedKeyreg = async (): Promise<PeraTransaction> => {
 const genesisOf = (transaction: PeraTransaction): string =>
     encodeToBase64(transaction.genesisHash!)
 
+const wasSimulated = (urls: string[]): boolean =>
+    urls.some(url => url.includes('/v2/transactions/simulate'))
+
+// algod's fee rule, which the accept-all default mock lacks: a `pqsig`
+// transaction owes base x 3, any other one base.
+const mockAlgodFeeRule = () =>
+    mockAlgodSimulate({
+        failureMessage: ({ txnGroups: [group] }) => {
+            const paid = group.txns.reduce((sum, s) => sum + s.txn.fee, 0n)
+            const owed = group.txns.reduce(
+                (sum, s) => sum + (s.pqsig ? 3000n : 1000n),
+                0n,
+            )
+            return paid < owed ? `${paid} fees is less than ${owed}` : ''
+        },
+    })
+
 const expectToastTitled = (title: string) =>
     waitFor(() =>
         expect(Notifier.showNotification).toHaveBeenCalledWith(
@@ -186,6 +216,7 @@ describe('Flow: key registration from a deeplink', () => {
         await seedAlgoAsset('mainnet')
         resetTestKeystore()
         useAccountsStore.getState().setAccounts([])
+        useAccountChainStateStore.getState().resetState()
         clearCustomNetwork()
         useNetworkStore.getState().setMode('live')
         vi.mocked(Notifier.showNotification).mockClear()
@@ -243,6 +274,13 @@ describe('Flow: key registration from a deeplink', () => {
             ).not.toThrow()
         })
 
+        it('When a standard account scans a link with its own fee, then the fee is kept and nothing is simulated', async () => {
+            await scan(onlineKeyregLink(REVIEW_SIGNER_ADDRESS, '', 2_000_000))
+
+            expect((await queuedKeyreg()).fee).toBe(2_000_000n)
+            expect(wasSimulated(requested)).toBe(false)
+        })
+
         it('When a bare ARC-78 keyreg link is scanned, then an offline keyreg with no participation keys is queued', async () => {
             await scan(`algorand://${REVIEW_SIGNER_ADDRESS}?type=keyreg`)
 
@@ -280,6 +318,90 @@ describe('Flow: key registration from a deeplink', () => {
                     description: 'deeplink.error.body_keyreg',
                 }),
             )
+        })
+    })
+
+    describe('Given a quantum account', () => {
+        beforeEach(async () => {
+            await seedQuantumSigner()
+            server.use(
+                mockAlgodFeeRule(),
+                mockAlgodAccountInformation({
+                    address: QUANTUM_TEST_ADDRESS,
+                    response: { amount: 5_000_000, 'min-balance': 100_000 },
+                }),
+            )
+        })
+
+        const scanWithFee = async (
+            fee: Nullable<number>,
+            sender = QUANTUM_TEST_ADDRESS,
+        ): Promise<bigint | undefined> => {
+            await scan(onlineKeyregLink(sender, '', fee))
+            return (await queuedKeyreg()).fee
+        }
+
+        const openReview = async () => {
+            renderSignReview()
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId('signing-confirm-slide'),
+                    ).toBeTruthy(),
+                { timeout: 10_000 },
+            )
+        }
+
+        it("When the link's fee already covers the signature, then it is kept and the review shows no warning or adjustment", async () => {
+            expect(await scanWithFee(2_000_000)).toBe(2_000_000n)
+
+            await openReview()
+            expect(screen.queryByText('transactions.warning.title')).toBeNull()
+            expect(
+                screen.queryByText('transactions.quantum_fee.adjusted_label'),
+            ).toBeNull()
+        })
+
+        it("When the link's covering fee is over the keyreg threshold, then it is kept and the review warns", async () => {
+            expect(await scanWithFee(2_000_001)).toBe(2_000_001n)
+
+            await openReview()
+            expect(
+                await screen.findByText('transactions.warning.title'),
+            ).toBeTruthy()
+        })
+
+        it.each([
+            { fee: null, expected: 3000n },
+            { fee: 0, expected: 3000n },
+            { fee: 1000, expected: 3000n },
+            { fee: 2999, expected: 4999n },
+            { fee: 3000, expected: 3000n },
+        ])(
+            'When the link fee is $fee, then $expected is queued',
+            async ({ fee, expected }) => {
+                expect(await scanWithFee(fee)).toBe(expected)
+            },
+        )
+
+        it('When the coverage check fails, then the surcharge is added as before', async () => {
+            server.use(
+                http.post(
+                    '*/v2/transactions/simulate',
+                    () => new HttpResponse(null, { status: 500 }),
+                ),
+            )
+
+            expect(await scanWithFee(2_000_000)).toBe(2_002_000n)
+        })
+
+        it('When a standard account rekeyed to it scans a covering link, then the fee is kept', async () => {
+            seedAuthority(REVIEW_SIGNER_ADDRESS, QUANTUM_TEST_ADDRESS)
+
+            expect(await scanWithFee(2_000_000, REVIEW_SIGNER_ADDRESS)).toBe(
+                2_000_000n,
+            )
+            expect(wasSimulated(requested)).toBe(true)
         })
     })
 

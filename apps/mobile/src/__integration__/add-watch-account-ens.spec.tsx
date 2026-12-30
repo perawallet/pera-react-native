@@ -11,8 +11,9 @@
  */
 
 // Typing an ENS name on the watch-account screen finds the address through
-// Pera's backend alone and watches the account on Ethereum. No node is read
-// while typing.
+// Pera's backend alone, without reading a node. On submit ENS on Ethereum L1
+// has to confirm it before the account is watched. Copy is asserted by key:
+// this project renders i18n keys.
 
 import {
     afterAll,
@@ -25,7 +26,14 @@ import {
     vi,
 } from 'vitest'
 import { server } from '@test-utils/msw-server'
-import { ALICE_ETHEREUM, L1_RPC, searchResult } from './__fixtures__/ens-send'
+import {
+    ALICE_ETHEREUM,
+    COIN_TYPE_ETHEREUM,
+    ENS_UNIVERSAL_RESOLVER,
+    ETHEREUM_SENDER_ADDRESS,
+    L1_RPC,
+    searchResult,
+} from './__fixtures__/ens-send'
 
 vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     const withBackend = await (
@@ -62,8 +70,9 @@ const { setTestTheme } = await import('@test-utils/test-theme')
 const { getTheme } = await import('@theme/theme')
 setTestTheme(getTheme('light'))
 const { fireEvent, screen, waitFor } = await import('@testing-library/react')
+const { Notifier } = await import('react-native-notifier')
 const { useAccountsStore } = await import('@perawallet/wallet-core-accounts')
-const { evmRpcHandlers } =
+const { ensResolverCallResponder, evmRpcHandlers } =
     await import('@perawallet/wallet-core-chain-ethereum/test-handlers')
 const { mockNameSearch } =
     await import('@perawallet/wallet-core-names/test-handlers')
@@ -80,43 +89,39 @@ const { NameAccountScreen } =
 const { SLOW_WAIT_TIMEOUT_MS } = await import('./__fixtures__/timeouts')
 
 describe('Flow: Add Account → Watch an ENS name', () => {
-    const nodeReads: string[] = []
-    const recordRequest = ({ request }: { request: Request }) => {
-        if (request.url.startsWith(L1_RPC)) nodeReads.push(request.url)
+    const nodeReads: { callTargets: string[] }[] = []
+    const recordRequest = async ({ request }: { request: Request }) => {
+        if (!request.url.startsWith(L1_RPC)) return
+        const read = { callTargets: [] as string[] }
+        nodeReads.push(read)
+        const body: unknown = await request.clone().json()
+        const calls = Array.isArray(body) ? body : [body]
+        read.callTargets = calls
+            .filter(call => call?.method === 'eth_call')
+            .map(call => String(call.params?.[0]?.to).toLowerCase())
     }
+    const ensReads = () =>
+        nodeReads.filter(({ callTargets }) =>
+            callTargets.includes(ENS_UNIVERSAL_RESOLVER),
+        )
 
-    beforeAll(async () => {
-        await setupTestDatabase()
-    })
-
-    afterAll(async () => {
-        await teardownTestDatabase()
-    })
-
-    beforeEach(async () => {
-        await resetTestDatabase()
-        resetTestKeystore()
-        useAccountsStore.getState().setAccounts([])
-        nodeReads.length = 0
-        server.events.on('request:start', recordRequest)
+    const l1Holds = (address: `0x${string}`) =>
         server.use(
-            ...evmRpcHandlers({ rpcUrl: L1_RPC }),
-            mockNameSearch({
-                response: {
-                    count: 1,
-                    results: [
-                        searchResult('alice.eth', ALICE_ETHEREUM, 'eip155:1'),
-                    ],
+            ...evmRpcHandlers({
+                rpcUrl: L1_RPC,
+                responses: {
+                    eth_call: ensResolverCallResponder([
+                        {
+                            name: 'alice.eth',
+                            coinType: COIN_TYPE_ETHEREUM,
+                            address,
+                        },
+                    ]),
                 },
             }),
         )
-    })
 
-    afterEach(() => {
-        server.events.removeListener('request:start', recordRequest)
-    })
-
-    it("Given the watch screen, when the user types an ENS name, then no node is read and the account is watched on Ethereum at ENS's address", async () => {
+    const typeName = async () => {
         renderWithNavigation(WatchAccountScreen, 'WatchAccount', {
             additionalScreens: [
                 { name: 'NameAccount', component: NameAccountScreen },
@@ -137,15 +142,72 @@ describe('Flow: Add Account → Watch an ENS name', () => {
                 ).toBe(false),
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
+    }
+
+    beforeAll(async () => {
+        await setupTestDatabase()
+    })
+
+    afterAll(async () => {
+        await teardownTestDatabase()
+    })
+
+    beforeEach(async () => {
+        await resetTestDatabase()
+        resetTestKeystore()
+        useAccountsStore.getState().setAccounts([])
+        nodeReads.length = 0
+        vi.mocked(Notifier.showNotification).mockClear()
+        server.events.on('request:start', recordRequest)
+        server.use(
+            mockNameSearch({
+                response: {
+                    count: 1,
+                    results: [
+                        searchResult('alice.eth', ALICE_ETHEREUM, 'eip155:1'),
+                    ],
+                },
+            }),
+        )
+    })
+
+    afterEach(() => {
+        server.events.removeListener('request:start', recordRequest)
+    })
+
+    it("Given the watch screen, when the user types an ENS name and watches it, then no node is read until the submit and the account is watched on Ethereum at ENS's address", async () => {
+        l1Holds(ALICE_ETHEREUM)
+        await typeName()
         expect(nodeReads).toEqual([])
 
         fireEvent.click(screen.getByTestId('watch_account_submit_button'))
 
-        await waitFor(() =>
-            expect(useAccountsStore.getState().accounts).toHaveLength(1),
+        await waitFor(
+            () => expect(useAccountsStore.getState().accounts).toHaveLength(1),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
+        expect(ensReads().length).toBeGreaterThan(0)
         expect(
             useAccountsStore.getState().accounts[0].chains.ethereum?.address,
         ).toBe(ALICE_ETHEREUM)
+    })
+
+    it('Given ENS holds another address for the name, when the user watches it, then no account is added and the user is told why', async () => {
+        l1Holds(ETHEREUM_SENDER_ADDRESS)
+        await typeName()
+
+        fireEvent.click(screen.getByTestId('watch_account_submit_button'))
+
+        await waitFor(
+            () =>
+                expect(Notifier.showNotification).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        title: 'send_funds.destination.ens_mismatch_title',
+                        description: 'send_funds.destination.ens_mismatch_body',
+                    }),
+                ),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        expect(useAccountsStore.getState().accounts).toEqual([])
     })
 })

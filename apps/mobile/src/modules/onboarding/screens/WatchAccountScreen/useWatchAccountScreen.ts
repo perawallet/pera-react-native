@@ -11,7 +11,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRoute, type RouteProp } from '@react-navigation/native'
+import {
+    useFocusEffect,
+    useRoute,
+    type RouteProp,
+} from '@react-navigation/native'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import {
     getAllAccounts,
@@ -30,10 +34,13 @@ import { useErrorToast } from '@hooks/useErrorToast'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNameResolve } from '@hooks/useNameResolve'
+import { useNameVerification } from '@hooks/useNameVerification'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
 import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
 import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
 import { accountFunnel } from '@utils/accountFunnel'
+import { matchesTypedName } from '@utils/matchesTypedName'
+import { NAME_EXPIRED_SAVE_COPY } from '@utils/nameServiceCopy'
 
 type UseWatchAccountScreenResult = {
     address: string
@@ -49,6 +56,10 @@ type UseWatchAccountScreenResult = {
     isNameResolved: boolean
     isNameResolving: boolean
     resolvedName: Optional<string>
+    /** A name is being checked on-chain, after the user asked to watch it. */
+    isVerifyingName: boolean
+    /** The entered name couldn't be searched, so it can't be checked. */
+    isNameLookupFailed: boolean
     handleAddressChange: (text: string) => void
     handleWatchAccount: () => void
 }
@@ -70,12 +81,29 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
     const [address, setAddress] = useState(route.params?.prefillAddress ?? '')
 
     const watchableChainIds = useWatchableChainIds()
-    const { resolvedAddress, isNameResolved, isNameResolving, resolvedName } =
-        useNameResolve(address, watchableChainIds)
+    const nameResolve = useNameResolve(address, watchableChainIds)
+    const {
+        isDirectAddress,
+        isNameResolving,
+        resolvedScope,
+        isNameLookupFailed,
+        retryNameLookup,
+    } = nameResolve
+    const isNameResolved = matchesTypedName(address, nameResolve)
+    const resolvedName = isNameResolved ? nameResolve.resolvedName : undefined
+    const resolvedAddress =
+        isDirectAddress || isNameResolved ? nameResolve.resolvedAddress : ''
+    const { verifyName, isVerifyingName, cancelNameVerification } =
+        useNameVerification(resolvedScope, {
+            expiredCopy: NAME_EXPIRED_SAVE_COPY,
+        })
 
-    // The default chain decides when several chains accept the same address.
+    // A name is watched where its record is checked. For a plain address the
+    // default chain decides when several chains accept it.
+    const nameChainIds = resolvedScope ? [resolvedScope.chainId] : []
+    const candidateChainIds = isDirectAddress ? watchableChainIds : nameChainIds
     const watchChainId = preferDefaultChain(
-        watchableChainIds.filter(chainId =>
+        candidateChainIds.filter(chainId =>
             addressCodecs.get(chainId).isValid(resolvedAddress),
         ),
     )
@@ -95,9 +123,24 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
     // Here, not on the info screen: links and the account menu skip that one.
     useEffect(() => accountFunnel.started('watch'), [])
 
-    const handleAddressChange = useCallback((text: string) => {
-        setAddress(text)
-    }, [])
+    // A screen pushed over this one leaves it mounted, so the check would
+    // still add the account underneath.
+    useFocusEffect(
+        useCallback(() => cancelNameVerification, [cancelNameVerification]),
+    )
+
+    const handleAddressChange = useCallback(
+        (text: string) => {
+            cancelNameVerification()
+            const sanitized = text.replace(/\s/g, '')
+            // The same text again changes no search key, so nothing would rerun.
+            if (isNameLookupFailed && sanitized === address) {
+                retryNameLookup()
+            }
+            setAddress(sanitized)
+        },
+        [cancelNameVerification, isNameLookupFailed, address, retryNameLookup],
+    )
 
     const handleWatchAccount = useCallback(() => {
         if (
@@ -107,33 +150,43 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
         ) {
             return
         }
-        isWatchingRef.current = true
         void (async () => {
             try {
-                const before = getAllAccounts()
-                const account = await importWatchAccount(
-                    watchChainId,
-                    resolvedAddress,
-                    isNameResolved ? resolvedName : undefined,
-                )
-                accountFunnel.added('watch', watchChainId, before)
-                if (!isMounted()) return
-                navigation.push('NameAccount', {
-                    account,
-                    chainId: watchChainId,
-                })
+                // Nothing may be awaited for a plain address, so a second tap
+                // finds the import already marked as running.
+                if (!isDirectAddress) {
+                    if (!resolvedName) return
+                    if (!(await verifyName(resolvedName, resolvedAddress)))
+                        return
+                }
+                isWatchingRef.current = true
+                try {
+                    const before = getAllAccounts()
+                    const account = await importWatchAccount(
+                        watchChainId,
+                        resolvedAddress,
+                        resolvedName,
+                    )
+                    accountFunnel.added('watch', watchChainId, before)
+                    if (!isMounted()) return
+                    navigation.push('NameAccount', {
+                        account,
+                        chainId: watchChainId,
+                    })
+                } finally {
+                    isWatchingRef.current = false
+                }
             } catch (error) {
                 accountFunnel.failed('watch', error)
                 if (isMounted()) showError(error, t('errors.general.title'))
-            } finally {
-                isWatchingRef.current = false
             }
         })()
     }, [
         watchChainId,
         resolvedAddress,
-        isNameResolved,
+        isDirectAddress,
         resolvedName,
+        verifyName,
         isDuplicateAddress,
         importWatchAccount,
         isMounted,
@@ -154,6 +207,8 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
         isNameResolved,
         isNameResolving,
         resolvedName,
+        isVerifyingName,
+        isNameLookupFailed,
         handleAddressChange,
         handleWatchAccount,
     }

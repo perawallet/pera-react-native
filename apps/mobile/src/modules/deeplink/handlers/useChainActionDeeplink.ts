@@ -189,11 +189,14 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
 
                 // Adds a quantum sender's PQ surcharge (mirrors the WC/webview
                 // enqueue path); a non-quantum sender is a free no-op — same
-                // reference, no network traffic.
+                // reference, no network traffic. Only a link's own fee may
+                // already cover it: one we filled in never does.
+                const hasLinkFee = chainData.fee !== undefined
                 const { transactions, adjustments } = await assignFeeFor(
                     scope.chainId,
                 )({
                     transactions: [tx],
+                    isExternallyPriced: hasLinkFee,
                 })
                 // MUST be 'deeplink', not 'local': only an interactive source
                 // gets the review sheet. 'local' is headless and would silently
@@ -213,8 +216,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                             // link omitted one is Pera-set, not an override —
                             // no delta to show.
                             feeAdjustments:
-                                chainData.fee !== undefined &&
-                                adjustments.length > 0
+                                hasLinkFee && adjustments.length > 0
                                     ? adjustments
                                     : undefined,
                         }),

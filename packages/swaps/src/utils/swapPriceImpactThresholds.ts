@@ -21,13 +21,25 @@ import {
 const FALLBACK_LOW_PRICE_IMPACT_THRESHOLD = 1
 /** Also the cap: remote config can bring the high-impact warning in earlier, never push it past this. */
 const FALLBACK_HIGH_PRICE_IMPACT_THRESHOLD = 5
+const FALLBACK_USD_LOSS_THRESHOLD = 5
+// Unlike price impact, remote config may raise this one since the USD loss also
+// counts provider fees. Capped so a bad value can't switch the warning off.
+const MAX_USD_LOSS_THRESHOLD = 10
 
 export type SwapPriceImpactThresholds = {
     /** Percent; an impact below it reads as low. Never above `high`. */
     low: number
     /** Percent; an impact at or above it carries the high-impact warning. */
     high: number
+    /** Percent; with no price impact, a USD value loss at or above it warns. */
+    usdLoss: number
 }
+
+/** The limits that decide whether a swap needs an extra confirmation. */
+export type SwapWarningThresholds = Pick<
+    SwapPriceImpactThresholds,
+    'high' | 'usdLoss'
+>
 
 type NumberConfigReader = Pick<RemoteConfigService, 'getNumberValue'>
 
@@ -60,5 +72,13 @@ export const readSwapPriceImpactThresholds = (
         ),
         high,
     )
-    return { low, high }
+    const usdLoss = Math.min(
+        readThreshold(
+            remoteConfig,
+            RemoteConfigKeys.swap_usd_loss_threshold,
+            FALLBACK_USD_LOSS_THRESHOLD,
+        ),
+        MAX_USD_LOSS_THRESHOLD,
+    )
+    return { low, high, usdLoss }
 }
