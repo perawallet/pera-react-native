@@ -395,6 +395,20 @@ describe('isConnectionsControlMessage', () => {
         ).toBe(false)
     })
 
+    it('accepts a shown site warning on approve-proposal only as a string', () => {
+        const approve = (shownSiteWarning: unknown) =>
+            isConnectionsControlMessage({
+                scope: CONNECTIONS_CONTROL_SCOPE,
+                kind: 'approve-proposal',
+                proposalId: 'p1',
+                accounts: ['AAAA'],
+                shownSiteWarning,
+            })
+
+        expect(approve('unchecked')).toBe(true)
+        expect(approve(42)).toBe(false)
+    })
+
     it('accepts a respond command whose success outcome carries a wire result', () => {
         expect(
             isConnectionsControlMessage({

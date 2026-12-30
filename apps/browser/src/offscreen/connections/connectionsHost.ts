@@ -349,7 +349,9 @@ export const startConnectionsHost = (
             await proposal.reject('No wallet account was approved')
             return fail('None of the approved accounts belong to this wallet')
         }
-        const connection = await proposal.approve(accounts)
+        const connection = await proposal.approve(accounts, {
+            shownSiteWarning: message.shownSiteWarning,
+        })
         return ok({ connection })
     }
 

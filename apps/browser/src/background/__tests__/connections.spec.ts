@@ -200,6 +200,23 @@ describe('installConnectionsApprovalRouter', () => {
             })
         })
 
+        it('posts the warning the user was shown with the approval', async () => {
+            approvals.openConnectionProposal.mockResolvedValue({
+                approvedAddresses: ['AAAA'],
+                shownSiteWarning: 'unchecked',
+            })
+            chromeMock.deliver(proposalRequest())
+
+            await vi.waitFor(() => {
+                expect(chromeMock.runtime.sendMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        kind: 'approve-proposal',
+                        shownSiteWarning: 'unchecked',
+                    }),
+                )
+            })
+        })
+
         it('posts reject-proposal when the user declines', async () => {
             approvals.openConnectionProposal.mockResolvedValue(null)
 

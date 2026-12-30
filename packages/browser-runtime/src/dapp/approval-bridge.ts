@@ -235,6 +235,11 @@ export class ApprovalRejectedError extends AppError {
     }
 }
 
+type ConnectionProposalDecision = {
+    approvedAddresses: string[]
+    shownSiteWarning?: string
+}
+
 export class ApprovalWindowBridge implements PasskeyApprovalOpener {
     private readonly pending = new Map<
         string,
@@ -282,8 +287,8 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
         requested: { networks: string[]; chains: ChainId[]; methods: string[] }
         expiresAt: number
         requesterOrigin?: string
-    }): Promise<Nullable<{ approvedAddresses: string[] }>> {
-        const decision = this.awaitApproval<{ approvedAddresses: string[] }>({
+    }): Promise<Nullable<ConnectionProposalDecision>> {
+        const decision = this.awaitApproval<ConnectionProposalDecision>({
             ...ctx,
             kind: 'connection-proposal',
         })
@@ -617,6 +622,7 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
             kind?: string
             requestId?: string
             approvedAddresses?: string[]
+            shownSiteWarning?: unknown
             credential?: SerializedCredential
             reason?: string
             result?: unknown
@@ -672,11 +678,13 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
             // Each successful decision keeps its surface: the page shows its
             // success state briefly, then closes itself.
             case 'resolve-approval': {
-                this.finish(
-                    msg.requestId!,
-                    { approvedAddresses: msg.approvedAddresses ?? [] },
-                    { keepSurface: true },
-                )
+                const decision: ConnectionProposalDecision = {
+                    approvedAddresses: msg.approvedAddresses ?? [],
+                }
+                if (typeof msg.shownSiteWarning === 'string') {
+                    decision.shownSiteWarning = msg.shownSiteWarning
+                }
+                this.finish(msg.requestId!, decision, { keepSurface: true })
                 sendResponse({ ok: true })
                 return true
             }

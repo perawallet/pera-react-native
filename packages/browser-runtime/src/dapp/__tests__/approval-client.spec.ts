@@ -128,6 +128,16 @@ describe('resolveApproval', () => {
     })
 })
 
+describe('resolveApproval with a site warning', () => {
+    it('sends the warning the user was shown', async () => {
+        sendMessage.mockResolvedValueOnce({ ok: true })
+        await resolveApproval('q1', ['ADDR'], 'unchecked')
+        expect(sendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ shownSiteWarning: 'unchecked' }),
+        )
+    })
+})
+
 describe('rejectApproval', () => {
     it('sends a reject-approval message', async () => {
         sendMessage.mockResolvedValueOnce({ ok: true })

@@ -219,6 +219,8 @@ export const installConnectionsApprovalRouter = ({
                                           kind: 'approve-proposal',
                                           proposalId,
                                           accounts: decision.approvedAddresses,
+                                          shownSiteWarning:
+                                              decision.shownSiteWarning,
                                       }
                                     : { kind: 'reject-proposal', proposalId },
                                 request.peer,

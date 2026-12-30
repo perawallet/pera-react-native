@@ -226,7 +226,9 @@ describe('startConnectionsHost', () => {
                 accounts: ['ADDR2', 'NOT-MINE'],
             })
 
-            expect(proposal.approve).toHaveBeenCalledWith(['ADDR2'])
+            expect(proposal.approve).toHaveBeenCalledWith(['ADDR2'], {
+                shownSiteWarning: undefined,
+            })
             expect(response).toEqual({
                 ok: true,
                 result: {
@@ -254,7 +256,25 @@ describe('startConnectionsHost', () => {
                 accounts: ['0xETH', 'ADDR1'],
             })
 
-            expect(proposal.approve).toHaveBeenCalledWith(['0xETH'])
+            expect(proposal.approve).toHaveBeenCalledWith(['0xETH'], {
+                shownSiteWarning: undefined,
+            })
+        })
+
+        it('hands the warning the user was shown to the proposal', async () => {
+            const proposal = makeProposal()
+            fake.emitProposal(proposal)
+
+            await control({
+                kind: 'approve-proposal',
+                proposalId: 'proposal-1',
+                accounts: ['ADDR1'],
+                shownSiteWarning: 'unchecked',
+            })
+
+            expect(proposal.approve).toHaveBeenCalledWith(['ADDR1'], {
+                shownSiteWarning: 'unchecked',
+            })
         })
 
         it('rejects the proposal instead of approving when no account belongs to the wallet', async () => {
