@@ -531,6 +531,27 @@ describe('useSwapConfirmation', () => {
         expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
     })
 
+    it('warns on a large USD loss without showing it as a price impact', () => {
+        const quote = makeQuote({
+            priceImpact: null,
+            amountInUsdValue: '100',
+            amountOutUsdValue: '80',
+        })
+
+        const { result, rerender } = renderConfirmation(quote)
+        rerender()
+
+        expect(result.current.priceImpactWarning?.kind).toBe('usd-loss')
+        expect(result.current.priceImpactDisplay).toBeNull()
+        expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
+    })
+
+    it('plays no warning haptic when the loss is unknown', () => {
+        renderConfirmation(makeQuote({ priceImpact: null }))
+
+        expect(mockHaptics.warning).not.toHaveBeenCalled()
+    })
+
     it('plays no warning haptic just under the threshold', () => {
         renderConfirmation(makeQuote({ priceImpact: new Decimal('4.99') }))
 
