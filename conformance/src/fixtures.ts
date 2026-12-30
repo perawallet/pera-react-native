@@ -26,6 +26,7 @@ import {
     ALGORAND_CHAIN_ID,
     algorandDescriptor,
 } from '@perawallet/wallet-core-chain-algorand/descriptor'
+import { algorandBroadcasterAdapter } from '@perawallet/wallet-core-chain-algorand/signing/broadcaster'
 import {
     buildOptInTxs,
     buildTransferTxs,
@@ -51,12 +52,7 @@ import {
     algokeySign,
 } from './harness/algokey'
 import { expectConformant } from './harness/assert/roundTrip'
-import {
-    createTestAsset,
-    onlyTxn,
-    signWithKeystore,
-    submitAndConfirm,
-} from './harness/build'
+import { createTestAsset, onlyTxn, signWithKeystore } from './harness/build'
 import { balanceOf, getConformanceClient, holdingOf } from './harness/client'
 import {
     createConformanceKeyStore,
@@ -182,6 +178,16 @@ const explicitFeeOf = async ({
     })
 }
 
+// Not the harness's `submitAndConfirm`, which skips the app's broadcaster.
+const broadcast = async (
+    scope: ChainScope,
+    signedBytes: Uint8Array,
+): Promise<string> => {
+    const txIds = await algorandBroadcasterAdapter.submit(scope, [signedBytes])
+    await algorandBroadcasterAdapter.waitForConfirmation(scope, txIds)
+    return txIds[0]
+}
+
 const isNative = ({ assetRef }: TransferDeclaration): boolean =>
     assetRef.assetId === algorandDescriptor.nativeAsset.ref.assetId
 
@@ -225,7 +231,8 @@ export const algorandConformanceFixtures = (): ConformanceFixtures<
                             assetId: assetId.toString(),
                         }),
                     )
-                    await submitAndConfirm(
+                    await broadcast(
+                        scope,
                         await signWithKeystore(keyStore, recipient, optIn),
                     )
                     return {
@@ -248,8 +255,8 @@ export const algorandConformanceFixtures = (): ConformanceFixtures<
             ),
         sign: ({ keyStore }, signer, unsigned) =>
             signWithKeystore(keyStore, signer, unsigned),
-        submitAndConfirm: async (_wallet, signedBytes) =>
-            (await submitAndConfirm(signedBytes)).txId,
+        submitAndConfirm: ({ scope }, signedBytes) =>
+            broadcast(scope, signedBytes),
         expectConfirmedAsDeclared: async (
             _wallet,
             {
