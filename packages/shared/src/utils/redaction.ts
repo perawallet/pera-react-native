@@ -117,10 +117,11 @@ const dropWebUrlQueries = (input: string): string =>
 const ADDRESS_FORMATS: Readonly<
     Record<ChainFamily | 'solana' | 'bitcoin', RegExp>
 > = {
-    ...CHAIN_ADDRESS_FORMATS,
     solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
     bitcoin:
         /^(?:[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{11,87}|(?:BC|TB|BCRT)1[02-9AC-HJ-NP-Z]{11,87})$/,
+    // Last, so tsc flags a row above once a descriptor takes that family over.
+    ...CHAIN_ADDRESS_FORMATS,
 }
 
 // A percent escape or a JSON `\n` is its own token, or it would hide the address
