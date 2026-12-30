@@ -236,12 +236,10 @@ const useKMSImpl = (options?: UseKMSOptions) => {
         [seedIdOf, getKeyOrThrow],
     )
 
-    // The hook's own resolver keeps the reactive lookup and `getKey`'s expiry sweep.
     const core = createKmsCore({
         keyStore: () => keyStore,
         keys: () => getKeystoreStore().state.keys,
         checkAccess,
-        resolveSeedKey,
     })
 
     /**

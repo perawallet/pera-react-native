@@ -182,12 +182,8 @@ describe('createKmsCore SLIP-10', () => {
         "44'/501'",
         '',
     ])('refuses the path "%s" before the seed is resolved', async path => {
-        const resolveSeedKey = vi.fn(() => seedKey())
-        const core = createKmsCore({
-            keyStore,
-            keys: () => keys,
-            resolveSeedKey,
-        })
+        const readKeys = vi.fn(() => keys)
+        const core = createKmsCore({ keyStore, keys: readKeys })
 
         await expect(
             core.deriveFromSeed(
@@ -196,7 +192,7 @@ describe('createKmsCore SLIP-10', () => {
                 SIGNING_ACCESS_DOMAIN,
             ),
         ).rejects.toBeInstanceOf(KeyManagementError)
-        expect(resolveSeedKey).not.toHaveBeenCalled()
+        expect(readKeys).not.toHaveBeenCalled()
         expect(deriveFromSeed).not.toHaveBeenCalled()
     })
 

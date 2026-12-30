@@ -65,6 +65,7 @@ const deriveFromSeed = vi.fn()
 const importKey = vi.fn()
 const sign = vi.fn()
 const remove = vi.fn()
+const exportKey = vi.fn()
 
 const keyStore = () =>
     ({
@@ -72,6 +73,7 @@ const keyStore = () =>
         import: importKey,
         sign,
         remove,
+        export: exportKey,
     }) as unknown as KeyStoreAPI
 
 const makeCore = () => createKmsCore({ keyStore, keys: () => keys })
@@ -96,6 +98,7 @@ describe('createKmsCore', () => {
         sign.mockImplementation(async (_id, payload: Uint8Array) =>
             payload.map(b => b ^ 0xff),
         )
+        remove.mockResolvedValue(undefined)
     })
 
     describe('access denial', () => {
@@ -516,7 +519,7 @@ describe('createKmsCore', () => {
     })
 
     describe('seed resolution', () => {
-        test('an expired seed throws KeyNotFoundError without removing it', async () => {
+        test('an expired seed throws KeyNotFoundError and is removed', async () => {
             keys = [
                 seed('seed-1', { expiresAt: '2000-01-01T00:00:00.000Z' }),
                 child('c-1', 'seed-1'),
@@ -528,7 +531,7 @@ describe('createKmsCore', () => {
                     SIGNING_ACCESS_DOMAIN,
                 ),
             ).rejects.toBeInstanceOf(KeyNotFoundError)
-            expect(remove).not.toHaveBeenCalled()
+            expect(remove).toHaveBeenCalledWith('seed-1')
             expect(sign).not.toHaveBeenCalled()
         })
 
@@ -558,16 +561,154 @@ describe('createKmsCore', () => {
                 ),
             ).rejects.toBeInstanceOf(InvalidKeyError)
         })
+    })
 
-        test('an injected resolver replaces the snapshot lookup', async () => {
-            const resolveSeedKey = vi.fn(() => seed('seed-1'))
-            const core = createKmsCore({
-                keyStore,
-                keys: () => [],
-                resolveSeedKey,
-            })
-            await core.sign('c-1', new Uint8Array([1]), SIGNING_ACCESS_DOMAIN)
-            expect(resolveSeedKey).toHaveBeenCalledWith('c-1')
+    describe('deleteKey', () => {
+        test('removes the key from the keystore by id', async () => {
+            await makeCore().deleteKey('seed-1')
+
+            expect(remove).toHaveBeenCalledExactlyOnceWith('seed-1')
         })
     })
+
+    describe('withExportedKey', () => {
+        const exported = () => ({
+            publicKey: new Uint8Array(32).fill(1),
+            privateKey: new Uint8Array(64).fill(2),
+        })
+
+        test('refuses a domain the key ACL does not grant', async () => {
+            await expect(
+                makeCore().withExportedKey(
+                    'seed-1',
+                    FOREIGN_DOMAIN,
+                    () => 'done',
+                ),
+            ).rejects.toThrow(KeyAccessError)
+            expect(exportKey).not.toHaveBeenCalled()
+        })
+
+        test('refuses an id the keystore snapshot does not hold', async () => {
+            await expect(
+                makeCore().withExportedKey(
+                    'missing',
+                    SIGNING_ACCESS_DOMAIN,
+                    () => 'done',
+                ),
+            ).rejects.toThrow(KeyNotFoundError)
+            expect(exportKey).not.toHaveBeenCalled()
+        })
+
+        test('hands the exported key to the handler and returns its result', async () => {
+            const keyData = exported()
+            exportKey.mockResolvedValue(keyData)
+
+            const result = await makeCore().withExportedKey(
+                'seed-1',
+                SIGNING_ACCESS_DOMAIN,
+                async data => data.publicKey,
+            )
+
+            expect(exportKey).toHaveBeenCalledWith('seed-1')
+            expect(result).toBe(keyData.publicKey)
+        })
+
+        test('zeroes and drops the exported private key after the handler', async () => {
+            const keyData = exported()
+            const { privateKey } = keyData
+            exportKey.mockResolvedValue(keyData)
+
+            await makeCore().withExportedKey(
+                'seed-1',
+                SIGNING_ACCESS_DOMAIN,
+                () => 'done',
+            )
+
+            expect(privateKey.every(byte => byte === 0)).toBe(true)
+            expect(keyData).not.toHaveProperty('privateKey')
+        })
+
+        test('zeroes and drops the exported private key when the handler throws', async () => {
+            const keyData = exported()
+            const { privateKey } = keyData
+            exportKey.mockResolvedValue(keyData)
+
+            await expect(
+                makeCore().withExportedKey(
+                    'seed-1',
+                    SIGNING_ACCESS_DOMAIN,
+                    () => {
+                        throw new Error('handler failed')
+                    },
+                ),
+            ).rejects.toThrow('handler failed')
+
+            expect(privateKey.every(byte => byte === 0)).toBe(true)
+            expect(keyData).not.toHaveProperty('privateKey')
+        })
+    })
+
+    describe.each(['signTransactionsWithKey', 'signDataWithKey'] as const)(
+        '%s',
+        operation => {
+            const payloads = () => [
+                new Uint8Array([1, 2]),
+                new Uint8Array([3, 4]),
+            ]
+
+            test('signs each payload with the child, one keystore call each', async () => {
+                keys.push(child('c-1', 'seed-1'))
+
+                const signed = await makeCore()[operation](
+                    'c-1',
+                    SIGNING_ACCESS_DOMAIN,
+                    payloads(),
+                )
+
+                expect(signed).toHaveLength(2)
+                expect(sign.mock.calls).toEqual(
+                    payloads().map(payload => ['c-1', payload]),
+                )
+                expect(exportKey).not.toHaveBeenCalled()
+            })
+
+            test('accepts a seed id directly', async () => {
+                await makeCore()[operation](
+                    'seed-1',
+                    SIGNING_ACCESS_DOMAIN,
+                    payloads(),
+                )
+
+                expect(sign).toHaveBeenCalledWith('seed-1', payloads()[0])
+            })
+
+            test('refuses a domain the seed does not grant', async () => {
+                keys.push(child('c-1', 'seed-1'))
+
+                await expect(
+                    makeCore()[operation]('c-1', FOREIGN_DOMAIN, payloads()),
+                ).rejects.toBeInstanceOf(KeyAccessError)
+                expectNoKeystoreCall()
+                expect(exportKey).not.toHaveBeenCalled()
+            })
+
+            test('refuses an entry that is neither a seed nor a child', async () => {
+                keys.push({
+                    id: 'rsa-1',
+                    type: 'rsa',
+                    algorithm: 'RS256',
+                    extractable: true,
+                })
+
+                await expect(
+                    makeCore()[operation](
+                        'rsa-1',
+                        SIGNING_ACCESS_DOMAIN,
+                        payloads(),
+                    ),
+                ).rejects.toBeInstanceOf(InvalidKeyError)
+                expectNoKeystoreCall()
+            })
+        },
+    )
 })
