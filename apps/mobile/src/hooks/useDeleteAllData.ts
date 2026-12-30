@@ -19,7 +19,10 @@ import {
     getActiveConnectionRegistry,
     useOptionalConnectionRegistry,
 } from '@perawallet/wallet-core-connections'
-import { endDatabaseSessions } from '@perawallet/wallet-core-database'
+import {
+    endDatabaseSessions,
+    PHISHING_LIST_TABLES,
+} from '@perawallet/wallet-core-database'
 import {
     captureDevicesForDeletion,
     removeLeftoverDeviceSecrets,
@@ -37,6 +40,7 @@ import {
     withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
+import { PHISHING_LIST_STORE_NAME } from '@perawallet/wallet-core-site-safety'
 import {
     clearWalletConnectV1Storage,
     clearWalletConnectV2Storage,
@@ -283,7 +287,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // return to the foreground may have started the backup sync again.
         await Promise.all([endDatabaseSessions(), stopBackupSync()])
         try {
-            clearAllStores()
+            // The phishing lists are public, and until a refresh refills them
+            // every site would read as unchecked.
+            clearAllStores({ skip: [PHISHING_LIST_STORE_NAME] })
         } catch (e) {
             localFailures.push(e)
             logger.error('Failed to clear persisted wallet stores', {
@@ -321,7 +327,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // close + delete + reopen. Tearing the connection down while the sync
         // service has a statement in flight frees the sqlite3 handle under it
         // and SIGSEGVs libexpo-sqlite.so.
-        const hasLeftoverData = !(await clearWalletDatabase())
+        const hasLeftoverData = !(await clearWalletDatabase({
+            keep: PHISHING_LIST_TABLES,
+        }))
 
         // 12. The v1 keys go with their session, which a failed disconnect leaves.
         try {

@@ -71,6 +71,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-database', () => ({
+    PHISHING_LIST_TABLES: ['phishing_list_domains', 'phishing_list_addresses'],
     clearDatabase: (...args: unknown[]) => mockClearDatabase(...args),
     endDatabaseSessions: () => mockEndDatabaseSessions(),
     discardKeptDatabase: (...args: unknown[]) =>
@@ -180,6 +181,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     }),
 }))
 
+const KEPT_STORES = { skip: ['site-safety-phishing-lists-store'] }
+
 describe('useDeleteAllData', () => {
     const mockDeleteKey = vi.fn()
     const mockRemoveQueries = vi.fn()
@@ -235,7 +238,20 @@ describe('useDeleteAllData', () => {
         expect(mockClearDatabase).toHaveBeenCalledTimes(1)
         expect(mockDiscardKeptDatabase).toHaveBeenCalledTimes(1)
         expect(mockResetLegacyData).toHaveBeenCalledTimes(1)
-        expect(clearAllStores).toHaveBeenCalledWith()
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
+    })
+
+    it('keeps the phishing lists, which are public and only refilled by a refresh', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
+        expect(mockClearDatabase).toHaveBeenCalledWith(undefined, {
+            keep: ['phishing_list_domains', 'phishing_list_addresses'],
+        })
     })
 
     it('cancels in-flight queries before teardown and removes the cache only after stores are cleared', async () => {
@@ -790,7 +806,7 @@ describe('useDeleteAllData', () => {
 
         expect(readPendingWipe()).toBeNull()
         expect(mockDeleteDevices).toHaveBeenCalledTimes(1)
-        expect(clearAllStores).toHaveBeenCalledWith()
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
         expect(logger.error).toHaveBeenCalledWith(
             'Failed to clear native passkey autofill state',
             expect.anything(),
@@ -819,7 +835,7 @@ describe('useDeleteAllData', () => {
             expect.anything(),
         )
         expect(logger.warn).toHaveBeenCalled()
-        expect(clearAllStores).toHaveBeenCalledWith()
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
     })
 
     it('finishes the other steps and keeps the marker when the keystore clear fails', async () => {
@@ -1100,7 +1116,7 @@ describe('useDeleteAllData', () => {
                 await vi.advanceTimersByTimeAsync(3000)
             })
 
-            expect(clearAllStores).toHaveBeenCalledWith()
+            expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
             expect(readPendingWipe()).toBeNull()
         } finally {
             vi.useRealTimers()
@@ -1119,7 +1135,7 @@ describe('useDeleteAllData', () => {
 
         expect(outcome).toEqual({ hasLeftoverData: true })
         expect(readPendingWipe()).toBeNull()
-        expect(clearAllStores).toHaveBeenCalledWith()
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
     })
 
     it('completes the wipe and clears the marker when discarding the kept database copies fails', async () => {
@@ -1135,7 +1151,7 @@ describe('useDeleteAllData', () => {
         expect(outcome).toEqual({ hasLeftoverData: true })
         expect(readPendingWipe()).toBeNull()
         expect(mockResetLegacyData).toHaveBeenCalledTimes(1)
-        expect(clearAllStores).toHaveBeenCalledWith()
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
     })
 
     it('completes the wipe and clears the marker when resetting legacy migration data fails', async () => {
@@ -1151,7 +1167,7 @@ describe('useDeleteAllData', () => {
 
         expect(readPendingWipe()).toBeNull()
         expect(useWipeRecoveryStore.getState()).toBe(false)
-        expect(clearAllStores).toHaveBeenCalledWith()
+        expect(clearAllStores).toHaveBeenCalledWith(KEPT_STORES)
     })
 
     it('reports no leftover data after a clean wipe', async () => {
