@@ -553,60 +553,78 @@ describe('runMigrationLoop', () => {
         expect(recordLegacyAuthority).toHaveBeenCalledWith(legacy)
     })
 
-    it.each([
-        ['a new import', []],
-        ['an account already held', [watchAccount('DELEGATED')]],
-    ])(
-        'does not finish %s before its authority is recorded',
-        async (_, held) => {
-            accountsStoreMock.accounts = held
-            const legacy = buildAccount({
-                address: 'DELEGATED',
-                type: 'rekeyed',
-                secretKey: readAbsent(),
-                authAddress: 'AUTH',
-            })
-            migrateLegacyAccount.mockResolvedValue(
-                migrated(watchAccount('DELEGATED')),
-            )
-            let finishRecording: () => void = () => {}
-            recordLegacyAuthority.mockReturnValue(
-                new Promise<void>(resolve => {
-                    finishRecording = resolve
-                }),
-            )
-            let isFinished = false
-
-            const running = runMigrationLoop({
-                ...buildDeps(),
-                accounts: [legacy],
-                hdSeeds: [],
-            }).then(() => {
-                isFinished = true
-            })
-            await vi.waitFor(() =>
-                expect(recordLegacyAuthority).toHaveBeenCalled(),
-            )
-            await new Promise(resolve => setTimeout(resolve))
-
-            expect(isFinished).toBe(false)
-            finishRecording()
-            await running
-        },
-    )
-
-    it('leaves the authority alone when the import already carries it', async () => {
+    it('records the authority before the adapter adds the account', async () => {
         const legacy = buildAccount({
-            address: 'WATCHED',
-            type: 'watch',
-            secretKey: readAbsent(),
+            address: 'DELEGATED',
             authAddress: 'AUTH',
         })
         migrateLegacyAccount.mockResolvedValue(
-            migrated({
-                ...watchAccount('WATCHED'),
-                authority: 'AUTH',
-            } as never),
+            migrated(algo25Account('DELEGATED')),
+        )
+        let finishRecording: () => void = () => {}
+        recordLegacyAuthority.mockReturnValue(
+            new Promise<void>(resolve => {
+                finishRecording = resolve
+            }),
+        )
+
+        const running = runMigrationLoop({
+            ...buildDeps(),
+            accounts: [legacy],
+            hdSeeds: [],
+        })
+        await vi.waitFor(() =>
+            expect(recordLegacyAuthority).toHaveBeenCalledWith(legacy),
+        )
+        await new Promise(resolve => setTimeout(resolve))
+
+        expect(migrateLegacyAccount).not.toHaveBeenCalled()
+        finishRecording()
+        await running
+        expect(migrateLegacyAccount).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not finish an account already held before its authority is recorded', async () => {
+        accountsStoreMock.accounts = [watchAccount('DELEGATED')]
+        const legacy = buildAccount({
+            address: 'DELEGATED',
+            type: 'rekeyed',
+            secretKey: readAbsent(),
+            authAddress: 'AUTH',
+        })
+        let finishRecording: () => void = () => {}
+        recordLegacyAuthority.mockReturnValue(
+            new Promise<void>(resolve => {
+                finishRecording = resolve
+            }),
+        )
+        let isFinished = false
+
+        const running = runMigrationLoop({
+            ...buildDeps(),
+            accounts: [legacy],
+            hdSeeds: [],
+        }).then(() => {
+            isFinished = true
+        })
+        await vi.waitFor(() => expect(recordLegacyAuthority).toHaveBeenCalled())
+        await new Promise(resolve => setTimeout(resolve))
+
+        expect(isFinished).toBe(false)
+        finishRecording()
+        await running
+    })
+
+    it('leaves the authority alone when the record being reimported has one', async () => {
+        accountsStoreMock.accounts = [
+            { ...watchAccount('WATCHED'), authority: 'NEWER' } as never,
+        ]
+        const legacy = buildAccount({
+            address: 'WATCHED',
+            authAddress: 'OLDER',
+        })
+        migrateLegacyAccount.mockResolvedValue(
+            migrated(algo25Account('WATCHED')),
         )
 
         await runMigrationLoop({
@@ -615,6 +633,7 @@ describe('runMigrationLoop', () => {
             hdSeeds: [],
         })
 
+        expect(migrateLegacyAccount).toHaveBeenCalledTimes(1)
         expect(recordLegacyAuthority).not.toHaveBeenCalled()
     })
 

@@ -183,6 +183,15 @@ export const runMigrationLoop = async (
         }
 
         try {
+            // Before the import adds the account, so a launch that dies in
+            // between can't show it signing for itself until a sync. A record
+            // being reimported may hold a newer authority than Pera 6's.
+            if (
+                account.authAddress !== null &&
+                !isDelegatedAccount(existing ?? null, chainId)
+            ) {
+                await adapter.recordLegacyAuthority(account)
+            }
             const { account: created, isDowngradedToWatch } =
                 await adapter.migrateAccount({
                     account,
@@ -202,16 +211,6 @@ export const runMigrationLoop = async (
                 // strength of the import call alone.
                 removeAccountFromStore(created.id)
                 throw new Error('Imported account key is not in the keystore')
-            }
-            if (
-                account.authAddress !== null &&
-                !isDelegatedAccount(created, chainId)
-            ) {
-                // Key-bearing imports (incl. the reconcile reimport above)
-                // don't record the legacy authAddress themselves. Do it here so
-                // an account that delegates its signing is never presented as
-                // directly-signable before the first sync sees it.
-                await adapter.recordLegacyAuthority(account)
             }
             existingAddresses.add(addressOf(created))
             pendingMetadata.push({ created, legacy: account })
