@@ -11,7 +11,7 @@
  */
 
 // Network selection through the network store: switching the wallet mode
-// moves the selected scope, `getAlgorandChainConfig` re-derives algod/indexer
+// moves the selected scope, `getChainConfig` re-derives algod/indexer
 // URLs from it, and every consumer re-keys against the new scope on the next
 // render.
 //
@@ -27,7 +27,7 @@ import {
     useSelectedScope,
     useWalletDeployment,
 } from '@perawallet/wallet-core-chain-shared'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-chain-algorand/descriptor'
+import { getChainConfig } from '@perawallet/wallet-core-config'
 import { createQueryClientWrapper } from '@test-utils/render'
 import {
     resetTestDatabase,
@@ -101,7 +101,7 @@ describe('Flow: Settings → Network selection', () => {
         await waitFor(() => {
             expect(result.current.scope.networkId).toBe('mainnet')
         })
-        const mainnetConfig = getAlgorandChainConfig(result.current.scope)
+        const mainnetConfig = getChainConfig(result.current.scope)
         expect(result.current.deployment).toBe('live')
 
         act(() => {
@@ -118,9 +118,13 @@ describe('Flow: Settings → Network selection', () => {
         // would silently pin every "testnet" request to mainnet
         // (or vice-versa) — exactly the kind of cross-environment
         // bug a user would hit in seconds.
-        const testnetConfig = getAlgorandChainConfig(result.current.scope)
-        expect(testnetConfig.algodUrl).not.toBe(mainnetConfig.algodUrl)
-        expect(testnetConfig.indexerUrl).not.toBe(mainnetConfig.indexerUrl)
+        const testnetConfig = getChainConfig(result.current.scope)
+        expect(testnetConfig.endpoints.algod).not.toEqual(
+            mainnetConfig.endpoints.algod,
+        )
+        expect(testnetConfig.endpoints.indexer).not.toEqual(
+            mainnetConfig.endpoints.indexer,
+        )
     })
 
     it('Given the same address has separate balances seeded into mainnet and testnet rows, when the network toggles, then useAccountBalancesQuery returns the per-network balance (proves consumers re-key on network change)', async () => {

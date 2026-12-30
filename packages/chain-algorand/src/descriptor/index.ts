@@ -143,10 +143,6 @@ export const isAlgorandNativeAssetId = (
 // descriptor without resolving the native modules the adapters pull in.
 export { ALGORAND_CHAIN_ID }
 export {
-    getAlgorandChainConfig,
-    type AlgorandChainConfig,
-} from '../chain-config'
-export {
     algorandCapabilityDefaults,
     algorandCapabilityRestrictions,
 } from '../capability-defaults'
