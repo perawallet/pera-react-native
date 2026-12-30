@@ -40,6 +40,7 @@ const mockGetAvailability = vi.fn()
 const mockGetSecurityLevel = vi.fn()
 const mockCheckEnrollmentBinding = vi.fn()
 const mockClearEnrollmentBinding = vi.fn()
+const mockCheckLegacyEnrollmentBinding = vi.fn()
 
 const mockBiometricsService = {
     checkBiometricsAvailable: mockCheckBiometricsAvailable,
@@ -47,6 +48,7 @@ const mockBiometricsService = {
     getSecurityLevel: mockGetSecurityLevel,
     checkEnrollmentBinding: mockCheckEnrollmentBinding,
     clearEnrollmentBinding: mockClearEnrollmentBinding,
+    checkLegacyEnrollmentBinding: mockCheckLegacyEnrollmentBinding,
     beginBiometricUnwrap: vi.fn(),
 }
 
@@ -121,7 +123,11 @@ vi.mock('../../lockoutHydration', async () => {
 })
 
 import { useBiometrics } from '../useBiometrics'
-import { PIN_RECORD_KEY_ID, BIOMETRIC_BLOB_KEY_ID } from '../../constants'
+import {
+    PIN_RECORD_KEY_ID,
+    BIOMETRIC_BLOB_KEY_ID,
+    LEGACY_BIOMETRIC_BLOB_KEY_ID,
+} from '../../constants'
 import type { MonotonicLockout } from '../../lockout'
 import { PIN_RECORD_VERSION, serializePinRecord } from '../../pinRecord'
 import { useSecurityStore } from '../../store'
@@ -198,6 +204,7 @@ describe('useBiometrics', () => {
         mockGetAvailability.mockResolvedValue('available')
         mockGetSecurityLevel.mockResolvedValue('strong')
         mockCheckEnrollmentBinding.mockResolvedValue('valid')
+        mockCheckLegacyEnrollmentBinding.mockResolvedValue('absent')
     })
 
     test('initializes isEnabled from secure storage on mount', async () => {
@@ -239,6 +246,20 @@ describe('useBiometrics', () => {
         })
         expect(mockCheckEnrollmentBinding).toHaveBeenCalledTimes(1)
         expect(mockCheckBiometricsAvailable).toHaveBeenCalledTimes(1)
+    })
+
+    test('reads the legacy evidence ahead of the availability read on mount', async () => {
+        kmsMocks.hasSecret.mockImplementation(
+            (id: string) => id === LEGACY_BIOMETRIC_BLOB_KEY_ID,
+        )
+
+        await renderAndSettle()
+
+        const [evidenceRead] =
+            mockCheckLegacyEnrollmentBinding.mock.invocationCallOrder
+        const [availabilityRead] =
+            mockCheckBiometricsAvailable.mock.invocationCallOrder
+        expect(evidenceRead).toBeLessThan(availabilityRead!)
     })
 
     // The QA gap in the first revision: the reconcile cleared the blob but only

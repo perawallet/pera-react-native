@@ -484,6 +484,7 @@ describe('createBiometricsController', () => {
             expect(security().biometricsDisabledReason).toBe(
                 'enrollment-changed',
             )
+            expect(security().acknowledgedBiometricsDisabledReason).toBeNull()
         })
 
         test('shares one run and one availability read while in flight', async () => {
@@ -1170,6 +1171,25 @@ describe('createBiometricsController', () => {
             reads.release()
             expect(await unlock).toEqual({ kind: 'ok' })
             expect(session.finish).toHaveBeenCalledTimes(1)
+        })
+
+        test('waits for keystore hydration, then prompts ahead of the reconcile', async () => {
+            const token = new Uint8Array([4, 2])
+            releasing(token)
+            const hydration = pending<void>()
+            keystoreReady.mockReturnValue(hydration.promise)
+            const binding = pending<string>()
+            biometrics.checkEnrollmentBinding.mockReturnValue(binding.promise)
+
+            const unlock = controller.unlockWithBiometrics(PROMPT)
+            // On a cold start the blob is not readable until hydration lands.
+            storeBlob(sha256Hex(token))
+            hydration.release()
+            await flush()
+            expect(biometrics.beginBiometricUnwrap).toHaveBeenCalled()
+
+            binding.release('valid')
+            expect(await unlock).toEqual({ kind: 'ok' })
         })
 
         test('reports a passed ceremony before the unlock checks settle', async () => {

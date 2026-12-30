@@ -51,8 +51,8 @@ export const useBiometrics = (): UseBiometricsResult => {
 
     // `acknowledgedReason` is unused in the body and still a dependency: a
     // change to it has every mounted hook read `isAvailable` again.
-    // The reconcile starts first so that its native calls, which share one
-    // Expo queue with this read, are queued ahead of it.
+    // The reconcile starts first so that a legacy sweep's evidence read is
+    // queued ahead of this one, on the Expo queue they share.
     useEffect(() => {
         void biometricsController.reconcile()
         void biometricsController.readAvailability().then(setIsAvailable)
