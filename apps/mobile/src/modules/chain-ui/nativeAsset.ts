@@ -16,34 +16,12 @@ import {
     isNativeAsset,
     type AssetRef,
     type ChainDescriptor,
-    type ChainFamily,
-    type ChainId,
     type NativeAssetInfo,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import {
-    algorandNativeAssetGlyph,
-    algorandNativeAssetIcon,
-} from '@modules/algorand/chain-icons'
-import { ethereumNativeAssetIcon } from '@modules/ethereum/chain-icons'
-
-/** An inline font glyph amounts draw for a native coin, with its screen-reader label. */
-export type NativeAssetGlyph = { glyph: string; label: string }
-
-// Total, so a new family fails to compile until it has coin art.
-const NATIVE_ASSET_ICONS: Record<
-    ChainFamily,
-    (chainId: ChainId) => Optional<ComponentType<SvgProps>>
-> = {
-    algorand: algorandNativeAssetIcon,
-    evm: ethereumNativeAssetIcon,
-}
-
-// EVM has none: the bundled font only carries the Algo mark.
-const NATIVE_ASSET_GLYPHS: Partial<Record<ChainFamily, NativeAssetGlyph>> = {
-    algorand: algorandNativeAssetGlyph,
-}
+import { NATIVE_ASSET_GLYPHS, NATIVE_ASSET_ICONS } from './icons.generated'
+import type { NativeAssetGlyph } from './types'
 
 const nativeDescriptorOf = (ref: AssetRef): Optional<ChainDescriptor> => {
     const { chains } = getProvider()

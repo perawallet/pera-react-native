@@ -11,18 +11,17 @@
  */
 
 // update-bundled-lists runs this file in Node, with nothing built and no address
-// codec registered, so it imports types only and knows the formats by shape.
+// codec registered, so it takes no built package and knows the formats by shape.
 import type { ChainFamily } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-
-type ListedAddressFormat = { shape: RegExp; isCaseSensitive: boolean }
+import { CHAIN_LISTED_ADDRESS_FORMATS } from './address-formats.generated'
+import type { ListedAddressFormat } from './models'
 
 // Only shapes some chain could sign for; anything else can never match a request.
 export const LISTED_ADDRESS_FORMATS: Readonly<
     Record<ChainFamily | 'base58', ListedAddressFormat>
 > = {
-    algorand: { shape: /^[a-z2-7]{58}$/i, isCaseSensitive: false },
-    evm: { shape: /^0x[0-9a-f]{40}$/i, isCaseSensitive: false },
+    ...CHAIN_LISTED_ADDRESS_FORMATS,
     // Solana and legacy Bitcoin.
     base58: { shape: /^[1-9A-HJ-NP-Za-km-z]{26,44}$/, isCaseSensitive: true },
 }

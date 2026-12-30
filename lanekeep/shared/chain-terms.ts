@@ -2,41 +2,12 @@
  * Copyright (c) Pera Wallet. All rights reserved.
  */
 
-import type { ChainFamilyName } from './chain-ids.js'
+import { CHAIN_TERMS } from './chains.generated.js'
 
-/**
- * Each family's vocabulary as word → regex source. A new family adds its row,
- * and the spec fails until it does. The sources run in lanekeep's Rust
- * prefilter first, so no lookarounds and no flags.
- */
-export const CHAIN_TERMS: Readonly<
-    Record<ChainFamilyName, Readonly<Record<string, string>>>
-> = {
-    algorand: {
-        // Word-bounded so `useNetworks` stays legal; most others match inside
-        // names (`rekeyed`, `ARC59_APP_ID`, `AsbImport…`).
-        Networks: String.raw`\bNetworks\b`,
-        algorand: 'algorand|Algorand|ALGORAND',
-        rekey: 'rekey|Rekey|REKEY',
-        arc59: 'arc59|Arc59|ARC59',
-        asb: 'asb|Asb|ASB',
-        falcon: 'falcon|Falcon|FALCON',
-        algod: 'algod|Algod|ALGOD',
-        algokit: 'algokit|Algokit|AlgoKit|ALGOKIT',
-        peikert: 'peikert|Peikert|PEIKERT',
-        lsig: 'lsig|Lsig|LSig|LSIG',
-        microAlgo: '[mM]icro_?[aA]lgo|MICRO_?ALGO',
-        // A bare lowercase `algo` also reads as "algorithm", so it passes.
-        Algo: String.raw`\bAlgos?\b|\b[aA]lgos?[A-Z]|[a-z]Algos?\b|[a-z]Algos?[A-Z]|\bALGOS?\b|\bALGOS?_|_ALGOS?\b|_ALGOS?_`,
-        round: String.raw`\b[rR]ounds?([^-\w]|$)|-rounds?\b|\bround-(time|number)|\bround(s_|_)|_rounds?(\b|_)|[a-z0-9]Rounds?\b|[rR]ound(Time|Number|Tx)|[A-Z0-9]_ROUNDS?(\b|_)`,
-        'opt-in': String.raw`\b[oO]pt(ed)?[- _]?[iI]ns?(\b|[A-Z_])|[a-z0-9_]Opt(ed)?Ins?(\b|[A-Z_])|_opt(ed)?_ins?(\b|_)|OPT(ED)?_INS?(\b|_)`,
-    },
-    evm: {
-        secp256k1: 'secp256k1|Secp256k1|SECP256K1',
-        ethereum: 'ethereum|Ethereum|ETHEREUM',
-        evm: String.raw`\bevm|Evm|EVM`,
-    },
-}
+// Each family's vocabulary as word → regex source, from its chain-package.cjs.
+// The sources run in lanekeep's Rust prefilter first, so no lookarounds and no
+// flags.
+export { CHAIN_TERMS }
 
 const TERMS = Object.values(CHAIN_TERMS).flatMap(words =>
     Object.entries(words).map(([word, source]) => ({

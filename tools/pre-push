@@ -182,6 +182,18 @@ else
 fi
 rm "$TIERS_LOG"
 
+# Chain registry. Every file that repeats the chain list is generated, so a
+# hand edit or a list that moved on without them fails here.
+echo "\n${YELLOW}Checking the generated chain registry...${NC}"
+REGISTRY_LOG=$(mktemp)
+if pnpm run check:chain-registry > "$REGISTRY_LOG" 2>&1; then
+    echo "${GREEN}✓ chain registry up to date${NC}"
+else
+    echo "${RED}chain registry check failed.${NC}"
+    record_failure "chain registry" "$REGISTRY_LOG" "${YELLOW}Run 'pnpm generate:chain-registry' and commit the result.${NC}"
+fi
+rm "$REGISTRY_LOG"
+
 # Migration lock. Against the merge-base, not origin/main: a branch behind main
 # would read main's newer lock lines as removed.
 echo "\n${YELLOW}Checking migrations.lock is append-only...${NC}"

@@ -10,11 +10,15 @@
  limitations under the License
  */
 
+import type { ComponentType } from 'react'
+import type { SvgProps } from 'react-native-svg'
 import type {
     ChainFamily,
     ChainId,
     I18nKey,
+    NetworkTier,
 } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { WrongNetworkAddressCopy } from '@components/AddressSearchView'
 import type { AccountOptionsDisplay } from '@modules/accounts'
 import type {
@@ -25,6 +29,13 @@ import type { WatchAccountCopy } from '@modules/onboarding'
 import type { CustomNodeDisplay } from '@modules/settings'
 import type { TransactionDisplay } from '@modules/signing'
 import type { SendConfirmationDisplay } from '@modules/transactions'
+
+export type ChainIconResolver = (
+    chainId: ChainId,
+) => Optional<ComponentType<SvgProps>>
+
+/** An inline font glyph amounts draw for a native coin, with its screen-reader label. */
+export type NativeAssetGlyph = { glyph: string; label: string }
 
 /** Each slot's type belongs to its feature, which decides what a missing slot renders. */
 export type ChainUi = {
@@ -56,6 +67,8 @@ export type ChainUi = {
     swapAssetSearchPlaceholder?: I18nKey
     /** Where the family's projects apply to be listed; unset, its Discover dApp list ends without Apply. */
     discoverApplyUrl?: string
+    /** Discover's directory is always asked for this tier's network; unset, the selected one. */
+    discoverNetworkTier?: NetworkTier
 }
 
 /** The slots whose every reader holds a chain id, so one chain may replace its family's. */

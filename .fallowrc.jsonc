@@ -16,6 +16,8 @@
         // metro-build-gates.js requires it, and the browser build loads it through
         // createRequire.
         "tools/dev/chain-packages.cjs",
+        // Each chain's build descriptor, which the table requires by folder name.
+        "packages/*/chain-package.cjs",
         // Run with node by path to refresh chain-ethereum's backend recordings; the
         // preload is handed to `bun test --preload` by path.
         "tools/dev/record-backend-responses.mjs",

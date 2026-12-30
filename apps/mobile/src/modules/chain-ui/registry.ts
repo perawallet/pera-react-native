@@ -14,17 +14,10 @@ import type {
     ChainFamily,
     ChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import { algorandChainUi } from '@modules/algorand/chain-ui'
-import {
-    ethereumChainUi,
-    evmChainUiOverrides,
-} from '@modules/ethereum/chain-ui'
-import type { ChainUi, ChainUiOverride, ChainUiRegistry } from './types'
+import { chainUiRegistry } from './registry.generated'
+import type { ChainUi, ChainUiOverride } from './types'
 
-export const chainUiRegistry: ChainUiRegistry = {
-    families: { algorand: algorandChainUi, evm: ethereumChainUi },
-    chains: { evm: evmChainUiOverrides },
-}
+export { chainUiRegistry }
 
 const NO_CHAIN_UI: ChainUi = {}
 

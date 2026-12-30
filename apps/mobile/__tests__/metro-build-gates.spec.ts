@@ -138,10 +138,21 @@ describe('stubbedChainModules', () => {
 
     it('stubs the EVM entry modules of an Algorand-only build', () => {
         expect(stubbedChainModules(['algorand'])).toEqual([
-            'src/bootstrap/evm-chain-modules',
+            'src/bootstrap/evm-chain-modules.generated',
             'src/modules/ethereum/chain-ui',
         ])
     })
+
+    it.each([[[]], [['algorand']], [['polygon']]])(
+        'stubs nothing of chain-algorand for the chain list %j',
+        chainIds => {
+            expect(
+                stubbedChainModules(chainIds).filter(modulePath =>
+                    modulePath.includes('algorand'),
+                ),
+            ).toEqual([])
+        },
+    )
 
     it('keeps the EVM entry modules when any EVM chain ships', () => {
         expect(stubbedChainModules(['algorand', 'polygon'])).toEqual([])

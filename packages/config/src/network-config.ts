@@ -11,69 +11,40 @@
  */
 
 import {
-    EVM_CHAIN_NETWORKS,
+    CHAIN_IDS,
     type ChainEndpoints,
     type ChainId,
     type ChainScope,
-    type EvmChainId,
     type NetworkId,
-    type NetworkTier,
     type WalletMode,
 } from '@perawallet/wallet-core-chain-contract'
 import { UnconfiguredScopeError } from './errors'
-import { config, scopeConfigKeys } from './main'
+import { config } from './main'
+import {
+    EMPTY_PERA_SERVICES,
+    peraServicesByDeployment,
+    type PeraService,
+    type PeraServices,
+} from './pera-services'
+import {
+    ALGORAND_SCOPE_CONFIGS,
+    type AlgorandChainConfig,
+} from './scope-configs/algorand'
+import {
+    SCOPE_CONFIGS,
+    type ChainConfigByChain,
+    type ScopeConfig,
+} from './scope-configs/scope-configs.generated'
 
-/** Chain-intrinsic endpoints. Always the real active network — never falls back. */
-export type AlgorandChainConfig = {
-    algodUrl: string
-    indexerUrl: string
-    genesisHash: string
-    genesisId: string
-    explorerUrl: string
-    algodToken: string
-    indexerToken: string
-    dispenserUrl: string
-}
-
-export type EvmChainConfig = {
-    /** JSON-RPC endpoints, main node first; reads go direct to the node, not through the Pera backend. */
-    rpcUrls: readonly string[]
-}
-
-// Indexed by `C extends ChainId`, so a chain id without an entry stops
-// getChainConfig compiling.
-type ChainConfigByChain = {
-    algorand: AlgorandChainConfig
-} & Record<EvmChainId, EvmChainConfig>
+export {
+    PERA_SERVICES,
+    type PeraService,
+    type PeraServices,
+} from './pera-services'
+export type { AlgorandChainConfig } from './scope-configs/algorand'
+export type { EvmChainConfig } from './scope-configs/evm'
 
 export type ChainConfig = ChainConfigByChain[ChainId]
-
-/** Empty for a scope with no Pera deployment, never borrowed from another network. */
-export type PeraServices = {
-    backendUrl: string
-    bidaliBaseUrl: string
-    bidaliApiKey: string
-    baanxBaseUrl: string
-    baanxClientKey: string
-    baanxTenantId: string
-}
-
-export const PERA_SERVICES = [
-    'accounts',
-    'assets',
-    'prices',
-    'history',
-    'devices',
-    'notifications',
-    'blockFollowing',
-    'nfts',
-    'contracts',
-    'simulations',
-    'approvals',
-    'tokenSearch',
-] as const
-
-export type PeraService = (typeof PERA_SERVICES)[number]
 
 /** What a saved custom node supplies; its explorer and dispenser stay empty. */
 export type CustomNetworkEndpoints = Pick<
@@ -118,209 +89,23 @@ export type CustomNetworkSource = (
     scope: ChainScope,
 ) => CustomNetworkEndpoints | undefined
 
-const ALGORAND_MAINNET_CHAIN: AlgorandChainConfig = {
-    algodUrl: config.mainnetAlgodUrl,
-    indexerUrl: config.mainnetIndexerUrl,
-    genesisHash: config.mainnetGenesisHash,
-    genesisId: 'mainnet-v1.0',
-    explorerUrl: config.mainnetExplorerUrl,
-    algodToken: config.algodApiKey,
-    indexerToken: config.indexerApiKey,
-    dispenserUrl: config.mainnetDispenserUrl,
-}
-
-const ALGORAND_TESTNET_CHAIN: AlgorandChainConfig = {
-    algodUrl: config.testnetAlgodUrl,
-    indexerUrl: config.testnetIndexerUrl,
-    genesisHash: config.testnetGenesisHash,
-    genesisId: 'testnet-v1.0',
-    explorerUrl: config.testnetExplorerUrl,
-    algodToken: config.algodApiKey,
-    indexerToken: config.indexerApiKey,
-    dispenserUrl: config.dispenserUrl,
-}
-
-const ALGORAND_BETANET_CHAIN: AlgorandChainConfig = {
-    algodUrl: config.betanetAlgodUrl,
-    indexerUrl: config.betanetIndexerUrl,
-    genesisHash: config.betanetGenesisHash,
-    genesisId: 'betanet-v1.0',
-    explorerUrl: config.betanetExplorerUrl,
-    // Deliberately empty, NOT config.algodApiKey/indexerApiKey: betanet's
-    // endpoints are public third-party hosts Pera doesn't control and that
-    // need no token, so sending Pera's own credential would just leak it.
-    // The client factories skip the auth header when the token is empty.
-    algodToken: '',
-    indexerToken: '',
-    dispenserUrl: 'https://lora.algokit.io/betanet/fund/',
-}
-
-const ALGORAND_CUSTOM_CHAIN: AlgorandChainConfig = {
-    // Deliberately all empty: `custom`'s real values live in the
-    // custom-network store, which `config` can't read — it must stay free
-    // of store dependencies. The store's owner registers a
-    // `CustomNetworkSource`, and `getChainConfig` lays the saved node over
-    // this placeholder.
-    //
-    // explorerUrl and dispenserUrl stay empty for good: an arbitrary node has
-    // no known explorer or faucet, and the existing gate already hides the
-    // dispenser row on an empty value.
-    algodUrl: '',
-    indexerUrl: '',
-    genesisHash: '',
-    genesisId: '',
-    explorerUrl: '',
-    algodToken: '',
-    indexerToken: '',
-    dispenserUrl: '',
-}
-
-/**
- * Named rather than inlined twice, so the rows below can't drift and `satisfies`
- * fails the build if `PeraServices` gains a field without a counterpart here.
- */
-const EMPTY_PERA_SERVICES = {
-    backendUrl: '',
-    bidaliBaseUrl: '',
-    bidaliApiKey: '',
-    baanxBaseUrl: '',
-    baanxClientKey: '',
-    baanxTenantId: '',
-} satisfies PeraServices
-
-/**
- * The two Pera deployments, keyed by the wallet mode that reaches each. A
- * deployment is a backend host, not a chain: it serves every chain of its
- * tier, so chain-agnostic requests (integrity, banners, notifications, fiat
- * rates) go to the wallet mode's deployment whatever network a chain is on.
- */
-const peraServicesByDeployment: Record<WalletMode, PeraServices> = {
-    live: {
-        backendUrl: config.mainnetBackendUrl,
-        bidaliBaseUrl: config.mainnetBidaliBaseUrl,
-        bidaliApiKey: config.mainnetBidaliApiKey,
-        baanxBaseUrl: config.mainnetBaanxBaseUrl,
-        baanxClientKey: config.mainnetBaanxClientKey,
-        baanxTenantId: config.mainnetBaanxTenantId,
-    },
-    developer: {
-        backendUrl: config.testnetBackendUrl,
-        bidaliBaseUrl: config.testnetBidaliBaseUrl,
-        bidaliApiKey: config.testnetBidaliApiKey,
-        baanxBaseUrl: config.testnetBaanxBaseUrl,
-        baanxClientKey: config.testnetBaanxClientKey,
-        baanxTenantId: config.testnetBaanxTenantId,
-    },
-}
-
-type ScopeConfigOf<C extends ChainId> = {
-    scope: ChainScope & { chainId: C }
-    /** The deployment serving the scope's chain data; absent where none does. */
-    deployment: WalletMode | undefined
-    /** Absent while the build carries no endpoint for the scope. */
-    chain: ChainConfigByChain[C] | undefined
-    peraServices: PeraServices
-    services: ReadonlySet<PeraService>
-    /** Whether a saved custom node overlays `chain`; its endpoints are Algorand's shape. */
-    acceptsCustomNode: boolean
-}
-
-type ScopeConfig = ScopeConfigOf<'algorand'> | ScopeConfigOf<EvmChainId>
-
-// Betanet and custom pass no deployment: their chain data lives on neither
-// Pera deployment, so they carry no services.
-const algorandScopeConfig = (
-    networkId: NetworkId,
-    chain: AlgorandChainConfig,
-    deployment: WalletMode | undefined,
-): ScopeConfigOf<'algorand'> => ({
-    scope: { chainId: 'algorand', networkId },
-    deployment,
-    chain,
-    peraServices:
-        deployment === undefined
-            ? EMPTY_PERA_SERVICES
-            : peraServicesByDeployment[deployment],
-    services: new Set(deployment === undefined ? [] : PERA_SERVICES),
-    acceptsCustomNode: true,
-})
-
-const ALGORAND_SCOPE_CONFIGS: readonly ScopeConfigOf<'algorand'>[] = [
-    algorandScopeConfig('mainnet', ALGORAND_MAINNET_CHAIN, 'live'),
-    algorandScopeConfig('testnet', ALGORAND_TESTNET_CHAIN, 'developer'),
-    algorandScopeConfig('betanet', ALGORAND_BETANET_CHAIN, undefined),
-    algorandScopeConfig('custom', ALGORAND_CUSTOM_CHAIN, undefined),
-]
-
-const DEPLOYMENT_OF_TIER: Record<NetworkTier, WalletMode> = {
-    mainnet: 'live',
-    testnet: 'developer',
-}
-
-const evmScopeConfig = (
-    chainId: EvmChainId,
-    networkId: NetworkId,
-    rpcUrls: readonly string[],
-    deployment: WalletMode,
-    services: readonly PeraService[],
-): ScopeConfigOf<EvmChainId> => ({
-    scope: { chainId, networkId },
-    // An empty list drops the deployment too: the query client refuses every
-    // Pera request for such a scope, including requests that name no service.
-    deployment: services.length > 0 ? deployment : undefined,
-    chain: rpcUrls.length === 0 ? undefined : { rpcUrls },
-    peraServices: {
-        ...EMPTY_PERA_SERVICES,
-        backendUrl:
-            services.length > 0
-                ? peraServicesByDeployment[deployment].backendUrl
-                : '',
-    },
-    services: new Set(services),
-    acceptsCustomNode: false,
-})
-
-const EVM_CHAIN_IDS = Object.keys(EVM_CHAIN_NETWORKS) as EvmChainId[]
-
-const EVM_SCOPE_CONFIGS: readonly ScopeConfigOf<EvmChainId>[] =
-    EVM_CHAIN_IDS.flatMap(chainId =>
-        EVM_CHAIN_NETWORKS[chainId].networks.map(network => {
-            const keys = scopeConfigKeys(chainId, network.id)
-            return evmScopeConfig(
-                chainId,
-                network.id,
-                config[keys.rpcUrl],
-                DEPLOYMENT_OF_TIER[network.tier],
-                config[keys.peraServices],
-            )
-        }),
-    )
-
-// Algorand's node URLs come from getAlgorandChainConfig, which overlays a saved
-// custom node per request, so its record stays empty. An EVM network without
-// an RPC URL is left out.
-const evmEndpoints = (): Record<EvmChainId, ChainEndpoints> => {
-    const endpoints = Object.fromEntries(
-        EVM_CHAIN_IDS.map(chainId => [chainId, {}]),
-    ) as Record<EvmChainId, Record<NetworkId, readonly string[]>>
-    for (const { scope, chain } of EVM_SCOPE_CONFIGS) {
-        if (chain) endpoints[scope.chainId][scope.networkId] = chain.rpcUrls
+// Algorand's rows carry no endpoints: its node URLs come from
+// getAlgorandChainConfig, which overlays a saved custom node per request. An
+// EVM network without an RPC URL is left out.
+const chainEndpoints = (): Record<ChainId, ChainEndpoints> => {
+    const byChain = Object.fromEntries(
+        CHAIN_IDS.map(chainId => [chainId, {}]),
+    ) as Record<ChainId, Record<NetworkId, readonly string[]>>
+    for (const { scope, endpoints } of SCOPE_CONFIGS) {
+        if (endpoints) byChain[scope.chainId][scope.networkId] = endpoints
     }
-    return endpoints
+    return byChain
 }
 
-const CHAIN_ENDPOINTS: Record<ChainId, ChainEndpoints> = {
-    algorand: {},
-    ...evmEndpoints(),
-}
+const CHAIN_ENDPOINTS = chainEndpoints()
 
 export const chainEndpointsFor = (chainId: ChainId): ChainEndpoints =>
     CHAIN_ENDPOINTS[chainId]
-
-const SCOPE_CONFIGS: readonly ScopeConfig[] = [
-    ...ALGORAND_SCOPE_CONFIGS,
-    ...EVM_SCOPE_CONFIGS,
-]
 
 // Compared field by field, not through toScopeKey: that validates the chain id
 // against the compiled-in union and throws for a test's fixture chain, and

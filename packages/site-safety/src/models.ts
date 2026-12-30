@@ -12,6 +12,8 @@
 
 import type { Optional, Maybe } from '@perawallet/wallet-core-shared'
 
+export type ListedAddressFormat = { shape: RegExp; isCaseSensitive: boolean }
+
 export type PhishingListSourceId = 'metamask' | 'polkadot' | 'mew-darklist'
 
 export type PhishingListEntryKind = 'deny' | 'allow' | 'impersonation-target'

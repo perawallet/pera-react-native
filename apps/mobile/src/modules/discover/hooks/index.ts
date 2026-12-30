@@ -15,7 +15,6 @@ export {
     type UseDiscoverWebViewResult,
 } from './useDiscoverWebView'
 export { useDiscoverChainIds } from './useDiscoverChainIds'
-export { useDiscoverCaip2s } from './useDiscoverCaip2s'
 export {
     useDiscoverDirectory,
     type UseDiscoverDirectoryParams,

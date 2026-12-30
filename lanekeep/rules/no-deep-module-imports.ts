@@ -3,6 +3,7 @@
  */
 
 import { defineRule } from 'lanekeep'
+import { CHAIN_UI_PACKAGES } from '../shared/chains.generated.js'
 import { TEST_SUPPORT, withoutTests } from '../shared/scope.js'
 import { resolveRelative } from '../shared/paths.js'
 
@@ -24,15 +25,17 @@ const ENTRIES = new Set(['', 'index', 'routes', 'shell', 'web'])
 // not load the registry. The chain picker's list draws chain rows, so it stays
 // off the transactions barrel for the same reason.
 const EXTRA_ENTRIES: Record<string, readonly string[]> = {
-    algorand: ['icons', 'chain-ui', 'chain-icons', 'chain-id'],
+    algorand: ['icons', 'chain-id'],
     banners: ['carousel'],
     'chain-ui': ['icon'],
     deeplink: ['core'],
-    ethereum: ['chain-ui', 'chain-icons'],
     'locale-tour': ['register', 'registry'],
     transactions: ['chain-selection'],
     webview: ['browser'],
 }
+
+const CHAIN_UI_MODULES = new Set(CHAIN_UI_PACKAGES.map(({ module }) => module))
+const CHAIN_UI_ENTRIES = new Set(['chain-ui', 'chain-icons'])
 
 // The developer gallery renders every module's internals by design, and the
 // locale tour drives the gallery's catalog. Both are dev tooling.
@@ -119,6 +122,7 @@ export default defineRule({
             return
         }
         if (ENTRIES.has(rest) || EXTRA_ENTRIES[target]?.includes(rest)) return
+        if (CHAIN_UI_MODULES.has(target) && CHAIN_UI_ENTRIES.has(rest)) return
 
         ctx.report(
             str,

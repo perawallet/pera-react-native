@@ -26,8 +26,8 @@ export {
     nativeAssetGlyphOf,
     nativeAssetIconOf,
     nativeAssetInfoOf,
-    type NativeAssetGlyph,
 } from './nativeAsset'
+export type { NativeAssetGlyph } from './types'
 export { ChainChip, type ChainChipProps } from './components/ChainChip'
 export {
     ChainAvatarBadge,
