@@ -11,11 +11,27 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { vi } from 'vitest'
+
+const keystorePackage = resolve(
+    __dirname,
+    '../../../node_modules/@algorandfoundation/react-native-keystore/package.json',
+)
 
 // oxlint-disable-next-line pera/typed-domain-errors -- stands in for the keystore package's own plain error class
 export class MasterKeyNotFoundError extends Error {}
+
+// The library's own values, which its native side matches as strings.
+const ACCESSIBLE = {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'AccessibleWhenUnlockedThisDeviceOnly',
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY:
+        'AccessibleAfterFirstUnlockThisDeviceOnly',
+}
+const ACCESS_CONTROL = {
+    BIOMETRY_ANY: 'BiometryAny',
+    BIOMETRY_CURRENT_SET: 'BiometryCurrentSet',
+}
 
 export type KeychainFake = ReturnType<typeof createKeychainFake>
 
@@ -23,6 +39,8 @@ export const createKeychainFake = () => {
     const items = new Map<string, string>()
     return {
         items,
+        ACCESSIBLE,
+        ACCESS_CONTROL,
         getGenericPassword: vi.fn(async ({ service }: { service: string }) => {
             const password = items.get(service)
             return password === undefined ? false : { password }
@@ -50,7 +68,8 @@ export type PatchedCrypto = {
     MASTER_KEY_SERVICES: readonly string[]
     destroyMasterKey: () => Promise<void>
     readMasterKey: (options?: { biometrics?: boolean }) => Promise<Buffer>
-    createMasterKey: () => Promise<Buffer>
+    createMasterKey: (options?: { biometrics?: boolean }) => Promise<Buffer>
+    restoreMasterKey: (key: Uint8Array) => Promise<void>
 }
 
 /**
@@ -58,12 +77,12 @@ export type PatchedCrypto = {
  * is externalised, so `vi.mock` cannot reach its `react-native-keychain`
  * import; its imports are passed in as parameters instead.
  */
-export const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
+export const loadPatchedCrypto = (
+    keychain: KeychainFake,
+    os: 'ios' | 'android' = 'android',
+): PatchedCrypto => {
     const source = readFileSync(
-        resolve(
-            __dirname,
-            '../../../node_modules/@algorandfoundation/react-native-keystore/dist/storage/crypto.js',
-        ),
+        resolve(dirname(keystorePackage), 'dist/storage/crypto.js'),
         'utf8',
     )
         .replace(/^import [\s\S]*?from .*$/gm, '')
@@ -78,7 +97,8 @@ export const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
         'base64',
         'latestKeystoreGeneration',
         'nameInGeneration',
-        `${source}\nreturn { MASTER_KEY_SERVICES, destroyMasterKey, readMasterKey, createMasterKey }`,
+        'Platform',
+        `${source}\nreturn { MASTER_KEY_SERVICES, destroyMasterKey, readMasterKey, createMasterKey, restoreMasterKey }`,
     )
     return factory(
         keychain,
@@ -89,5 +109,6 @@ export const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
         {},
         () => 1,
         (name: string) => name,
+        { OS: os },
     ) as PatchedCrypto
 }

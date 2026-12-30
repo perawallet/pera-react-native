@@ -20,10 +20,18 @@ import {
 
 // The keystore package is inlined so specs can load its real migrations and
 // crypto off device; its native Keychain and MMKV imports resolve to a stub
-// (MMKV's mock in vitest.setup.ts then applies to both copies).
+// (MMKV's mock in vitest.setup.ts then applies to both copies). `react-native`
+// has its own, so those module mocks don't answer for it.
 const nativeStub = fileURLToPath(
     new URL(
         './src/keystore/migrations/__fixtures__/nativeStub.ts',
+        import.meta.url,
+    ),
+)
+
+const reactNativeStub = fileURLToPath(
+    new URL(
+        './src/keystore/migrations/__fixtures__/reactNativeStub.ts',
         import.meta.url,
     ),
 )
@@ -44,6 +52,7 @@ export default defineConfig({
         alias: {
             'react-native-keychain': nativeStub,
             'react-native-mmkv': nativeStub,
+            'react-native': reactNativeStub,
         },
     },
 })

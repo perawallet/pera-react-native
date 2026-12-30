@@ -294,6 +294,9 @@ patchedDependencies:
   # MMKV's default would empty it (docs/MIGRATIONS.md, "Key-value file").
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
+  # On iOS every master-key write is `AfterFirstUnlockThisDeviceOnly`, so a new
+  # key can't travel in a backup or transfer; without it react-native-keychain
+  # writes `AfterFirstUnlock`, which does. Writes only: older keys lack it.
   # The Falcon adapter hands the native module a copy of the seed or private key
   # and drops it unwiped; the patch zeroes each copy once the call returns. Keep
   # until upstream does the same.
