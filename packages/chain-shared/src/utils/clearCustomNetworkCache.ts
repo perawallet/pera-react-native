@@ -20,8 +20,8 @@ import {
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
-import type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import type { CustomNodeGenesis } from '../custom-node'
 
 /**
  * Keyed on genesis hash, NOT URL: the same chain behind a new host (LAN address
@@ -30,8 +30,8 @@ import type { Optional } from '@perawallet/wallet-core-shared'
  * configuration returns false; there's nothing cached yet.
  */
 export const shouldClearCustomCache = (
-    previous: Optional<CustomNetworkConfig>,
-    next: CustomNetworkConfig,
+    previous: Optional<Pick<CustomNodeGenesis, 'genesisHash'>>,
+    next: Pick<CustomNodeGenesis, 'genesisHash'>,
 ): boolean =>
     previous !== undefined && previous.genesisHash !== next.genesisHash
 

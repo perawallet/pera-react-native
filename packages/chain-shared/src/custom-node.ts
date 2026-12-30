@@ -14,17 +14,20 @@ import {
     createChainAdapterRegistry,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import type { CustomNetworkConfig } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 export type CustomNodeGenesis = { genesisHash: string; genesisId: string }
+
+/** The flat node as its chain stores it. */
+export type CustomNodeConfig = CustomNodeGenesis &
+    Readonly<Record<string, string | undefined>>
 
 /** How the app reads, saves and identifies a chain's user-supplied node. */
 export interface CustomNodeAdapter {
     readonly chainId: ChainId
     /** The saved node, `undefined` while unconfigured. */
-    read(): Optional<CustomNetworkConfig>
-    save(config: CustomNetworkConfig): void
+    read(): Optional<CustomNodeConfig>
+    save(config: CustomNodeConfig): void
     /** Rejects when the node is unreachable or names no genesis hash. */
     fetchGenesis(nodeUrl: string, token?: string): Promise<CustomNodeGenesis>
 }
