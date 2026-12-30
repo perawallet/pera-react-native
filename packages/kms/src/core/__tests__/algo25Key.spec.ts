@@ -71,9 +71,9 @@ describe('algo25Key', () => {
 
             let keyResult: Optional<Algo25KeyResult>
             keyResult = await createAlgo25Key(keyStore, {
-                    id: 'my-key',
-                    mnemonicIndices: TEST_INDICES,
-                })
+                id: 'my-key',
+                mnemonicIndices: TEST_INDICES,
+            })
 
             expect(Array.from(keyResult!.publicKey)).toEqual(expectedPublicKey)
             expect(keyResult!.seedKey.id).toBe('my-key')
@@ -106,9 +106,9 @@ describe('algo25Key', () => {
             )
 
             await createAlgo25Key(keyStore, {
-                    id: 'my-key',
-                    mnemonicIndices: TEST_INDICES,
-                })
+                id: 'my-key',
+                mnemonicIndices: TEST_INDICES,
+            })
 
             // Two imports: the seed, then its Ed25519 signing child.
             expect(mockKeyStoreImport).toHaveBeenCalledTimes(2)
@@ -151,9 +151,9 @@ describe('algo25Key', () => {
             })
 
             await createAlgo25Key(keyStore, {
-                    id: 'my-key',
-                    mnemonicIndices: TEST_INDICES,
-                })
+                id: 'my-key',
+                mnemonicIndices: TEST_INDICES,
+            })
 
             const child = seen.find(d => d.id === algo25SignKeyId('my-key'))
             expect(child).toMatchObject({
@@ -173,9 +173,9 @@ describe('algo25Key', () => {
             const fromSeedSpy = vi.spyOn(nacl.sign.keyPair, 'fromSeed')
 
             await createAlgo25Key(keyStore, {
-                    id: 'my-key',
-                    mnemonicIndices: TEST_INDICES,
-                })
+                id: 'my-key',
+                mnemonicIndices: TEST_INDICES,
+            })
 
             // The secretKey carries the seed in its first 32 bytes, so an
             // orphaned one leaves recovery material on the heap after
@@ -199,9 +199,9 @@ describe('algo25Key', () => {
 
             await expect(
                 createAlgo25Key(keyStore, {
-                        id: 'my-key',
-                        mnemonicIndices: TEST_INDICES,
-                    }),
+                    id: 'my-key',
+                    mnemonicIndices: TEST_INDICES,
+                }),
             ).rejects.toThrow('boom')
 
             for (const call of fromSeedSpy.mock.results) {
@@ -217,9 +217,9 @@ describe('algo25Key', () => {
             mockIndicesToAlgo25Seed.mockReturnValue(new Uint8Array(32).fill(1))
 
             await createAlgo25Key(keyStore, {
-                    id: 'my-key',
-                    mnemonicIndices: TEST_INDICES,
-                })
+                id: 'my-key',
+                mnemonicIndices: TEST_INDICES,
+            })
 
             // canary.14's `generateEd25519` ignores `parentKeyId` and mints a
             // random keypair, silently decoupling the key from the address.
@@ -230,8 +230,8 @@ describe('algo25Key', () => {
             mockIndicesToAlgo25Seed.mockReturnValue(new Uint8Array(32))
             let keyResult: Optional<Algo25KeyResult>
             keyResult = await createAlgo25Key(keyStore, {
-                    mnemonicIndices: TEST_INDICES,
-                })
+                mnemonicIndices: TEST_INDICES,
+            })
             expect(keyResult!.seedKey.id).toBe('mock-uuid-v7')
         })
 
@@ -244,9 +244,9 @@ describe('algo25Key', () => {
 
             await expect(
                 createAlgo25Key(keyStore, {
-                        id: 'my-key',
-                        mnemonicIndices: TEST_INDICES,
-                    }),
+                    id: 'my-key',
+                    mnemonicIndices: TEST_INDICES,
+                }),
             ).rejects.toThrow('boom')
 
             expect(mockKeyStoreRemove).toHaveBeenCalledWith('my-key')
@@ -260,9 +260,9 @@ describe('algo25Key', () => {
 
             await expect(
                 createAlgo25Key(keyStore, {
-                        id: 'my-key',
-                        mnemonicIndices: TEST_INDICES,
-                    }),
+                    id: 'my-key',
+                    mnemonicIndices: TEST_INDICES,
+                }),
             ).rejects.toThrow('keystore rejected')
 
             expect(mockLoggerError).toHaveBeenCalledWith(
@@ -279,9 +279,9 @@ describe('algo25Key', () => {
 
             await expect(
                 createAlgo25Key(keyStore, {
-                        id: 'my-key',
-                        mnemonicIndices: TEST_INDICES,
-                    }),
+                    id: 'my-key',
+                    mnemonicIndices: TEST_INDICES,
+                }),
             ).rejects.toThrow('keystore rejected')
 
             expect(mockLoggerError).toHaveBeenCalledWith(
@@ -297,8 +297,8 @@ describe('algo25Key', () => {
 
             await expect(
                 createAlgo25Key(keyStore, {
-                        mnemonicIndices: TEST_INDICES,
-                    }),
+                    mnemonicIndices: TEST_INDICES,
+                }),
             ).rejects.toThrow()
 
             expect(mockLoggerError).toHaveBeenCalledWith(

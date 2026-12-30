@@ -99,10 +99,10 @@ describe('quantumKey', () => {
         test('imports the seed, commits a quantum child, and returns address + seedKey + signKeyId', async () => {
             let keyResult: Optional<QuantumKeyResult>
             keyResult = await createQuantumKey(keyStore, {
-                    id: 'my-key',
-                    chain: fakeQuantumChain,
-                    mnemonicIndices: TEST_MNEMONIC_INDICES,
-                })
+                id: 'my-key',
+                chain: fakeQuantumChain,
+                mnemonicIndices: TEST_MNEMONIC_INDICES,
+            })
 
             expect(keyResult!.seedKey.id).toBe('my-key')
             expect(keyResult!.seedKey.type).toBe('seed')
@@ -134,10 +134,10 @@ describe('quantumKey', () => {
             )
 
             await createQuantumKey(keyStore, {
-                    id: 'my-key',
-                    chain: fakeQuantumChain,
-                    mnemonicIndices: TEST_MNEMONIC_INDICES,
-                })
+                id: 'my-key',
+                chain: fakeQuantumChain,
+                mnemonicIndices: TEST_MNEMONIC_INDICES,
+            })
 
             expect(mockKeyStoreImport).toHaveBeenCalledTimes(1)
             const arg = mockKeyStoreImport.mock.calls[0][0]
@@ -165,10 +165,10 @@ describe('quantumKey', () => {
         test('links the child to its parent seed and derives the address from the key the keystore minted', async () => {
             let created: Optional<QuantumKeyResult>
             created = await createQuantumKey(keyStore, {
-                    id: 'my-key',
-                    chain: fakeQuantumChain,
-                    mnemonicIndices: TEST_MNEMONIC_INDICES,
-                })
+                id: 'my-key',
+                chain: fakeQuantumChain,
+                mnemonicIndices: TEST_MNEMONIC_INDICES,
+            })
 
             expect(mockKeyStoreGenerate).toHaveBeenCalledTimes(1)
             const { params } = mockKeyStoreGenerate.mock.calls[0][0]
@@ -192,8 +192,8 @@ describe('quantumKey', () => {
         test('generates a random 32-byte seed and a uuid id when no params given', async () => {
             let keyResult: Optional<QuantumKeyResult>
             keyResult = await createQuantumKey(keyStore, {
-                    chain: fakeQuantumChain,
-                })
+                chain: fakeQuantumChain,
+            })
             expect(keyResult!.seedKey.id).toBe('mock-uuid-v7')
             expect(keyResult!.address).toMatch(/^fake-/)
         })
@@ -230,10 +230,10 @@ describe('quantumKey', () => {
 
             await expect(
                 createQuantumKey(keyStore, {
-                        id: 'my-key',
-                        chain: fakeQuantumChain,
-                        mnemonicIndices: TEST_MNEMONIC_INDICES,
-                    }),
+                    id: 'my-key',
+                    chain: fakeQuantumChain,
+                    mnemonicIndices: TEST_MNEMONIC_INDICES,
+                }),
             ).rejects.toThrow('boom')
 
             expect(mockKeyStoreRemove).toHaveBeenCalledWith('my-key')
@@ -242,9 +242,9 @@ describe('quantumKey', () => {
         test("feeds Falcon the chain's canonical keygen seed and encodes the minted key through the chain", async () => {
             let created: Optional<QuantumKeyResult>
             created = await createQuantumKey(keyStore, {
-                    chain: fakeQuantumChain,
-                    mnemonicIndices: TEST_MNEMONIC_INDICES,
-                })
+                chain: fakeQuantumChain,
+                mnemonicIndices: TEST_MNEMONIC_INDICES,
+            })
 
             expect(created!.address).toBe(
                 expectedAddressFor(
@@ -256,9 +256,9 @@ describe('quantumKey', () => {
         test('mints the signing child through the keystore Falcon generator', async () => {
             let created: Optional<QuantumKeyResult>
             created = await createQuantumKey(keyStore, {
-                    mnemonicIndices: TEST_MNEMONIC_INDICES,
-                    chain: fakeQuantumChain,
-                })
+                mnemonicIndices: TEST_MNEMONIC_INDICES,
+                chain: fakeQuantumChain,
+            })
 
             expect(mockKeyStoreGenerate).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -283,9 +283,9 @@ describe('quantumKey', () => {
         test('honours the deterministic child id rather than minting a random one', async () => {
             let created: Optional<QuantumKeyResult>
             created = await createQuantumKey(keyStore, {
-                    mnemonicIndices: TEST_MNEMONIC_INDICES,
-                    chain: fakeQuantumChain,
-                })
+                mnemonicIndices: TEST_MNEMONIC_INDICES,
+                chain: fakeQuantumChain,
+            })
 
             expect(created!.signKeyId).toBe(
                 `${created!.seedKey.id}-quantum-${PQ_DERIVATION_CANONICAL}`,

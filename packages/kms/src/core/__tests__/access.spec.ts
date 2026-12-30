@@ -75,9 +75,7 @@ describe('checkAccess', () => {
     // signing and backup flows.
     test('grants the wallet own-origin domains by default when no ACL is set', () => {
         for (const key of [makeKey(), makeKey([])]) {
-            expect(() =>
-                checkAccess(key, SIGNING_ACCESS_DOMAIN),
-            ).not.toThrow()
+            expect(() => checkAccess(key, SIGNING_ACCESS_DOMAIN)).not.toThrow()
             expect(() => checkAccess(key, BACKUP_ACCESS_DOMAIN)).not.toThrow()
         }
     })

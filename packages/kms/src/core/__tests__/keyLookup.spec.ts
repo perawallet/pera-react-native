@@ -369,9 +369,9 @@ describe('createKeyLookup', () => {
                 type: FALCON_CHILD_KEY_TYPE,
             })
 
-            expect(() =>
-                lookup.getPQSigningInfo('quantum-1-quantum'),
-            ).toThrow(KeyNotFoundError)
+            expect(() => lookup.getPQSigningInfo('quantum-1-quantum')).toThrow(
+                KeyNotFoundError,
+            )
             expect(remove).toHaveBeenCalledWith('quantum-1')
         })
     })

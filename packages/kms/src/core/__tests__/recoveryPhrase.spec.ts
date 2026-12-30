@@ -92,7 +92,11 @@ const addSeed = (id: string, scheme: SeedScheme): void => {
     })
 }
 
-const addChild = (id: string, parentKeyId: string, type = 'ed25519'): string => {
+const addChild = (
+    id: string,
+    parentKeyId: string,
+    type = 'ed25519',
+): string => {
     keys.push({
         id,
         type,
@@ -182,9 +186,7 @@ describe('executeWithMnemonic', () => {
         async scheme => {
             addSeed('seed-1', scheme)
             const child = addChild('seed-1-child', 'seed-1')
-            mockAlgo25SeedToIndices.mockReturnValue(
-                Uint16Array.from([4, 5, 6]),
-            )
+            mockAlgo25SeedToIndices.mockReturnValue(Uint16Array.from([4, 5, 6]))
             exportKey.mockResolvedValue({
                 privateKey: new Uint8Array(32).fill(7),
             })

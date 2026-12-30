@@ -347,8 +347,7 @@ describe('kmsCore', () => {
                             metadata: options.metadata,
                         })
                     },
-                    get: async (id: string) =>
-                        secrets.get(id)?.slice() ?? null,
+                    get: async (id: string) => secrets.get(id)?.slice() ?? null,
                 },
             }
             mockGetProvider.mockReturnValue({ key: { store } })
