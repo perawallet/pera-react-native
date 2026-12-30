@@ -373,12 +373,12 @@ The payload may already carry other parties' signatures: `plan` leaves those slo
 `assemble` keeps them as they came. A chain that can sign in parts leaves a slot it has no signature
 for empty and marks the result `isPartiallySigned`, and a marked result is never broadcast.
 
-The planner signs a local key only in the scheme it plans, and Algorand's and Ethereum's planners
-still need every signature. An Algorand quantum key, a Ledger, a multisig proposal and a multisig
-cosignature therefore sign through Algorand's own strategies, which sign the transaction they read
-from the payload, never its bytes. Their result is the signed transactions alone, the planner's
-carries history entries beside them, and one request can't be delivered as a mix of the two, so the
-machine refuses such a request before anything signs.
+The planner signs a local key or a device only in the scheme it plans, and Algorand's and Ethereum's
+planners refuse to assemble a transaction their chain wouldn't take yet. An Algorand quantum key, a
+multisig proposal and a local key's multisig cosignature therefore sign through Algorand's own
+strategies, which sign the transaction they read from the payload, never its bytes. Their result is
+the signed transactions alone, the planner's carries history entries beside them, and one request
+can't be delivered as a mix of the two, so the machine refuses such a request before anything signs.
 
 A chain whose review reads only chain-neutral transactions registers a `TransactionReviewer` in
 chain-contract's `transactionReviewers`, as with planners, and the signing pipeline bridges it into
