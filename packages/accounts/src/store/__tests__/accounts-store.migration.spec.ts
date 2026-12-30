@@ -58,17 +58,20 @@ describe('accounts store migrations', () => {
 
     // The store and the migration read the registry their own module graph
     // imports, so all are re-imported together after every reset.
-    const loadStore = async () => {
+    const resetFakeChain = async () => {
         vi.resetModules()
         const { registerFakeAccountsChain } =
             await import('../../__tests__/fakeAccountsChain')
         fake = registerFakeAccountsChain()
+    }
+    const loadStore = async () => {
+        await resetFakeChain()
         return import('../store')
     }
 
     beforeEach(async () => {
         getProvider().keyValueStorage.removeItem(STORE_KEY)
-        await loadStore()
+        await resetFakeChain()
     })
 
     describe('v5 migration', () => {

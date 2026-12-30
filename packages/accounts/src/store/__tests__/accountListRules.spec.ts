@@ -530,10 +530,8 @@ describe('boundToDevice and hasHardwareDetails', () => {
     })
 
     test('hasHardwareDetails sees a device field present on only one side', () => {
-        const withoutName = {
-            ...hardwareDetails,
-            deviceName: undefined,
-        } as unknown as HardwareWalletDetails
+        const { deviceName: _, ...rest } = hardwareDetails
+        const withoutName = rest as HardwareWalletDetails
         const unnamed: HardwareWalletAccount = {
             ...holder,
             custody: {
