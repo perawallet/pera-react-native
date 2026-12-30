@@ -119,6 +119,18 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
         ).toEqual([2, 5, 6].map(line => `algorand-terms.prose.ts:${line}`))
     })
 
+    it('reports a chain word in a conformance-core comment', async () => {
+        const found = await withScratch(
+            {
+                'packages/conformance-core/src/note.ts':
+                    '// read back through algod\nexport const note = 1\n',
+            },
+            dir => runRule(RULE, `${dir}/packages/*/src/**/*.ts`),
+        )
+
+        expect(locations(found)).toEqual(['note.ts:1'])
+    })
+
     it('excuses a listed file only for the words listed against it', async () => {
         const found = await runRule(RULE, FIXTURES)
 
