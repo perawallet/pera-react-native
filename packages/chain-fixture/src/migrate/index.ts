@@ -67,7 +67,7 @@ export const fixtureMigrationAdapter: Complete<MigrationChainAdapter> = {
     migrateAccount,
     isKeylessAccount: account => account.type === 'watch',
     classifyAccountRoute: account => `fixturehex-${account.type}`,
-    recordLegacyAuthority: account => {
+    recordLegacyAuthority: async account => {
         if (account.authAddress) {
             seedFixtureAuthority(account.address, account.authAddress)
         }
