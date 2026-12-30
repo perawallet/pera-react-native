@@ -105,8 +105,10 @@ const removeKeyAndChildren = (
 
 /**
  * The KMS for code that can't use hooks, such as chain adapters; `useKMS` is a
- * binding over it. Every operation that uses or releases key material checks
- * the governing seed's ACL before the keystore is reached.
+ * binding over it. Signing, deriving, importing and reading a secret check an
+ * ACL before the keystore is reached: `withExportedKey` the entry's own, the
+ * rest the one governing the key. Creating, removing and minting the passkey
+ * main key check none.
  */
 export const kmsCore = {
     createAlgo25Key: (params?: Algo25KeyParams) =>

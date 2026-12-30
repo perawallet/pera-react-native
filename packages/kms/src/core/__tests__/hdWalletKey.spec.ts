@@ -176,7 +176,7 @@ describe('createHDWalletKeyOps', () => {
             ).toBeGreaterThan(mockCommitSecret.mock.invocationCallOrder[0])
         })
 
-        test('does not skip the passkey main key when the entropy commit fails', async () => {
+        test('does not mint the passkey main key when the entropy commit fails', async () => {
             mockCommitSecret.mockRejectedValueOnce(new Error('commit boom'))
             await expect(createHDWalletKey({ id: 'hd-1' })).rejects.toThrow(
                 'commit boom',
