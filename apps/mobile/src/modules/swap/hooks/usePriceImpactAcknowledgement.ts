@@ -33,7 +33,7 @@ type UsePriceImpactAcknowledgementResult = {
 type Acknowledgement = { swapKey: string; warning: PriceImpactWarning }
 
 // Everything the user chose. A fresh quote for the same choices keeps the
-// acknowledgement as long as its impact is no worse.
+// acknowledgement as long as its warning is no worse.
 const swapKeyOf = ({ provider, request }: SwapQuote): string =>
     JSON.stringify([provider, request])
 

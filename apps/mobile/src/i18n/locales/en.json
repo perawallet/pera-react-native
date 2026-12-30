@@ -4873,6 +4873,7 @@
             "slide_to_confirm": "Slide To Confirm",
             "high_price_impact_warning": "This swap has a {{impact}}% price impact. You may receive significantly fewer tokens than expected.",
             "unknown_price_impact_warning": "We don't know the price impact of this swap, so you may receive significantly fewer tokens than expected.",
+            "usd_loss_warning": "What you're expected to receive is worth about {{loss}}% less than what you pay. That includes the provider's fees, but not the fee to send your transaction.",
             "price_impact_acknowledge": "I want to swap anyway",
             "high_network_fee_warning": "The network fee (~{{fee}}) is {{percent}}% of this swap. You can still continue.",
             "quote_error": "Unable to get quotes. Please try again.",

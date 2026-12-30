@@ -198,6 +198,12 @@ auditConfig:
     # is ESM-only and outside simple-plist's `^3.0.5`. Drop this entry once
     # simple-plist moves to plist 5.
     - GHSA-rwwr-mcmf-whxp # plist: exponential recursion in the binary parser
+    # Patched in minimatch 11.0.25, which is still inside the minimumReleaseAge
+    # gate, as is a dependency it needs. The only consumers of 11.x are
+    # @expo/fingerprint and babel-plugin-module-resolver's glob, which match our
+    # own patterns at build time, never user input. Drop this entry once both
+    # clear the gate and move the two minimatch overrides to the patched version.
+    - GHSA-p9q2-3w37-w9wr # minimatch: a crafted pattern takes seconds to compile
 
 minimumReleaseAgeExclude:
   # Packages that handle keys or signing are never exempted by bare name: that

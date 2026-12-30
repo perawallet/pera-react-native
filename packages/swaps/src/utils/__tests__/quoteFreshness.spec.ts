@@ -205,6 +205,43 @@ describe('pickRefreshedQuote', () => {
         )
     })
 
+    const NO_USD_VALUES = { amountInUsdValue: null, amountOutUsdValue: null }
+    const losing = (percent: number) => ({
+        amountInUsdValue: '100',
+        amountOutUsdValue: String(100 - percent),
+    })
+    const pickFor = (
+        confirmedValues: Partial<SwapQuote>,
+        offered: Partial<SwapQuote>,
+    ) =>
+        pickRefreshedQuote(
+            { ...confirmed, ...confirmedValues },
+            [offer(offered)],
+            5,
+            NOW,
+        )
+
+    it.each<[string, Partial<SwapQuote>, Partial<SwapQuote>]>([
+        ['unknown both times', NO_USD_VALUES, NO_USD_VALUES],
+        ['with the same ticked USD loss', losing(8), losing(8)],
+        ['with a smaller USD loss than ticked', losing(8), losing(6)],
+    ])('takes an offer %s', (_, confirmedValues, offered) => {
+        expect(pickFor(confirmedValues, offered)?.quoteId).toBe('quote-2')
+    })
+
+    it.each<[string, Partial<SwapQuote>, Partial<SwapQuote>]>([
+        ['whose small USD loss passed the limit', losing(1), losing(6)],
+        ['whose ticked USD loss got worse', losing(6), losing(8)],
+        ['whose ticked USD loss turned unknown', losing(6), NO_USD_VALUES],
+        [
+            'whose ticked USD loss became a price impact',
+            losing(8),
+            { priceImpact: new Decimal('6') },
+        ],
+    ])('rejects an offer %s', (_, confirmedValues, offered) => {
+        expect(pickFor(confirmedValues, offered)).toBeNull()
+    })
+
     it.each([
         ['turned very high', '1', '6'],
         ['turned unknown', '1', null],
@@ -215,10 +252,11 @@ describe('pickRefreshedQuote', () => {
             const picked = pickRefreshedQuote(
                 { ...confirmed, priceImpact: new Decimal(confirmedImpact) },
                 [
-                    offer({
-                        priceImpact:
-                            offered === null ? null : new Decimal(offered),
-                    }),
+                    offer(
+                        offered === null
+                            ? NO_USD_VALUES
+                            : { priceImpact: new Decimal(offered) },
+                    ),
                 ],
                 5,
                 NOW,

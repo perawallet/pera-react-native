@@ -1721,6 +1721,30 @@ describe('useSwapExecution', () => {
             )
         })
 
+        const losing = (percent: number) => ({
+            amountInUsdValue: '100',
+            amountOutUsdValue: String(100 - percent),
+        })
+
+        it.each([
+            ['a small USD loss that turned large', 1, 6],
+            ['a confirmed USD loss that got worse', 6, 8],
+        ])('asks again for %s', async (_, confirmed, refreshed) => {
+            mockCreateQuotes.mockResolvedValue([
+                quoteWith('quote-new', null, losing(refreshed)),
+            ])
+
+            const outcome = await executeQuote(
+                quoteWith('quote-old', null, {
+                    ...lapsing,
+                    ...losing(confirmed),
+                }),
+            )
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+        })
+
         it('does not spend the sent approval on a worse impact', async () => {
             resolveWith({ kind: 'stale-quote', approvalTxId: '0xapproval' })
             mockCreateQuotes.mockResolvedValue([quoteWith('quote-new', '9')])

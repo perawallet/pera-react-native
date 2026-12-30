@@ -4865,6 +4865,7 @@
             "slide_to_confirm": "Zum Bestätigen wischen",
             "high_price_impact_warning": "Dieser Tausch hat eine Preisauswirkung von {{impact}} %. Du erhältst möglicherweise deutlich weniger Token als erwartet.",
             "unknown_price_impact_warning": "Wir kennen die Preisauswirkung dieses Tauschs nicht. Du erhältst möglicherweise deutlich weniger Token als erwartet.",
+            "usd_loss_warning": "Was du voraussichtlich erhältst, ist etwa {{loss}} % weniger wert als das, was du zahlst. Darin sind die Gebühren des Anbieters enthalten, die Gebühr für das Senden deiner Transaktion aber nicht.",
             "price_impact_acknowledge": "Ich möchte trotzdem tauschen",
             "high_network_fee_warning": "Die Netzwerkgebühr (~{{fee}}) beträgt {{percent}} % dieses Tauschs. Du kannst trotzdem fortfahren.",
             "quote_error": "Angebote konnten nicht abgerufen werden. Bitte versuche es erneut.",

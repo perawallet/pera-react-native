@@ -13,10 +13,12 @@
 import type { Decimal } from 'decimal.js'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { SwapQuote } from '../models'
+import { swapUsdLossPercent } from './swapUsdLoss'
 
-/** Why a swap needs an extra confirmation. `percent` is the quoted impact. */
+/** Why a swap needs an extra confirmation. `percent` is the quoted impact, or the USD value lost. */
 export type PriceImpactWarning =
     | { kind: 'very-high'; percent: Decimal }
+    | { kind: 'usd-loss'; percent: Decimal }
     | { kind: 'unknown' }
 
 export const hasHighPriceImpact = (
@@ -25,12 +27,21 @@ export const hasHighPriceImpact = (
 ): boolean => priceImpact?.greaterThanOrEqualTo(thresholdPercent) ?? false
 
 export const priceImpactWarningOf = (
-    quote: Pick<SwapQuote, 'priceImpact'>,
+    quote: Pick<
+        SwapQuote,
+        'priceImpact' | 'amountInUsdValue' | 'amountOutUsdValue'
+    >,
     thresholdPercent: number,
 ): Nullable<PriceImpactWarning> => {
-    if (!quote.priceImpact) return { kind: 'unknown' }
-    return hasHighPriceImpact(quote, thresholdPercent)
-        ? { kind: 'very-high', percent: quote.priceImpact }
+    if (quote.priceImpact) {
+        return hasHighPriceImpact(quote, thresholdPercent)
+            ? { kind: 'very-high', percent: quote.priceImpact }
+            : null
+    }
+    const loss = swapUsdLossPercent(quote)
+    if (!loss) return { kind: 'unknown' }
+    return loss.greaterThanOrEqualTo(thresholdPercent)
+        ? { kind: 'usd-loss', percent: loss }
         : null
 }
 
@@ -43,7 +54,7 @@ export const isPriceImpactWarningCovered = (
     if (next.kind === 'unknown') return confirmed?.kind === 'unknown'
     // Compared as displayed: a change the user can't see isn't a worse quote.
     return (
-        confirmed?.kind === 'very-high' &&
+        confirmed?.kind === next.kind &&
         next.percent
             .toDecimalPlaces(2)
             .lessThanOrEqualTo(confirmed.percent.toDecimalPlaces(2))
