@@ -10,7 +10,8 @@
  limitations under the License
  */
 
-import { describe, it } from 'vitest'
+import { describe, expectTypeOf, it } from 'vitest'
+import type { ChainAdapterName } from '../adapter-names'
 import { createChainAdapterRegistry } from '../registry'
 import type { ChainId } from '../models/identity'
 
@@ -18,7 +19,9 @@ type TestAdapter = { chainId: ChainId }
 
 describe('createChainAdapterRegistry', () => {
     it('only takes a name from the closed list', () => {
-        createChainAdapterRegistry<TestAdapter>('swap')
+        expectTypeOf(createChainAdapterRegistry<TestAdapter>)
+            .parameter(0)
+            .toEqualTypeOf<ChainAdapterName>()
         // @ts-expect-error a new registry needs its name in CHAIN_ADAPTER_NAMES
         createChainAdapterRegistry<TestAdapter>('swaps')
     })

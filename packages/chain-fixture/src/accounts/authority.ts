@@ -80,7 +80,6 @@ const targetsOfKind: Readonly<
     'fx-standard': target =>
         target.custody.kind === 'local' && hasSigningKeys(target),
     'fx-post-quantum': target =>
-        // lanekeep-ignore-next-line pera/no-algorand-account-vocabulary reason: the persisted custody seed of a post-quantum key
         target.custody.kind === 'local' && target.custody.seed === 'quantum',
     'fx-hardware': isHardwareWalletAccount,
     'fx-shared': isMultisigAccount,

@@ -38,11 +38,7 @@ import {
     type FixtureNodeStatus,
     type FixtureNodeTransaction,
 } from '../node-client'
-import {
-    assetRefOf,
-    FIXTURE_MIN_FEE,
-    fixtureSummary,
-} from '../transaction'
+import { assetRefOf, FIXTURE_MIN_FEE, fixtureSummary } from '../transaction'
 
 const pagePath = (address: string, cursor?: string): string =>
     cursor
