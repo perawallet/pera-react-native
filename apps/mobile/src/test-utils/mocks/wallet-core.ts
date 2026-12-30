@@ -14,6 +14,8 @@ import { vi } from 'vitest'
 import { create } from 'zustand'
 import type { Decimal } from 'decimal.js'
 import {
+    CHAIN_FAMILIES,
+    CHAIN_IDS,
     i18nKey,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
@@ -769,27 +771,22 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
     const authorityOf = vi.fn(
         (_account: any, _scope?: any): string | null => null,
     )
-    // Registry order, like the real resolver, so a record holding several chains
+    // CHAIN_IDS is the app's registry order, so a record holding several chains
     // resolves the same way in specs as in the app.
-    const REGISTRY_ORDER = ['algorand', 'ethereum']
     const accountChainIdOf = (account: any): string => {
-        const firstHeld = REGISTRY_ORDER.find(
-            chainId => account?.chains?.[chainId],
-        )
+        const firstHeld = CHAIN_IDS.find(chainId => account?.chains?.[chainId])
         if (firstHeld === undefined) {
             return Object.keys(account?.chains ?? {})[0] ?? 'algorand'
         }
         if (account.chains[firstHeld].enabledBy !== 'created') return firstHeld
         return (
-            REGISTRY_ORDER.find(
+            CHAIN_IDS.find(
                 chainId => account.chains[chainId]?.enabledBy === 'discovery',
             ) ?? firstHeld
         )
     }
     const secondaryChainIdsOf = (account: any): string[] => {
-        const held = REGISTRY_ORDER.filter(
-            chainId => account?.chains?.[chainId],
-        )
+        const held = CHAIN_IDS.filter(chainId => account?.chains?.[chainId])
         const own = accountChainIdOf(account)
         if (held.length === 0 || held[0] === own) return []
         const ownAddress = account.chains[own]?.address
@@ -808,7 +805,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
     // One array per source set, so memoised consumers keep its identity.
     const sourceSets = new Map<string, { address: string; scope: any }[]>()
     const holdingSourcesOf = (account: any) => {
-        const sources = REGISTRY_ORDER.flatMap(chainId => {
+        const sources = CHAIN_IDS.flatMap(chainId => {
             const address = chainAccountOf(account, chainId)?.address
             return address ? [{ address, scope: scopeOf(chainId) }] : []
         })
@@ -871,7 +868,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         // Only the enabled chains: a spec that needs a not-enabled option mocks it.
         accountChainOptions: vi.fn(
             (account: any, isOn: (chainId: string) => boolean) =>
-                REGISTRY_ORDER.filter(
+                CHAIN_IDS.filter(
                     chainId =>
                         chainAccountOf(account, chainId) && isOn(chainId),
                 ).map(chainId => ({
@@ -1231,7 +1228,7 @@ vi.mock('@perawallet/wallet-core-contacts', () => {
     const contactAddressEntries = (
         addresses: Record<string, string | undefined>,
     ) =>
-        ['algorand', 'evm'].flatMap(family => {
+        CHAIN_FAMILIES.flatMap(family => {
             const address = addresses[family]
             return address ? [{ family, address }] : []
         })
