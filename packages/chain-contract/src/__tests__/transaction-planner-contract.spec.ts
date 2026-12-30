@@ -14,12 +14,14 @@ import { transactionPlannerContractTests } from './transaction-planner-contract'
 import {
     FIXTURE_CHAIN_ID,
     fixturePlanner,
+    readFixtureSigned,
     type FixturePayload,
 } from './fixture-chain'
 import type { UnsignedTransaction } from '../models/domain'
 import { i18nKey } from '../models/i18n'
 
 const SIGNER = `fx${'ab'.repeat(20)}`
+const COSIGNERS = [`fx${'12'.repeat(20)}`, `fx${'34'.repeat(20)}`]
 
 const fixtureTransaction = (payload: unknown): UnsignedTransaction => ({
     scope: { chainId: FIXTURE_CHAIN_ID, networkId: 'mainnet' },
@@ -43,6 +45,23 @@ transactionPlannerContractTests(() => fixturePlanner, {
         body: 'pay 6',
     } satisfies FixturePayload),
     malformedTransaction: fixtureTransaction({ signer: SIGNER }),
-    sign: async request => request.payload.map(byte => byte ^ 0xff),
+    // Mixes in the signer, so no two slots hold the same bytes.
+    sign: async request =>
+        request.payload.map(
+            (byte, i) =>
+                byte ^ request.signer.charCodeAt(i % request.signer.length),
+        ),
     stranger: `fx${'cd'.repeat(20)}`,
+    partialSigning: {
+        transaction: fixtureTransaction({
+            signer: SIGNER,
+            cosigners: COSIGNERS,
+            body: 'pay 5',
+        } satisfies FixturePayload),
+        receive: signed => fixtureTransaction(readFixtureSigned(signed)),
+        signaturesIn: signed =>
+            readFixtureSigned(signed).signatures.map(
+                signature => signature && new Uint8Array(signature),
+            ),
+    },
 })

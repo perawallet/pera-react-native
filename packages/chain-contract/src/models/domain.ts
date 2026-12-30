@@ -238,7 +238,10 @@ export type ChainActionData = ChainFamilyUnion<'actionData'>
 
 export interface UnsignedTransaction {
     scope: ChainScope
-    /** Chain-native transaction; only the owning adapter reads it. */
+    /**
+     * Chain-native transaction; only the owning adapter reads it. It may already
+     * carry other parties' signatures.
+     */
     payload: unknown
     summary: TransactionSummary
     /** What History shows while the transaction is pending; review never reads it. */
@@ -441,8 +444,17 @@ export interface Signature {
 
 export interface SignedTransaction {
     scope: ChainScope
+    /**
+     * Empty on a partly signed transaction whose id comes from a signature it
+     * still misses.
+     */
     id: string
     bytes: Uint8Array
+    /**
+     * Set by a transaction planner when a slot it had no signature for is still
+     * empty, so no node takes the transaction yet. Absent when it's complete.
+     */
+    isPartiallySigned?: true
 }
 
 export interface TransactionReceipt {
