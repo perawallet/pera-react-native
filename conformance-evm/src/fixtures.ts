@@ -50,11 +50,7 @@ import {
     createEvmConformanceEnv,
     type EvmConformanceEnv,
 } from './harness/context'
-import {
-    deployContract,
-    installMulticall3,
-    type ContractName,
-} from './harness/contracts'
+import { deployContract, type ContractName } from './harness/contracts'
 import { EVMNET, type EvmnetChain } from './harness/evmnet'
 import { signTransactionWithApp } from './harness/sign'
 import { broadcastAndConfirm } from './harness/submit'
@@ -152,8 +148,6 @@ const token = (
     name,
     amount,
     issue: async (env, holder, _recipient, sent) => {
-        // The app reads token balances through it, and a fresh node has none.
-        await installMulticall3(env.chain)
         const contract = await deployContract(
             env.chain,
             name,
