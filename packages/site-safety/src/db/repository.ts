@@ -28,6 +28,9 @@ import {
     PhishingListDomainsSchema,
 } from './schema'
 
+/** Above SQLite's 5 s busy timeout, so only a read that is truly stuck gives up. */
+export const LIST_READ_TIMEOUT_MS = 10_000
+
 // Four bound parameters per row keeps a chunk well under SQLite's limit.
 const WRITE_CHUNK_SIZE = 200
 
@@ -141,6 +144,25 @@ export const findListedDomains = async ({
             .filter(row => row.kind === 'allow')
             .map(row => row.domain),
     }
+}
+
+export const hasDenyEntry = async ({
+    db = getDatabase(),
+    source,
+    generation,
+}: GenerationParams): Promise<boolean> => {
+    const rows = await db
+        .select({ domain: PhishingListDomainsSchema.domain })
+        .from(PhishingListDomainsSchema)
+        .where(
+            and(
+                eq(PhishingListDomainsSchema.source, source),
+                eq(PhishingListDomainsSchema.generation, generation),
+                eq(PhishingListDomainsSchema.kind, 'deny'),
+            ),
+        )
+        .limit(1)
+    return rows.length > 0
 }
 
 type FindListedAddressesParams = {

@@ -18,7 +18,11 @@ import {
     type Database,
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
-import { writePhishingListGeneration } from '../db/repository'
+import {
+    findListedAddresses,
+    LIST_READ_TIMEOUT_MS,
+    writePhishingListGeneration,
+} from '../db/repository'
 import { findPhishingListedAddresses } from '../listedAddresses'
 import { usePhishingListStore } from '../store/store'
 
@@ -27,6 +31,13 @@ vi.mock('@perawallet/wallet-core-database', async importOriginal => ({
     ...(await importOriginal<object>()),
     getDatabase: () => database.current,
 }))
+vi.mock('../db/repository', async importOriginal => {
+    const actual = await importOriginal<typeof import('../db/repository')>()
+    return {
+        ...actual,
+        findListedAddresses: vi.fn(actual.findListedAddresses),
+    }
+})
 
 const SCAM = '0x09750ad360fdb7A2ee23669C4503c974D86D8694'
 const OLD_SCAM = '0x00000000000000000000000000000000000000aa'
@@ -51,11 +62,18 @@ describe('findPhishingListedAddresses', () => {
         usePhishingListStore.getState().resetState()
         await writeGeneration(1, [OLD_SCAM.toLowerCase()])
         await writeGeneration(2, [SCAM.toLowerCase(), BASE58_SCAM])
-        usePhishingListStore.getState().activateGeneration('mew-darklist', {
-            generation: 2,
-            refreshedAt: 1,
-            origin: 'downloaded',
-        })
+        // Every list needs a copy, or a lookup waits for one to arrive.
+        for (const source of [
+            'metamask',
+            'polkadot',
+            'mew-darklist',
+        ] as const) {
+            usePhishingListStore.getState().activateGeneration(source, {
+                generation: 2,
+                refreshedAt: 1,
+                origin: 'downloaded',
+            })
+        }
     })
 
     afterEach(() => teardown())
@@ -90,6 +108,22 @@ describe('findPhishingListedAddresses', () => {
             expect.objectContaining({ error: expect.anything() }),
         )
         warn.mockRestore()
+    })
+
+    it('gives up on a read that hangs', async () => {
+        vi.spyOn(logger, 'warn').mockImplementationOnce(() => {})
+        vi.mocked(findListedAddresses).mockReturnValueOnce(
+            new Promise(() => {}),
+        )
+        vi.useFakeTimers()
+
+        const lookup = expect(
+            findPhishingListedAddresses([SCAM]),
+        ).rejects.toThrow('timed out')
+        await vi.advanceTimersByTimeAsync(LIST_READ_TIMEOUT_MS)
+
+        await lookup
+        vi.useRealTimers()
     })
 
     it('answers an empty request without reading the lists', async () => {

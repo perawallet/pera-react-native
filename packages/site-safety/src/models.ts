@@ -67,11 +67,20 @@ export type SiteHost = {
 
 /**
  * `clear` means no list or look-alike warning, never that the site is safe.
- * `host` is the Unicode form, for display.
+ * `unchecked` means the lists couldn't be read, so it is neither `clear` nor a
+ * warning about the site. `host` is the Unicode form, for display, except on
+ * `unchecked`: there the user judges by the name alone, so it is punycode.
  */
 export type SiteSafetyVerdict =
     | { kind: 'clear' }
-    | { kind: 'look-alike'; host: string; imitates: ImpersonationTarget }
+    | { kind: 'unchecked'; host: string }
+    | {
+          kind: 'look-alike'
+          host: string
+          imitates: ImpersonationTarget
+          /** Found while the lists couldn't be read. */
+          isListUnread?: true
+      }
     | {
           kind: 'blocked'
           host: string

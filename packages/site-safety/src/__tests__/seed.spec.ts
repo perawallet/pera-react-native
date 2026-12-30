@@ -19,7 +19,10 @@ import {
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { assessSiteSafety } from '../assess'
 import { countGenerationRows } from '../db/repository'
-import { ensurePhishingListsSeeded } from '../seed'
+import {
+    ensurePhishingListsSeeded,
+    LIST_ARRIVAL_TIMEOUT_MS,
+} from '../seed'
 import { usePhishingListStore } from '../store/store'
 import { findPhishingListedAddresses } from '../listedAddresses'
 import { BUNDLED_SCAM_ADDRESS, FIXTURE_SNAPSHOT } from './fixtures'
@@ -43,7 +46,10 @@ describe('ensurePhishingListsSeeded', () => {
         loadSnapshot.mockClear()
     })
 
-    afterEach(() => teardown())
+    afterEach(() => {
+        vi.useRealTimers()
+        teardown()
+    })
 
     it('uses the lists that ship with the app on a first launch with no network', async () => {
         await ensurePhishingListsSeeded({ loadSnapshot })
@@ -83,9 +89,17 @@ describe('ensurePhishingListsSeeded', () => {
     })
 
     it('never seeds from a check, so a reading context cannot replace the writer’s copy', async () => {
-        expect(
-            await assessSiteSafety({ urls: ['https://bundled-phish.example'] }),
-        ).toEqual({ kind: 'clear' })
+        vi.useFakeTimers()
+
+        const verdict = assessSiteSafety({
+            urls: ['https://bundled-phish.example'],
+        })
+        await vi.advanceTimersByTimeAsync(LIST_ARRIVAL_TIMEOUT_MS)
+
+        expect(await verdict).toEqual({
+            kind: 'unchecked',
+            host: 'bundled-phish.example',
+        })
         expect(usePhishingListStore.getState().sources).toEqual({})
     })
 

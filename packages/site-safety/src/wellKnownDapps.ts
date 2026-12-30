@@ -14,9 +14,11 @@ import type { Maybe } from '@perawallet/wallet-core-shared'
 import { isWithinDomain, toSiteHost } from './host'
 import type { ImpersonationTarget } from './models'
 
+export const PERA_DOMAIN = 'perawallet.app'
+
 /** Sites phishing domains imitate. A target's subdomains count as the site itself. */
 export const WELL_KNOWN_DAPPS: readonly ImpersonationTarget[] = [
-    { name: 'Pera Wallet', domain: 'perawallet.app' },
+    { name: 'Pera Wallet', domain: PERA_DOMAIN },
     { name: 'Tinyman', domain: 'tinyman.org' },
     { name: 'Folks Finance', domain: 'folks.finance' },
     { name: 'Pact', domain: 'pact.fi' },
