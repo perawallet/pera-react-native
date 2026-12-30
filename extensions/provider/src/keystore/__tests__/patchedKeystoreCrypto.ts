@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { vi } from 'vitest'
 
-const keystorePackage = resolve(
+export const keystorePackage = resolve(
     __dirname,
     '../../../node_modules/@algorandfoundation/react-native-keystore/package.json',
 )
@@ -70,6 +70,9 @@ export type PatchedCrypto = {
     readMasterKey: (options?: { biometrics?: boolean }) => Promise<Buffer>
     createMasterKey: (options?: { biometrics?: boolean }) => Promise<Buffer>
     restoreMasterKey: (key: Uint8Array) => Promise<void>
+    readMasterKeyOfGeneration: (
+        generation: number,
+    ) => Promise<Buffer | undefined>
 }
 
 /**
@@ -98,7 +101,7 @@ export const loadPatchedCrypto = (
         'latestKeystoreGeneration',
         'nameInGeneration',
         'Platform',
-        `${source}\nreturn { MASTER_KEY_SERVICES, destroyMasterKey, readMasterKey, createMasterKey, restoreMasterKey }`,
+        `${source}\nreturn { MASTER_KEY_SERVICES, destroyMasterKey, readMasterKey, createMasterKey, restoreMasterKey, readMasterKeyOfGeneration }`,
     )
     return factory(
         keychain,

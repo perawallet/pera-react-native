@@ -580,8 +580,8 @@ thing that opens the sealed records. So the way past the launch error never clea
 next keystore generation beside the old one.
 
 A master key written on iOS stays on its device (`AfterFirstUnlockThisDeviceOnly`). Entries written
-without it still travel in encrypted backups, and no pass rewrites them, since a failed rewrite would
-lose the only copy. No read names an accessibility, so both kinds are found.
+without it still travel in encrypted backups and device transfers, and no pass rewrites them, since a
+failed rewrite would lose the only copy. No read names an accessibility, so both kinds are found.
 
 - Generation 1 has the names every released version uses. Generation `n` adds `-n` to the keystore
   and note-store MMKV ids and to the Keychain services. `KEYSTORE_GENERATION` is read once per

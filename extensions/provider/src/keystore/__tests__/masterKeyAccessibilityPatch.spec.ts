@@ -18,6 +18,7 @@ import { dirname, resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     createKeychainFake,
+    keystorePackage,
     loadPatchedCrypto,
     type KeychainFake,
 } from './patchedKeystoreCrypto'
@@ -125,12 +126,19 @@ describe('patched master key accessibility', () => {
             expect(keychain.resetGenericPassword).not.toHaveBeenCalled()
         })
 
-        it('never asks for an accessibility when reading', async () => {
+        it('never names an accessibility when reading or deleting', async () => {
             keychain.items.set(MAIN, KEY)
+            const crypto = load()
 
-            await load().readMasterKey()
+            await crypto.readMasterKey()
+            await crypto.readMasterKeyOfGeneration(1)
+            await crypto.destroyMasterKey()
 
-            for (const [options] of keychain.getGenericPassword.mock.calls) {
+            const calls = [
+                ...keychain.getGenericPassword.mock.calls,
+                ...keychain.resetGenericPassword.mock.calls,
+            ]
+            for (const [options] of calls) {
                 expect(options).not.toHaveProperty('accessible')
             }
         })
@@ -167,10 +175,6 @@ describe('patched master key accessibility', () => {
     // What the guarantees above lean on. A react-native-keychain bump that
     // changes either one has to revisit them.
     describe('react-native-keychain on iOS', () => {
-        const keystorePackage = resolve(
-            __dirname,
-            '../../../node_modules/@algorandfoundation/react-native-keystore/package.json',
-        )
         const native = readFileSync(
             resolve(
                 dirname(
@@ -189,14 +193,13 @@ describe('patched master key accessibility', () => {
             )
         })
 
+        // One mention in the whole file, on the insert, so no query or filter
+        // can be naming it whatever form that takes.
         it('matches on accessibility in no query, so older keys are found', () => {
-            expect(
-                native.match(/\[\(__bridge NSString \*\)kSecAttrAccessible\]/g),
-            ).toHaveLength(1)
+            expect(native.match(/\bkSecAttrAccessible\b/g)).toHaveLength(1)
             expect(native).toContain(
                 'mAttributes[(__bridge NSString *)kSecAttrAccessible] =',
             )
-            expect(native).not.toMatch(/kSecAttrAccessible\s*:/)
         })
     })
 })
