@@ -137,7 +137,7 @@ The browser extension's offscreen document runs the same `registerChainAdapters`
 
 ## The generated registry
 
-A chain package describes itself in `packages/chain-<family>/chain-package.cjs`, and
+A chain package describes itself in `packages/chain-<id>/chain-package.cjs`, and
 `CHAIN_PACKAGE_DIRS` in `tools/dev/chain-packages.cjs` lists the packages. Together they are the only
 hand-written list of chains and families: `pnpm generate:chain-registry` writes every file that only
 repeats it, the `*.generated.ts` files among them, and adds what `turbo.json` and
@@ -145,11 +145,11 @@ repeats it, the `*.generated.ts` files among them, and adds what `turbo.json` an
 date or edited by hand, and runs in `tools/pre-push` and, through
 `tools/__tests__/chain-registry.test.sh`, in CI Lint.
 
-The descriptor is plain data with no imports from the workspace or `node_modules`, since CI Lint and
-Metro read it before anything is installed or built. A chain's `position` is its place in
-`CHAIN_IDS`, and a family sits where its first chain does. Both lists are append only: device
-registration's refusal fallback drops the last chain first, and a contact's backup record is keyed on
-its first family.
+The descriptor is plain data: it can require a JSON file by relative path, but no TypeScript,
+workspace package or anything in `node_modules`, since CI Lint and Metro read it before anything is
+installed or built. A chain's `position` is its place in `CHAIN_IDS`, and a family sits where its
+first chain does. Both lists are append only: device registration's refusal fallback drops the last
+chain first, and a contact's backup record is keyed on its first family.
 
 ## Home chain
 
@@ -354,7 +354,8 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] The HD paths a wallet seed reaches the chain on, with the gap and index limits each walk stops
       at, declared in the package's `src/hd-path.ts`. The first path is the one new accounts derive
       on.
-      **The package**
+
+**The package**
 
 - [ ] `packages/chain-<id>/`: `package.json` (`@perawallet/wallet-core-chain-<id>`), the tsconfigs,
       vite and vitest configs, `src/module.ts`, `src/register.ts`, `src/capability-defaults.ts` and
