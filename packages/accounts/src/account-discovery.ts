@@ -12,6 +12,7 @@
 
 import {
     addressCodecs,
+    toScopeKey,
     type ChainId,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
@@ -34,7 +35,7 @@ import {
     withEnablement,
 } from './credentials'
 import { createWalletDiscoveryTracker } from './discovery-progress'
-import { recordAuthority } from './store/recordAuthority'
+import { recordAuthorities } from './store/recordAuthority'
 import {
     accountsChainAdapters,
     fetchDelegatedAddresses,
@@ -361,8 +362,16 @@ export async function discoverDelegatedAccounts({
                 scope,
             )
 
+            await recordAuthorities({
+                [toScopeKey(scope)]: Object.fromEntries(
+                    delegatedAddresses.map(delegatedAddress => [
+                        delegatedAddress,
+                        address,
+                    ]),
+                ),
+            })
+
             return delegatedAddresses.map((delegatedAddress): WalletAccount => {
-                recordAuthority(scope, delegatedAddress, address)
                 return buildAccount({
                     custody: { kind: 'watch' },
                     chainId,

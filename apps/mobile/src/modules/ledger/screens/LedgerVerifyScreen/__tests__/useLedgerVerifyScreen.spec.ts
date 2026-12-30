@@ -17,6 +17,7 @@ import {
     hardwareDetailsOf,
     useAccountsStore,
     type WalletAccount,
+    recordAuthorities,
 } from '@perawallet/wallet-core-accounts'
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
@@ -36,7 +37,10 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         await importOriginal<
             typeof import('@perawallet/wallet-core-accounts')
         >()
-    return { ...actual }
+    return {
+        ...actual,
+        recordAuthorities: vi.fn(actual.recordAuthorities),
+    }
 })
 
 import { useLedgerVerifyScreen } from '../useLedgerVerifyScreen'
@@ -352,6 +356,40 @@ describe('useLedgerVerifyScreen', () => {
         })
     })
 
+    it('handleAdd adds the rekeyed accounts only once their authorities are recorded', async () => {
+        const d0 = derived('LEDGER0', 0)
+        let finishRecording: () => void = () => {}
+        vi.mocked(recordAuthorities).mockReturnValueOnce(
+            new Promise<void>(resolve => {
+                finishRecording = resolve
+            }),
+        )
+        routeParams.current = {
+            deviceId: 'dev',
+            deviceName: 'Nano',
+            transportType: 'ble',
+            selectedAccounts: [
+                { kind: 'delegated', address: 'REKEYED_A', authAccount: d0 },
+                { kind: 'delegated', address: 'REKEYED_B', authAccount: d0 },
+            ],
+        }
+        const addedRekeyed = () =>
+            useAccountsStore
+                .getState()
+                .accounts.filter(a => a.custody.kind === 'watch')
+        const { result } = renderHook(() => useLedgerVerifyScreen())
+        await act(async () => {})
+
+        await act(async () => {
+            result.current.handleAdd()
+        })
+
+        expect(recordAuthorities).toHaveBeenCalledTimes(1)
+        expect(addedRekeyed()).toEqual([])
+        await act(async () => finishRecording())
+        expect(addedRekeyed()).toHaveLength(2)
+    })
+
     it('handleAdd imports derived as hardware, rekeyed as watch accounts under their Ledger authority, auto-includes auth, skips already-imported and invalid', async () => {
         const d0 = derived('LEDGER0', 0)
         useAccountsStore.getState().setAccounts([
@@ -375,7 +413,7 @@ describe('useLedgerVerifyScreen', () => {
         await act(async () => {})
         expect(result.current.areAllVerified).toBe(true)
 
-        act(() => {
+        await act(async () => {
             result.current.handleAdd()
         })
 
@@ -453,7 +491,7 @@ describe('useLedgerVerifyScreen', () => {
             await act(async () => {})
             expect(result.current.areAllVerified).toBe(true)
 
-            act(() => {
+            await act(async () => {
                 result.current.handleAdd()
             })
 
@@ -518,7 +556,7 @@ describe('useLedgerVerifyScreen', () => {
         await act(async () => {})
         expect(result.current.areAllVerified).toBe(true)
 
-        act(() => {
+        await act(async () => {
             result.current.handleAdd()
         })
 
@@ -899,7 +937,7 @@ describe('useLedgerVerifyScreen', () => {
             await act(async () => {})
             expect(result.current.areAllVerified).toBe(true)
 
-            act(() => {
+            await act(async () => {
                 result.current.handleAdd()
             })
 
@@ -945,7 +983,7 @@ describe('useLedgerVerifyScreen', () => {
             await act(async () => {})
             expect(result.current.areAllVerified).toBe(true)
 
-            act(() => {
+            await act(async () => {
                 result.current.handleAdd()
             })
 
@@ -985,7 +1023,7 @@ describe('useLedgerVerifyScreen', () => {
 
             const { result } = renderHook(() => useLedgerVerifyScreen())
             await act(async () => {})
-            act(() => {
+            await act(async () => {
                 result.current.handleAdd()
             })
 
@@ -1029,7 +1067,7 @@ describe('useLedgerVerifyScreen', () => {
         const { result } = renderHook(() => useLedgerVerifyScreen())
         await act(async () => {})
         expect(result.current.areAllVerified).toBe(true)
-        act(() => {
+        await act(async () => {
             result.current.handleAdd()
         })
 
@@ -1077,7 +1115,7 @@ describe('useLedgerVerifyScreen', () => {
             const { result } = renderHook(() => useLedgerVerifyScreen())
             await act(async () => {})
             expect(result.current.areAllVerified).toBe(true)
-            act(() => {
+            await act(async () => {
                 result.current.handleAdd()
             })
             return result
@@ -1227,7 +1265,7 @@ describe('useLedgerVerifyScreen', () => {
             await act(async () => {})
             expect(result.current.areAllVerified).toBe(true)
 
-            act(() => {
+            await act(async () => {
                 result.current.handleAdd()
             })
 
@@ -1387,7 +1425,7 @@ describe('useLedgerVerifyScreen', () => {
                 const { result } = renderHook(() => useLedgerVerifyScreen())
                 await act(async () => {})
                 expect(result.current.areAllVerified).toBe(true)
-                act(() => {
+                await act(async () => {
                     result.current.handleAdd()
                 })
                 await act(async () => {})

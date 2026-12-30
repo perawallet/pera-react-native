@@ -29,8 +29,7 @@ export const migratedAddressOf = (
 export const addKeylessAccountToStore = (
     account: WalletAccount,
 ): WalletAccount => {
-    const store = useAccountsStore.getState()
-    store.setAccounts([...store.accounts, account])
+    useAccountsStore.getState().addAccounts([account])
     return account
 }
 

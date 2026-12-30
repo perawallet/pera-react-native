@@ -122,6 +122,25 @@ describe('migrateLegacyAccount dispatch', () => {
         expect(recordLegacyAuthority).toHaveBeenCalledWith(account)
     })
 
+    it('adds a watch account only once its authority is recorded', async () => {
+        let finishRecording: () => void = () => {}
+        vi.mocked(recordLegacyAuthority).mockReturnValueOnce(
+            new Promise<void>(resolve => {
+                finishRecording = resolve
+            }),
+        )
+
+        const migrating = migrateLegacyAccount(
+            buildArgs(buildAccount({ type: 'watch' })),
+        )
+        await new Promise(resolve => setTimeout(resolve))
+
+        expect(addKeylessAccountToStore).not.toHaveBeenCalled()
+        finishRecording()
+        await migrating
+        expect(addKeylessAccountToStore).toHaveBeenCalledTimes(1)
+    })
+
     it('routes multisig (joint != null) before checking ledger/hd/secret', async () => {
         const account = buildAccount({
             joint: {

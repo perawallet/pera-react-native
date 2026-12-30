@@ -112,7 +112,6 @@ async function deleteAccountRows(
     useAccountChainStateStore
         .getState()
         .removeAccountChainStates(accountAddress, heldChainIds)
-    useAccountsStore.getState().forgetAuthorities(accountAddress, heldChainIds)
 
     const prunedAssetIdsByNetwork: Record<string, string[]> = {}
 

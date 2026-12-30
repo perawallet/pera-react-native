@@ -162,7 +162,7 @@ export const seedQuantumSigner = async (): Promise<WalletAccount> => {
         },
     })
     const store = useAccountsStore.getState()
-    store.setAccounts([...store.accounts, account])
+    store.addAccounts([account])
     store.setSelectedAccountId(account.id)
     return account
 }

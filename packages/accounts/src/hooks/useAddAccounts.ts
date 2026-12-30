@@ -11,9 +11,14 @@
  */
 
 import { useAccountsStore } from '../store'
+import type { AccountsState } from '../models'
 
-export const useSetAccounts = () => {
-    const setAccounts = useAccountsStore(state => state.setAccounts)
+export type UseAddAccountsResult = {
+    addAccounts: AccountsState['addAccounts']
+}
 
-    return { setAccounts }
+export const useAddAccounts = (): UseAddAccountsResult => {
+    const addAccounts = useAccountsStore(state => state.addAccounts)
+
+    return { addAccounts }
 }

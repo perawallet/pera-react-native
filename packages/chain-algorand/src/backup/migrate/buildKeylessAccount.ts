@@ -29,9 +29,11 @@ export const buildWatchAccount = (account: LegacyAccount): WalletAccount =>
     })
 
 /** Active network's scope: the legacy value carries no network, so the selected one is assumed. */
-export const recordLegacyAuthority = (account: LegacyAccount): void => {
+export const recordLegacyAuthority = async (
+    account: LegacyAccount,
+): Promise<void> => {
     if (!account.authAddress) return
-    recordAuthority(
+    await recordAuthority(
         getSelectedScope(ALGORAND_CHAIN_ID),
         account.address,
         account.authAddress,

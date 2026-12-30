@@ -27,7 +27,6 @@ import {
     removeUnclaimedKeys,
     useAccountsStore,
     withDefaultChains,
-    withWatchReplaced,
 } from '../store'
 import type { WalletAccount } from '../models'
 import { NoHdSeedError } from '../errors'
@@ -68,7 +67,10 @@ const clearSavedSeedMarks = (account: WalletAccount): void => {
 }
 
 export const useCreateAccount = (scope: ChainScope) => {
-    const setAccounts = useAccountsStore(state => state.setAccounts)
+    const addAccounts = useAccountsStore(state => state.addAccounts)
+    const writeAccountOverWatch = useAccountsStore(
+        state => state.writeAccountOverWatch,
+    )
     // Every removal here rolls back a seed minted moments ago that no account
     // can hold, so it must not wait on the accounts store: a write-blocked
     // store is exactly when the rollback runs, and a refusing resolver would
@@ -89,13 +91,10 @@ export const useCreateAccount = (scope: ChainScope) => {
     const saveAndUpdateAccounts = async (
         newAccount: WalletAccount,
     ): Promise<WalletAccount> => {
-        // We get the state fresh to avoid stale captures
-        const currentAccounts = useAccountsStore.getState().accounts
-        const nextAccounts = [...currentAccounts, newAccount]
         // Cleared first, with nothing awaited in between: a kill here leaves
         // an unused seed, never a mark on the seed of a saved account.
         clearSavedSeedMarks(newAccount)
-        setAccounts(nextAccounts)
+        addAccounts([newAccount])
         clearPendingAccountRollback()
         return (
             useAccountsStore
@@ -261,12 +260,8 @@ export const useCreateAccount = (scope: ChainScope) => {
         account: WalletAccount,
     ): Promise<void> => {
         await assertKeysHeld(account)
-        const nextAccounts = withWatchReplaced(
-            useAccountsStore.getState().accounts,
-            account,
-        ).accounts
         clearSavedSeedMarks(account)
-        setAccounts(nextAccounts)
+        writeAccountOverWatch(account)
         clearPendingAccountRollback()
     }
 

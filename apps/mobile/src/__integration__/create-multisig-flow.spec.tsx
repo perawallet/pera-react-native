@@ -24,6 +24,7 @@ import { NameMultisigScreen } from '@modules/multisig/screens/NameMultisigScreen
 import { useMultisigCreationStore } from '@modules/multisig'
 import { useOnboardingStore } from '@modules/onboarding/hooks/useOnboardingStore'
 import {
+    buildAccount,
     useAccountsStore,
     multisigParametersOf,
 } from '@perawallet/wallet-core-accounts'
@@ -54,6 +55,13 @@ const PARTICIPANTS = [
     HD_TEST_ADDRESS,
     REKEY_TARGET_ADDRESS,
 ]
+
+const watchAccountOn = (address: string) =>
+    buildAccount({
+        custody: { kind: 'watch' },
+        chainId: ALGORAND_CHAIN_ID,
+        chains: { [ALGORAND_CHAIN_ID]: { address } },
+    })
 
 const seedParticipants = (addresses: string[]) => {
     const store = useMultisigCreationStore.getState()
@@ -265,6 +273,54 @@ describe('Flow: Create a multisig account from scratch', () => {
         expect(useAccountsStore.getState().selectedAccountId).toBe(saved.id)
 
         await waitFor(() => screen.getByTestId('create-flow-home'))
+    })
+
+    it('Given accounts added while the naming screen is open and while the create request is pending, when the create finishes, then every account is kept', async () => {
+        seedParticipants(PARTICIPANTS)
+        server.use(
+            http.post('*/v1/joint-accounts/accounts/', () => {
+                useAccountsStore
+                    .getState()
+                    .addAccounts([watchAccountOn(HD_TEST_ADDRESS)])
+                return HttpResponse.json(
+                    {
+                        custom_id: 'joint-create-2',
+                        creation_datetime: '2024-01-01T00:00:00Z',
+                        address: ALGO25_TEST_ADDRESS,
+                        version: 1,
+                        threshold: 2,
+                        participant_addresses: PARTICIPANTS,
+                    },
+                    { status: 200 },
+                )
+            }),
+        )
+
+        renderWithNavigation(NameMultisigScreen, 'NameMultisig', {
+            initialParams: { chainId: 'algorand' },
+            additionalScreens: [
+                {
+                    name: 'TabBar',
+                    component: () => <View testID='create-flow-home' />,
+                },
+            ],
+        })
+        await waitFor(() => screen.getByTestId('name_account_finish_button'))
+
+        useAccountsStore
+            .getState()
+            .addAccounts([watchAccountOn(ALGO25_TEST_ADDRESS)])
+        fireEvent.change(screen.getByTestId('name_account_name_input'), {
+            target: { value: 'Team treasury' },
+        })
+        fireEvent.click(screen.getByTestId('name_account_finish_button'))
+
+        await waitFor(() => screen.getByTestId('create-flow-home'))
+        expect(useAccountsStore.getState().accounts.map(addressOf)).toEqual([
+            ALGO25_TEST_ADDRESS,
+            HD_TEST_ADDRESS,
+            generateMultisigAddress(VERSION, 2, PARTICIPANTS),
+        ])
     })
 
     it('Given three participants, when the user uses the threshold stepper, then it floors at 1 and ceils at the participant count', async () => {

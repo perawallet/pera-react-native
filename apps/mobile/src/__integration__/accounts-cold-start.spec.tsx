@@ -10,13 +10,23 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
+    authorityOf,
+    getAllAccountChainStateRows,
+    hydrateAccountChainStates,
     rehydrateAccountsStore,
+    useAccountChainStateStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { truncateMiddle } from '@perawallet/wallet-core-shared'
+
+import {
+    resetTestDatabase,
+    setupTestDatabase,
+    teardownTestDatabase,
+} from '@test-utils/database-setup'
 
 const STORAGE_KEY = 'accounts-store'
 const ADDRESS = (letter: string) => letter.repeat(58)
@@ -235,6 +245,8 @@ const expectedAuthorities = {
     'algorand/mainnet': { [ADDRESS('A')]: ADDRESS('B') },
 }
 
+const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const LEGACY_KEYS = [
     'type',
     'address',
@@ -247,8 +259,13 @@ const LEGACY_KEYS = [
 ]
 
 describe('Accounts cold start', () => {
-    beforeEach(() => {
+    beforeAll(setupTestDatabase)
+    afterAll(teardownTestDatabase)
+
+    beforeEach(async () => {
+        await resetTestDatabase()
         useAccountsStore.getState().resetState()
+        useAccountChainStateStore.getState().resetState()
     })
 
     it.each([
@@ -283,8 +300,6 @@ describe('Accounts cold start', () => {
                     expect(account).not.toHaveProperty(key)
                 }
             }
-            expect(state.authorities).toEqual(expectedAuthorities)
-            expect(state.unscopedAuthorities).toEqual({})
             expect(state.selectedAccountId).toBe('hd')
             expect(state.launchAccountMode).toBe('specific')
             expect(state.launchAccountId).toBe('ledger')
@@ -292,6 +307,30 @@ describe('Accounts cold start', () => {
                 'watch',
                 'algo25',
             ])
+
+            await hydrateAccountChainStates()
+
+            expect(
+                state.accounts.map(account => [
+                    account.id,
+                    authorityOf(account, MAINNET),
+                ]),
+            ).toEqual(
+                state.accounts.map(account => [
+                    account.id,
+                    account.id === 'algo25' ? ADDRESS('B') : null,
+                ]),
+            )
+            expect(await getAllAccountChainStateRows()).toEqual([
+                expect.objectContaining({
+                    accountAddress: ADDRESS('A'),
+                    network: 'algorand/mainnet',
+                    isSynced: false,
+                }),
+            ])
+            expect(
+                useAccountsStore.getState().stagedAuthorities,
+            ).toBeUndefined()
         },
     )
 })

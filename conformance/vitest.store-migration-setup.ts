@@ -15,7 +15,7 @@ import { vi } from 'vitest'
 // The store-migration suite drives the real persisted accounts store, so the
 // barrel carries it instead of the stub vitest.setup.ts installs: app code
 // that reaches the store through the barrel must see the same instance the
-// suite rehydrates.
+// suite rehydrates. It reads the authority rows too, so `./db` comes along.
 vi.mock('@perawallet/wallet-core-accounts', async () => ({
     ...(await (
         await import('./src/harness/accountsBarrel')
@@ -23,4 +23,5 @@ vi.mock('@perawallet/wallet-core-accounts', async () => ({
     ...(await vi.importActual<object>(
         '@perawallet/wallet-core-accounts/store',
     )),
+    ...(await vi.importActual<object>('@perawallet/wallet-core-accounts/db')),
 }))

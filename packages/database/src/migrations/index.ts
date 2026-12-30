@@ -45,6 +45,7 @@ import m0029 from './0029_rewalk_algorand_history.sql?raw'
 import m0030 from './0030_account_transactions_transaction_index.sql?raw'
 import m0031 from './0031_history_text_asset_ids.sql?raw'
 import m0032 from './0032_restart_price_miss_count.sql?raw'
+import m0033 from './0033_account_chain_state_is_synced.sql?raw'
 
 // Rows cached before the close_amount column heal in place via the chain
 // backfill (chain-algorand's history-cache/close-amount-backfill.ts) — no
@@ -130,4 +131,6 @@ export const migrations: MigrationConfig = {
     // A miss stored beside a price can stand for an unanswered id, not a "no price" answer, and only answers
     // may count towards removing a price. Misses of ids with no price stay.
     '0032_restart_price_miss_count': m0032,
+    // Every existing row came from a sync, so it reads as synced.
+    '0033_account_chain_state_is_synced': m0033,
 }

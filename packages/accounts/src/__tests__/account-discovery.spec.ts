@@ -11,7 +11,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    toScopeKey,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
     TEST_SIGNING_SCHEMES,
@@ -27,6 +30,7 @@ import {
     mergeWalletCandidates,
 } from '../account-discovery'
 import type { GetPublicKey } from '../chain-adapter'
+import { recordAuthorities } from '../store/recordAuthority'
 import {
     fakeAccountsChain,
     registerFakeHdPath,
@@ -42,6 +46,12 @@ import {
     familyHdKeyId,
     registerChainFamilies,
 } from './chainFamilies'
+
+vi.mock('../store/recordAuthority', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('../store/recordAuthority')>()
+    return { ...actual, recordAuthorities: vi.fn(actual.recordAuthorities) }
+})
 
 // The chain's activity probe takes the addresses and answers per address; the
 // fast-lookup shape these specs were written against maps straight onto it.
@@ -376,6 +386,37 @@ describe('discoverDelegatedAccounts', () => {
             ['EXPLICIT_ADDRESS', TESTNET_SCOPE],
             ['OTHER_ADDRESS', TESTNET_SCOPE],
         ])
+    })
+
+    it("records a source's authorities before it returns their accounts", async () => {
+        vi.mocked(
+            fakeAccountsChain().adapter.authority!.fetchDelegatedAddresses,
+        ).mockResolvedValue(['ONE', 'TWO'])
+        let finishRecording: () => void = () => {}
+        vi.mocked(recordAuthorities)
+            .mockClear()
+            .mockReturnValueOnce(
+                new Promise<void>(resolve => {
+                    finishRecording = resolve
+                }),
+            )
+        let isReturned = false
+
+        const discovery = discoverDelegatedAccounts({
+            accountAddresses: ['SRC'],
+            scope: TESTNET_SCOPE,
+        }).then(() => {
+            isReturned = true
+        })
+        await new Promise(resolve => setTimeout(resolve))
+
+        expect(vi.mocked(recordAuthorities).mock.calls).toEqual([
+            [{ [toScopeKey(TESTNET_SCOPE)]: { ONE: 'SRC', TWO: 'SRC' } }],
+        ])
+        expect(isReturned).toBe(false)
+        finishRecording()
+        await discovery
+        expect(isReturned).toBe(true)
     })
 
     it('scans at most four authorities at once', async () => {

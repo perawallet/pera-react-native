@@ -16,7 +16,7 @@ import { useImportRekeyedAddressesScreen } from '../useImportRekeyedAddressesScr
 import { useRoute } from '@react-navigation/native'
 import {
     useAllAccounts,
-    useSetAccounts,
+    useAddAccounts,
     useSelectedAccountId,
 } from '@perawallet/wallet-core-accounts'
 import { useExitAccountFlow } from '@modules/onboarding/hooks'
@@ -55,7 +55,7 @@ vi.mock('@utils/accountFunnel', () => ({
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: vi.fn(),
-    useSetAccounts: vi.fn(),
+    useAddAccounts: vi.fn(),
     useSelectedAccountId: vi.fn(),
     addressOn: (
         account: { chains: Record<string, { address: string }> },
@@ -83,7 +83,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
 
 describe('useImportRekeyedAddressesScreen', () => {
     const mockExitAccountFlow = vi.fn()
-    const mockSetAccounts = vi.fn()
+    const mockAddAccounts = vi.fn()
     const mockSetSelectedAccountId = vi.fn()
 
     beforeEach(() => {
@@ -97,8 +97,8 @@ describe('useImportRekeyedAddressesScreen', () => {
 
         vi.mocked(useAllAccounts).mockReturnValue([])
 
-        vi.mocked(useSetAccounts).mockReturnValue({
-            setAccounts: mockSetAccounts,
+        vi.mocked(useAddAccounts).mockReturnValue({
+            addAccounts: mockAddAccounts,
         })
 
         vi.mocked(useSelectedAccountId).mockReturnValue({
@@ -174,10 +174,10 @@ describe('useImportRekeyedAddressesScreen', () => {
             vi.runAllTimers()
         })
 
-        expect(mockSetAccounts).toHaveBeenCalledWith(MOCK_ACCOUNTS)
+        expect(mockAddAccounts).toHaveBeenCalledWith(MOCK_ACCOUNTS)
         expect(mockHaptics.success).toHaveBeenCalledTimes(1)
         // Pin the persisted shape: watch with no key, never a signer type.
-        const persisted = mockSetAccounts.mock.calls[0][0] as Array<{
+        const persisted = mockAddAccounts.mock.calls[0][0] as Array<{
             custody: { kind: string }
             chains: Record<string, { keyPairId?: string }>
         }>
@@ -189,15 +189,16 @@ describe('useImportRekeyedAddressesScreen', () => {
         expect(mockExitAccountFlow).toHaveBeenCalled()
     })
 
-    it('reads the store fresh inside the deferred write so a concurrent add is not dropped', () => {
-        const concurrent = {
-            id: 'c',
-            custody: { kind: 'local', seed: null },
-            chains: { algorand: { address: 'CONCURRENT', keyPairId: 'pkc' } },
-        }
-        // Lands after render (useAllAccounts snapshot) but before the
-        // deferred commit — e.g. background sync or another import flow.
-        mockStoreAccounts.current = [concurrent]
+    it('adds only the picked accounts, so one added since render survives', () => {
+        mockStoreAccounts.current = [
+            {
+                id: 'c',
+                custody: { kind: 'local', seed: null },
+                chains: {
+                    algorand: { address: 'CONCURRENT', keyPairId: 'pkc' },
+                },
+            },
+        ]
 
         const { result } = renderHook(() => useImportRekeyedAddressesScreen())
 
@@ -211,10 +212,7 @@ describe('useImportRekeyedAddressesScreen', () => {
             vi.runAllTimers()
         })
 
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            concurrent,
-            MOCK_ACCOUNTS[0],
-        ])
+        expect(mockAddAccounts).toHaveBeenCalledWith([MOCK_ACCOUNTS[0]])
     })
 
     it('handleContinue exits flow without importing if no accounts selected', () => {
@@ -228,7 +226,7 @@ describe('useImportRekeyedAddressesScreen', () => {
 
         expect(mockExitAccountFlow).toHaveBeenCalled()
         expect(mockHaptics.success).toHaveBeenCalledTimes(1)
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockAddAccounts).not.toHaveBeenCalled()
         expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(result.current.isImporting).toBe(false)
     })

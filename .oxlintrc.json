@@ -378,6 +378,11 @@
       "rules": { "pera/hd-derive-claimed": "error" }
     },
     {
+      "files": ["packages/*/src/**", "extensions/*/src/**", "apps/browser/src/**", "apps/benchmarks/src/**"],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**", "**/test-utils/**", "**/*.spec.{ts,tsx}", "**/*.test.{ts,tsx}"],
+      "rules": { "pera/no-account-append-by-spread": "error" }
+    },
+    {
       "files": ["apps/*/src/**", "packages/*/src/**", "extensions/*/src/**"],
       "excludeFiles": ["packages/kms/src/**"],
       "rules": { "pera/seed-entropy-guarded-read": "error" }
@@ -461,7 +466,7 @@
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["report"] }] }
     },
     {
-      "files": ["packages/accounts/src/store/hydrateAccountChainStates.ts"],
+      "files": ["packages/accounts/src/store/moveStagedAuthorities.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportSettleAuthoritiesFailed"] }] }
     },
     {

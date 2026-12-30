@@ -64,6 +64,9 @@ export {
     getAccountChainStateRow,
     getAllAccountChainStateRows,
     deleteAccountChainState,
+    insertRecordedChainStates,
+    deleteRecordedChainStates,
     type AccountChainStateRow,
     type StoredAccountChainStateRow,
+    type RecordedChainState,
 } from './chainStateRepository'
