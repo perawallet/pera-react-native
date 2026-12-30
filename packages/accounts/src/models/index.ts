@@ -363,10 +363,11 @@ export type AccountsState = BaseStoreState & {
      * `chainId` is the chain the device proved the address on. When `joinId`
      * names the hardware account at that device position, holding none of the
      * watch account's chains, the entries join it instead, it binds to
-     * `hardwareDetails`' device, and the watch account goes (name it as
-     * `addHardwareChainAccount` says). Returns whether
-     * an upgrade happened; refuses (false) when the account is missing or not
-     * a watch account. Callers own the user confirmation.
+     * `hardwareDetails`' device, the watch account goes, and a selection or
+     * launch pin on `id` moves to `joinId`. Name `joinId` as
+     * `addHardwareChainAccount` says. Returns whether an upgrade happened;
+     * refuses (false) when the account is missing or not a watch account.
+     * Callers own the user confirmation.
      */
     upgradeWatchAccountToHardware: (
         id: string,
@@ -379,9 +380,9 @@ export type AccountsState = BaseStoreState & {
      * OS forget/re-pair rotated the BLE device id — an address match on
      * `chainId` proves it is the same key). When `joinId` names the hardware
      * account at the new device position, holding none of `id`'s chains,
-     * `id`'s entries join it, it binds to `hardwareDetails`' device, and `id`
-     * goes. Returns whether anything changed;
-     * refuses (false) for non-hardware accounts.
+     * `id`'s entries join it, it binds to `hardwareDetails`' device, `id`
+     * goes, and a selection or launch pin on `id` moves to `joinId`. Returns
+     * whether anything changed; refuses (false) for non-hardware accounts.
      */
     updateHardwareDetails: (
         id: string,
