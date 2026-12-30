@@ -522,8 +522,8 @@ stays staged. A move that throws reports a `persisted-store` `run` under
 moves them again.
 
 A recorded row is deleted at boot once no account holds its address. It is not among the tables a
-recovery rebuild keeps (see "SQLite recovery"), so a rebuilt database has no authority for an account
-until its next sync.
+recovery keeps (see "SQLite recovery"), so a database that was cleared or rebuilt has no authority
+for an account until its next sync.
 
 `settleCardSession` runs right after it and decides which network the card tokens stored under the
 old ids belong to, which the v1 flag never said. The card store's escrow card names it, and failing

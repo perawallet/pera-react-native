@@ -33,6 +33,7 @@ import {
     getAllAccountChainStateRows,
     upsertAccountChainState,
 } from '../../db'
+import * as repository from '../../db/chainStateRepository'
 import type { WalletAccount } from '../../models'
 import { useAccountChainStateStore } from '../accountChainState'
 import { hydrateAccountChainStates } from '../hydrateAccountChainStates'
@@ -243,6 +244,29 @@ describe('hydrateAccountChainStates', () => {
         await hydrateAccountChainStates({ db })
 
         expect(authorityOf(account, MAINNET)).toBe('FROM_ROW')
+        expect(useAccountsStore.getState().stagedAuthorities).toBeUndefined()
+    })
+
+    it('moves the staged authorities when the abandoned rows cannot be deleted', async () => {
+        const account = holdAccount()
+        await recordAuthority(MAINNET, 'CANDIDATE', 'AUTH')
+        useAccountsStore.setState({
+            stagedAuthorities: {
+                scoped: {
+                    [toScopeKey(MAINNET)]: {
+                        [addressOf(account)]: 'STAGED',
+                    },
+                },
+                unscoped: {},
+            },
+        })
+        vi.spyOn(repository, 'deleteRecordedChainStates').mockRejectedValue(
+            new Error('delete failed'),
+        )
+
+        await hydrateAccountChainStates({ db })
+
+        expect(authorityOf(account, MAINNET)).toBe('STAGED')
         expect(useAccountsStore.getState().stagedAuthorities).toBeUndefined()
     })
 

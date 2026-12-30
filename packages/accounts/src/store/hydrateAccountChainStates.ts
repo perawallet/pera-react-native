@@ -52,9 +52,9 @@ const sliceOf = (
 }
 
 /**
- * Fills the chain-state slice from the `account_chain_state` rows, deleting the
- * recorded ones no account holds, then moves what the accounts store still has
- * staged. Entries already held win: an in-session write is newer than the read.
+ * Fills the chain-state slice from the `account_chain_state` rows, moves what the
+ * accounts store still has staged, then deletes the recorded rows no account
+ * holds. Entries already held win: an in-session write is newer than the read.
  * Never throws.
  */
 export async function hydrateAccountChainStates({
@@ -77,6 +77,10 @@ export async function hydrateAccountChainStates({
                 sliceOf(rows.filter(row => !isAbandoned(row))),
             )
 
+        // Before the delete, so a delete that fails doesn't hold the staged
+        // ones back for the session.
+        await moveStagedAuthorities({ db })
+
         const abandoned = rows.filter(isAbandoned)
         if (abandoned.length > 0) {
             await deleteRecordedChainStates({
@@ -86,8 +90,6 @@ export async function hydrateAccountChainStates({
                 ],
             })
         }
-
-        await moveStagedAuthorities({ db })
     } catch (error) {
         logger.warn('Account chain-state hydration failed', { error })
     }
