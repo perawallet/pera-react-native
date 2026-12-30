@@ -265,6 +265,52 @@ describe('Flow: import a Ledger account on Ethereum', () => {
         )
     })
 
+    it("Given a watch account on the device's Ethereum address is the launch account, when the user imports it and it joins the device's Algorand account, then the launch account is the joined account", async () => {
+        useAccountsStore.getState().setAccounts([
+            ledgerOnAlgorand(ALGORAND_ADDRESS),
+            {
+                id: 'watch-ethereum',
+                name: 'Watch 1',
+                custody: { kind: 'watch' },
+                chains: { ethereum: { address: ETHEREUM_ADDRESS } },
+            },
+        ])
+        useAccountsStore
+            .getState()
+            .setLaunchAccountPreference('specific', 'watch-ethereum')
+        renderEthereumImport()
+
+        await importIndexZero()
+        fireEvent.click(
+            await waitFor(
+                () => screen.getByTestId('ledger-watch-upgrade-confirm'),
+                { timeout: 10_000 },
+            ),
+        )
+        await confirmSameWallet()
+
+        await waitFor(
+            () => {
+                const { accounts, launchAccountMode, launchAccountId } =
+                    useAccountsStore.getState()
+                expect(accounts).toHaveLength(1)
+                expect(accounts[0].id).toBe('ledger-algorand')
+                expect(accounts[0].chains.algorand?.address).toBe(
+                    ALGORAND_ADDRESS,
+                )
+                expect(
+                    sameAddress(
+                        accounts[0].chains.ethereum?.address,
+                        ETHEREUM_ADDRESS,
+                    ),
+                ).toBe(true)
+                expect(launchAccountMode).toBe('specific')
+                expect(launchAccountId).toBe('ledger-algorand')
+            },
+            { timeout: 10_000 },
+        )
+    })
+
     it('Given an Algorand account at index 0 of the same device id from another seed, when the user imports index 0 on Ethereum, then the Ethereum address gets its own account', async () => {
         useAccountsStore
             .getState()

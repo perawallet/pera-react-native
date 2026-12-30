@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { HardwareWalletDetails } from '../../models'
 import { DuplicateAccountError, InvalidChainAddressError } from '../../errors'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
@@ -29,6 +29,7 @@ const DEVICE: HardwareWalletDetails = {
     accountIndex: 0,
 }
 const OTHER_ALGORAND_ADDRESS = 'B'.repeat(58)
+const OTHER_EVM_ADDRESS = `0x${'e1'.repeat(20)}`
 
 const ledgerOnAlgorand = (id = 'ledger', accountIndex = 0) =>
     buildTestAccount(
@@ -129,7 +130,6 @@ describe('addHardwareChainAccount', () => {
             ...DEVICE,
             transportType: 'usb',
         }
-        const OTHER_EVM_ADDRESS = `0x${'e1'.repeat(20)}`
         const usbLedger = (
             id: string,
             chains: Parameters<typeof buildTestAccount>[1],
@@ -332,6 +332,124 @@ describe('a device position stays one account', () => {
     beforeEach(() => {
         registerChainFamilies()
         state().resetState()
+    })
+
+    // First in the list, so a selection that fell back instead of following a
+    // join lands on it.
+    const unrelatedAccount = () =>
+        buildTestAccount(
+            TEST_CUSTODY.watch,
+            { [ETHEREUM]: { address: OTHER_EVM_ADDRESS } },
+            { id: 'first' },
+        )
+
+    const seedWatchBesideLedger = () =>
+        state().setAccounts([
+            unrelatedAccount(),
+            ledgerOnAlgorand(),
+            buildTestAccount(
+                TEST_CUSTODY.watch,
+                { [ETHEREUM]: { address: EVM_KEY_ADDRESS } },
+                { id: 'watch' },
+            ),
+        ])
+
+    const joinWatchIntoLedger = () =>
+        state().upgradeWatchAccountToHardware(
+            'watch',
+            DEVICE,
+            ETHEREUM,
+            'ledger',
+        )
+
+    test('moves a launch pin and the selection on an upgraded watch account to the account it joins', () => {
+        seedWatchBesideLedger()
+        state().setLaunchAccountPreference('specific', 'watch')
+        state().setSelectedAccountId('watch')
+
+        joinWatchIntoLedger()
+
+        expect(state().launchAccountMode).toBe('specific')
+        expect(state().launchAccountId).toBe('ledger')
+        expect(state().selectedAccountId).toBe('ledger')
+    })
+
+    test('moves a launch pin and the selection on a rebound account to the account it joins', () => {
+        const stale = buildTestAccount(
+            {
+                ...TEST_CUSTODY.hardware,
+                device: { ...TEST_CUSTODY.hardware.device, deviceId: 'old' },
+            },
+            { [ALGORAND]: { address: ALGORAND_ADDRESS } },
+            { id: 'stale' },
+        )
+        const current = buildTestAccount(
+            TEST_CUSTODY.hardware,
+            { [BASE]: { address: EVM_KEY_ADDRESS } },
+            { id: 'current' },
+        )
+        state().setAccounts([unrelatedAccount(), stale, current])
+        state().setLaunchAccountPreference('specific', 'stale')
+        state().setSelectedAccountId('stale')
+
+        state().updateHardwareDetails('stale', DEVICE, ALGORAND, 'current')
+
+        expect(state().launchAccountMode).toBe('specific')
+        expect(state().launchAccountId).toBe('current')
+        expect(state().selectedAccountId).toBe('current')
+    })
+
+    test('keeps a launch pin and a selection on other accounts when an account is joined', () => {
+        seedWatchBesideLedger()
+        state().setLaunchAccountPreference('specific', 'ledger')
+        state().setSelectedAccountId('first')
+
+        joinWatchIntoLedger()
+
+        expect(state().launchAccountMode).toBe('specific')
+        expect(state().launchAccountId).toBe('ledger')
+        expect(state().selectedAccountId).toBe('first')
+    })
+
+    test('leaves last used alone when the selected account is joined', () => {
+        seedWatchBesideLedger()
+        state().setSelectedAccountId('watch')
+
+        joinWatchIntoLedger()
+
+        expect(state().launchAccountMode).toBe('lastUsed')
+        expect(state().launchAccountId).toBeNull()
+        expect(state().selectedAccountId).toBe('ledger')
+    })
+
+    test('tells subscribers once about a join, with the pin and the selection already on the joined account', () => {
+        seedWatchBesideLedger()
+        state().setLaunchAccountPreference('specific', 'watch')
+        state().setSelectedAccountId('watch')
+        const listener = vi.fn()
+        const unsubscribe = useAccountsStore.subscribe(listener)
+
+        joinWatchIntoLedger()
+        unsubscribe()
+
+        expect(listener).toHaveBeenCalledOnce()
+        expect(listener.mock.calls[0][0]).toMatchObject({
+            launchAccountMode: 'specific',
+            launchAccountId: 'ledger',
+            selectedAccountId: 'ledger',
+        })
+    })
+
+    test('goes back to last used when the account a pin moved to is removed', () => {
+        seedWatchBesideLedger()
+        state().setLaunchAccountPreference('specific', 'watch')
+        joinWatchIntoLedger()
+        expect(state().launchAccountId).toBe('ledger')
+
+        state().setAccounts([unrelatedAccount()])
+
+        expect(state().launchAccountMode).toBe('lastUsed')
+        expect(state().launchAccountId).toBeNull()
     })
 
     test("folds an upgraded watch account into the device's account", () => {
