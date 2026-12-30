@@ -60,6 +60,12 @@ before="$(snapshot "$OUT")"
 generate "$OUT" >/dev/null
 check "a second write changes nothing" "$before" "$(snapshot "$OUT")"
 
+echo "run through a symlinked path"
+ln -s "$ROOT_DIR" "$WORK/linked"
+UNWRITTEN="$(new_root)"
+node "$WORK/linked/tools/dev/generate-chain-registry.mjs" --check --out "$UNWRITTEN" >/dev/null 2>&1
+check "--check still checks" "1" "$?"
+
 IDS_FILE="packages/chain-contract/src/models/chain-ids.generated.ts"
 MODULES_FILE="apps/mobile/src/bootstrap/chain-modules.generated.ts"
 
