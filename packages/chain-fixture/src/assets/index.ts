@@ -171,6 +171,6 @@ export const fixtureAssetsAdapter: Complete<AssetsChainAdapter> = {
                 address: data.family === 'fixture' ? data.issuer : '',
             },
         }),
-    },
+    } satisfies Complete<NonNullable<AssetsChainAdapter['chainData']>>,
     isAssetTrackable: (_asset, usdPrice) => usdPrice !== null,
 }

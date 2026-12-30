@@ -16,6 +16,7 @@ import {
     type LocalKeySigningDeps,
     type LocalSigningFunction,
     type SigningResult,
+    type SigningStrategy,
     type SignableGroup,
 } from '@perawallet/wallet-core-signing'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
@@ -105,12 +106,14 @@ export const fixtureLocalKeySignerAdapter: Complete<LocalKeySignerChainAdapter> 
     {
         chainId: FIXTURE_CHAIN_ID,
         signTransactions,
-        createStrategy: ({ signTransactions: sign, scope }) => ({
-            canSign: account =>
-                account.custody.kind === 'local' &&
-                !!account.chains[FIXTURE_CHAIN_ID]?.keyPairId,
-            sign: (group, account) => signGroup(group, account, sign, scope),
-        }),
+        createStrategy: ({ signTransactions: sign, scope }) =>
+            ({
+                canSign: account =>
+                    account.custody.kind === 'local' &&
+                    !!account.chains[FIXTURE_CHAIN_ID]?.keyPairId,
+                sign: (group, account) =>
+                    signGroup(group, account, sign, scope),
+            }) satisfies Complete<SigningStrategy>,
         signGroups: ({ groups, allAccounts, signTransactions: sign, scope }) =>
             Promise.all(
                 groups.map(group => {

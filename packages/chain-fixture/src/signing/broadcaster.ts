@@ -15,6 +15,7 @@ import {
     SubmissionError,
     TransportError,
     type BroadcasterChainAdapter,
+    type DataTransport,
     type OnConfirmedHandler,
     type SubmissionFlow,
 } from '@perawallet/wallet-core-signing'
@@ -86,18 +87,21 @@ export const fixtureBroadcasterAdapter: Complete<BroadcasterChainAdapter> = {
     chainId: FIXTURE_CHAIN_ID,
     submit,
     waitForConfirmation,
-    createSubmitTransport: capturedScope => ({
-        send: async ({ signedData }) => {
-            if (signedData.type !== 'transactions') {
-                throw new TransportError('there are no transactions to send')
-            }
-            const txIds = await submit(
-                capturedScope,
-                signedData.signed.map(signed => signed.bytes),
-            )
-            return { type: 'submitted', txIds }
-        },
-    }),
+    createSubmitTransport: capturedScope =>
+        ({
+            send: async ({ signedData }) => {
+                if (signedData.type !== 'transactions') {
+                    throw new TransportError(
+                        'there are no transactions to send',
+                    )
+                }
+                const txIds = await submit(
+                    capturedScope,
+                    signedData.signed.map(signed => signed.bytes),
+                )
+                return { type: 'submitted', txIds }
+            },
+        }) satisfies Complete<DataTransport>,
     submitAndAutoRefresh: async (scope, signedTransactions) => {
         const txIds = await submit(
             scope,

@@ -11,6 +11,7 @@
  */
 
 import type {
+    HardwareWalletTransport,
     LedgerAppDriver,
     LedgerAppErrorClassifier,
 } from '@perawallet/wallet-extension-hardware-wallet'
@@ -54,6 +55,7 @@ export const fixtureLedgerAppDriver: Complete<LedgerAppDriver> = {
             return Uint8Array.from(signature)
         }
 
+        // `onDisconnect` is undefined on a transport that can't report one.
         return {
             getAddress: async accountIndex => {
                 const key = await exchange<FixtureNodeDeviceKey>(
@@ -83,6 +85,7 @@ export const fixtureLedgerAppDriver: Complete<LedgerAppDriver> = {
                   }
                 : undefined,
             disconnect: () => transport.close(),
-        }
+        } satisfies Complete<HardwareWalletTransport, 'onDisconnect'> &
+            Pick<HardwareWalletTransport, 'onDisconnect'>
     },
 }

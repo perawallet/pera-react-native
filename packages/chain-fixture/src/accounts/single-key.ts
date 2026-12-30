@@ -23,6 +23,7 @@ import {
     TEST_SIGNING_SCHEMES,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { FIXTURE_CHAIN_ID } from '../chain'
+import type { Complete } from '../complete'
 
 // No key store: the fixture may not load kms, so its keys are made up from the
 // words. A suite that counts kms mints hands in its own operations.
@@ -58,7 +59,7 @@ const mint = (
     isNewSeed: true,
 })
 
-export const fixtureSingleKeyAccounts: SingleKeyAccountOps = {
+export const fixtureSingleKeyAccounts: Complete<SingleKeyAccountOps> = {
     create: async (request, scope) => {
         created += 1
         return mint(

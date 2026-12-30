@@ -246,5 +246,5 @@ export const fixtureBackupAdapter: Complete<BackupChainAdapter> = {
             }
         },
         useImportAccount: () => importSecureBackupAccount,
-    },
+    } satisfies Complete<NonNullable<BackupChainAdapter['secureBackup']>>,
 }

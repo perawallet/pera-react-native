@@ -25,6 +25,7 @@ import {
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { fixtureAuthorityAt } from '../authorities'
 import { fixtureScope } from '../chain'
+import type { Complete } from '../complete'
 import { requestFixtureNode, type FixtureNodeDelegates } from '../node-client'
 
 const authorityOf = (
@@ -85,7 +86,7 @@ const targetsOfKind: Readonly<
     'fx-shared': isMultisigAccount,
 }
 
-export const fixtureAuthority: AccountAuthorityOps = {
+export const fixtureAuthority: Complete<AccountAuthorityOps> = {
     capability: 'rekey',
     fetchDelegatedAddresses: async authorityAddress => {
         const { addresses } = await requestFixtureNode<FixtureNodeDelegates>(

@@ -11,6 +11,7 @@
  */
 
 import { transactionReviewerContractTests } from './transaction-reviewer-contract'
+import { describe, expect, it } from 'vitest'
 import {
     FIXTURE_CHAIN_ID,
     fixtureReviewer,
@@ -65,4 +66,19 @@ transactionReviewerContractTests(() => fixtureReviewer, {
     wrongNetworkGroup: [
         fixtureTransaction({ signer: SIGNER, body: 'pay 5' }, 'testnet'),
     ],
+})
+
+describe('the fixture preview match', () => {
+    const preview = fixtureTransaction({ signer: SIGNER, body: 'pay 5' })
+    const matches = (payload: FixturePayload) =>
+        fixtureReviewer.policy.matchesApprovedPreview?.(
+            fixtureTransaction(payload),
+            preview,
+        )
+
+    it('matches only the same signer doing the same thing', () => {
+        expect(matches({ signer: SIGNER, body: 'pay 5' })).toBe(true)
+        expect(matches({ signer: SIGNER, body: 'pay 6' })).toBe(false)
+        expect(matches({ signer: STRANGER, body: 'pay 5' })).toBe(false)
+    })
 })

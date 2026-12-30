@@ -26,6 +26,7 @@ import {
 } from '@perawallet/wallet-core-signing'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { assertFixtureScope, FIXTURE_CHAIN_ID } from '../chain'
+import type { Complete } from '../complete'
 
 const draftContexts = new Map<string, DraftProposeContext>()
 
@@ -45,7 +46,7 @@ export const createMultisigStrategy = ({
     getLocalParticipants,
     getStrategyForParticipant,
     getAllAccounts,
-}: CreateMultisigStrategyOptions): SigningStrategy => ({
+}: CreateMultisigStrategyOptions): Complete<SigningStrategy> => ({
     canSign: account => account.custody.kind === 'multisig',
     sign: async (group, account, callbacks) => {
         const participants = getLocalParticipants(account, getAllAccounts())
@@ -70,7 +71,7 @@ export const createMultisigProposeTransport = (
     _getMsigMetadata: GetMsigMetadataFn,
     _getDeviceId: GetDeviceIdFn,
     createDraftSignRequest?: CreateDraftSignRequestFn,
-): DataTransport => ({
+): Complete<DataTransport> => ({
     send: async ({ signedData, signers }, source, multisigAddress) => {
         assertFixtureScope(capturedScope)
         if (!multisigAddress) {
@@ -113,7 +114,7 @@ export const createMultisigProposeTransport = (
 export const createMultisigCosignTransport = (
     addSignatures: AddSignaturesFn,
     capturedScope: ChainScope,
-): DataTransport => ({
+): Complete<DataTransport> => ({
     send: async ({ signers }, { signRequestId }) => {
         assertFixtureScope(capturedScope)
         if (!signRequestId) {

@@ -77,8 +77,12 @@ const delegatedUnsignableReason = (
 
 export const fixtureReviewerAdapter: Complete<ReviewerChainAdapter> = {
     chainId: FIXTURE_CHAIN_ID,
-    decoder: bridged.decoder,
-    warnings: bridged.warnings,
+    decoder: {
+        decode: bridged.decoder.decode,
+    } satisfies Complete<ReviewerChainAdapter['decoder']>,
+    warnings: {
+        detect: bridged.warnings.detect,
+    } satisfies Complete<ReviewerChainAdapter['warnings']>,
     policy: {
         autoApproveLocal: bridged.policy.autoApproveLocal,
         matchesApprovedPreview: (transaction, preview) => {
