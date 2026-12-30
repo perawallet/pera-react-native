@@ -10,109 +10,56 @@
  limitations under the License
  */
 
+import { expect, it } from 'vitest'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { fixtureCodec } from '@perawallet/wallet-core-chain-contract/testing'
 import {
-    chainAccountOf,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
-import {
-    i18nKey,
-    type ChainId,
-    type MessageRequest,
-    type Signature,
-} from '@perawallet/wallet-core-chain-contract'
-import { TEST_SIGNING_SCHEMES } from '@perawallet/wallet-core-chain-contract/testing'
-import type { MessageSignerChainAdapter } from '../message-signer'
-import { fakeMessageSignerAdapter } from './fakeMessageSignerAdapter'
+    FIXTURE_CHAIN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureMessageSignerAdapter } from '@perawallet/wallet-core-chain-fixture/signing'
 import { messageSignerContractTests } from './message-signer-contract'
 
-// A second chain that exists only to pressure-test the contract: one method,
-// whose payload is `{ text }` and whose bytes are `'FX' || utf8(text)`.
-const FIXTURE_CHAIN_ID = 'fixturehex' as ChainId
-const METHOD = 'fixture-text'
-const scope = { chainId: FIXTURE_CHAIN_ID, networkId: 'testnet' }
+const scope = fixtureScope('testnet')
+const ADDRESS = `fx${'a'.repeat(40)}`
 
-const ADDRESS = 'FIXTURE_ACCOUNT'
-
-const account = {
+const account: WalletAccount = {
     id: 'fixture',
+    name: 'fixture',
     custody: { kind: 'local', seed: null },
     chains: {
         [FIXTURE_CHAIN_ID]: { address: ADDRESS, keyPairId: 'fixture-key' },
     },
-} as unknown as WalletAccount
-
-const readText = (request: MessageRequest): string => {
-    const { payload } = request
-    if (
-        typeof payload !== 'object' ||
-        payload === null ||
-        typeof (payload as { text?: unknown }).text !== 'string'
-    ) {
-        throw new Error('malformed fixture payload')
-    }
-    return (payload as { text: string }).text
 }
 
-const fixtureAdapter: MessageSignerChainAdapter = {
-    ...fakeMessageSignerAdapter(),
-    chainId: FIXTURE_CHAIN_ID,
-    supports: method => method === METHOD,
-    describe: request => {
-        const title = { key: i18nKey('fixture.message') }
-        try {
-            return { kind: 'text', title, preview: readText(request) }
-        } catch {
-            return { kind: 'raw', title }
-        }
-    },
-    plan: (request, context) => {
-        if (request.method !== METHOD) {
-            throw new Error('unsupported fixture method')
-        }
-        const address = chainAccountOf(
-            context.account,
-            FIXTURE_CHAIN_ID,
-        )?.address
-        if (address === undefined || request.signer !== address) {
-            throw new Error('not the account')
-        }
-        return [
-            {
-                requestIndex: 0,
-                signer: address,
-                scheme: TEST_SIGNING_SCHEMES.ed25519,
-                payload: new TextEncoder().encode(`FX${readText(request)}`),
-            },
-        ]
-    },
-    assemble: (request, signatures: Signature[]) => {
-        const [signature] = signatures
-        if (signatures.length !== 1 || signature.signer !== request.signer) {
-            throw new Error('one signature, from the signer')
-        }
-        return { scope: request.scope, signature }
-    },
-}
+const request = (method: string, payload: unknown) => ({
+    scope,
+    method,
+    signer: ADDRESS,
+    payload,
+})
 
-messageSignerContractTests(() => fixtureAdapter, {
+messageSignerContractTests(() => fixtureMessageSignerAdapter, {
     scope,
     account,
     accounts: [account],
     requests: [
-        {
-            scope,
-            method: METHOD,
-            signer: ADDRESS,
-            payload: { text: 'hello' },
-        },
+        request('arbitrary-data', { data: btoa('hello') }),
+        request('auth-data', { authData: { data: btoa('sign in') } }),
     ],
-    malformedRequest: {
-        scope,
-        method: METHOD,
-        signer: ADDRESS,
-        payload: { text: 7 },
-    },
+    malformedRequest: request('arbitrary-data', { data: 7 }),
     unsupportedMethod: 'fixture-unknown',
-    otherSigner: 'FIXTURE_OTHER',
-    sign: request => request.payload.slice().reverse(),
+    otherSigner: `fx${'b'.repeat(40)}`,
+    sign: ({ payload }) => payload.slice().reverse(),
+})
+
+it('reads the address a message names as one the review shows', () => {
+    const named = `fx${'c'.repeat(40)}`
+
+    expect(fixtureCodec.isValid(named)).toBe(true)
+    expect(
+        fixtureMessageSignerAdapter.reviewedAddresses(
+            request('arbitrary-data', { data: btoa(named) }),
+        ),
+    ).toEqual([{ address: named, role: 'recipient' }])
 })

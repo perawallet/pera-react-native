@@ -37,6 +37,11 @@ export default defineConfig({
     resolve: {
         conditions: ['default'],
         alias: {
+            // Test-only fixture chain, never built or exported.
+            '@perawallet/wallet-core-chain-fixture': path.resolve(
+                __dirname,
+                '../chain-fixture/src',
+            ),
             // Test-only suite, never built or exported.
             '@perawallet/wallet-core-chain-contract/testing': path.resolve(
                 __dirname,
@@ -98,6 +103,11 @@ export default defineConfig({
             '@perawallet/wallet-core-hardware-wallet': path.resolve(
                 __dirname,
                 '../hardware-wallet/src/index.ts',
+            ),
+            // The fixture imports this package, which has to be the source under test.
+            '@perawallet/wallet-core-accounts': path.resolve(
+                __dirname,
+                'src/index.ts',
             ),
         },
     },

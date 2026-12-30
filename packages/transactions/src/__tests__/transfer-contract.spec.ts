@@ -12,143 +12,66 @@
 
 import { Decimal } from 'decimal.js'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { AssetRef } from '@perawallet/wallet-core-chain-contract'
 import {
-    i18nKey,
-    type AssetRef,
-    type BuildContext,
-    type ChainId,
-    type TransactionIntent,
-    type UnsignedTransaction,
-} from '@perawallet/wallet-core-chain-contract'
+    FIXTURE_CHAIN_ID,
+    FIXTURE_NATIVE_ASSET_ID,
+    FIXTURE_TOKEN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
 import {
-    InvalidSendParamsError,
-    UnsupportedTransactionIntentError,
-} from '../errors'
-import type { TransferChainAdapter } from '../transfer-adapter'
+    clearFixtureBalances,
+    fixtureTransferAdapter,
+    seedFixtureBalance,
+} from '@perawallet/wallet-core-chain-fixture/transactions'
 import { transferContractTests } from './transfer-contract'
 
-// A second chain that exists only to pressure-test the contract: a payload is
-// the transfer in hex, every fee is flat, and nothing needs an opt-in.
-const FIXTURE_CHAIN_ID = 'fixturehex' as ChainId
-const NATIVE: AssetRef = { chainId: FIXTURE_CHAIN_ID, assetId: 'native' }
-const TOKEN: AssetRef = { chainId: FIXTURE_CHAIN_ID, assetId: 'token' }
+const NATIVE: AssetRef = {
+    chainId: FIXTURE_CHAIN_ID,
+    assetId: FIXTURE_NATIVE_ASSET_ID,
+}
+const TOKEN: AssetRef = { ...NATIVE, assetId: FIXTURE_TOKEN_ID }
+const ALICE = `fx${'a'.repeat(40)}`
+const BOB = `fx${'b'.repeat(40)}`
+// Base units of the native asset.
+const BALANCE = new Decimal(1_000_000)
 
 const SENDER: WalletAccount = {
     id: 'alice',
+    name: 'alice',
     custody: { kind: 'watch' },
-    chains: { [FIXTURE_CHAIN_ID]: { address: 'alice' } },
-}
-// Base units of the native asset.
-const balances = new Map<string, Decimal>()
-
-const context: BuildContext = {
-    scope: { chainId: FIXTURE_CHAIN_ID, networkId: 'main' },
+    chains: { [FIXTURE_CHAIN_ID]: { address: ALICE } },
 }
 
-const hex = (text: string) =>
-    Array.from(new TextEncoder().encode(text), byte =>
-        byte.toString(16).padStart(2, '0'),
-    ).join('')
-
-const assertOwnScope = (intent: TransactionIntent, ctx: BuildContext) => {
-    if (ctx.scope.chainId !== FIXTURE_CHAIN_ID) {
-        throw new Error(`Not a ${FIXTURE_CHAIN_ID} scope`)
-    }
-    if (intent.assetRef.chainId !== FIXTURE_CHAIN_ID) {
-        throw new InvalidSendParamsError()
-    }
-}
-
-const fixtureTransferAdapter: TransferChainAdapter = {
-    chainId: FIXTURE_CHAIN_ID,
-    build: async (intent, ctx) => {
-        assertOwnScope(intent, ctx)
-        if (intent.kind !== 'transfer') {
-            throw new UnsupportedTransactionIntentError(
-                intent.kind,
-                FIXTURE_CHAIN_ID,
-            )
-        }
-        if (!intent.amount.isInteger() || intent.amount.isNegative()) {
-            throw new InvalidSendParamsError()
-        }
-        const isNative = intent.assetRef.assetId === NATIVE.assetId
-        const transaction: UnsignedTransaction = {
-            scope: ctx.scope,
-            payload: hex(`${intent.from}>${intent.to}:${intent.amount}`),
-            summary: {
-                kind: isNative ? 'transfer' : 'token-transfer',
-                title: { key: i18nKey('fixture.transfer') },
-                direction: 'out',
-                counterparty: intent.to,
-                amount: { assetRef: intent.assetRef, value: intent.amount },
-                icon: 'send',
-            },
-            chainData: { family: 'evm' },
-        }
-        return [transaction]
-    },
-    isZeroAddress: address => address === 'zero',
-    getFeeEstimate: async (intent, ctx) => {
-        assertOwnScope(intent, ctx)
-        return {
-            assetRef: NATIVE,
-            presets: [
-                {
-                    id: 'only',
-                    label: { key: i18nKey('fixture.fee') },
-                    amount: new Decimal(21),
-                },
-            ],
-            defaultPresetId: 'only',
-        }
-    },
-    spendableBalance: async ({ account, asset, scope, fee }) => {
-        if (
-            scope.chainId !== FIXTURE_CHAIN_ID ||
-            asset.chainId !== FIXTURE_CHAIN_ID
-        ) {
-            throw new InvalidSendParamsError()
-        }
-        const address = account.chains[FIXTURE_CHAIN_ID]?.address ?? ''
-        const balance = balances.get(address) ?? new Decimal(0)
-        const isNative = asset.assetId === NATIVE.assetId
-        return {
-            balance,
-            max: isNative ? Decimal.max(balance.sub(fee), 0) : balance,
-            reserved: new Decimal(0),
-        }
-    },
-}
+const nativeTransfer = {
+    kind: 'transfer',
+    from: ALICE,
+    to: BOB,
+    assetRef: NATIVE,
+    amount: new Decimal(5),
+} as const
 
 transferContractTests(() => fixtureTransferAdapter, {
-    context,
-    nativeTransfer: {
-        kind: 'transfer',
-        from: 'alice',
-        to: 'bob',
-        assetRef: NATIVE,
-        amount: new Decimal(5),
-    },
+    context: { scope: fixtureScope() },
+    nativeTransfer,
     tokenTransfer: {
-        kind: 'transfer',
-        from: 'alice',
-        to: 'bob',
+        ...nativeTransfer,
         assetRef: TOKEN,
         amount: new Decimal(7),
     },
-    zeroAddress: 'zero',
+    assetOptIn: { kind: 'asset-opt-in', account: ALICE, assetRef: TOKEN },
+    zeroAddress: `fx${'0'.repeat(40)}`,
     spendable: {
         account: SENDER,
-        nativeBalance: new Decimal(1_000),
-        fee: new Decimal(21),
-        hasReserve: false,
+        nativeBalance: BALANCE,
+        fee: new Decimal(1000),
+        hasReserve: true,
     },
-    supportsReplacement: false,
-    canChooseFeePreset: false,
-    signsMaxFee: false,
+    supportsReplacement: true,
+    canChooseFeePreset: true,
+    signsMaxFee: true,
     arrange: () => {
-        balances.clear()
-        balances.set('alice', new Decimal(1_000))
+        clearFixtureBalances()
+        seedFixtureBalance(ALICE, FIXTURE_NATIVE_ASSET_ID, BALANCE)
     },
 })

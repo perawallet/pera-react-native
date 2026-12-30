@@ -10,26 +10,41 @@
  limitations under the License
  */
 
+import { beforeAll, describe } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { http, HttpResponse } from 'msw'
-import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { ChainId, NetworkId } from '@perawallet/wallet-core-chain-contract'
 import {
-    TEST_SIGNING_SCHEMES,
-    FIXTURE_CHAIN_ID,
     fixtureCodec,
+    TEST_SIGNING_SCHEMES,
 } from '@perawallet/wallet-core-chain-contract/testing'
+import {
+    fixtureAccountPresentationAdapter,
+    fixtureAccountsAdapter,
+    seedFixtureAuthority,
+} from '@perawallet/wallet-core-chain-fixture/accounts'
+import {
+    FIXTURE_CHAIN_ID,
+    FIXTURE_NATIVE_ASSET_ID,
+    FIXTURE_TOKEN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
+import { omitOptional } from '@perawallet/wallet-core-chain-fixture/complete'
+import {
+    FIXTURE_NODE_URL,
+    type FixtureNodeAccount,
+    type FixtureNodeAsset,
+} from '@perawallet/wallet-core-chain-fixture/node-client'
 import { kmsCore } from '@perawallet/wallet-core-kms'
-import { accountKindId } from '../chain-adapter'
-import type {
-    AccountsChainAdapter,
-    LocalKeySeed,
-    MintedAccount,
-    SingleKeyAccountOps,
+import {
+    accountsChainAdapters,
+    type AccountsChainAdapter,
+    type LocalKeySeed,
+    type MintedAccount,
+    type SingleKeyAccountOps,
 } from '../chain-adapter'
 import { buildAccount } from '../credentials'
-import { InvalidHdPathError } from '../errors'
 import type { WalletAccount } from '../models'
-import { canSignDirectly } from '../utils'
 import type { AccountPresentationChainAdapter } from '../presentation-adapter'
 import {
     accountPresentationContractTests,
@@ -37,172 +52,112 @@ import {
     type AccountsContractFixtures,
 } from './adapter-contract'
 
-// A second chain with no authority delegation or single-key accounts, so the contract's
-// refusal branches run in this package rather than only in a chain's. Its key
-// kind, copy and wire values are its own.
-const ORIGIN = 'https://fixturehex.test'
-const NATIVE_ASSET_ID = 'fx'
-const HELD_ASSET_ID = 'token-1'
+const address = (fill: string) => `fx${fill.repeat(40)}`
+const FUNDED = address('a')
+const EMPTY = address('b')
 
-const FUNDED = `fx${'a'.repeat(40)}`
-const EMPTY = `fx${'b'.repeat(40)}`
+const account = (path: string, body: FixtureNodeAccount) =>
+    http.get(`${FIXTURE_NODE_URL}/accounts/${path}`, () =>
+        HttpResponse.json(body),
+    )
+const missing = (path: string) =>
+    http.get(
+        `${FIXTURE_NODE_URL}/accounts/${path}`,
+        () => new HttpResponse(null, { status: 404 }),
+    )
 
-type FixtureAccount = { balance: string; assets: Record<string, string> }
+const funded = account(FUNDED, {
+    balance: '2500000',
+    assets: { [FIXTURE_TOKEN_ID]: '5' },
+})
 
-const getAccount = async (address: string): Promise<FixtureAccount | null> => {
-    const response = await fetch(`${ORIGIN}/accounts/${address}`)
-    if (response.status === 404) return null
-    if (!response.ok) throw new Error(`fixturehex ${response.status}`)
-    return response.json() as Promise<FixtureAccount>
+const token: FixtureNodeAsset = {
+    id: FIXTURE_TOKEN_ID,
+    name: 'Token',
+    unitName: 'TKN',
+    decimals: 2,
+    totalSupply: '1000',
+    creator: FUNDED,
+    usdPrice: '2',
 }
 
-const HD_PATH = /^m\/44'\/9999'\/(\d+)'\/0\/(\d+)$/
-
-const fixtureAdapter: AccountsChainAdapter = {
-    chainId: FIXTURE_CHAIN_ID,
-    fetchAccountState: async address => {
-        const account = await getAccount(address)
-        if (!account) throw new Error('no such account')
-        return {
-            nativeBalanceBaseUnits: new Decimal(account.balance),
-            chainState: { family: 'evm', nonce: { latest: 0, pending: 0 } },
-            holdings: [
+const history = (timestamp: number) =>
+    http.get(`${FIXTURE_NODE_URL}/accounts/${FUNDED}/transactions`, () =>
+        HttpResponse.json({
+            transactions: [
                 {
-                    assetId: NATIVE_ASSET_ID,
-                    amount: new Decimal(account.balance),
+                    id: 'TX1',
+                    from: FUNDED,
+                    to: EMPTY,
+                    assetId: FIXTURE_NATIVE_ASSET_ID,
+                    amount: '1',
+                    fee: '1000',
+                    timestamp,
                 },
-                ...Object.entries(account.assets).map(([assetId, amount]) => ({
-                    assetId,
-                    amount: new Decimal(amount),
-                })),
             ],
-            observedCursor: null,
-        }
-    },
-    toChainState: () => ({ family: 'evm', nonce: { latest: 0, pending: 0 } }),
-    summarizeChainState: () => ({
-        reserveBalance: new Decimal(0),
-        heldTokenCount: 0,
-    }),
-    accountExists: async address => (await getAccount(address)) !== null,
-    checkActivity: async addresses =>
-        new Map(
-            await Promise.all(
-                addresses.map(
-                    async address =>
-                        [
-                            address,
-                            (await getAccount(address)) !== null,
-                        ] as const,
-                ),
-            ),
-        ),
-    createPublicKeyGetter:
-        rootKey =>
-        async ({ account, keyIndex }) =>
-            Uint8Array.from([account, keyIndex, ...rootKey.subarray(0, 30)]),
-    hdKeyPairId: (seedKeyId, { account, keyIndex }) =>
-        `${seedKeyId}-fx-${account}-${keyIndex}`,
-    localKeyKinds: [
-        {
-            seed: 'bip39',
-            signingScheme: TEST_SIGNING_SCHEMES.secp256k1,
-            isHd: true,
-            mnemonicWordCounts: [12, 24],
-            isAutoDetected: true,
-        },
-    ],
-    duplicateRank: account => (account.custody.kind === 'watch' ? 0 : 1),
-    kindIdOf: account => accountKindId(`fx-${account.custody.kind}`),
-    resolveSigner: (account, _accounts) =>
-        canSignDirectly(account)
-            ? { kind: 'ok', signer: account }
-            : { kind: 'watch', account },
-    getAuthAccount: account => account,
-    assertHdPathMatches: (hdPath, details) => {
-        const match = HD_PATH.exec(hdPath)
-        if (!match) {
-            throw new InvalidHdPathError(
-                hdPath,
-                'malformed',
-                'not a fixturehex path',
-            )
-        }
-        if (
-            Number(match[1]) !== details.account ||
-            Number(match[2]) !== details.keyIndex
-        ) {
-            throw new InvalidHdPathError(
-                hdPath,
-                'mismatch',
-                'other coordinates',
-            )
-        }
-    },
-}
+        }),
+    )
 
 const walletAccount = (
+    chainId: ChainId,
     id: string,
-    address: string,
-    custody: 'local' | 'watch',
+    accountAddress: string,
+    custody: 'local' | 'watch' = 'local',
 ): WalletAccount =>
     custody === 'watch'
         ? {
               id,
+              name: id,
               custody: { kind: 'watch' },
-              chains: { [FIXTURE_CHAIN_ID]: { address } },
+              chains: { [chainId]: { address: accountAddress } },
           }
         : {
               id,
+              name: id,
               custody: {
                   kind: 'local',
                   seed: 'bip39',
                   hd: { account: 0, keyIndex: 0 },
               },
               chains: {
-                  [FIXTURE_CHAIN_ID]: { address, keyPairId: `${id}-key` },
+                  [chainId]: {
+                      address: accountAddress,
+                      keyPairId: `${id}-key`,
+                  },
               },
           }
 
-const account = (address: string, body: FixtureAccount) =>
-    http.get(`${ORIGIN}/accounts/${address}`, () => HttpResponse.json(body))
-const missing = (address: string) =>
-    http.get(`${ORIGIN}/accounts/${address}`, () =>
-        HttpResponse.json({}, { status: 404 }),
-    )
-
-const fixtures: AccountsContractFixtures = {
-    scope: { chainId: FIXTURE_CHAIN_ID, networkId: 'mainnet' },
+const fixturesOn = (chainId: ChainId): AccountsContractFixtures => ({
+    scope: { chainId, networkId: 'mainnet' },
     codec: fixtureCodec,
     funded: {
         address: FUNDED,
-        handlers: [
-            account(FUNDED, {
-                balance: '2.5',
-                assets: { [HELD_ASSET_ID]: '5' },
-            }),
-        ],
-        nativeAssetId: NATIVE_ASSET_ID,
-        nativeBalanceBaseUnits: new Decimal('2.5'),
-        heldAssetId: HELD_ASSET_ID,
+        handlers: [funded],
+        nativeAssetId: FIXTURE_NATIVE_ASSET_ID,
+        nativeBalanceBaseUnits: new Decimal(2_500_000),
+        heldAssetId: FIXTURE_TOKEN_ID,
     },
     empty: { address: EMPTY, handlers: [missing(EMPTY)] },
     activity: {
         active: FUNDED,
         inactive: EMPTY,
-        handlers: [
-            account(FUNDED, { balance: '1', assets: {} }),
-            missing(EMPTY),
-        ],
+        handlers: [funded, missing(EMPTY)],
     },
     activityFailure: [
-        http.get(`${ORIGIN}/accounts/*`, () =>
-            HttpResponse.json({}, { status: 503 }),
+        http.get(
+            `${FIXTURE_NODE_URL}/accounts/*`,
+            () => new HttpResponse(null, { status: 503 }),
         ),
     ],
     signers: {
-        signing: walletAccount('signing', FUNDED, 'local'),
-        watch: walletAccount('watch', EMPTY, 'watch'),
+        signing: walletAccount(chainId, 'signing', FUNDED),
+        watch: walletAccount(chainId, 'watch', EMPTY, 'watch'),
+    },
+    changeSignal: {
+        addresses: [FUNDED],
+        cursor: 100,
+        changed: { handlers: [history(200)], nextCursor: 200 },
+        unchanged: { handlers: [history(100)], nextCursor: 100 },
     },
     rootKey: new Uint8Array(64).fill(1),
     hdPath: {
@@ -211,45 +166,92 @@ const fixtures: AccountsContractFixtures = {
         mismatched: "m/44'/9999'/1'/0/4",
         malformed: "m/44'/60'/1'/0/3",
     },
+    history: {
+        addresses: [FUNDED],
+        assetId: FIXTURE_TOKEN_ID,
+        period: 'one-day',
+        handlers: [
+            funded,
+            http.get(`${FIXTURE_NODE_URL}/assets/${FIXTURE_TOKEN_ID}`, () =>
+                HttpResponse.json(token),
+            ),
+        ],
+        portfolio: [
+            {
+                timestamp: 0,
+                usdValue: new Decimal(0),
+                nativeValue: new Decimal('2.5'),
+            },
+        ],
+        balance: [
+            {
+                timestamp: 0,
+                amount: new Decimal('0.05'),
+                usdValue: new Decimal('0.1'),
+            },
+        ],
+    },
+    acquisitionOrder: {
+        address: FUNDED,
+        handlers: [funded],
+        expected: [[FIXTURE_TOKEN_ID, 0]],
+    },
+    holdingNative: {
+        restricted: { family: 'fixture', isFrozen: true },
+        unrestricted: { family: 'fixture', isFrozen: false },
+    },
+    delegated: {
+        authAddress: address('d'),
+        delegatedAddresses: [address('e'), address('f')],
+        handlers: [
+            http.get(
+                `${FIXTURE_NODE_URL}/accounts/${address('d')}/delegates`,
+                () =>
+                    HttpResponse.json({
+                        addresses: [address('e'), address('f')],
+                    }),
+            ),
+        ],
+        seedAuthority: (delegated, authority) =>
+            seedFixtureAuthority(delegated, authority, fixtureScope()),
+        accounts: {
+            account: walletAccount(chainId, 'delegated', address('1')),
+            auth: walletAccount(chainId, 'auth', address('2')),
+            next: walletAccount(chainId, 'next', address('3')),
+        },
+    },
+})
+
+const hdKinds = fixtureAccountsAdapter.localKeyKinds.filter(kind => kind.isHd)
+
+// The fixture's own single-key operations reach no key store, and the contract
+// counts what the chain mints, so they get the runs below.
+const hdOnlyAdapter: AccountsChainAdapter = {
+    ...omitOptional<AccountsChainAdapter>(
+        fixtureAccountsAdapter,
+        'singleKeyAccounts',
+    ),
+    localKeyKinds: hdKinds,
 }
 
-// Copy and glyphs are keyed by the accounts adapter's kind ids. No
-// transition label: the chain has no authority to move.
-const fixturePresentation: AccountPresentationChainAdapter = {
-    chainId: FIXTURE_CHAIN_ID,
-    describe: kindId =>
-        kindId.startsWith('fx-')
-            ? {
-                  labelKey: i18nKey(`fixturehex.${kindId.slice(3)}`),
-                  infoTitleKey: i18nKey(`fixturehex.${kindId.slice(3)}.title`),
-                  infoBodyKey: i18nKey(`fixturehex.${kindId.slice(3)}.body`),
-                  glyph: `fx/${kindId.slice(3)}`,
-              }
-            : undefined,
-}
-
-accountsContractTests(() => fixtureAdapter, fixtures)
+accountsContractTests(() => hdOnlyAdapter, fixturesOn(FIXTURE_CHAIN_ID))
 accountPresentationContractTests(
-    () => fixturePresentation,
-    () => fixtureAdapter,
-    fixtures,
+    () => fixtureAccountPresentationAdapter,
+    () => hdOnlyAdapter,
+    fixturesOn(FIXTURE_CHAIN_ID),
 )
 
-// The same chain with a single-key kind, so the contract's creation and import
-// cases run here too. Keys come from `kmsCore`, which the suite stubs.
+// The same chain with single-key accounts minted through `kmsCore`, which the
+// suite stubs, and no authority to delegate.
 const SINGLE_KEY_CHAIN_ID = 'fixturesk' as ChainId
 
 const mintSingleKey = async (
     request: { seed: LocalKeySeed; id?: string; mnemonicIndices?: Uint16Array },
-    networkId: string,
+    networkId: NetworkId,
 ): Promise<MintedAccount> => {
     const minted = await kmsCore.createAlgo25Key({
         id: request.id,
         mnemonicIndices: request.mnemonicIndices,
-    })
-    const address = fixtureCodec.fromPublicKey(minted.publicKey, {
-        scheme: TEST_SIGNING_SCHEMES.ed25519,
-        networkId,
     })
     return {
         account: buildAccount({
@@ -257,7 +259,10 @@ const mintSingleKey = async (
             chainId: SINGLE_KEY_CHAIN_ID,
             chains: {
                 [SINGLE_KEY_CHAIN_ID]: {
-                    address,
+                    address: fixtureCodec.fromPublicKey(minted.publicKey, {
+                        scheme: TEST_SIGNING_SCHEMES.ed25519,
+                        networkId,
+                    }),
                     keyPairId: minted.signKeyId,
                 },
             },
@@ -283,24 +288,57 @@ const singleKeyAccounts: SingleKeyAccountOps = {
     findAlternateImportKinds: async () => [],
 }
 
-const singleKeyFixtureAdapter: AccountsChainAdapter = {
-    ...fixtureAdapter,
+const singleKeyAdapter: AccountsChainAdapter = {
+    ...omitOptional<AccountsChainAdapter>(fixtureAccountsAdapter, 'authority'),
     chainId: SINGLE_KEY_CHAIN_ID,
-    localKeyKinds: [
-        ...fixtureAdapter.localKeyKinds,
-        {
-            seed: null,
-            signingScheme: TEST_SIGNING_SCHEMES.ed25519,
-            isHd: false,
-            mnemonicWordCounts: [25],
-            isAutoDetected: true,
-        },
-    ],
     singleKeyAccounts,
 }
 
-accountsContractTests(() => singleKeyFixtureAdapter, {
-    ...fixtures,
-    scope: { chainId: SINGLE_KEY_CHAIN_ID, networkId: 'mainnet' },
+accountsContractTests(() => singleKeyAdapter, {
+    ...fixturesOn(SINGLE_KEY_CHAIN_ID),
     singleKey: { mnemonicIndices: new Uint16Array(25), handlers: [] },
+})
+
+// Every optional member left out, so the contract's refusal branches run too.
+const minimalAdapter: AccountsChainAdapter = {
+    ...omitOptional<AccountsChainAdapter>(
+        fixtureAccountsAdapter,
+        'hasUnreadHoldings',
+        'fetchHoldingAcquisitionOrder',
+        'describeHolding',
+        'fetchPortfolioHistory',
+        'fetchHoldingBalanceHistory',
+        'fetchChangeSignal',
+        'maxConcurrentStateReads',
+        'createPublicKeyGetter',
+        'duplicateRank',
+        'decodeLegacyRecord',
+        'decodeLegacyAuthority',
+        'recoverKeyRecord',
+        'multisigNative',
+        'singleKeyAccounts',
+        'revealPrivateKey',
+        'parsePrivateKey',
+        'formatPrivateKey',
+        'authority',
+        'backfillRecord',
+    ),
+    localKeyKinds: hdKinds,
+}
+
+describe('with every optional member left out', () => {
+    // The runs above registered the whole fixture under this chain id.
+    beforeAll(() => accountsChainAdapters.reset())
+
+    accountsContractTests(() => minimalAdapter, fixturesOn(FIXTURE_CHAIN_ID))
+    accountPresentationContractTests(
+        () =>
+            omitOptional<AccountPresentationChainAdapter>(
+                fixtureAccountPresentationAdapter,
+                'transitionLabel',
+                'keyKindOptions',
+            ),
+        () => minimalAdapter,
+        fixturesOn(FIXTURE_CHAIN_ID),
+    )
 })

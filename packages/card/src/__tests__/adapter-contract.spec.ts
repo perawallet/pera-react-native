@@ -11,79 +11,60 @@
  */
 
 // @vitest-environment jsdom
+
+import { afterAll, afterEach, beforeAll } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type {
-    ChainScope,
-    UnsignedTransaction,
-} from '@perawallet/wallet-core-chain-contract'
-import { CardEscrowNotConfiguredError } from '../api/escrow/errors'
+import { fixtureCardAdapter } from '@perawallet/wallet-core-chain-fixture/card'
+import {
+    FIXTURE_CHAIN_ID,
+    FIXTURE_TOKEN_ID,
+    fixtureScope,
+} from '@perawallet/wallet-core-chain-fixture/chain'
+import { FIXTURE_NODE_URL } from '@perawallet/wallet-core-chain-fixture/node-client'
 import { cardContractTests } from './adapter-contract'
-import { fakeCardAdapter } from './fakeCardAdapter'
 
-const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
-const UNCONFIGURED: ChainScope = { chainId: 'algorand', networkId: 'betanet' }
-const isConfigured = (scope: ChainScope) => scope.networkId === SCOPE.networkId
+const SCOPE = fixtureScope('testnet')
 
-const account = { address: 'FUNDING' } as WalletAccount
-const rekeyed = { address: 'REKEYED' } as WalletAccount
-const insufficient = new Error('insufficient')
+const fixtureAccount = (
+    address: string,
+    custody: 'local' | 'watch',
+): WalletAccount =>
+    ({
+        chains: { [FIXTURE_CHAIN_ID]: { address } },
+        custody: { kind: custody },
+    }) as unknown as WalletAccount
 
-const chainNeutral = (scope: ChainScope): UnsignedTransaction => ({
-    scope,
-    payload: {},
-    summary: {
-        kind: 'transfer',
-        title: { key: 'send' },
-        direction: 'out',
-        icon: 'send',
-    },
-    chainData: { family: 'algorand' },
-})
+const account = fixtureAccount('FUNDING', 'local')
 
 let isAutoDrawOn = false
 let submissions = 0
 let isCardOnChain = false
 
-const adapter = fakeCardAdapter({
-    autoDraw: {
-        enableAutoDraw: async () => {
-            if (!isAutoDrawOn) submissions += 1
-        },
-        disableAutoDraw: async () => {
-            if (isAutoDrawOn) submissions += 1
-        },
-    },
-    settlementAsset: scope => (isConfigured(scope) ? '1' : null),
-    isAutoDrawEnabled: async scope => isConfigured(scope) && isAutoDrawOn,
-    findCardOwner: async (scope, wallets) =>
-        isConfigured(scope) &&
-        isCardOnChain &&
-        wallets.some(wallet => wallet.network === 'chain')
-            ? 'OWNER'
-            : null,
-    buildManualDeposit: async (_params, scope) => {
-        if (!isConfigured(scope)) throw new CardEscrowNotConfiguredError()
-        return [chainNeutral(scope)]
-    },
-    withdrawal: {
-        buildRequest: async ({ scope }) => [chainNeutral(scope)],
-        buildWithdraw: async ({ scope }) => [chainNeutral(scope)],
-        buildCancel: async ({ scope }) => [chainNeutral(scope)],
-    },
-    fundingSourceEligibility: candidate => ({
-        canFund: candidate !== rekeyed,
-        canProveOwnership: true,
-        canAutoDraw: true,
-    }),
-    describeError: error =>
-        error === insufficient ? 'insufficient-native-balance' : null,
-    transactionUrl: (hash, legNetwork) =>
-        legNetwork === 'chain' ? `https://explorer/tx/${hash}` : null,
-})
+const missing = () => new HttpResponse(null, { status: 404 })
 
-cardContractTests(() => adapter, {
+const server = setupServer(
+    http.get(`${FIXTURE_NODE_URL}/accounts/:address/auto-draw`, () =>
+        HttpResponse.json({ isEnabled: isAutoDrawOn }),
+    ),
+    http.get(`${FIXTURE_NODE_URL}/cards/:card`, () =>
+        isCardOnChain ? HttpResponse.json({ owner: 'OWNER' }) : missing(),
+    ),
+    http.get(`${FIXTURE_NODE_URL}/accounts/:address`, missing),
+    http.post(`${FIXTURE_NODE_URL}/transactions`, () => {
+        submissions += 1
+        return HttpResponse.json({ ids: ['TX1'] })
+    }),
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+cardContractTests(() => fixtureCardAdapter, {
     scope: SCOPE,
-    unconfiguredScope: UNCONFIGURED,
+    unconfiguredScope: fixtureScope('betanet'),
     delegationApproval: {
         address: 'FUNDING',
         currency: 'usdc',
@@ -92,7 +73,11 @@ cardContractTests(() => adapter, {
         signature: 'c2ln',
         token: 'tok',
     },
-    balance: { address: 'FUNDING', assetId: '1', arrangeNoHolding: () => {} },
+    balance: {
+        address: 'FUNDING',
+        assetId: FIXTURE_TOKEN_ID,
+        arrangeNoHolding: () => {},
+    },
     deposit: {
         params: { sender: 'FUNDING', cardAddress: 'CARD', amount: 1n },
         arrangeBuild: () => {},
@@ -106,9 +91,15 @@ cardContractTests(() => adapter, {
         },
         arrangeBuild: () => {},
     },
-    eligibility: { account, ineligibleAccount: rekeyed },
-    insufficientBalanceError: insufficient,
-    ownLegNetwork: 'chain',
+    eligibility: {
+        account,
+        ineligibleAccount: fixtureAccount('WATCHED', 'watch'),
+    },
+    insufficientBalanceError: Object.assign(new Error('insufficient'), {
+        status: 400,
+        code: 'insufficient-balance',
+    }),
+    ownLegNetwork: 'fixturehex',
     foreignLegNetwork: 'other',
     autoDraw: {
         account,
@@ -120,7 +111,7 @@ cardContractTests(() => adapter, {
         submissions: () => submissions,
     },
     cardOwner: {
-        wallet: { address: 'CARD', network: 'chain' },
+        wallet: { address: 'CARD', network: 'fixturehex' },
         ownerAddress: 'OWNER',
         arrangeOwner: isCard => {
             isCardOnChain = isCard
