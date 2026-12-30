@@ -672,6 +672,55 @@ describe('useBiometrics', () => {
         expect(settings.result.current.isEnabled).toBe(false)
     })
 
+    // Settings shows the toggle only while `isAvailable` holds, and can be
+    // mounted under the lock screen when biometrics come back.
+    test('isAvailable catches up on every mounted hook once declined biometrics work again', async () => {
+        kmsMocks.biometricBytes = new TextEncoder().encode('123456')
+        mockCheckBiometricsAvailable.mockResolvedValue(false)
+        mockGetAvailability.mockResolvedValue('none-enrolled')
+
+        const settings = await renderAndSettle()
+        const lockScreen = await renderAndSettle()
+        await act(async () => {
+            lockScreen.result.current.acknowledgeBiometricsDisabled()
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+        expect(settings.result.current.isAvailable).toBe(false)
+        expect(lockScreen.result.current.isAvailable).toBe(false)
+
+        mockCheckBiometricsAvailable.mockResolvedValue(true)
+        mockGetAvailability.mockResolvedValue('available')
+        await act(async () => {
+            await lockScreen.result.current.checkBiometricsEnabled()
+        })
+
+        await waitFor(() => {
+            expect(settings.result.current.isAvailable).toBe(true)
+        })
+        expect(lockScreen.result.current.isAvailable).toBe(true)
+    })
+
+    test('acknowledgeBiometricsDisabled records the reason of the render it came from', async () => {
+        kmsMocks.biometricBytes = new TextEncoder().encode('123456')
+        mockCheckEnrollmentBinding.mockResolvedValue('changed')
+
+        const { result } = await renderAndSettle()
+        const { acknowledgeBiometricsDisabled } = result.current
+        expect(result.current.disabledReason).toBe('enrollment-changed')
+
+        await act(async () => {
+            useSecurityStore
+                .getState()
+                .setBiometricsDisabledReason('weak-biometric')
+            acknowledgeBiometricsDisabled()
+        })
+
+        expect(
+            useSecurityStore.getState().acknowledgedBiometricsDisabledReason,
+        ).toBe('enrollment-changed')
+        expect(result.current.disabledReason).toBeNull()
+    })
+
     // Remove-then-re-add of a fingerprint leaves every other signal reporting a
     // healthy strong enrollment, so the binding is the only thing standing
     // between a biometric the user never approved and the wallet.
