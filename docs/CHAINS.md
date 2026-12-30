@@ -125,7 +125,7 @@ Totals code asks that function, never `isTestTierScope`, which answers the tier 
 adapter registries and never import a chain package; the app picks which chains ship.
 
 1. `buildChainSetup` (`packages/chain-contract/src/chain-registry.ts`) pairs `config.chains` with the
-   modules the app supplies. A chain enabled in config without a module throws at startup.
+   modules the app supplies, `chainModules` in `apps/mobile/src/bootstrap/chain-modules.generated.ts`. A chain enabled in config without a module throws at startup.
 2. `registerChainSetup` skips disabled entries, registers each enabled descriptor with its
    capabilities, then calls `module.register(ctx)`. The descriptor is registered here, not by the
    module, so no module can forget it.
@@ -134,6 +134,22 @@ adapter registries and never import a chain package; the app picks which chains 
    initialises.
 
 The browser extension's offscreen document runs the same `registerChainAdapters`.
+
+## The generated registry
+
+A chain package describes itself in `packages/chain-<family>/chain-package.cjs`, and
+`CHAIN_PACKAGE_DIRS` in `tools/dev/chain-packages.cjs` lists the packages. Together they are the only
+hand-written list of chains and families: `pnpm generate:chain-registry` writes every file that only
+repeats it, the `*.generated.ts` files among them, and adds what `turbo.json` and
+`apps/mobile/package.json` are missing. `pnpm check:chain-registry` names each file that is out of
+date or edited by hand, and runs in `tools/pre-push` and, through
+`tools/__tests__/chain-registry.test.sh`, in CI Lint.
+
+The descriptor is plain data with no imports from the workspace or `node_modules`, since CI Lint and
+Metro read it before anything is installed or built. A chain's `position` is its place in
+`CHAIN_IDS`, and a family sits where its first chain does. Both lists are append only: device
+registration's refusal fallback drops the last chain first, and a contact's backup record is keyed on
+its first family.
 
 ## Home chain
 
@@ -253,16 +269,16 @@ The build bakes these into `packages/config/src/generated-env.ts` through
 | `<CHAIN>_<NET>_PERA_SERVICES` | Comma list of the Pera services the backend serves for the network. Empty means no Pera backend for that scope. | A service outside `EVM_PERA_SERVICES`.                                         |
 
 The per-network variable names come from the chain package table, `tools/dev/chain-packages.cjs`,
-whose EVM entry reads `packages/chain-contract/src/models/evm-networks.json`. The build script reads
-the table, and `scopeConfigKeys` in `packages/config/src/main.ts` names the same keys for the app.
+which builds them from each package's `scopeConfigFields` and networks; EVM's networks are in
+`packages/chain-contract/src/models/evm-networks.json`. The build script reads the table, and `scopeConfigKeys` in `packages/config/src/main.ts` names the same keys for the app.
 `packages/config/README.md` covers the schema and how each CI channel sets `CHAINS`;
 `tools/__tests__/bitrise-chains.test.sh` pins the CI values. How the client fails over between RPC
 URLs, how they are checked before a build is signed, and which are pinned is in
 [Architecture: How a chain reaches its backends](ARCHITECTURE.md#how-a-chain-reaches-its-backends).
 
-`CHAINS` also decides what Metro bundles: unless it lists one of a chain package's chains, that
-package's `mobileStubbedModules` in the table resolve to their `.stub.ts` twins, so for EVM viem stays
-out of the build.
+`CHAINS` also decides what Metro bundles: unless it lists one of the chains of a package whose
+descriptor sets `isBuildGated`, that package's entry modules resolve to their `.stub.ts` twins, so for
+EVM viem stays out of the build.
 See [Architecture: Keeping code out of a build](ARCHITECTURE.md#keeping-code-out-of-a-build).
 
 Chain ids must be one word. `chainCapabilitiesEnvKey` in `packages/config/src/main.ts` capitalises
@@ -274,23 +290,18 @@ hyphenated id would bake its capability list under a key the app never reads. Th
 
 Most EVM wiring reads `evm-networks.json` and the chain table, so the list is short.
 
-- [ ] `packages/chain-contract/src/models/identity.ts`: append the id to `CHAIN_IDS`. Append only:
-      device registration's refusal fallback drops the last chain first. Add it to the exact
-      `ChainId` union in `src/models/__tests__/identity.test-d.ts`.
-- [ ] `packages/chain-contract/src/models/evm-networks.json`: the mainnet and testnet networks, each
-      with its `tier` and `eip155ChainId`.
+- [ ] `packages/chain-contract/src/models/evm-networks.json`: the chain's `position`, one past the
+      highest in any package, and its mainnet and testnet networks, each with its `tier` and
+      `eip155ChainId`. Then `pnpm generate:chain-registry`.
 - [ ] `packages/chain-ethereum/src/chains/table.ts`: an `EvmChainRow` with native asset and SLIP-44
       coin type, explorer per network, fee strategy, block time, finality, `enabledByDefault: false`,
       and any per-chain `capabilities` or `restrictions`. Update `src/chains/__tests__/table.spec.ts`
-      and `src/__tests__/evm-chains.ts` where they enumerate rows, and add the id to `evmChainIds` in
-      `packages/chain-ethereum/vitest.setup.ts`, or the package's specs throw for it.
+      and `src/__tests__/evm-chains.ts` where they enumerate rows.
 - [ ] `packages/chain-ethereum/src/signing/known-contracts.ts`: the mainnet's routers, Permit2, wrapped
       native token, Aave V3 pool, Uniswap position managers and Across SpokePool under its EIP-155 id.
       `known-contracts.spec.ts` requires the full set for every mainnet.
 - [ ] A fee strategy the existing kinds don't cover: `EvmFeeStrategy` in `src/chains/types.ts`,
       `src/transfer/fees.ts` and `src/transfer/submission.ts`, and [EVM fees](EVM_FEES.md).
-- [ ] `lanekeep/shared/chain-ids.ts`: add the id to the lint rules' copy of `CHAIN_IDS`; its spec
-      fails until the two match.
 - [ ] `apps/mobile/assets/icons/chains/<id>.svg`, and `apps/mobile/src/modules/ethereum/chain-icons.ts`:
       `EVM_CHAIN_ICONS` is partial (a missing logo falls back to initials), `EVM_NATIVE_ASSET_ICONS` is
       total and won't compile without the new chain.
@@ -299,7 +310,6 @@ Most EVM wiring reads `evm-networks.json` and the chain table, so the list is sh
       text in every locale bundle (`apps/mobile/src/i18n/locales/`).
 - [ ] `apps/mobile/src/modules/ethereum/chain-ui.ts`: an `evmChainUiOverrides` entry, only where the
       chain's UI differs from the family's.
-- [ ] `turbo.json`: add `<ID>_*` to `globalEnv`.
 - [ ] `.bitrise/bitrise.yml` and `ci/pipelines.yml`: the id in each staging `CHAINS`, and every
       network's `_RPC_URL` (the main node, then a fallback on another provider that takes a JSON-RPC
       batch of 10) and `_PERA_SERVICES`. `tools/__tests__/bitrise-chains.test.sh` checks both.
@@ -323,11 +333,18 @@ Ledger, WalletConnect, derivation paths, `apps/mobile/package.json`.
 Model the package on `packages/chain-algorand`: `index.ts` exports only the chain id, `chainModule`
 and `registerChain`, and everything else is a `package.json` subpath export.
 
+**Registry**
+
+- [ ] `packages/chain-<id>/chain-package.cjs`: the descriptor, whose fields are documented on
+      `ChainPackageDescriptor` in `tools/dev/chain-packages.cjs`. It holds what the rest of the repo
+      only repeats: chains with their `position` and networks, URI schemes, request timeouts, per-network
+      config fields, the address shapes the phishing list and the log redaction match, the SDKs only
+      this package may depend on and the words lint keeps out of chain-neutral packages.
+- [ ] `CHAIN_PACKAGE_DIRS` in `tools/dev/chain-packages.cjs`: append the folder name.
+- [ ] `pnpm generate:chain-registry`, then `pnpm install` for the dependency it adds.
+
 **Contract**
 
-- [ ] `packages/chain-contract/src/models/identity.ts`: append to `CHAIN_IDS` and `CHAIN_FAMILIES`
-      (append only: a contact's backup record is keyed on its first family in this order). Update the
-      exact unions in `src/models/__tests__/identity.test-d.ts`.
 - [ ] `packages/chain-<id>/src/family.ts`: the family's [per-family types](#per-family-types).
 - [ ] The chain's signing schemes: curve, signature algorithm and derivation, declared once in the
       package's `src/signing-schemes.ts`. Add to `SigningCurve`, `SignatureAlgorithm` or
@@ -337,12 +354,7 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] The HD paths a wallet seed reaches the chain on, with the gap and index limits each walk stops
       at, declared in the package's `src/hd-path.ts`. The first path is the one new accounts derive
       on.
-- [ ] `packages/site-safety/src/addresses.ts`: the family's row in `LISTED_ADDRESS_FORMATS`, the
-      address shape the phishing list keeps and whether letter case counts in it.
-- [ ] `packages/shared/src/utils/redaction.ts`: the family's address format in `ADDRESS_FORMATS`, so
-      its addresses stay out of the logs.
-
-**The package**
+      **The package**
 
 - [ ] `packages/chain-<id>/`: `package.json` (`@perawallet/wallet-core-chain-<id>`), the tsconfigs,
       vite and vitest configs, `src/module.ts`, `src/register.ts`, `src/capability-defaults.ts` and
@@ -358,52 +370,33 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 
 **Config and build**
 
-- [ ] `packages/config/src/network-config.ts`: the family's chain config type, its
-      `ChainConfigByChain` entry and its `CHAIN_ENDPOINTS` entry.
-- [ ] `packages/config/src/main.ts`: a `chainRequestTimeouts` default and any family-specific fields.
-- [ ] `tools/dev/chain-packages.cjs`: an entry with the package's chains and networks, its stubbed
-      mobile entry modules (each with a `.stub.ts` beside it) and its per-network config fields.
-      `generate-config.sh` bakes `CHAIN_<ID>_CAPABILITIES` and every field from it, and fails a build
-      whose `CHAINS` lists the chain without a required one.
-- [ ] `turbo.json`: the family's env prefix in `globalEnv`.
+- [ ] `packages/config/src/scope-configs/<family>.ts`: `<Family>ChainConfig` and
+      `<FAMILY>_SCOPE_CONFIGS`, one row per chain and network.
+- [ ] `packages/config/src/main.ts`: the schema for any field the descriptor declares, and any
+      family-specific fields. `generate-config.sh` bakes `CHAIN_<ID>_CAPABILITIES` and every declared
+      field, and fails a build whose `CHAINS` lists the chain without a required one.
 
 **App wiring**
 
-- [ ] `apps/mobile/package.json` (and `apps/browser/package.json` if the extension ships it): the
-      workspace dependency.
-- [ ] `apps/mobile/tsconfig.json`: a path for the package's `test-handlers`.
-- [ ] `apps/mobile/src/bootstrap/chain-adapters.ts`: the module in the `buildChainSetup` map. To keep
-      it out of builds that don't list it, gate it like `evm-chain-modules.ts` and its `.stub.ts`,
-      listed in the package's table entry.
-- [ ] `apps/mobile/src/modules/<family>/chain-ui.ts` and `chain-icons.ts`, registered in
-      `modules/chain-ui/registry.ts`, `modules/chain-ui/nativeAsset.ts` and
-      `modules/chain-ui/components/ChainIcon/useChainIcon.ts`; the logo in
-      `apps/mobile/assets/icons/chains/`.
+- [ ] `apps/browser/package.json`, if the extension ships it: the workspace dependency.
+- [ ] `apps/mobile/src/modules/<uiModule>/chain-ui.ts`, exporting `<uiModule>ChainUi` and
+      `<family>ChainUiOverrides`, and `chain-icons.ts`, exporting `<uiModule>ChainIcon`,
+      `<uiModule>NativeAssetIcon` and `<uiModule>NativeAssetGlyph`; the logo in
+      `apps/mobile/assets/icons/chains/`. A build-gated family also needs `chain-ui.stub.ts`.
 - [ ] Translations in every locale bundle: `chain_families.<family>`,
       `view_passphrase.compatibility.<family>`, `address_entry.search_placeholder_<family>` and the
       `address_entry.wrong_network` copy.
-- [ ] A URI scheme: `apps/mobile/app.config.builder.js` and
-      `apps/mobile/scripts/verify-{android,ios}-identity.mjs`; see [Deeplinks](DEEPLINKS.md).
-
-**Lint rules**
-
-- [ ] `lanekeep/shared/chain-package-allowlist.ts`: `COMPOSITION_ROOTS` for a new bootstrap file and a
-      `CHAIN_UI_MODULES` entry for the app module.
-- [ ] `lanekeep/shared/chain-ids.ts` (`CHAIN_IDS` and `CHAIN_FAMILIES`),
-      `lanekeep/shared/chain-terms.ts` (the family's words) and
-      `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`).
 
 **CI and tests**
 
-- [ ] `.bitrise/bitrise.yml`, `ci/pipelines.yml` and `tools/__tests__/bitrise-chains.test.sh`: the id
-      and its env in staging.
+- [ ] `.bitrise/bitrise.yml` and `ci/pipelines.yml`: the id and its env in staging.
+      `tools/__tests__/bitrise-chains.test.sh` expects every listed chain there, and pins the services
+      and RPC URLs for EVM only.
 - [ ] `.github/workflows/ci-pr-checks.yml` only if the package needs its own shard. Nightly coverage,
       the test shards and `e2e/tools/affected_flows.py` pick up `packages/chain-*` on their own.
-- [ ] The family's SDK in `CHAIN_SDK_OWNERS`
-      (`packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`), which fails until
-      every chain package owns one. A package that only declares types goes in
-      `TYPES_ONLY_CHAIN_PACKAGES` instead, which keeps it out of every `package.json`'s runtime
-      dependencies, and leaves that set when it gets its SDK.
+- [ ] A package that only declares types has no descriptor: it goes in `TYPES_ONLY_CHAIN_PACKAGES`
+      (`packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`), which keeps it
+      out of every `package.json`'s runtime dependencies, and leaves that set when it gets its SDK.
 - [ ] `src/__tests__/chain-module.contract.spec.ts` in the package, running
       `chainModuleContractTests`. With `without: []` it fails once for each registry the chain
       hasn't filled.

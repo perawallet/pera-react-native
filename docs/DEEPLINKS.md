@@ -125,7 +125,7 @@ Every link reaches `useDeepLink` with its source, and what it may do depends on 
 
 | Source                      | Policy                                                                                                                                    |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| OS, QR, paste               | Everything the parser reads. The OS delivers the schemes in `apps/mobile/app.config.builder.js` (iOS `scheme`, Android intent filter).    |
+| OS, QR, paste               | Everything the parser reads. The OS delivers the schemes in `apps/mobile/url-schemes.js` (iOS `scheme`, Android intent filter).           |
 | In-app browser page         | `packages/deeplinks/src/page-initiated-policy.ts`: value-bearing types only from the trusted Discover origin's top frame; others refused. |
 | Push notification or banner | `packages/deeplinks/src/notification-policy.ts`: navigation-only types.                                                                   |
 
@@ -170,6 +170,6 @@ chain capability is off, whatever its source.
 4. `chain=` accepts each network's `caip2` from the chain descriptor, so Pera links reach the new
    chain with no parser change. Classify any new `DeeplinkType` in the notification, page and
    capability policy records; each is exhaustive, so an unclassified type fails to compile.
-5. To receive the scheme from other apps, add it to `scheme` and the Android intent filter in
-   `apps/mobile/app.config.builder.js`, and to the identity checks in
-   `apps/mobile/scripts/verify-*-identity.mjs`.
+5. To receive the scheme from other apps, add it to `uriSchemes` in the chain package's
+   `chain-package.cjs`, or to `apps/mobile/url-schemes.js` when it isn't a chain's. The app config and
+   both identity checks read that list.
