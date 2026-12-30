@@ -26,7 +26,9 @@ import {
     setupTestDatabase,
     teardownTestDatabase,
 } from '@test-utils/database-setup'
+import { assignGroupID } from 'algosdk'
 import {
+    buildKeyRegistrationTransaction,
     buildPaymentTransaction,
     buildTransactionSignRequest,
     drainPendingSignRequests,
@@ -104,6 +106,55 @@ describe('Flow: signing review safety warnings', () => {
         })
         renderSignReview(request)
         await expectWarningPanel()
+    })
+
+    it('surfaces the warning panel for a key registration fee above 2 ALGO', async () => {
+        const { request } = buildTransactionSignRequest({
+            txs: [buildKeyRegistrationTransaction({ fee: 2_000_001n })],
+        })
+        renderSignReview(request)
+        await expectWarningPanel()
+    })
+
+    it('shows no warning panel for a key registration fee of 2 ALGO', async () => {
+        const { request } = buildTransactionSignRequest({
+            txs: [buildKeyRegistrationTransaction({ fee: 2_000_000n })],
+        })
+        renderSignReview(request)
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('signing-confirm-slide')).toBeTruthy()
+            },
+            { timeout: 10_000 },
+        )
+        expect(screen.queryByText('transactions.warning.title')).toBeNull()
+    })
+
+    it('surfaces the warning panel in the list when one group holds a key registration above 2 ALGO', async () => {
+        const { request } = buildTransactionSignRequest({
+            txs: [
+                ...assignGroupID([
+                    buildPaymentTransaction(),
+                    buildPaymentTransaction({ amount: 2n }),
+                ]),
+                ...assignGroupID([
+                    buildKeyRegistrationTransaction({ fee: 2_000_001n }),
+                    buildPaymentTransaction({ amount: 3n }),
+                ]),
+            ],
+        })
+        renderSignReview(request)
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('signing_warnings_button'),
+                ).toBeTruthy()
+            },
+            { timeout: 10_000 },
+        )
+        expect(
+            screen.getByText('transactions.warning.title_cta_group'),
+        ).toBeTruthy()
     })
 
     it('surfaces the warning panel for a rekey transaction', async () => {

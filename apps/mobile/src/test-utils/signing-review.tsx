@@ -235,6 +235,18 @@ export const buildApplicationCallTransaction = ({
         },
     })
 
+export const buildKeyRegistrationTransaction = ({
+    fee = 1000n,
+}: {
+    fee?: bigint
+} = {}): Transaction =>
+    new Transaction({
+        type: TransactionType.keyreg,
+        sender: Address.fromString(REVIEW_SIGNER_ADDRESS),
+        suggestedParams: { ...BASE_TX_PARAMS, fee },
+        keyregParams: {},
+    })
+
 type CallbackSpies = {
     approve: ReturnType<typeof vi.fn>
     reject: ReturnType<typeof vi.fn>

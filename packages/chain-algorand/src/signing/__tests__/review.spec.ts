@@ -502,6 +502,32 @@ describe('algorandReviewerAdapter review parts', () => {
         },
     )
 
+    it.each([
+        [2_000_001n, true],
+        [5_500_000n, true],
+        [5_500_001n, false],
+    ])(
+        'auto-approves a local key registration paying %i µAlgo: %s',
+        async (fee, isAutoApproved) => {
+            const keyreg = transaction({
+                type: TransactionType.keyreg,
+                sender: WALLET,
+                keyregParams: {},
+                suggestedParams: {
+                    ...TEST_SUGGESTED_PARAMS,
+                    fee,
+                    flatFee: true,
+                },
+            })
+
+            const analysis = await review(transactionsGroup([keyreg]))
+
+            expect(
+                algorandReviewerAdapter.policy.autoApproveLocal(analysis),
+            ).toBe(isAutoApproved)
+        },
+    )
+
     // An inbox claim pools its fee onto one app call: its own outer legs plus
     // each inner transaction, all priced from the node's min fee.
     it.each([
