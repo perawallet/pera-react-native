@@ -36,6 +36,8 @@ export const WatchAccountScreen = () => {
         isNameResolved,
         isNameResolving,
         resolvedName,
+        isVerifyingName,
+        isNameLookupFailed,
         handleAddressChange,
         handleWatchAccount,
         descriptionKey,
@@ -52,6 +54,7 @@ export const WatchAccountScreen = () => {
         if (address.length > 0 && isDuplicateAddress) {
             return t('onboarding.watch_account.duplicate_address')
         }
+        if (isNameLookupFailed) return t('address_entry.name_lookup_failed')
         return showInvalidError ? t(invalidAddressKey) : undefined
     }
     const errorMessage = errorMessageOf()
@@ -65,6 +68,7 @@ export const WatchAccountScreen = () => {
                     title={t('onboarding.watch_account.watch_button')}
                     onPress={handleWatchAccount}
                     isDisabled={!isValidAddress || isDuplicateAddress}
+                    isLoading={isVerifyingName}
                 />
             }
         >
