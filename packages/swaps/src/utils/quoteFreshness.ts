@@ -13,6 +13,10 @@
 import type { Decimal } from 'decimal.js'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { SwapQuote } from '../models'
+import {
+    isPriceImpactWarningCovered,
+    priceImpactWarningOf,
+} from './priceImpact'
 import { chargesHigherFee } from './swapFees'
 import { pickBestByAmountOut } from './swapQuoteHelpers'
 
@@ -40,16 +44,22 @@ const floorOf = (quote: SwapQuote): Decimal =>
 
 /**
  * A fresh offer the user didn't confirm may run only when it is the same
- * provider's, its guaranteed floor is no lower than the confirmed one and it
- * charges no higher Pera or provider fee. An offer with no minimum guarantees
- * nothing, so it can't replace one that had it.
+ * provider's, its guaranteed floor is no lower than the confirmed one, it
+ * charges no higher Pera or provider fee and it needs no price impact
+ * confirmation the confirmed one didn't already get. An offer with no minimum
+ * guarantees nothing, so it can't replace one that had it.
  */
 export const pickRefreshedQuote = (
     confirmed: SwapQuote,
     offers: readonly SwapQuote[],
+    highImpactThresholdPercent: number,
     nowMs: number = Date.now(),
-): Nullable<SwapQuote> =>
-    pickBestByAmountOut(
+): Nullable<SwapQuote> => {
+    const confirmedWarning = priceImpactWarningOf(
+        confirmed,
+        highImpactThresholdPercent,
+    )
+    return pickBestByAmountOut(
         offers.filter(
             offer =>
                 offer.provider === confirmed.provider &&
@@ -57,6 +67,11 @@ export const pickRefreshedQuote = (
                 (offer.minimumAmountOut !== null ||
                     confirmed.minimumAmountOut === null) &&
                 floorOf(offer).gte(floorOf(confirmed)) &&
-                !chargesHigherFee(confirmed, offer),
+                !chargesHigherFee(confirmed, offer) &&
+                isPriceImpactWarningCovered(
+                    confirmedWarning,
+                    priceImpactWarningOf(offer, highImpactThresholdPercent),
+                ),
         ),
     )
+}

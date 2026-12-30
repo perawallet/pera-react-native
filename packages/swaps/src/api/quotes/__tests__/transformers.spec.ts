@@ -127,7 +127,7 @@ describe('transformSwapQuote', () => {
             routerOffer({
                 destination_amount_expected: '1200000',
                 expires_at: '2026-10-01T10:00:00Z',
-                extras: { price_impact: '0.42' },
+                extras: { price_impact: '0.0042' },
             }),
             request,
             swapAssetRefOf,

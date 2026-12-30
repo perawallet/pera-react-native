@@ -10,9 +10,7 @@
  limitations under the License
  */
 
-import type { SwapQuote } from '@perawallet/wallet-core-swaps'
-
-export const hasHighPriceImpact = (
-    { priceImpact }: Pick<SwapQuote, 'priceImpact'>,
-    thresholdPercent: number,
-): boolean => priceImpact?.greaterThanOrEqualTo(thresholdPercent) ?? false
+export {
+    SwapPriceImpactAcknowledgement,
+    type SwapPriceImpactAcknowledgementProps,
+} from './SwapPriceImpactAcknowledgement'

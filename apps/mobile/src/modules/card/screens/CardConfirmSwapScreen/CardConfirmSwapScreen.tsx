@@ -16,7 +16,7 @@ import { AssetIcon } from '@components/AssetIcon'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { LoadingView } from '@components/LoadingView'
 import { useLanguage } from '@hooks/useLanguage'
-import { SwapQuoteError } from '@modules/swap'
+import { SwapPriceImpactAcknowledgement, SwapQuoteError } from '@modules/swap'
 import { CardStepRow } from '../../components/CardStepRow'
 import { useCardConfirmSwapScreen } from './useCardConfirmSwapScreen'
 import { useStyles } from './styles'
@@ -37,7 +37,9 @@ export const CardConfirmSwapScreen = () => {
         priceDisplay,
         slippageDisplay,
         priceImpactDisplay,
-        isPriceImpactHigh,
+        priceImpactWarning,
+        isPriceImpactAcknowledged,
+        togglePriceImpactAcknowledgement,
         minimumReceivedDisplay,
         exchangeFeeDisplay,
         peraFeeDisplay,
@@ -201,15 +203,16 @@ export const CardConfirmSwapScreen = () => {
                 />
             )}
 
-            {isPriceImpactHigh && (
-                <PWView
-                    style={styles.warningBanner}
+            {priceImpactWarning && !canRetryDeposit && (
+                <SwapPriceImpactAcknowledgement
+                    warning={priceImpactWarning}
+                    isAcknowledged={isPriceImpactAcknowledged}
+                    onToggle={togglePriceImpactAcknowledgement}
+                    isDisabled={isConfirming}
                     testID='card-confirm-swap-warning'
-                >
-                    <PWText style={styles.warningText}>
-                        {t('swap.quote.high_price_impact_warning')}
-                    </PWText>
-                </PWView>
+                    checkboxTestID='card-confirm-swap-price-impact-acknowledge'
+                    style={styles.priceImpact}
+                />
             )}
 
             <PWText

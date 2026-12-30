@@ -168,7 +168,7 @@ export interface SwapQuote {
     amountInUsdValue: Nullable<string>
     amountOutUsdValue: Nullable<string>
     fees: SwapFee[]
-    /** Percent. */
+    /** Percent; negative is a better price. Null when the router sends none, which is not zero. */
     priceImpact: Nullable<Decimal>
     /** Epoch ms; null when the router gives no expiry. */
     expiresAt: Nullable<number>

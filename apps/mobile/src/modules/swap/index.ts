@@ -22,6 +22,10 @@ export {
     type SwapQuoteErrorProps,
 } from './components/SwapForm/SwapQuoteError'
 export { formatSwapFee, formatSwapSlippage } from './utils/formatSwapFee'
-export { hasHighPriceImpact } from './utils/priceImpact'
+export {
+    SwapPriceImpactAcknowledgement,
+    type SwapPriceImpactAcknowledgementProps,
+} from './components/SwapPriceImpactAcknowledgement'
+export { usePriceImpactAcknowledgement } from './hooks/usePriceImpactAcknowledgement'
 export { staleQuoteBodyKey } from './utils/staleQuoteBodyKey'
 export type { SwapScreenParams } from './routes/types'
