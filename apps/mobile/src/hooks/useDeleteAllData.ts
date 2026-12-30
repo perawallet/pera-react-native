@@ -323,7 +323,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         }
 
         // 11. After the stores, or a read started while they still held the
-        // accounts could save them again. Empty every table in place; never
+        // accounts could save them again. Empty the tables in place; never
         // close + delete + reopen. Tearing the connection down while the sync
         // service has a statement in flight frees the sqlite3 handle under it
         // and SIGSEGVs libexpo-sqlite.so.
