@@ -454,6 +454,19 @@ describe('useAddParticipantContent', () => {
         })
     })
 
+    it('checks a search result whose name is empty rather than treating it as a plain address', async () => {
+        multisigCheckState.data = { isMultisig: false }
+        mockVerifyNameAddress.mockResolvedValue('mismatch')
+        const { result } = renderContent()
+
+        await pick(result, EXTERNAL_ADDR, '')
+
+        expect(mockVerifyNameAddress).toHaveBeenCalledWith(
+            expect.objectContaining({ name: '', address: EXTERNAL_ADDR }),
+        )
+        expect(mockResolve).not.toHaveBeenCalled()
+    })
+
     it('reports the check while it runs', async () => {
         const answer = heldVerdict()
         const { result } = renderContent()

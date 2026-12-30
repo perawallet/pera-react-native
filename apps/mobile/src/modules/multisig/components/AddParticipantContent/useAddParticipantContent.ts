@@ -220,7 +220,8 @@ export const useAddParticipantContent = ({
         (address: string, nfdName?: string) => {
             setPendingPick(undefined)
             // A name's address is the backend's word until the chain agrees.
-            if (nfdName) {
+            // An empty name is still a search result, so it's checked too.
+            if (nfdName !== undefined) {
                 void verifyName(nfdName, address).then(isVerified => {
                     if (isVerified) selectAddress(address, nfdName)
                 })

@@ -206,6 +206,21 @@ describe('useNameResolutionQuery', () => {
         expect(hook.current.isLoading).toBe(false)
     })
 
+    it('reports a failed search when the only answer is for another name', async () => {
+        mockFetchNameSearch.mockImplementation(({ scope }) =>
+            scope.chainId === 'algorand'
+                ? Promise.resolve([result('a.ethx', 'OTHER')])
+                : Promise.reject(new Error('down')),
+        )
+
+        const { result: hook } = renderHook(
+            () => useNameResolutionQuery([ALGORAND, ETHEREUM], 'a.eth'),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(hook.current.isError).toBe(true))
+    })
+
     it('reports no failure when another scope answered', async () => {
         mockFetchNameSearch.mockImplementation(({ scope }) =>
             scope.chainId === 'ethereum'

@@ -23,7 +23,7 @@ export type UseNameResolutionQueryResult = {
     isLoading: boolean
     /** The scope `data` was searched on. */
     scope: Optional<ChainScope>
-    /** No result, and a search failed or is paused offline. */
+    /** No result for the asked name, and a search failed or is paused offline. */
     isError: boolean
 }
 
@@ -58,9 +58,10 @@ export const useNameResolutionQuery = (
     const matches = scopes.flatMap((scope, index) =>
         (results[index].data ?? []).map(data => ({ scope, data })),
     )
-    const match =
-        matches.find(({ scope, data }) => isSameName(scope, data.name, name)) ??
-        matches.at(0)
+    const exactMatch = matches.find(({ scope, data }) =>
+        isSameName(scope, data.name, name),
+    )
+    const match = exactMatch ?? matches.at(0)
 
     return {
         data: match?.data,
@@ -68,7 +69,7 @@ export const useNameResolutionQuery = (
         isLoading: results.some(query => query.isLoading),
         isError:
             isEnabled &&
-            !match &&
+            !exactMatch &&
             results.some(
                 query => query.isError || query.fetchStatus === 'paused',
             ),
