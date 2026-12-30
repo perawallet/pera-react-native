@@ -66,11 +66,12 @@ export const ContactAddressFields = ({
             confirmReplacement: onConfirmReplacement,
             cancelReplacement: onCancelReplacement,
         })
-    const inputError = isNameLookupFailed
-        ? t('address_entry.name_lookup_failed')
-        : isInputInvalid
-          ? t('contacts.edit_contact.invalid_address')
-          : undefined
+    let inputError: Optional<string>
+    if (isNameLookupFailed) {
+        inputError = t('address_entry.name_lookup_failed')
+    } else if (isInputInvalid) {
+        inputError = t('contacts.edit_contact.invalid_address')
+    }
 
     return (
         <PWView style={styles.container}>

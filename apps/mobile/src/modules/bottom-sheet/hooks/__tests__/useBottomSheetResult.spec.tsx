@@ -78,9 +78,7 @@ describe('useBottomSheetResult', () => {
     })
 
     it('isOpen() turns false once the sheet is dismissed, before it unmounts', () => {
-        void useBottomSheetStore
-            .getState()
-            .request({ id: 'x', contents: 'A' })
+        void useBottomSheetStore.getState().request({ id: 'x', contents: 'A' })
         const wrapper = ({ children }: { children: React.ReactNode }) => (
             <BottomSheetIdContext.Provider value='x'>
                 {children}

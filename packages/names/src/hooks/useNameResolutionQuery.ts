@@ -59,9 +59,8 @@ export const useNameResolutionQuery = (
         (results[index].data ?? []).map(data => ({ scope, data })),
     )
     const match =
-        matches.find(({ scope, data }) =>
-            isSameName(scope, data.name, name),
-        ) ?? matches.at(0)
+        matches.find(({ scope, data }) => isSameName(scope, data.name, name)) ??
+        matches.at(0)
 
     return {
         data: match?.data,

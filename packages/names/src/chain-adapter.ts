@@ -58,7 +58,11 @@ export const nameServiceOf = (scope: ChainScope): NameServiceId =>
     nameServiceAdapterFor(scope).service
 
 /** Whether two spellings name the same thing to the scope's service. A name it refuses matches nothing. */
-export const isSameName = (scope: ChainScope, a: string, b: string): boolean => {
+export const isSameName = (
+    scope: ChainScope,
+    a: string,
+    b: string,
+): boolean => {
     const { normalizeName } = nameServiceAdapterFor(scope)
     if (!normalizeName) return a.toLowerCase() === b.toLowerCase()
     const normalized = normalizeName(a)

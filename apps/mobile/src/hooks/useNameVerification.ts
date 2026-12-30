@@ -12,10 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import {
-    nameServiceOf,
-    verifyNameAddress,
-} from '@perawallet/wallet-core-names'
+import { nameServiceOf, verifyNameAddress } from '@perawallet/wallet-core-names'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { bottomSheetNotifier } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
