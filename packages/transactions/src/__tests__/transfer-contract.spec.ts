@@ -11,6 +11,7 @@
  */
 
 import { Decimal } from 'decimal.js'
+import { describe } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { AssetRef } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -19,12 +20,17 @@ import {
     FIXTURE_TOKEN_ID,
     fixtureScope,
 } from '@perawallet/wallet-core-chain-fixture/chain'
+import { omitOptional } from '@perawallet/wallet-core-chain-fixture/complete'
 import {
     clearFixtureBalances,
     fixtureTransferAdapter,
     seedFixtureBalance,
 } from '@perawallet/wallet-core-chain-fixture/transactions'
-import { transferContractTests } from './transfer-contract'
+import type { TransferChainAdapter } from '../transfer-adapter'
+import {
+    transferContractTests,
+    type TransferContractFixtures,
+} from './transfer-contract'
 
 const NATIVE: AssetRef = {
     chainId: FIXTURE_CHAIN_ID,
@@ -51,7 +57,7 @@ const nativeTransfer = {
     amount: new Decimal(5),
 } as const
 
-transferContractTests(() => fixtureTransferAdapter, {
+const fixtures: TransferContractFixtures = {
     context: { scope: fixtureScope() },
     nativeTransfer,
     tokenTransfer: {
@@ -74,4 +80,33 @@ transferContractTests(() => fixtureTransferAdapter, {
         clearFixtureBalances()
         seedFixtureBalance(ALICE, FIXTURE_NATIVE_ASSET_ID, BALANCE)
     },
+}
+
+transferContractTests(() => fixtureTransferAdapter, fixtures)
+
+describe('a chain that holds nothing back', () => {
+    transferContractTests(
+        () => ({
+            ...omitOptional<TransferChainAdapter>(
+                fixtureTransferAdapter,
+                'recipientWarning',
+                'holdingReserve',
+                'buildReplacement',
+                'findBlockingGap',
+                'buildGapFill',
+                'listApprovals',
+                'addressPoisoning',
+            ),
+            spendableBalance: async input => {
+                const { balance, max, reserved } =
+                    await fixtureTransferAdapter.spendableBalance(input)
+                return { balance, max, reserved }
+            },
+        }),
+        {
+            ...fixtures,
+            spendable: { ...fixtures.spendable, hasReserve: false },
+            supportsReplacement: false,
+        },
+    )
 })
