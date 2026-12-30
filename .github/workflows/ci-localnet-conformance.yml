@@ -21,6 +21,7 @@ on:
     pull_request:
         paths:
             - 'conformance/**'
+            - 'packages/conformance-core/**'
             - 'packages/signing/**'
             - 'packages/kms/**'
             # The send-flow and history param types and page constants the
