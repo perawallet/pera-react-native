@@ -14,7 +14,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { BIOMETRIC_BLOB_VERSION } from './constants'
 
 // The stored blob's framing has exactly one writer and one reader here, so a
-// version change to it cannot half-land across the hook and the legacy
+// version change to it cannot half-land across the controller and the legacy
 // migration that also has to produce a blob the reconcile will accept.
 
 export const encodeBiometricBlob = (blob: string): Uint8Array => {
