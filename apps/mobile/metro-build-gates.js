@@ -164,7 +164,7 @@ const isUpgradeCheckBuild = ({
 // Packages only specs may load. Metro maps every `@perawallet/wallet-core-*` to
 // its source whether the app lists it or not, so leaving one out of the
 // manifests doesn't keep it out of a bundle.
-const TEST_ONLY_PACKAGES = ['chain-fixture']
+const TEST_ONLY_PACKAGES = ['chain-fixture', 'conformance-core']
 
 /**
  * @param {string} filePath a resolved module path
