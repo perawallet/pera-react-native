@@ -22,7 +22,11 @@ import type {
     LocalAccount,
 } from './accounts'
 import type { ChainEnabledBy, HdIndex } from './credentials'
-import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
+import type {
+    BaseStoreState,
+    Nullable,
+    Optional,
+} from '@perawallet/wallet-core-shared'
 import type { ChainScopeKey } from '@perawallet/wallet-core-chain-contract'
 import type { ClaimOwner } from '../key-claims'
 
@@ -36,6 +40,12 @@ export * from './ledger-selectable-account'
 export type RecordedAuthorities = Partial<
     Record<ChainScopeKey, Record<string, string>>
 >
+
+export type StagedAuthorities = {
+    scoped: RecordedAuthorities
+    /** Address to authority, from a payload that predates the per-network map. */
+    unscoped: Record<string, string>
+}
 
 export type EnableChainOptions = {
     /** A hardware account's address on the chain, read from its device; required for hardware custody. */
@@ -154,35 +164,13 @@ export type AccountsState = BaseStoreState & {
     launchAccountMode: LaunchAccountMode
     /** Only meaningful under `LaunchAccountModes.specific`; null otherwise. */
     launchAccountId: Nullable<string>
-    /**
-     * Authorities observed outside a sync: a pre-upgrade payload's record
-     * fields, discovery, a Ledger read. The chain-state slice is memory-only, so
-     * this is their durable copy until a sync writes the scope's row.
-     */
-    authorities: RecordedAuthorities
-    /**
-     * Authorities from a payload that predates the per-network map, whose scope
-     * is the selected network of the chain their address is held on. Hydration
-     * resolves them into `authorities`.
-     */
-    unscopedAuthorities: Record<string, string>
+    /** Authorities a pre-v8 payload held, until boot moves them to the database. */
+    stagedAuthorities: Optional<StagedAuthorities>
     /**
      * Removal time of each removed address, keyed by `addressKeyOf`, in epoch
      * ms: a dApp grant of that address made at or before it is revoked.
      */
     connectionRevokedThrough: Record<string, number>
-    /** Records authorities, replacing any held for the same scope and address. */
-    recordAuthorities: (incoming: RecordedAuthorities) => void
-    /** Replaces both authority maps; hydration's reconciliation. */
-    settleAuthorities: (
-        authorities: RecordedAuthorities,
-        unscopedAuthorities?: Record<string, string>,
-    ) => void
-    /** Drops `address`'s authorities, except on `heldChainIds`, where another account holds it. */
-    forgetAuthorities: (
-        address: string,
-        heldChainIds?: readonly ChainId[],
-    ) => void
     getSelectedAccount: () => Nullable<WalletAccount>
     setAccounts: (
         accounts: WalletAccount[],
@@ -367,7 +355,7 @@ export type AccountsState = BaseStoreState & {
         sourceAddress: string,
         addresses: string[],
         scope: ChainScope,
-    ) => number
+    ) => Promise<number>
     /**
      * Replace the watch account `id` with a hardware account bound to
      * `hardwareDetails`, preserving its id, name and chain addresses;

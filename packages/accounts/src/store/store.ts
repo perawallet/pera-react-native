@@ -25,6 +25,7 @@ import {
     type LaunchAccountMode,
     type PreservedAccountRecord,
     type RecordedAuthorities,
+    type StagedAuthorities,
     type WalletAccount,
 } from '../models'
 import {
@@ -110,7 +111,11 @@ import {
     type ProbedHdIndex,
 } from '../hd-walk'
 import { isKeyClaimed, isKeyClaimedByOthers, trackWalk } from '../key-claims'
-import { useAccountChainStateStore } from './accountChainState'
+import {
+    stageAuthorities,
+    type AuthorityMaps,
+} from './accounts-store.v8.migration'
+import { recordAuthorities } from './recordAuthority'
 import { useAccountRemovalTombstoneStore } from './removalTombstones'
 import {
     isHardwareWalletAccount,
@@ -126,7 +131,7 @@ export const ACCOUNTS_STORE_NAME = STORE_NAME
 // to conformance/src/suites/store-migration/fixtures.ts. Bumping this adds the
 // payload the new version writes, and pera/store-migration-fixtures fails
 // lint without it.
-const STORE_VERSION = 7
+const STORE_VERSION = 8
 
 type PersistedAccountsState = Pick<
     AccountsState,
@@ -136,12 +141,18 @@ type PersistedAccountsState = Pick<
     | 'manualAccountOrder'
     | 'launchAccountMode'
     | 'launchAccountId'
-    | 'authorities'
-    | 'unscopedAuthorities'
 > &
     Partial<
-        Pick<AccountsState, 'connectionRevokedThrough' | 'preservedRecords'>
+        Pick<
+            AccountsState,
+            | 'connectionRevokedThrough'
+            | 'preservedRecords'
+            | 'stagedAuthorities'
+        >
     >
+
+/** A v5-v7 payload, or an older one once its records are decoded. */
+type PreV8AccountsState = PersistedAccountsState & AuthorityMaps
 
 type PersistedRecord = Record<string, unknown> & {
     id?: unknown
@@ -151,13 +162,12 @@ type PersistedRecord = Record<string, unknown> & {
 type PersistedEntry = Maybe<PersistedRecord>
 
 /** State as v0-v4 persisted it: records carried the legacy fields, and selection was keyed by address. */
-type LegacyPersistedState = Partial<
-    Omit<PersistedAccountsState, 'accounts'>
-> & {
-    accounts?: PersistedEntry[]
-    selectedAccountAddress?: Nullable<string>
-    launchAccountAddress?: Nullable<string>
-}
+type LegacyPersistedState = Partial<Omit<PersistedAccountsState, 'accounts'>> &
+    AuthorityMaps & {
+        accounts?: PersistedEntry[]
+        selectedAccountAddress?: Nullable<string>
+        launchAccountAddress?: Nullable<string>
+    }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null
@@ -208,10 +218,7 @@ type MigratedRecord = {
     account: WalletAccount
 }
 
-type LiftedAuthorities = Pick<
-    PersistedAccountsState,
-    'authorities' | 'unscopedAuthorities'
->
+type LiftedAuthorities = Required<AuthorityMaps>
 
 /**
  * Files the authority each chain decodes from `raw` under the address the
@@ -351,21 +358,12 @@ const mergeAuthorities = (
     return merged
 }
 
-const withoutAddress = <V>(
-    entries: Record<string, V>,
-    address: string,
-): Record<string, V> => {
-    if (!(address in entries)) return entries
-    const { [address]: _removed, ...rest } = entries
-    return rest
-}
-
 // Before v5 every record decodes through the registered chain adapters, so
 // this runs only after they register (`rehydrateAccountsStore`).
 const migrateToV5 = (
     persistedState: unknown,
     version: number,
-): PersistedAccountsState => {
+): PreV8AccountsState => {
     const state = (persistedState ?? {}) as LegacyPersistedState
     const lifted: LiftedAuthorities = {
         authorities: {},
@@ -440,12 +438,12 @@ const nameUnnamedAccounts = (
     )
 
 /**
- * Each record keeps only its custody and chain entries, the authority it
- * carried before v4 moving into the authority maps. A record no chain decodes
+ * Each record keeps only its custody and chain entries. A record no chain decodes
  * intact, or that decodes only as a downgrade, is kept as persisted in
  * `preservedRecords` rather than dropped. Selection moves from addresses to account ids. Every
  * entry persisted before v6 is recorded as enabled at creation, and every
- * account persisted before v7 without a name gets the one it showed.
+ * account persisted before v7 without a name gets the one it showed. The
+ * authorities persisted or carried by records before v8 are staged for the database.
  */
 export const migrateAccountsState = (
     persistedState: unknown,
@@ -456,15 +454,14 @@ export const migrateAccountsState = (
     }
     const state =
         version >= 5
-            ? (persistedState as PersistedAccountsState)
+            ? (persistedState as PreV8AccountsState)
             : migrateToV5(persistedState, version)
-    const accounts = state.accounts ?? []
-    return {
+    const held = state.accounts ?? []
+    const stamped = version >= 6 ? held : held.map(stampPreRecordEntries)
+    return stageAuthorities({
         ...state,
-        accounts: nameUnnamedAccounts(
-            version >= 6 ? accounts : accounts.map(stampPreRecordEntries),
-        ),
-    }
+        accounts: version >= 7 ? held : nameUnnamedAccounts(stamped),
+    })
 }
 
 type ChainAddress = { chainId: ChainId; address: string }
@@ -1231,8 +1228,8 @@ const initialState = {
     manualAccountOrder: [] as string[],
     launchAccountMode: LaunchAccountModes.lastUsed as LaunchAccountMode,
     launchAccountId: null as Nullable<string>,
-    authorities: {} as RecordedAuthorities,
-    unscopedAuthorities: {} as Record<string, string>,
+    // Spelled out so `resetState` clears it.
+    stagedAuthorities: undefined as Optional<StagedAuthorities>,
     connectionRevokedThrough: {} as Record<string, number>,
     preservedRecords: [] as PreservedAccountRecord[],
 }
@@ -1897,88 +1894,35 @@ export const useAccountsStore: UseBoundStore<
             setManualAccountOrder: (order: string[]) => {
                 set({ manualAccountOrder: order })
             },
-            addDelegatedWatchAccounts: (
+            addDelegatedWatchAccounts: async (
                 sourceAddress: string,
                 addresses: string[],
                 scope: ChainScope,
             ) => {
-                if (addresses.length === 0) return 0
-
-                const current = get().accounts
                 const { chainId } = scope
-                const newAddresses = addresses.filter(
-                    address => !holdsAddressOn(current, address, chainId),
-                )
-                if (newAddresses.length === 0) return 0
+                const unheld = () =>
+                    addresses.filter(
+                        address =>
+                            !holdsAddressOn(get().accounts, address, chainId),
+                    )
+                const candidates = unheld()
+                if (candidates.length === 0) return 0
 
-                const watchAccounts = newAddresses.map(address =>
+                await recordAuthorities({
+                    [toScopeKey(scope)]: Object.fromEntries(
+                        candidates.map(address => [address, sourceAddress]),
+                    ),
+                })
+                // Filtered again: an account can arrive during the write.
+                const watchAccounts = unheld().map(address =>
                     buildAccount({
                         custody: { kind: 'watch' },
                         chainId,
                         chains: { [chainId]: { address } },
                     }),
                 )
-                const adapter = accountsChainAdapters.get(chainId)
-                const key = toScopeKey(scope)
-                useAccountChainStateStore.getState().fillAccountChainStates({
-                    [key]: Object.fromEntries(
-                        newAddresses.map(address => [
-                            address,
-                            adapter.toChainState({
-                                authorityAddress: sourceAddress,
-                            }),
-                        ]),
-                    ),
-                })
-
                 get().addAccounts(watchAccounts)
-                get().recordAuthorities({
-                    [key]: Object.fromEntries(
-                        newAddresses.map(address => [address, sourceAddress]),
-                    ),
-                })
                 return watchAccounts.length
-            },
-            recordAuthorities: (incoming: RecordedAuthorities) => {
-                set({
-                    authorities: mergeAuthorities(get().authorities, incoming),
-                })
-            },
-            settleAuthorities: (
-                authorities: RecordedAuthorities,
-                unscopedAuthorities: Record<string, string> = {},
-            ) => {
-                set({ authorities, unscopedAuthorities })
-            },
-            forgetAuthorities: (
-                address: string,
-                heldChainIds: readonly ChainId[] = [],
-            ) => {
-                const { authorities, unscopedAuthorities } = get()
-                const next: RecordedAuthorities = {}
-                let isChanged = address in unscopedAuthorities
-                for (const [key, entries] of Object.entries(authorities) as [
-                    keyof RecordedAuthorities,
-                    Record<string, string>,
-                ][]) {
-                    const kept = heldChainIds.some(id =>
-                        key.startsWith(`${id}/`),
-                    )
-                        ? entries
-                        : withoutAddress(entries, address)
-                    if (Object.keys(kept).length > 0) next[key] = kept
-                    isChanged ||= kept !== entries
-                }
-                // A write saves the whole store, over what another extension
-                // page may have just changed.
-                if (!isChanged) return
-                set({
-                    authorities: next,
-                    unscopedAuthorities: withoutAddress(
-                        unscopedAuthorities,
-                        address,
-                    ),
-                })
             },
             upgradeWatchAccountToHardware: (
                 id: string,
@@ -2066,8 +2010,7 @@ export const useAccountsStore: UseBoundStore<
                 manualAccountOrder: state.manualAccountOrder,
                 launchAccountMode: state.launchAccountMode,
                 launchAccountId: state.launchAccountId,
-                authorities: state.authorities,
-                unscopedAuthorities: state.unscopedAuthorities,
+                stagedAuthorities: state.stagedAuthorities,
                 connectionRevokedThrough: state.connectionRevokedThrough,
                 preservedRecords: state.preservedRecords,
             }),

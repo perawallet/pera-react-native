@@ -144,7 +144,7 @@ export const runMigrationLoop = async (
                     !isDelegatedAccount(existing, chainId) &&
                     account.authAddress !== null
                 ) {
-                    adapter.recordLegacyAuthority(account)
+                    await adapter.recordLegacyAuthority(account)
                 }
                 skip(account.address, 'skipped-existing-verified')
                 continue
@@ -211,7 +211,7 @@ export const runMigrationLoop = async (
                 // don't record the legacy authAddress themselves. Do it here so
                 // an account that delegates its signing is never presented as
                 // directly-signable before the first sync sees it.
-                adapter.recordLegacyAuthority(account)
+                await adapter.recordLegacyAuthority(account)
             }
             existingAddresses.add(addressOf(created))
             pendingMetadata.push({ created, legacy: account })

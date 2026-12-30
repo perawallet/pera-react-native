@@ -510,9 +510,20 @@ resolved by `removeKeyTree` before its first delete), the removed-account connec
 `deleteAccountKeys`. A key a `preservedRecords` entry names, or an ancestor of one, counts as held
 (`heldKeyIds`); the record is searched as text, never parsed.
 
-`hydrateAccountChainStates` settles the authorities the v5 lift left unscoped and writes the store each
-boot. A write that throws reports a `persisted-store` `run` under `accounts-store/settle-authorities`,
-`failed` / `write-failed`, and nothing otherwise. The next launch settles again.
+An authority lives in `account_chain_state`. One recorded before any sync read the account is a row
+with `is_synced = 0`, which no balance or sync read sees, and a sync replaces it. v8 moves the store's
+old authority maps there in two steps, because the store migrates before the database is open: the
+`migrate` puts them in `stagedAuthorities`, in the write that removes them, and
+`moveStagedAuthorities` inserts the rows at boot and clears the field once they are in. A row already
+there wins. An authority with no network gets the selected one, saved before the insert, so a launch
+that dies in between can't file it twice. An entry whose network or chain this build can't place
+stays staged. A move that throws reports a `persisted-store` `run` under
+`accounts-store/settle-authorities`, `failed` / `write-failed`, and nothing otherwise. The next launch
+moves them again.
+
+A recorded row is deleted at boot once no account holds its address. It is not among the tables a
+recovery rebuild keeps (see "SQLite recovery"), so a rebuilt database has no authority for an account
+until its next sync.
 
 `settleCardSession` runs right after it and decides which network the card tokens stored under the
 old ids belong to, which the v1 flag never said. The card store's escrow card names it, and failing

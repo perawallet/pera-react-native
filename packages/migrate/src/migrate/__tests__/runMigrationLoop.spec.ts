@@ -553,6 +553,48 @@ describe('runMigrationLoop', () => {
         expect(recordLegacyAuthority).toHaveBeenCalledWith(legacy)
     })
 
+    it.each([
+        ['a new import', []],
+        ['an account already held', [watchAccount('DELEGATED')]],
+    ])(
+        'does not finish %s before its authority is recorded',
+        async (_, held) => {
+            accountsStoreMock.accounts = held
+            const legacy = buildAccount({
+                address: 'DELEGATED',
+                type: 'rekeyed',
+                secretKey: readAbsent(),
+                authAddress: 'AUTH',
+            })
+            migrateLegacyAccount.mockResolvedValue(
+                migrated(watchAccount('DELEGATED')),
+            )
+            let finishRecording: () => void = () => {}
+            recordLegacyAuthority.mockReturnValue(
+                new Promise<void>(resolve => {
+                    finishRecording = resolve
+                }),
+            )
+            let isFinished = false
+
+            const running = runMigrationLoop({
+                ...buildDeps(),
+                accounts: [legacy],
+                hdSeeds: [],
+            }).then(() => {
+                isFinished = true
+            })
+            await vi.waitFor(() =>
+                expect(recordLegacyAuthority).toHaveBeenCalled(),
+            )
+            await new Promise(resolve => setTimeout(resolve))
+
+            expect(isFinished).toBe(false)
+            finishRecording()
+            await running
+        },
+    )
+
     it('leaves the authority alone when the import already carries it', async () => {
         const legacy = buildAccount({
             address: 'WATCHED',

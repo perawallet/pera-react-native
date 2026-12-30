@@ -22,7 +22,7 @@ import {
     isHardwareWalletAccount,
     isWatchAccount,
     type LedgerSelectableAccount,
-    recordAuthority,
+    recordAuthorities,
     addHardwareChainAccount,
     getAllAccounts,
     updateHardwareDetails,
@@ -58,6 +58,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     addressCodecs,
+    toScopeKey,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
@@ -602,10 +603,14 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             )
         }
         if (batch.length > 0) {
-            const scope = getSelectedScope(chainId)
-            for (const { address, authorityAddress } of authorities) {
-                recordAuthority(scope, address, authorityAddress)
-            }
+            await recordAuthorities({
+                [toScopeKey(getSelectedScope(chainId))]: Object.fromEntries(
+                    authorities.map(({ address, authorityAddress }) => [
+                        address,
+                        authorityAddress,
+                    ]),
+                ),
+            })
             addAccounts(batch)
         }
         accountFunnel.added('hardware', chainId, before)

@@ -466,7 +466,7 @@
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["report"] }] }
     },
     {
-      "files": ["packages/accounts/src/store/hydrateAccountChainStates.ts"],
+      "files": ["packages/accounts/src/store/moveStagedAuthorities.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportSettleAuthoritiesFailed"] }] }
     },
     {

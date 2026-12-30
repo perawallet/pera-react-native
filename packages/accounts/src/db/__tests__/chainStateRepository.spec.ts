@@ -27,6 +27,8 @@ import {
     getAccountChainStateRow,
     getAllAccountChainStateRows,
     deleteAccountChainState,
+    insertRecordedChainStates,
+    deleteRecordedChainStates,
 } from '../chainStateRepository'
 
 const MAINNET_SCOPE = {
@@ -240,5 +242,156 @@ describe('account chain state repository', () => {
                 scope: MAINNET_SCOPE,
             }),
         ).toBeDefined()
+    })
+
+    describe('recorded states', () => {
+        const recorded = (authority: string) => ({
+            accountAddress: 'ADDR1',
+            scope: MAINNET_SCOPE,
+            chainData: algorandState({ authAddress: authority }),
+        })
+
+        const storedRows = async () =>
+            (await getAllAccountChainStateRows({ db })).map(row => ({
+                address: row.accountAddress,
+                authAddress:
+                    'authAddress' in row.chainData
+                        ? row.chainData.authAddress
+                        : undefined,
+                balance: row.nativeBalance.toString(),
+                isSynced: row.isSynced,
+            }))
+
+        const record = (authority: string, shouldReplaceRecorded = true) =>
+            insertRecordedChainStates({
+                db,
+                states: [recorded(authority)],
+                shouldReplaceRecorded,
+            })
+
+        const sync = (authority: string) =>
+            upsertAccountChainState({
+                db,
+                accountAddress: 'ADDR1',
+                scope: MAINNET_SCOPE,
+                nativeBalance: new Decimal(7),
+                chainData: algorandState({ authAddress: authority }),
+            })
+
+        it('stores an unsynced row with a zero placeholder balance', async () => {
+            await record('A')
+
+            expect(await storedRows()).toEqual([
+                {
+                    address: 'ADDR1',
+                    authAddress: 'A',
+                    balance: '0',
+                    isSynced: false,
+                },
+            ])
+        })
+
+        it('stays unseen by a read of the synced row', async () => {
+            await record('A')
+
+            expect(
+                await getAccountChainStateRow({
+                    db,
+                    accountAddress: 'ADDR1',
+                    scope: MAINNET_SCOPE,
+                }),
+            ).toBeUndefined()
+        })
+
+        it('replaces an older record', async () => {
+            await record('A')
+
+            await record('B')
+
+            expect((await storedRows())[0].authAddress).toBe('B')
+        })
+
+        it('keeps the older record when asked not to replace it', async () => {
+            await record('A')
+
+            await record('B', false)
+
+            expect((await storedRows())[0].authAddress).toBe('A')
+        })
+
+        it.each([true, false])(
+            'never overwrites a synced row, replacing recorded: %s',
+            async shouldReplaceRecorded => {
+                await sync('SYNCED')
+
+                await record('B', shouldReplaceRecorded)
+
+                expect(await storedRows()).toEqual([
+                    {
+                        address: 'ADDR1',
+                        authAddress: 'SYNCED',
+                        balance: '7',
+                        isSynced: true,
+                    },
+                ])
+            },
+        )
+
+        it('is replaced by a sync, which marks the row synced', async () => {
+            await record('A')
+
+            await sync('SYNCED')
+
+            expect(await storedRows()).toEqual([
+                {
+                    address: 'ADDR1',
+                    authAddress: 'SYNCED',
+                    balance: '7',
+                    isSynced: true,
+                },
+            ])
+        })
+
+        it('writes more states than one statement holds', async () => {
+            const states = Array.from({ length: 450 }, (_, index) => ({
+                ...recorded('A'),
+                accountAddress: `ADDR${index}`,
+            }))
+
+            await insertRecordedChainStates({
+                db,
+                states,
+                shouldReplaceRecorded: true,
+            })
+
+            expect(await getAllAccountChainStateRows({ db })).toHaveLength(450)
+        })
+
+        it('deletes recorded rows of the given accounts, never a synced one', async () => {
+            await sync('SYNCED')
+            await insertRecordedChainStates({
+                db,
+                states: [
+                    { ...recorded('A'), scope: TESTNET_SCOPE },
+                    { ...recorded('A'), accountAddress: 'ADDR2' },
+                ],
+                shouldReplaceRecorded: true,
+            })
+
+            await deleteRecordedChainStates({
+                db,
+                accountAddresses: ['ADDR1'],
+            })
+
+            expect(
+                (await getAllAccountChainStateRows({ db })).map(row => [
+                    row.accountAddress,
+                    row.network,
+                ]),
+            ).toEqual([
+                ['ADDR1', toScopeKey(MAINNET_SCOPE)],
+                ['ADDR2', toScopeKey(MAINNET_SCOPE)],
+            ])
+        })
     })
 })

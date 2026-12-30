@@ -550,7 +550,7 @@ describe('useAccountsStore', () => {
 
     describe('addDelegatedWatchAccounts', () => {
         test('appends watch accounts holding just the address, and records the source as their authority on the scanned network', async () => {
-            const added = useAccountsStore
+            const added = await useAccountsStore
                 .getState()
                 .addDelegatedWatchAccounts('SRC', ['R1'], TESTNET_SCOPE)
 
@@ -568,15 +568,12 @@ describe('useAccountsStore', () => {
             const { authorityOf } = await import('../../credentials/accessors')
             expect(authorityOf(r1, TESTNET_SCOPE)).toBe('SRC')
             expect(authorityOf(r1, MAINNET_SCOPE)).toBeNull()
-            expect(useAccountsStore.getState().authorities).toEqual({
-                [toScopeKey(TESTNET_SCOPE)]: { R1: 'SRC' },
-            })
         })
 
-        test('skips addresses already held', () => {
+        test('skips addresses already held', async () => {
             useAccountsStore.getState().setAccounts([account('local', 'R1')])
 
-            expect(
+            await expect(
                 useAccountsStore
                     .getState()
                     .addDelegatedWatchAccounts(
@@ -584,8 +581,20 @@ describe('useAccountsStore', () => {
                         ['R1', 'R2'],
                         TESTNET_SCOPE,
                     ),
-            ).toBe(1)
+            ).resolves.toBe(1)
             expect(useAccountsStore.getState().accounts).toHaveLength(2)
+        })
+
+        test('skips an address added while its authority is being recorded', async () => {
+            const adding = useAccountsStore
+                .getState()
+                .addDelegatedWatchAccounts('SRC', ['R1', 'R2'], TESTNET_SCOPE)
+            useAccountsStore.getState().addAccounts([account('local', 'R1')])
+
+            await expect(adding).resolves.toBe(1)
+            expect(
+                useAccountsStore.getState().accounts.map(a => a.custody.kind),
+            ).toEqual(['local', 'watch'])
         })
     })
 
@@ -891,10 +900,12 @@ describe('useAccountsStore', () => {
             manualAccountOrder: ['w', 'a', 'h'],
             launchAccountMode: 'specific',
             launchAccountId: 'a',
-            authorities: {
-                [toScopeKey(MAINNET_SCOPE)]: { 'H-ADDR': 'AUTH' },
+            stagedAuthorities: {
+                scoped: {
+                    [toScopeKey(MAINNET_SCOPE)]: { 'H-ADDR': 'AUTH' },
+                },
+                unscoped: {},
             },
-            unscopedAuthorities: {},
         }
 
         test.each([2, 3, 4])(
@@ -955,10 +966,10 @@ describe('useAccountsStore', () => {
                 expect(migratedAccount).not.toHaveProperty('authority')
                 expect(migratedAccount).not.toHaveProperty('authorityByScope')
             }
-            expect(migrated.authorities).toEqual({
-                [toScopeKey(TESTNET_SCOPE)]: { 'M-ADDR': 'T' },
+            expect(migrated.stagedAuthorities).toEqual({
+                scoped: { [toScopeKey(TESTNET_SCOPE)]: { 'M-ADDR': 'T' } },
+                unscoped: { 'S-ADDR': 'S' },
             })
-            expect(migrated.unscopedAuthorities).toEqual({ 'S-ADDR': 'S' })
         })
 
         test('keeps the authority maps a v4 payload persisted, its entries winning over the record fields', async () => {
@@ -979,8 +990,12 @@ describe('useAccountsStore', () => {
                 4,
             )
 
-            expect(migrated.authorities).toEqual(held)
-            expect(migrated.unscopedAuthorities).toEqual({ 'A-ADDR': 'U' })
+            expect(migrated.stagedAuthorities).toEqual({
+                scoped: held,
+                unscoped: { 'A-ADDR': 'U' },
+            })
+            expect(migrated).not.toHaveProperty('authorities')
+            expect(migrated).not.toHaveProperty('unscopedAuthorities')
         })
 
         test('keeps a record no adapter decodes when it already holds only custody and chain entries', async () => {
@@ -1171,10 +1186,10 @@ describe('useAccountsStore', () => {
             expect(migrated.launchAccountId).toBeNull()
         })
 
-        test('persisted v7 state is not migrated again', async () => {
+        test('persisted v8 state is not migrated again', async () => {
             const { migrateAccountsState } = await import('../store')
 
-            expect(migrateAccountsState(migratedState, 7)).toBe(migratedState)
+            expect(migrateAccountsState(migratedState, 8)).toBe(migratedState)
         })
 
         test('stays at its defaults, and writes nothing back, until rehydrateAccountsStore runs', async () => {
@@ -1209,7 +1224,6 @@ describe('useAccountsStore', () => {
             getProvider().keyValueStorage.setItem(STORE_KEY, persisted)
             const module = await loadStore()
 
-            module.useAccountsStore.getState().settleAuthorities({}, {})
             module.useAccountsStore.getState().setAccounts([])
 
             expect(getProvider().keyValueStorage.getItem(STORE_KEY)).toBe(
@@ -1221,7 +1235,7 @@ describe('useAccountsStore', () => {
             const written = JSON.parse(
                 getProvider().keyValueStorage.getItem(STORE_KEY) as string,
             )
-            expect(written).toMatchObject({ version: 7, state: migratedState })
+            expect(written).toMatchObject({ version: 8, state: migratedState })
 
             const added = account('watch', 'NEW-ADDR')
             module.useAccountsStore
@@ -1398,7 +1412,7 @@ describe('useAccountsStore', () => {
                 ).toEqual([
                     {
                         mechanism: 'persisted-store',
-                        migrationId: 'accounts-store/v7',
+                        migrationId: 'accounts-store/v8',
                         operation: 'run',
                         outcome: 'applied',
                         counts: { seen: 3, downgraded: 1, failed: 1 },
@@ -1531,10 +1545,8 @@ describe('useAccountsStore', () => {
                 manualAccountOrder: ['held'],
                 launchAccountMode: 'lastUsed',
                 launchAccountId: null,
-                authorities: {},
-                unscopedAuthorities: {},
             },
-            version: 7,
+            version: 8,
         })
         let isReadable: boolean
         const loadUnreadable = async () => {
@@ -1688,8 +1700,6 @@ describe('useAccountsStore', () => {
             manualAccountOrder: ['hd', 'w'],
             launchAccountMode: 'lastUsed',
             launchAccountId: null,
-            authorities: {},
-            unscopedAuthorities: {},
         })
         const stampedAccounts = [
             {
@@ -1765,7 +1775,7 @@ describe('useAccountsStore', () => {
                     getProvider().keyValueStorage.getItem(STORE_KEY) as string,
                 ),
             ).toMatchObject({
-                version: 7,
+                version: 8,
                 state: { accounts: stampedAccounts },
             })
         })
@@ -1819,8 +1829,6 @@ describe('useAccountsStore', () => {
             manualAccountOrder: ['named', 'hd', 'ledger'],
             launchAccountMode: 'lastUsed',
             launchAccountId: null,
-            authorities: {},
-            unscopedAuthorities: {},
         })
 
         test('stores the name each unnamed account showed, keeps every given name and the rest of the state', async () => {
@@ -1848,6 +1856,93 @@ describe('useAccountsStore', () => {
             expect(migrateAccountsState(v6State(), 6)).toStrictEqual(
                 migrateAccountsState(v6State(), 6),
             )
+        })
+    })
+
+    describe('v8 migration', () => {
+        const v7State = (
+            maps: {
+                authorities?: Record<string, Record<string, string>>
+                unscopedAuthorities?: Record<string, string>
+            } = {},
+        ) => ({
+            accounts: [account('watch', 'A-ADDR', { name: 'Alpha' })],
+            selectedAccountId: null,
+            sortMode: 'manual',
+            manualAccountOrder: [],
+            launchAccountMode: 'lastUsed',
+            launchAccountId: null,
+            ...maps,
+        })
+        const maps = {
+            authorities: { [toScopeKey(TESTNET_SCOPE)]: { 'A-ADDR': 'T' } },
+            unscopedAuthorities: { 'A-ADDR': 'U' },
+        }
+        const staged = {
+            scoped: maps.authorities,
+            unscoped: maps.unscopedAuthorities,
+        }
+        const persistedState = () =>
+            JSON.parse(
+                getProvider().keyValueStorage.getItem(STORE_KEY) as string,
+            ).state
+
+        test('moves both maps into one staged field, keeping the rest', async () => {
+            const { migrateAccountsState } = await import('../store')
+            const before = v7State(maps)
+
+            expect(migrateAccountsState(before, 7)).toStrictEqual({
+                ...v7State(),
+                accounts: before.accounts,
+                stagedAuthorities: staged,
+            })
+        })
+
+        test.each([
+            ['absent', {}],
+            ['empty', { authorities: {}, unscopedAuthorities: {} }],
+            [
+                'holding an empty scope',
+                { authorities: { [toScopeKey(TESTNET_SCOPE)]: {} } },
+            ],
+        ])('stages nothing when the maps are %s', async (_, empty) => {
+            const { migrateAccountsState } = await import('../store')
+
+            const migrated = migrateAccountsState(v7State(empty), 7)
+
+            expect(migrated).not.toHaveProperty('stagedAuthorities')
+            expect(migrated).not.toHaveProperty('authorities')
+            expect(migrated).not.toHaveProperty('unscopedAuthorities')
+        })
+
+        test('persists the staged field and neither map', async () => {
+            getProvider().keyValueStorage.setItem(
+                STORE_KEY,
+                JSON.stringify({ state: v7State(maps), version: 7 }),
+            )
+            const module = await loadStore()
+
+            await module.rehydrateAccountsStore()
+
+            expect(persistedState().stagedAuthorities).toEqual(staged)
+            expect(persistedState()).not.toHaveProperty('authorities')
+            expect(persistedState()).not.toHaveProperty('unscopedAuthorities')
+        })
+
+        test('loses the staged field on reset', async () => {
+            getProvider().keyValueStorage.setItem(
+                STORE_KEY,
+                JSON.stringify({ state: v7State(maps), version: 7 }),
+            )
+            const module = await loadStore()
+            await module.rehydrateAccountsStore()
+
+            module.useAccountsStore.getState().resetState()
+
+            expect(
+                module.useAccountsStore.getState().stagedAuthorities,
+            ).toBeUndefined()
+            expect(persistedState()).not.toHaveProperty('stagedAuthorities')
         })
     })
 })

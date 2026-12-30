@@ -50,6 +50,10 @@ export const AccountChainStateSchema = sqliteTable(
         nativeBalance: decimalColumn('native_balance').notNull(),
         chainData: decimalJsonColumn<AccountChainState>('chain_data').notNull(),
         updatedAt: integer('updated_at').notNull(),
+        /** False for a row holding only a recorded authority; its balance is a placeholder. */
+        isSynced: integer('is_synced', { mode: 'boolean' })
+            .notNull()
+            .default(true),
     },
     table => [
         primaryKey({

@@ -49,7 +49,7 @@ export const useLedgerAccountPreview = (
     // The sheet's synthetic watch row reads its delegation state from the slice.
     useEffect(() => {
         if (authorityAddress && authorityAddress !== address) {
-            recordAuthority(scope, address, authorityAddress)
+            void recordAuthority(scope, address, authorityAddress)
         }
     }, [scope, address, authorityAddress])
 

@@ -63,6 +63,7 @@ export {
     unionTokenSets,
     hydrateAccountChainStates,
     recordAuthority,
+    recordAuthorities,
     getAllAccounts,
     withSelectedChains,
     getSelectedAccount,
