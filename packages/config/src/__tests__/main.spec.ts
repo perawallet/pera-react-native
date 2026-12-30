@@ -183,6 +183,7 @@ describe('config/main', () => {
             'integrityCheckOrigin',
         )
         expect(overrideEnvironmentMap).not.toHaveProperty('stakingBaseUrl')
+        expect(overrideEnvironmentMap).not.toHaveProperty('stakingDefiUrl')
         expect(overrideEnvironmentMap).not.toHaveProperty('onrampBaseUrl')
     })
 

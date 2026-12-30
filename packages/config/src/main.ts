@@ -485,7 +485,6 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     assetInboxSupportUrl: 'ASSET_INBOX_SUPPORT_URL',
     swapSupportUrl: 'SWAP_SUPPORT_URL',
     multisigSupportUrl: 'MULTISIG_SUPPORT_URL',
-    stakingDefiUrl: 'STAKING_DEFI_URL',
     asaVerificationUrl: 'ASA_VERIFICATION_URL',
     accountTypeSupportUrl: 'ACCOUNT_TYPE_SUPPORT_URL',
     quantumAccountSupportUrl: 'QUANTUM_ACCOUNT_SUPPORT_URL',
