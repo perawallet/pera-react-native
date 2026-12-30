@@ -270,6 +270,7 @@ describe('Flow: import a Ledger account on Ethereum', () => {
             ledgerOnAlgorand(ALGORAND_ADDRESS),
             {
                 id: 'watch-ethereum',
+                name: 'Watch 1',
                 custody: { kind: 'watch' },
                 chains: { ethereum: { address: ETHEREUM_ADDRESS } },
             },

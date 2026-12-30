@@ -444,6 +444,7 @@ describe('a device position stays one account', () => {
         seedWatchBesideLedger()
         state().setLaunchAccountPreference('specific', 'watch')
         joinWatchIntoLedger()
+        expect(state().launchAccountId).toBe('ledger')
 
         state().setAccounts([unrelatedAccount()])
 
