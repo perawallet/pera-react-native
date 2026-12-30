@@ -4895,6 +4895,7 @@
             "slide_to_confirm": "Arraste para confirmar",
             "high_price_impact_warning": "Esta conversão tem um impacto de {{impact}}% no preço. Você pode receber bem menos tokens do que o esperado.",
             "unknown_price_impact_warning": "Não sabemos o impacto no preço desta conversão, então você pode receber bem menos tokens do que o esperado.",
+            "usd_loss_warning": "O que você deve receber vale cerca de {{loss}}% menos do que o que você paga. Isso inclui as taxas do provedor, mas não a taxa para enviar sua transação.",
             "price_impact_acknowledge": "Quero converter mesmo assim",
             "high_network_fee_warning": "A taxa de rede (~{{fee}}) é {{percent}}% desta conversão. Você ainda pode continuar.",
             "quote_error": "Não foi possível obter cotações. Tente novamente.",

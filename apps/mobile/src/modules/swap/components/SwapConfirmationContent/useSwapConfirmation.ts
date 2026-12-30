@@ -215,14 +215,17 @@ export const useSwapConfirmation = ({
 
     const isPriceImpactHigh = hasHighPriceImpact(quote, highImpactThreshold)
 
-    useHapticOnCrossing(isPriceImpactHigh, haptics.warning)
-
     const {
         warning: priceImpactWarning,
         isAcknowledged: isPriceImpactAcknowledged,
         isConfirmAllowed,
         toggle: togglePriceImpactAcknowledgement,
     } = usePriceImpactAcknowledgement(quote)
+
+    useHapticOnCrossing(
+        priceImpactWarning !== null && priceImpactWarning.kind !== 'unknown',
+        haptics.warning,
+    )
 
     const priceImpactDisplay = useMemo(() => {
         if (!quote.priceImpact) return null

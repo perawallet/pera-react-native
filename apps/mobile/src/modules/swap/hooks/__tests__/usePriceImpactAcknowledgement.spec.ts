@@ -16,11 +16,13 @@ import { renderHook, act } from '@test-utils/render'
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
 import { usePriceImpactAcknowledgement } from '../usePriceImpactAcknowledgement'
 
+const mockHighImpact = vi.hoisted(() => ({ value: 5 }))
+
 vi.mock('@perawallet/wallet-core-remote-config', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-remote-config')
     >()),
-    useRemoteConfig: () => ({ getNumberValue: () => 5 }),
+    useRemoteConfig: () => ({ getNumberValue: () => mockHighImpact.value }),
 }))
 
 const quoteWith = (
@@ -37,6 +39,14 @@ const quoteWith = (
         },
         priceImpact: priceImpact === null ? null : new Decimal(priceImpact),
     }) as unknown as SwapQuote
+
+/** No price impact, and `percent` of the paid USD value lost. */
+const losing = (percent: number) =>
+    ({
+        ...quoteWith(null),
+        amountInUsdValue: '100',
+        amountOutUsdValue: String(100 - percent),
+    }) as SwapQuote
 
 const render = (quote: SwapQuote | null) =>
     renderHook(
@@ -111,5 +121,54 @@ describe('usePriceImpactAcknowledgement', () => {
         act(() => result.current.toggle())
 
         expect(result.current.isConfirmAllowed).toBe(true)
+    })
+
+    it('asks for nothing on a small USD loss', () => {
+        const { result } = render(losing(1))
+
+        expect(result.current.warning).toBeNull()
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
+
+    it('holds confirm on a USD loss at the limit until acknowledged', () => {
+        const { result } = render(losing(5))
+        expect(result.current.warning?.kind).toBe('usd-loss')
+        expect(result.current.isConfirmAllowed).toBe(false)
+
+        act(() => result.current.toggle())
+
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
+
+    it('follows a remote limit that warns on an earlier USD loss', () => {
+        mockHighImpact.value = 3
+        const { result } = render(losing(4))
+        mockHighImpact.value = 5
+
+        expect(result.current.warning?.kind).toBe('usd-loss')
+    })
+
+    it.each([
+        ['the same', losing(12)],
+        ['a smaller', losing(9)],
+    ])('does not ask again for %s USD loss on a refresh', (_, next) => {
+        const { result, rerender } = render(losing(12))
+        act(() => result.current.toggle())
+
+        rerender({ current: next })
+
+        expect(result.current.isConfirmAllowed).toBe(true)
+    })
+
+    it.each([
+        ['a worse USD loss', losing(12), losing(13)],
+        ['a USD loss after a ticked unknown', quoteWith(null), losing(12)],
+    ])('asks again for %s', (_, ticked, next) => {
+        const { result, rerender } = render(ticked)
+        act(() => result.current.toggle())
+
+        rerender({ current: next })
+
+        expect(result.current.isConfirmAllowed).toBe(false)
     })
 })

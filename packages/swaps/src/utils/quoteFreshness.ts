@@ -45,9 +45,9 @@ const floorOf = (quote: SwapQuote): Decimal =>
 /**
  * A fresh offer the user didn't confirm may run only when it is the same
  * provider's, its guaranteed floor is no lower than the confirmed one, it
- * charges no higher Pera or provider fee and it needs no price impact
- * confirmation the confirmed one didn't already get. An offer with no minimum
- * guarantees nothing, so it can't replace one that had it.
+ * charges no higher Pera or provider fee and it needs no extra confirmation the
+ * confirmed one didn't already get. An offer with no minimum guarantees
+ * nothing, so it can't replace one that had it.
  */
 export const pickRefreshedQuote = (
     confirmed: SwapQuote,
