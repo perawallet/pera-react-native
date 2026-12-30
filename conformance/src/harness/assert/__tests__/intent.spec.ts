@@ -13,7 +13,7 @@
 import algosdk, { OnApplicationComplete, type SuggestedParams } from 'algosdk'
 import { describe, expect, it } from 'vitest'
 
-import { formatFieldDiff } from '../diff'
+import { formatFieldDiff } from '@perawallet/wallet-core-conformance-core'
 import { assertIntentComplete, compareIntent, type TxnIntent } from '../intent'
 
 const SENDER = 'D327XK5WDP3SOPOAAZDA57EY3NOA56NLPO47BELJOJEJG5Z6DWAQBLWJKA'

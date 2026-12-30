@@ -1266,6 +1266,9 @@ importers:
       '@perawallet/wallet-core-config':
         specifier: workspace:*
         version: link:../packages/config
+      '@perawallet/wallet-core-conformance-core':
+        specifier: workspace:*
+        version: link:../packages/conformance-core
       '@perawallet/wallet-core-database':
         specifier: workspace:*
         version: link:../packages/database
@@ -1324,9 +1327,6 @@ importers:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
         version: 1.0.0-canary.5(patch_hash=7b781f321a53eacb12a10596e0fda8dd37a476a70ab032f7d5891b5fe3d7d5b9)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/falcon-wasm@1.0.1(patch_hash=e92ea6573bd5b97e01b830830575eaeb78528954d296cd625b853780cb590e59))(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)
-      '@perawallet/conformance':
-        specifier: workspace:*
-        version: link:../conformance
       '@perawallet/wallet-core-accounts':
         specifier: workspace:*
         version: link:../packages/accounts
@@ -1339,6 +1339,9 @@ importers:
       '@perawallet/wallet-core-chain-ethereum':
         specifier: workspace:*
         version: link:../packages/chain-ethereum
+      '@perawallet/wallet-core-conformance-core':
+        specifier: workspace:*
+        version: link:../packages/conformance-core
       '@perawallet/wallet-core-database':
         specifier: workspace:*
         version: link:../packages/database
@@ -3067,6 +3070,46 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@20.19.43)(typescript@7.0.2))(vite@8.4.0(@types/node@20.19.43)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3))
+
+  packages/conformance-core:
+    dependencies:
+      '@algorandfoundation/keystore-core':
+        specifier: 1.0.0-canary.5
+        version: 1.0.0-canary.5(patch_hash=7b781f321a53eacb12a10596e0fda8dd37a476a70ab032f7d5891b5fe3d7d5b9)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/falcon-wasm@1.0.1(patch_hash=e92ea6573bd5b97e01b830830575eaeb78528954d296cd625b853780cb590e59))(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)
+      '@perawallet/wallet-core-chain-contract':
+        specifier: workspace:*
+        version: link:../chain-contract
+      '@perawallet/wallet-core-shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@tanstack/store':
+        specifier: 'catalog:'
+        version: 0.11.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@20.19.43)(typescript@7.0.2))(vite@8.4.0(@types/node@20.19.43)(esbuild@0.28.2)(terser@5.51.3)(tsx@4.23.15)(yaml@2.8.3))
+    devDependencies:
+      '@perawallet/wallet-core-accounts':
+        specifier: workspace:*
+        version: link:../accounts
+      '@perawallet/wallet-core-devtools':
+        specifier: workspace:*
+        version: link:../devtools
+      '@perawallet/wallet-core-signing':
+        specifier: workspace:*
+        version: link:../signing
+      '@perawallet/wallet-core-transactions':
+        specifier: workspace:*
+        version: link:../transactions
+      '@types/node':
+        specifier: 'catalog:'
+        version: 20.19.43
+      decimal.js:
+        specifier: 'catalog:'
+        version: 10.6.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/connections:
     dependencies:

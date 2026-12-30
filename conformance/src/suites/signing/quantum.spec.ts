@@ -11,27 +11,12 @@
  */
 
 import { microAlgo } from '@algorandfoundation/algokit-utils'
-import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
 
-import { FALLBACK_PQ_MULTIPLIER } from '@perawallet/wallet-core-chain-algorand/blockchain/constants'
-import { calculateMinTxnFee } from '@perawallet/wallet-core-chain-algorand/blockchain/fees/feeCalculator'
 import { pqSigningDigest } from '@perawallet/wallet-core-chain-algorand/blockchain/pq/quantumAdapter'
 
-import {
-    createAlgo25Account,
-    createQuantumAccount,
-    fundAccount,
-} from '../../harness/accounts'
-import { algokeyQuantumSign } from '../../harness/algokey'
-import type { TxnIntent } from '../../harness/assert/intent'
-import { expectConformant } from '../../harness/assert/roundTrip'
-import {
-    buildTxn,
-    signWithKeystore,
-    submitAndConfirm,
-} from '../../harness/build'
-import { balanceOf, getConformanceClient } from '../../harness/client'
+import { createQuantumAccount } from '../../harness/accounts'
+import { buildTxn } from '../../harness/build'
 import { createConformanceKeyStore } from '../../harness/keystore'
 
 /**
@@ -56,84 +41,10 @@ describe('quantum signing conformance', () => {
         // `pqSigningDigest`'s body is literally `txn.bytesToSign()` (see
         // quantumAdapter.ts), so this equality is definitional, not a
         // regression check by itself — it pins the contract in the one place a
-        // future edit to `pqSigningDigest` would have to touch. The assertions
-        // below (byte-parity against algokey, then node acceptance) are what
-        // actually catch a reintroduced pre-hash: passed every unit
-        // test and only a real node caught it.
+        // future edit to `pqSigningDigest` would have to touch. The quantum
+        // transfer in `suites/chain.spec.ts` (byte-parity against algokey, then
+        // node acceptance) is what actually catches a reintroduced pre-hash: it
+        // passed every unit test and only a real node caught it.
         expect(pqSigningDigest(txn)).toEqual(txn.bytesToSign())
-    })
-
-    it('matches algokeyQuantumSign byte-for-byte and is accepted by the node — the real proof the preimage is right', async () => {
-        const keyStore = await createConformanceKeyStore()
-        const sender = await createQuantumAccount(keyStore)
-        const receiver = await createAlgo25Account(keyStore)
-        await fundAccount(sender.address, 5_000_000n)
-
-        const amount = 300_000n
-        // A quantum-signed transaction pays a fee surcharge on top of the base
-        // minimum (see suites/fees/quantum.spec.ts); the composer does not add
-        // it automatically, so this suite pins it explicitly rather than
-        // letting the submission fail on an unrelated fee-floor rejection.
-        const { minFee } = await getConformanceClient()
-            .client.algod.getTransactionParams()
-            .do()
-        const expectedFee = calculateMinTxnFee({
-            baseMinFee: BigInt(minFee),
-            isPQSigner: true,
-            pqMultiplier: FALLBACK_PQ_MULTIPLIER,
-        })
-        const txn = await buildTxn(composer => {
-            composer.addPayment({
-                sender: sender.address,
-                receiver: receiver.address,
-                amount: microAlgo(amount),
-                staticFee: microAlgo(expectedFee),
-            })
-        })
-
-        const keystoreSignedBytes = await signWithKeystore(
-            keyStore,
-            sender,
-            txn,
-        )
-        // algokeyQuantumSign takes the bare unsigned-transaction blob, not the
-        // "TX"-prefixed signing preimage — see the comment on algokeyQuantumSign
-        // in harness/algokey.ts.
-        const oracleSignedBytes = await algokeyQuantumSign({
-            mnemonic: sender.mnemonic,
-            unsignedTxn: algosdk.encodeUnsignedTransaction(txn),
-        })
-
-        // Byte-parity: catches a wrong preimage (exactly's failure
-        // mode) offline, without ever touching the node — algokey's own Falcon
-        // signer produces a different signature for a wrong preimage, so a
-        // regression here fails before submission.
-        expect(keystoreSignedBytes).toEqual(oracleSignedBytes)
-
-        const senderBalanceBefore = await balanceOf(sender.address)
-        const { txId } = await submitAndConfirm(keystoreSignedBytes)
-
-        const intent: TxnIntent = {
-            type: 'pay',
-            sender: sender.address,
-            receiver: receiver.address,
-            amount,
-            // The value computed above, not read back off the built
-            // transaction — matches suites/fees/quantum.spec.ts's stronger
-            // form, though here it's a precondition for submission rather
-            // than the thing under test.
-            fee: expectedFee,
-        }
-
-        // Node acceptance: the actual catch. Byte-parity against
-        // algokey proves the app matches an independent Falcon implementation;
-        // this proves a real `pqsig`-capable node's own verifier accepts the
-        // signature end-to-end, which unit tests and mocks never exercised.
-        await expectConformant({
-            intent,
-            signedBytes: keystoreSignedBytes,
-            txId,
-            senderBalanceBefore,
-        })
     })
 })

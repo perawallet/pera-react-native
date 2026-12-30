@@ -10,8 +10,14 @@ This page states what differs.
 
 Only key custody and the Pera backend are substituted. `src/harness/keystore.ts` runs the
 provider's keystore stack (keystore-core, the provider's own secp256k1 shim, the app's kms core)
-over the in-memory driver `conformance/` exports. Harness contexts run with no Pera services, so
-every call the suite makes reaches a node.
+over the in-memory driver in `packages/conformance-core`. Harness contexts run with no Pera services,
+so every call the suite makes reaches a node.
+
+The cases every chain has to pass (derive an address, read a balance, sign a transfer, move a token)
+come from `packages/conformance-core`. `src/suites/chain.spec.ts` runs them on each node with the
+fixtures in `src/fixtures.ts`: Ethereum takes both key kinds, the extra amounts and the two tokens,
+and every other chain runs the HD path, which keeps the job inside its time limit. The other suites
+cover what is specific to EVM.
 
 ## Why mocks cannot prove this
 
@@ -123,7 +129,7 @@ Oracle parity, node acceptance and round-trip decode, as
 
 ## Reading a diff failure
 
-Diffs come from the same `formatFieldDiff` as `conformance/`; read them as
+Diffs come from `packages/conformance-core`'s `formatFieldDiff`, as `conformance/`'s do; read them as
 [its README describes](../conformance/README.md#reading-a-decoded-diff-failure). A `bigint` prints
 with a trailing `n`, so `300000n` against `300000` means a `number` leaked in where wei belongs.
 
@@ -131,7 +137,7 @@ with a trailing `n`, so `300000n` against `300000` means a `number` leaked in wh
 
 These are app behaviours the suite pins against a real node, each a bug class a mock cannot catch:
 
-- An imported raw private key resolves a signing scheme and signs (`suites/derivation/rawKey.spec.ts`).
+- An imported raw private key resolves a signing scheme and signs (`suites/chain.spec.ts`).
 - The planner refuses to plan or assemble a payload missing a nonce, a gas limit or a max fee, and
   `assemble` recovers the signer and refuses a signature from any key but the sender's; message
   assembly (`personal_sign`, EIP-712) refuses the same way (`suites/security/signerBinding.spec.ts`).

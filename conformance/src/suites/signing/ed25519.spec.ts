@@ -20,77 +20,18 @@ import { toUnsignedAlgorandTransactions } from '@perawallet/wallet-core-chain-al
 import type { AnalyzedSignableGroup } from '@perawallet/wallet-core-signing/pipeline/types'
 
 import { createAlgo25Account, fundAccount } from '../../harness/accounts'
-import { algokeySign } from '../../harness/algokey'
-import type { TxnIntent } from '../../harness/assert/intent'
 import { expectConformant } from '../../harness/assert/roundTrip'
 import {
     buildTxn,
     localKeySigningDeps,
-    signWithKeystore,
     submitAndConfirm,
 } from '../../harness/build'
 import { balanceOf } from '../../harness/client'
 import { createConformanceKeyStore } from '../../harness/keystore'
 import { localNetScope } from '../../harness/scope'
 
-/**
- * Baseline for the suite: a plain Ed25519 spend signed through the keystore
- * must be byte-identical to the same unsigned transaction signed by algokey,
- * and the node must accept it. Every other file in this suite is a variation
- * on this pair of assertions (multisig, rekeyed, quantum).
- */
+// Byte parity with algokey for a plain spend is checked in `suites/chain.spec.ts`.
 describe('ed25519 signing conformance', () => {
-    it('matches algokey byte-for-byte and is accepted by the node', async () => {
-        const keyStore = await createConformanceKeyStore()
-        const sender = await createAlgo25Account(keyStore)
-        const receiver = await createAlgo25Account(keyStore)
-        await fundAccount(sender.address, 2_000_000n)
-
-        const amount = 150_000n
-        const txn = await buildTxn(composer => {
-            composer.addPayment({
-                sender: sender.address,
-                receiver: receiver.address,
-                amount: microAlgo(amount),
-            })
-        })
-
-        const keystoreSignedBytes = await signWithKeystore(
-            keyStore,
-            sender,
-            txn,
-        )
-        // algokeySign takes the bare unsigned-transaction blob, not the "TX"-prefixed
-        // signing preimage — see the comment on algokeySign in harness/algokey.ts.
-        const oracleSignedBytes = await algokeySign({
-            mnemonic: sender.mnemonic,
-            unsignedTxn: algosdk.encodeUnsignedTransaction(txn),
-        })
-
-        // Byte-parity: catches a wrong preimage or signing bug offline, without
-        // ever touching the node.
-        expect(keystoreSignedBytes).toEqual(oracleSignedBytes)
-
-        const senderBalanceBefore = await balanceOf(sender.address)
-        const { txId } = await submitAndConfirm(keystoreSignedBytes)
-
-        const intent: TxnIntent = {
-            type: 'pay',
-            sender: sender.address,
-            receiver: receiver.address,
-            amount,
-            fee: txn.fee,
-        }
-
-        // Node acceptance: catches anything byte-parity can't, end-to-end.
-        await expectConformant({
-            intent,
-            signedBytes: keystoreSignedBytes,
-            txId,
-            senderBalanceBefore,
-        })
-    })
-
     /**
      * One layer up from the signer: `createLocalKeyStrategy` is what the
      * signing machine actually invokes, and it owns the account-capability

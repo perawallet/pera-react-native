@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { formatFieldDiff } from '../diff'
+import { failWithDiff, formatFieldDiff } from '../diff'
 
 describe('formatFieldDiff', () => {
     it('shows only differing fields, with both values', () => {
@@ -54,5 +54,20 @@ describe('formatFieldDiff', () => {
                 { amount: 5n, note: new Uint8Array([1]) },
             ),
         ).toBe('')
+    })
+})
+
+describe('failWithDiff', () => {
+    it('throws the summary with the diff under it', () => {
+        expect(() => failWithDiff('mismatch', 'field  a  b')).toThrow(
+            new Error('mismatch\nfield  a  b'),
+        )
+    })
+
+    it('throws the summary alone when there is nothing to show', () => {
+        expect(() => failWithDiff('mismatch')).toThrow(new Error('mismatch'))
+        expect(() => failWithDiff('mismatch', '')).toThrow(
+            new Error('mismatch'),
+        )
     })
 })

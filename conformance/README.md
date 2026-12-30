@@ -9,6 +9,12 @@ Keychain driver for an in-memory one, and everything above it is the app's own
 code: `signTransactionsWithLocalKey`, `resolvePQSigningInfo`,
 `createLocalKeyStrategy`, `assignMinimumFeesToGroup`.
 
+The cases every chain has to pass (derive an address, read a balance, sign a
+transfer, move an asset) come from `packages/conformance-core`.
+`src/suites/chain.spec.ts` runs them with the Algorand fixtures in
+`src/fixtures.ts`, one set per key kind where it matters. The other suites here
+cover what is specific to Algorand.
+
 Transactions the app builds (transfers, express send, opt-in/out, rekey, key
 registration) come from its builders in `packages/chain-algorand/src/transactions/builders.ts`,
 and history from the indexer fetchers beside them. Both take a `ChainScope` and
@@ -28,12 +34,13 @@ about what a real node does. Two bug classes with exactly that shape have shippe
 
 A wrong signing preimage passes every unit test, because the mock "node" verifies whatever the app
 happened to sign. Only a real `pqsig`-capable node, which hashes the message itself, rejects a
-double-hashed one. `conformance/src/suites/signing/quantum.spec.ts` now pins the preimage contract and
-proves byte-parity against an independent Falcon implementation (`algokey`) before touching the node.
+double-hashed one. `conformance/src/suites/signing/quantum.spec.ts` pins the preimage contract, and
+`conformance/src/suites/chain.spec.ts` proves byte-parity against an independent Falcon implementation
+(`algokey`) before touching the node.
 
 A wrong address derivation is equally invisible, because a mock has no chain-derived address to
-disagree with. `conformance/src/suites/derivation/quantum.spec.ts` funds the independently-derived
-address and asserts the chain credits the app-derived one.
+disagree with. `conformance/src/suites/chain.spec.ts` funds the independently-derived address and
+asserts the chain credits the app-derived one.
 
 The same property applies to node error strings; see
 [shape-based algod error parsing](#shape-based-algod-error-parsing).
@@ -196,7 +203,7 @@ test (an independent oracle, and the node itself).
 ## Reading a decoded-diff failure
 
 `harness/assert/roundTrip.ts`'s `expectConformant` fails with a two-column
-table from `harness/assert/diff.ts`'s `formatFieldDiff`, listing only the fields
+table from `packages/conformance-core`'s `formatFieldDiff`, listing only the fields
 that differ, one row each:
 
 ```

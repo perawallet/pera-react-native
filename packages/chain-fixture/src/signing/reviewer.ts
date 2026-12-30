@@ -31,8 +31,7 @@ import {
 import { fixtureAuthorityAt } from '../authorities'
 import { FIXTURE_CHAIN_ID, fixtureScope } from '../chain'
 import type { Complete } from '../complete'
-
-const TRANSFER_PREFIX = 'to:'
+import { readTransferBody } from '../transaction'
 
 const bridged = bridgeTransactionReviewer(fixtureReviewer)
 
@@ -130,9 +129,7 @@ export const fixtureReviewerAdapter: Complete<ReviewerChainAdapter> = {
     },
     reviewedAddresses: native => {
         const { body } = native.transaction as FixturePayload
-        const recipient = body.startsWith(TRANSFER_PREFIX)
-            ? body.slice(TRANSFER_PREFIX.length)
-            : undefined
+        const recipient = readTransferBody(body)?.to
         return recipient && fixtureCodec.isValid(recipient)
             ? [{ address: recipient, role: 'recipient' }]
             : []

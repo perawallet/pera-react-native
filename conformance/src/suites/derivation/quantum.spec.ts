@@ -23,44 +23,14 @@ import {
     createQuantumAccount,
     fundAccount,
 } from '../../harness/accounts'
-import {
-    algokeyPqCheckAddress,
-    algokeyQuantumAddressFromMnemonic,
-} from '../../harness/algokey'
+import { algokeyPqCheckAddress } from '../../harness/algokey'
 import { getConformanceClient } from '../../harness/client'
 import { createConformanceKeyStore } from '../../harness/keystore'
-import { GO_ALGORAND_PQ_VECTOR } from '../../vectors/knownAnswerVectors'
 
 /** Falcon-1024's NIST public-key header byte; a stored `164` is the malformed-key defect. */
 const FALCON_1024_NIST_HEADER_BYTE = 10
 
 describe('quantum derivation conformance', () => {
-    it('matches the algokey oracle', async () => {
-        const ks = await createConformanceKeyStore()
-        const account = await createQuantumAccount(ks)
-
-        const oracle = await algokeyQuantumAddressFromMnemonic(account.mnemonic)
-        expect(account.address).toBe(oracle.address)
-    })
-
-    it('funds the algokey-derived address and the chain credits the app-derived one', async () => {
-        const ks = await createConformanceKeyStore()
-        const account = await createQuantumAccount(ks)
-
-        const oracle = await algokeyQuantumAddressFromMnemonic(account.mnemonic)
-        await fundAccount(oracle.address, 1_000_000n)
-
-        // Funding the oracle's address and querying the app's makes this leg
-        // sensitive to a wrong derivation ('s failure mode): if the two
-        // diverged, this account would show a zero balance instead of the
-        // assertion failing to even find a mismatched address.
-        const info = await getConformanceClient()
-            .client.algod.accountInformation(account.address)
-            .do()
-
-        expect(BigInt(info.amount)).toBe(1_000_000n)
-    })
-
     it('derives a public key with the Falcon-1024 NIST header byte', async () => {
         const ks = await createConformanceKeyStore()
         const account = await createQuantumAccount(ks)
@@ -81,14 +51,6 @@ describe('quantum derivation conformance', () => {
         const account = await createAlgo25Account(ks)
 
         expect(await algokeyPqCheckAddress(account.address)).toBe(false)
-    })
-
-    it('reproduces the go-algorand pinned vector', async () => {
-        const ks = await createConformanceKeyStore()
-        const mnemonic = algosdk.mnemonicFromSeed(GO_ALGORAND_PQ_VECTOR.entropy)
-        const account = await createQuantumAccount(ks, mnemonic)
-
-        expect(account.address).toBe(GO_ALGORAND_PQ_VECTOR.address)
     })
 
     // The app derives quantum keys in two places that must never disagree:

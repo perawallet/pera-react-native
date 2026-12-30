@@ -36,8 +36,8 @@ const isEqual = (expected: unknown, actual: unknown): boolean => {
             expected.every((byte, index) => byte === actual[index])
         )
     }
-    // Strict: 1000n and 1000 are different chain values, and a diff that hides
-    // that would let a `number` amount pass for a `bigint` one.
+    // Strict: 1000n and 1000 are different values on the wire, and a diff that
+    // hides that would let a `number` amount pass for a `bigint` one.
     return Object.is(expected, actual)
 }
 
@@ -79,4 +79,9 @@ export const formatFieldDiff = (
         line('field', 'expected', 'actual'),
         ...rows.map(row => line(row.field, row.expected, row.actual)),
     ].join('\n')
+}
+
+/** Throws `summary`, with `diff` under it when there is one. */
+export const failWithDiff = (summary: string, diff?: string): never => {
+    throw new Error(diff ? `${summary}\n${diff}` : summary)
 }

@@ -19,6 +19,7 @@ const CHECKED = [
     'banners',
     'chain-shared',
     'config',
+    'conformance-core',
     'connections',
     'currencies',
     'device',
@@ -108,7 +109,7 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
         )
     })
 
-    it('checks comments only in backup, device and migrate', async () => {
+    it('checks comments only in backup, conformance-core, device and migrate', async () => {
         const found = await runRule(RULE, FIXTURES)
 
         expect(
@@ -116,6 +117,18 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
                 found.filter(v => v.file.endsWith('algorand-terms.prose.ts')),
             ),
         ).toEqual([2, 5, 6].map(line => `algorand-terms.prose.ts:${line}`))
+    })
+
+    it('reports a chain word in a conformance-core comment', async () => {
+        const found = await withScratch(
+            {
+                'packages/conformance-core/src/note.ts':
+                    '// read back through algod\nexport const note = 1\n',
+            },
+            dir => runRule(RULE, `${dir}/packages/*/src/**/*.ts`),
+        )
+
+        expect(locations(found)).toEqual(['note.ts:1'])
     })
 
     it('excuses a listed file only for the words listed against it', async () => {

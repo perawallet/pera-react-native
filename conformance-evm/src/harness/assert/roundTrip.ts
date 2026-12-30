@@ -18,8 +18,11 @@ import {
     type TransactionReceipt,
     type TransactionSerializedEIP1559,
 } from 'viem'
-import { formatFieldDiff } from '@perawallet/conformance/harness/assert/diff'
 import { createEvmClient } from '@perawallet/wallet-core-chain-ethereum/blockchain/utils/createEvmClient'
+import {
+    failWithDiff as fail,
+    formatFieldDiff,
+} from '@perawallet/wallet-core-conformance-core'
 
 import { nativeBalanceOf } from '../accounts'
 import { oracleOpStackFees } from '../contracts'
@@ -73,10 +76,6 @@ const TRANSACTION_TYPES: Readonly<Record<string, string>> = {
     '0x2': 'eip1559',
     '0x3': 'eip4844',
     '0x4': 'eip7702',
-}
-
-const fail = (summary: string, diff?: string): never => {
-    throw new Error(diff ? `${summary}\n${diff}` : summary)
 }
 
 const assertMatchesIntent = (

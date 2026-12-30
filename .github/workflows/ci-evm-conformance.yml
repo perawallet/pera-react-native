@@ -17,8 +17,7 @@ on:
     pull_request:
         paths:
             - 'conformance-evm/**'
-            # The keystore driver and field-diff formatter the harness reuses.
-            - 'conformance/**'
+            - 'packages/conformance-core/**'
             - 'packages/chain-ethereum/**'
             - 'packages/signing/**'
             - 'packages/kms/**'

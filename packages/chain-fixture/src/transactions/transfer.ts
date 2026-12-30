@@ -43,6 +43,7 @@ import {
     buildFixtureTransaction,
     FIXTURE_MIN_FEE,
     fixtureSummary,
+    transferBodyOf,
 } from '../transaction'
 
 /** Base units of the native asset each held token locks. */
@@ -112,7 +113,11 @@ const transactionOf = (
                 context.scope,
                 {
                     signer: from,
-                    body: `to:${to}`,
+                    body: transferBodyOf(
+                        to,
+                        assetRef.assetId,
+                        amount.toFixed(),
+                    ),
                     assetId: assetRef.assetId,
                     amount: amount.toFixed(),
                     fee,

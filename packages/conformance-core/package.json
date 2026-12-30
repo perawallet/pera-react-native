@@ -1,0 +1,31 @@
+{
+    "name": "@perawallet/wallet-core-conformance-core",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "test:unit": "vitest run",
+        "lint": "oxlint --config ../../.oxlintrc.json src --ignore-pattern \"src/**/__tests__/**\""
+    },
+    "dependencies": {
+        "@algorandfoundation/keystore-core": "catalog:",
+        "@perawallet/wallet-core-chain-contract": "workspace:*",
+        "@perawallet/wallet-core-shared": "workspace:*",
+        "@tanstack/store": "catalog:",
+        "vitest": "catalog:"
+    },
+    "devDependencies": {
+        "@perawallet/wallet-core-accounts": "workspace:*",
+        "@perawallet/wallet-core-devtools": "workspace:*",
+        "@perawallet/wallet-core-signing": "workspace:*",
+        "@perawallet/wallet-core-transactions": "workspace:*",
+        "@types/node": "catalog:",
+        "decimal.js": "catalog:",
+        "typescript": "catalog:"
+    }
+}

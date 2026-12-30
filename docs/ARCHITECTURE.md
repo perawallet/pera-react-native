@@ -411,18 +411,19 @@ when the app reinitializes (see `BaseStoreState`).
 
 ## Key packages
 
-| Package          | Purpose                                                      |
-| ---------------- | ------------------------------------------------------------ |
-| `accounts`       | Wallet account management                                    |
-| `assets`         | Asset information and pricing                                |
-| `chain-algorand` | Algorand chain: node/indexer access and per-package adapters |
-| `chain-ethereum` | Ethereum chain: JSON-RPC client and per-package adapters     |
-| `chain-fixture`  | Test-only chain implementing the whole module contract       |
-| `chain-solana`   | Solana's per-family contract types only                      |
-| `signing`        | Transaction signing and submission                           |
-| `database`       | Local persistence                                            |
-| `settings`       | User preferences                                             |
-| `shared`         | Common utilities and models                                  |
+| Package            | Purpose                                                      |
+| ------------------ | ------------------------------------------------------------ |
+| `accounts`         | Wallet account management                                    |
+| `assets`           | Asset information and pricing                                |
+| `chain-algorand`   | Algorand chain: node/indexer access and per-package adapters |
+| `chain-ethereum`   | Ethereum chain: JSON-RPC client and per-package adapters     |
+| `chain-fixture`    | Test-only chain implementing the whole module contract       |
+| `chain-solana`     | Solana's per-family contract types only                      |
+| `conformance-core` | Test-only cases every chain's conformance suite runs         |
+| `signing`          | Transaction signing and submission                           |
+| `database`         | Local persistence                                            |
+| `settings`         | User preferences                                             |
+| `shared`           | Common utilities and models                                  |
 
 Platform service abstractions live in `extensions/*`, not in a package.
 

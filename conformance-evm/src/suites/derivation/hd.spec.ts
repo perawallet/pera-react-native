@@ -15,11 +15,7 @@ import { wordlist } from '@scure/bip39/wordlists/english.js'
 import { describe, expect, it } from 'vitest'
 import { ethereumHdPath } from '@perawallet/wallet-core-chain-ethereum/accounts/hd-derivation'
 
-import {
-    createHdEvmAccount,
-    fundEvmAccount,
-    nativeBalanceOf,
-} from '../../harness/accounts'
+import { createHdEvmAccount } from '../../harness/accounts'
 import { castAddressFromMnemonic } from '../../harness/cast'
 import {
     createEvmConformanceEnv,
@@ -27,31 +23,13 @@ import {
     envFor,
 } from '../../harness/context'
 import { EVMNET_CHAINS } from '../../harness/evmnet'
-import { ANVIL_DEV_MNEMONIC_VECTOR } from '../../vectors/knownAnswerVectors'
 
 /**
- * Proves the app's BIP-39 → BIP-32 secp256k1 derivation lands on the address
- * cast derives from the same mnemonic and path, and that the node credits that
- * address. A mock keystore would agree with itself; cast and the node don't.
+ * Proves the app's BIP-39 → BIP-32 secp256k1 derivation matches cast across
+ * BIP-44 accounts and indices, on every chain. A mock keystore would agree with
+ * itself; cast doesn't.
  */
 describe('evm hd derivation conformance', () => {
-    it.each([0, 1])(
-        'reproduces the published Anvil dev vector at index %i',
-        async index => {
-            const env = await createEvmConformanceEnv('ethereum')
-
-            const account = await createHdEvmAccount(env, {
-                mnemonic: ANVIL_DEV_MNEMONIC_VECTOR.mnemonic,
-                index,
-            })
-
-            // Oracle parity: the published vector.
-            expect(account.address).toBe(
-                ANVIL_DEV_MNEMONIC_VECTOR.addresses[index],
-            )
-        },
-    )
-
     it('matches cast for a fresh mnemonic across accounts and indices', async () => {
         const env = await createEvmConformanceEnv('ethereum')
         const mnemonic = generateMnemonic(wordlist, 256)
@@ -98,21 +76,5 @@ describe('evm hd derivation conformance', () => {
 
         expect(addresses).toHaveLength(EVMNET_CHAINS.length)
         expect(addresses).toEqual(addresses.map(() => expected))
-    })
-
-    it('derives an address the node credits, read through the app', async () => {
-        const env = await createEvmConformanceEnv('ethereum')
-        const mnemonic = generateMnemonic(wordlist, 256)
-        const account = await createHdEvmAccount(env, { mnemonic })
-        const funded = 123_456_789_012_345_678n
-
-        // Node acceptance: fund what cast derives, read what the app derives.
-        await fundEvmAccount(
-            env,
-            await castAddressFromMnemonic({ mnemonic }),
-            funded,
-        )
-
-        expect(await nativeBalanceOf(env, account.address)).toBe(funded)
     })
 })
