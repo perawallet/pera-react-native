@@ -12,7 +12,7 @@
 
 import { parseTransaction, serializeTransaction } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { formatFieldDiff } from '@perawallet/conformance/harness/assert/diff'
+import { formatFieldDiff } from '@perawallet/wallet-core-conformance-core'
 
 import {
     compareEvmIntent,

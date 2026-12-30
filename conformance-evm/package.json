@@ -11,11 +11,11 @@
     },
     "dependencies": {
         "@algorandfoundation/keystore-core": "catalog:",
-        "@perawallet/conformance": "workspace:*",
         "@perawallet/wallet-core-accounts": "workspace:*",
         "@perawallet/wallet-core-assets": "workspace:*",
         "@perawallet/wallet-core-chain-contract": "workspace:*",
         "@perawallet/wallet-core-chain-ethereum": "workspace:*",
+        "@perawallet/wallet-core-conformance-core": "workspace:*",
         "@perawallet/wallet-core-database": "workspace:*",
         "@perawallet/wallet-core-kms": "workspace:*",
         "@perawallet/wallet-core-shared": "workspace:*",

@@ -11,7 +11,7 @@
  */
 
 import type { Address, Hex } from 'viem'
-import { formatFieldDiff } from '@perawallet/conformance/harness/assert/diff'
+import { formatFieldDiff } from '@perawallet/wallet-core-conformance-core'
 
 /**
  * What a suite says an EVM transaction is. Every field is asserted, and

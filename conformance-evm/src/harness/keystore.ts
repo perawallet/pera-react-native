@@ -10,22 +10,16 @@
  limitations under the License
  */
 
-import {
-    createDefaultShims,
-    createKeyStore,
-    type KeyStore,
-    type KeyStoreState,
-} from '@algorandfoundation/keystore-core'
-import { Store } from '@tanstack/store'
-import { createMemoryDriver } from '@perawallet/conformance/harness/keystore'
+import { createDefaultShims } from '@algorandfoundation/keystore-core'
 import type { ChainKeyStore } from '@perawallet/wallet-core-chain-contract'
+import {
+    createMemoryKeyStore,
+    type ConformanceKeyStore,
+} from '@perawallet/wallet-core-conformance-core'
 import { createKmsCore } from '@perawallet/wallet-core-kms/core/createKmsCore'
 import { secp256k1Shim } from '@perawallet/wallet-extension-provider/keystore/shims/secp256k1'
 
-export type ConformanceKeyStore = KeyStore<void> & {
-    /** The reactive store kms reads key metadata from, as the provider's is. */
-    store: Store<KeyStoreState>
-}
+export type { ConformanceKeyStore }
 
 export type EvmConformanceKeyStore = {
     keyStore: ConformanceKeyStore
@@ -34,26 +28,19 @@ export type EvmConformanceKeyStore = {
 
 /**
  * The provider's keystore stack with only custody swapped: keystore-core over
- * the conformance memory driver, the engine's default shims plus the
+ * an in-memory driver, the engine's default shims plus the
  * provider's own secp256k1 shim, and the app's kms core on top, which runs
  * the same ACL and digest checks `kmsCore` does on device.
  */
 export const createEvmConformanceKeyStore =
     async (): Promise<EvmConformanceKeyStore> => {
-        const store = new Store<KeyStoreState>({ keys: [], status: 'idle' })
-        const engine = createKeyStore<void>({
-            driver: createMemoryDriver(),
-            store,
-            shims: async () => [
-                ...(await createDefaultShims()),
-                secp256k1Shim(),
-            ],
-        })
-        await engine.ready
-        const keyStore = Object.assign(engine, { store })
+        const keyStore = await createMemoryKeyStore(async () => [
+            ...(await createDefaultShims()),
+            secp256k1Shim(),
+        ])
         const core = createKmsCore({
             keyStore: () => keyStore,
-            keys: () => store.state.keys,
+            keys: () => keyStore.store.state.keys,
         })
         const kms: ChainKeyStore = {
             deriveFromSeed: core.deriveFromSeed,

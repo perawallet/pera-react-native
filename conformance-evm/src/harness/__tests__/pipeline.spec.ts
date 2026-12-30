@@ -29,7 +29,7 @@ import type { EvmTxnIntent } from '../assert/intent'
 import { createEvmConformanceEnv, type EvmConformanceEnv } from '../context'
 import { EVMNET, mine, withAutomineOff } from '../evmnet'
 import { signTransactionWithApp } from '../sign'
-import { broadcastAndConfirm, rejectionOf } from '../submit'
+import { broadcastAndConfirm } from '../submit'
 
 const ONE_ETHER = 10n ** 18n
 const TENTH_ETHER = ONE_ETHER / 10n
@@ -170,14 +170,5 @@ describe('the app pipeline against evmnet', () => {
                 isBalanceAssertedByCaller: true,
             }),
         ).rejects.toThrow(/drop isBalanceAssertedByCaller/)
-    })
-
-    it('reports what a rejection threw, and refuses a promise that resolved', async () => {
-        const failure = new Error('refused')
-
-        expect(await rejectionOf(() => Promise.reject(failure))).toBe(failure)
-        await expect(rejectionOf(() => Promise.resolve(1))).rejects.toThrow(
-            /expected a rejection/,
-        )
     })
 })

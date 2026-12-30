@@ -16,6 +16,8 @@ import { createEvmBroadcasterAdapter } from '@perawallet/wallet-core-chain-ether
 
 import type { EvmConformanceEnv } from './context'
 
+export { rejectionOf } from '@perawallet/wallet-core-conformance-core'
+
 /**
  * Broadcasts through the app's broadcaster and waits with its own
  * confirmation check, which throws on a reverted receipt. The receipt is
@@ -36,19 +38,4 @@ export const broadcastAndConfirm = async (
         env.evmChain,
     ).getTransactionReceipt({ hash })
     return { hash, receipt }
-}
-
-/** The error `fn` rejected with; a resolution is itself the failure. */
-export const rejectionOf = async (
-    fn: () => Promise<unknown>,
-): Promise<unknown> => {
-    let value: unknown
-    try {
-        value = await fn()
-    } catch (error) {
-        return error
-    }
-    throw new Error(
-        `expected a rejection, but the call resolved with ${String(value)}`,
-    )
 }

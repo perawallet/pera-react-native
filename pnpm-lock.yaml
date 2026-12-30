@@ -1327,9 +1327,6 @@ importers:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
         version: 1.0.0-canary.5(patch_hash=7b781f321a53eacb12a10596e0fda8dd37a476a70ab032f7d5891b5fe3d7d5b9)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/falcon-wasm@1.0.1(patch_hash=e92ea6573bd5b97e01b830830575eaeb78528954d296cd625b853780cb590e59))(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)
-      '@perawallet/conformance':
-        specifier: workspace:*
-        version: link:../conformance
       '@perawallet/wallet-core-accounts':
         specifier: workspace:*
         version: link:../packages/accounts
@@ -1342,6 +1339,9 @@ importers:
       '@perawallet/wallet-core-chain-ethereum':
         specifier: workspace:*
         version: link:../packages/chain-ethereum
+      '@perawallet/wallet-core-conformance-core':
+        specifier: workspace:*
+        version: link:../packages/conformance-core
       '@perawallet/wallet-core-database':
         specifier: workspace:*
         version: link:../packages/database
