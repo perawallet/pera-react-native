@@ -498,6 +498,7 @@ feature flags: feature_flag_string_input_onramp_currency_decimals  # tuning valu
 feature flags: feature_flag_string_input_staking_projects_i18n  # tuning value, not a different flow
 feature flags: feature_flag_string_input_swap_price_impact_high_threshold  # tuning value, not a different flow
 feature flags: feature_flag_string_input_swap_price_impact_low_threshold  # tuning value, not a different flow
+feature flags: feature_flag_string_input_swap_usd_loss_threshold  # tuning value, not a different flow
 feature flags: feature_flag_string_input_terms_version
 gift-card: account-row-*
 gift-card: bidali_error_close

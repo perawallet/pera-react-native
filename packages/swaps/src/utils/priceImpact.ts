@@ -13,6 +13,7 @@
 import type { Decimal } from 'decimal.js'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { SwapQuote } from '../models'
+import type { SwapWarningThresholds } from './swapPriceImpactThresholds'
 import { swapUsdLossPercent } from './swapUsdLoss'
 
 /** Why a swap needs an extra confirmation. `percent` is the quoted impact, or the USD value lost. */
@@ -31,16 +32,16 @@ export const priceImpactWarningOf = (
         SwapQuote,
         'priceImpact' | 'amountInUsdValue' | 'amountOutUsdValue'
     >,
-    thresholdPercent: number,
+    { high, usdLoss }: SwapWarningThresholds,
 ): Nullable<PriceImpactWarning> => {
     if (quote.priceImpact) {
-        return hasHighPriceImpact(quote, thresholdPercent)
+        return hasHighPriceImpact(quote, high)
             ? { kind: 'very-high', percent: quote.priceImpact }
             : null
     }
     const loss = swapUsdLossPercent(quote)
     if (!loss) return { kind: 'unknown' }
-    return loss.greaterThanOrEqualTo(thresholdPercent)
+    return loss.greaterThanOrEqualTo(usdLoss)
         ? { kind: 'usd-loss', percent: loss }
         : null
 }

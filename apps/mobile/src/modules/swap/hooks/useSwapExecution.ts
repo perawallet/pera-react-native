@@ -289,8 +289,7 @@ export const useSwapExecution = ({
 
     const { t } = useLanguage()
     const { getMessage } = useNodeErrorMessage()
-    const { high: highImpactThreshold } =
-        readSwapPriceImpactThresholds(useRemoteConfig())
+    const { high, usdLoss } = readSwapPriceImpactThresholds(useRemoteConfig())
     const { handleSubmitError, playFailure } = useTransactionOutcomeHaptics()
     const { mutateAsync: executeSwap, reset: resetMutation } =
         useExecuteSwapMutation()
@@ -459,11 +458,10 @@ export const useSwapExecution = ({
                     return []
                 },
             )
-            const picked = pickRefreshedQuote(
-                confirmed,
-                offers,
-                highImpactThreshold,
-            )
+            const picked = pickRefreshedQuote(confirmed, offers, {
+                high,
+                usdLoss,
+            })
             return {
                 quote: picked,
                 hasHigherFee:
@@ -475,7 +473,7 @@ export const useSwapExecution = ({
                     ),
             }
         },
-        [createQuotes, highImpactThreshold],
+        [createQuotes, high, usdLoss],
     )
 
     const runSwap = useCallback(

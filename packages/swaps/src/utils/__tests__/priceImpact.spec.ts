@@ -39,28 +39,64 @@ const usdLoss = (percent: string): PriceImpactWarning => ({
 })
 const UNKNOWN: PriceImpactWarning = { kind: 'unknown' }
 
+const LIMITS = { high: 5, usdLoss: 5 }
+
 describe('priceImpactWarningOf', () => {
+    it.each([
+        ['6', 'very-high'],
+        ['4', null],
+    ])(
+        'judges an impact of %s%% by the price impact limit alone',
+        (impact, kind) => {
+            for (const usdLoss of [1, 10]) {
+                const warning = priceImpactWarningOf(quoteWith(impact), {
+                    high: 5,
+                    usdLoss,
+                })
+
+                expect(warning?.kind ?? null).toBe(kind)
+            }
+        },
+    )
+
+    it.each([
+        [8, null],
+        [6, 'usd-loss'],
+        [3, 'usd-loss'],
+    ])(
+        'judges a USD loss of 6 by a loss limit of %s alone',
+        (usdLoss, kind) => {
+            const quote = quoteWith(null, ['100', '94'])
+
+            for (const high of [1, 10]) {
+                const warning = priceImpactWarningOf(quote, { high, usdLoss })
+
+                expect(warning?.kind ?? null).toBe(kind)
+            }
+        },
+    )
+
     it.each(['0', '-12', '0.3', '4.999999'])(
         'asks for nothing at %s%%',
         impact => {
-            expect(priceImpactWarningOf(quoteWith(impact), 5)).toBeNull()
+            expect(priceImpactWarningOf(quoteWith(impact), LIMITS)).toBeNull()
         },
     )
 
     it.each(['5', '99.6'])('calls %s%% very high', impact => {
-        expect(priceImpactWarningOf(quoteWith(impact), 5)).toEqual(
+        expect(priceImpactWarningOf(quoteWith(impact), LIMITS)).toEqual(
             veryHigh(impact),
         )
     })
 
     it('calls a missing impact unknown, not zero', () => {
-        expect(priceImpactWarningOf(quoteWith(null), 5)).toEqual(UNKNOWN)
+        expect(priceImpactWarningOf(quoteWith(null), LIMITS)).toEqual(UNKNOWN)
     })
 
     it('asks for nothing on a small USD loss with no price impact', () => {
         const quote = quoteWith(null, ['100', '95.001'])
 
-        expect(priceImpactWarningOf(quote, 5)).toBeNull()
+        expect(priceImpactWarningOf(quote, LIMITS)).toBeNull()
     })
 
     it.each([
@@ -69,7 +105,7 @@ describe('priceImpactWarningOf', () => {
     ])('reports the loss on receiving %s for 100 USD', (received, loss) => {
         const quote = quoteWith(null, ['100', received])
 
-        expect(priceImpactWarningOf(quote, 5)).toEqual(usdLoss(loss))
+        expect(priceImpactWarningOf(quote, LIMITS)).toEqual(usdLoss(loss))
     })
 
     it.each<[string | null, string | null]>([
@@ -78,15 +114,15 @@ describe('priceImpactWarningOf', () => {
     ])('is unknown with USD values %s and %s', (paid, received) => {
         const quote = quoteWith(null, [paid, received])
 
-        expect(priceImpactWarningOf(quote, 5)).toEqual(UNKNOWN)
+        expect(priceImpactWarningOf(quote, LIMITS)).toEqual(UNKNOWN)
     })
 
     it('reads the price impact alone when there is one', () => {
         expect(
-            priceImpactWarningOf(quoteWith('0.3', ['100', '50']), 5),
+            priceImpactWarningOf(quoteWith('0.3', ['100', '50']), LIMITS),
         ).toBeNull()
         expect(
-            priceImpactWarningOf(quoteWith('12', ['100', '100']), 5),
+            priceImpactWarningOf(quoteWith('12', ['100', '100']), LIMITS),
         ).toEqual(veryHigh('12'))
     })
 })

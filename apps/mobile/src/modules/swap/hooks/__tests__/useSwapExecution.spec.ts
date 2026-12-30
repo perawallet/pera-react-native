@@ -39,6 +39,7 @@ import {
 } from '../useSwapExecution'
 
 const mockInvalidateHistory = vi.fn()
+const mockRemoteNumbers = vi.hoisted((): Record<string, number> => ({}))
 const mockT = vi.fn((key: string) => key)
 const mockExecuteSwap = vi.fn()
 const mockResetMutation = vi.fn()
@@ -95,7 +96,8 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
 
 vi.mock('@perawallet/wallet-core-remote-config', () => ({
     useRemoteConfig: () => ({
-        getNumberValue: (_key: string, fallback: number) => fallback,
+        getNumberValue: (key: string, fallback: number) =>
+            mockRemoteNumbers[key] ?? fallback,
     }),
 }))
 
@@ -236,6 +238,7 @@ describe('useSwapExecution', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date'] })
         vi.clearAllMocks()
+        delete mockRemoteNumbers.swap_usd_loss_threshold
         mockIsSwapQuoteOrdered.mockReturnValue(false)
         mockCreateQuotes.mockResolvedValue([])
         resolveWith({ kind: 'success', orderId: '1', txIds: ['tx-1'] })
@@ -1739,6 +1742,38 @@ describe('useSwapExecution', () => {
                     ...lapsing,
                     ...losing(confirmed),
                 }),
+            )
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+        })
+
+        it('runs on a USD loss a raised remote limit allows', async () => {
+            mockRemoteNumbers.swap_usd_loss_threshold = 8
+            resolveWith({ kind: 'success', orderId: '1', txIds: ['TX'] })
+            mockCreateQuotes.mockResolvedValue([
+                quoteWith('quote-new', null, losing(6)),
+            ])
+
+            await executeQuote(
+                quoteWith('quote-old', null, { ...lapsing, ...losing(1) }),
+            )
+
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    quote: expect.objectContaining({ quoteId: 'quote-new' }),
+                }),
+            )
+        })
+
+        it('asks again for a USD loss past a lowered remote limit', async () => {
+            mockRemoteNumbers.swap_usd_loss_threshold = 3
+            mockCreateQuotes.mockResolvedValue([
+                quoteWith('quote-new', null, losing(4)),
+            ])
+
+            const outcome = await executeQuote(
+                quoteWith('quote-old', null, { ...lapsing, ...losing(1) }),
             )
 
             expect(outcome).toEqual({ kind: 'stale-quote' })

@@ -15,18 +15,20 @@ import { RemoteConfigDefaults } from '@perawallet/wallet-extension-platform'
 import { readSwapPriceImpactThresholds } from '../swapPriceImpactThresholds'
 
 const LOW_KEY = 'swap_price_impact_low_threshold'
+const HIGH_KEY = 'swap_price_impact_high_threshold'
+const USD_LOSS_KEY = 'swap_usd_loss_threshold'
 
 // As the platform service answers: its own fallback is 0, not the caller's.
-const configOf = (low: unknown, high: unknown) => ({
-    getNumberValue: (key: string) =>
-        ((key === LOW_KEY ? low : high) ?? 0) as number,
+const configOf = (values: Record<string, unknown>) => ({
+    getNumberValue: (key: string) => (values[key] ?? 0) as number,
 })
 
 describe('readSwapPriceImpactThresholds', () => {
     it('falls back to the defaults the platform registers', () => {
-        expect(readSwapPriceImpactThresholds(configOf(0, 0))).toEqual({
+        expect(readSwapPriceImpactThresholds(configOf({}))).toEqual({
             low: RemoteConfigDefaults.swap_price_impact_low_threshold,
             high: RemoteConfigDefaults.swap_price_impact_high_threshold,
+            usdLoss: RemoteConfigDefaults.swap_usd_loss_threshold,
         })
     })
 
@@ -40,8 +42,33 @@ describe('readSwapPriceImpactThresholds', () => {
         ['a low limit above the high one', 4, 3, { low: 3, high: 3 }],
         ['a low limit above the capped high one', 20, 50, { low: 5, high: 5 }],
     ])('reads %s', (_label, low, high, expected) => {
-        expect(readSwapPriceImpactThresholds(configOf(low, high))).toEqual(
-            expected,
-        )
+        const config = configOf({ [LOW_KEY]: low, [HIGH_KEY]: high })
+
+        expect(readSwapPriceImpactThresholds(config)).toEqual({
+            ...expected,
+            usdLoss: 5,
+        })
     })
+
+    it.each([
+        ['a lower one', 3, 3],
+        ['a higher one', 8, 8],
+        ['one at the cap', 10, 10],
+        ['one above the cap', 1000, 10],
+        ['zero', 0, 5],
+        ['a negative value', -2, 5],
+        ['a malformed value', Number.NaN, 5],
+        ['an infinite value', Infinity, 5],
+    ])(
+        'reads %s as the USD loss limit and leaves price impact alone',
+        (_label, remote, usdLoss) => {
+            const config = configOf({ [USD_LOSS_KEY]: remote })
+
+            expect(readSwapPriceImpactThresholds(config)).toEqual({
+                low: 1,
+                high: 5,
+                usdLoss,
+            })
+        },
+    )
 })
