@@ -35,7 +35,6 @@ const sent = (id: string): FixtureNodeTransaction => ({
     to: OTHER,
     assetId: FIXTURE_NATIVE_ASSET_ID,
     amount: '5',
-    fee: '1000',
     timestamp: 1_700_000_000_000,
 })
 

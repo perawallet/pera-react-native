@@ -55,8 +55,6 @@ export interface FixtureNodeTransaction {
     to: string
     assetId: string
     amount: string
-    /** Base units of the native asset. */
-    fee: string
     /** Unix ms. */
     timestamp: number
 }

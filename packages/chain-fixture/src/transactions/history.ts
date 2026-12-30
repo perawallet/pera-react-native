@@ -38,7 +38,11 @@ import {
     type FixtureNodeStatus,
     type FixtureNodeTransaction,
 } from '../node-client'
-import { assetRefOf, fixtureSummary } from '../transaction'
+import {
+    assetRefOf,
+    FIXTURE_MIN_FEE,
+    fixtureSummary,
+} from '../transaction'
 
 const pagePath = (address: string, cursor?: string): string =>
     cursor
@@ -83,7 +87,7 @@ const toRecord = (
     scope,
     status: 'confirmed',
     timestamp: node.timestamp,
-    fee: new Decimal(node.fee),
+    fee: new Decimal(FIXTURE_MIN_FEE),
     initiator: node.from,
     summary: summaryOf(
         node.assetId,
@@ -107,7 +111,7 @@ const toItem = (node: FixtureNodeTransaction): TransactionHistoryItem => {
         status: 'confirmed',
         roundTime: Math.floor(node.timestamp / 1000),
         interpretedMeaning: null,
-        fee: new Decimal(node.fee),
+        fee: new Decimal(FIXTURE_MIN_FEE),
         amount: new Decimal(node.amount),
         asset: {
             assetId: node.assetId,
