@@ -568,7 +568,7 @@ export const STORE_FIXTURES: StoreFixture[] = [
         }),
     },
     {
-        // The last shape that held no preserved records.
+        // The last shape that kept authorities in the store's own maps.
         name: 'v7',
         names: ['Main', 'Account #1', 'Quantum', 'Rekeyed', 'Watch'],
         payload: a => ({
@@ -593,6 +593,36 @@ export const STORE_FIXTURES: StoreFixture[] = [
                 unscopedAuthorities: {},
             },
             version: 7,
+        }),
+    },
+    {
+        // Migrated, and closed before boot moved the staged authority to the database.
+        name: 'v8 with a staged authority',
+        names: ['Main', 'Account #1', 'Quantum', 'Rekeyed', 'Watch'],
+        payload: a => ({
+            state: {
+                accounts: v7Records(a),
+                selectedAccountId: a.algo25.id,
+                sortMode: 'manual',
+                manualAccountOrder: [
+                    a.algo25.id,
+                    a.hd.id,
+                    a.quantum.id,
+                    a.rekeyed.id,
+                    a.watch.id,
+                ],
+                launchAccountMode: 'lastUsed',
+                launchAccountId: null,
+                stagedAuthorities: {
+                    scoped: {
+                        [`algorand/${NETWORK}`]: {
+                            [a.rekeyed.address]: a.algo25.address,
+                        },
+                    },
+                    unscoped: {},
+                },
+            },
+            version: 8,
         }),
     },
 ]

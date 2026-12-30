@@ -279,7 +279,10 @@ describe('useCreateAccount', () => {
             removedIds.length = 0
             storeTrust.isTrusted = false
             useAccountsStore.setState({
-                setAccounts: () => {
+                addAccounts: () => {
+                    throw new AccountsStorageUnavailableError()
+                },
+                writeAccountOverWatch: () => {
                     throw new AccountsStorageUnavailableError()
                 },
             })
@@ -697,7 +700,7 @@ describe('useCreateAccount', () => {
 
     describe("marking a new wallet's seed until its account is saved", () => {
         const HD_CHILD = 'WALLET1-acc0-idx0-dt9'
-        let marksAtSetAccounts: string[][] = []
+        let marksAtWrite: string[][] = []
         const derive = () => deriveAccount().getMockImplementation()!
         let originalDerive: ReturnType<typeof derive>
 
@@ -750,12 +753,17 @@ describe('useCreateAccount', () => {
             uuidSpies.v7.mockImplementation(() =>
                 next++ === 0 ? 'WALLET1' : `ID${next}`,
             )
-            marksAtSetAccounts = []
-            const { setAccounts } = useAccountsStore.getInitialState()
+            marksAtWrite = []
+            const { addAccounts, writeAccountOverWatch } =
+                useAccountsStore.getInitialState()
             useAccountsStore.setState({
-                setAccounts: (...args) => {
-                    marksAtSetAccounts.push(readProvisionalSeeds())
-                    setAccounts(...args)
+                addAccounts: accounts => {
+                    marksAtWrite.push(readProvisionalSeeds())
+                    addAccounts(accounts)
+                },
+                writeAccountOverWatch: account => {
+                    marksAtWrite.push(readProvisionalSeeds())
+                    return writeAccountOverWatch(account)
                 },
             })
             kmsMock.createHDWalletKey.mockImplementation(async ({ id }) => {
@@ -859,7 +867,7 @@ describe('useCreateAccount', () => {
 
                 await hook()[save](draft)
 
-                expect(marksAtSetAccounts).toEqual([[]])
+                expect(marksAtWrite).toEqual([[]])
                 expect(useAccountsStore.getState().accounts).toHaveLength(1)
             },
         )
@@ -876,7 +884,7 @@ describe('useCreateAccount', () => {
 
         test('does not mark again when writing the account throws', async () => {
             useAccountsStore.setState({
-                setAccounts: () => {
+                addAccounts: () => {
                     throw new AccountsStorageUnavailableError()
                 },
             })

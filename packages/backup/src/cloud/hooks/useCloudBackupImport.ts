@@ -32,7 +32,6 @@ import {
     type WatchAccount,
     withEnablement,
     withMultisigParameters,
-    withWatchReplaced,
     type ChainEnabledBy,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -1023,10 +1022,9 @@ const useImportContext = (
         persistHDMasterKey,
         removeKeyAndChildren,
     } = useKMS({ getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds })
-    // Reading the hook-subscribed snapshot would close over a single render's
-    // account list, so back-to-back appends in the loop would clobber each
-    // other. We always read+write the live store instead.
-    const setAccounts = useAccountsStore(state => state.setAccounts)
+    const writeAccountOverWatch = useAccountsStore(
+        state => state.writeAccountOverWatch,
+    )
 
     return useMemo(
         () => ({
@@ -1037,20 +1035,8 @@ const useImportContext = (
             removeKeyAndChildren,
             importAccount,
             updateAccount,
-            appendAccount: newAccount =>
-                setAccounts(
-                    withWatchReplaced(
-                        useAccountsStore.getState().accounts,
-                        newAccount,
-                    ).accounts,
-                ),
-            replaceAccount: updated =>
-                setAccounts(
-                    withWatchReplaced(
-                        useAccountsStore.getState().accounts,
-                        updated,
-                    ).accounts,
-                ),
+            appendAccount: writeAccountOverWatch,
+            replaceAccount: writeAccountOverWatch,
         }),
         [
             scope,
@@ -1060,7 +1046,7 @@ const useImportContext = (
             removeKeyAndChildren,
             importAccount,
             updateAccount,
-            setAccounts,
+            writeAccountOverWatch,
         ],
     )
 }

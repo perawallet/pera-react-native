@@ -313,8 +313,8 @@ describe('buildMultiSigAccount', () => {
 describe('recordLegacyAuthority', () => {
     const slice = () => useAccountChainStateStore.getState().states
 
-    it("writes the legacy auth address under the active network's scope", () => {
-        recordLegacyAuthority(buildLegacyAccount({ authAddress: 'AUTH' }))
+    it("writes the legacy auth address under the active network's scope", async () => {
+        await recordLegacyAuthority(buildLegacyAccount({ authAddress: 'AUTH' }))
 
         expect(slice()['algorand/mainnet' as never]?.ADDR_LEGACY).toMatchObject(
             {
@@ -324,15 +324,19 @@ describe('recordLegacyAuthority', () => {
         )
     })
 
-    it('writes nothing without an auth address', () => {
-        recordLegacyAuthority(buildLegacyAccount({ authAddress: null }))
+    it('writes nothing without an auth address', async () => {
+        await recordLegacyAuthority(buildLegacyAccount({ authAddress: null }))
 
         expect(slice()).toEqual({})
     })
 
-    it('does not overwrite an existing entry', () => {
-        recordLegacyAuthority(buildLegacyAccount({ authAddress: 'FIRST' }))
-        recordLegacyAuthority(buildLegacyAccount({ authAddress: 'SECOND' }))
+    it('does not overwrite an existing entry', async () => {
+        await recordLegacyAuthority(
+            buildLegacyAccount({ authAddress: 'FIRST' }),
+        )
+        await recordLegacyAuthority(
+            buildLegacyAccount({ authAddress: 'SECOND' }),
+        )
 
         expect(slice()['algorand/mainnet' as never]?.ADDR_LEGACY).toMatchObject(
             { authAddress: 'FIRST' },

@@ -970,8 +970,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             selectedAccountId: null,
             setSelectedAccountId: vi.fn(),
         })),
-        useSetAccounts: vi.fn(() => ({
-            setAccounts: vi.fn(),
+        useAddAccounts: vi.fn(() => ({
+            addAccounts: vi.fn(),
         })),
         useAccountBalancesHistoryQuery: vi.fn(() => ({
             data: [],

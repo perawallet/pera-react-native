@@ -13,21 +13,31 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Key } from '@algorandfoundation/keystore-core'
 import { SIGNING_ACCESS_DOMAIN } from '../../constants'
+import { entropyToIndices } from '../../crypto/hdwallet-utils'
 import { KeyAccessError } from '../../errors'
 
-const { mockGetProvider, keystoreState, createAlgo25Key, createQuantumKey } =
-    vi.hoisted(() => ({
-        mockGetProvider: vi.fn(),
-        keystoreState: { keys: [] as Key[] },
-        createAlgo25Key: vi.fn(),
-        createQuantumKey: vi.fn(),
-    }))
+const {
+    mockGetProvider,
+    keystoreState,
+    createAlgo25Key,
+    createQuantumKey,
+    removeKeyTree,
+} = vi.hoisted(() => ({
+    mockGetProvider: vi.fn(),
+    keystoreState: { keys: [] as Key[] },
+    createAlgo25Key: vi.fn(),
+    createQuantumKey: vi.fn(),
+    removeKeyTree: vi.fn(),
+}))
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => mockGetProvider(),
     getKeystoreStore: () => ({ state: keystoreState }),
+    PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
+    passkeyMainKeyId: (seedKeyId: string) => `${seedKeyId}-passkey-main`,
 }))
 vi.mock('../algo25Key', () => ({ createAlgo25Key }))
 vi.mock('../quantumKey', () => ({ createQuantumKey }))
+vi.mock('../removeKeyTree', () => ({ removeKeyTree }))
 
 import { kmsCore } from '../kmsCore'
 
@@ -56,10 +66,15 @@ const childKey = (id: string, parentKeyId: string): Key =>
 
 const NOW = new Date('2026-01-01T00:00:00Z')
 
+const mockRemove = vi.fn(async (_id: string) => undefined)
+
 describe('kmsCore', () => {
     beforeEach(() => {
         vi.useFakeTimers({ now: NOW })
         keystoreState.keys = [seedKey('seed-1'), childKey('c-1', 'seed-1')]
+        mockGetProvider.mockReturnValue({
+            key: { store: { remove: mockRemove } },
+        })
     })
     afterEach(() => {
         vi.useRealTimers()
@@ -89,7 +104,7 @@ describe('kmsCore', () => {
             expect(kmsCore.getKey('missing')).toBeNull()
         })
 
-        test('is null for a seed past its expiry and for its children, without removing them', () => {
+        test('is null for a seed past its expiry and for its children, and removes the seed', () => {
             const expired = new Date(NOW.getTime() - 1)
             keystoreState.keys = [
                 seedKey('seed-1', expired),
@@ -98,7 +113,7 @@ describe('kmsCore', () => {
 
             expect(kmsCore.getKey('seed-1')).toBeNull()
             expect(kmsCore.getKey('c-1')).toBeNull()
-            expect(keystoreState.keys.map(k => k.id)).toEqual(['seed-1', 'c-1'])
+            expect(mockRemove.mock.calls).toEqual([['seed-1'], ['seed-1']])
         })
 
         test('returns a seed whose expiry is still ahead', () => {
@@ -227,7 +242,7 @@ describe('kmsCore', () => {
             expect(exported.every(byte => byte === 0)).toBe(true)
         })
 
-        test('is null for a seed past its expiry, without running the handler', async () => {
+        test('is null for a seed past its expiry, removing it without running the handler', async () => {
             const handler = vi.fn()
             keystoreState.keys = [
                 seedKey('seed-1', new Date(NOW.getTime() - 1)),
@@ -238,6 +253,7 @@ describe('kmsCore', () => {
                 kmsCore.withSeedMaterial('c-1', SIGNING_ACCESS_DOMAIN, handler),
             ).resolves.toBeNull()
             expect(handler).not.toHaveBeenCalled()
+            expect(mockRemove).toHaveBeenCalledExactlyOnceWith('seed-1')
         })
 
         test('is null when the entropy record, the private key or the seed is missing', async () => {
@@ -282,6 +298,87 @@ describe('kmsCore', () => {
                 kmsCore.withSeedMaterial('seed-2', 'other.domain', vi.fn()),
             ).rejects.toBeInstanceOf(KeyAccessError)
             expect(exportKey).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('removeKeyAndChildren', () => {
+        test('hands the anchor resolver to the tree removal', async () => {
+            const getAnchors = () => new Set<string>()
+
+            await kmsCore.removeKeyAndChildren('seed-1', getAnchors)
+
+            expect(removeKeyTree).toHaveBeenCalledExactlyOnceWith(
+                'seed-1',
+                getAnchors,
+            )
+        })
+    })
+
+    describe('HD wallet', () => {
+        // Behaves as the keystore does: what is written shows up in the
+        // snapshot the next operation reads.
+        const useLiveKeystore = () => {
+            const secrets = new Map<string, Uint8Array>()
+            const store = {
+                import: vi.fn(async (data: Key) => {
+                    const { privateKey: _privateKey, ...entry } =
+                        data as Key & { privateKey?: Uint8Array }
+                    keystoreState.keys.push(entry)
+                    return data.id
+                }),
+                generate: vi.fn(
+                    async (options: { params: { id: string } }) =>
+                        options.params.id,
+                ),
+                secrets: {
+                    put: async (
+                        bytes: Uint8Array,
+                        options: {
+                            id: string
+                            metadata: Record<string, unknown>
+                        },
+                    ) => {
+                        secrets.set(options.id, Uint8Array.from(bytes))
+                        keystoreState.keys.push({
+                            id: options.id,
+                            type: 'secret-key',
+                            algorithm: 'raw',
+                            extractable: false,
+                            metadata: options.metadata,
+                        })
+                    },
+                    get: async (id: string) => secrets.get(id)?.slice() ?? null,
+                },
+            }
+            mockGetProvider.mockReturnValue({ key: { store } })
+            return store
+        }
+
+        test('saves a seed, mints its main key and reads the phrase back through the live provider', async () => {
+            keystoreState.keys = []
+            const store = useLiveKeystore()
+            const entropy = new Uint8Array(32).fill(3)
+
+            await kmsCore.persistHDMasterKey({
+                keyId: 'hd-1',
+                rootKey: new Uint8Array(96).fill(1),
+                entropy: Uint8Array.from(entropy),
+            })
+            const indices = await kmsCore.executeWithMnemonic(
+                'hd-1',
+                SIGNING_ACCESS_DOMAIN,
+                words => Array.from(words),
+            )
+
+            expect(store.generate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    params: expect.objectContaining({
+                        id: 'hd-1-passkey-main',
+                    }),
+                }),
+            )
+            expect(indices).toEqual(Array.from(entropyToIndices(entropy)))
+            expect(kmsCore.hasSeedWithEntropy('hd-1')).toBe(true)
         })
     })
 })

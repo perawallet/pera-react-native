@@ -19,44 +19,48 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { SeedScheme } from '../constants'
 import { zeroBytes } from '../crypto/secure-memory'
 import { KeyNotFoundError } from '../errors'
-import { expiresAtOf, seedSchemeOf } from '../utils'
+import { commitSecret } from '../storage/secrets'
+import { seedSchemeOf } from '../utils'
 import { checkAccess } from './access'
 import { createAlgo25Key, type Algo25KeyParams } from './algo25Key'
 import { createKmsCore } from './createKmsCore'
+import { createHDWalletKeyOps } from './hdWalletKey'
+import { ensurePasskeyMainKey } from './passkeyMainKey'
 import { createQuantumKey, type QuantumKeyParams } from './quantumKey'
-import { parentIdOf, resolveSeedKeyFrom } from './resolveSeed'
+import { createRecoveryPhraseOps } from './recoveryPhrase'
+import { removeKeyTree, type GetPasskeyAnchorSeedIds } from './removeKeyTree'
+import { parentIdOf } from './resolveSeed'
 
-const core = createKmsCore({
-    keyStore: () => getProvider().key.store,
-    keys: () => getKeystoreStore().state.keys,
+const keyStore = () => getProvider().key.store
+const keys = () => getKeystoreStore().state.keys
+
+const core = createKmsCore({ keyStore, keys })
+const hdWallet = createHDWalletKeyOps({
+    keyStore,
+    commitSecret,
+    ensurePasskeyMainKey: seedKeyId =>
+        ensurePasskeyMainKey(keyStore(), seedKeyId),
 })
-
-/** `null` for a missing key or a seed past its expiry; unlike `useKMS().getKey`, never removes it. */
-const getKey = (keyId: string): Nullable<Key> => {
-    const keys = getKeystoreStore().state.keys
-    const key = keys.find(k => k.id === keyId)
-    if (!key) return null
-    const parentId = parentIdOf(key)
-    const seed = parentId ? keys.find(k => k.id === parentId) : key
-    const expiresAt = seed ? expiresAtOf(seed) : undefined
-    return expiresAt && Date.now() > expiresAt.getTime() ? null : key
-}
+const recoveryPhrase = createRecoveryPhraseOps({
+    resolveSeedKey: core.resolveSeedKey,
+    withSeedEntropy: core.withSeedEntropy,
+    withExportedKey: core.withExportedKey,
+    keys,
+    commitSecret,
+    mintPasskeyMainKey: hdWallet.mintPasskeyMainKey,
+})
 
 /**
  * Removes a seed a creation flow just minted, with its direct children, when
  * the account it backs can't be saved. Never for a wallet's seed: the
- * passkey main key hangs off those, and `useKMS().removeKeyAndChildren`
- * re-mints it.
+ * passkey main key hangs off those, and `removeKeyAndChildren` re-mints it.
  */
 const discardMintedSeed = async (seedKeyId: string): Promise<void> => {
-    const keyStore = getProvider().key.store
-    const children = getKeystoreStore().state.keys.filter(
-        k => parentIdOf(k) === seedKeyId,
-    )
+    const children = keys().filter(k => parentIdOf(k) === seedKeyId)
     for (const child of children) {
-        await keyStore.remove(child.id)
+        await keyStore().remove(child.id)
     }
-    await keyStore.remove(seedKeyId)
+    await keyStore().remove(seedKeyId)
 }
 
 /**
@@ -71,21 +75,18 @@ const withSeedMaterial = async <T>(
     domain: string,
     handler: (material: Uint8Array) => T | Promise<T>,
 ): Promise<Nullable<T>> => {
-    const keys = getKeystoreStore().state.keys
     let seed: Key
     try {
-        seed = resolveSeedKeyFrom(keys, keyId)
+        seed = core.resolveSeedKey(keyId)
     } catch (error) {
         if (error instanceof KeyNotFoundError) return null
         throw error
     }
-    const expiresAt = expiresAtOf(seed)
-    if (expiresAt && Date.now() > expiresAt.getTime()) return null
     if (seedSchemeOf(seed) === SeedScheme.Bip39) {
         return core.withSeedEntropy(seed.id, domain, handler)
     }
     checkAccess(seed, domain)
-    const exported = await getProvider().key.store.export(seed.id)
+    const exported = await keyStore().export(seed.id)
     const { privateKey } = exported
     if (!privateKey) return null
     const material = new Uint8Array(privateKey)
@@ -96,21 +97,48 @@ const withSeedMaterial = async <T>(
     }
 }
 
+/** {@link removeKeyTree} with the resolver required: only it can pick a safe heir for the passkey main key. */
+const removeKeyAndChildren = (
+    rootKeyId: string,
+    getPasskeyAnchorSeedIds: GetPasskeyAnchorSeedIds,
+): Promise<void> => removeKeyTree(rootKeyId, getPasskeyAnchorSeedIds)
+
 /**
- * The KMS for callers that can't use hooks, such as chain adapters. Every
- * operation resolves the governing seed and runs its ACL check before the
- * keystore is reached.
+ * The KMS for code that can't use hooks, such as chain adapters; `useKMS` is a
+ * binding over it. Signing, deriving, importing and reading a secret check an
+ * ACL before the keystore is reached: `withExportedKey` the entry's own, the
+ * rest the one governing the key. Creating, removing and minting the passkey
+ * main key check none.
  */
 export const kmsCore = {
+    createAlgo25Key: (params?: Algo25KeyParams) =>
+        createAlgo25Key(keyStore(), params),
+    createHDWalletKey: hdWallet.createHDWalletKey,
+    createQuantumKey: (params: QuantumKeyParams) =>
+        createQuantumKey(keyStore(), params),
+    deleteKey: core.deleteKey,
     deriveFromSeed: core.deriveFromSeed,
+    deriveSecp256k1Child: core.deriveSecp256k1Child,
+    discardMintedSeed,
+    executeWithMnemonic: recoveryPhrase.executeWithMnemonic,
+    exportSecp256k1Key: core.exportSecp256k1Key,
+    getKey: core.getKey,
+    getKeyOrThrow: core.getKeyOrThrow,
+    getPQSigningInfo: core.getPQSigningInfo,
+    getQuantumPublicKey: core.getQuantumPublicKey,
+    hasSeedWithEntropy: core.hasSeedWithEntropy,
     importRawKey: core.importRawKey,
+    importSecp256k1Key: core.importSecp256k1Key,
+    mintPasskeyMainKey: hdWallet.mintPasskeyMainKey,
+    persistHDMasterKey: hdWallet.persistHDMasterKey,
+    removeKeyAndChildren,
+    restoreHDEntropy: recoveryPhrase.restoreHDEntropy,
+    seedIdOf: core.seedIdOf,
     sign: core.sign,
-    getKey,
+    signDataWithKey: core.signDataWithKey,
+    signSecp256k1Digest: core.signSecp256k1Digest,
+    signTransactionsWithKey: core.signTransactionsWithKey,
+    withExportedKey: core.withExportedKey,
     withSeedEntropy: core.withSeedEntropy,
     withSeedMaterial,
-    createAlgo25Key: (params?: Algo25KeyParams) =>
-        createAlgo25Key(getProvider().key.store, params),
-    createQuantumKey: (params: QuantumKeyParams) =>
-        createQuantumKey(getProvider().key.store, params),
-    discardMintedSeed,
 }

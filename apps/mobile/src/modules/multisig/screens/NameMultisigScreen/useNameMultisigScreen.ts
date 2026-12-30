@@ -131,8 +131,10 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 return
             }
 
+            // Read now, not from render: an account can arrive while the
+            // screen is open, and the remote create can't be taken back.
             const holder = findAccountByAddressOn(
-                accounts,
+                getAllAccounts(),
                 chainId,
                 multisigAddress,
             )
@@ -200,7 +202,6 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
         threshold,
         version,
         trimmedName,
-        accounts,
         createMultisigMutation,
         deleteInvitationMutation,
         setSelectedAccountId,

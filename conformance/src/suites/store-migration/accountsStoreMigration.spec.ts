@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
     accountsChainAdapters,
     chainAccountOf,
+    getAllAccountChainStateRows,
     hydrateAccountChainStates,
     isWatchAccount,
     useAccountChainStateStore,
@@ -95,6 +96,10 @@ type PersistedState = {
     manualAccountOrder?: string[]
     authorities?: Record<string, Record<string, string>>
     unscopedAuthorities?: Record<string, string>
+    stagedAuthorities?: {
+        scoped: Record<string, Record<string, string>>
+        unscoped: Record<string, string>
+    }
     preservedRecords?: unknown[]
 }
 
@@ -192,9 +197,18 @@ describe('accounts-store migration conformance', () => {
         }
     })
 
-    // Every persisted snapshot either still carries the legacy authority on
-    // the record or already holds it in the store's own maps.
-    const expectAuthorityDurable = (): void => {
+    const isInRows = async (db: Database): Promise<boolean> =>
+        (await getAllAccountChainStateRows({ db })).some(
+            row =>
+                row.accountAddress === rekeyed.address &&
+                row.network === toScopeKey(scope) &&
+                'authAddress' in row.chainData &&
+                row.chainData.authAddress === algo25.address,
+        )
+
+    // At every step something on disk holds the authority: the legacy record,
+    // the store's maps or staged field, or the database row.
+    const expectAuthorityDurable = async (db: Database): Promise<void> => {
         const state = readPersisted()
         // Before the migration the record carries its address on top, after it
         // only in its chain entry.
@@ -207,23 +221,31 @@ describe('accounts-store migration conformance', () => {
             Object.values(
                 (record?.rekeyAddressByNetwork ?? {}) as Record<string, string>,
             ).includes(algo25.address)
-        const inMaps =
-            state.authorities?.[toScopeKey(scope)]?.[rekeyed.address] ===
-                algo25.address ||
-            state.unscopedAuthorities?.[rekeyed.address] === algo25.address
+        const inStore = [
+            state.authorities,
+            state.stagedAuthorities?.scoped,
+        ].some(
+            maps =>
+                maps?.[toScopeKey(scope)]?.[rekeyed.address] === algo25.address,
+        )
+        const isUnscoped = [
+            state.unscopedAuthorities,
+            state.stagedAuthorities?.unscoped,
+        ].some(map => map?.[rekeyed.address] === algo25.address)
         expect(
-            onRecord || inMaps,
-            'the persisted payload lost the rekey authority',
+            onRecord || inStore || isUnscoped || (await isInRows(db)),
+            'nothing on disk holds the rekey authority',
         ).toBe(true)
     }
 
     // What the app does at launch: the store rehydrates from storage, then the
-    // chain-state slice is built from the database and the store's authorities.
+    // chain-state slice is built from the database, which takes over what the
+    // store staged.
     const launch = async (db: Database) => {
         await useAccountsStore.persist.rehydrate()
-        expectAuthorityDurable()
+        await expectAuthorityDurable(db)
         await hydrateAccountChainStates({ db })
-        expectAuthorityDurable()
+        await expectAuthorityDurable(db)
     }
 
     const heldAccount = (address: string): WalletAccount => {
@@ -283,6 +305,7 @@ describe('accounts-store migration conformance', () => {
     const expectAccountsBehave = async (
         phase: string,
         fixture: StoreFixture,
+        db: Database,
     ): Promise<void> => {
         const { accounts, selectedAccountId, manualAccountOrder } =
             useAccountsStore.getState()
@@ -346,9 +369,14 @@ describe('accounts-store migration conformance', () => {
                 `${record.id} kept the algo25 seed scheme`,
             ).not.toBe('algo25')
         }
-        expect(persisted.authorities?.[toScopeKey(scope)]).toEqual({
-            [rekeyed.address]: algo25.address,
-        })
+        expect(await isInRows(db)).toBe(true)
+        for (const field of [
+            'authorities',
+            'unscopedAuthorities',
+            'stagedAuthorities',
+        ]) {
+            expect(persisted).not.toHaveProperty(field)
+        }
         // A record the migration could not decode is kept beside the accounts, and counted once.
         expect((persisted.preservedRecords ?? []).length).toBe(
             fixture.preservedRecordCount ?? 0,
@@ -373,7 +401,11 @@ describe('accounts-store migration conformance', () => {
         afterAll(() => teardown())
 
         it('keeps every account signing on the first launch', async () => {
-            await expectAccountsBehave(`${fixture.name} first launch`, fixture)
+            await expectAccountsBehave(
+                `${fixture.name} first launch`,
+                fixture,
+                db,
+            )
         })
 
         // Nothing has synced, and the chain-state slice is memory-only: the
@@ -386,6 +418,7 @@ describe('accounts-store migration conformance', () => {
                 await expectAccountsBehave(
                     `${fixture.name} ${ordinal} restart`,
                     fixture,
+                    db,
                 )
             },
         )

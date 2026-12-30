@@ -10,7 +10,8 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Database } from '@perawallet/wallet-core-database'
 import type { UnrefreshedHoldings } from '../../chain-adapter'
 
 const MAINNET_SCOPE = {
@@ -329,5 +330,80 @@ describe('fetchAndPersistAccount', () => {
                 ).toBe(true)
             })
         })
+    })
+})
+
+describe('a recorded chain-state row', () => {
+    let db: Database
+    let teardown: () => void
+    let ensureAccountFetched: typeof import('../account-syncer').ensureAccountFetched
+    let repository: typeof import('../../db')
+    const fetchAccountState = vi.fn()
+
+    // The specs above mock the repository; this one reads and writes it.
+    beforeEach(async () => {
+        vi.resetModules()
+        vi.doUnmock('../../db')
+        const database = await import('@perawallet/wallet-core-database')
+        const testDatabase = (
+            await import('@perawallet/wallet-core-database/test-utils')
+        ).createTestDatabase()
+        db = testDatabase.db
+        teardown = testDatabase.teardown
+        await database.runMigrations(db, database.migrations)
+        vi.doMock('@perawallet/wallet-core-database', () => ({
+            ...database,
+            getDatabase: () => db,
+        }))
+        ;(
+            await import('../../__tests__/fakeAccountsChain')
+        ).registerFakeAccountsChain({ fetchAccountState })
+        const { Decimal } = await import('decimal.js')
+        fetchAccountState.mockReset().mockResolvedValue({
+            nativeBalanceBaseUnits: new Decimal(5),
+            chainState: {
+                family: 'evm',
+                nonce: { latest: 0, pending: 0 },
+            },
+            holdings: [],
+            observedCursor: null,
+        })
+        repository = await import('../../db')
+        ensureAccountFetched = (await import('../account-syncer'))
+            .ensureAccountFetched
+        await repository.insertRecordedChainStates({
+            states: [
+                {
+                    accountAddress: 'A',
+                    scope: MAINNET_SCOPE,
+                    chainData: {
+                        family: 'evm',
+                        nonce: { latest: 9, pending: 9 },
+                    },
+                },
+            ],
+            shouldReplaceRecorded: true,
+        })
+    })
+
+    afterEach(() => {
+        teardown()
+        vi.doUnmock('@perawallet/wallet-core-database')
+    })
+
+    it('does not count as fetched, and is not handed to the read as prior', async () => {
+        await ensureAccountFetched('A', MAINNET_SCOPE)
+
+        expect(fetchAccountState).toHaveBeenCalledWith(
+            'A',
+            MAINNET_SCOPE,
+            expect.objectContaining({ priorChainState: undefined }),
+        )
+        expect(
+            await repository.getAccountChainStateRow({
+                accountAddress: 'A',
+                scope: MAINNET_SCOPE,
+            }),
+        ).toMatchObject({ accountAddress: 'A' })
     })
 })

@@ -37,7 +37,7 @@ export interface MigrationChainAdapter {
     /** Short label for the failure reason and log. */
     classifyAccountRoute(account: LegacyAccount): string
     /** Records the legacy auth address on the account's selected scope. */
-    recordLegacyAuthority(account: LegacyAccount): void
+    recordLegacyAuthority(account: LegacyAccount): Promise<void>
     /**
      * The proof that the keystore's replacement for a Pera 6 secret derives the same bytes.
      * `signingKeyId` is the signing key of an account the import carried over with that

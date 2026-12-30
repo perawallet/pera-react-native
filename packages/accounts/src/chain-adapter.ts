@@ -256,7 +256,7 @@ export type AccountStateSnapshot = {
     unrefreshedHoldings?: UnrefreshedHoldings
 }
 
-/** An authority recorded outside a sync, with no `account_chain_state` row behind it. */
+/** An authority observed outside a sync; `toChainState` fills in the rest of the state. */
 export type ObservedChainState = { authorityAddress: Nullable<string> }
 
 export type AccountChangeSignal = {

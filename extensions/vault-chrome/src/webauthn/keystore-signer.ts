@@ -39,7 +39,7 @@ import type { Optional } from '@perawallet/wallet-core-shared'
  * wallet root: `generateDP256Main` PBKDF2s the parent's raw stored bytes
  * (`create.js:449-462`, `wantSeed: false`), so the 96-byte extended root and
  * the 16/32-byte entropy give different main keys from one mnemonic. Mobile's
- * writers (`usePasskeyMainKey`, `repairs/0003-mint-passkey-main-key`) use the
+ * writers (`ensurePasskeyMainKey`, `repairs/0003-mint-passkey-main-key`) use the
  * entropy child and sort their root pick; `resolveMainKeyId` matches both, or a
  * seed phrase restores different passkeys per platform.
  */
@@ -61,7 +61,7 @@ const passkeyMainKeyId = (seedKeyId: string): string =>
     `${seedKeyId}-passkey-main`
 
 /**
- * Types a wallet root can carry. `hd-root-key` is what `useHDWallet` writes
+ * Types a wallet root can carry. `hd-root-key` is what `persistHDMasterKey` writes
  * today; `seed`/`hd-seed` cover a wallet imported before that relabel.
  */
 const WALLET_ROOT_TYPES: ReadonlySet<string> = new Set([

@@ -86,7 +86,7 @@ export const useHDImportSession = (
 ): UseHDImportSessionResult => {
     const { persistHDMasterKey, mintPasskeyMainKey, removeKeyAndChildren } =
         useKMS({ getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds })
-    const setAccounts = useAccountsStore(state => state.setAccounts)
+    const addAccounts = useAccountsStore(state => state.addAccounts)
 
     // Not surfaced: a failed removal keeps the provisional mark, so the launch
     // sweep (`sweepAbandonedImportSeeds`) retries it, where one runs.
@@ -253,9 +253,6 @@ export const useHDImportSession = (
         [scope, persistHDMasterKey, discardSeed],
     )
 
-    // NOTE: `persistHDMasterKey`'s identity is unstable across renders, so the
-    // `useCallback`s that depend on it (here and in `discoverImportAccounts`)
-    // don't memoize; they are kept for consistency with the rest of the hook.
     const commitImport = useCallback(
         async ({
             walletKeyId,
@@ -352,12 +349,10 @@ export const useHDImportSession = (
                 await discardSeed(walletKeyId)
                 throw new HDImportSessionNotFoundError(walletKeyId)
             }
-            const existing = useAccountsStore.getState().accounts
-            const next = [...existing, ...committed]
             // Cleared first, with nothing awaited in between: a kill here
             // leaves an unused seed, never a mark on a saved account's seed.
             clearProvisionalSeed(pending.walletKeyId)
-            setAccounts(next)
+            addAccounts(committed)
             // The store named each account on the way in.
             const stored = useAccountsStore.getState().accounts
             const saved = committed.map(account => ({
@@ -396,7 +391,7 @@ export const useHDImportSession = (
             mintPasskeyMainKey,
             discardSeed,
             scope,
-            setAccounts,
+            addAccounts,
         ],
     )
 

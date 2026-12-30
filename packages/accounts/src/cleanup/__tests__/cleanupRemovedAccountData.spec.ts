@@ -418,10 +418,6 @@ describe('cleanupRemovedAccountData', () => {
             chainId,
             networkId: 'mainnet',
         }))
-        useAccountsStore.getState().recordAuthorities({
-            'ethereum/mainnet': { [address]: 'ETH_AUTHORITY' },
-            'base/mainnet': { [address]: 'BASE_AUTHORITY' },
-        })
         for (const scope of scopes) {
             for (const accountAddress of [address, 'OTHER']) {
                 await refreshAccountHoldings({
@@ -485,9 +481,6 @@ describe('cleanupRemovedAccountData', () => {
         expect(
             await getHeldAssetIdsByAccount({ db, accountAddress: address }),
         ).toEqual([{ assetId: '100', network: 'base/mainnet' }])
-        expect(useAccountsStore.getState().authorities).toEqual({
-            'base/mainnet': { [address]: 'BASE_AUTHORITY' },
-        })
         expect(handler).toHaveBeenCalledWith({
             db,
             accountAddress: address,

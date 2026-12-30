@@ -48,8 +48,6 @@ export const useResolveMnemonicForBackup = (
                 return null
             }
         },
-        // `executeWithMnemonic` is re-created on every KMS render, so this
-        // resolver is not stable — the sync manager holds it behind a ref.
         [executeWithMnemonic, chainId],
     )
 }

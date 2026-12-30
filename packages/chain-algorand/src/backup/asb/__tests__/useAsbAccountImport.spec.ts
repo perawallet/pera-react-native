@@ -28,7 +28,7 @@ import { algorandAddressOf } from '../../../accounts/vocabulary'
 const mockImportAlgo25 = vi.fn()
 const mockUpdateAccount = vi.fn()
 const mockMarkBackupComplete = vi.fn()
-const mockSetAccounts = vi.fn()
+const mockAddAccounts = vi.fn()
 const mockAlgo25SeedToIndices = vi.fn()
 const mockIsValidAlgorandAddress = vi.fn()
 const mockZeroBytes = vi.fn()
@@ -68,7 +68,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
             typeof import('@perawallet/wallet-core-accounts')
         >()
     const useAccountsStore = ((selector: (state: unknown) => unknown) =>
-        selector({ setAccounts: mockSetAccounts })) as unknown as ((
+        selector({ addAccounts: mockAddAccounts })) as unknown as ((
         selector: (state: unknown) => unknown,
     ) => unknown) & { getState: () => unknown }
     useAccountsStore.getState = () => ({ accounts: storeAccounts })
@@ -144,7 +144,7 @@ describe('useAsbAccountImport', () => {
         ).rejects.toThrow('Invalid Algorand address: NOT_VALID')
 
         expect(mockImportAlgo25).not.toHaveBeenCalled()
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockAddAccounts).not.toHaveBeenCalled()
     })
 
     test('throws when a single account is missing its private key', async () => {
@@ -272,12 +272,11 @@ describe('useAsbAccountImport', () => {
 
         const returned = await result.current.importAccount(watchAccount())
 
-        expect(mockSetAccounts).toHaveBeenCalledTimes(1)
-        const written = mockSetAccounts.mock.calls[0][0] as WalletAccount[]
-        expect(written).toHaveLength(2)
-        // Preserves prior accounts and appends the new watch row.
-        expect(written[0]).toBe(existing)
-        expect(written[1]).toMatchObject({
+        expect(mockAddAccounts).toHaveBeenCalledTimes(1)
+        const written = mockAddAccounts.mock.calls[0][0] as WalletAccount[]
+        // Only the new row: the store appends it to what it holds.
+        expect(written).toHaveLength(1)
+        expect(written[0]).toMatchObject({
             custody: { kind: 'watch' },
             chains: {
                 [ALGORAND_CHAIN_ID]: {
@@ -300,7 +299,7 @@ describe('useAsbAccountImport', () => {
 
         await result.current.importAccount(watchAccount({ name: 'Cold' }))
 
-        const written = mockSetAccounts.mock.calls[0][0] as WalletAccount[]
+        const written = mockAddAccounts.mock.calls[0][0] as WalletAccount[]
         expect(written[0].name).toBe('Cold')
     })
 
@@ -319,27 +318,20 @@ describe('useAsbAccountImport', () => {
             result.current.importAccount(watchAccount()),
         ).rejects.toBeInstanceOf(DuplicateAccountError)
 
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockAddAccounts).not.toHaveBeenCalled()
     })
 
-    test('reads the live store between successive watch imports rather than a captured snapshot', async () => {
-        // Simulates the caller loop: first import adds an account, the second
-        // import must see it via getState() to avoid clobbering it.
+    test('refuses a second import of an address the store has since taken', async () => {
         const useAsbAccountImport = await importHook()
         const { result } = renderHook(() => useAsbAccountImport())
 
         const first = await result.current.importAccount(watchAccount())
-        // Caller would normally push the new account into the store after a
-        // successful setAccounts; emulate that here by mutating storeAccounts.
         storeAccounts = [first]
 
-        await result.current.importAccount(
-            watchAccount({ address: VALID_ADDRESS_A }),
-        )
+        await expect(
+            result.current.importAccount(watchAccount()),
+        ).rejects.toBeInstanceOf(DuplicateAccountError)
 
-        const secondWrite = mockSetAccounts.mock.calls[1][0] as WalletAccount[]
-        expect(secondWrite).toHaveLength(2)
-        expect(secondWrite[0]).toBe(first)
-        expect(algorandAddressOf(secondWrite[1])).toBe(VALID_ADDRESS_A)
+        expect(mockAddAccounts).toHaveBeenCalledTimes(1)
     })
 })

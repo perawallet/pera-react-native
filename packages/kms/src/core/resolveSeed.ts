@@ -25,13 +25,13 @@ export const parentIdOf = (key: Optional<Key>): Optional<string> => {
  * The seed key that minted `childKeyId`, resolved from a keystore snapshot.
  *
  * A seed id passed directly is accepted as a convenience for callers that
- * haven't migrated to child ids — the same allowance `useKMS.resolveSeedKey`
- * makes, and the reason `resolvePQSigningInfo`'s mismatch guard has to exist.
+ * haven't migrated to child ids — the reason `resolvePQSigningInfo`'s mismatch
+ * guard has to exist.
  *
  * Key EXPIRY is deliberately not checked here: sweeping an expired seed means
- * deleting it, which is the store binding's job (`useKMS.getKey`), not a pure
- * function's. A caller reaching this directly with its own snapshot — as the
- * conformance harness does — gets no expiry enforcement.
+ * deleting it, which is `createKeyLookup`'s job, not a pure function's. A
+ * caller reaching this directly with its own snapshot gets no expiry
+ * enforcement.
  */
 export const resolveSeedKeyFrom = (
     keys: readonly Key[],

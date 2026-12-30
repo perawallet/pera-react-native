@@ -10,10 +10,8 @@
  limitations under the License
  */
 
-// @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { KeyStoreAPI } from '@algorandfoundation/keystore-core'
 
 const mockGenerateHDMasterKey = vi.fn()
 
@@ -32,27 +30,8 @@ vi.mock('@algorandfoundation/xhd-wallet-api', () => ({
 
 const mockKeyStoreImport = vi.fn()
 const mockKeyStoreRemove = vi.fn()
-vi.mock('../useKMSServices', () => ({
-    useKMSService: () => ({
-        keyStore: {
-            import: (...args: any[]) => mockKeyStoreImport(...args),
-            remove: (...args: any[]) => mockKeyStoreRemove(...args),
-        },
-    }),
-}))
-
 const mockCommitSecret = vi.fn()
-vi.mock('../../storage/secrets', () => ({
-    commitSecret: (...args: any[]) => mockCommitSecret(...args),
-}))
-
 const mockEnsurePasskeyMainKey = vi.fn()
-vi.mock('../usePasskeyMainKey', () => ({
-    usePasskeyMainKey: () => ({
-        ensurePasskeyMainKey: (...args: any[]) =>
-            mockEnsurePasskeyMainKey(...args),
-    }),
-}))
 
 // Hoisted: `@perawallet/wallet-core-shared` is imported before this module's
 // body runs, so a plain top-level `vi.fn()` is still uninitialized when the
@@ -68,10 +47,21 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     }
 })
 
-import { useHDWallet, type HDWalletKeyResult } from '../useHDWallet'
+import { createHDWalletKeyOps, type HDWalletKeyResult } from '../hdWalletKey'
 import { SeedScheme } from '../../constants'
 
-describe('useHDWallet', () => {
+const { createHDWalletKey, persistHDMasterKey, mintPasskeyMainKey } =
+    createHDWalletKeyOps({
+        keyStore: () =>
+            ({
+                import: mockKeyStoreImport,
+                remove: mockKeyStoreRemove,
+            }) as unknown as KeyStoreAPI,
+        commitSecret: mockCommitSecret,
+        ensurePasskeyMainKey: mockEnsurePasskeyMainKey,
+    })
+
+describe('createHDWalletKeyOps', () => {
     beforeEach(() => {
         vi.clearAllMocks()
     })
@@ -105,31 +95,17 @@ describe('useHDWallet', () => {
         })
 
         test('returns the persisted seed Key with bip39 scheme and no entropy in metadata', async () => {
-            const { result } = renderHook(() => useHDWallet())
+            const keyResult = await createHDWalletKey({ id: 'hd-1' })
 
-            let keyResult: Optional<HDWalletKeyResult>
-            await act(async () => {
-                keyResult = await result.current.createHDWalletKey({
-                    id: 'hd-1',
-                    mnemonic: 'mnemonic words here',
-                })
-            })
-
-            expect(keyResult!.seedKey.id).toBe('hd-1')
-            expect(keyResult!.seedKey.type).toBe('hd-root-key')
-            const meta = keyResult!.seedKey.metadata as Record<string, unknown>
+            expect(keyResult.seedKey.id).toBe('hd-1')
+            expect(keyResult.seedKey.type).toBe('hd-root-key')
+            const meta = keyResult.seedKey.metadata as Record<string, unknown>
             expect(meta.scheme).toBe(SeedScheme.Bip39)
             expect('entropy' in meta).toBe(false)
         })
 
         test('imports the seed without entropy and commits the entropy as a separate secret-key child', async () => {
-            const { result } = renderHook(() => useHDWallet())
-            await act(async () => {
-                await result.current.createHDWalletKey({
-                    id: 'hd-1',
-                    mnemonic: 'mnemonic words here',
-                })
-            })
+            await createHDWalletKey({ id: 'hd-1' })
 
             expect(mockKeyStoreImport).toHaveBeenCalledTimes(1)
             const arg = mockKeyStoreImport.mock.calls[0][0]
@@ -166,29 +142,30 @@ describe('useHDWallet', () => {
             // A seed without its entropy child is unrecoverable, so a failed
             // commit must not leave a partial write behind.
             mockCommitSecret.mockRejectedValueOnce(new Error('commit boom'))
-            const { result } = renderHook(() => useHDWallet())
-
-            await expect(
-                act(async () => {
-                    await result.current.createHDWalletKey({
-                        id: 'hd-1',
-                        mnemonic: 'mnemonic words here',
-                    })
-                }),
-            ).rejects.toThrow('commit boom')
+            await expect(createHDWalletKey({ id: 'hd-1' })).rejects.toThrow(
+                'commit boom',
+            )
 
             expect(mockKeyStoreImport).toHaveBeenCalledTimes(1)
             expect(mockKeyStoreRemove).toHaveBeenCalledWith('hd-1')
         })
 
+        test('removes the seed and zeroes both buffers when the entropy cannot be saved', async () => {
+            mockCommitSecret.mockRejectedValueOnce(new Error('commit boom'))
+            const rootKey = new Uint8Array(96).fill(1)
+            const entropy = new Uint8Array(16).fill(2)
+
+            await expect(
+                persistHDMasterKey({ keyId: 'hd-1', rootKey, entropy }),
+            ).rejects.toThrow('commit boom')
+
+            expect(mockKeyStoreRemove).toHaveBeenCalledWith('hd-1')
+            expect(rootKey.every(byte => byte === 0)).toBe(true)
+            expect(entropy.every(byte => byte === 0)).toBe(true)
+        })
+
         test('mints the passkey main key once the entropy child is committed', async () => {
-            const { result } = renderHook(() => useHDWallet())
-            await act(async () => {
-                await result.current.createHDWalletKey({
-                    id: 'hd-1',
-                    mnemonic: 'mnemonic words here',
-                })
-            })
+            await createHDWalletKey({ id: 'hd-1' })
 
             expect(mockEnsurePasskeyMainKey).toHaveBeenCalledWith('hd-1')
             // After, not before: `ensurePasskeyMainKey` reads the entropy child
@@ -199,39 +176,30 @@ describe('useHDWallet', () => {
             ).toBeGreaterThan(mockCommitSecret.mock.invocationCallOrder[0])
         })
 
-        test('does not skip the passkey main key when the entropy commit fails', async () => {
+        test('does not mint the passkey main key when the entropy commit fails', async () => {
             mockCommitSecret.mockRejectedValueOnce(new Error('commit boom'))
-            const { result } = renderHook(() => useHDWallet())
-
-            await expect(
-                act(async () => {
-                    await result.current.createHDWalletKey({ id: 'hd-1' })
-                }),
-            ).rejects.toThrow('commit boom')
+            await expect(createHDWalletKey({ id: 'hd-1' })).rejects.toThrow(
+                'commit boom',
+            )
 
             expect(mockEnsurePasskeyMainKey).not.toHaveBeenCalled()
         })
 
         test('leaves the passkey main key to a later mint when told to, and that mint never throws', async () => {
-            const { result } = renderHook(() => useHDWallet())
-            await act(async () => {
-                await result.current.persistHDMasterKey(
-                    {
-                        keyId: 'hd-1',
-                        rootKey: new Uint8Array(96).fill(1),
-                        entropy: new Uint8Array(16).fill(2),
-                    },
-                    { shouldMintPasskeyMainKey: false },
-                )
-            })
+            await persistHDMasterKey(
+                {
+                    keyId: 'hd-1',
+                    rootKey: new Uint8Array(96).fill(1),
+                    entropy: new Uint8Array(16).fill(2),
+                },
+                { shouldMintPasskeyMainKey: false },
+            )
             expect(mockEnsurePasskeyMainKey).not.toHaveBeenCalled()
 
             mockEnsurePasskeyMainKey.mockRejectedValueOnce(
                 new Error('mint boom'),
             )
-            await act(async () => {
-                await result.current.mintPasskeyMainKey('hd-1')
-            })
+            await mintPasskeyMainKey('hd-1')
 
             expect(mockEnsurePasskeyMainKey).toHaveBeenCalledExactlyOnceWith(
                 'hd-1',
@@ -246,16 +214,11 @@ describe('useHDWallet', () => {
             mockEnsurePasskeyMainKey.mockRejectedValueOnce(
                 new Error('mint boom'),
             )
-            const { result } = renderHook(() => useHDWallet())
-
-            let keyResult: Optional<HDWalletKeyResult>
-            await act(async () => {
-                keyResult = await result.current.createHDWalletKey({
-                    id: 'hd-1',
-                })
+            const keyResult: HDWalletKeyResult = await createHDWalletKey({
+                id: 'hd-1',
             })
 
-            expect(keyResult!.seedKey.id).toBe('hd-1')
+            expect(keyResult.seedKey.id).toBe('hd-1')
             expect(mockKeyStoreRemove).not.toHaveBeenCalled()
             expect(mockLoggerError).toHaveBeenCalled()
         })

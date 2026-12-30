@@ -13,9 +13,8 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { useSetAccounts } from '../useSetAccounts'
+import { useAddAccounts } from '../useAddAccounts'
 import { useAccountsStore } from '../../store'
-import type { WalletAccount } from '../../models'
 import { testAccount } from '../../__tests__/accountFactory'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
@@ -42,7 +41,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     }),
 }))
 
-describe('useSetAccounts', () => {
+describe('useAddAccounts', () => {
     beforeEach(() => {
         useAccountsStore.setState({
             accounts: [],
@@ -51,23 +50,16 @@ describe('useSetAccounts', () => {
         })
     })
 
-    test('exposes setAccounts from the store', () => {
-        const { result } = renderHook(() => useSetAccounts())
-
-        expect(typeof result.current.setAccounts).toBe('function')
-    })
-
-    test('writes accounts to the store when called', () => {
-        const accounts: WalletAccount[] = [
-            testAccount('local', 'A', { id: '1', name: 'A' }),
-        ]
-
-        const { result } = renderHook(() => useSetAccounts())
+    test('adds to what the store holds when called, not when rendered', () => {
+        const earlier = testAccount('local', 'A', { id: '1', name: 'A' })
+        const added = testAccount('local', 'B', { id: '2', name: 'B' })
+        const { result } = renderHook(() => useAddAccounts())
 
         act(() => {
-            result.current.setAccounts(accounts)
+            useAccountsStore.getState().addAccounts([earlier])
+            result.current.addAccounts([added])
         })
 
-        expect(useAccountsStore.getState().accounts).toEqual(accounts)
+        expect(useAccountsStore.getState().accounts).toEqual([earlier, added])
     })
 })

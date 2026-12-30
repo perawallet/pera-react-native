@@ -51,7 +51,7 @@ const deriveOptsOf = (env: EvmConformanceEnv): DeriveOpts => ({
 })
 
 /**
- * Persists a BIP-39 wallet root the way `useHDWallet().persistHDMasterKey`
+ * Persists a BIP-39 wallet root the way `kmsCore.persistHDMasterKey`
  * does: the XHD root as `hd-root-key` under bip39 seed metadata, and the
  * entropy as a separate `secret-key` child, which is what kms derives
  * secp256k1 children from.

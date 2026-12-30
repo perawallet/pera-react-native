@@ -10,20 +10,15 @@
  limitations under the License
  */
 
-import {
-    createAlgo25Key,
-    type Algo25KeyParams,
-    type Algo25KeyResult,
-} from '../core/algo25Key'
-import { useKMSService } from './useKMSServices'
+import { useAccountsStore } from '../store'
+import type { AccountsState } from '../models'
 
-export type { Algo25KeyResult }
+export type UseAddAccountsResult = {
+    addAccounts: AccountsState['addAccounts']
+}
 
-export const useAlgo25 = () => {
-    const { keyStore } = useKMSService()
+export const useAddAccounts = (): UseAddAccountsResult => {
+    const addAccounts = useAccountsStore(state => state.addAccounts)
 
-    return {
-        createAlgo25Key: (params?: Algo25KeyParams): Promise<Algo25KeyResult> =>
-            createAlgo25Key(keyStore, params),
-    }
+    return { addAccounts }
 }

@@ -37,7 +37,7 @@ export const migrateLegacyAccount = async (
 
     switch (classifyLegacyAccountRoute(account)) {
         case 'watch': {
-            return imported(addWatchAccount(account))
+            return imported(await addWatchAccount(account))
         }
         case 'joint': {
             return imported(
@@ -61,7 +61,7 @@ export const migrateLegacyAccount = async (
                 detail: buildKeylessAccountDetail(account),
             })
             return {
-                account: addWatchAccount(account),
+                account: await addWatchAccount(account),
                 isDowngradedToWatch: true,
             }
         }
@@ -73,10 +73,11 @@ const imported = (account: WalletAccount): MigratedAccount => ({
     isDowngradedToWatch: false,
 })
 
-const addWatchAccount = (account: LegacyAccount): WalletAccount => {
-    const added = addKeylessAccountToStore(buildWatchAccount(account))
-    recordLegacyAuthority(account)
-    return added
+const addWatchAccount = async (
+    account: LegacyAccount,
+): Promise<WalletAccount> => {
+    await recordLegacyAuthority(account)
+    return addKeylessAccountToStore(buildWatchAccount(account))
 }
 
 export const isKeylessLegacyAccount = (account: LegacyAccount): boolean => {

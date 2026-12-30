@@ -18,7 +18,7 @@ import {
     addressOn,
     getAllAccounts,
     useAllAccounts,
-    useSetAccounts,
+    useAddAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
@@ -59,7 +59,7 @@ export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScre
 
     const { exitAccountFlow } = useExitAccountFlow()
     const haptics = useHaptics()
-    const { setAccounts } = useSetAccounts()
+    const { addAccounts } = useAddAccounts()
 
     const alreadyImportedAddresses = useMemo(() => {
         return new Set(allAccounts.flatMap(acc => addressOn(acc, scope) ?? []))
@@ -104,16 +104,9 @@ export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScre
 
         setIsImporting(true)
         void deferToNextCycle(() => {
-            // Read the store fresh: this is a replace-array write, and a
-            // concurrent store write since render (background sync, another
-            // flow) must not be dropped with the stale snapshot.
-            const currentAccounts = getAllAccounts()
-            setAccounts([...currentAccounts, ...accountsToAdd])
-            accountFunnel.added(
-                'import_rekeyed',
-                scope.chainId,
-                currentAccounts,
-            )
+            const before = getAllAccounts()
+            addAccounts(accountsToAdd)
+            accountFunnel.added('import_rekeyed', scope.chainId, before)
             haptics.success()
             exitAccountFlow()
             setIsImporting(false)
@@ -124,7 +117,7 @@ export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScre
         exitAccountFlow,
         haptics,
         hasImportedAccounts,
-        setAccounts,
+        addAccounts,
         scope,
     ])
 
