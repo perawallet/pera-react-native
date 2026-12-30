@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { ChainAdapterName } from '../adapter-names'
 import type { ChainCapability } from '../models/capabilities'
 
 /**
@@ -72,7 +73,9 @@ export const CAPABILITY_ADAPTERS = {
         'reviewer',
         'broadcaster',
     ],
-} as const satisfies Partial<Record<ChainCapability, readonly string[]>>
+} as const satisfies Partial<
+    Record<ChainCapability, readonly ChainAdapterName[]>
+>
 
 export type CapabilityAdapterName =
     (typeof CAPABILITY_ADAPTERS)[keyof typeof CAPABILITY_ADAPTERS][number]

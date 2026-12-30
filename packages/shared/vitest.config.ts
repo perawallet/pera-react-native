@@ -25,6 +25,15 @@ const __dirname = dirname(__filename)
 export default defineConfig({
     resolve: {
         alias: {
+            // Test-only fixture chain, never built or exported.
+            '@perawallet/wallet-core-chain-fixture': resolve(
+                __dirname,
+                '../chain-fixture/src',
+            ),
+            '@perawallet/wallet-core-chain-contract/testing': resolve(
+                __dirname,
+                '../chain-contract/src/__tests__/testing.ts',
+            ),
             '@services': resolve(__dirname, 'src/services'),
             '@store': resolve(__dirname, 'src/store'),
             '@api': resolve(__dirname, 'src/api'),

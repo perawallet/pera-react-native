@@ -36,6 +36,7 @@ import { TEST_SIGNING_SCHEMES } from './signing-schemes'
 
 // A second chain that exists only to pressure-test the contracts: base-16
 // addresses with a per-network prefix, the way bech32 chains vary theirs.
+// `Required`, so a new optional contract member stops these compiling.
 export const FIXTURE_CHAIN_ID = 'fixturehex' as ChainId
 
 const PREFIXES: Record<NetworkId, string> = { mainnet: 'fx', testnet: 'tfx' }
@@ -47,7 +48,7 @@ const SCHEME = 'fixturehex:'
 const toHex = (bytes: Uint8Array): string =>
     Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 
-export const fixtureCodec: AddressCodec = {
+export const fixtureCodec: Required<AddressCodec> = {
     chainId: FIXTURE_CHAIN_ID,
     fromPublicKey: (publicKey, opts) =>
         `${PREFIXES[opts.networkId]}${toHex(publicKey.subarray(0, 20))}`,
@@ -112,7 +113,7 @@ const assertScheme = (opts: DeriveOpts): void => {
     }
 }
 
-export const fixtureDerivation: KeyDerivation = {
+export const fixtureDerivation: Required<KeyDerivation> = {
     chainId: FIXTURE_CHAIN_ID,
     deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
         assertFirstHdPath(FIXTURE_CHAIN_ID, opts)
@@ -195,7 +196,7 @@ export const readFixtureSigned = (
     JSON.parse(new TextDecoder().decode(signed.bytes))
 
 // Every signer signs the body's bytes. The first signer's signature is the id.
-export const fixturePlanner: TransactionPlanner = {
+export const fixturePlanner: Required<TransactionPlanner> = {
     chainId: FIXTURE_CHAIN_ID,
     plan: transaction => {
         const { body, signers, signatures } = readFixturePayload(transaction)
@@ -271,7 +272,7 @@ const isAutoApproved = (transaction: ReviewedTransaction): boolean =>
     transaction.summary.kind === 'transfer' ||
     transaction.summary.kind === 'token-transfer'
 
-export const fixtureReviewer: TransactionReviewer = {
+export const fixtureReviewer: Required<TransactionReviewer> = {
     chainId: FIXTURE_CHAIN_ID,
     decoder: {
         decode: async (transactions, context) => {
@@ -309,7 +310,7 @@ export const fixtureReviewer: TransactionReviewer = {
                 transactions: reviewed,
             }
         },
-    },
+    } satisfies Required<TransactionReviewer['decoder']>,
     warnings: {
         detect: (_transactions, decoded) =>
             decoded.signableAddresses.length === 0
@@ -321,8 +322,16 @@ export const fixtureReviewer: TransactionReviewer = {
                           severity: 'warning',
                           message: 'The fixture cannot read this call.',
                       })),
-    },
+    } satisfies Required<TransactionReviewer['warnings']>,
     policy: {
         autoApproveLocal: review => review.transactions.every(isAutoApproved),
-    },
+        matchesApprovedPreview: (transaction, preview) => {
+            const signed = readFixturePayload(transaction)
+            const approved = readFixturePayload(preview)
+            return (
+                signed.signer === approved.signer &&
+                signed.body === approved.body
+            )
+        },
+    } satisfies Required<TransactionReviewer['policy']>,
 }

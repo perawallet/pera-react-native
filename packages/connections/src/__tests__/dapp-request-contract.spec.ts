@@ -10,70 +10,43 @@
  limitations under the License
  */
 
+import { fixtureScope } from '@perawallet/wallet-core-chain-fixture/chain'
+import { omitOptional } from '@perawallet/wallet-core-chain-fixture/complete'
+import { fixtureDappRequestAdapter } from '@perawallet/wallet-core-chain-fixture/connect'
 import type { DappRequestChainAdapter } from '../dappRequest'
 import { dappRequestContractTests } from './dapp-request-contract'
 
-const MAX_TXNS = 2
-
-const fixtureAdapter: DappRequestChainAdapter = {
-    chainId: 'algorand',
-    relayableErrorNames: ['FixtureError'],
-    accountTypeOf: () => 'Fixture',
-    parseSigningParams: (type, params) => {
-        const payload = type === 'sign-transactions' ? params.txns : params.data
-        if (payload === undefined) {
-            return { ok: false, reason: 'missing', message: 'Missing payload' }
-        }
-        if (Array.isArray(payload) && payload.length > MAX_TXNS) {
-            return { ok: false, reason: 'out-of-bounds', message: 'Too many' }
-        }
-        return { ok: true, payload }
+const fixtures = {
+    overCapTransactionParams: {
+        txns: Array.from({ length: 17 }, () => 'transaction'),
     },
-    resolveReportedNetwork: scope =>
-        scope.networkId === 'custom' ? undefined : scope.networkId,
-    emptySignaturesFor: () => ({}),
-    walletConnect: {
-        namespace: 'algorand',
-        caip2ChainIdFor: networkId =>
-            networkId === 'testnet' ? 'algorand:testnet-fixture' : null,
-        networkForCaip2ChainId: caip2 =>
-            caip2 === 'algorand:testnet-fixture' ? 'testnet' : null,
-        toWireResult: () => null,
-        v1: {
-            isChainIdAcceptable: (chainId, networkId) =>
-                chainId === 4160 && networkId === 'testnet',
-            networksFor: chainId => (chainId === 4160 ? ['testnet'] : []),
-            screenRequest: () => ({ ok: true }),
-        },
-        v2: {
-            methods: ['fx_sign', 'fx_public'],
-            signingMethods: ['fx_sign'],
-            handleRequest: (method, params) => {
-                if (method === 'fx_sign') {
-                    return { kind: 'operation', type: 'sign-data', params }
-                }
-                if (method === 'fx_public') {
-                    return { kind: 'public-data', answer: () => ({}) }
-                }
-                return { kind: 'unsupported' }
-            },
-        },
-    },
-    validateTransactionPayload: payload =>
-        Array.isArray(payload) && payload.length > 0
-            ? { ok: true, group: payload }
-            : { ok: false, message: 'Empty transaction payload' },
-    useEnqueueTransactionSigning: () => async () => null,
+    disclosed: { scope: fixtureScope('testnet'), reportedAs: 'testnet' },
+    undisclosed: { scope: fixtureScope('custom') },
 }
 
-dappRequestContractTests(() => fixtureAdapter, {
-    overCapTransactionParams: { txns: [1, 2, 3] },
-    disclosed: {
-        scope: { chainId: 'algorand', networkId: 'testnet' } as const,
-        reportedAs: 'testnet',
-    },
-    undisclosed: {
-        scope: { chainId: 'algorand', networkId: 'custom' } as const,
-    },
-    walletConnect: { networkWithCaip2: 'testnet', v1ChainId: 4160 },
+dappRequestContractTests(() => fixtureDappRequestAdapter, {
+    ...fixtures,
+    walletConnect: { networkWithCaip2: 'testnet', v1ChainId: 9999 },
+})
+
+const minimalAdapter: DappRequestChainAdapter = {
+    ...omitOptional<DappRequestChainAdapter>(
+        fixtureDappRequestAdapter,
+        'emptySignaturesFor',
+        'sendTransaction',
+        'sendBatch',
+        'nodeReads',
+        'validateMessagePayload',
+    ),
+    walletConnect: omitOptional<DappRequestChainAdapter['walletConnect']>(
+        fixtureDappRequestAdapter.walletConnect,
+        'toWireErrorCode',
+        'v1',
+        'v2',
+    ),
+}
+
+dappRequestContractTests(() => minimalAdapter, {
+    ...fixtures,
+    walletConnect: { networkWithCaip2: 'testnet' },
 })

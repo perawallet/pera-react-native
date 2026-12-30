@@ -32,7 +32,16 @@ export {
     fixtureDerivation,
     fixturePlanner,
     fixtureReviewer,
+    readFixtureSigned,
+    type FixturePayload,
 } from './fixture-chain'
+export {
+    chainModuleContractTests,
+    chainModuleContractViolations,
+    type ChainAdapterRegistries,
+    type ChainAdapterRegistryHandle,
+    type ChainModuleContractFixtures,
+} from './chain-module-contract'
 export {
     transactionPlannerContractTests,
     type TransactionPlannerContractFixtures,

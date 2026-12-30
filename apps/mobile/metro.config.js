@@ -22,6 +22,7 @@ const buildGates = require('./metro-build-gates');
 const {
     DEVELOPER_GALLERY_MODULES,
     E2E_FIXTURE_MODULES,
+    assertNotTestOnly,
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
@@ -616,6 +617,7 @@ const customResolveRequest = (context, moduleName, platform) => {
 const resolveRequest = (context, moduleName, platform) => {
     const resolved = customResolveRequest(context, moduleName, platform);
     if (resolved?.type !== 'sourceFile') return resolved;
+    assertNotTestOnly(resolved.filePath);
     const stub = buildStubs[resolved.filePath];
     return stub ? { type: 'sourceFile', filePath: stub } : resolved;
 };

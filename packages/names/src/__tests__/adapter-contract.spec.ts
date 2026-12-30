@@ -10,32 +10,43 @@
  limitations under the License
  */
 
-import { fakeNameServiceAdapter } from './fakeNameServiceAdapter'
+import { afterAll, beforeAll } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { fixtureScope } from '@perawallet/wallet-core-chain-fixture/chain'
+import { omitOptional } from '@perawallet/wallet-core-chain-fixture/complete'
+import { fixtureNameServiceAdapter } from '@perawallet/wallet-core-chain-fixture/names'
+import { FIXTURE_NODE_URL } from '@perawallet/wallet-core-chain-fixture/node-client'
+import type { NameServiceChainAdapter } from '../chain-adapter'
 import { nameServiceContractTests } from './adapter-contract'
 
-// The Error a fetch polyfill rejects with on abort.
-const abortError = (): Error =>
-    Object.assign(new Error('Aborted'), { name: 'AbortError' })
+const ADDRESS = `fx${'a'.repeat(40)}`
 
 let isReachable = true
 
-const adapter = fakeNameServiceAdapter({
-    verifyForwardResolution: async ({ signal }) => {
-        if (signal?.aborted) {
-            throw abortError()
-        }
-        return isReachable ? 'verified' : 'unavailable'
-    },
-})
+const server = setupServer(
+    http.get(`${FIXTURE_NODE_URL}/names/:name`, () =>
+        isReachable
+            ? HttpResponse.json({ address: ADDRESS })
+            : new HttpResponse(null, { status: 500 }),
+    ),
+)
 
-nameServiceContractTests(() => adapter, {
-    valid: ['A'.repeat(58)],
-    invalid: ['A'.repeat(57), 'not an address'],
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterAll(() => server.close())
+
+const addresses = {
+    valid: [ADDRESS],
+    invalid: [`fx${'a'.repeat(39)}`, 'not an address'],
+}
+
+nameServiceContractTests(() => fixtureNameServiceAdapter, {
+    ...addresses,
     forwardResolution: {
         params: {
-            name: 'fixture.algo',
-            address: 'A'.repeat(58),
-            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+            name: 'alice.fx',
+            address: ADDRESS,
+            scope: fixtureScope(),
         },
         arrangeUnreachable: () => {
             isReachable = false
@@ -45,3 +56,12 @@ nameServiceContractTests(() => adapter, {
         },
     },
 })
+
+nameServiceContractTests(
+    () =>
+        omitOptional<NameServiceChainAdapter>(
+            fixtureNameServiceAdapter,
+            'verifyForwardResolution',
+        ),
+    addresses,
+)

@@ -141,6 +141,7 @@ pera-react-native/
 │   ├── browser-runtime/     # Browser extension runtime (message routing, dApp/WC plumbing)
 │   ├── chain-algorand/      # Algorand chain: node/indexer access and per-package adapters
 │   ├── chain-ethereum/      # Ethereum chain: descriptor, module and its adapters (viem)
+│   ├── chain-fixture/       # Test-only chain that implements the whole module contract
 │   ├── chain-solana/        # Solana's per-family contract types only
 │   ├── config/              # Configuration and environment
 │   ├── database/            # Local persistence

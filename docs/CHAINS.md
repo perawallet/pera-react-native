@@ -184,6 +184,16 @@ chain enabled.
 Because overrides can't reach past `supportedCapabilities`, remote config can switch a supported
 capability on as safely as off.
 
+Each chain package also runs `chainModuleContractTests`
+(`packages/chain-contract/src/__tests__/chain-module-contract.ts`), which registers its module into
+clean registries and checks the wiring and parity, with one test per name in `CHAIN_ADAPTER_NAMES`.
+A registry the chain leaves empty has to be listed in `without`.
+
+`packages/chain-fixture` is a made-up family that implements the whole contract, so shared code is
+tested against a chain that is neither Algorand nor EVM. A new registry adds its name to
+`CHAIN_ADAPTER_NAMES` and its adapter to the fixture, which stops compiling until it has one. Only
+specs import the fixture, and Metro refuses to bundle it.
+
 ## Chain UI slots
 
 App code never branches on a chain; it asks the chain's UI for a slot. `ChainUi`
@@ -394,6 +404,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       every chain package owns one. A package that only declares types goes in
       `TYPES_ONLY_CHAIN_PACKAGES` instead, which keeps it out of every `package.json`'s runtime
       dependencies, and leaves that set when it gets its SDK.
+- [ ] `src/__tests__/chain-module.contract.spec.ts` in the package, running
+      `chainModuleContractTests`. With `without: []` it fails once for each registry the chain
+      hasn't filled.
 - [ ] `apps/mobile/src/test-utils/` fixtures and the package's MSW handlers, and integration specs in
       `apps/mobile/src/__integration__/` that enable the chain. `capability-parity.spec.ts` must pass
       with it enabled.

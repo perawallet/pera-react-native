@@ -10,20 +10,20 @@
  limitations under the License
  */
 
-import {
-    FIXTURE_CHAIN_ID,
-    fixtureCodec,
-} from '@perawallet/wallet-core-chain-contract/testing'
+import { fixtureCodec } from '@perawallet/wallet-core-chain-contract/testing'
+import { fixtureDeeplinkAdapter } from '@perawallet/wallet-core-chain-fixture/deeplinks'
 import { deeplinkAdapterContractTests } from './adapter-contract'
-import { fakeDeeplinkAdapter } from './fakeDeeplinkAdapter'
 
-deeplinkAdapterContractTests(
-    () => fakeDeeplinkAdapter(FIXTURE_CHAIN_ID, ['fixturehex'], fixtureCodec),
-    {
-        codec: fixtureCodec,
-        links: [
-            `fixturehex:fx${'a'.repeat(40)}`,
-            `fixturehex:tfx${'b'.repeat(40)}?amount=1000000`,
-        ],
-    },
-)
+const address = `fx${'a'.repeat(40)}`
+
+const fixtures = {
+    codec: fixtureCodec,
+    links: [
+        `fixturehex:${address}`,
+        `fixturehex:tfx${'b'.repeat(40)}?amount=1000000`,
+        `fixturehex:${address}?amount=1&asset=token-1&note=hi`,
+        `fixturehex:stake?sender=${address}&validator=fx${'c'.repeat(40)}`,
+    ],
+}
+
+deeplinkAdapterContractTests(() => fixtureDeeplinkAdapter, fixtures)

@@ -16,6 +16,10 @@ import {
     poolConfig,
     vmGlobalsSetup,
 } from '@perawallet/wallet-core-devtools/vitest/pool'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
     test: {
@@ -23,5 +27,19 @@ export default defineConfig({
         setupFiles: [vmGlobalsSetup],
         coverage: coverageConfig,
         passWithNoTests: true,
+    },
+    resolve: {
+        conditions: ['default'],
+        alias: {
+            // Test-only fixture chain, never built or exported.
+            '@perawallet/wallet-core-chain-fixture': path.resolve(
+                __dirname,
+                '../../packages/chain-fixture/src',
+            ),
+            '@perawallet/wallet-core-chain-contract/testing': path.resolve(
+                __dirname,
+                '../../packages/chain-contract/src/__tests__/testing.ts',
+            ),
+        },
     },
 })

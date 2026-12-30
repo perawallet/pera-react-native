@@ -24,6 +24,9 @@ type WorkspaceManifest = {
     devDependencies?: Record<string, string>
     peerDependencies?: Record<string, string>
     optionalDependencies?: Record<string, string>
+    main?: string
+    types?: string
+    exports?: unknown
 }
 
 const RUNTIME_FIELDS = [
@@ -51,6 +54,14 @@ const TYPES_ONLY_DEPENDENCIES: ReadonlySet<string> = new Set([
     '@perawallet/wallet-core-chain-contract',
     'decimal.js',
 ])
+
+// Exists for specs, which reach its source through a vitest alias. A manifest
+// entry or an entry point would let app code import it.
+const TEST_ONLY_CHAIN_PACKAGES: ReadonlySet<string> = new Set([
+    '@perawallet/wallet-core-chain-fixture',
+])
+const DEPENDENCY_FIELDS = [...RUNTIME_FIELDS, 'devDependencies'] as const
+const ENTRY_POINT_FIELDS = ['main', 'types', 'exports'] as const
 
 const CONFORMANCE_DIR_PREFIX = 'conformance'
 
@@ -152,6 +163,24 @@ const findTypesOnlyConsumers = (manifests: WorkspaceManifest[]): string[] =>
             .filter(name => TYPES_ONLY_CHAIN_PACKAGES.has(name))
             .map(name => `${manifest.dir}: ${name}`),
     )
+
+const findTestOnlyConsumers = (manifests: WorkspaceManifest[]): string[] =>
+    manifests.flatMap(manifest =>
+        DEPENDENCY_FIELDS.flatMap(field =>
+            Object.keys(manifest[field] ?? {})
+                .filter(name => TEST_ONLY_CHAIN_PACKAGES.has(name))
+                .map(name => `${manifest.dir}: ${field} ${name}`),
+        ),
+    )
+
+const findTestOnlyEntryPoints = (manifests: WorkspaceManifest[]): string[] =>
+    manifests
+        .filter(manifest => TEST_ONLY_CHAIN_PACKAGES.has(manifest.name))
+        .flatMap(manifest =>
+            ENTRY_POINT_FIELDS.filter(
+                field => manifest[field] !== undefined,
+            ).map(field => `${manifest.dir}: ${field}`),
+        )
 
 const manifestAt = (
     manifests: WorkspaceManifest[],
@@ -274,6 +303,7 @@ describe('workspace chain-package dependency guard', () => {
             .filter(manifest => isChainPackage(manifest.name))
             .map(manifest => manifest.name)
             .filter(name => !TYPES_ONLY_CHAIN_PACKAGES.has(name))
+            .filter(name => !TEST_ONLY_CHAIN_PACKAGES.has(name))
             .filter(name => ![...CHAIN_SDK_OWNERS.values()].includes(name))
         const unlisted = [...CHAIN_SDK_OWNERS].filter(
             ([sdk, owner]) =>
@@ -310,6 +340,40 @@ describe('workspace chain-package dependency guard', () => {
         }
         expect(findTypesOnlyConsumers([app])).toEqual([
             'apps/mobile: @perawallet/wallet-core-chain-solana',
+        ])
+    })
+
+    it('lists no test-only chain package in any dependency field, apps included', () => {
+        expect(findTestOnlyConsumers(manifests)).toEqual([])
+    })
+
+    it.each(DEPENDENCY_FIELDS)(
+        'reports a test-only chain package in %s',
+        field => {
+            const app = manifestAt(manifests, 'apps/mobile')
+            app[field] = {
+                ...app[field],
+                '@perawallet/wallet-core-chain-fixture': 'workspace:*',
+            }
+
+            expect(findTestOnlyConsumers([app])).toEqual([
+                `apps/mobile: ${field} @perawallet/wallet-core-chain-fixture`,
+            ])
+        },
+    )
+
+    it('gives a test-only chain package no entry point', () => {
+        const fixture = manifestAt(manifests, 'packages/chain-fixture')
+
+        expect(findTestOnlyEntryPoints(manifests)).toEqual([])
+
+        fixture.main = 'dist/index.js'
+        fixture.types = 'dist/index.d.ts'
+        fixture.exports = { '.': './dist/index.js' }
+        expect(findTestOnlyEntryPoints([fixture])).toEqual([
+            'packages/chain-fixture: main',
+            'packages/chain-fixture: types',
+            'packages/chain-fixture: exports',
         ])
     })
 

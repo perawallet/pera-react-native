@@ -10,30 +10,36 @@
  limitations under the License
  */
 
-import { multisigContractTests } from './adapter-contract'
 import {
-    fakeMultisigAdapter,
-    fakeRawTransactionFrom,
-} from './fakeMultisigAdapter'
+    fixtureCodec,
+    TEST_SIGNING_SCHEMES,
+} from '@perawallet/wallet-core-chain-contract/testing'
+import { fixtureScope } from '@perawallet/wallet-core-chain-fixture/chain'
+import { fixtureMultisigAdapter } from '@perawallet/wallet-core-chain-fixture/multisig'
+import { multisigContractTests } from './adapter-contract'
 
-const adapter = fakeMultisigAdapter()
-const parameters = { version: 1, threshold: 2, addresses: ['A', 'B', 'C'] }
+const participant = (fill: number): string =>
+    fixtureCodec.fromPublicKey(new Uint8Array(20).fill(fill), {
+        scheme: TEST_SIGNING_SCHEMES.ed25519,
+        networkId: 'mainnet',
+    })
 
-multisigContractTests(() => adapter, {
-    scope: { chainId: 'algorand', networkId: 'testnet' },
+const parameters = {
+    version: 1,
+    threshold: 2,
+    addresses: [participant(1), participant(2), participant(3)],
+}
+
+multisigContractTests(() => fixtureMultisigAdapter, {
+    scope: fixtureScope(),
     parameters,
-    rawTransactionBase64: fakeRawTransactionFrom(
-        adapter.deriveAddress(parameters),
+    rawTransactionBase64: btoa(
+        JSON.stringify({
+            signer: fixtureMultisigAdapter.deriveAddress(parameters),
+            body: 'transfer:1',
+        }),
     ),
     malformedAddress: 'not-an-address',
-    participantScheme: {
-        curve: 'ed25519',
-        algorithm: 'eddsa',
-        derivation: 'bip32-ed25519',
-    },
-    nonParticipantScheme: {
-        curve: null,
-        algorithm: 'falcon-1024',
-        derivation: null,
-    },
+    participantScheme: TEST_SIGNING_SCHEMES.ed25519,
+    nonParticipantScheme: TEST_SIGNING_SCHEMES.secp256k1,
 })
