@@ -62,10 +62,8 @@ import { useAccountNfts } from '@modules/accounts/components/AccountNfts/useAcco
 import { NFT_TEST_ASSET, NFT_TEST_ASSET_ID } from './__fixtures__/assets'
 import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
-import {
-    getAlgorandChainConfig,
-    getPeraServicesConfig,
-} from '@perawallet/wallet-core-config'
+import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 const MAINNET_SCOPE = {

@@ -71,12 +71,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
         await importOriginal<typeof import('@perawallet/wallet-core-config')>()
     return {
         ...actual,
-        getChainConfig: (
-            scope: Parameters<typeof actual.getChainConfig>[0],
-        ) => ({
-            ...actual.getChainConfig(scope),
-            explorerUrl: mockNetworkConfig.explorerUrl,
-        }),
+        getExplorerUrl: () => mockNetworkConfig.explorerUrl,
     }
 })
 

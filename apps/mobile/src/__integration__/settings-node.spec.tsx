@@ -27,7 +27,7 @@ import {
     useSelectedScope,
     useWalletDeployment,
 } from '@perawallet/wallet-core-chain-shared'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import { createQueryClientWrapper } from '@test-utils/render'
 import {
     resetTestDatabase,

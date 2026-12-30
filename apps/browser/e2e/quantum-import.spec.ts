@@ -28,7 +28,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import algosdk from 'algosdk'
 import { generateKey } from 'falcon-1024'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getChainConfig } from '@perawallet/wallet-core-config'
 import { dismissPinPromptIfPresent } from './pin-prompt'
 import { trackPageErrors } from './approval-surface'
 import { skipPasskeyUnlockStep } from './passkey-unlock-step'
@@ -248,8 +248,8 @@ const expectMainnetProbeOfBoth = (
     probed: { host: string; address: string }[],
 ): void => {
     const mainnetHost = new URL(
-        getAlgorandChainConfig({ chainId: 'algorand', networkId: 'mainnet' })
-            .algodUrl,
+        getChainConfig({ chainId: 'algorand', networkId: 'mainnet' }).endpoints
+            .algod[0],
     ).host
     expect(new Set(probed.map(probe => probe.host))).toEqual(
         new Set([mainnetHost]),

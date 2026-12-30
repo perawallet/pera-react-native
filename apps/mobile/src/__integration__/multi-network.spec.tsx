@@ -50,10 +50,8 @@ import { assertTransactionsMatchNetwork } from '@perawallet/wallet-core-chain-al
 import { GenesisHashMismatchError } from '@perawallet/wallet-core-signing'
 
 import { server } from '@test-utils/msw-server'
-import {
-    getAlgorandChainConfig,
-    getPeraServicesConfig,
-} from '@perawallet/wallet-core-config'
+import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 // Both betanet and custom are covered because chain truth reaches the client

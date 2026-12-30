@@ -18,7 +18,7 @@ import {
     useWalletDeployment,
 } from '@perawallet/wallet-core-chain-shared'
 import { usePreferences } from '@perawallet/wallet-core-settings'
-import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
+import { getChainConfig } from '@perawallet/wallet-core-config'
 import { generateUniqueId } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
@@ -35,7 +35,7 @@ export const SettingsDeveloperScreen = () => {
     const { pushWebView } = useWebView()
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const isLive = useWalletDeployment() === 'live'
-    const { dispenserUrl } = getAlgorandChainConfig(scope)
+    const { dispenserUrl } = getChainConfig(scope)
 
     const handleTapEvent = (page: string) => {
         navigation.push(page)
