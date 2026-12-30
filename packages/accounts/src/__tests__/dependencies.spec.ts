@@ -56,6 +56,12 @@ const isForbidden = (name: string): boolean =>
     (name.startsWith('@perawallet/wallet-core-chain-') &&
         !ALLOWED_CHAIN_PACKAGES.has(name))
 
+// The made-up chain the adapter contract runs on. It ships nowhere, so a spec
+// may import it, while the manifest still may not list it.
+const isFixtureInSpec = (file: string, name: string): boolean =>
+    name === '@perawallet/wallet-core-chain-fixture' &&
+    /\.spec\.tsx?$/.test(file)
+
 const SPECIFIER =
     /(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|vi\.mock\(\s*['"]([^'"]+)['"]/g
 
@@ -79,7 +85,10 @@ describe('accounts package dependencies', () => {
         const offending = files.flatMap(([file, source]) =>
             [...source.matchAll(SPECIFIER)]
                 .map(match => match[1] ?? match[2] ?? match[3])
-                .filter(specifier => isForbidden(packageOf(specifier)))
+                .filter(specifier => {
+                    const name = packageOf(specifier)
+                    return isForbidden(name) && !isFixtureInSpec(file, name)
+                })
                 .map(specifier => `${file}: ${specifier}`),
         )
 
