@@ -12,7 +12,6 @@
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import type { KeyStoreAPI } from '@algorandfoundation/keystore-core'
-import type { Optional } from '@perawallet/wallet-core-shared'
 
 const mockKeyStoreImport = vi.fn()
 const mockKeyStoreRemove = vi.fn()
@@ -36,7 +35,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     }
 })
 
-import { createQuantumKey, type QuantumKeyResult } from '../quantumKey'
+import { createQuantumKey } from '../quantumKey'
 import {
     quantumSignKeyId,
     FALCON_CHILD_KEY_TYPE,
@@ -97,22 +96,21 @@ describe('quantumKey', () => {
 
     describe('createQuantumKey', () => {
         test('imports the seed, commits a quantum child, and returns address + seedKey + signKeyId', async () => {
-            let keyResult: Optional<QuantumKeyResult>
-            keyResult = await createQuantumKey(keyStore, {
+            const keyResult = await createQuantumKey(keyStore, {
                 id: 'my-key',
                 chain: fakeQuantumChain,
                 mnemonicIndices: TEST_MNEMONIC_INDICES,
             })
 
-            expect(keyResult!.seedKey.id).toBe('my-key')
-            expect(keyResult!.seedKey.type).toBe('seed')
+            expect(keyResult.seedKey.id).toBe('my-key')
+            expect(keyResult.seedKey.type).toBe('seed')
             expect(
-                (keyResult!.seedKey.metadata as { scheme?: string }).scheme,
+                (keyResult.seedKey.metadata as { scheme?: string }).scheme,
             ).toBe(SeedScheme.Quantum)
-            expect(keyResult!.signKeyId).toBe(
+            expect(keyResult.signKeyId).toBe(
                 quantumSignKeyId('my-key', PQ_DERIVATION_CANONICAL),
             )
-            expect(keyResult!.address).toBe(
+            expect(keyResult.address).toBe(
                 expectedAddressFor(
                     fakeQuantumChain.deriveKeygenSeed(TEST_ENTROPY),
                 ),
@@ -163,8 +161,7 @@ describe('quantumKey', () => {
         })
 
         test('links the child to its parent seed and derives the address from the key the keystore minted', async () => {
-            let created: Optional<QuantumKeyResult>
-            created = await createQuantumKey(keyStore, {
+            const created = await createQuantumKey(keyStore, {
                 id: 'my-key',
                 chain: fakeQuantumChain,
                 mnemonicIndices: TEST_MNEMONIC_INDICES,
@@ -184,18 +181,17 @@ describe('quantumKey', () => {
                 quantumSignKeyId('my-key', PQ_DERIVATION_CANONICAL),
             )!
             expect(publicKey).toHaveLength(getPQProvider().publicKeyLength)
-            expect(created!.address).toBe(
+            expect(created.address).toBe(
                 fakeQuantumChain.addressFromPublicKey(publicKey),
             )
         })
 
         test('generates a random 32-byte seed and a uuid id when no params given', async () => {
-            let keyResult: Optional<QuantumKeyResult>
-            keyResult = await createQuantumKey(keyStore, {
+            const keyResult = await createQuantumKey(keyStore, {
                 chain: fakeQuantumChain,
             })
-            expect(keyResult!.seedKey.id).toBe('mock-uuid-v7')
-            expect(keyResult!.address).toMatch(/^fake-/)
+            expect(keyResult.seedKey.id).toBe('mock-uuid-v7')
+            expect(keyResult.address).toMatch(/^fake-/)
         })
 
         test('same mnemonic produces the same public key and address across calls', async () => {
@@ -240,13 +236,12 @@ describe('quantumKey', () => {
         })
 
         test("feeds Falcon the chain's canonical keygen seed and encodes the minted key through the chain", async () => {
-            let created: Optional<QuantumKeyResult>
-            created = await createQuantumKey(keyStore, {
+            const created = await createQuantumKey(keyStore, {
                 chain: fakeQuantumChain,
                 mnemonicIndices: TEST_MNEMONIC_INDICES,
             })
 
-            expect(created!.address).toBe(
+            expect(created.address).toBe(
                 expectedAddressFor(
                     fakeQuantumChain.deriveKeygenSeed(TEST_ENTROPY),
                 ),
@@ -254,8 +249,7 @@ describe('quantumKey', () => {
         })
 
         test('mints the signing child through the keystore Falcon generator', async () => {
-            let created: Optional<QuantumKeyResult>
-            created = await createQuantumKey(keyStore, {
+            const created = await createQuantumKey(keyStore, {
                 mnemonicIndices: TEST_MNEMONIC_INDICES,
                 chain: fakeQuantumChain,
             })
@@ -271,8 +265,8 @@ describe('quantumKey', () => {
                     }),
                 }),
             )
-            expect(created!.signKeyId).toBe(
-                quantumSignKeyId(created!.seedKey.id, PQ_DERIVATION_CANONICAL),
+            expect(created.signKeyId).toBe(
+                quantumSignKeyId(created.seedKey.id, PQ_DERIVATION_CANONICAL),
             )
         })
 
@@ -281,16 +275,15 @@ describe('quantumKey', () => {
         // so pin it: a silently random id would break account.keyPairId and
         // resolveSeedKey's `-quantum` suffix lookup.
         test('honours the deterministic child id rather than minting a random one', async () => {
-            let created: Optional<QuantumKeyResult>
-            created = await createQuantumKey(keyStore, {
+            const created = await createQuantumKey(keyStore, {
                 mnemonicIndices: TEST_MNEMONIC_INDICES,
                 chain: fakeQuantumChain,
             })
 
-            expect(created!.signKeyId).toBe(
-                `${created!.seedKey.id}-quantum-${PQ_DERIVATION_CANONICAL}`,
+            expect(created.signKeyId).toBe(
+                `${created.seedKey.id}-quantum-${PQ_DERIVATION_CANONICAL}`,
             )
-            expect(created!.signKeyId).not.toMatch(
+            expect(created.signKeyId).not.toMatch(
                 /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
             )
         })

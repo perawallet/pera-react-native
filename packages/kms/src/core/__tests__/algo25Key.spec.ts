@@ -13,7 +13,6 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import nacl from 'tweetnacl'
 import type { KeyStoreAPI } from '@algorandfoundation/keystore-core'
-import type { Optional } from '@perawallet/wallet-core-shared'
 
 const mockIndicesToAlgo25Seed = vi.fn()
 
@@ -46,7 +45,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     }
 })
 
-import { createAlgo25Key, type Algo25KeyResult } from '../algo25Key'
+import { createAlgo25Key } from '../algo25Key'
 import { algo25SignKeyId } from '../../models'
 import { SeedScheme } from '../../constants'
 
@@ -69,19 +68,18 @@ describe('algo25Key', () => {
                 nacl.sign.keyPair.fromSeed(fakeSeed).publicKey,
             )
 
-            let keyResult: Optional<Algo25KeyResult>
-            keyResult = await createAlgo25Key(keyStore, {
+            const keyResult = await createAlgo25Key(keyStore, {
                 id: 'my-key',
                 mnemonicIndices: TEST_INDICES,
             })
 
-            expect(Array.from(keyResult!.publicKey)).toEqual(expectedPublicKey)
-            expect(keyResult!.seedKey.id).toBe('my-key')
-            expect(keyResult!.seedKey.type).toBe('seed')
-            expect((keyResult!.seedKey.metadata as any).scheme).toBe(
+            expect(Array.from(keyResult.publicKey)).toEqual(expectedPublicKey)
+            expect(keyResult.seedKey.id).toBe('my-key')
+            expect(keyResult.seedKey.type).toBe('seed')
+            expect((keyResult.seedKey.metadata as any).scheme).toBe(
                 SeedScheme.Algo25,
             )
-            expect(keyResult!.signKeyId).toBe(algo25SignKeyId('my-key'))
+            expect(keyResult.signKeyId).toBe(algo25SignKeyId('my-key'))
         })
 
         test('persists the seed with scheme=algo25 metadata via keyStore.import', async () => {
@@ -228,11 +226,10 @@ describe('algo25Key', () => {
 
         test('generates a uuid id when not provided', async () => {
             mockIndicesToAlgo25Seed.mockReturnValue(new Uint8Array(32))
-            let keyResult: Optional<Algo25KeyResult>
-            keyResult = await createAlgo25Key(keyStore, {
+            const keyResult = await createAlgo25Key(keyStore, {
                 mnemonicIndices: TEST_INDICES,
             })
-            expect(keyResult!.seedKey.id).toBe('mock-uuid-v7')
+            expect(keyResult.seedKey.id).toBe('mock-uuid-v7')
         })
 
         test('rolls back the seed if the ed25519 child fails to import', async () => {
