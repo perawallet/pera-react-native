@@ -41,7 +41,7 @@ export type AlgorandAssignFeeParams = {
     signableIndices?: number[]
     /** Subset-position → authorizer address (ARC-0001 `authAddr`) */
     signerOverrides?: Map<number, string>
-    /** A dApp set the fees, so they may already price this wallet's signers. */
+    /** A dApp or link set the fees, so they may already price our signers. */
     isExternallyPriced?: boolean
 }
 
@@ -327,8 +327,8 @@ export const assignFeeToGroup = async (
         return { transactions, adjustments: [] }
     }
 
-    // Wallet-built groups carry base fees by construction, so only a dApp's
-    // can already include the PQ premium.
+    // Wallet-built groups carry base fees by construction, so only a dApp's or
+    // a link's can already include the PQ premium.
     const [suggestedMinFee, fundedIndices] = await Promise.all([
         fetchSuggestedMinFee(),
         isExternallyPriced && findFundedIndices

@@ -277,7 +277,7 @@ export type AssignFeeToGroupParams = {
     signableIndices?: number[]
     /** Subset-position → the authorizer address the dApp named */
     signerOverrides?: Map<number, string>
-    /** A dApp set the fees, so they may already price this wallet's signers. */
+    /** A dApp or link set the fees, so they may already price our signers. */
     isExternallyPriced?: boolean
 }
 

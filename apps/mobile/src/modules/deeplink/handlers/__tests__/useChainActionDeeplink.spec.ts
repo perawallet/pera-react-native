@@ -352,6 +352,7 @@ describe('useChainActionDeeplink', () => {
 
             expect(mockAssignFeeToGroup).toHaveBeenCalledExactlyOnceWith({
                 transactions: [BUILT_TX],
+                isExternallyPriced: true,
             })
             expect(mockAddSignRequest).toHaveBeenCalledExactlyOnceWith(
                 expect.objectContaining({
@@ -366,6 +367,10 @@ describe('useChainActionDeeplink', () => {
 
             await submit(chainActionLink())
 
+            expect(mockAssignFeeToGroup).toHaveBeenCalledExactlyOnceWith({
+                transactions: [BUILT_TX],
+                isExternallyPriced: false,
+            })
             expect(mockAddSignRequest).toHaveBeenCalledExactlyOnceWith(
                 expect.objectContaining({
                     txs: [raisedTx],
