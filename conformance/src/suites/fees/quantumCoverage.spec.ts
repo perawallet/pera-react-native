@@ -16,18 +16,22 @@
 // never the first, with and without inner transactions.
 
 import { AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
+import { Decimal } from 'decimal.js'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { FALLBACK_PQ_MULTIPLIER } from '@perawallet/wallet-core-chain-algorand/blockchain/constants'
 import { calculateMinTxnFee } from '@perawallet/wallet-core-chain-algorand/blockchain/fees/feeCalculator'
 import { assignFeeToGroup } from '@perawallet/wallet-core-chain-algorand/signing/assignMinimumFeesToGroup'
 import { findFundedIndices } from '@perawallet/wallet-core-chain-algorand/signing/feeCoverage'
+import { algorandTransactionOf } from '@perawallet/wallet-core-chain-algorand/signing/unsignedTransaction'
+import { buildAlgorandChainAction } from '@perawallet/wallet-core-chain-algorand/deeplinks/chain-action'
 import {
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { algorandAccountsAdapter } from '@perawallet/wallet-core-chain-algorand/accounts/adapter'
 import type { PeraTransaction } from '@perawallet/wallet-core-chain-algorand/blockchain/models'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 
@@ -55,6 +59,14 @@ const INNER_TXN_COUNT = 3
 // shortfall "group fee ... too small".
 const FEE_TOO_LOW = /less than|too small/
 
+// The fee a key registration pays to make an account eligible for rewards.
+const REWARDS_KEYREG_FEE = 2_000_000n
+
+// The node can't check who holds these keys, so placeholders register like real
+// participation keys would.
+const placeholderKey = (length: number) =>
+    Buffer.alloc(length, 1).toString('base64')
+
 const innerPayment = `itxn_begin
 int pay
 itxn_field TypeEnum
@@ -81,6 +93,7 @@ int 1
 return`
 
 describe('quantum fee coverage conformance', () => {
+    let scope: ChainScope
     let keyStore: ConformanceKeyStore
     let pq: ConformanceAccount
     let standard: ConformanceAccount
@@ -149,7 +162,7 @@ describe('quantum fee coverage conformance', () => {
         )
 
     beforeAll(async () => {
-        await localNetScope()
+        scope = await localNetScope()
         keyStore = await createConformanceKeyStore()
         pq = await createQuantumAccount(keyStore)
         standard = await createAlgo25Account(keyStore)
@@ -345,6 +358,83 @@ describe('quantum fee coverage conformance', () => {
             await expect(
                 submit([pq, standard], transactions),
             ).resolves.toBeDefined()
+        })
+    })
+
+    // Built as a key registration link builds it, and a link that names a fee
+    // is planned as externally priced.
+    describe('with a key registration link', () => {
+        // A `voteLast` makes it an online registration.
+        const keyRegLink = async (fee: bigint, voteLast?: bigint) => {
+            const unsigned = await buildAlgorandChainAction(
+                {
+                    family: 'algorand',
+                    action: 'keyreg',
+                    sender: pq.address,
+                    fee: new Decimal(fee.toString()),
+                    note: `coverage-${noteSeq++}`,
+                    ...(voteLast === undefined
+                        ? { keyregType: 'offline' }
+                        : {
+                              keyregType: 'online',
+                              voteKey: placeholderKey(32),
+                              selectionKey: placeholderKey(32),
+                              stateProofKey: placeholderKey(64),
+                              voteFirst: '1',
+                              voteLast: voteLast.toString(),
+                              voteKeyDilution: '100',
+                          }),
+                },
+                { scope },
+            )
+            return [algorandTransactionOf(unsigned)]
+        }
+
+        it.each([
+            ['2 ALGO', () => REWARDS_KEYREG_FEE],
+            ['exactly the PQ minimum', () => pqMinFee],
+        ])(
+            'leaves a fee of %s alone, and the chain accepts it',
+            async (_, fee) => {
+                const txns = await keyRegLink(fee())
+
+                const { transactions, adjustments } = await assignAsDapp(txns, [
+                    pq.walletAccount,
+                ])
+
+                expect(adjustments).toEqual([])
+                expect(transactions[0].fee).toBe(fee())
+                await expect(submit([pq], transactions)).resolves.toBeDefined()
+            },
+        )
+
+        it('raises an ed25519-priced fee the chain would reject, to one it accepts', async () => {
+            const txns = await keyRegLink(baseMinFee)
+
+            const { transactions, adjustments } = await assignAsDapp(txns, [
+                pq.walletAccount,
+            ])
+
+            expect(transactions[0].fee).toBe(pqMinFee)
+            expect(adjustments).toHaveLength(1)
+            await expect(submit([pq], txns)).rejects.toThrow(FEE_TOO_LOW)
+            await expect(submit([pq], transactions)).resolves.toBeDefined()
+        })
+
+        it('leaves a 2 ALGO online registration alone, and it makes the account eligible for rewards', async () => {
+            const algod = getConformanceClient().client.algod
+            const { lastRound } = await algod.status().do()
+            const txns = await keyRegLink(REWARDS_KEYREG_FEE, lastRound + 1000n)
+
+            const { transactions, adjustments } = await assignAsDapp(txns, [
+                pq.walletAccount,
+            ])
+
+            expect(adjustments).toEqual([])
+            await expect(submit([pq], transactions)).resolves.toBeDefined()
+            const account = await algod.accountInformation(pq.address).do()
+            expect(account.status).toBe('Online')
+            expect(account.incentiveEligible).toBe(true)
         })
     })
 })
