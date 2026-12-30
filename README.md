@@ -110,6 +110,9 @@ If the indexer sits at round 0 after a transaction (`curl -s localhost:8980/heal
 this LocalNet instead of a mock. [`conformance/README.md`](conformance/README.md) covers what it
 proves, its prerequisites and its known gaps.
 
+The cases every chain has to pass live in `packages/conformance-core`, and each conformance suite
+runs them with its own fixtures.
+
 ## Local EVM nodes (evmnet)
 
 ```sh
@@ -144,6 +147,7 @@ pera-react-native/
 │   ├── chain-fixture/       # Test-only chain that implements the whole module contract
 │   ├── chain-solana/        # Solana's per-family contract types only
 │   ├── config/              # Configuration and environment
+│   ├── conformance-core/    # Test-only cases every chain's conformance suite runs
 │   ├── database/            # Local persistence
 │   ├── devtools/            # Development tools
 │   │   └── tsconfig/        # Shared TypeScript configuration

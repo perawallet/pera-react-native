@@ -211,6 +211,10 @@ tested against a chain that is neither Algorand nor EVM. A new registry adds its
 `CHAIN_ADAPTER_NAMES` and its adapter to the fixture, which stops compiling until it has one. Only
 specs import the fixture, and Metro refuses to bundle it.
 
+The conformance suites check a chain package against a real node. The cases every chain has to pass
+come from `chainConformanceTests` (`packages/conformance-core`), which takes one object of fixtures
+and is itself tested on the fixture chain.
+
 ## Chain UI slots
 
 App code never branches on a chain; it asks the chain's UI for a slot. `ChainUi`
@@ -407,6 +411,10 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] `src/__tests__/chain-module.contract.spec.ts` in the package, running
       `chainModuleContractTests`. With `without: []` it fails once for each registry the chain
       hasn't filled.
+- [ ] A conformance suite that runs `chainConformanceTests` with the chain's fixtures
+      (`packages/conformance-core/src/__tests__/fixture-chain.ts` is a small complete set). A chain
+      that can't send yet sets `transfers` to `null`, and a key kind nothing outside the app can sign
+      for sets `signIndependently` to `null`; both show in the test output.
 - [ ] `apps/mobile/src/test-utils/` fixtures and the package's MSW handlers, and integration specs in
       `apps/mobile/src/__integration__/` that enable the chain. `capability-parity.spec.ts` must pass
       with it enabled.
