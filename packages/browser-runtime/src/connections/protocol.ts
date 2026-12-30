@@ -289,24 +289,28 @@ export type WireSignedTransaction = {
     scope: ChainScope
     id: string
     bytes: string
+    isPartiallySigned?: true
 }
 
 export const encodeSignedTransactions = (
     signed: readonly SignedTransaction[],
 ): WireSignedTransaction[] =>
-    signed.map(({ scope, id, bytes }) => ({
+    signed.map(({ scope, id, bytes, isPartiallySigned }) => ({
         scope,
         id,
         bytes: encodeToBase64(bytes),
+        // The receiving host refuses to broadcast on this mark.
+        ...(isPartiallySigned && { isPartiallySigned }),
     }))
 
 export const decodeSignedTransactions = (
     wire: readonly WireSignedTransaction[],
 ): SignedTransaction[] =>
-    wire.map(({ scope, id, bytes }) => ({
+    wire.map(({ scope, id, bytes, isPartiallySigned }) => ({
         scope,
         id,
         bytes: decodeFromBase64(bytes),
+        ...(isPartiallySigned && { isPartiallySigned }),
     }))
 
 const isWireScope = (value: unknown): value is ChainScope =>
@@ -324,7 +328,9 @@ export const isWireSignedTransactions = (
             isRecord(item) &&
             isWireScope(item.scope) &&
             typeof item.id === 'string' &&
-            typeof item.bytes === 'string',
+            typeof item.bytes === 'string' &&
+            (item.isPartiallySigned === undefined ||
+                item.isPartiallySigned === true),
     )
 
 /** A broadcast that failed; `messageKey` is `AppError.metadata.messageKey`, as on the `error` event. */
