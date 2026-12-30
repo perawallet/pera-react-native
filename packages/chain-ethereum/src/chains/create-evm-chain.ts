@@ -22,6 +22,7 @@ import {
     type ChainNetwork,
     type NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
+import { getExplorerUrl } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { EVM_HD_PATH } from '../hd-path'
 import { EVM_SIGNING_SCHEME } from '../signing-schemes'
@@ -43,10 +44,12 @@ const networksOf = (row: EvmChainRow): readonly ChainNetwork[] =>
     }))
 
 export const createEvmDescriptor = (row: EvmChainRow): ChainDescriptor => {
+    const explorerBaseOf = (networkId: NetworkId): Optional<string> =>
+        getExplorerUrl({ chainId: row.id, networkId })
     const explorerLink =
         (path: string) =>
         (networkId: NetworkId, id: string): Optional<string> => {
-            const base = row.explorerBase[networkId]
+            const base = explorerBaseOf(networkId)
             return base ? `${base}/${path}/${id}` : undefined
         }
     const tokenLink = explorerLink('token')
@@ -82,7 +85,7 @@ export const createEvmDescriptor = (row: EvmChainRow): ChainDescriptor => {
         },
         explorer: {
             name: row.explorerName,
-            homeUrl: networkId => row.explorerBase[networkId],
+            homeUrl: explorerBaseOf,
             accountUrl: explorerLink('address'),
             transactionUrl: explorerLink('tx'),
             // The native asset has no token page.
