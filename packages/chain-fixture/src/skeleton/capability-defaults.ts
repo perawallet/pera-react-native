@@ -10,51 +10,14 @@
  limitations under the License
  */
 
-import type {
-    ChainCapabilities,
-    ChainCapability,
+import {
+    CHAIN_CAPABILITIES,
+    type ChainCapabilities,
+    type ChainCapability,
 } from '@perawallet/wallet-core-chain-contract'
 
 export const skeletonSupportedCapabilities: readonly ChainCapability[] = []
 
-export const skeletonCapabilityDefaults: ChainCapabilities = {
-    send: false,
-    receive: false,
-    history: false,
-    assets: false,
-    pricing: false,
-    messageSigning: false,
-    dappConnect: false,
-    customNetworks: false,
-    watchAccounts: false,
-    ledger: false,
-    multisig: false,
-    rekey: false,
-    quantumAccounts: false,
-    staking: false,
-    swap: false,
-    card: false,
-    assetInbox: false,
-    nameService: false,
-    onramp: false,
-    giftCards: false,
-    discover: false,
-    feeDelegation: false,
-    liquidAuth: false,
-    notifications: false,
-    cloudBackup: false,
-    mnemonicBackup: false,
-    secureBackup: false,
-    nft: false,
-    manageAssets: false,
-    privateKeys: false,
-    contractDecoding: false,
-    priceHistory: false,
-    balanceHistory: false,
-    assetSearch: false,
-    assetFavorites: false,
-    priceAlerts: false,
-    csvExport: false,
-    peraWebImport: false,
-    tokenApprovals: false,
-}
+export const skeletonCapabilityDefaults = Object.fromEntries(
+    CHAIN_CAPABILITIES.map(capability => [capability, false]),
+) as ChainCapabilities

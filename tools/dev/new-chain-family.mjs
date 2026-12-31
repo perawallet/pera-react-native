@@ -329,7 +329,7 @@ const nextSteps = family => `created packages/chain-${family}
 Next:
   pnpm install
   pnpm format
-  pnpm --filter @perawallet/wallet-core-chain-${family} build
+  pnpm build:packages
   pnpm --filter @perawallet/wallet-core-chain-${family} test
   then the checklist in docs/CHAINS.md, "Adding a chain family"
 

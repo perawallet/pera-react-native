@@ -18,7 +18,9 @@ import type {
 
 export const SKELETON_CHAIN_ID: ChainId = 'skeleton' as ChainId
 
-export const skeletonScope = (networkId: NetworkId = 'mainnet'): ChainScope => ({
+export const skeletonScope = (
+    networkId: NetworkId = 'mainnet',
+): ChainScope => ({
     chainId: SKELETON_CHAIN_ID,
     networkId,
 })

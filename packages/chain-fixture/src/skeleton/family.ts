@@ -24,7 +24,7 @@ type SkeletonFamily = DefineChainFamily<{
     submissionData: NoFamilyData
     accountState: NoFamilyData
     transactionData: NoFamilyData
-    paymentData: NoFamilyData
+    paymentData: never
     actionData: never
 }>
 
