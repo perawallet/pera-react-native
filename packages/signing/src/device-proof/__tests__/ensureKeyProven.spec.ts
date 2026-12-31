@@ -516,6 +516,8 @@ describe('ensureKeyProven', () => {
                 return sign(data)
             })
             const sync = syncDeviceProofs('live')
+            // It orders its keys before it signs, and puts a refused one last.
+            await arrived.opened
 
             expect(await isStoppedAtLimit(arrived.opened)).toBe(false)
             await vi.advanceTimersByTimeAsync(1000)

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, test, expect } from 'vitest'
+import { afterEach, describe, test, expect, vi } from 'vitest'
 import {
     Address,
     msgpackRawDecode as decodeMsgpack,
@@ -82,22 +82,31 @@ const buildResponse = (
 ): ParticipantResponse => ({ address, response, signatures })
 
 describe('assembleSignedMultisigTransactions', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
     test('yields to the event loop while verifying a group larger than one batch', async () => {
-        // Identical transaction bytes repeated, so one real signature per
-        // participant stays valid for every index. The budget is spent per
-        // verify — one per signing participant per transaction — so this is the
-        // smallest group that outgrows a single turn. Deliberately fewer than
-        // VERIFY_BATCH_SIZE transactions: a per-transaction budget would never
-        // yield here.
+        // The budget is spent per verify — one per signing participant per
+        // transaction — so this is the smallest group that outgrows a single
+        // turn. Deliberately fewer than VERIFY_BATCH_SIZE transactions: a
+        // per-transaction budget would never yield here.
         const SIGNER_COUNT = 2
         const TX_COUNT = Math.floor(VERIFY_BATCH_SIZE / SIGNER_COUNT) + 1
         // A macrotask queued before the call: microtasks alone can never let it
-        // run first, so observing it mid-flight proves the loop yielded rather
-        // than blocking the thread for the whole group.
+        // run first, so a verify that sees it proves the loop yielded.
         let macrotaskRan = false
         setTimeout(() => {
             macrotaskRan = true
         }, 0)
+
+        // Stubbed because tweetnacl is several times slower in the vmThreads
+        // pool: a batch of real verifies can outlast the test timeout under load.
+        const ranBeforeVerify: boolean[] = []
+        vi.spyOn(nacl.sign.detached, 'verify').mockImplementation(() => {
+            ranBeforeVerify.push(macrotaskRan)
+            return true
+        })
 
         const result = await assembleSignedMultisigTransactions({
             rawTransactionsBase64: Array(TX_COUNT).fill(FAKE_TX_B64),
@@ -110,7 +119,10 @@ describe('assembleSignedMultisigTransactions', () => {
             ],
         })
 
-        expect(macrotaskRan).toBe(true)
+        expect(ranBeforeVerify).toEqual([
+            ...Array(VERIFY_BATCH_SIZE).fill(false),
+            ...Array(TX_COUNT * SIGNER_COUNT - VERIFY_BATCH_SIZE).fill(true),
+        ])
         expect(result.kind).toBe('success')
         if (result.kind !== 'success') return
         expect(result.signedTransactionsBytes).toHaveLength(TX_COUNT)
