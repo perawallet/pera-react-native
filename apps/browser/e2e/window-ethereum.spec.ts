@@ -55,14 +55,6 @@ const dist = path.resolve(
 
 const PAGE = '<!doctype html><html><body>dapp</body></html>'
 
-// Only the EVM page provider names this EIP-6963 event, and as a string literal
-// it survives bundling.
-const EVM_PROVIDER_MARKER = 'eip6963:announceProvider'
-const servesEvm = readFileSync(
-    path.join(dist, 'content-inject-main.js'),
-    'utf8',
-).includes(EVM_PROVIDER_MARKER)
-
 // Every EVM RPC URL the bundle baked, from the esbuild surfaces and the
 // exported UI chunks alike (the offscreen document runs the latter).
 const bakedEvmRpcUrls = (): string[] =>
@@ -113,14 +105,6 @@ test.beforeAll(async () => {
                 'Rebuild with: pnpm --filter browser bundle:e2e',
         )
     }
-    if (!servesEvm) {
-        throw new Error(
-            'dist serves no EVM chain, so the window.ethereum specs cannot run. ' +
-                'Rebuild with: pnpm --filter browser bundle:e2e ' +
-                '(a CHAINS in the repo-root .env overrides the one it sets)',
-        )
-    }
-
     context = await chromium.launchPersistentContext('', {
         channel: 'chromium',
         args: [
@@ -128,6 +112,22 @@ test.beforeAll(async () => {
             `--load-extension=${dist}`,
         ],
     })
+
+    const probe = await context.newPage()
+    await probe.goto(dappOrigin)
+    await probe
+        .waitForFunction(() => 'ethereum' in window, undefined, {
+            timeout: 10_000,
+        })
+        .catch((cause: unknown) => {
+            throw new Error(
+                'dist serves no EVM chain, so the window.ethereum specs cannot run. ' +
+                    'Rebuild with: pnpm --filter browser bundle:e2e ' +
+                    '(a CHAINS in the repo-root .env overrides the one it sets)',
+                { cause },
+            )
+        })
+    await probe.close()
 })
 
 test.afterAll(async () => {
