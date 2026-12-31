@@ -373,6 +373,11 @@ Timing and heap for the wallet's own operations on a real device (startup work, 
 cloud backup, signing) live in a separate benchmark app, not in the test suites. See
 `apps/benchmarks/README.md`.
 
+## Stress testing
+
+Data-scale and latency measurements on real devices are not part of the suite; see
+[STRESS_TESTING.md](STRESS_TESTING.md).
+
 ## Locale tour (i18n screenshot QA)
 
 A dev-build-only tool for visually checking translated and pseudolocalized text across the app's

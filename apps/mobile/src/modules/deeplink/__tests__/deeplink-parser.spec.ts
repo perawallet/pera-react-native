@@ -466,6 +466,10 @@ describe('Deeplink Parser - dev e2e fixture', () => {
         'history-clear',
         'pera6-import',
         'pera6-reset',
+        'contacts-50',
+        'contacts-250',
+        'contacts-500',
+        'contacts-1000',
     ])('parses the %s fixture', name => {
         const parsed = parseDeeplink(
             `perawallet://app/dev/e2e-fixture?name=${name}`,
@@ -481,6 +485,7 @@ describe('Deeplink Parser - dev e2e fixture', () => {
         'perawallet://app/dev/e2e-fixture',
         'perawallet://app/dev/e2e-fixture?name=',
         'perawallet://app/dev/e2e-fixture?name=wallet-with-funds',
+        'perawallet://app/dev/e2e-fixture?name=contacts-7',
         'perawallet://app/dev/e2e-fixture-extra?name=contacts-empty',
     ])('rejects %s at the parse boundary and falls through to HOME', url => {
         expect(parseDevE2eFixtureUri(url)).toBeNull()

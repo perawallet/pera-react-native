@@ -503,3 +503,14 @@ platforms after editing a resource. `python -m pytest e2e/tools` covers the resu
 Dry runs validate wiring, not device behavior. Before merging device-facing changes, run the
 affected scenarios on both platforms. Backend or feature-gated skips remain visible in Robot's
 report; a skipped scenario is not evidence of a passing flow.
+
+## Stress runs
+
+`tests/stress_setup.robot` and `tests/stress.robot` exercise the release app at a data tier from
+`stress-tiers.json` and write `stress-metrics.json` next to Robot's output; `e2e/tools/stress_report.py`
+turns those into a results table. Both suites carry `slow`, so the default run skips them.
+The Python behind them (the crash classifier, the parsers, the metrics library and the report) has
+tests in `e2e/tools`. Run them with `pnpm test:e2e-tools` after `pip install -r e2e/requirements.txt pytest`;
+they are not part of `pnpm test`, which does not install Python packages. The
+procedure, the seeding script and what the numbers can and cannot say are in
+[docs/STRESS_TESTING.md](../docs/STRESS_TESTING.md).
