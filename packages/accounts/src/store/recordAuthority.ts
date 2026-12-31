@@ -14,6 +14,7 @@ import {
     InvalidScopeKeyError,
     parseScopeKey,
     toScopeKey,
+    type AccountChainState,
     type ChainScope,
     type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
@@ -57,10 +58,9 @@ export const recordedStatesOf = (
 export const fillRecordedStates = (
     states: readonly RecordedChainState[],
 ): void => {
-    const slice: Record<string, AccountChainStateSlice[ChainScopeKey]> = {}
+    const slice: Record<string, Record<string, AccountChainState>> = {}
     for (const { accountAddress, scope, chainData } of states) {
-        const key = toScopeKey(scope)
-        slice[key] = { ...slice[key], [accountAddress]: chainData }
+        ;(slice[toScopeKey(scope)] ??= {})[accountAddress] = chainData
     }
     useAccountChainStateStore
         .getState()
