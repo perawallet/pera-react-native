@@ -61,6 +61,7 @@ const path = require('path')
  * }} ResolvedNetworkConfig
  * @typedef {{
  *   family: string,
+ *   dappProvider?: string,
  *   chains: Readonly<Record<string, {
  *     position: number,
  *     isHome?: true,
@@ -80,13 +81,15 @@ const path = require('path')
  *   sdks: readonly string[],
  *   lintTerms: Readonly<Record<string, string>>,
  * }} ChainPackageDescriptor
- *   What a package's chain-package.cjs exports. `position` is the chain's place
- *   in CHAIN_IDS, from 1. `isHome` marks the one chain a build can't leave out.
- *   `customNode` gives the chain a `custom` network holding a node the user
- *   saves, usable once it has every `requiredFields` name, each an
- *   `<endpoint>Url` or a param. `hasPartnerServices`
- *   says whether Bidali and Baanx serve its chains. `modulesExport` names the package export holding a
- *   chain id to module map; without it the package exports one `chainModule`.
+ *   What a package's chain-package.cjs exports. `dappProvider` tags the family's
+ *   page messages and names its script, apps/browser/src/content/providers/<id>.ts.
+ *   `position` is the chain's place in CHAIN_IDS, from 1. `isHome` marks the
+ *   one chain a build can't leave out. `customNode` gives the chain a `custom`
+ *   network holding a node the user saves, usable once it has every
+ *   `requiredFields` name, each an `<endpoint>Url` or a param.
+ *   `hasPartnerServices` says whether Bidali and Baanx serve its chains.
+ *   `modulesExport` names the package export holding a chain id to module map;
+ *   without it the package exports one `chainModule`.
  *   Metro stubs a build-gated package out of a build whose CHAINS lists none of
  *   its chains. `uiModule` is a folder under apps/mobile/src/modules. Only the
  *   package may depend on its `sdks` at runtime. `lintTerms` maps a word to a
@@ -165,6 +168,33 @@ const snakeCase = name => name.replace(/[A-Z]/g, c => `_${c}`).toUpperCase()
  * @returns {string[]}
  */
 const chainIdsOf = chainPackage => Object.keys(chainPackage.networks)
+
+/**
+ * Whether a build's chain list ships any chain the package serves, and so
+ * needs the package's code.
+ *
+ * @param {ChainPackage} chainPackage
+ * @param {readonly string[]} chainIds
+ * @returns {boolean}
+ */
+const isChainPackageIncluded = (chainPackage, chainIds) =>
+    chainIdsOf(chainPackage).some(chainId => chainIds.includes(chainId))
+
+/**
+ * The libraries no bundle for this chain list may hold.
+ *
+ * @param {readonly string[]} chainIds
+ * @param {readonly ChainPackage[]} [packages]
+ * @returns {string[]}
+ */
+const leftOutSdks = (chainIds, packages = CHAIN_PACKAGES) =>
+    packages
+        .filter(
+            chainPackage =>
+                chainPackage.isBuildGated &&
+                !isChainPackageIncluded(chainPackage, chainIds),
+        )
+        .flatMap(chainPackage => chainPackage.sdks)
 
 /**
  * @param {readonly ChainPackage[]} [packages]
@@ -406,6 +436,8 @@ module.exports = {
     chainPackageNamed,
     chainPackageScopeConfigKeys,
     chainUriSchemes,
+    isChainPackageIncluded,
+    leftOutSdks,
     loadChainPackages,
     resolveNetworkConfig,
     toChainPackage,

@@ -10,8 +10,6 @@
  limitations under the License
  */
 
-import { EIP1193_QUEUED_METHODS } from './eip1193Protocol'
-
 export const DAPP_KIND = 'dapp' as const
 
 export const DAPP_METHODS = [
@@ -33,15 +31,15 @@ export const DAPP_NOTIFICATIONS = {
 export const DAPP_PROVIDER_VERSION = '1' as const
 
 /**
- * The page providers sharing the one page-to-wallet channel. Every hop is
- * tagged, because `window.pera` and EIP-1193 reuse event names
- * (`accountsChanged`, `disconnect`) that must never cross between them.
+ * The page provider a message belongs to. Every hop is tagged, because providers
+ * share the one page-to-wallet channel and reuse event names (`accountsChanged`,
+ * `disconnect`) that must never cross between them. Open, because each chain
+ * family declares its own as `dappProvider` in its chain-package.cjs.
  */
-export const DAPP_PROVIDERS = ['pera', 'eip1193'] as const
-export type DappProvider = (typeof DAPP_PROVIDERS)[number]
+export type DappProvider = string
 
 export const isDappProvider = (value: unknown): value is DappProvider =>
-    (DAPP_PROVIDERS as readonly unknown[]).includes(value)
+    typeof value === 'string' && value.length > 0
 
 // A user deliberating over an approval, not a wire round-trip: minutes, not
 // the 8 s pairing budget WalletConnect uses for its handshake.
@@ -56,13 +54,5 @@ export const DAPP_APPROVAL_TTL_MS = 14 * 60_000
 export const DAPP_PAGE_TIMEOUT_MS = DAPP_REQUEST_TTL_MS + 10_000
 export const DAPP_QUEUED_PAGE_TIMEOUT_MS =
     DAPP_REQUEST_TTL_MS + DAPP_APPROVAL_TTL_MS + 10_000
-
-export const dappPageTimeoutMs = (
-    provider: DappProvider,
-    method: string,
-): number =>
-    provider === 'eip1193' && EIP1193_QUEUED_METHODS.includes(method)
-        ? DAPP_QUEUED_PAGE_TIMEOUT_MS
-        : DAPP_PAGE_TIMEOUT_MS
 
 export const MAX_DAPP_REQUEST_JSON_LENGTH = 1_048_576

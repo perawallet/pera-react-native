@@ -823,3 +823,17 @@ describe('buildAppConfig — native-lib load context plugin (all lanes)', () => 
         ).toBe(true)
     })
 })
+
+describe('buildAppConfig — native-lib preload plugin (all lanes)', () => {
+    const hasPreloadPlugin = (config: ResolvedConfig) =>
+        config.plugins.includes('./plugins/withAndroidNativeLibPreload')
+
+    it('registers the native-lib preload plugin on production, staging and dev', () => {
+        expect(hasPreloadPlugin(build({ APP_ENV: 'production' }))).toBe(true)
+        expect(hasPreloadPlugin(build({ APP_ENV: 'staging' }))).toBe(true)
+        expect(hasPreloadPlugin(build({}))).toBe(true)
+        expect(
+            hasPreloadPlugin(build({ BENCH: '1', APP_ENV: 'development' })),
+        ).toBe(true)
+    })
+})

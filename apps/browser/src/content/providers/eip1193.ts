@@ -17,13 +17,15 @@ import {
     PERA_EIP6963_ICON,
     PERA_EIP6963_NAME,
     PERA_EIP6963_RDNS,
+    eip1193PageTimeoutMs,
     type Eip1193Event,
     type JsonRpcNotification,
 } from '@perawallet/wallet-core-browser-runtime'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { PageProvider, PageProviderSend } from '../page-provider'
 
 // MAIN-world EIP-1193 provider. No chrome.* here: requests go out through the
-// same bridge as window.pera, tagged as this provider.
+// bridge in inject-main.ts, tagged as this provider.
 
 export type Eip1193RequestArguments = { method: string; params?: unknown }
 
@@ -60,7 +62,7 @@ const ANNOUNCE_EVENT = 'eip6963:announceProvider'
 const REQUEST_EVENT = 'eip6963:requestProvider'
 
 export const createEip1193Provider = (
-    send: (method: string, params?: unknown) => Promise<unknown>,
+    send: PageProviderSend,
 ): {
     provider: PeraEip1193Provider
     handleNotification: (notification: JsonRpcNotification) => void
@@ -207,4 +209,21 @@ export const installEip1193Provider = (provider: PeraEip1193Provider): void => {
     }
     window.addEventListener(REQUEST_EVENT, announce)
     announce()
+}
+
+export const pageProvider: PageProvider = {
+    errorCodes: {
+        unauthorized: EIP1193_ERROR_CODE.unauthorized,
+        invalidParams: EIP1193_ERROR_CODE.invalidParams,
+        unreachable: EIP1193_ERROR_CODE.disconnected,
+        timedOut: EIP1193_ERROR_CODE.internal,
+    },
+    toError: (code, message, data) =>
+        new Eip1193ProviderError(code, message, data),
+    timeoutMs: eip1193PageTimeoutMs,
+    install: send => {
+        const { provider, handleNotification } = createEip1193Provider(send)
+        installEip1193Provider(provider)
+        return handleNotification
+    },
 }

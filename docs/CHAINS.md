@@ -390,6 +390,10 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 **App wiring**
 
 - [ ] `apps/browser/package.json`, if the extension ships it: the workspace dependency.
+- [ ] A page provider, if dApps reach the family through the extension: `dappProvider` in the
+      descriptor, `apps/browser/src/content/providers/<id>.ts` exporting `pageProvider` (the
+      `PageProvider` type), and in `apps/browser/src/offscreen/runOffscreenApp.ts` the handler that
+      answers requests tagged with that id.
 - [ ] `apps/mobile/src/modules/<uiModule>/chain-ui.ts`, exporting `<uiModule>ChainUi` and
       `<family>ChainUiOverrides`, and `chain-icons.ts`, exporting `<uiModule>ChainIcon`,
       `<uiModule>NativeAssetIcon` and `<uiModule>NativeAssetGlyph`; the logo in

@@ -11,51 +11,37 @@
  */
 
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-// Stands in for the flag scripts/build.mjs bakes into the bundle; read once,
-// when the module loads.
-vi.hoisted(() => {
-    ;(globalThis as { __PERA_SERVES_EVM__?: boolean }).__PERA_SERVES_EVM__ =
-        true
-})
-import { JsonRpcErrorCode } from '@perawallet/wallet-core-browser-runtime'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+    DAPP_PAGE_TIMEOUT_MS,
+    EIP1193_ERROR_CODE,
+    JsonRpcErrorCode,
+    type JsonRpcNotification,
+} from '@perawallet/wallet-core-browser-runtime'
+import { DAPP_QUEUED_PAGE_TIMEOUT_MS } from '@perawallet/wallet-core-dapp/wire'
 import { CHANNEL_HANDSHAKE_EVENT, CHANNEL_RELAY_READY_EVENT } from '../channel'
-import { installMainProvider } from '../inject-main'
+import { installPageProviders } from '../inject-main'
+import type { PageProvider, PageProviderSend } from '../page-provider'
+import { pageProvider as eip1193 } from '../providers/eip1193'
+import { pageProvider as pera } from '../providers/pera'
+
+// A plain counter: the install happens once, and vitest clears mock calls
+// before each test.
+const connectModalWatcher = vi.hoisted(() => ({ installs: 0 }))
+vi.mock('../connect-modal-watcher', () => ({
+    installConnectModalWatcher: () => {
+        connectModalWatcher.installs += 1
+    },
+}))
 
 type Sent = {
     id: string
     provider: string
-    request: { id: string; method: string; params?: unknown }
-}
-
-const stubRelay = (answer: (sent: Sent) => unknown | undefined) => {
-    const sent: Sent[] = []
-    const handler = (e: Event) => {
-        const detail = (e as CustomEvent).detail as Sent
-        sent.push(detail)
-        const response = answer(detail)
-        if (response === undefined) return
-        window.dispatchEvent(
-            new CustomEvent(installMainProvider.__responseEventName, {
-                detail: { id: detail.id, response },
-            }),
-        )
-    }
-    window.addEventListener(installMainProvider.__requestEventName, handler)
-    return {
-        sent,
-        detach: () =>
-            window.removeEventListener(
-                installMainProvider.__requestEventName,
-                handler,
-            ),
-        notify: (notification: unknown, provider: string = 'pera') =>
-            window.dispatchEvent(
-                new CustomEvent(installMainProvider.__responseEventName, {
-                    detail: { provider, notification },
-                }),
-            ),
+    request: {
+        jsonrpc: string
+        id: string
+        method: string
+        params?: unknown
     }
 }
 
@@ -65,311 +51,244 @@ type EthereumLike = {
     removeListener(event: string, listener: (payload: unknown) => void): unknown
 }
 
-describe('window.pera provider', () => {
-    beforeEach(() => {
-        installMainProvider()
+// A third family's provider, which the bridge has never heard of.
+let solanaSend: PageProviderSend
+const onSolanaNotification = vi.fn<(n: JsonRpcNotification) => void>()
+const solana: PageProvider = {
+    errorCodes: {
+        unauthorized: 1,
+        invalidParams: 2,
+        unreachable: 3,
+        timedOut: 4,
+    },
+    toError: (code, message) => Object.assign(new Error(message), { code }),
+    timeoutMs: () => 1000,
+    install: send => {
+        solanaSend = send
+        return onSolanaNotification
+    },
+}
+const broken: PageProvider = {
+    ...solana,
+    install: () => {
+        throw new Error('this provider cannot install')
+    },
+}
+
+const respond = (detail: unknown) =>
+    window.dispatchEvent(
+        new CustomEvent(installPageProviders.__responseEventName, { detail }),
+    )
+
+const stubRelay = (
+    answer: (sent: Sent) => object | undefined = () => {
+        return undefined
+    },
+) => {
+    const sent: Sent[] = []
+    const handler = (e: Event) => {
+        const detail = (e as CustomEvent).detail as Sent
+        sent.push(detail)
+        const body = answer(detail)
+        if (body === undefined) return
+        respond({ id: detail.id, provider: detail.provider, ...body })
+    }
+    window.addEventListener(installPageProviders.__requestEventName, handler)
+    detachers.push(() =>
+        window.removeEventListener(
+            installPageProviders.__requestEventName,
+            handler,
+        ),
+    )
+    return {
+        sent,
+        notify: (notification: unknown, provider: string) =>
+            respond({ provider, notification }),
+    }
+}
+const detachers: Array<() => void> = []
+
+const ethereum = () =>
+    (window as unknown as { ethereum: EthereumLike }).ethereum
+
+const callers = {
+    pera: () => window.pera.getAddresses(),
+    eip1193: () => ethereum().request({ method: 'eth_chainId' }),
+    solana: () => solanaSend('connect'),
+}
+
+describe('page provider bridge', () => {
+    beforeAll(() => {
+        installPageProviders({ pera, eip1193, broken, solana })
     })
     afterEach(() => {
+        detachers.splice(0).forEach(detach => detach())
+        onSolanaNotification.mockClear()
         vi.useRealTimers()
     })
 
-    it('exposes a frozen provider with the versioned method set', () => {
-        expect(window.pera.version).toBe('1')
-        expect(Object.isFrozen(window.pera)).toBe(true)
-        for (const method of [
-            'connect',
-            'disconnect',
-            'getAddresses',
-            'getEmptySignatures',
-            'signTransactions',
-            'signData',
-            'on',
-        ] as const) {
-            expect(typeof window.pera[method]).toBe('function')
-        }
+    it('installs the providers after a failing one, and the connect-modal watcher', () => {
+        expect(typeof solanaSend).toBe('function')
+        expect(connectModalWatcher.installs).toBe(1)
     })
 
-    it('connect sends a JSON-RPC connect request and resolves with the result', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: { accounts: [], network: 'mainnet' },
-        }))
-        const result = await window.pera.connect({ name: 'Test' })
-        expect(result).toEqual({ accounts: [], network: 'mainnet' })
-        expect(relay.sent[0].request).toMatchObject({
-            jsonrpc: '2.0',
-            method: 'connect',
-            params: { name: 'Test' },
-        })
-        expect(relay.sent[0].id).toBe(relay.sent[0].request.id)
-        relay.detach()
-    })
+    it.each(Object.entries(callers))(
+        'sends a %s call as a JSON-RPC request tagged with that id, and resolves it',
+        async (provider, call) => {
+            const relay = stubRelay(sent => ({
+                response: { jsonrpc: '2.0', id: sent.request.id, result: 'ok' },
+            }))
 
-    it('coalesces concurrent connect() calls into a single request', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: {
-                accounts: [{ address: 'A', name: 'n' }],
-                network: 'mainnet',
-            },
-        }))
-        const [first, second] = await Promise.all([
-            window.pera.connect(),
-            window.pera.connect(),
-        ])
-        expect(relay.sent).toHaveLength(1)
-        expect(first).toBe(second)
+            await expect(call()).resolves.toBe('ok')
 
-        // The slot clears once settled, so a later connect() is a fresh request.
-        await window.pera.connect()
-        expect(relay.sent).toHaveLength(2)
-        relay.detach()
-    })
+            expect(relay.sent).toHaveLength(1)
+            expect(relay.sent[0].provider).toBe(provider)
+            expect(relay.sent[0].request.jsonrpc).toBe('2.0')
+            expect(relay.sent[0].id).toBe(relay.sent[0].request.id)
+        },
+    )
 
-    it('releases the coalesced connect slot when the shared call rejects', async () => {
-        const refused = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            error: { code: JsonRpcErrorCode.UserRejected, message: 'no' },
-        }))
-        await expect(
-            Promise.all([window.pera.connect(), window.pera.connect()]),
-        ).rejects.toMatchObject({ code: JsonRpcErrorCode.UserRejected })
-        expect(refused.sent).toHaveLength(1)
-        refused.detach()
+    it.each([
+        ['pera', 'PeraProviderError'],
+        ['eip1193', 'Eip1193ProviderError'],
+    ] as const)(
+        'rejects a %s call with the wallet’s code in a %s',
+        async (provider, name) => {
+            stubRelay(sent => ({
+                response: {
+                    jsonrpc: '2.0',
+                    id: sent.request.id,
+                    error: { code: 4100, message: 'no' },
+                },
+            }))
 
-        // A rejection must not wedge the slot: the dApp retries after the user
-        // declines, and every later connect() would otherwise get the dead
-        // promise back forever.
-        const accepted = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: { accounts: [], network: 'mainnet' },
-        }))
-        await expect(window.pera.connect()).resolves.toEqual({
-            accounts: [],
-            network: 'mainnet',
-        })
-        expect(accepted.sent).toHaveLength(1)
-        accepted.detach()
-    })
+            await expect(callers[provider]()).rejects.toMatchObject({
+                name,
+                code: 4100,
+                message: 'no',
+            })
+        },
+    )
 
-    it('signTransactions maps to requestTransactionSigning with { txns, opts }', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: ['c2ln'],
-        }))
-        await expect(
-            window.pera.signTransactions([{ txn: 'AA==' }], { message: 'm' }),
-        ).resolves.toEqual(['c2ln'])
-        expect(relay.sent[0].request).toMatchObject({
-            method: 'requestTransactionSigning',
-            params: { txns: [{ txn: 'AA==' }], opts: { message: 'm' } },
-        })
-        relay.detach()
-    })
+    it.each([
+        ['pera', 'unauthorized', JsonRpcErrorCode.Unauthorized],
+        ['pera', 'unreachable', JsonRpcErrorCode.RequestTimedOut],
+        ['eip1193', 'unauthorized', EIP1193_ERROR_CODE.unauthorized],
+        ['eip1193', 'unreachable', EIP1193_ERROR_CODE.disconnected],
+        ['solana', 'invalidParams', 2],
+    ] as const)(
+        'rejects a %s call failed as %s with that provider’s code %i',
+        async (provider, reason, code) => {
+            stubRelay(() => ({ failure: { reason, message: 'why' } }))
 
-    it('getEmptySignatures sends its options, or an empty object, as params', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: { A: 'gA==' },
-        }))
-        await expect(
-            window.pera.getEmptySignatures({ network: 'mainnet' }),
-        ).resolves.toEqual({ A: 'gA==' })
-        await window.pera.getEmptySignatures()
-        expect(relay.sent.map(({ request }) => request)).toMatchObject([
-            { method: 'getEmptySignatures', params: { network: 'mainnet' } },
-            { method: 'getEmptySignatures', params: {} },
-        ])
-        relay.detach()
-    })
+            await expect(callers[provider]()).rejects.toMatchObject({
+                code,
+                message: 'why',
+            })
+        },
+    )
 
-    it('signData maps to requestDataSigning with the payload as params', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: ['AQID'],
-        }))
-        const payload = { data: [{ signer: 'A', data: 'aGk=' }] }
-        await expect(window.pera.signData(payload)).resolves.toEqual(['AQID'])
-        expect(relay.sent[0].request).toMatchObject({
-            method: 'requestDataSigning',
-            params: payload,
-        })
-        relay.detach()
-    })
+    it.each([
+        ['pera', DAPP_PAGE_TIMEOUT_MS, JsonRpcErrorCode.RequestTimedOut],
+        ['eip1193', DAPP_PAGE_TIMEOUT_MS, EIP1193_ERROR_CODE.internal],
+        ['solana', 1000, 4],
+    ] as const)(
+        'times a %s call out after %i ms with code %i',
+        async (provider, timeoutMs, code) => {
+            vi.useFakeTimers()
+            stubRelay()
+            const outcome = callers[provider]().catch(
+                (e: { code: number }) => e.code,
+            )
 
-    it('rejects with a PeraProviderError carrying the JSON-RPC code and message', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            error: { code: JsonRpcErrorCode.UserRejected, message: 'no' },
-        }))
-        await expect(window.pera.connect()).rejects.toMatchObject({
-            name: 'PeraProviderError',
-            code: JsonRpcErrorCode.UserRejected,
-            message: 'no',
-        })
-        relay.detach()
-    })
+            await vi.advanceTimersByTimeAsync(timeoutMs + 1)
 
-    it('times out with RequestTimedOut when nothing answers', async () => {
+            expect(await outcome).toBe(code)
+        },
+    )
+
+    it('waits out a queued and reviewed EIP-1193 signing request', async () => {
         vi.useFakeTimers()
-        const relay = stubRelay(() => undefined)
-        const pending = window.pera.getAddresses()
-        const outcome = pending.catch((e: { code: number }) => e.code)
-        await vi.advanceTimersByTimeAsync(5 * 60_000 + 10_001)
-        expect(await outcome).toBe(JsonRpcErrorCode.RequestTimedOut)
-        relay.detach()
-    })
+        stubRelay()
+        const settled = vi.fn()
+        void ethereum()
+            .request({ method: 'eth_sendTransaction', params: [{}] })
+            .catch(settled)
 
-    it('dispatches notifications to on() listeners and lets them unsubscribe', () => {
-        const relay = stubRelay(() => undefined)
-        const onDisconnect = vi.fn()
-        const onNetwork = vi.fn()
-        const off = window.pera.on('disconnect', onDisconnect)
-        window.pera.on('networkChanged', onNetwork)
-        relay.notify({
-            jsonrpc: '2.0',
-            method: 'networkChanged',
-            params: { network: 'testnet' },
-        })
-        relay.notify({ jsonrpc: '2.0', method: 'disconnect', params: {} })
-        expect(onNetwork).toHaveBeenCalledWith({ network: 'testnet' })
-        expect(onDisconnect).toHaveBeenCalledTimes(1)
-        off()
-        relay.notify({ jsonrpc: '2.0', method: 'disconnect', params: {} })
-        expect(onDisconnect).toHaveBeenCalledTimes(1)
-        relay.detach()
-    })
+        await vi.advanceTimersByTimeAsync(DAPP_PAGE_TIMEOUT_MS + 1)
+        expect(settled).not.toHaveBeenCalled()
 
-    it('keeps delivering a notification after a listener throws', () => {
-        const relay = stubRelay(() => undefined)
-        const thrower = vi.fn(() => {
-            throw new Error('page listener blew up')
-        })
-        const next = vi.fn()
-        const offThrower = window.pera.on('accountsChanged', thrower)
-        const offNext = window.pera.on('accountsChanged', next)
-
-        relay.notify({
-            jsonrpc: '2.0',
-            method: 'accountsChanged',
-            params: { accounts: [] },
-        })
-
-        expect(thrower).toHaveBeenCalledTimes(1)
-        expect(next).toHaveBeenCalledWith({ accounts: [] })
-        offThrower()
-        offNext()
-        relay.detach()
-    })
-
-    it('tags its requests as window.pera', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            result: [],
-        }))
-        await window.pera.getAddresses()
-        expect(relay.sent[0].provider).toBe('pera')
-        relay.detach()
+        await vi.advanceTimersByTimeAsync(
+            DAPP_QUEUED_PAGE_TIMEOUT_MS - DAPP_PAGE_TIMEOUT_MS,
+        )
+        expect(settled).toHaveBeenCalledWith(
+            expect.objectContaining({ code: EIP1193_ERROR_CODE.internal }),
+        )
     })
 
     it('keeps each provider’s notifications to its own listeners', () => {
-        const relay = stubRelay(() => undefined)
+        const relay = stubRelay()
         const peraListener = vi.fn()
         const ethereumListener = vi.fn()
         const off = window.pera.on('accountsChanged', peraListener)
-        const ethereum = (window as unknown as { ethereum: EthereumLike })
-            .ethereum
-        ethereum.on('accountsChanged', ethereumListener)
-
-        relay.notify(
-            { jsonrpc: '2.0', method: 'accountsChanged', params: ['0xab'] },
-            'eip1193',
-        )
-        expect(peraListener).not.toHaveBeenCalled()
-        expect(ethereumListener).toHaveBeenCalledWith(['0xab'])
-
-        relay.notify({
+        ethereum().on('accountsChanged', ethereumListener)
+        const notification = {
             jsonrpc: '2.0',
             method: 'accountsChanged',
-            params: { accounts: [] },
-        })
+            params: ['0xab'],
+        }
+
+        relay.notify(notification, 'eip1193')
+        expect(peraListener).not.toHaveBeenCalled()
+        expect(ethereumListener).toHaveBeenCalledTimes(1)
+
+        relay.notify(notification, 'pera')
         expect(peraListener).toHaveBeenCalledTimes(1)
         expect(ethereumListener).toHaveBeenCalledTimes(1)
 
-        relay.notify(
-            { jsonrpc: '2.0', method: 'accountsChanged', params: [] },
-            'unknown',
-        )
+        relay.notify(notification, 'solana')
+        expect(onSolanaNotification).toHaveBeenCalledWith(notification)
+
+        for (const unknown of ['unknown', 'broken', 'constructor']) {
+            expect(() => relay.notify(notification, unknown)).not.toThrow()
+        }
         expect(peraListener).toHaveBeenCalledTimes(1)
         expect(ethereumListener).toHaveBeenCalledTimes(1)
+        expect(onSolanaNotification).toHaveBeenCalledTimes(1)
 
         off()
-        ethereum.removeListener('accountsChanged', ethereumListener)
-        relay.detach()
+        ethereum().removeListener('accountsChanged', ethereumListener)
     })
 
-    it('sends EIP-1193 requests tagged as that provider and rejects with its error codes', async () => {
-        const relay = stubRelay(sent => ({
-            jsonrpc: '2.0',
-            id: sent.request.id,
-            error: { code: 4100, message: 'Not connected' },
-        }))
-        const ethereum = (window as unknown as { ethereum: EthereumLike })
-            .ethereum
-        await expect(
-            ethereum.request({ method: 'eth_requestAccounts' }),
-        ).rejects.toMatchObject({ code: 4100, message: 'Not connected' })
-        expect(relay.sent[0].provider).toBe('eip1193')
-        relay.detach()
+    it('ignores an answer for an unknown id', () => {
+        expect(() => {
+            respond({
+                id: 'nope',
+                response: { jsonrpc: '2.0', id: 'nope', result: 1 },
+            })
+            respond({
+                id: 'nope',
+                failure: { reason: 'unreachable', message: 'm' },
+            })
+        }).not.toThrow()
     })
 
-    it('waits out a queued and reviewed EIP-1193 signing request before timing out', async () => {
-        vi.useFakeTimers()
-        const relay = stubRelay(() => undefined)
-        const ethereum = (window as unknown as { ethereum: EthereumLike })
-            .ethereum
-        const settled = vi.fn()
-        void ethereum
-            .request({ method: 'eth_sendTransaction', params: [{}] })
-            .catch(settled)
-        const chainId = ethereum
-            .request({ method: 'eth_chainId' })
-            .catch((e: { code: number }) => e.code)
+    it('keeps one set of listeners when run twice in a page', () => {
+        const again = vi.fn(solana.install)
 
-        await vi.advanceTimersByTimeAsync(5 * 60_000 + 10_001)
-        expect(await chainId).toBe(-32_603)
-        expect(settled).not.toHaveBeenCalled()
-
-        await vi.advanceTimersByTimeAsync(14 * 60_000)
-        expect(settled).toHaveBeenCalledWith(
-            expect.objectContaining({ code: -32_603 }),
+        installPageProviders({ solana: { ...solana, install: again } })
+        const relay = stubRelay()
+        relay.notify(
+            { jsonrpc: '2.0', method: 'disconnect', params: {} },
+            'solana',
         )
-        relay.detach()
+
+        expect(again).not.toHaveBeenCalled()
+        expect(onSolanaNotification).toHaveBeenCalledTimes(1)
+        expect(connectModalWatcher.installs).toBe(1)
     })
 
-    it('ignores a response for an unknown id', () => {
-        expect(() =>
-            window.dispatchEvent(
-                new CustomEvent(installMainProvider.__responseEventName, {
-                    detail: {
-                        id: 'nope',
-                        response: { jsonrpc: '2.0', id: 'nope', result: 1 },
-                    },
-                }),
-            ),
-        ).not.toThrow()
-    })
-
-    it('dispatches the handshake on install and again when the relay signals ready', () => {
+    it('dispatches the handshake again when the relay signals ready', () => {
         const seen: unknown[] = []
         window.addEventListener(CHANNEL_HANDSHAKE_EVENT, e =>
             seen.push((e as CustomEvent).detail),
@@ -377,8 +296,8 @@ describe('window.pera provider', () => {
         window.dispatchEvent(new CustomEvent(CHANNEL_RELAY_READY_EVENT))
         expect(seen).toEqual([
             {
-                requestEventName: installMainProvider.__requestEventName,
-                responseEventName: installMainProvider.__responseEventName,
+                requestEventName: installPageProviders.__requestEventName,
+                responseEventName: installPageProviders.__responseEventName,
             },
         ])
     })

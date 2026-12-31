@@ -18,10 +18,8 @@ import {
     DAPP_NOTIFICATIONS,
     DAPP_PAGE_TIMEOUT_MS,
     DAPP_PROVIDER_VERSION,
-    DAPP_PROVIDERS,
     DAPP_REQUEST_TTL_MS,
     DAPP_QUEUED_PAGE_TIMEOUT_MS,
-    dappPageTimeoutMs,
     isDappProvider,
 } from '../protocol'
 
@@ -46,35 +44,18 @@ describe('dapp protocol constants', () => {
         expect(DAPP_PROVIDER_VERSION).toBe('1')
     })
 
-    it('tags each page provider and recognises only those tags', () => {
-        expect([...DAPP_PROVIDERS]).toEqual(['pera', 'eip1193'])
+    it('takes any non-empty provider tag, and nothing untagged', () => {
         expect(isDappProvider('eip1193')).toBe(true)
-        expect(isDappProvider('ethereum')).toBe(false)
+        expect(isDappProvider('solana')).toBe(true)
+        expect(isDappProvider('')).toBe(false)
         expect(isDappProvider(undefined)).toBe(false)
+        expect(isDappProvider(7)).toBe(false)
     })
 
     it('leaves the page backstop losing the race to the handler expiry', () => {
         expect(DAPP_PAGE_TIMEOUT_MS).toBeGreaterThan(DAPP_REQUEST_TTL_MS)
         expect(DAPP_QUEUED_PAGE_TIMEOUT_MS).toBeGreaterThan(
             DAPP_REQUEST_TTL_MS + DAPP_APPROVAL_TTL_MS,
-        )
-    })
-
-    it('gives only queued EIP-1193 methods the queued backstop', () => {
-        expect(dappPageTimeoutMs('eip1193', 'eth_sendTransaction')).toBe(
-            DAPP_QUEUED_PAGE_TIMEOUT_MS,
-        )
-        expect(dappPageTimeoutMs('eip1193', 'wallet_switchEthereumChain')).toBe(
-            DAPP_QUEUED_PAGE_TIMEOUT_MS,
-        )
-        expect(dappPageTimeoutMs('eip1193', 'eth_signTypedData')).toBe(
-            DAPP_QUEUED_PAGE_TIMEOUT_MS,
-        )
-        expect(dappPageTimeoutMs('eip1193', 'eth_chainId')).toBe(
-            DAPP_PAGE_TIMEOUT_MS,
-        )
-        expect(dappPageTimeoutMs('pera', 'eth_sendTransaction')).toBe(
-            DAPP_PAGE_TIMEOUT_MS,
         )
     })
 })

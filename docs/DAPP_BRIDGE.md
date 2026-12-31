@@ -9,13 +9,15 @@ Source of truth in code:
 - Protocol constants and JSON-RPC codec: `packages/dapp/src/protocol.ts`,
   `packages/dapp/src/codec.ts`
 - Handler: `packages/dapp/src/handler.ts`
-- Page provider: `apps/browser/src/content/inject-main.ts`, relayed by
+- Page providers: `apps/browser/src/content/providers/`, one script per chain
+  family that declares a `dappProvider`, over the bridge in
+  `apps/browser/src/content/inject-main.ts`, relayed by
   `apps/browser/src/content/relay-isolated.ts`
 - Extension transport: `packages/browser-runtime/src/dapp/dapp-wire.ts`,
   `packages/browser-runtime/src/dapp/transport.ts`,
   `packages/browser-runtime/src/dapp/host-client.ts`,
   `apps/browser/src/background/dapp.ts`
-- EIP-1193 provider for EVM dApps: `apps/browser/src/content/eip1193-main.ts`,
+- EIP-1193 provider for EVM dApps: `apps/browser/src/content/providers/eip1193.ts`,
   answered by `packages/dapp/src/eip1193Handler.ts` (see
   [EIP-1193 provider](#eip-1193-provider))
 
@@ -226,22 +228,31 @@ The handler is a `ConnectionHandler` ([Connections](CONNECTIONS.md)): `connect`
 is a `connection-proposal`, signing is a `connection-request`, and the record
 shows in the connections settings screen like any other kind.
 
-Every message on this path carries `provider: 'pera' | 'eip1193'`, and each
-offscreen transport takes only its own. The two page providers share the one
-channel and the one trust boundary, and they share notification names
-(`accountsChanged`, `disconnect`), so an untagged message is dropped rather
-than guessed at.
+Every message on this path carries its page provider's id in `provider`
+(`pera`, `eip1193`), and each offscreen transport takes only its own. The page
+providers share the one channel and the one trust boundary, and they share
+notification names (`accountsChanged`, `disconnect`), so an untagged message is
+dropped rather than guessed at. The id is an open string: the worker is given
+the ids the build ships and drops a request tagged with any other.
+
+A provider comes from the chain package table: a family's `dappProvider` names
+`apps/browser/src/content/providers/<id>.ts`, which exports `pageProvider`.
+`scripts/build.mjs` writes the MAIN-world bundle's entry from the included
+families, so a left-out family's script is never imported. It is one bundle
+because the relay accepts only the first handshake. Each provider brings its own
+error codes and request timeouts: where the wallet never saw a request, the
+relay or the worker reports a reason (`unauthorized`, `invalidParams`,
+`unreachable`) and the provider turns it into its own code.
 
 ## EIP-1193 provider
 
 In a build that serves an EVM chain, the same content script installs an
-EIP-1193 provider for EVM dApps; `scripts/build.mjs` bakes that decision in as
-`__PERA_SERVES_EVM__`, so a build that serves none never offers itself to EVM
-dApps and ships without the provider. It is always announced through EIP-6963
-(rdns `app.perawallet`). It takes
-`window.ethereum` only when nothing has claimed it, and leaves the property
-replaceable, so a wallet that injects after Pera still gets it. It sends
-nothing at install: a page load never wakes the offscreen document.
+EIP-1193 provider for EVM dApps, the EVM family's `dappProvider`, so a build
+that serves none never offers itself to EVM dApps. It is always announced
+through EIP-6963 (rdns `app.perawallet`). It takes `window.ethereum` only when
+nothing has claimed it, and leaves the property replaceable, so a wallet that
+injects after Pera still gets it. It sends nothing at install: a page load never
+wakes the offscreen document.
 
 `dapp-eip1193` connections are keyed `dapp-eip1193:<origin>`, so a site
 connected through both providers holds two independent records. Each record
@@ -394,7 +405,7 @@ nothing holds it, and always an EIP-6963 announcement.
   `apps/mobile/src/modules/webview/components/PWWebView/eip1193-injected-script.ts`,
   injected before content loads and again at document end, only on `https:` pages
   and only when some EVM chain has `dappConnect` on. It mirrors
-  `apps/browser/src/content/eip1193-main.ts` by hand, because Hermes cannot
+  `apps/browser/src/content/providers/eip1193.ts` by hand, because Hermes cannot
   stringify a compiled function into the page; keep the two in step.
   Connect requests also carry the page's own icon links, since a WebView has no
   tab favicon for native to read.
@@ -415,7 +426,7 @@ nothing holds it, and always an EIP-6963 announcement.
   page that runs before then can still forge it, so treat it as best-effort
   against a hostile page.
 - **Timeouts:** the page script rejects an unanswered request with 4900 after the
-  same backstop the extension uses (`dappPageTimeoutMs`), so a dropped answer
+  same backstop the extension uses (`eip1193PageTimeoutMs`), so a dropped answer
   cannot leave a pending `eth_requestAccounts` blocking later ones.
 - **Approval** is the native connection sheet and signing review, as for
   WalletConnect. The connection is listed in Connected Apps like the extension's.

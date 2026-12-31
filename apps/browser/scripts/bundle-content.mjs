@@ -12,62 +12,103 @@
 
 import { createRequire } from 'node:module'
 
-const { EVM_CHAIN_PACKAGE, chainIdsOf, chainPackageNamed } = createRequire(
+const { CHAIN_PACKAGES, isChainPackageIncluded, leftOutSdks } = createRequire(
     import.meta.url,
 )('../../../tools/dev/chain-packages.cjs')
 
-// The chains chain-ethereum serves, from the table the Metro gate reads, so
-// both builds agree on which chains need viem.
-const EVM_CHAIN_IDS = chainIdsOf(chainPackageNamed(EVM_CHAIN_PACKAGE))
+/** @typedef {import('esbuild').Metafile} Metafile */
+/** @typedef {import('../../../tools/dev/chain-packages.cjs').ChainPackage} ChainPackage */
 
 /**
- * Whether a build's chain list ships any EVM chain, and so needs viem.
+ * The page providers a build injects: one per included chain family that
+ * declares a `dappProvider`.
  *
  * @param {readonly string[]} chainIds
- * @returns {boolean}
+ * @param {readonly ChainPackage[]} [packages]
+ * @returns {string[]}
  */
-export const listsEvmChain = chainIds =>
-    chainIds.some(chainId => EVM_CHAIN_IDS.includes(chainId))
-
-// viem's BaseError embeds `viem@<version>` in every message, and a string
-// literal survives minification.
-export const VIEM_MARKER = 'viem@'
+export const includedPageProviders = (chainIds, packages = CHAIN_PACKAGES) =>
+    packages.flatMap(chainPackage =>
+        chainPackage.dappProvider &&
+        isChainPackageIncluded(chainPackage, chainIds)
+            ? [chainPackage.dappProvider]
+            : [],
+    )
 
 /**
- * Throws when a bundle built for a CHAINS that lists no EVM chain still carries viem.
+ * The source of content-inject-main.js's entry, resolved from src/content. A
+ * left-out family's script is never imported, so nothing relies on tree-shaking
+ * to drop it.
  *
- * @param {string} code
- * @param {string} surface
+ * @param {readonly string[]} chainIds
+ * @param {readonly ChainPackage[]} [packages]
+ * @returns {string}
  */
-export const assertNoViem = (code, surface) => {
-    if (!code.includes(VIEM_MARKER)) return
-    throw new Error(
-        `${surface} contains viem but CHAINS lists no EVM chain: ` +
-            'chain-ethereum got past the Metro chain gate ' +
-            '(apps/mobile/metro-build-gates.js)',
+export const pageProviderEntry = (chainIds, packages = CHAIN_PACKAGES) => {
+    const ids = includedPageProviders(chainIds, packages)
+    const providers = ids.map(
+        (id, index) => `${JSON.stringify(id)}: provider${index}`,
     )
+    return [
+        "import { installPageProviders } from './inject-main'",
+        ...ids.map(
+            (id, index) =>
+                `import { pageProvider as provider${index} } from './providers/${id}'`,
+        ),
+        `installPageProviders({ ${providers.join(', ')} })`,
+    ].join('\n')
 }
 
-// Only the EVM provider build of content-inject-main.js carries the EIP-6963
-// event name; a string literal, so it survives minification.
-export const EVM_PROVIDER_MARKER = 'eip6963:announceProvider'
+const PROVIDER_SCRIPT = /(?:^|\/)src\/content\/providers\/([^/]+)\.ts$/
 
 /**
- * Throws when a content script's EVM provider disagrees with the build's chain
- * list, i.e. `__PERA_SERVES_EVM__` was not baked from CHAINS.
+ * Throws unless the bundle holds the provider scripts of the included families
+ * and no other.
  *
- * @param {string} code
- * @param {boolean} servesEvm
- * @param {string} surface
+ * @param {Metafile} metafile
+ * @param {readonly string[]} chainIds
+ * @param {readonly ChainPackage[]} [packages]
  */
-export const assertEvmProviderMatchesChains = (code, servesEvm, surface) => {
-    const hasProvider = code.includes(EVM_PROVIDER_MARKER)
-    if (hasProvider === servesEvm) return
-    throw new Error(
-        hasProvider
-            ? `${surface} installs the EVM provider but CHAINS lists no EVM chain: ` +
-                  '__PERA_SERVES_EVM__ was not baked false'
-            : `${surface} has no EVM provider but CHAINS lists an EVM chain: ` +
-                  '__PERA_SERVES_EVM__ was not baked true',
+export const assertPageProviders = (metafile, chainIds, packages) => {
+    const expected = includedPageProviders(chainIds, packages)
+    const bundled = Object.keys(metafile.inputs).flatMap(
+        input => PROVIDER_SCRIPT.exec(input)?.[1] ?? [],
     )
+    const extra = bundled.find(id => !expected.includes(id))
+    if (extra) {
+        throw new Error(
+            `content-inject-main.js carries the "${extra}" page provider, but CHAINS lists no chain of its family`,
+        )
+    }
+    const missing = expected.find(id => !bundled.includes(id))
+    if (missing) {
+        throw new Error(
+            `content-inject-main.js lacks the "${missing}" page provider, though CHAINS lists a chain of its family`,
+        )
+    }
+}
+
+/**
+ * Throws when a bundle carries code from a library of a family the build
+ * leaves out.
+ *
+ * @param {Metafile} metafile
+ * @param {readonly string[]} chainIds
+ * @param {string} surface
+ * @param {readonly ChainPackage[]} [packages]
+ */
+export const assertNoLeftOutSdks = (metafile, chainIds, surface, packages) => {
+    const shipped = Object.values(metafile.outputs).flatMap(output =>
+        Object.entries(output.inputs)
+            .filter(([, { bytesInOutput }]) => bytesInOutput > 0)
+            .map(([input]) => input),
+    )
+    const sdk = leftOutSdks(chainIds, packages).find(name =>
+        shipped.some(input => input.includes(`node_modules/${name}/`)),
+    )
+    if (sdk) {
+        throw new Error(
+            `${surface} contains ${sdk}, but CHAINS lists no chain of the family that owns it`,
+        )
+    }
 }

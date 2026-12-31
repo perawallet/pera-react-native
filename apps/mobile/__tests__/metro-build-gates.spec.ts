@@ -19,13 +19,15 @@ import {
     CHAIN_PACKAGES,
     EVM_CHAIN_PACKAGE,
     chainPackageNamed,
+    isChainPackageIncluded,
+    leftOutSdks,
 } from '../../../tools/dev/chain-packages.cjs'
 import {
     DEVELOPER_GALLERY_MODULES,
     E2E_FIXTURE_MODULES,
     TEST_ONLY_PACKAGES,
     assertNotTestOnly,
-    isChainPackageIncluded,
+    assertSdkIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
     isUpgradeCheckBuild,
@@ -387,5 +389,41 @@ describe('assertNotTestOnly', () => {
         repoFile('packages', 'chain-fixture-like', 'src', 'index.ts'),
     ])('lets %s through', file => {
         expect(() => assertNotTestOnly(file)).not.toThrow()
+    })
+})
+
+describe('leftOutSdks', () => {
+    it('lists the libraries of a family the chain list leaves out', () => {
+        expect(leftOutSdks(['algorand'])).toEqual(['viem'])
+    })
+
+    it.each(chainPackageNamed(EVM_CHAIN_PACKAGE).sdks)(
+        'keeps %s once any of its family’s chains is listed',
+        sdk => {
+            expect(leftOutSdks(['algorand', 'base'])).not.toContain(sdk)
+        },
+    )
+
+    it('never lists the libraries of a family no build can leave out', () => {
+        expect(leftOutSdks([])).not.toContain('algosdk')
+    })
+})
+
+describe('assertSdkIncluded', () => {
+    const importer = '/repo/packages/shared/src/leak.ts'
+
+    it.each(['viem', 'viem/chains'])(
+        'refuses %s and names the file that imports it',
+        moduleName => {
+            expect(() =>
+                assertSdkIncluded(moduleName, importer, ['viem']),
+            ).toThrow(importer)
+        },
+    )
+
+    it('lets through a package that only starts with the same letters', () => {
+        expect(() =>
+            assertSdkIncluded('viem-like', importer, ['viem']),
+        ).not.toThrow()
     })
 })

@@ -26,7 +26,6 @@ import {
     DAPP_PAGE_RESPONSE_SCOPE,
 } from '@perawallet/wallet-core-browser-runtime'
 import {
-    EIP1193_ERROR_CODE,
     JsonRpcErrorCode,
     MAX_DAPP_REQUEST_JSON_LENGTH,
 } from '@perawallet/wallet-core-dapp/wire'
@@ -110,6 +109,7 @@ describe('installDappPageRequestRoute', () => {
             .fn<() => Promise<boolean>>()
             .mockResolvedValue(true)
         installDappPageRequestRoute({
+            providerIds: ['pera', 'eip1193'],
             chromeLike: chromeMock as never,
             ensureOffscreenDocumentLike,
             isVaultUnlocked,
@@ -159,17 +159,20 @@ describe('installDappPageRequestRoute', () => {
         )
     })
 
-    it('refuses an insecure origin with an Unauthorized response in the ack and forwards nothing', async () => {
-        const ack = (await chromeMock.deliver(pageMessage, {
+    it('refuses an insecure origin as unauthorized in the ack and forwards nothing', async () => {
+        const ack = await chromeMock.deliver(pageMessage, {
             ...contentSender,
             origin: 'http://a.example',
-        })) as { ok: boolean; response: { error: { code: number } } }
-        expect(ack.ok).toBe(false)
-        expect(ack.response.error.code).toBe(JsonRpcErrorCode.Unauthorized)
+        })
+        expect(ack).toEqual({
+            ok: false,
+            reason: 'unauthorized',
+            message: 'Insecure origin',
+        })
         expect(chromeMock.runtimeSendMessage).not.toHaveBeenCalled()
     })
 
-    it('logs the method, code and message of a refusal, never its params', async () => {
+    it('logs the method, reason and message of a refusal, never its params', async () => {
         const debug = vi.spyOn(logger, 'debug')
 
         await chromeMock.deliver(
@@ -183,23 +186,22 @@ describe('installDappPageRequestRoute', () => {
         expect(debug).toHaveBeenCalledWith('[pera] dapp request rejected', {
             provider: 'pera',
             method: 'connect',
-            code: JsonRpcErrorCode.Unauthorized,
+            reason: 'unauthorized',
             message: 'Insecure origin',
         })
         expect(JSON.stringify(debug.mock.calls)).not.toContain('0xsecret')
     })
 
     it('refuses a sub-frame and forwards nothing', async () => {
-        const ack = (await chromeMock.deliver(pageMessage, {
+        const ack = await chromeMock.deliver(pageMessage, {
             ...contentSender,
             frameId: 3,
-        })) as { ok: boolean; response: { error: { code: number } } }
-        expect(ack.ok).toBe(false)
-        expect(ack.response.error.code).toBe(JsonRpcErrorCode.Unauthorized)
+        })
+        expect(ack).toMatchObject({ ok: false, reason: 'unauthorized' })
         expect(chromeMock.runtimeSendMessage).not.toHaveBeenCalled()
     })
 
-    it('carries the EIP-1193 tag to the host and refuses that provider in its own codes', async () => {
+    it('carries the provider tag to the host', async () => {
         await chromeMock.deliver(
             { ...pageMessage, provider: 'eip1193' },
             contentSender,
@@ -209,11 +211,18 @@ describe('installDappPageRequestRoute', () => {
                 expect.objectContaining({ provider: 'eip1193' }),
             ),
         )
-        const ack = (await chromeMock.deliver(
-            { ...pageMessage, provider: 'eip1193' },
-            { ...contentSender, origin: 'http://a.example' },
-        )) as { ok: boolean; response: { error: { code: number } } }
-        expect(ack.response.error.code).toBe(EIP1193_ERROR_CODE.unauthorized)
+    })
+
+    // The host would be retried for seconds over a tag no transport there takes.
+    it('drops a provider this build doesn’t ship, without an ack or a host', async () => {
+        const ack = await chromeMock.deliver(
+            { ...pageMessage, provider: 'solana' },
+            contentSender,
+        )
+
+        expect(ack).toBeUndefined()
+        expect(ensureOffscreenDocumentLike).not.toHaveBeenCalled()
+        expect(chromeMock.runtimeSendMessage).not.toHaveBeenCalled()
     })
 
     it("refuses a sender that is not this extension's content script", async () => {
@@ -241,7 +250,7 @@ describe('installDappPageRequestRoute', () => {
         )
     })
 
-    it('refuses a payload over the blanket JSON cap with InvalidParams before anything is forwarded', async () => {
+    it('refuses a payload over the blanket JSON cap as invalidParams before anything is forwarded', async () => {
         const big = {
             ...pageMessage,
             request: {
@@ -252,12 +261,8 @@ describe('installDappPageRequestRoute', () => {
                 },
             },
         }
-        const ack = (await chromeMock.deliver(big, contentSender)) as {
-            ok: boolean
-            response: { error: { code: number } }
-        }
-        expect(ack.ok).toBe(false)
-        expect(ack.response.error.code).toBe(JsonRpcErrorCode.InvalidParams)
+        const ack = await chromeMock.deliver(big, contentSender)
+        expect(ack).toMatchObject({ ok: false, reason: 'invalidParams' })
         expect(chromeMock.runtimeSendMessage).not.toHaveBeenCalled()
     })
 

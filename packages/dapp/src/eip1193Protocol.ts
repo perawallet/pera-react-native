@@ -13,6 +13,8 @@
 // Dependency-free: content scripts read these names and codes through the
 // `wire` entry.
 
+import { DAPP_PAGE_TIMEOUT_MS, DAPP_QUEUED_PAGE_TIMEOUT_MS } from './protocol'
+
 export const EIP1193_DAPP_KIND = 'dapp-eip1193' as const
 
 /** CAIP-2 namespace of the chains an EIP-1193 page can reach. */
@@ -56,6 +58,12 @@ export const EIP1193_QUEUED_METHODS: readonly string[] = [
     EIP1193_METHOD.switchChain,
     EIP1193_METHOD.addChain,
 ]
+
+/** The page-side backstop for one request. */
+export const eip1193PageTimeoutMs = (method: string): number =>
+    EIP1193_QUEUED_METHODS.includes(method)
+        ? DAPP_QUEUED_PAGE_TIMEOUT_MS
+        : DAPP_PAGE_TIMEOUT_MS
 
 export const EIP1193_EVENT = {
     connect: 'connect',

@@ -59,6 +59,7 @@ const testnet = (id, displayName, eip155ChainId, explorerUrl) =>
 /** @type {import('../../tools/dev/chain-packages.cjs').ChainPackageDescriptor} */
 module.exports = {
     family: 'evm',
+    dappProvider: 'eip1193',
     chains: {
         ethereum: {
             position: 2,

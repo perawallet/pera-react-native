@@ -26,9 +26,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import {
-    assertEvmProviderMatchesChains,
-    assertNoViem,
-    listsEvmChain,
+    assertNoLeftOutSdks,
+    assertPageProviders,
+    includedPageProviders,
+    pageProviderEntry,
 } from './bundle-content.mjs'
 import { assertExtensionPagesCsp, buildExtensionPagesCsp } from './csp.mjs'
 import {
@@ -294,13 +295,31 @@ cpSync(
     path.join(dist, 'dotlottie-player.wasm'),
 )
 
+// Config's dist was rebuilt in step 0, so reading its chain list here is safe.
+const { config: chainConfig } = await import('@perawallet/wallet-core-config')
+const chainIds = chainConfig.chains.enabled
+
+const bundleScript = async options => {
+    const { metafile } = await build({
+        ...options,
+        bundle: true,
+        target: 'chrome120',
+        metafile: true,
+    })
+    assertNoLeftOutSdks(metafile, chainIds, path.basename(options.outfile))
+    return metafile
+}
+
 // 2. Bundle the extension service worker
-await build({
+await bundleScript({
     entryPoints: [path.join(root, 'src/background/index.ts')],
     outfile: path.join(dist, 'background.js'),
-    bundle: true,
     format: 'esm',
-    target: 'chrome120',
+    define: {
+        __PERA_DAPP_PROVIDERS__: JSON.stringify(
+            includedPageProviders(chainIds),
+        ),
+    },
     alias: {
         '@perawallet/wallet-extension-vault-chrome/vault/autolock':
             path.join(
@@ -326,12 +345,10 @@ await build({
 
 // 2b. Bundle the sqlite worker and ship the wasm binary next to it.
 // ESM bundle requires `new Worker(url, { type: 'module' })` for module semantics.
-await build({
+await bundleScript({
     entryPoints: [path.join(root, 'src/offscreen/db-worker.ts')],
     outfile: path.join(dist, 'db-worker.js'),
-    bundle: true,
     format: 'esm',
-    target: 'chrome120',
 })
 cpSync(
     requireFromHere.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm'),
@@ -340,7 +357,7 @@ cpSync(
 
 // 2b'. The vault's Argon2id worker, spawned by name from the extension pages
 // (ARGON2_WORKER_URL in vault-chrome's vault/argon2.ts).
-await build({
+await bundleScript({
     entryPoints: [
         path.join(
             root,
@@ -348,18 +365,38 @@ await build({
         ),
     ],
     outfile: path.join(dist, 'argon2-worker.js'),
-    bundle: true,
     format: 'esm',
-    target: 'chrome120',
 })
 
 // 2c. Content scripts. MAIN world (inject-main) and isolated world (relay) are
-// separate bundles so Chrome can load each into its declared world. Config's
-// dist was rebuilt in step 0, so reading its chain list here is safe.
-const { config: chainConfig } = await import('@perawallet/wallet-core-config')
-const servesEvm = listsEvmChain(chainConfig.chains.enabled)
+// separate bundles so Chrome can load each into its declared world.
+const contentScript = {
+    format: 'iife', // content scripts are classic scripts, not ES modules
+    alias: {
+        // Narrow alias: content scripts run on every http/https page, so
+        // they get only the pure dapp wire (content-wire.ts), not the
+        // full runtime barrel (approval bridge, connection clients,
+        // integrity key store) that the service-worker build above
+        // aliases to.
+        '@perawallet/wallet-core-browser-runtime': path.join(
+            root,
+            '../../packages/browser-runtime/src/dapp/content-wire.ts',
+        ),
+    },
+}
+// One MAIN-world bundle holds every page provider, since the relay accepts only
+// the first script's handshake. Its entry is written from the chain list.
+const injectMain = await bundleScript({
+    ...contentScript,
+    stdin: {
+        contents: pageProviderEntry(chainIds),
+        resolveDir: path.join(root, 'src/content'),
+        loader: 'ts',
+    },
+    outfile: path.join(dist, 'content-inject-main.js'),
+})
+assertPageProviders(injectMain, chainIds)
 for (const [entry, outfile] of [
-    ['src/content/inject-main.ts', 'content-inject-main.js'],
     ['src/content/relay-isolated.ts', 'content-relay-isolated.js'],
     ['src/content/discover-main.ts', 'content-discover-main.js'],
     ['src/content/discover-relay.ts', 'content-discover-relay.js'],
@@ -369,31 +406,12 @@ for (const [entry, outfile] of [
     ['src/content/webauthn-relay.ts', 'content-webauthn-relay.js'],
     ['src/content/integrity-check.ts', 'content-integrity-check.js'],
 ]) {
-    await build({
+    await bundleScript({
+        ...contentScript,
         entryPoints: [path.join(root, entry)],
         outfile: path.join(dist, outfile),
-        bundle: true,
-        format: 'iife', // content scripts are classic scripts, not ES modules
-        target: 'chrome120',
-        define: { __PERA_SERVES_EVM__: JSON.stringify(servesEvm) },
-        alias: {
-            // Narrow alias: content scripts run on every http/https page, so
-            // they get only the pure dapp wire (content-wire.ts), not the
-            // full runtime barrel (approval bridge, connection clients,
-            // integrity key store) that the service-worker build above
-            // aliases to.
-            '@perawallet/wallet-core-browser-runtime': path.join(
-                root,
-                '../../packages/browser-runtime/src/dapp/content-wire.ts',
-            ),
-        },
     })
 }
-assertEvmProviderMatchesChains(
-    readFileSync(path.join(dist, 'content-inject-main.js'), 'utf8'),
-    servesEvm,
-    'content-inject-main.js',
-)
 
 // 3. Surface HTMLs: one exported bundle, per-surface flag injected via an
 //    EXTERNAL script — MV3 CSP (script-src 'self') forbids inline scripts.
@@ -544,12 +562,6 @@ const assertBakedConfig = (code, surface) => {
 }
 assertBakedConfig(workerCode, 'background.js')
 assertBakedConfig(uiCode, 'the exported UI bundle')
-if (!listsEvmChain(config.chains.enabled)) {
-    assertNoViem(uiCode, 'the exported UI bundle')
-    for (const name of readdirSync(dist).filter(file => file.endsWith('.js'))) {
-        assertNoViem(readFileSync(path.join(dist, name), 'utf8'), name)
-    }
-}
 // The UI bundle must point dotlottie at the wasm shipped in step 1c — the
 // exact call in configureLottieWasm.web.ts survives minification because
 // `chrome.runtime.getURL` is a global member expression and its string
@@ -588,13 +600,9 @@ const BUNDLE_LIMITS = [
 
 // Bundled code keeps no module paths, so the marker has to be a string the
 // handler graph leaves behind. 'react-native' survives as a literal in the
-// packages the handlers pull in; each handler's own factory name survives
-// because esbuild keeps top-level function names.
-const FORBIDDEN_SYMBOLS = [
-    'react-native',
-    'createDappConnectionHandler',
-    'createEip1193ConnectionHandler',
-]
+// packages the handlers pull in; 'ConnectionHandler' is in every dApp handler
+// factory's name, which survives because esbuild keeps top-level function names.
+const FORBIDDEN_SYMBOLS = ['react-native', 'ConnectionHandler']
 
 for (const [name, maxBytes] of BUNDLE_LIMITS) {
     const file = path.join(dist, name)

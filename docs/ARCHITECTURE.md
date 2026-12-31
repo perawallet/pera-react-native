@@ -206,8 +206,9 @@ because a staging release bundles with `NODE_ENV=production` too. Its UI entry p
 `routeCapabilities.developerGallery`, and its screens must be imported only through
 `modules/settings/routes/developer-gallery.ts`, which the oxlint rule
 `pera/dev-gallery-entry-points` enforces. A chain package's entry modules ship only when the baked
-`CHAINS` lists one of its chains (`tools/dev/chain-packages.cjs`), and the extension build fails if
-viem reaches a bundle without an EVM chain. Metro logs each
+`CHAINS` lists one of its chains (`tools/dev/chain-packages.cjs`). A left-out family's `sdks` (viem,
+for EVM) or page provider reaching a bundle fails the extension build, and the web UI bundle fails on
+an import of one of those libraries. Metro logs each
 decision at startup (`[metro] developer gallery: included|stubbed`).
 
 ## Networks without a Pera backend

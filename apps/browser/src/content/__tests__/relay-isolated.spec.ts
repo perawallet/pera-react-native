@@ -202,14 +202,10 @@ describe('relay-isolated handshake hardening', () => {
     })
 
     it('dispatches a refusal carried in the ack onto the response channel', async () => {
-        const response = {
-            jsonrpc: '2.0',
-            id: 'id-1',
-            error: { code: -32_001, message: 'x' },
-        }
+        const failure = { reason: 'unauthorized', message: 'x' }
         stubChrome(
             vi.fn<SendMessageMock>((_message, callback) => {
-                callback({ ok: false, response })
+                callback({ ok: false, ...failure })
             }),
         )
 
@@ -219,17 +215,14 @@ describe('relay-isolated handshake hardening', () => {
         const seen = collect('res-refuse')
         dispatchRequest('req-refuse', 'id-1')
 
-        expect(seen).toEqual([{ id: 'id-1', provider: 'pera', response }])
+        expect(seen).toEqual([{ id: 'id-1', provider: 'pera', failure }])
 
         vi.unstubAllGlobals()
     })
 
-    it.each([
-        ['eip1193', 4900],
-        ['pera', -32_004],
-    ])(
-        'answers a %s request at once with %i when the extension context is invalidated',
-        async (provider, code) => {
+    it.each(['eip1193', 'pera'])(
+        'reports a %s request unreachable at once when the extension context is invalidated',
+        async provider => {
             stubChrome(() => {
                 throw new Error('Extension context invalidated.')
             })
@@ -243,14 +236,10 @@ describe('relay-isolated handshake hardening', () => {
                 {
                     id: 'id-9',
                     provider,
-                    response: {
-                        jsonrpc: '2.0',
-                        id: 'id-9',
-                        error: {
-                            code,
-                            message:
-                                'The wallet extension was reloaded; reload the page',
-                        },
+                    failure: {
+                        reason: 'unreachable',
+                        message:
+                            'The wallet extension was reloaded; reload the page',
                     },
                 },
             ])
@@ -283,14 +272,14 @@ describe('relay-isolated handshake hardening', () => {
         vi.unstubAllGlobals()
     })
 
-    it('drops a request with no known provider tag', async () => {
+    it('drops a request with no provider tag', async () => {
         const sendMessage = vi.fn<SendMessageMock>()
         stubChrome(sendMessage)
 
         await import('../relay-isolated')
         dispatchHandshake('req-untagged', 'res-untagged')
         dispatchRequest('req-untagged', 'id-1', null)
-        dispatchRequest('req-untagged', 'id-2', 'ethereum')
+        dispatchRequest('req-untagged', 'id-2', '')
 
         expect(sendMessage).not.toHaveBeenCalled()
 

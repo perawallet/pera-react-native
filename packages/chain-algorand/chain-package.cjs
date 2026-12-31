@@ -12,6 +12,7 @@ const INDEXER_TOKEN = { env: 'INDEXER_API_KEY', key: 'indexerApiKey' }
 /** @type {import('../../tools/dev/chain-packages.cjs').ChainPackageDescriptor} */
 module.exports = {
     family: 'algorand',
+    dappProvider: 'pera',
     chains: {
         algorand: {
             position: 1,

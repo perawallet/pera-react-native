@@ -11,8 +11,7 @@
  */
 
 /**
- * Baked by `scripts/build.mjs`: whether this build serves an EVM chain. A
- * build that serves none never offers itself to EVM dApps, and esbuild drops
- * the EIP-1193 provider from the bundle.
+ * Baked by `scripts/build.mjs`: the page providers this build injects, one per
+ * included chain family that declares a `dappProvider`.
  */
-declare const __PERA_SERVES_EVM__: boolean
+declare const __PERA_DAPP_PROVIDERS__: readonly string[]
