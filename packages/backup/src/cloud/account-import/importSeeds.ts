@@ -18,10 +18,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { hdPositionOf, isHdSeedSecretsPayload } from '../models'
 import type { PulledAccount } from '../restore/pullBackupItems'
-import type { ImportSummary } from '../sync/types'
-import type { ImportContext } from './types'
-
-type ImportFailure = ImportSummary['failed'][number]
+import type { ImportContext, ImportFailure } from './types'
 
 /** XHD root key (`kL || kR || chainCode`) length expected by `persistHDMasterKey`. */
 const XHD_ROOT_LENGTH = 96

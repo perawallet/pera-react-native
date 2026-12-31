@@ -411,9 +411,10 @@ export const givesWayTo = (
 
 /**
  * Returns how many accounts the wallet gained — possibly several for one
- * recovery phrase, none for an hdSeed address entry. Throws `DuplicateAccountError` for an address the
- * wallet already holds, which the caller counts apart from a real failure. An
- * account that signs takes the place of a watch account at its address.
+ * recovery phrase, none for an hdSeed address entry. Throws
+ * `DuplicateAccountError` for an address the wallet already holds, which the
+ * caller counts apart from a real failure. An account that signs takes the
+ * place of a watch account at its address.
  */
 export const importAccountEntry = async (
     context: ImportContext,

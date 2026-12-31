@@ -38,9 +38,11 @@ import {
     restoreStampOf,
 } from './importAccountEntry'
 import { importSeeds } from './importSeeds'
-import type { CloudBackupImportDeps, ImportContext } from './types'
-
-type ImportFailure = ImportSummary['failed'][number]
+import type {
+    CloudBackupImportDeps,
+    ImportContext,
+    ImportFailure,
+} from './types'
 
 /**
  * One account can fail twice — a corrupt seed in the pre-pass, then its

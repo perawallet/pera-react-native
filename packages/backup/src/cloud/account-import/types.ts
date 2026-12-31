@@ -22,6 +22,9 @@ import type {
 } from '@perawallet/wallet-core-chain-contract'
 import type { PreparedHDMasterKey } from '@perawallet/wallet-core-kms'
 import type { BackupChainAdapter } from '../../chain-adapter'
+import type { ImportSummary } from '../sync/types'
+
+export type ImportFailure = ImportSummary['failed'][number]
 
 /** The part of the accounts store an import can see. */
 export type ImportAccountsStore = Pick<
