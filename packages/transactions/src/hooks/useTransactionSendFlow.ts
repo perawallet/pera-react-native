@@ -52,14 +52,10 @@ import {
 } from '../chain-adapter'
 import { holdingReserveOf, transferChainAdapters } from '../transfer-adapter'
 import { AssetFrozenError, InvalidSendParamsError } from '../errors'
+import type { SendRoute } from '../send-rules'
 
 type BaseSendParams = {
-    sendMode:
-        | 'normal'
-        | 'express'
-        | 'sendAssetInbox'
-        | 'claimAssetInbox'
-        | 'rejectAssetInbox'
+    sendMode: SendRoute | 'claimAssetInbox' | 'rejectAssetInbox'
     sender?: WalletAccount
     receiver?: string
     asset?: PeraAsset
@@ -68,7 +64,7 @@ type BaseSendParams = {
 }
 
 type SendTransactionParams = BaseSendParams & {
-    sendMode: 'normal' | 'express' | 'sendAssetInbox'
+    sendMode: SendRoute
     note?: string
     isCloseAccount?: boolean
     /** The fee preset to build at; unset or unknown means the chain's default. */

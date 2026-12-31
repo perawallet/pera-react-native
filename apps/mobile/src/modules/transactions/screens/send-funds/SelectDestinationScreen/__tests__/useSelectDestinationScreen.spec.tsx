@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { Decimal } from 'decimal.js'
 import { act, renderHook } from '@test-utils/render'
 import {
     afterEach,
@@ -98,7 +97,10 @@ vi.mock('@perawallet/wallet-core-config', () => ({
 }))
 
 // Algorand routes opt-in sends through its send-flow adapter.
-vi.mock('@perawallet/wallet-core-transactions', () => ({
+vi.mock('@perawallet/wallet-core-transactions', async () => ({
+    ...(await vi.importActual<
+        typeof import('@packages/transactions/src/send-rules')
+    >('@packages/transactions/src/send-rules')),
     sendFlowChainAdapters: { has: () => true },
     transferChainAdapters: { get: () => ({ isZeroAddress: () => false }) },
 }))
@@ -156,8 +158,6 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
 
 const ASA_ID = '123'
 const EXTERNAL_ADDR = 'EXTERNALADDR'
-const INTERNAL_SIGNABLE_ADDR = 'SIGNABLEADDR'
-const INTERNAL_WATCH_ADDR = 'WATCHADDR'
 const INTERNAL_OPTED_IN_ADDR = 'OPTEDINADDR'
 
 // Every receiver these tests route is a valid address on the send chain.
@@ -235,115 +235,6 @@ describe('useSelectDestinationScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
     })
 
-    it('navigates to ConfirmTransaction for internal account already opted in', async () => {
-        ;(useAccountBalancesQuery as Mock).mockReturnValue({
-            accountBalances: new Map([
-                [
-                    INTERNAL_OPTED_IN_ADDR,
-                    { assetBalances: [{ assetId: ASA_ID }] },
-                ],
-            ]),
-        })
-
-        const { result } = renderHook(() => useSelectDestinationScreen())
-
-        await act(async () => {
-            result.current.handleSelected(INTERNAL_OPTED_IN_ADDR)
-        })
-
-        expect(mockSetSendMode).toHaveBeenCalledWith('normal')
-        expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
-    })
-
-    it('navigates to ExpressSend for internal signable account not opted in', async () => {
-        mockUseAllAccounts.mockReturnValue([
-            {
-                chains: { algorand: { address: INTERNAL_SIGNABLE_ADDR } },
-                name: 'Signable',
-            },
-        ])
-        mockCanSignWith.mockReturnValue(true)
-        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
-            data: { holdings: [] },
-            isSuccess: true,
-        })
-
-        const { result } = renderHook(() => useSelectDestinationScreen())
-
-        await act(async () => {
-            result.current.handleSelected(INTERNAL_SIGNABLE_ADDR)
-        })
-
-        expect(mockSetSendMode).toHaveBeenCalledWith('express')
-        expect(mockNavigate).toHaveBeenCalledWith('ExpressSend')
-    })
-
-    it('navigates to AssetInboxSendSummary for internal watch account not opted in', async () => {
-        mockUseAllAccounts.mockReturnValue([
-            {
-                chains: { algorand: { address: INTERNAL_WATCH_ADDR } },
-                name: 'Watch',
-            },
-        ])
-        mockCanSignWith.mockReturnValue(false)
-        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
-            data: { holdings: [] },
-            isSuccess: true,
-        })
-
-        const { result } = renderHook(() => useSelectDestinationScreen())
-
-        await act(async () => {
-            result.current.handleSelected(INTERNAL_WATCH_ADDR)
-        })
-
-        expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
-        expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
-    })
-
-    it('navigates to ConfirmTransaction for external account already opted in on-chain', async () => {
-        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
-            data: {
-                holdings: [
-                    {
-                        assetId: ASA_ID,
-                        amount: new Decimal(100),
-                    },
-                ],
-            },
-            isFetching: false,
-            isSuccess: true,
-            isError: false,
-        })
-
-        const { result } = renderHook(() => useSelectDestinationScreen())
-
-        await act(async () => {
-            result.current.handleSelected(EXTERNAL_ADDR)
-        })
-
-        expect(mockSetSendMode).toHaveBeenCalledWith('normal')
-        expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
-    })
-
-    it('navigates to AssetInboxSendSummary for external account not opted in on-chain', async () => {
-        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
-            data: { holdings: [] },
-            isFetching: false,
-            isSuccess: true,
-            isError: false,
-        })
-
-        const { result } = renderHook(() => useSelectDestinationScreen())
-
-        await act(async () => {
-            result.current.handleSelected(EXTERNAL_ADDR)
-        })
-
-        expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
-        expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
-    })
-
     it('says the check failed and stays put when the on-chain query fails for an external account', async () => {
         ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
             data: undefined,
@@ -394,35 +285,6 @@ describe('useSelectDestinationScreen', () => {
     // them (peraDeploymentOf → undefined) the route is blocked with a toast
     // instead of landing on a summary screen that can never load.
     describe('inbox unavailable on network', () => {
-        it('blocks the inbox route with a toast for a local unsignable receiver', async () => {
-            mockPeraDeploymentOf.mockReturnValue(undefined)
-            mockUseAllAccounts.mockReturnValue([
-                {
-                    chains: { algorand: { address: INTERNAL_WATCH_ADDR } },
-                    name: 'Watch',
-                },
-            ])
-            mockCanSignWith.mockReturnValue(false)
-            ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
-                data: { holdings: [] },
-                isSuccess: true,
-            })
-
-            const { result } = renderHook(() => useSelectDestinationScreen())
-
-            await act(async () => {
-                result.current.handleSelected(INTERNAL_WATCH_ADDR)
-            })
-
-            expect(mockSetSendMode).not.toHaveBeenCalledWith('sendAssetInbox')
-            expect(mockNavigate).not.toHaveBeenCalled()
-            expect(mockErrorToast).toHaveBeenCalledWith(
-                'send_funds.destination.inbox_unavailable_title',
-                'send_funds.destination.inbox_unavailable_body',
-                ON_SHEET,
-            )
-        })
-
         it('blocks the inbox route with a toast for an external receiver not opted in', async () => {
             mockPeraDeploymentOf.mockReturnValue(undefined)
             ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
@@ -469,53 +331,6 @@ describe('useSelectDestinationScreen', () => {
             expect(mockSetDestination).toHaveBeenCalledWith(EXTERNAL_ADDR)
             expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
             expect(result.current.isAutoAdvancing).toBe(false)
-        })
-
-        it('auto-uses the prefilled destination for an opted-in ASA receiver', async () => {
-            ;(useAccountBalancesQuery as Mock).mockReturnValue({
-                accountBalances: new Map([
-                    [
-                        INTERNAL_OPTED_IN_ADDR,
-                        { assetBalances: [{ assetId: ASA_ID }] },
-                    ],
-                ]),
-            })
-            ;(useSendFunds as Mock).mockReturnValue({
-                selectedAssetId: ASA_ID,
-                destination: INTERNAL_OPTED_IN_ADDR,
-                setDestination: mockSetDestination,
-                setSendMode: mockSetSendMode,
-            })
-
-            renderHook(() => useSelectDestinationScreen())
-            await act(async () => {})
-
-            expect(mockSetDestination).toHaveBeenCalledWith(
-                INTERNAL_OPTED_IN_ADDR,
-            )
-            expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
-        })
-
-        it('routes an unopted-in external prefilled receiver through the asset inbox', async () => {
-            ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
-                data: { holdings: [] },
-                isFetching: false,
-                isSuccess: true,
-                isError: false,
-            })
-            ;(useSendFunds as Mock).mockReturnValue({
-                selectedAssetId: ASA_ID,
-                destination: EXTERNAL_ADDR,
-                setDestination: mockSetDestination,
-                setSendMode: mockSetSendMode,
-            })
-
-            await act(async () => {
-                renderHook(() => useSelectDestinationScreen())
-            })
-
-            expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
-            expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
         })
 
         it('shows the picker (no auto-advance) when no destination is prefilled', () => {

@@ -28,8 +28,12 @@ import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { peraDeploymentOf } from '@perawallet/wallet-core-config'
 import {
+    needsReceiverHolding,
+    routeFromChainHoldings,
+    routeFromStoredHoldings,
     sendFlowChainAdapters,
     transferChainAdapters,
+    type SendRoute,
 } from '@perawallet/wallet-core-transactions'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useNavigation } from '@react-navigation/native'
@@ -39,6 +43,12 @@ import { useCapability } from '@hooks/useCapability'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useRecipientPoisoningGate } from './useRecipientPoisoningGate'
+
+const ROUTE_SCREENS = {
+    normal: 'ConfirmTransaction',
+    express: 'ExpressSend',
+    sendAssetInbox: 'AssetInboxSendSummary',
+} as const satisfies Record<SendRoute, keyof SendFundsStackParamList>
 
 /**
  * Given a chosen receiver address, decides the correct next send screen
@@ -58,7 +68,7 @@ export const useSendDestinationRouter = () => {
     const scope = useSendScope()
     // Opt-in routing (Express, ARC-59) lives on the send-flow adapter; a chain
     // without one lets any account receive any asset, so every send is plain.
-    const requiresAssetOptIn = sendFlowChainAdapters.has(scope.chainId)
+    const hasSendFlow = sendFlowChainAdapters.has(scope.chainId)
     const { selectedAssetId, setDestination, setSendMode } = useSendFunds()
     const isNativeAssetId = useIsNativeAssetId(scope)
     const accounts = useAllAccounts()
@@ -111,20 +121,13 @@ export const useSendDestinationRouter = () => {
     // sheet, and cancelling it could clear the receiver the first one set.
     const isScreeningRef = useRef(false)
 
-    // ARC-59 needs the router contract + Pera backend, which only exist on
-    // Pera-backed networks. Block the route up front instead of landing the
-    // user on a summary screen that can never load.
-    const routeToInbox = useCallback(() => {
-        if (!canUseAssetInbox || peraDeploymentOf(scope) === undefined) {
-            sheetErrorToast(
-                t('send_funds.destination.inbox_unavailable_title'),
-                t('send_funds.destination.inbox_unavailable_body'),
-            )
-            return
-        }
-        setSendMode('sendAssetInbox')
-        navigation.navigate('AssetInboxSendSummary')
-    }, [canUseAssetInbox, scope, sheetErrorToast, t, setSendMode, navigation])
+    const sendVia = useCallback(
+        (route: SendRoute) => {
+            setSendMode(route)
+            navigation.navigate(ROUTE_SCREENS[route])
+        },
+        [setSendMode, navigation],
+    )
 
     useEffect(() => {
         if (!pendingAddress || !selectedAsset) return
@@ -153,25 +156,30 @@ export const useSendDestinationRouter = () => {
             return
         }
 
-        const isReceiverOptedIn = receiverAccountInfo.holdings.some(
-            holding => holding.assetId === selectedAsset.assetId,
-        )
-
         const receiver = findAccountByAddressOn(
             accounts,
             scope.chainId,
             pendingAddress,
         )
+        const route = routeFromChainHoldings({
+            assetId: selectedAsset.assetId,
+            receiverHoldings: receiverAccountInfo.holdings,
+            isReceiverSignable:
+                !!receiver && canSignWith(receiver, accounts, scope.chainId),
+            canUseAssetInbox,
+            isPeraBacked: peraDeploymentOf(scope) !== undefined,
+        })
 
-        if (isReceiverOptedIn) {
-            setSendMode('normal')
-            navigation.navigate('ConfirmTransaction')
-        } else if (receiver && canSignWith(receiver, accounts, scope.chainId)) {
-            // Express send: local account, we handle opt-in + transfer
-            setSendMode('express')
-            navigation.navigate('ExpressSend')
+        // ARC-59 needs the router contract + Pera backend, which only exist on
+        // Pera-backed networks. Block the route up front instead of landing the
+        // user on a summary screen that can never load.
+        if (route === 'inbox-unavailable') {
+            sheetErrorToast(
+                t('send_funds.destination.inbox_unavailable_title'),
+                t('send_funds.destination.inbox_unavailable_body'),
+            )
         } else {
-            routeToInbox()
+            sendVia(route)
         }
 
         setPendingAddress(null)
@@ -186,10 +194,9 @@ export const useSendDestinationRouter = () => {
         t,
         selectedAsset,
         accounts,
-        scope.chainId,
-        setSendMode,
-        navigation,
-        routeToInbox,
+        scope,
+        canUseAssetInbox,
+        sendVia,
     ])
 
     const resolveDestination = useCallback(
@@ -237,43 +244,25 @@ export const useSendDestinationRouter = () => {
 
             setDestination(address)
 
-            // Native-asset sends, and every send on a chain without opt-in,
-            // go through the normal flow
-            if (
-                !requiresAssetOptIn ||
-                !selectedAsset?.assetId ||
-                isNativeAssetId(selectedAsset.assetId)
-            ) {
-                setSendMode('normal')
-                navigation.navigate('ConfirmTransaction')
+            const route = routeFromStoredHoldings({
+                hasSendFlow,
+                assetId: selectedAsset?.assetId,
+                isNativeAsset: isNativeAssetId(selectedAsset?.assetId),
+                receiverHoldings: accountBalances.get(address)?.assetBalances,
+            })
+            if (route === 'needs-chain-read') {
+                setPendingAddress(address)
                 return
             }
-
-            // Check if receiver already holds the asset (opted in)
-            const receiverBalances = accountBalances.get(address)
-            const isReceiverOptedIn = receiverBalances?.assetBalances.some(
-                b => b.assetId === selectedAsset.assetId,
-            )
-
-            if (isReceiverOptedIn) {
-                // Receiver already opted in — normal transfer
-                setSendMode('normal')
-                navigation.navigate('ConfirmTransaction')
-                return
-            }
-
-            // Not in the stored holdings, which also read empty for an account
-            // that has not synced: only the chain can say it is not opted in.
-            setPendingAddress(address)
+            sendVia(route)
         },
         [
-            requiresAssetOptIn,
+            hasSendFlow,
             isNativeAssetId,
             selectedAsset,
             accountBalances,
-            setSendMode,
+            sendVia,
             setDestination,
-            navigation,
             scope.chainId,
             sheetErrorToast,
             t,
@@ -296,8 +285,11 @@ export const useSendDestinationRouter = () => {
     // the asset lookup nor balances, so it's ready as soon as it resolves.
     const isReady =
         !!selectedAsset &&
-        (!requiresAssetOptIn ||
-            isNativeAssetId(selectedAsset.assetId) ||
+        (!needsReceiverHolding({
+            hasSendFlow,
+            assetId: selectedAsset.assetId,
+            isNativeAsset: isNativeAssetId(selectedAsset.assetId),
+        }) ||
             !isBalancesPending)
 
     return {
