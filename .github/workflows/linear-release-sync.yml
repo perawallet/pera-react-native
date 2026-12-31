@@ -9,12 +9,15 @@ name: Linear / Release Sync
 # The range is the previous tag on the same channel (tools/release/tickets.sh), so
 # a ticket reaches QA with the first build that can be installed to test it.
 # "The release shipped" is read from the check run Bitrise's GitHub integration
-# posts, so no Linear credential lives in Bitrise. Tickets with no commit are
-# never touched and are moved by hand.
+# posts, or from the commit status pera-dashboard posts for a green run that
+# uploaded its builds, so no Linear credential lives in either. A second
+# signal for a tag moves a ticket QA sent back into QA again, so only one of the
+# two may ship a tag. Tickets with no commit are never touched and are moved by hand.
 
 on:
   check_run:
     types: [completed]
+  status:
   # Re-run a release's ticket sync by tag, e.g. after fixing credentials.
   workflow_dispatch:
     inputs:
@@ -29,12 +32,17 @@ permissions:
 jobs:
   sync:
     name: Sync tickets for a shipped release
-    # check_run fires for every check on every commit, so filter early: only
-    # Bitrise, only success.
+    # check_run and status fire for every check on every commit, so filter
+    # early: only Bitrise's successes and pera-dashboard's shipped releases. Its
+    # submit-extension runs are on a stable tag too, but ship no mobile build.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.check_run.app.slug == 'bitrise' &&
-        github.event.check_run.conclusion == 'success')
+        github.event.check_run.conclusion == 'success') ||
+      (github.event_name == 'status' &&
+        github.event.state == 'success' &&
+        contains(fromJSON('["pera-ci/release", "pera-ci/nightly"]'), github.event.context) &&
+        startsWith(github.event.description, 'pera-dashboard: shipped v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -48,17 +56,22 @@ jobs:
 
       # A check run is attached to a commit, not a ref, so the tag is recovered
       # from the SHA. No release tag there means it was not a release build.
+      # pera-dashboard names the tag it shipped, which has to be on that SHA.
       - name: Resolve the release tag
         id: tag
         env:
           DISPATCH_TAG: ${{ inputs.tag }}
-          HEAD_SHA: ${{ github.event.check_run.head_sha }}
+          HEAD_SHA: ${{ github.event.check_run.head_sha || github.event.sha }}
+          SHIPPED: ${{ github.event.description }}
         run: |
           set -euo pipefail
           if [ -n "$DISPATCH_TAG" ]; then
             candidates="$DISPATCH_TAG"
           else
             candidates=$(git tag --points-at "$HEAD_SHA" --sort=-v:refname)
+            if [ -n "$SHIPPED" ]; then
+              candidates=$(printf '%s\n' "$candidates" | grep -Fx -- "${SHIPPED#pera-dashboard: shipped }" || true)
+            fi
           fi
           tag=$(printf '%s\n' "$candidates" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|rc)\.[0-9]+)?$' | head -1 || true)
           if [ -z "$tag" ]; then
