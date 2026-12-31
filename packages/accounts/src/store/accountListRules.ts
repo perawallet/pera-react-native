@@ -144,7 +144,11 @@ const withWatchReplaced = (
     accounts: readonly WalletAccount[],
     account: WalletAccount,
     createId: () => string,
-): { accounts: WalletAccount[]; written: WalletAccount } => {
+): {
+    accounts: WalletAccount[]
+    written: WalletAccount
+    replacedIds: string[]
+} => {
     const isTakenFrom = (held: WalletAccount, chainId: ChainId): boolean => {
         const theirs = chainAccountOf(held, chainId)?.address
         const own = chainAccountOf(account, chainId)?.address
@@ -188,30 +192,38 @@ const withWatchReplaced = (
     return {
         accounts: next.includes(written) ? next : [...next, written],
         written,
+        replacedIds: accounts
+            .filter(held => held !== place && isReplaced(held))
+            .map(({ id }) => id),
     }
 }
 
 /**
  * The list with `account` written over the watch accounts holding its
- * addresses, and the id it ended up under.
+ * addresses, and the id it ended up under. `replacedIds` are the other watch
+ * accounts it took an address from, including those still watching other chains.
  */
 export const withAccountOverWatch = (
     accounts: readonly WalletAccount[],
     account: WalletAccount,
     createId: () => string,
-): { accounts: WalletAccount[]; writtenId: string } => {
-    const { accounts: replaced, written } = withWatchReplaced(
-        accounts,
-        account,
-        createId,
-    )
+): {
+    accounts: WalletAccount[]
+    writtenId: string
+    replacedIds: string[]
+} => {
+    const {
+        accounts: replaced,
+        written,
+        replacedIds,
+    } = withWatchReplaced(accounts, account, createId)
     const resolved = resolveDuplicateAccounts(replaced)
     // Another account can take the address while the caller
     // builds this one, and dedupe would then drop it silently.
     if (!resolved.includes(written)) {
         throwIfAddressHeld(written, resolved)
     }
-    return { accounts: resolved, writtenId: written.id }
+    return { accounts: resolved, writtenId: written.id, replacedIds }
 }
 
 /** The account that keeps `address` from being added; a watch account doesn't
