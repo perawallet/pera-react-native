@@ -227,9 +227,12 @@ describe('moveStagedAuthorities', () => {
 
         await moveStagedAuthorities({ db })
 
-        expect(
-            accounts.map(account => authorityOf(account, MAINNET)),
-        ).toEqual(['S', 'U', 'M', 'P'])
+        expect(accounts.map(account => authorityOf(account, MAINNET))).toEqual([
+            'S',
+            'U',
+            'M',
+            'P',
+        ])
         expect(await getAllAccountChainStateRows({ db })).toHaveLength(4)
         expect(staged).toEqual(original)
     })
