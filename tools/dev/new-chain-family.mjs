@@ -40,6 +40,7 @@ const SKELETON = `${FIXTURE}/src/skeleton`
 const APP_SKELETON = 'apps/mobile/src/modules/chain-ui/skeleton'
 // The package whose build setup a new one takes.
 const BUILT = 'packages/chain-ethereum'
+const REDACTION = 'packages/shared/src/utils/redaction.ts'
 const ONE_FAMILY = 'name one family: pnpm chain:new <family>'
 const THRESHOLDS_OFF =
     /(?:^ *\/\/.*\n)*^( *)coverage: \{ \.\.\.coverageConfig, thresholds: undefined \},$/m
@@ -77,12 +78,16 @@ const familyNameError = (family, packages) => {
 /** @param {string} source @param {string} family */
 const renamed = (source, family) =>
     source
-        // The generated lists hold the new id and family, so no cast is needed.
-        .replace(/'skeleton' as (?=Chain)/g, `'${family}' satisfies `)
         .replaceAll('skeleton', family)
         .replaceAll('Skeleton', capitalize(family))
         .replaceAll('SKELETON', family.toUpperCase())
         .replaceAll('fixtureScope', `${family}Scope`)
+        // The generated lists hold the new id and family, so no cast is needed.
+        // After the renames, or a name holding "skeleton" is renamed twice.
+        .replace(
+            new RegExp(`'${family}' as (?=Chain)`, 'g'),
+            `'${family}' satisfies `,
+        )
 
 const vitestConfig = () => {
     const path = `${FIXTURE}/vitest.config.ts`
@@ -122,8 +127,7 @@ const packageManifest = family => {
 
 /**
  * The package's chain-package.cjs. Nothing here is a real value, and the address
- * shapes match nothing. They still replace a row written by hand for the family
- * in packages/shared/src/utils/redaction.ts.
+ * shapes match nothing.
  *
  * @param {string} family
  * @param {readonly ChainPackage[]} packages
@@ -287,11 +291,29 @@ const createWriter = root => {
     }
 }
 
+/**
+ * A row written by hand is named beside ChainFamily in its table's type. A
+ * generated row for the same family is a duplicate key, which doesn't compile.
+ *
+ * @param {string} family
+ */
+const hasHandWrittenAddressRow = family =>
+    new RegExp(
+        `ChainFamily(\\s*\\|\\s*'[a-z0-9]+')*\\s*\\|\\s*'${family}'`,
+    ).test(read(REDACTION))
+
 /** @param {string} family */
-const nextSteps = family => `created packages/chain-${family}
+const addressRowStep = family => `  move the "${family}" row of ${REDACTION} to
+  addressFormats.logged in packages/chain-${family}/chain-package.cjs and delete
+  it there, or the build fails
+  pnpm generate:chain-registry
+`
+
+/** @param {string} family @param {boolean} hasAddressRow */
+const nextSteps = (family, hasAddressRow) => `created packages/chain-${family}
 
 Next:
-  pnpm install
+${hasAddressRow ? addressRowStep(family) : ''}  pnpm install
   pnpm format
   pnpm build:packages
   pnpm --filter @perawallet/wallet-core-chain-${family} test
@@ -309,10 +331,9 @@ const run = ([family, ...extra]) => {
     if (problem) throw new Error(problem)
 
     const dir = `chain-${family}`
-    const files = [
-        ...packageFiles(family, CHAIN_PACKAGES),
-        ...appFiles(family),
-    ]
+    // Read before anything is written, so it can't fail a finished run.
+    const hasAddressRow = hasHandWrittenAddressRow(family)
+    const files = [...packageFiles(family, CHAIN_PACKAGES), ...appFiles(family)]
     const writer = createWriter(REPO_ROOT)
     try {
         files.forEach(writer.write)
@@ -338,7 +359,7 @@ const run = ([family, ...extra]) => {
         }
         throw error
     }
-    console.log(nextSteps(family))
+    console.log(nextSteps(family, hasAddressRow))
 }
 
 try {

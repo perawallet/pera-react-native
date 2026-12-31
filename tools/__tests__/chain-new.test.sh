@@ -89,6 +89,8 @@ check "it is created" "0" "$?"
 contains "the next steps start with an install" "pnpm install" "$output"
 contains "the next steps name what no test checks" "finality" "$output"
 contains "the next steps name the timeouts" "request timeouts" "$output"
+check "a family with no hand written address row skips that step" "0" \
+    "$(grep -c 'redaction.ts' <<<"$output")"
 
 PKG="$OUT/packages/chain-zork"
 check "the package holds these files" \
@@ -129,6 +131,27 @@ check "lint terms match the family and not a longer word" \
     "$(node "$WORK/terms.cjs" "$PKG/chain-package.cjs")"
 
 rejects "a second run" "$OUT" "already a family or chain id" zork
+
+echo "a name holding the skeleton's"
+NESTED="$(new_root)"
+node "$NESTED/tools/dev/new-chain-family.mjs" skeletonx >/dev/null 2>&1
+check "it is created" "0" "$?"
+check "it is renamed once" "1" \
+    "$(grep -c "'skeletonx' satisfies ChainId" "$NESTED/packages/chain-skeletonx/src/chain.ts")"
+
+echo "a family with a hand written address row"
+ROWED="$(new_root)"
+cat >"$ROWED/packages/shared/src/utils/redaction.ts" <<'TS'
+const ADDRESS_FORMATS: Readonly<
+    Record<ChainFamily | 'quux' | 'zork', RegExp>
+> = {}
+TS
+output="$(node "$ROWED/tools/dev/new-chain-family.mjs" zork 2>&1)"
+check "it is created" "0" "$?"
+contains "it says to move the row" "packages/shared/src/utils/redaction.ts" "$output"
+contains "it says where to" "addressFormats.logged in packages/chain-zork/chain-package.cjs" "$output"
+contains "it regenerates before installing" "pnpm generate:chain-registry
+  pnpm install" "$output"
 
 echo "a write that fails halfway"
 BLOCKED="$(new_root)"
@@ -175,6 +198,12 @@ DRIFTED="$(new_root)"
 grep -v 'thresholds: undefined' "$DRIFTED/packages/chain-fixture/vitest.config.ts" >"$WORK/drifted"
 cp "$WORK/drifted" "$DRIFTED/packages/chain-fixture/vitest.config.ts"
 rejects "a changed coverage entry" "$DRIFTED" "packages/chain-fixture/vitest.config.ts" zork
+
+RESHAPED="$(new_root)"
+sed 's/const CHAIN_PACKAGE_DIRS = \[/const CHAIN_PACKAGE_DIRS = \/* reshaped *\/ [/' \
+    "$RESHAPED/tools/dev/chain-packages.cjs" >"$WORK/reshaped"
+cp "$WORK/reshaped" "$RESHAPED/tools/dev/chain-packages.cjs"
+rejects "a package list it can't find" "$RESHAPED" "no CHAIN_PACKAGE_DIRS list" zork
 
 if [ "$failures" -gt 0 ]; then
     echo "chain-new: ${failures} failure(s)"

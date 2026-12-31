@@ -11,8 +11,7 @@
  */
 
 import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
-// `pnpm chain:new` copies this file, so it imports only what every chain
-// package's entry has.
+// From the entry, which every chain package's copy of this spec has too.
 import { chainModule } from '..'
 
 descriptorContractTests(chainModule.descriptor, chainModule.capabilityDefaults)

@@ -346,8 +346,14 @@ pnpm chain:new <family>
 
 It copies the chain skeleton into `packages/chain-<family>` and the app's chain UI files, from
 `apps/mobile/src/modules/chain-ui/skeleton`, into `apps/mobile/src/modules/<family>`. Then it appends
-the package to `CHAIN_PACKAGE_DIRS` and runs the generator. The family, its one chain id and its `uiModule` are all `<family>`, and the package is
-build gated. It doesn't install, so run `pnpm install`, `pnpm format` and `pnpm build:packages` next.
+the package to `CHAIN_PACKAGE_DIRS` and runs the generator. The family, its one chain id and its
+`uiModule` are all `<family>`, and the package is build gated. It doesn't install, so run
+`pnpm install`, `pnpm format` and `pnpm build:packages` next.
+
+`solana` and `bitcoin` need one step before those, which the command prints. They have a hand written
+row in `packages/shared/src/utils/redaction.ts`, and the build fails while the generated table holds
+the same family. Move the row's shape to `addressFormats.logged` in the new `chain-package.cjs`,
+delete the row and run `pnpm generate:chain-registry`.
 
 The name is one lowercase word of letters and digits, starting with a letter. The command refuses
 `skeleton`, a family or chain id already in the table, and a name whose package or app module folder
@@ -369,9 +375,7 @@ submit), so set those by hand. These repo-wide checks also stay red until the re
 
 Before merging a half-built family, note that every build registers its `uriSchemes`, so the app
 claims `<family>:` links. A family named after a common word also trips its own lint term in shared
-packages until its `lintTerms` are narrowed. `solana` and `bitcoin` have a hand written row in
-`packages/shared/src/utils/redaction.ts`, which the skeleton's empty `addressFormats` overrides, so
-move the shape into the descriptor and drop the row.
+packages until its `lintTerms` are narrowed.
 
 Model the package on `packages/chain-algorand`: `index.ts` exports only the chain id, `chainModule`
 and `registerChain`, and everything else is a `package.json` subpath export. The command does the
