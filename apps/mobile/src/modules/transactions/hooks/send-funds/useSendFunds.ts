@@ -14,9 +14,10 @@ import { create } from 'zustand'
 import type { Decimal } from 'decimal.js'
 import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
 import { registerStore, type Optional } from '@perawallet/wallet-core-shared'
-import type { AssetInboxQuote } from '@perawallet/wallet-core-transactions'
-
-type SendMode = 'normal' | 'express' | 'sendAssetInbox'
+import type {
+    AssetInboxQuote,
+    SendRoute,
+} from '@perawallet/wallet-core-transactions'
 
 type SendFundsState = {
     /** The asset sent; its chain is the chain the whole send runs on. */
@@ -47,7 +48,7 @@ type SendFundsState = {
     /** Cleared whenever the destination changes, so it never carries over. */
     isRecipientAcknowledged: boolean
     onFinished?: () => void
-    sendMode: SendMode
+    sendMode: SendRoute
     assetInboxQuote?: AssetInboxQuote
     isCloseAccount: boolean
     /** Digits typed on the amount screen that `amount` doesn't hold yet. */
@@ -77,7 +78,7 @@ type SendFundsActions = {
     snapshotPrefilledDestination: () => void
     setIsRecipientAcknowledged: (isAcknowledged: boolean) => void
     setOnFinished: (fn: () => void) => void
-    setSendMode: (mode: SendMode) => void
+    setSendMode: (mode: SendRoute) => void
     setAssetInboxQuote: (quote?: AssetInboxQuote) => void
     setIsCloseAccount: (isClose: boolean) => void
     setHasUnsavedInput: (hasInput: boolean) => void
@@ -161,7 +162,7 @@ type UseSendFundsResult = {
     prefilledDestination?: string
     isRecipientAcknowledged: boolean
     onFinished?: () => void
-    sendMode: SendMode
+    sendMode: SendRoute
     assetInboxQuote?: AssetInboxQuote
     isCloseAccount: boolean
     hasUnsavedInput: boolean
@@ -179,7 +180,7 @@ type UseSendFundsResult = {
     snapshotPrefilledDestination: () => void
     setIsRecipientAcknowledged: (isAcknowledged: boolean) => void
     setOnFinished: (fn: () => void) => void
-    setSendMode: (mode: SendMode) => void
+    setSendMode: (mode: SendRoute) => void
     setAssetInboxQuote: (quote?: AssetInboxQuote) => void
     setIsCloseAccount: (isClose: boolean) => void
     setHasUnsavedInput: (hasInput: boolean) => void

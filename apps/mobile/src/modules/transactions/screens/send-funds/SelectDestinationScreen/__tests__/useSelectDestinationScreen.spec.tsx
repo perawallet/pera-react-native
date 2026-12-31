@@ -98,7 +98,10 @@ vi.mock('@perawallet/wallet-core-config', () => ({
 }))
 
 // Algorand routes opt-in sends through its send-flow adapter.
-vi.mock('@perawallet/wallet-core-transactions', () => ({
+vi.mock('@perawallet/wallet-core-transactions', async () => ({
+    ...(await vi.importActual<
+        typeof import('@packages/transactions/src/send-rules')
+    >('@packages/transactions/src/send-rules')),
     sendFlowChainAdapters: { has: () => true },
     transferChainAdapters: { get: () => ({ isZeroAddress: () => false }) },
 }))

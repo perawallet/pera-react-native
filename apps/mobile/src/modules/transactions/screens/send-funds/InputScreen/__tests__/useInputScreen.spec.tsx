@@ -162,6 +162,9 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
     const { useMinFeeForSender } =
         await import('@perawallet/wallet-core-signing')
     return {
+        ...(await vi.importActual<
+            typeof import('@packages/transactions/src/send-rules')
+        >('@packages/transactions/src/send-rules')),
         useSpendableBalanceQuery: vi.fn(),
         // Algorand routes opt-in sends through its send-flow adapter.
         sendFlowChainAdapters: { has: () => true },
