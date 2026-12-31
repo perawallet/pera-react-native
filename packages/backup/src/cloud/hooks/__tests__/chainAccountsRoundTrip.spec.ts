@@ -33,6 +33,7 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => ({
 }))
 
 import {
+    LaunchAccountModes,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -448,6 +449,71 @@ describe('chain accounts through serialize and restore', () => {
                 name: 'Ledger 1',
                 custody: LEDGER_CUSTODY,
                 chains,
+            })
+        })
+
+        test('a key already on the device takes a network from a watch account, and the launch account and the selection follow', async () => {
+            const base = evmChainModules.base
+            base.register({} as never)
+            getProvider().chains.register(
+                base.descriptor,
+                base.capabilityDefaults,
+            )
+            const importKey = () =>
+                store().importAccountFromPrivateKey(
+                    'ethereum',
+                    hexToBytes(HARDHAT_0_KEY_HEX),
+                    'Imported',
+                    undefined,
+                    { shouldDiscover: false },
+                )
+            const imported = await importKey()
+            const onBoth = await store().enableChain(
+                imported.id,
+                'base',
+                'user',
+            )
+            const pulled = await throughTheWire([onBoth], 'FIRST')
+
+            store().resetState()
+            testKeystore.store = createSecp256k1TestKeyStore()
+            const held = await importKey()
+            const { address } = held.chains.ethereum!
+            store().setAccounts([
+                // First in the list, so a selection that only fell back would
+                // land here.
+                {
+                    id: 'first',
+                    name: 'First',
+                    custody: { kind: 'watch' },
+                    chains: { ethereum: { address: WATCH_ADDRESS } },
+                } as unknown as WalletAccount,
+                held,
+                watching({ base: { address } }),
+            ])
+            store().setLaunchAccountPreference(
+                LaunchAccountModes.specific,
+                'watching',
+            )
+            store().setSelectedAccountId('watching')
+            const { result } = renderHook(() =>
+                useCloudBackupImport({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                }),
+            )
+
+            await result.current.importAccounts(pulled)
+
+            expect(store().accounts).toHaveLength(2)
+            expect(Object.keys(store().accounts[1]!.chains).sort()).toEqual([
+                'base',
+                'ethereum',
+            ])
+            expect(store()).toMatchObject({
+                launchAccountMode: LaunchAccountModes.specific,
+                launchAccountId: held.id,
+                selectedAccountId: held.id,
             })
         })
 
