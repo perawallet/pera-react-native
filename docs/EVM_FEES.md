@@ -1,8 +1,8 @@
 # EVM fees and MAX
 
 How an EVM send is priced, what MAX holds back, and why a small balance is left after it. The code is
-in `packages/chain-ethereum/src/transfer/fees.ts` and `builder.ts`, and in the send-funds screens
-under `apps/mobile/src/modules/transactions/screens/send-funds/`.
+in `packages/chain-ethereum/src/transfer/fees.ts` and `builder.ts`, and in
+`packages/transactions/src/send-rules/`, which the send-funds screens render.
 
 ## What each speed prices
 
