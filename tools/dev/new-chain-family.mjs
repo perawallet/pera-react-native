@@ -84,10 +84,7 @@ const renamed = (source, family) =>
         .replaceAll('fixtureScope', `${family}Scope`)
         // The generated lists hold the new id and family, so no cast is needed.
         // After the renames, or a name holding "skeleton" is renamed twice.
-        .replace(
-            new RegExp(`'${family}' as (?=Chain)`, 'g'),
-            `'${family}' satisfies `,
-        )
+        .replaceAll(`'${family}' as Chain`, `'${family}' satisfies Chain`)
 
 const vitestConfig = () => {
     const path = `${FIXTURE}/vitest.config.ts`
@@ -240,6 +237,16 @@ const withPackageDir = (source, dir) => {
     return source.replace(list, `$1, '${dir}'$2`)
 }
 
+/** @param {string} target @returns {Buffer | undefined} */
+const readIfPresent = target => {
+    try {
+        return readFileSync(target)
+    } catch (error) {
+        if (error.code === 'ENOENT') return undefined
+        throw error
+    }
+}
+
 /** @param {string} root */
 const createWriter = root => {
     /** @type {(() => void)[]} */
@@ -249,9 +256,7 @@ const createWriter = root => {
         write({ path, content }) {
             const target = join(root, path)
             try {
-                const previous = existsSync(target)
-                    ? readFileSync(target)
-                    : undefined
+                const previous = readIfPresent(target)
                 const made = mkdirSync(dirname(target), { recursive: true })
                 if (made) {
                     undos.push(() =>
@@ -298,9 +303,9 @@ const createWriter = root => {
  * @param {string} family
  */
 const hasHandWrittenAddressRow = family =>
-    new RegExp(
-        `ChainFamily(\\s*\\|\\s*'[a-z0-9]+')*\\s*\\|\\s*'${family}'`,
-    ).test(read(REDACTION))
+    [
+        ...read(REDACTION).matchAll(/ChainFamily((?:\s*\|\s*'[a-z0-9]+')+)/g),
+    ].some(([, names]) => names.includes(`'${family}'`))
 
 /** @param {string} family */
 const addressRowStep = family => `  move the "${family}" row of ${REDACTION} to
