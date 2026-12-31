@@ -27,6 +27,8 @@ export const createBackupSyncStoreSources = (
 ): BackupSyncSources => ({
     getDeployment: () => useNetworkStore.getState().mode,
     listAccounts: () => useAccountsStore.getState().accounts,
+    discoverChains: accountId =>
+        useAccountsStore.getState().discoverChains(accountId),
     subscribeAccounts: listener =>
         useAccountsStore.subscribe(state => listener(state.accounts)),
     listContacts: () => useContactsStore.getState().contacts ?? [],
