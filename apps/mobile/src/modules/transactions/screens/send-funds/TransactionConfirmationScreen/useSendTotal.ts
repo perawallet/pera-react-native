@@ -13,7 +13,6 @@
 import { useMemo } from 'react'
 import type { Decimal } from 'decimal.js'
 import {
-    isCollectible,
     toWholeUnits,
     useIsNativeAssetId,
     useNativeAsset,
@@ -21,19 +20,14 @@ import {
 } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Maybe, Optional } from '@perawallet/wallet-core-shared'
+import {
+    sendTotalOf,
+    type SendTotal,
+} from '@perawallet/wallet-core-transactions'
 import { usePreferredAmount } from '@components/PreferredAmount'
 
-export type SendTotalLine = {
-    asset: PeraAsset
-    /** Display units of `asset`. */
-    amount: Decimal
-}
-
-export type UseSendTotalResult = {
-    /** One line per asset the send spends; empty until the fee is known. */
-    lines: SendTotalLine[]
-    /** In the preferred currency; unset until both prices load, and for a collectible. */
-    preferredValue: Optional<Decimal>
+export type UseSendTotalResult = SendTotal & {
+    /** True until the fee is known, with no lines meanwhile. */
     isPending: boolean
     /** True while either price behind `preferredValue` is still loading. */
     isPreferredPending: boolean
@@ -62,7 +56,6 @@ export const useSendTotal = ({
         [feeAmount, nativeAsset],
     )
 
-    const isCollectibleAsset = asset ? isCollectible(asset) : false
     const { convertedValue: amountValue, isPending: isAmountPricePending } =
         usePreferredAmount(
             amount,
@@ -84,24 +77,22 @@ export const useSendTotal = ({
                 isPreferredPending,
             }
         }
-        const lines = isNativeAssetId(asset.assetId)
-            ? [{ asset, amount: amount.plus(fee) }]
-            : [
-                  { asset, amount },
-                  { asset: nativeAsset, amount: fee },
-              ]
-        const preferredValue =
-            !isCollectibleAsset && amountValue && feeValue
-                ? amountValue.plus(feeValue)
-                : undefined
-        return { lines, preferredValue, isPending: false, isPreferredPending }
+        const total = sendTotalOf({
+            asset,
+            nativeAsset,
+            isNativeAsset: isNativeAssetId(asset.assetId),
+            amount,
+            fee,
+            amountValue,
+            feeValue,
+        })
+        return { ...total, isPending: false, isPreferredPending }
     }, [
         asset,
         amount,
         fee,
         isNativeAssetId,
         nativeAsset,
-        isCollectibleAsset,
         amountValue,
         feeValue,
         isPreferredPending,

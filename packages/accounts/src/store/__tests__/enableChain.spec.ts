@@ -25,6 +25,7 @@ import {
     DeviceAddressRequiredError,
     DuplicateAccountError,
 } from '../../errors'
+import { LaunchAccountModes } from '../../models'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
 import {
     ALGORAND,
@@ -251,5 +252,135 @@ describe('enableChain', () => {
         await expect(
             state().enableChain('missing', BASE, 'user'),
         ).rejects.toBeInstanceOf(AccountNotFoundError)
+    })
+
+    describe('over a watch account that holds the address', () => {
+        // First in the list, so a selection that only fell back would land here.
+        const unrelated = () =>
+            buildTestAccount(
+                TEST_CUSTODY.watch,
+                { [ETHEREUM]: { address: `0x${'e1'.repeat(20)}` } },
+                { id: 'first' },
+            )
+        const watchList = (others: ChainId[] = []) => {
+            state().setAccounts([
+                unrelated(),
+                keyAccount(),
+                buildTestAccount(
+                    TEST_CUSTODY.watch,
+                    Object.fromEntries(
+                        [BASE, ...others].map(chainId => [
+                            chainId,
+                            { address: EVM_KEY_ADDRESS },
+                        ]),
+                    ),
+                    { id: 'watch' },
+                ),
+            ])
+            state().setLaunchAccountPreference(
+                LaunchAccountModes.specific,
+                'watch',
+            )
+            state().setSelectedAccountId('watch')
+        }
+        const enableOverWatch = () =>
+            state().enableChain('key', BASE, 'user', { replacesWatch: true })
+        const followed = {
+            launchAccountMode: LaunchAccountModes.specific,
+            launchAccountId: 'key',
+            selectedAccountId: 'key',
+        }
+
+        test('moves a launch pin and the selection to the account that takes the address', async () => {
+            watchList()
+
+            await enableOverWatch()
+
+            expect(state()).toMatchObject(followed)
+            expect(state().accounts.map(({ id }) => id)).toEqual([
+                'first',
+                'key',
+            ])
+        })
+
+        test('moves them too when the watch account stays on its other networks', async () => {
+            watchList([POLYGON])
+
+            await enableOverWatch()
+
+            expect(state()).toMatchObject(followed)
+            expect(Object.keys(state().accounts[2]!.chains)).toEqual([POLYGON])
+            expect(state().accounts[2]!.id).toBe('watch')
+        })
+
+        test('keeps a launch pin and a selection on other accounts', async () => {
+            watchList()
+            state().setLaunchAccountPreference(
+                LaunchAccountModes.specific,
+                'key',
+            )
+            state().setSelectedAccountId('first')
+
+            await enableOverWatch()
+
+            expect(state()).toMatchObject({
+                launchAccountMode: LaunchAccountModes.specific,
+                launchAccountId: 'key',
+                selectedAccountId: 'first',
+            })
+        })
+
+        test('leaves last used alone when only the selection is on the watch account', async () => {
+            watchList()
+            state().setLaunchAccountPreference(LaunchAccountModes.lastUsed)
+
+            await enableOverWatch()
+
+            expect(state()).toMatchObject({
+                launchAccountMode: LaunchAccountModes.lastUsed,
+                launchAccountId: null,
+                selectedAccountId: 'key',
+            })
+        })
+
+        test('tells subscribers once, with the pin and the selection already moved', async () => {
+            watchList()
+            const listener = vi.fn()
+            const unsubscribe = useAccountsStore.subscribe(listener)
+
+            await enableOverWatch()
+            unsubscribe()
+
+            expect(listener).toHaveBeenCalledOnce()
+            expect(listener.mock.calls[0]![0]).toMatchObject(followed)
+        })
+
+        test('goes back to last used when the account that took the address is removed', async () => {
+            watchList()
+            await enableOverWatch()
+            expect(state()).toMatchObject(followed)
+
+            state().setAccounts([unrelated()])
+
+            expect(state()).toMatchObject({
+                launchAccountMode: LaunchAccountModes.lastUsed,
+                launchAccountId: null,
+                selectedAccountId: 'first',
+            })
+        })
+
+        test('keeps them on the watch account when it is not replaced', async () => {
+            watchList()
+
+            await expect(
+                state().enableChain('key', BASE, 'user'),
+            ).rejects.toBeInstanceOf(DuplicateAccountError)
+
+            expect(state()).toMatchObject({
+                launchAccountMode: LaunchAccountModes.specific,
+                launchAccountId: 'watch',
+                selectedAccountId: 'watch',
+            })
+        })
     })
 })

@@ -140,28 +140,30 @@ type AccountListState = Pick<
     | 'launchAccountId'
 >
 
-/** What a write needs to know beyond the list. */
-type AccountWriteOptions = {
+/** The list a write leaves, and what the list alone can't say. */
+type AccountWrite = {
+    accounts: readonly WalletAccount[]
     revokedConnectionAddresses?: readonly string[]
-    /** `intoId` took over the account `fromId` in this write. */
-    joined?: { fromId: string; intoId: string }
+    /** `intoId` took over addresses of the accounts `fromIds` in this write. */
+    joined?: { fromIds: readonly string[]; intoId: string }
 }
 
 /**
- * The state a write of `list` over `state` leaves. Every account write goes
+ * The state a write over `state` leaves. Every account write goes
  * through here, so duplicates by chain address are resolved (`duplicateRank`)
  * and every account leaves with a name; callers that must surface a duplicate
  * throw before reaching it. The selection and the launch pin follow
- * `options.joined`.
+ * `write.joined`.
  */
 const withAccountList = (
     state: AccountsState,
-    list: readonly WalletAccount[],
-    options: AccountWriteOptions = {},
+    write: AccountWrite,
 ): AccountListState => {
-    const { revokedConnectionAddresses, joined } = options
+    const { accounts: list, revokedConnectionAddresses, joined } = write
     const follow = (id: Nullable<string>): Nullable<string> =>
-        joined && id === joined.fromId ? joined.intoId : id
+        joined && id !== null && joined.fromIds.includes(id)
+            ? joined.intoId
+            : id
     const selectedId = follow(state.selectedAccountId)
     const launchId = follow(state.launchAccountId)
     const accounts = withAccountNames(resolveDuplicateAccounts(list))
@@ -538,13 +540,15 @@ const moveToHardware = (
         joinId,
     )
     if (!binding) return false
-    if (binding.joinedId === undefined) {
+    const { joinedId } = binding
+    if (joinedId === undefined) {
         set({ accounts: binding.accounts })
         return true
     }
-    writeAccounts(set, () => binding.accounts, {
-        joined: { fromId: current.id, intoId: binding.joinedId },
-    })
+    writeAccounts(set, () => ({
+        accounts: binding.accounts,
+        joined: { fromIds: [current.id], intoId: joinedId },
+    }))
     return true
 }
 
@@ -617,12 +621,11 @@ export const isAccountsStoreTrustedForDeletion = (): boolean =>
  */
 const writeAccounts = (
     set: StoreApi<AccountsState>['setState'],
-    compose: (held: readonly WalletAccount[]) => readonly WalletAccount[],
-    options: AccountWriteOptions = {},
+    compose: (held: readonly WalletAccount[]) => AccountWrite,
 ): void => {
     let written: WalletAccount[] = []
     set(state => {
-        const next = withAccountList(state, compose(state.accounts), options)
+        const next = withAccountList(state, compose(state.accounts))
         if (isWriteBlocked) {
             const heldIds = new Set(state.accounts.map(a => a.id))
             if (next.accounts.some(a => !heldIds.has(a.id))) {
@@ -663,20 +666,23 @@ export const useAccountsStore: UseBoundStore<
                 return accounts.find(a => a.id === selectedAccountId) ?? null
             },
             setAccounts: (accounts, revokedConnectionAddresses) => {
-                writeAccounts(set, () => accounts, {
+                writeAccounts(set, () => ({
+                    accounts,
                     revokedConnectionAddresses,
-                })
+                }))
             },
             addAccount: (account: WalletAccount) => {
                 writeAccounts(set, held => {
                     throwIfAddressHeld(account, held)
-                    return [...held, account]
+                    return { accounts: [...held, account] }
                 })
                 return findAccountById(get().accounts, account.id)
             },
             addAccounts: (accounts: readonly WalletAccount[]) => {
                 if (accounts.length === 0) return
-                writeAccounts(set, held => [...held, ...accounts])
+                writeAccounts(set, held => ({
+                    accounts: [...held, ...accounts],
+                }))
             },
             writeAccountOverWatch: (account: WalletAccount) => {
                 let writtenId = account.id
@@ -687,7 +693,13 @@ export const useAccountsStore: UseBoundStore<
                         generateOrderedUniqueId,
                     )
                     writtenId = next.writtenId
-                    return next.accounts
+                    return {
+                        accounts: next.accounts,
+                        joined: {
+                            fromIds: next.replacedIds,
+                            intoId: next.writtenId,
+                        },
+                    }
                 })
                 return findAccountById(get().accounts, writtenId)
             },

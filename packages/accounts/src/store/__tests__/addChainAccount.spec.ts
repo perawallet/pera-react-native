@@ -39,7 +39,11 @@ import {
     DuplicateAccountError,
     WalletCannotDeriveError,
 } from '../../errors'
-import type { HdIndex, WalletAccount } from '../../models'
+import {
+    LaunchAccountModes,
+    type HdIndex,
+    type WalletAccount,
+} from '../../models'
 import {
     buildTestAccount,
     TEST_CUSTODY,
@@ -161,11 +165,11 @@ describe('addChainAccount', () => {
             state().setSelectedAccountId('w')
             return address
         }
-        const addOverWatch = (name?: string) =>
+        const addOverWatch = (name?: string, index: HdIndex = FREE) =>
             state().addChainAccount(
                 'hd-seed',
                 FIXTURE_CHAIN_ID,
-                FREE,
+                index,
                 name,
                 undefined,
                 undefined,
@@ -226,6 +230,100 @@ describe('addChainAccount', () => {
             await expect(addOverWatch()).rejects.toBeInstanceOf(
                 DuplicateAccountError,
             )
+        })
+
+        // First in the list, so a selection that only fell back would land here.
+        const unrelated = () => testAccount('watch', 'FIRST', { id: 'first' })
+        const pinWatch = () => {
+            state().setLaunchAccountPreference(LaunchAccountModes.specific, 'w')
+            state().setSelectedAccountId('w')
+        }
+        const watchOrigin = async (others: WalletAccount['chains'] = {}) => {
+            state().setAccounts([
+                unrelated(),
+                holder,
+                buildTestAccount(
+                    TEST_CUSTODY.watch,
+                    {
+                        [FIXTURE_CHAIN_ID]: {
+                            address: await fixtureAddressAt(ORIGIN),
+                        },
+                        ...others,
+                    },
+                    { id: 'w' },
+                ),
+            ])
+            pinWatch()
+        }
+        const followedTo = (id: string) => ({
+            launchAccountMode: LaunchAccountModes.specific,
+            launchAccountId: id,
+            selectedAccountId: id,
+        })
+
+        test('moves a launch pin and the selection to the account already at that position', async () => {
+            await watchOrigin()
+
+            await addOverWatch(undefined, ORIGIN)
+
+            expect(state()).toMatchObject(followedTo(holder.id))
+            expect(state().accounts.map(({ id }) => id)).toEqual([
+                'first',
+                holder.id,
+            ])
+        })
+
+        test('moves them too when the watch account stays on its other networks', async () => {
+            await watchOrigin({ [FAKE_CHAIN_ID]: OTHER })
+
+            await addOverWatch(undefined, ORIGIN)
+
+            expect(state()).toMatchObject(followedTo(holder.id))
+            expect(state().accounts[2]!.id).toBe('w')
+            expect(Object.keys(state().accounts[2]!.chains)).toEqual([
+                FAKE_CHAIN_ID,
+            ])
+        })
+
+        test('tells subscribers once, with the pin and the selection already moved', async () => {
+            await watchOrigin()
+            const listener = vi.fn()
+            const unsubscribe = useAccountsStore.subscribe(listener)
+
+            await addOverWatch(undefined, ORIGIN)
+            unsubscribe()
+
+            expect(listener).toHaveBeenCalledOnce()
+            expect(listener.mock.calls[0]![0]).toMatchObject(
+                followedTo(holder.id),
+            )
+        })
+
+        test('goes back to last used when the account that took the address is removed', async () => {
+            await watchOrigin()
+            await addOverWatch(undefined, ORIGIN)
+            expect(state()).toMatchObject(followedTo(holder.id))
+
+            state().setAccounts([unrelated()])
+
+            expect(state()).toMatchObject({
+                launchAccountMode: LaunchAccountModes.lastUsed,
+                launchAccountId: null,
+                selectedAccountId: 'first',
+            })
+        })
+
+        test('gives them to a new account too when the watch account stays on its other networks', async () => {
+            await watchFree({ [FAKE_CHAIN_ID]: OTHER })
+            state().setAccounts([unrelated(), ...state().accounts])
+            pinWatch()
+
+            await addOverWatch()
+
+            expect(state()).toMatchObject(followedTo('w'))
+            expect(
+                state().accounts.find(({ id }) => id === 'w')?.custody.kind,
+            ).toBe('local')
         })
     })
 

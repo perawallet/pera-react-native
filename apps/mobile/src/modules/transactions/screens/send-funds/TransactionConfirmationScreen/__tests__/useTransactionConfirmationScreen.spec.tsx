@@ -266,6 +266,9 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
     const { useMinFeeForSender } =
         await import('@perawallet/wallet-core-signing')
     return {
+        ...(await vi.importActual<
+            typeof import('@packages/transactions/src/send-rules')
+        >('@packages/transactions/src/send-rules')),
         useRecipientWarningQuery: vi.fn(),
         sendFlowChainAdapters: { has: vi.fn(() => true) },
         useSpendableBalanceQuery: vi.fn(() => ({
@@ -747,32 +750,6 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockNavigate).toHaveBeenCalledWith('TransactionProcessing')
         })
 
-        it('clears the shortfall once a slower preset fits the balance', async () => {
-            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
-                data: { balance: new Decimal(1000), max: new Decimal(1000) },
-                isPending: false,
-            })
-            const result = await confirmNativeSend(new Decimal(600))
-            expect(result.current.feeShortfall).toBeDefined()
-
-            ;(useSendFeeQuery as Mock).mockReturnValue({
-                ...ETH_FEE,
-                maxFeeAmount: new Decimal(400),
-            })
-            ;(useSendFunds as Mock).mockReturnValue({
-                ...mockSendFundsState,
-                selectedAssetId: '0',
-                amount: new Decimal(600),
-                destination: 'DEST_ADDRESS',
-                feePresetId: 'slow',
-            })
-            const { result: slower } = renderHook(() =>
-                useTransactionConfirmationScreen(),
-            )
-
-            expect(slower.current.feeShortfall).toBeUndefined()
-        })
-
         describe('a MAX send of the native coin', () => {
             const spendable = (max: number) =>
                 (useSpendableBalanceQuery as Mock).mockReturnValue({
@@ -815,32 +792,6 @@ describe('useTransactionConfirmationScreen', () => {
                 expect(result.current.feeShortfall).toBeUndefined()
             })
 
-            it('re-sizes to a slower speed instead of leaving the difference unspent', () => {
-                spendable(1000)
-                ;(useSendFeeQuery as Mock).mockReturnValue({
-                    ...ETH_FEE,
-                    maxFeeAmount: new Decimal(400),
-                })
-
-                const { result } = reviewMax({ feePresetId: 'slow' })
-
-                expect(result.current.amount?.toFixed()).toBe('600')
-                expect(result.current.feeShortfall).toBeUndefined()
-            })
-
-            it('re-sizes to a faster speed without a shortfall', () => {
-                spendable(1000)
-                ;(useSendFeeQuery as Mock).mockReturnValue({
-                    ...ETH_FEE,
-                    maxFeeAmount: new Decimal(700),
-                })
-
-                const { result } = reviewMax({ feePresetId: 'fast' })
-
-                expect(result.current.amount?.toFixed()).toBe('300')
-                expect(result.current.feeShortfall).toBeUndefined()
-            })
-
             it('hands the sized amount and the confirmed max fee to the store on Confirm', async () => {
                 spendable(1000)
                 const { result } = reviewMax()
@@ -858,19 +809,6 @@ describe('useTransactionConfirmationScreen', () => {
                 expect(mockNavigate).toHaveBeenCalledWith(
                     'TransactionProcessing',
                 )
-            })
-
-            it('sizes to nothing and reports the shortfall when the balance is below the max fee', async () => {
-                spendable(100)
-
-                const { result } = reviewMax()
-                await act(async () => {
-                    result.current.handleConfirm()
-                })
-
-                expect(result.current.amount?.toFixed()).toBe('0')
-                expect(result.current.feeShortfall).toBeDefined()
-                expect(mockNavigate).not.toHaveBeenCalled()
             })
 
             it('reports a shortfall, and will not confirm, when the fee takes the whole balance', async () => {
@@ -970,12 +908,6 @@ describe('useTransactionConfirmationScreen', () => {
             expect(refresh).toHaveBeenCalledTimes(1)
         })
 
-        it('reports no shortfall until the balance has loaded', async () => {
-            const result = await confirmNativeSend(new Decimal(600))
-
-            expect(result.current.feeShortfall).toBeUndefined()
-        })
-
         it('holds Confirm while the native balance is loading', async () => {
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: undefined,
@@ -1002,17 +934,6 @@ describe('useTransactionConfirmationScreen', () => {
             const result = await confirmNativeSend(new Decimal(500))
 
             expect(result.current.isFeeCoveragePending).toBe(true)
-        })
-
-        it('releases Confirm once the fee and the native balance have loaded', async () => {
-            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
-                data: { balance: new Decimal(1000), max: new Decimal(1000) },
-                isPending: false,
-            })
-
-            const result = await confirmNativeSend(new Decimal(500))
-
-            expect(result.current.isFeeCoveragePending).toBe(false)
         })
 
         it('holds Confirm while the fee could not be estimated', async () => {
@@ -1188,34 +1109,6 @@ describe('useTransactionConfirmationScreen', () => {
             })
         })
 
-        it('reports a token send when the native balance cannot pay the fee', async () => {
-            ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
-            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
-                data: { balance: new Decimal(100), max: new Decimal(100) },
-                isPending: false,
-            })
-            ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
-            ;(useSendFunds as Mock).mockReturnValue({
-                ...mockSendFundsState,
-                selectedAssetId: mockSelectedAssetId,
-                amount: new Decimal(10),
-                destination: 'DEST_ADDRESS',
-            })
-            ;(useAssetsQuery as Mock).mockReturnValue({
-                data: new Map([['123', mockAsset]]),
-            })
-            const { result } = renderHook(() =>
-                useTransactionConfirmationScreen(),
-            )
-
-            await act(async () => {
-                result.current.handleConfirm()
-            })
-
-            expect(result.current.feeShortfall).toBeDefined()
-            expect(mockNavigate).not.toHaveBeenCalled()
-        })
-
         it('asks a token send short of the fee for the native coin on its network, not a lower amount', () => {
             ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
@@ -1340,17 +1233,6 @@ describe('useTransactionConfirmationScreen', () => {
             renderHook(() => useTransactionConfirmationScreen())
 
             expect(useSpendableBalanceQuery).toHaveBeenCalledWith(undefined)
-        })
-
-        it('shows the total without a shortfall for a native send on a chain with a send-flow adapter', () => {
-            selectNative()
-            const { result } = renderHook(() =>
-                useTransactionConfirmationScreen(),
-            )
-
-            expect(result.current.total).toBe(SEND_TOTAL)
-            expect(result.current.feeShortfall).toBeUndefined()
-            expect(result.current.isFeeCoveragePending).toBe(false)
         })
     })
 

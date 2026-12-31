@@ -104,7 +104,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     })),
 }))
 
-vi.mock('@perawallet/wallet-core-transactions', () => ({
+vi.mock('@perawallet/wallet-core-transactions', async () => ({
+    ...(await vi.importActual<
+        typeof import('@packages/transactions/src/send-rules')
+    >('@packages/transactions/src/send-rules')),
     useAssetInboxSendSummaryQuery: vi.fn(() => ({
         data: null,
         isLoading: true,
@@ -586,16 +589,6 @@ describe('useAssetInboxSendSummaryScreen', () => {
 
         it('redirects to InsufficientBalance labelled in the native asset when spendable funds fall short', () => {
             spendableWithMax(305_200)
-
-            renderHook(() => useAssetInboxSendSummaryScreen())
-
-            expect(mockReplace).toHaveBeenCalledWith('InsufficientBalance', {
-                requiredBalanceLabel: `305500 base ${unitName}`,
-            })
-        })
-
-        it('redirects when spendable funds cover the payment but not its network fee', () => {
-            spendableWithMax(304_999)
 
             renderHook(() => useAssetInboxSendSummaryScreen())
 

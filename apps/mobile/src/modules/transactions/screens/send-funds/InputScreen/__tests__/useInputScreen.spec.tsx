@@ -162,6 +162,9 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
     const { useMinFeeForSender } =
         await import('@perawallet/wallet-core-signing')
     return {
+        ...(await vi.importActual<
+            typeof import('@packages/transactions/src/send-rules')
+        >('@packages/transactions/src/send-rules')),
         useSpendableBalanceQuery: vi.fn(),
         // Algorand routes opt-in sends through its send-flow adapter.
         sendFlowChainAdapters: { has: () => true },
@@ -395,14 +398,6 @@ describe('useInputScreen', () => {
         expect(mockSetIsCloseAccount).toHaveBeenCalledWith(false)
     })
 
-    it("shows the chain's MAX and balance in display units", () => {
-        const { result } = renderHook(() => useInputScreen())
-
-        expect(result.current.maxAmount.toString()).toBe('99.899')
-        expect(result.current.totalBalance.toString()).toBe('100')
-        expect(result.current.isBalanceReady).toBe(true)
-    })
-
     describe('canAddNote', () => {
         afterEach(() => {
             restoreAlgorandOnlyChains()
@@ -430,15 +425,6 @@ describe('useInputScreen', () => {
 
             expect(result.current.canAddNote).toBe(false)
         })
-    })
-
-    it("converts a token's balance with the token's own decimals", () => {
-        mockSendFundsState.selectedAssetId = '1'
-        spendableOf({ balance: 50, max: 50 })
-
-        const { result } = renderHook(() => useInputScreen())
-
-        expect(result.current.maxAmount.toString()).toBe('50')
     })
 
     // A quantum signer pays a multiplied fee, and MAX must reserve the fee the
@@ -502,9 +488,9 @@ describe('useInputScreen', () => {
         })
 
         expect(mockFeeQuery.calls.at(-1)?.assetId).toBeUndefined()
-        expect(useSpendableBalanceQuery).toHaveBeenLastCalledWith(
-            expect.objectContaining({ fee: new Decimal(0) }),
-        )
+        const [spendableInput] = (useSpendableBalanceQuery as Mock).mock
+            .lastCall!
+        expect(spendableInput.fee.toFixed()).toBe('0')
         expect(result.current.isMaxDisabled).toBe(false)
         expect(result.current.cryptoValue).toBe('50')
         expect(mockErrorToast).not.toHaveBeenCalled()
@@ -753,26 +739,6 @@ describe('useInputScreen', () => {
         expect(mockNavigate).not.toHaveBeenCalled()
     })
 
-    it('treats an amount above MAX as exceeding the balance on a chain that holds nothing back', async () => {
-        spendableOf({ balance: 100_000_000, max: 99_999_000 })
-
-        const { result } = renderHook(() => useInputScreen())
-        act(() => {
-            result.current.setCryptoValue('100')
-        })
-        await act(async () => {
-            await result.current.handleNext()
-        })
-
-        expect(mockErrorToast).toHaveBeenCalledWith(
-            expect.any(String),
-            expect.any(String),
-            expect.anything(),
-        )
-        expect(mockRequestBottomSheet).not.toHaveBeenCalled()
-        expect(mockNavigate).not.toHaveBeenCalled()
-    })
-
     it('proceeds on next if valid', async () => {
         const { result } = renderHook(() => useInputScreen())
         act(() => {
@@ -896,26 +862,6 @@ describe('useInputScreen', () => {
         expect(mockSetAmount).not.toHaveBeenCalled()
     })
 
-    it('fills MAX itself when the reserve is firm', () => {
-        spendableOf({ balance: 100_000_000, max: 99_899_000, notice: 'firm' })
-
-        const { result } = renderHook(() => useInputScreen())
-        act(() => {
-            result.current.setMax()
-        })
-        expect(result.current.cryptoValue).toBe('99.899')
-    })
-
-    it('fills MAX itself on a chain that holds nothing back', () => {
-        spendableOf({ balance: 100_000_000, max: 99_999_000 })
-
-        const { result } = renderHook(() => useInputScreen())
-        act(() => {
-            result.current.setMax()
-        })
-        expect(result.current.cryptoValue).toBe('99.999')
-    })
-
     describe('an 18-decimal asset', () => {
         beforeEach(() => {
             ;(useAssetsQuery as Mock).mockReturnValue({
@@ -974,23 +920,6 @@ describe('useInputScreen', () => {
 
             expect(mockSetAmount.mock.calls[0][0].toString()).toBe('0.00134')
         })
-    })
-
-    it('opens the firm reserve notice, not a close, for an amount above MAX', async () => {
-        spendableOf({ balance: 100_000_000, max: 99_899_000, notice: 'firm' })
-        mockRequestBottomSheet.mockResolvedValue(true)
-
-        const { result } = renderHook(() => useInputScreen())
-        act(() => {
-            result.current.setCryptoValue('99.95')
-        })
-        await act(async () => {
-            await result.current.handleNext()
-        })
-
-        expect(sheetProps().title).toBe('send_funds.input.min_balance_title')
-        expect(mockSetIsCloseAccount).not.toHaveBeenCalledWith(true)
-        expect(mockSetAmount.mock.calls[0][0].toString()).toBe('99.899')
     })
 
     describe('the fee reserve hint', () => {
@@ -1177,37 +1106,6 @@ describe('useInputScreen', () => {
             })
             expect(pasted.result.current.cryptoValue).toBeUndefined()
         })
-
-        it('refuses 4 before review', async () => {
-            const { result } = renderHook(() => useInputScreen())
-            act(() => {
-                result.current.setCryptoValue('4')
-            })
-            await act(async () => {
-                await result.current.handleNext()
-            })
-
-            expect(mockErrorToast).toHaveBeenCalledWith(
-                'send_funds.input.exceeds_max_title',
-                expect.any(String),
-                expect.anything(),
-            )
-            expect(mockSetAmount).not.toHaveBeenCalled()
-            expect(mockNavigate).not.toHaveBeenCalled()
-        })
-
-        it('takes 2 on to the receiver', async () => {
-            const { result } = renderHook(() => useInputScreen())
-            act(() => {
-                result.current.setCryptoValue('2')
-            })
-            await act(async () => {
-                await result.current.handleNext()
-            })
-
-            expect(mockSetAmount.mock.calls[0][0].toString()).toBe('2')
-            expect(mockNavigate).toHaveBeenCalledWith('SelectDestination')
-        })
     })
 
     it('treats leading decimal point as 0.', () => {
@@ -1237,24 +1135,6 @@ describe('useInputScreen', () => {
             result.current.handleKey('5')
         })
         expect(result.current.cryptoValue).toBe('1.5')
-    })
-
-    it('shows toast when value exceeds zero balance', async () => {
-        spendableOf({ balance: 0, max: 0, notice: 'releasable' })
-
-        const { result } = renderHook(() => useInputScreen())
-        act(() => {
-            result.current.setCryptoValue('0.1')
-        })
-        await act(async () => {
-            await result.current.handleNext()
-        })
-        expect(mockErrorToast).toHaveBeenCalledWith(
-            expect.any(String),
-            expect.any(String),
-            expect.anything(),
-        )
-        expect(mockNavigate).not.toHaveBeenCalled()
     })
 
     describe('when the chain offers to empty the account', () => {

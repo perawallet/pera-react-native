@@ -300,7 +300,11 @@ describe('withAccountOverWatch', () => {
 
         const result = withAccountOverWatch([held], renamed, createId)
 
-        expect(result).toEqual({ accounts: [renamed], writtenId: 'A' })
+        expect(result).toEqual({
+            accounts: [renamed],
+            writtenId: 'A',
+            replacedIds: [],
+        })
     })
 
     test('appends an account nothing watches', () => {
@@ -344,6 +348,32 @@ describe('withAccountOverWatch', () => {
         expect(result.accounts[1].custody).toEqual({ kind: 'watch' })
     })
 
+    test('names the watch accounts that lose an address to an account already in the list, gone or not', () => {
+        const held = on('hd', 'signer', {
+            base: { address: '0xS', keyPairId: 'kp-base' },
+        })
+        const signer = on('hd', 'signer', {
+            base: { address: '0xS', keyPairId: 'kp-base' },
+            algorand: { address: 'A', keyPairId: 'kp' },
+            ethereum: { address: '0xB', keyPairId: 'kp-eth' },
+        })
+        const first = on('watch', 'first', { algorand: { address: 'A' } })
+        const second = on('watch', 'second', {
+            algorand: { address: 'C' },
+            ethereum: { address: '0xB' },
+        })
+
+        const result = withAccountOverWatch(
+            [first, held, second],
+            signer,
+            createId,
+        )
+
+        expect(result.replacedIds).toEqual(['first', 'second'])
+        expect(result.writtenId).toBe('signer')
+        expect(idsOf(result.accounts)).toEqual(['signer', 'second'])
+    })
+
     describe('when two watch accounts each hold one of its addresses', () => {
         const signer = on('hd', 'signer', {
             algorand: { address: 'A', keyPairId: 'kp' },
@@ -364,6 +394,7 @@ describe('withAccountOverWatch', () => {
 
             expect(idsOf(result.accounts)).toEqual(['first'])
             expect(result.writtenId).toBe('first')
+            expect(result.replacedIds).toEqual(['second'])
         })
 
         test('the second keeps the chains it still watches', () => {
@@ -382,6 +413,7 @@ describe('withAccountOverWatch', () => {
             expect(result.accounts[1].chains).toEqual({
                 algorand: second.chains.algorand,
             })
+            expect(result.replacedIds).toEqual(['second'])
         })
     })
 })
