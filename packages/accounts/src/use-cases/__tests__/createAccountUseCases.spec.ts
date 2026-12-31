@@ -11,6 +11,7 @@
  */
 
 import { beforeEach, describe, expect, test } from 'vitest'
+import type { NetworkId } from '@perawallet/wallet-core-chain-contract'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
 import {
@@ -95,6 +96,15 @@ describe('createAccountUseCases', () => {
             'addChainAccount',
             (useCases: ReturnType<typeof createAccountUseCases>) =>
                 useCases.addChainAccount(SEED, ETHEREUM, INDEX),
+        ],
+        [
+            'addDelegatedWatchAccounts',
+            (useCases: ReturnType<typeof createAccountUseCases>) =>
+                useCases.addDelegatedWatchAccounts(
+                    EVM_KEY_ADDRESS,
+                    [OTHER_ADDRESS],
+                    { chainId: ETHEREUM, networkId: 'mainnet' as NetworkId },
+                ),
         ],
     ])('queues nothing for %s', async (_name, run) => {
         const { queue, queuedUnder } = recordingQueue()
