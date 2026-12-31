@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Creates packages/chain-<family> from the chain skeleton in chain-fixture, adds
-// the app's chain UI files and wires both into the generated chain registry.
-// A failure leaves the tree as it was.
+// Creates packages/chain-<family> from the chain skeleton in chain-fixture and the
+// app's chain UI files from the one in chain-ui, and wires both into the
+// generated chain registry. A failure leaves the tree as it was.
 //
 //   pnpm chain:new <family>
 //
@@ -37,6 +37,7 @@ const { CHAIN_PACKAGES, chainIdsOf, toChainPackage, validateChainPackages } =
 const TABLE = 'tools/dev/chain-packages.cjs'
 const FIXTURE = 'packages/chain-fixture'
 const SKELETON = `${FIXTURE}/src/skeleton`
+const APP_SKELETON = 'apps/mobile/src/modules/chain-ui/skeleton'
 // The package whose build setup a new one takes.
 const BUILT = 'packages/chain-ethereum'
 const ONE_FAMILY = 'name one family: pnpm chain:new <family>'
@@ -120,8 +121,9 @@ const packageManifest = family => {
 }
 
 /**
- * The package's chain-package.cjs. Nothing here is a real value: the address
- * shapes match nothing, so log redaction and the phishing lists don't change.
+ * The package's chain-package.cjs. Nothing here is a real value, and the address
+ * shapes match nothing. They still replace a row written by hand for the family
+ * in packages/shared/src/utils/redaction.ts.
  *
  * @param {string} family
  * @param {readonly ChainPackage[]} packages
@@ -196,6 +198,7 @@ const packageFiles = (family, packages) => {
         ),
         ...[
             'src/__tests__/chain-module.contract.spec.ts',
+            'src/__tests__/descriptor.spec.ts',
             'src/__tests__/keystore-stub.ts',
             'vitest.setup.ts',
             'tsconfig.json',
@@ -205,16 +208,6 @@ const packageFiles = (family, packages) => {
         ['vitest.config.ts', vitestConfig()],
         ['package.json', packageManifest(family)],
         ['chain-package.cjs', descriptorSource(family, packages)],
-        [
-            'src/__tests__/descriptor.spec.ts',
-            `${readLicenceHeader()}
-
-import { descriptorContractTests } from '@perawallet/wallet-core-chain-contract/testing'
-import { chainModule } from '..'
-
-descriptorContractTests(chainModule.descriptor, chainModule.capabilityDefaults)
-`,
-        ],
     ]
     return files.map(([path, content]) => ({
         path: `packages/chain-${family}/${path}`,
@@ -228,53 +221,11 @@ descriptorContractTests(chainModule.descriptor, chainModule.capabilityDefaults)
  * @param {string} family
  * @returns {OutputFile[]}
  */
-const appFiles = family => {
-    const header = readLicenceHeader()
-    const uiSource = (value, note) => `${header}
-
-import type { Optional } from '@perawallet/wallet-core-shared'
-import type { ChainUi, ChainUiOverride } from '@modules/chain-ui'
-
-${note}export const ${family}ChainUi: Optional<ChainUi> = ${value}
-
-export const ${family}ChainUiOverrides: Optional<
-    Partial<Record<'${family}', ChainUiOverride>>
-> = ${value}
-`
-    const iconSource = name => `export const ${family}${name} = (
-    _chainId: ChainId,
-): Optional<ComponentType<SvgProps>> => undefined`
-
-    return [
-        [
-            'chain-ui.ts',
-            uiSource(
-                '{}',
-                `// metro.config.js swaps this for the stub unless the baked CHAINS lists\n// ${family}.\n`,
-            ),
-        ],
-        ['chain-ui.stub.ts', uiSource('undefined', '')],
-        [
-            'chain-icons.ts',
-            `${header}
-
-import type { ComponentType } from 'react'
-import type { SvgProps } from 'react-native-svg'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Optional } from '@perawallet/wallet-core-shared'
-
-${iconSource('ChainIcon')}
-
-${iconSource('NativeAssetIcon')}
-
-export const ${family}NativeAssetGlyph = undefined
-`,
-        ],
-    ].map(([name, content]) => ({
+const appFiles = family =>
+    ['chain-ui.ts', 'chain-ui.stub.ts', 'chain-icons.ts'].map(name => ({
         path: `apps/mobile/src/modules/${family}/${name}`,
-        content,
+        content: renamed(read(`${APP_SKELETON}/${name}`), family),
     }))
-}
 
 /** @param {string} source chain-packages.cjs @param {string} dir */
 const withPackageDir = (source, dir) => {
@@ -318,7 +269,20 @@ const createWriter = root => {
             }
         },
         rollBack() {
-            for (const undo of undos.reverse()) undo()
+            const failures = []
+            // One failed undo mustn't strand the rest.
+            for (const undo of undos.reverse()) {
+                try {
+                    undo()
+                } catch (error) {
+                    failures.push(error.message)
+                }
+            }
+            if (failures.length) {
+                throw new Error(
+                    `could not undo everything, check git status:\n${failures.join('\n')}`,
+                )
+            }
         },
     }
 }
@@ -334,8 +298,8 @@ Next:
   then the checklist in docs/CHAINS.md, "Adding a chain family"
 
 The tests fail until the real chain is in. They don't check the native asset's
-name, symbol and decimals, the signing schemes, the protocol flags or finality,
-so fill those in too.`
+name, symbol and decimals, the signing schemes, the protocol flags, finality or
+the request timeouts in chain-package.cjs, so fill those in too.`
 
 /** @param {string[]} args */
 const run = ([family, ...extra]) => {
@@ -367,7 +331,11 @@ const run = ([family, ...extra]) => {
         validateDescriptors(packages)
         chainRegistryFiles(packages, read).forEach(writer.write)
     } catch (error) {
-        writer.rollBack()
+        try {
+            writer.rollBack()
+        } catch (undoError) {
+            throw new Error(`${error.message}\n${undoError.message}`)
+        }
         throw error
     }
     console.log(nextSteps(family))

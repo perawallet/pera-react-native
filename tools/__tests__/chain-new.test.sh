@@ -65,44 +65,50 @@ rejects() {
     check "$label changes nothing" "$before" "$(snapshot "$root")"
 }
 
+# Made-up names, so this stays green when a real family joins the table.
 echo "a refused name"
 REFUSING="$(new_root)"
+mkdir "$REFUSING/packages/chain-zorktypes"
 rejects "no name" "$REFUSING" "one family"
-rejects "two names" "$REFUSING" "one family" sui near
-rejects "a capital" "$REFUSING" "lowercase" Sui
+rejects "two names" "$REFUSING" "one family" zork quux
+rejects "a capital" "$REFUSING" "lowercase" Zork
 rejects "a hyphen" "$REFUSING" "lowercase" my-chain
 rejects "a leading digit" "$REFUSING" "lowercase" 1chain
-rejects "a path" "$REFUSING" "lowercase" ../sui
+rejects "a path" "$REFUSING" "lowercase" ../zork
 rejects "the skeleton's own name" "$REFUSING" '"skeleton" is' skeleton
 rejects "a family in the table" "$REFUSING" "already a family or chain id" evm
 rejects "a chain inside another family" "$REFUSING" "already a family or chain id" base
-rejects "a types-only package" "$REFUSING" "packages/chain-solana already exists" solana
+rejects "a types-only package" "$REFUSING" "packages/chain-zorktypes already exists" zorktypes
 rejects "a shared package" "$REFUSING" "packages/chain-shared already exists" shared
 rejects "an app module" "$REFUSING" "apps/mobile/src/modules/swap already exists" swap
 
 echo "a new family"
 OUT="$(new_root)"
-output="$(node "$OUT/tools/dev/new-chain-family.mjs" sui 2>&1)"
+output="$(node "$OUT/tools/dev/new-chain-family.mjs" zork 2>&1)"
 check "it is created" "0" "$?"
 contains "the next steps start with an install" "pnpm install" "$output"
 contains "the next steps name what no test checks" "finality" "$output"
+contains "the next steps name the timeouts" "request timeouts" "$output"
 
-PKG="$OUT/packages/chain-sui"
+PKG="$OUT/packages/chain-zork"
 check "the package holds these files" \
     "./chain-package.cjs ./package.json ./src/__tests__/chain-module.contract.spec.ts ./src/__tests__/descriptor.spec.ts ./src/__tests__/keystore-stub.ts ./src/capability-defaults.ts ./src/chain.ts ./src/descriptor.ts ./src/family.ts ./src/index.ts ./src/module.ts ./src/register.ts ./tsconfig.build.json ./tsconfig.json ./vite.config.ts ./vitest.config.ts ./vitest.setup.ts" \
     "$(cd "$PKG" 2>/dev/null && find . -type f | LC_ALL=C sort | paste -sd' ' -)"
+check "the app module holds these files" \
+    "./chain-icons.ts ./chain-ui.stub.ts ./chain-ui.ts" \
+    "$(cd "$OUT/apps/mobile/src/modules/zork" 2>/dev/null && find . -type f | LC_ALL=C sort | paste -sd' ' -)"
 check "the generated registry is up to date" "0" \
     "$(node "$OUT/tools/dev/generate-chain-registry.mjs" --check >/dev/null 2>&1; echo $?)"
 check "declaration emit is wired" "0" \
     "$(node "$OUT/tools/check-dts-emit.mjs" "$OUT" >/dev/null 2>&1; echo $?)"
 check "layer tiers hold" "0" \
     "$(node "$OUT/tools/check-layer-tiers.mjs" "$OUT" >/dev/null 2>&1; echo $?)"
-contains "the folder is in CHAIN_PACKAGE_DIRS" "chain-sui" \
+contains "the folder is in CHAIN_PACKAGE_DIRS" "chain-zork" \
     "$(node -p "require('$OUT/tools/dev/chain-packages.cjs').CHAIN_PACKAGE_DIRS.join()")"
 check "the app depends on the package" "1" \
-    "$(grep -c '"@perawallet/wallet-core-chain-sui": "workspace:\*"' "$OUT/apps/mobile/package.json")"
+    "$(grep -c '"@perawallet/wallet-core-chain-zork": "workspace:\*"' "$OUT/apps/mobile/package.json")"
 check "no skeleton or fixture name is left" "" \
-    "$(grep -rliE 'skeleton|fixtureScope|chain-fixture' "$PKG" "$OUT/apps/mobile/src/modules/sui" 2>&1)"
+    "$(grep -rliE 'skeleton|fixtureScope|chain-fixture' "$PKG" "$OUT/apps/mobile/src/modules/zork" 2>&1)"
 check "the contract spec excuses no adapter" "1" \
     "$(grep -c 'without: \[\],' "$PKG/src/__tests__/chain-module.contract.spec.ts")"
 check "coverage keeps its thresholds" "1" \
@@ -110,41 +116,65 @@ check "coverage keeps its thresholds" "1" \
 
 cat >"$WORK/terms.cjs" <<'JS'
 const { lintTerms } = require(process.argv[2])
-const pattern = new RegExp(lintTerms.sui)
+const pattern = new RegExp(lintTerms.zork)
 const words = [
-    'sui', 'Sui', 'SUI', 'suiAddress', 'isSui', 'useSuiAccount', 'sui_rpc',
-    'SUI_RPC', 'RPC_SUI', 'suite', 'Suite', 'SUITE', 'pursuit', 'isSuitable',
+    'zork', 'Zork', 'ZORK', 'zorkAddress', 'isZork', 'useZorkAccount',
+    'zork_rpc', 'ZORK_RPC', 'RPC_ZORK', 'zorkite', 'Zorkite', 'ZORKITE',
+    'bezork', 'isZorkable',
 ]
 console.log(words.filter(word => pattern.test(word)).join(' '))
 JS
 check "lint terms match the family and not a longer word" \
-    "sui Sui SUI suiAddress isSui useSuiAccount sui_rpc SUI_RPC RPC_SUI" \
+    "zork Zork ZORK zorkAddress isZork useZorkAccount zork_rpc ZORK_RPC RPC_ZORK" \
     "$(node "$WORK/terms.cjs" "$PKG/chain-package.cjs")"
 
-rejects "a second run" "$OUT" "already a family or chain id" sui
+rejects "a second run" "$OUT" "already a family or chain id" zork
 
 echo "a write that fails halfway"
 BLOCKED="$(new_root)"
-mkdir "$BLOCKED/apps/mobile/src/bootstrap/sui-chain-modules.generated.ts"
-rejects "a folder where a file goes" "$BLOCKED" "sui-chain-modules.generated.ts" sui
+mkdir "$BLOCKED/apps/mobile/src/bootstrap/zork-chain-modules.generated.ts"
+rejects "a folder where a file goes" "$BLOCKED" "zork-chain-modules.generated.ts" zork
 
 STRAY="$(new_root)"
 mkdir "$STRAY/packages/chain-stray"
 cp "$STRAY/packages/chain-ethereum/chain-package.cjs" "$STRAY/packages/chain-stray/"
-rejects "a table the generator refuses" "$STRAY" "isn't listed in CHAIN_PACKAGE_DIRS" sui
+rejects "a table the generator refuses" "$STRAY" "isn't listed in CHAIN_PACKAGE_DIRS" zork
 
 LOCKED="$(new_root)"
 chmod a-w "$LOCKED/turbo.json"
 # root writes it anyway.
 if [ ! -w "$LOCKED/turbo.json" ]; then
-    rejects "a read-only file" "$LOCKED" "turbo.json" sui
+    rejects "a read-only file" "$LOCKED" "turbo.json" zork
 fi
+
+echo "an undo that fails"
+STUCK="$(new_root)"
+mkdir "$STUCK/apps/mobile/src/bootstrap/zork-chain-modules.generated.ts"
+# The second write to the table is the rollback restoring it.
+cat >"$WORK/break-undo.cjs" <<'JS'
+const fs = require('node:fs')
+const write = fs.writeFileSync
+let tableWrites = 0
+fs.writeFileSync = (path, ...rest) => {
+    if (String(path).endsWith('chain-packages.cjs') && ++tableWrites === 2) {
+        throw new Error('no space left')
+    }
+    return write(path, ...rest)
+}
+require('node:module').syncBuiltinESMExports()
+JS
+output="$(node --require "$WORK/break-undo.cjs" "$STUCK/tools/dev/new-chain-family.mjs" zork 2>&1)"
+check "it exits 1" "1" "$?"
+contains "it keeps the first reason" "zork-chain-modules.generated.ts" "$output"
+contains "it says what it could not undo" "no space left" "$output"
+check "the other undos still run" "" \
+    "$(cd "$STUCK" && ls -d packages/chain-zork apps/mobile/src/modules/zork 2>/dev/null)"
 
 echo "a fixture the command can no longer copy"
 DRIFTED="$(new_root)"
 grep -v 'thresholds: undefined' "$DRIFTED/packages/chain-fixture/vitest.config.ts" >"$WORK/drifted"
 cp "$WORK/drifted" "$DRIFTED/packages/chain-fixture/vitest.config.ts"
-rejects "a changed coverage entry" "$DRIFTED" "packages/chain-fixture/vitest.config.ts" sui
+rejects "a changed coverage entry" "$DRIFTED" "packages/chain-fixture/vitest.config.ts" zork
 
 if [ "$failures" -gt 0 ]; then
     echo "chain-new: ${failures} failure(s)"
