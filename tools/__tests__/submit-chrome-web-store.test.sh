@@ -305,6 +305,41 @@ to_submit="{\"before\":{$OLD_LIVE},\"after\":[$IN_REVIEW]}"
 check "the submit step uploads and submits" "exit 0 calls=$SUBMITTED " \
     "$(run_step "$WORK/submit.sh" v8.0.2 "$to_submit")"
 
+# --- pera-ci ----------------------------------------------------------------
+
+echo "the pera-ci pipeline"
+peraci() { ruby -ryaml -e "c = YAML.load_file(ARGV[0], aliases: true)['pipelines']; $1" "$ROOT_DIR/ci/pipelines.yml"; }
+check "no tag starts it" "" "$(peraci '
+    pattern = Regexp.new(c["submit-extension"]["on_tag"])
+    puts %w[v8.0.2 v8.0.2-rc.1 v8.0.2-alpha.1].grep(pattern)')"
+check "it builds what a release builds" true "$(peraci '
+    submit = c["submit-extension"]["jobs"]["submit-extension"]
+    web = c["release"]["jobs"]["web-production"]
+    puts %w[env secrets].all? { |key| submit[key] == web[key] }')"
+
+# The tag's checkout as the daemon makes it: origin can't be read, and the build
+# is a stand-in that leaves a package.
+JOB="$ROOT_DIR/ci/jobs/submit-extension.sh"
+ON_DAEMON=$(checkout v8.0.2)
+git -C "$ON_DAEMON" remote set-url origin "$WORK/private-mirror.git"
+mkdir -p "$ON_DAEMON/ci/jobs/lib"
+echo 'use_pinned_node() { :; }' > "$ON_DAEMON/ci/jobs/lib/toolchain.sh"
+printf 'echo built >> "%s"\nPACKAGE="%s"\n' "$WORK/build.log" "$WORK/ext.crx" > "$ON_DAEMON/ci/jobs/web.sh"
+run_job() { # $1 tag  $2 uploads enabled  $3 scenario
+    printf '%s' "$3" > "$WORK/scenario.json"
+    : > "$WORK/log"
+    : > "$WORK/build.log"
+    (cd "$ON_DAEMON" && CI_TAG="$1" CI_UPLOADS_ENABLED="$2" PUBLIC_REPO_URL="file://$WORK/origin.git" \
+        bash "$JOB" >/dev/null 2>"$WORK/stderr")
+    echo "exit $? calls=$(requests) $(cat "$WORK/build.log")"
+}
+check "it builds and submits a version that has to go" "exit 0 calls=fetchStatus $SUBMITTED built" \
+    "$(run_job v8.0.2 true "$to_submit")"
+check "it builds nothing when there is nothing to submit" "exit 0 calls=fetchStatus " \
+    "$(run_job v8.0.2 true "{\"before\":$IN_REVIEW}")"
+check "it fails, asking nothing, while uploads are off" "exit 1 calls= " "$(run_job v8.0.2 false "$to_submit")"
+check "it fails on an rc tag" "exit 1 calls= " "$(run_job v8.0.2-rc.3 true "$to_submit")"
+
 if [ "$failures" -gt 0 ]; then
     echo "${failures} case(s) failed"
     exit 1
