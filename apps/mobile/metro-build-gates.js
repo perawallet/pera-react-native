@@ -24,18 +24,10 @@ const DEVELOPER_GALLERY_MODULES = [
     'src/modules/settings/routes/developer-gallery',
 ]
 
-const { CHAIN_PACKAGES, chainIdsOf } = require('../../tools/dev/chain-packages.cjs')
-
-/**
- * Whether a build's chain list ships any chain the package serves, and so
- * needs the package's code.
- *
- * @param {import('../../tools/dev/chain-packages.cjs').ChainPackage} chainPackage
- * @param {readonly string[]} chainIds
- * @returns {boolean}
- */
-const isChainPackageIncluded = (chainPackage, chainIds) =>
-    chainIdsOf(chainPackage).some(chainId => chainIds.includes(chainId))
+const {
+    CHAIN_PACKAGES,
+    isChainPackageIncluded,
+} = require('../../tools/dev/chain-packages.cjs')
 
 /**
  * The mobile entry modules of every chain package the chain list leaves out.
@@ -183,6 +175,25 @@ const assertNotTestOnly = filePath => {
 }
 
 /**
+ * Throws on an import of a library that belongs to a chain family the build
+ * leaves out, so the file that leaked it is named.
+ *
+ * @param {string} moduleName the import specifier
+ * @param {string} originModulePath the importing file
+ * @param {readonly string[]} sdks
+ */
+const assertSdkIncluded = (moduleName, originModulePath, sdks) => {
+    const sdk = sdks.find(
+        name => moduleName === name || moduleName.startsWith(`${name}/`),
+    )
+    if (sdk) {
+        throw new Error(
+            `${originModulePath} imports "${moduleName}", but CHAINS lists no chain of the family that owns ${sdk}.`,
+        )
+    }
+}
+
+/**
  * Maps each module's resolved `.ts` path to its sibling `.stub.ts`.
  *
  * @param {string} projectRoot
@@ -202,6 +213,7 @@ module.exports = {
     E2E_FIXTURE_MODULES,
     TEST_ONLY_PACKAGES,
     assertNotTestOnly,
+    assertSdkIncluded,
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
