@@ -112,7 +112,7 @@ describe('addNativeLibPreload', () => {
         ).toBeLessThan(positionOf(result, 'override val reactHost'))
     })
 
-    it('loads every library, in the order PackageList does', () => {
+    it('loads every library, in the listed order', () => {
         const result = addNativeLibPreload(MAIN_APPLICATION)
 
         const names = Object.values(PRELOADED_NATIVE_LIBS)
@@ -148,6 +148,23 @@ describe('addNativeLibPreload', () => {
             positionOf(result, 'getMyMemoryState'),
         )
         expect(result.match(/android\.util\.Log\.i\(/g)).toHaveLength(1)
+    })
+
+    it('rethrows anything but a link error before the package list is built', () => {
+        const result = addNativeLibPreload(MAIN_APPLICATION)
+
+        expect(result).toContain(
+            'private var nativeLibPreloadError: Throwable? = null',
+        )
+        expect(result).toMatch(
+            /Log\.w\(.*\$name.*\n\s*if \(e !is UnsatisfiedLinkError && nativeLibPreloadError == null\) \{\s*nativeLibPreloadError = e\s*\}/,
+        )
+        expect(result).toContain(
+            'nativeLibPreload.join()\n    nativeLibPreloadError?.let { throw it }\n',
+        )
+        expect(positionOf(result, 'throw it')).toBeLessThan(
+            positionOf(result, 'PackageList(this)'),
+        )
     })
 
     it('leaves the import block untouched', () => {
@@ -194,11 +211,27 @@ describe('addNativeLibPreload', () => {
     it.each([
         'override val reactHost: ReactHost by lazy {',
         'ApplicationLifecycleDispatcher.onApplicationCreate(this)',
-    ])('throws when "%s" is missing', anchor => {
+        'loadReactNative(this)',
+    ])('throws when the "%s" line is missing', anchor => {
         expect(() =>
-            addNativeLibPreload(MAIN_APPLICATION.replace(anchor, '')),
+            addNativeLibPreload(MAIN_APPLICATION.replace(`${anchor}\n`, '\n')),
         ).toThrow(
             `[withAndroidNativeLibPreload] could not find ${anchor} in MainApplication`,
+        )
+    })
+
+    it('throws when React Native would load after the thread starts', () => {
+        const load = '    loadReactNative(this)\n'
+        const dispatch =
+            '    ApplicationLifecycleDispatcher.onApplicationCreate(this)\n'
+        const swapped = MAIN_APPLICATION.replace(
+            load + dispatch,
+            dispatch + load,
+        )
+
+        expect(swapped).not.toBe(MAIN_APPLICATION)
+        expect(() => addNativeLibPreload(swapped)).toThrow(
+            '[withAndroidNativeLibPreload] loadReactNative(this) must come before the lifecycle dispatcher in MainApplication',
         )
     })
 })

@@ -24,6 +24,7 @@ const PRELOADED_NATIVE_LIBS = Object.freeze({
 });
 
 const REACT_HOST_ANCHOR = 'override val reactHost: ReactHost by lazy {';
+const LOAD_ANCHOR = 'loadReactNative(this)';
 const CREATE_ANCHOR =
   'ApplicationLifecycleDispatcher.onApplicationCreate(this)';
 
@@ -32,7 +33,13 @@ const names = Object.values(PRELOADED_NATIVE_LIBS)
   .join(', ');
 
 // Full class names keep the import block as the template wrote it.
+//
+// fbjni still returns a JNI version when JNI_OnLoad throws, so ART counts that
+// library as loaded and loading it again reports nothing: the error is kept for
+// the React host. A link error isn't recorded and comes back on the next load.
 const PRELOAD_PROPERTY = [
+  'private var nativeLibPreloadError: Throwable? = null',
+  '',
   'private val nativeLibPreload: Thread = kotlin.concurrent.thread(start = false, name = "NativeLibPreload") {',
   '  try {',
   '    val process = android.app.ActivityManager.RunningAppProcessInfo()',
@@ -46,6 +53,9 @@ const PRELOAD_PROPERTY = [
   '        System.loadLibrary(name)',
   '      } catch (e: Throwable) {',
   '        android.util.Log.w("NativeLibPreload", "Could not preload $name", e)',
+  '        if (e !is UnsatisfiedLinkError && nativeLibPreloadError == null) {',
+  '          nativeLibPreloadError = e',
+  '        }',
   '      }',
   '    }',
   '    android.util.Log.i("NativeLibPreload", "Preload took ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")',
@@ -76,15 +86,18 @@ const withAndroidNativeLibPreload = (config) =>
     return config;
   });
 
-/** Idempotent. Throws when the template no longer has one of the anchors. */
+/**
+ * Idempotent. Throws when the template no longer has one of the anchors, or
+ * loads React Native after the point where the thread starts.
+ */
 function addNativeLibPreload(mainApplication) {
   if (mainApplication.includes('nativeLibPreload')) {
     return mainApplication;
   }
 
   const lines = mainApplication.split('\n');
-  // Looked up right before each insert, so the order of the anchors in the
-  // template doesn't matter.
+  // Looked up right before each insert, so the React host and onCreate can come
+  // in either order.
   const lineOf = (anchor) => {
     const index = lines.findIndex((line) => line.trim() === anchor);
     if (index === -1) {
@@ -95,19 +108,27 @@ function addNativeLibPreload(mainApplication) {
     return index;
   };
   const indentOf = (index) => lines[index].match(/^[ \t]*/)[0];
+  // An empty line stays empty, so the generated file has no trailing spaces.
+  const indented = (indent) => (line) => line && `${indent}${line}`;
 
   const host = lineOf(REACT_HOST_ANCHOR);
   const hostIndent = indentOf(host);
   lines.splice(
     host,
     1,
-    ...PRELOAD_PROPERTY.map((line) => `${hostIndent}${line}`),
+    ...PRELOAD_PROPERTY.map(indented(hostIndent)),
     '',
     lines[host],
     `${hostIndent}  nativeLibPreload.join()`,
+    `${hostIndent}  nativeLibPreloadError?.let { throw it }`,
   );
 
   const create = lineOf(CREATE_ANCHOR);
+  if (lineOf(LOAD_ANCHOR) > create) {
+    throw new Error(
+      `[withAndroidNativeLibPreload] ${LOAD_ANCHOR} must come before the lifecycle dispatcher in MainApplication`,
+    );
+  }
   lines.splice(create, 0, `${indentOf(create)}nativeLibPreload.start()`);
 
   return lines.join('\n');
