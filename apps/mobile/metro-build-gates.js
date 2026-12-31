@@ -214,7 +214,6 @@ module.exports = {
     TEST_ONLY_PACKAGES,
     assertNotTestOnly,
     assertSdkIncluded,
-    isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
     isUpgradeCheckBuild,

@@ -24,7 +24,6 @@ const {
     E2E_FIXTURE_MODULES,
     assertNotTestOnly,
     assertSdkIncluded,
-    isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
     isUpgradeCheckBuild,
@@ -35,7 +34,7 @@ const {
     toStubMap,
 } = buildGates;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { CHAIN_PACKAGES, leftOutSdks } = require('../../tools/dev/chain-packages.cjs');
+const { CHAIN_PACKAGES, isChainPackageIncluded, leftOutSdks } = require('../../tools/dev/chain-packages.cjs');
 
 // Find the monorepo root (2 levels up from apps/mobile)
 const projectRoot = __dirname;

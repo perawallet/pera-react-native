@@ -19,6 +19,7 @@ import {
     CHAIN_PACKAGES,
     EVM_CHAIN_PACKAGE,
     chainPackageNamed,
+    isChainPackageIncluded,
     leftOutSdks,
 } from '../../../tools/dev/chain-packages.cjs'
 import {
@@ -27,7 +28,6 @@ import {
     TEST_ONLY_PACKAGES,
     assertNotTestOnly,
     assertSdkIncluded,
-    isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
     isUpgradeCheckBuild,

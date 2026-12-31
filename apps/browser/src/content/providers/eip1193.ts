@@ -22,7 +22,7 @@ import {
     type JsonRpcNotification,
 } from '@perawallet/wallet-core-browser-runtime'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import type { PageProvider } from '../page-provider'
+import type { PageProvider, PageProviderSend } from '../page-provider'
 
 // MAIN-world EIP-1193 provider. No chrome.* here: requests go out through the
 // bridge in inject-main.ts, tagged as this provider.
@@ -62,7 +62,7 @@ const ANNOUNCE_EVENT = 'eip6963:announceProvider'
 const REQUEST_EVENT = 'eip6963:requestProvider'
 
 export const createEip1193Provider = (
-    send: (method: string, params?: unknown) => Promise<unknown>,
+    send: PageProviderSend,
 ): {
     provider: PeraEip1193Provider
     handleNotification: (notification: JsonRpcNotification) => void
