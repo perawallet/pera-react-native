@@ -70,11 +70,6 @@ export const withDefaultChains = <A extends WalletAccount>(
     draft: A,
 ): Promise<A> => withCreatedChains(deps, draft, defaultChains(draft))
 
-/**
- * `draft` on just the listed chains it is eligible for: one it lacks is added
- * as `withDefaultChains` adds it, and an entry not listed is dropped, its key
- * removed unless an account still signs with it. The draft is never written.
- */
 export const withSelectedChains = async <A extends WalletAccount>(
     deps: DraftDeps,
     draft: A,
