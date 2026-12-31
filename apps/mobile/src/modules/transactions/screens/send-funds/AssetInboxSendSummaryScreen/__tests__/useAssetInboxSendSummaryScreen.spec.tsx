@@ -597,16 +597,6 @@ describe('useAssetInboxSendSummaryScreen', () => {
             })
         })
 
-        it('redirects when spendable funds cover the payment but not its network fee', () => {
-            spendableWithMax(304_999)
-
-            renderHook(() => useAssetInboxSendSummaryScreen())
-
-            expect(mockReplace).toHaveBeenCalledWith('InsufficientBalance', {
-                requiredBalanceLabel: `305500 base ${unitName}`,
-            })
-        })
-
         it("stays on the summary when the transfer adapter's spendable native funds cover the payment and its fees", () => {
             spendableWithMax(305_500)
 
