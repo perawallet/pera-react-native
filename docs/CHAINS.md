@@ -209,7 +209,8 @@ A registry the chain leaves empty has to be listed in `without`.
 `packages/chain-fixture` is a made-up family that implements the whole contract, so shared code is
 tested against a chain that is neither Algorand nor EVM. A new registry adds its name to
 `CHAIN_ADAPTER_NAMES` and its adapter to the fixture, which stops compiling until it has one. Only
-specs import the fixture, and Metro refuses to bundle it.
+specs import the fixture, and Metro refuses to bundle it. It also holds, in `src/skeleton`, the empty
+chain `pnpm chain:new` starts a family from, which supports nothing and registers no adapter.
 
 The conformance suites check a chain package against a real node. The cases every chain has to pass
 come from `chainConformanceTests` (`packages/conformance-core`), which takes one object of fixtures
@@ -337,8 +338,44 @@ Ledger, WalletConnect, derivation paths, `apps/mobile/package.json`.
 
 ## Adding a chain family
 
+Start with the command:
+
+```sh
+pnpm chain:new <family>
+```
+
+It copies the chain skeleton into `packages/chain-<family>`, adds the app's chain UI files under
+`apps/mobile/src/modules/<family>`, appends the package to `CHAIN_PACKAGE_DIRS` and runs the
+generator. The family, its one chain id and its `uiModule` are all `<family>`, and the package is
+build gated. It doesn't install, so run `pnpm install`, `pnpm format` and `pnpm build:packages` next.
+
+The name is one lowercase word of letters and digits, starting with a letter. The command refuses
+`skeleton`, a family or chain id already in the table, and a name whose package or app module folder
+exists. When it fails, the tree is left as it was. That includes a types-only package such as
+`packages/chain-solana`: copy its `family.ts` and specs aside, delete the folder, run the command and
+put them back.
+
+The new package's contract tests fail on purpose: once for each adapter, and on the CAIP-2 ids and
+explorer URLs. Nothing checks the native asset's name, symbol and decimals, the signing schemes, the
+`protocol` flags or `finality`, so those pass while still empty. These repo-wide checks also stay red
+until the real values are in:
+
+- `tools/__tests__/bitrise-chains.test.sh`: every CI job lists every chain.
+- `packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`: it needs `sdks`.
+- `resolved-scopes.spec.ts` and `scope-config.spec.ts` in `packages/config`: they pin the scopes.
+- `apps/mobile/__tests__/app.config.builder.spec.ts`: it pins the URI schemes.
+- `apps/mobile/__tests__/metro-build-gates.spec.ts`: it pins what a build leaves out.
+- The app's chain UI registry and `useChainIcon` specs: the family's label and icon.
+
+Before merging a half-built family, note that every build registers its `uriSchemes`, so the app
+claims `<family>:` links. A family named after a common word also trips its own lint term in shared
+packages until its `lintTerms` are narrowed. `solana` and `bitcoin` have a hand written row in
+`packages/shared/src/utils/redaction.ts`, which the skeleton's empty `addressFormats` overrides, so
+move the shape into the descriptor and drop the row.
+
 Model the package on `packages/chain-algorand`: `index.ts` exports only the chain id, `chainModule`
-and `registerChain`, and everything else is a `package.json` subpath export.
+and `registerChain`, and everything else is a `package.json` subpath export. The command does the
+ticked items below, and what it writes elsewhere holds placeholders.
 
 **Registry**
 
@@ -347,8 +384,9 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       only repeats: chains with their `position` and networks, URI schemes, request timeouts, per-network
       config, the address shapes the phishing list and the log redaction match, the SDKs only
       this package may depend on and the words lint keeps out of chain-neutral packages.
-- [ ] `CHAIN_PACKAGE_DIRS` in `tools/dev/chain-packages.cjs`: append the folder name.
-- [ ] `pnpm generate:chain-registry`, then `pnpm install` for the dependency it adds.
+- [x] `CHAIN_PACKAGE_DIRS` in `tools/dev/chain-packages.cjs`: append the folder name.
+- [ ] `pnpm generate:chain-registry` after editing the descriptor, then `pnpm install` if it adds a
+      dependency.
 
 **Contract**
 
@@ -412,7 +450,7 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] A package that only declares types has no descriptor: it goes in `TYPES_ONLY_CHAIN_PACKAGES`
       (`packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`), which keeps it
       out of every `package.json`'s runtime dependencies, and leaves that set when it gets its SDK.
-- [ ] `src/__tests__/chain-module.contract.spec.ts` in the package, running
+- [x] `src/__tests__/chain-module.contract.spec.ts` in the package, running
       `chainModuleContractTests`. With `without: []` it fails once for each registry the chain
       hasn't filled.
 - [ ] A conformance suite that runs `chainConformanceTests` with the chain's fixtures
