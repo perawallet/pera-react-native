@@ -10,9 +10,15 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { AccountsState, WalletAccount } from '../models'
+import * as draftChains from '../use-cases/draftChains'
+import * as keyCleanup from '../use-cases/keyCleanup'
+import { liveAccountDeps } from '../use-cases/liveAccountDeps'
 import { useAccountsStore } from './store'
+
+const deps = liveAccountDeps(() => useAccountsStore.getState())
 
 // Plain functions for event-time reads: a value a hook captured at render goes
 // stale across an `await`, these read the store when they are called.
@@ -43,3 +49,16 @@ export const upgradeWatchAccountToHardware: AccountsState['upgradeWatchAccountTo
 export const updateHardwareDetails: AccountsState['updateHardwareDetails'] = (
     ...args
 ) => useAccountsStore.getState().updateHardwareDetails(...args)
+
+export const removeUnclaimedKeys = (
+    keyPairIds: readonly string[],
+): Promise<void> => keyCleanup.removeUnclaimedKeys(deps, keyPairIds)
+
+export const withDefaultChains = <A extends WalletAccount>(
+    draft: A,
+): Promise<A> => draftChains.withDefaultChains(deps, draft)
+
+export const withSelectedChains = <A extends WalletAccount>(
+    draft: A,
+    chainIds: readonly ChainId[],
+): Promise<A> => draftChains.withSelectedChains(deps, draft, chainIds)
