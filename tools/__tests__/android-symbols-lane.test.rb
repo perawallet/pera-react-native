@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 require 'minitest/autorun'
+require 'tempfile'
 
 module UI
   class << self
@@ -64,6 +65,23 @@ class AndroidSymbolsLaneTest < Minitest::Test
   def names; @host.actions.map(&:first); end
   def gradle_calls; @host.actions.select { |name, _| name == :gradle }.map { |_, args| args.first }; end
   def tasks; gradle_calls.map { |call| call[:task] }; end
+
+  def test_hands_the_firebase_page_to_pera_ci_only
+    shared = Module.new
+    shared.const_set(:FIREBASE_APP_DISTRO_RELEASE, :release)
+    Object.const_set(:SharedValues, shared)
+    @host.define_singleton_method(:lane_context) { { release: { testingUri: 'https://firebase.example/r/1' } } }
+    Tempfile.create('output') do |output|
+      ENV.delete('CI_OUTPUT')
+      @host.invoke(:deploy_firebase)
+      assert_empty File.read(output.path)
+      ENV['CI_OUTPUT'] = output.path
+      @host.invoke(:deploy_firebase)
+      assert_equal "install_url=https://firebase.example/r/1\n", File.read(output.path)
+    end
+  ensure
+    Object.send(:remove_const, :SharedValues) if Object.const_defined?(:SharedValues)
+  end
 
   def test_uploads_once_after_delivering_to_play_and_firebase
     @host.invoke(:deploy_internal)

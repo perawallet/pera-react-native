@@ -15,19 +15,33 @@ esac
 COLOR="#36a64f"
 
 ROWS=""
-row() { # $1 status  $2 label  $3 destination  $4 CI_JOB_HOST_SKIPPED_<JOB>
-  local emoji="✅" dest="$3"
-  if [ "$1" = "skipped" ] && [ "${4:-}" = "true" ]; then
+# CI_RUN_URL is the run's page in the console, unset when the host names no
+# console; a file link is that console's download of the run's artifact.
+row() { # $1 job  $2 label  $3 destination  [$4 install link label]
+  local emoji="✅" dest="$3" key status skipped install artifact
+  key=$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')
+  status="CI_JOB_STATUS_$key" skipped="CI_JOB_HOST_SKIPPED_$key"
+  install="CI_OUT_${key}_INSTALL_URL" artifact="CI_OUT_${key}_ARTIFACT"
+  if [ "${!status:-}" = "skipped" ] && [ "${!skipped:-}" = "true" ]; then
     ROWS="${ROWS:+$ROWS$'\n'}⏭  *$2*  →  not built on this host"
     return
   fi
-  if [ "$1" != "success" ]; then
+  if [ "${!status:-}" != "success" ]; then
     emoji="❌" OVERALL="❌" COLOR="#ec0000"
   fi
   if [ "${CI_UPLOADS_ENABLED:-false}" != "true" ] && [ "$dest" != "BrowserStack" ]; then
     dest="not uploaded"
   fi
   ROWS="${ROWS:+$ROWS$'\n'}${emoji}  *$2*  →  ${dest}"
+  if [ -n "${CI_RUN_URL:-}" ]; then
+    ROWS="$ROWS  ·  <${CI_RUN_URL}?job=$1|Build>"
+  fi
+  # A job carried over by a rerun has its outputs masked, which breaks the link.
+  if [ -n "${!install:-}" ] && [[ "${!install}" != *'***'* ]]; then
+    ROWS="$ROWS  ·  <${!install}|$4>"
+  elif [ -n "${!artifact:-}" ] && [ -n "${CI_RUN_URL:-}" ]; then
+    ROWS="$ROWS  ·  <${CI_RUN_URL%%#*}api/builds/$CI_RUN_ID/artifacts/${!artifact}|$4>"
+  fi
 }
 
 # Tests get no row but still turn the card red: their failure is why the
@@ -39,15 +53,15 @@ fi
 # The two pipelines build different things; a row for a job the pipeline never
 # has would read as a failed build.
 if [ "${CARD_ROWS:-production}" = "staging" ]; then
-  row "${CI_JOB_STATUS_ANDROID_STAGING:-}" "Android staging" "Firebase" "${CI_JOB_HOST_SKIPPED_ANDROID_STAGING:-}"
-  row "${CI_JOB_STATUS_IOS_STAGING:-}" "iOS staging" "TestFlight" "${CI_JOB_HOST_SKIPPED_IOS_STAGING:-}"
-  row "${CI_JOB_STATUS_WEB_STAGING:-}" "Web staging" "Artifact" "${CI_JOB_HOST_SKIPPED_WEB_STAGING:-}"
-  row "${CI_JOB_STATUS_SMOKE_IOS:-}" "iOS smoke gate" "BrowserStack" "${CI_JOB_HOST_SKIPPED_SMOKE_IOS:-}"
-  row "${CI_JOB_STATUS_SMOKE_ANDROID:-}" "Android smoke gate" "BrowserStack" "${CI_JOB_HOST_SKIPPED_SMOKE_ANDROID:-}"
+  row android-staging "Android staging" "Firebase" APK
+  row ios-staging "iOS staging" "TestFlight" IPA
+  row web-staging "Web staging" "Artifact" Zip
+  row smoke-ios "iOS smoke gate" "BrowserStack"
+  row smoke-android "Android smoke gate" "BrowserStack"
 else
-  row "${CI_JOB_STATUS_ANDROID_PRODUCTION:-}" "Android production" "Play internal" "${CI_JOB_HOST_SKIPPED_ANDROID_PRODUCTION:-}"
-  row "${CI_JOB_STATUS_IOS_PRODUCTION:-}" "iOS production" "TestFlight" "${CI_JOB_HOST_SKIPPED_IOS_PRODUCTION:-}"
-  row "${CI_JOB_STATUS_WEB_PRODUCTION:-}" "Web production" "Artifact" "${CI_JOB_HOST_SKIPPED_WEB_PRODUCTION:-}"
+  row android-production "Android production" "Play internal" APK
+  row ios-production "iOS production" "TestFlight" IPA
+  row web-production "Web production" "Artifact" Zip
 fi
 
 # Capped before it goes into the JSON: Slack drops the whole payload once a

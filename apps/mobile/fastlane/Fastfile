@@ -424,6 +424,13 @@ platform :android do
     sh("node", "../scripts/verify-android-identity.mjs", "--from-build")
   end
 
+  # Hands the Firebase tester page to pera-ci's Slack card. Bitrise sets no CI_OUTPUT.
+  def share_install_link
+    return if ENV["CI_OUTPUT"].to_s.empty?
+    url = (lane_context[SharedValues::FIREBASE_APP_DISTRO_RELEASE] || {})[:testingUri].to_s
+    File.write(ENV["CI_OUTPUT"], "install_url=#{url}\n", mode: "a") unless url.empty?
+  end
+
   # Returns the artifact path for a given flavor and type
   def android_artifact_path(flavor, artifact_type)
     if artifact_type == "apk"
@@ -487,6 +494,7 @@ platform :android do
       android_artifact_path: android_artifact_path(flavor, "apk"),
       service_credentials_file: "config/firebase-service-account.json"
     )
+    share_install_link
 
     upload_native_symbols
   end
@@ -515,6 +523,7 @@ platform :android do
       android_artifact_path: android_artifact_path(flavor, "apk"),
       service_credentials_file: "config/firebase-service-account.json"
     )
+    share_install_link
 
     upload_native_symbols
   end

@@ -50,6 +50,7 @@ NAME="pera-extension-web-${ENVIRONMENT}-${CI_TAG:-b$BUILD_NUMBER}-${SHA}.zip"
 # sha256sum, which macOS does not ship.
 (cd "$CI_ARTIFACT_DIR" && shasum -a 256 "$NAME" >"$NAME.sha256")
 cat "$CI_ARTIFACT_DIR/$NAME.sha256"
+echo "artifact=$NAME" >>"$CI_OUTPUT"
 
 # With the signing key, a production build also carries the signed CRX, which
 # is what gets uploaded: once Verified CRX Uploads is on, the store rejects the
