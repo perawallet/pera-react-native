@@ -344,21 +344,21 @@ Start with the command:
 pnpm chain:new <family>
 ```
 
-It copies the chain skeleton into `packages/chain-<family>`, adds the app's chain UI files under
-`apps/mobile/src/modules/<family>`, appends the package to `CHAIN_PACKAGE_DIRS` and runs the
-generator. The family, its one chain id and its `uiModule` are all `<family>`, and the package is
+It copies the chain skeleton into `packages/chain-<family>` and the app's chain UI files, from
+`apps/mobile/src/modules/chain-ui/skeleton`, into `apps/mobile/src/modules/<family>`. Then it appends
+the package to `CHAIN_PACKAGE_DIRS` and runs the generator. The family, its one chain id and its `uiModule` are all `<family>`, and the package is
 build gated. It doesn't install, so run `pnpm install`, `pnpm format` and `pnpm build:packages` next.
 
 The name is one lowercase word of letters and digits, starting with a letter. The command refuses
 `skeleton`, a family or chain id already in the table, and a name whose package or app module folder
-exists. When it fails, the tree is left as it was. That includes a types-only package such as
-`packages/chain-solana`: copy its `family.ts` and specs aside, delete the folder, run the command and
-put them back.
+exists. That includes a types-only package such as `packages/chain-solana`: copy its `family.ts` and
+specs aside, delete the folder, run the command and put them back. When the command fails, the tree is
+left as it was.
 
 The new package's contract tests fail on purpose: once for each adapter, and on the CAIP-2 ids and
 explorer URLs. Nothing checks the native asset's name, symbol and decimals, the signing schemes, the
-`protocol` flags or `finality`, so those pass while still empty. These repo-wide checks also stay red
-until the real values are in:
+`protocol` flags, `finality` (it starts as `instant`) or the `requestTimeouts` (10 s to read, 30 s to
+submit), so set those by hand. These repo-wide checks also stay red until the real values are in:
 
 - `tools/__tests__/bitrise-chains.test.sh`: every CI job lists every chain.
 - `packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`: it needs `sdks`.
