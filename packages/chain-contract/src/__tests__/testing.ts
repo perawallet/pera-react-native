@@ -19,7 +19,10 @@ export {
     PURPOSE_HD_PATHS,
     type TestHdWalk,
 } from './hd-paths'
-export { descriptorContractTests } from './descriptor-contract'
+export {
+    descriptorContractTests,
+    descriptorContractViolations,
+} from './descriptor-contract'
 export {
     capabilityAdapterContractTests,
     capabilityAdapterContractViolations,

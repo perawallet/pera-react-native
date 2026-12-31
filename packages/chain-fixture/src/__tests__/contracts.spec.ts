@@ -20,7 +20,6 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import {
     addressCodecContractTests,
-    descriptorContractTests,
     fixtureCodec,
     fixtureDerivation,
     fixturePlanner,
@@ -33,7 +32,6 @@ import {
     type FixturePayload,
 } from '@perawallet/wallet-core-chain-contract/testing'
 import { FIXTURE_CHAIN_ID, fixtureScope } from '../chain'
-import { fixtureCapabilityDefaults } from '../capability-defaults'
 import { fixtureDescriptor } from '../descriptor'
 
 const SIGNER = `fx${'ab'.repeat(20)}`
@@ -57,8 +55,6 @@ const transaction = (
 
 const payment = (body: string, signer = SIGNER): UnsignedTransaction =>
     transaction({ signer, body } satisfies FixturePayload)
-
-descriptorContractTests(fixtureDescriptor, fixtureCapabilityDefaults)
 
 addressCodecContractTests(() => fixtureCodec, {
     publicKey: new Uint8Array(32).fill(0xab),

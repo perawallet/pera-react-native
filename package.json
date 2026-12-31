@@ -31,6 +31,7 @@
     "test:conformance:evm": "bash tools/dev/generate-config.sh && bash tools/dev/conformance-evm.sh",
     "generate:config": "bash tools/dev/generate-config.sh",
     "generate:chain-registry": "node tools/dev/generate-chain-registry.mjs",
+    "chain:new": "node tools/dev/new-chain-family.mjs",
     "localnet": "bash tools/dev/localnet.sh start",
     "localnet:stop": "bash tools/dev/localnet.sh stop",
     "localnet:reset": "bash tools/dev/localnet.sh reset",

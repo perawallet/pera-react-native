@@ -331,7 +331,7 @@ const importText = (names, from) => {
         : `${block('import {', names, '}')} from ${from}`
 }
 
-const readLicenceHeader = () => {
+export const readLicenceHeader = () => {
     const source = readFileSync(
         join(REPO_ROOT, 'lanekeep/shared/copyright.ts'),
         'utf8',
