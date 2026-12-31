@@ -83,6 +83,8 @@ function addNativeLibPreload(mainApplication) {
   }
 
   const lines = mainApplication.split('\n');
+  // Looked up right before each insert, so the order of the anchors in the
+  // template doesn't matter.
   const lineOf = (anchor) => {
     const index = lines.findIndex((line) => line.trim() === anchor);
     if (index === -1) {
@@ -95,18 +97,18 @@ function addNativeLibPreload(mainApplication) {
   const indentOf = (index) => lines[index].match(/^[ \t]*/)[0];
 
   const host = lineOf(REACT_HOST_ANCHOR);
-  const create = lineOf(CREATE_ANCHOR);
   const hostIndent = indentOf(host);
-
-  // Bottom up, so the earlier index still holds.
-  lines.splice(create, 0, `${indentOf(create)}nativeLibPreload.start()`);
-  lines.splice(host + 1, 0, `${hostIndent}  nativeLibPreload.join()`);
   lines.splice(
     host,
-    0,
+    1,
     ...PRELOAD_PROPERTY.map((line) => `${hostIndent}${line}`),
     '',
+    lines[host],
+    `${hostIndent}  nativeLibPreload.join()`,
   );
+
+  const create = lineOf(CREATE_ANCHOR);
+  lines.splice(create, 0, `${indentOf(create)}nativeLibPreload.start()`);
 
   return lines.join('\n');
 }
