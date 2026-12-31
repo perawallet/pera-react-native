@@ -11,22 +11,15 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { store, discoverChains } = vi.hoisted(() => ({
-    store: { ids: ['first', 'second'] },
-    discoverChains: vi.fn(async (_accountId: string) => []),
-}))
-
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useAccountsStore: {
-        getState: () => ({
-            accounts: store.ids.map(id => ({ id })),
-            discoverChains,
-        }),
-    },
-}))
-
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { discoverOwedChains, oweChainDiscovery } from '../discoverOwedChains'
+
+const store = { ids: ['first', 'second'] }
+const discoverChains = vi.fn(async (_accountId: string) => [])
+const accounts = {
+    listAccounts: () => store.ids.map(id => ({ id }) as WalletAccount),
+    discoverChains,
+}
 
 const never = () => false
 const discovered = () => discoverChains.mock.calls.map(([id]) => id)
@@ -34,15 +27,15 @@ const discovered = () => discoverChains.mock.calls.map(([id]) => id)
 describe('discoverOwedChains', () => {
     beforeEach(async () => {
         store.ids = ['first', 'second']
-        await discoverOwedChains(never)
+        await discoverOwedChains(accounts, never)
         discoverChains.mockClear()
         oweChainDiscovery('first')
         oweChainDiscovery('second')
     })
 
     it('looks once for each account', async () => {
-        await discoverOwedChains(never)
-        await discoverOwedChains(never)
+        await discoverOwedChains(accounts, never)
+        await discoverOwedChains(accounts, never)
 
         expect(discovered()).toEqual(['first', 'second'])
     })
@@ -50,20 +43,23 @@ describe('discoverOwedChains', () => {
     it('keeps what a stop left for the next run', async () => {
         const isStopped = vi.fn(() => true).mockReturnValueOnce(false)
         isStopped.mockReturnValueOnce(false)
-        await discoverOwedChains(isStopped)
+        await discoverOwedChains(accounts, isStopped)
         expect(discovered()).toEqual(['first'])
 
         discoverChains.mockClear()
-        await discoverOwedChains(never)
+        await discoverOwedChains(accounts, never)
 
         expect(discovered()).toEqual(['second'])
     })
 
     it('looks again for the account whose search a stop landed in', async () => {
-        await discoverOwedChains(vi.fn(() => true).mockReturnValueOnce(false))
+        await discoverOwedChains(
+            accounts,
+            vi.fn(() => true).mockReturnValueOnce(false),
+        )
         expect(discovered()).toEqual(['first'])
 
-        await discoverOwedChains(never)
+        await discoverOwedChains(accounts, never)
 
         expect(discovered()).toEqual(['first', 'first', 'second'])
     })
@@ -71,7 +67,7 @@ describe('discoverOwedChains', () => {
     it('forgets an account the wallet no longer holds', async () => {
         store.ids = ['second']
 
-        await discoverOwedChains(never)
+        await discoverOwedChains(accounts, never)
 
         expect(discovered()).toEqual(['second'])
     })

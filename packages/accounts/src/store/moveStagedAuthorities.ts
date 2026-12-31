@@ -94,7 +94,7 @@ const placeStaged = (
     for (const key of Object.keys(scoped) as ChainScopeKey[]) {
         for (const [address, authority] of Object.entries(scoped[key] ?? {})) {
             if (isUnheld(address)) continue
-            placed[key] = { ...placed[key], [address]: authority }
+            ;(placed[key] ??= {})[address] = authority
         }
     }
     const unplaced: Record<string, string> = {}
@@ -106,7 +106,8 @@ const placeStaged = (
             continue
         }
         const key = toScopeKey(getSelectedScope(chainId))
-        placed[key] = { [address]: authority, ...placed[key] }
+        const slice = (placed[key] ??= {})
+        slice[address] ??= authority
     }
     return { scoped: placed, unscoped: unplaced }
 }

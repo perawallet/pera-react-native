@@ -27,11 +27,8 @@ import {
     registerChainFamilies,
     type ChainFamilies,
 } from '../../__tests__/chainFamilies'
-import {
-    useAccountsStore,
-    withDefaultChains,
-    withSelectedChains,
-} from '../store'
+import { withDefaultChains, withSelectedChains } from '../accountActions'
+import { useAccountsStore } from '../store'
 
 const HD_SEED = 'hd-seed'
 const ETHEREUM_KEY = familyHdKeyId(HD_SEED, 'evm', 0, 0)

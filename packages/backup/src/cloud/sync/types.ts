@@ -333,6 +333,7 @@ export type BackupSyncSources = {
      *  diffs by fingerprint. */
     subscribeSettings: (listener: () => void) => () => void
     importSettings: SettingsImportFn
+    discoverChains: (accountId: string) => Promise<unknown>
 }
 
 /** The backup's own persisted state, which the sync manager reads and writes. */

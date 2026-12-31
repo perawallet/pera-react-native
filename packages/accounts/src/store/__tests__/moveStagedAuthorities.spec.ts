@@ -208,6 +208,35 @@ describe('moveStagedAuthorities', () => {
         expect(persistedState()).not.toHaveProperty('stagedAuthorities')
     })
 
+    it('keeps every entry that shares a network, a scoped one winning, without touching the staged object', async () => {
+        const staged: StagedAuthorities = {
+            scoped: {
+                [toScopeKey(MAINNET)]: {
+                    [addressOf(scoped)]: 'S',
+                    [addressOf(both)]: 'M',
+                },
+            },
+            unscoped: {
+                [addressOf(unscoped)]: 'U',
+                [addressOf(both)]: 'OLD',
+                [addressOf(plain)]: 'P',
+            },
+        }
+        const original = structuredClone(staged)
+        stage(staged)
+
+        await moveStagedAuthorities({ db })
+
+        expect(accounts.map(account => authorityOf(account, MAINNET))).toEqual([
+            'S',
+            'U',
+            'M',
+            'P',
+        ])
+        expect(await getAllAccountChainStateRows({ db })).toHaveLength(4)
+        expect(staged).toEqual(original)
+    })
+
     it('drops the entries no account holds', async () => {
         stage({
             scoped: { [toScopeKey(TESTNET)]: { GONE: 'T' } },

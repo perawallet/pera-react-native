@@ -561,6 +561,9 @@ function buildAppConfig(env) {
       // Startup native-lib load failures report the installer and splits.
       './plugins/withAndroidNativeLibLoadContext',
 
+      // Load the Nitro libraries off the main thread at launch.
+      './plugins/withAndroidNativeLibPreload',
+
       // Custom plugin for Podfile modifications (RCT-Folly fix for webassembly)
       './plugins/withPodfileModifications.js',
 

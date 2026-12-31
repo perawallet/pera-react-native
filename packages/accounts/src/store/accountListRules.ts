@@ -30,7 +30,7 @@ import {
     findAddressHolder,
     hardwareJoinCandidates,
 } from '../credentials'
-import { DuplicateAccountError } from '../errors'
+import { AccountNotFoundError, DuplicateAccountError } from '../errors'
 import { isUnnamed } from '../account-names'
 import { isSameAddress, isWatchAccount } from '../utils'
 
@@ -239,6 +239,26 @@ export const blockingHolder = (
         ? undefined
         : holder
 }
+
+export const findAccountById = (
+    accounts: readonly WalletAccount[],
+    accountId: string,
+): WalletAccount => {
+    const account = accounts.find(a => a.id === accountId)
+    if (!account) throw new AccountNotFoundError(accountId)
+    return account
+}
+
+export const withChainEntry = (
+    accounts: readonly WalletAccount[],
+    accountId: string,
+    additions: AccountChains,
+): WalletAccount[] =>
+    accounts.map(account =>
+        account.id === accountId
+            ? { ...account, chains: { ...account.chains, ...additions } }
+            : account,
+    )
 
 const withoutLocalKey = ({
     address,

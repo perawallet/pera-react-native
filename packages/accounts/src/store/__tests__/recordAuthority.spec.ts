@@ -136,6 +136,15 @@ describe('recordAuthority', () => {
         ])
     })
 
+    it('holds every address recorded on a network in one call', async () => {
+        await recordAuthorities({
+            [toScopeKey(MAINNET)]: { A: 'AUTH', B: 'OTHER' },
+        })
+
+        expect(slicedAuthority('A')).toBe('AUTH')
+        expect(slicedAuthority('B')).toBe('OTHER')
+    })
+
     it('resolves when the row cannot be written, and keeps the slice for the session', async () => {
         isWriteFailing = true
 

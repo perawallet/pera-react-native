@@ -46,7 +46,7 @@ const {
     mockSyncBackup: vi.fn(),
     mockPullBackupDeltas: vi.fn(),
     mockDiscoverOwedChains: vi.fn(
-        async (_isStopped: () => boolean) => undefined,
+        async (_accounts: unknown, _isStopped: () => boolean) => undefined,
     ),
     mockFetchManifestOrNull: vi.fn(),
     mockDeleteFromBackup: vi.fn(({ state }: { state: unknown }) => ({
@@ -290,6 +290,7 @@ const makeSources = (): BackupSyncSources => ({
         }
     },
     importSettings: vi.fn(),
+    discoverChains: vi.fn(async () => []),
 })
 
 const makeDeps = () => ({
@@ -646,14 +647,16 @@ describe('BackupSyncManager', () => {
         })
 
         it('looks for the chains an earlier stop left out on the next start, even when the sync fails', async () => {
-            const mgr = new BackupSyncManager(makeDeps())
+            const deps = makeDeps()
+            const mgr = new BackupSyncManager(deps)
             mockSyncBackup.mockRejectedValueOnce(new Error('offline'))
             mockDiscoverOwedChains.mockClear()
 
             await mgr.start()
 
             expect(mockDiscoverOwedChains).toHaveBeenCalledOnce()
-            const [isStopped] = mockDiscoverOwedChains.mock.calls[0]
+            const [accounts, isStopped] = mockDiscoverOwedChains.mock.calls[0]
+            expect(accounts).toBe(deps.sources)
             expect(isStopped()).toBe(false)
             mgr.stop()
             expect(isStopped()).toBe(true)
