@@ -32,6 +32,9 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
+    checkSendAmount,
+    offeredMaxAmount,
+    reservedSendFee,
     useSendFeeQuery,
     useSpendableBalanceQuery,
     type ChainNotice,
@@ -227,7 +230,10 @@ export const useInputScreen = () => {
         assetId: isFeeReserved ? selectedAssetId : undefined,
         feePresetId,
     })
-    const reservedFee = isFeeReserved ? maxFeeAmount : ZERO
+    const reservedFee = reservedSendFee({
+        isNativeAsset: isFeeReserved,
+        maxFeeAmount,
+    })
     const { hasInternet } = useNetworkStatus()
     // Offline the fee read pauses without an error; it counts as failed so
     // Next and MAX still answer with the reason and a retry.
@@ -294,37 +300,6 @@ export const useInputScreen = () => {
     const { data: spendable, isPending: isSpendablePending } =
         useSpendableBalanceQuery(spendableInput)
 
-    const totalBalance = useMemo(
-        () =>
-            asset && spendable
-                ? toWholeUnits(spendable.balance, asset)
-                : new Decimal(0),
-        [asset, spendable],
-    )
-
-    const maxAmount = useMemo(
-        () =>
-            asset && spendable
-                ? toWholeUnits(spendable.max, asset)
-                : new Decimal(0),
-        [asset, spendable],
-    )
-
-    const emptyAccount = spendable?.emptyAccount
-    const reserveNotice = spendable?.reserveNotice
-    const closeAmount = useMemo(
-        () =>
-            emptyAccount
-                ? toWholeUnits(emptyAccount.amount, nativeAsset)
-                : new Decimal(0),
-        [emptyAccount, nativeAsset],
-    )
-
-    // When the chain can release the reserve (by closing, or by asking first),
-    // MAX offers the whole balance and Next explains the reserve.
-    const isReserveReleasable =
-        !!emptyAccount || (!!reserveNotice && !reserveNotice.isFirm)
-
     // Until the fee is known the spendable balance holds nothing back for it,
     // so MAX would offer an amount the send can't pay for.
     const isMaxReady = reservedFee !== undefined && !isSpendablePending
@@ -348,16 +323,15 @@ export const useInputScreen = () => {
             reportFeeFailure()
             return
         }
-        if (!isMaxReady) return
-        setExactAmount(isReserveReleasable ? totalBalance : maxAmount)
+        if (!isMaxReady || !asset || !spendable) return
+        setExactAmount(offeredMaxAmount({ asset, spendable }))
         setIsMaxApplied(true)
     }, [
         isFeeFailed,
         reportFeeFailure,
         isMaxReady,
-        isReserveReleasable,
-        maxAmount,
-        totalBalance,
+        asset,
+        spendable,
         setExactAmount,
     ])
 
@@ -424,37 +398,41 @@ export const useInputScreen = () => {
         [requestBottomSheet, t, translateParagraphs, styles.confirmMessage],
     )
 
-    const confirmCloseAccount = useCallback(() => {
-        setIsCloseAccount(true)
-        setIsMaxAmount(false)
-        setAmount(closeAmount)
-        setExactAmount(closeAmount)
-        proceedToDestination()
-    }, [
-        closeAmount,
-        proceedToDestination,
-        setAmount,
-        setIsCloseAccount,
-        setIsMaxAmount,
-        setExactAmount,
-    ])
+    const confirmCloseAccount = useCallback(
+        (closeAmount: Decimal) => {
+            setIsCloseAccount(true)
+            setIsMaxAmount(false)
+            setAmount(closeAmount)
+            setExactAmount(closeAmount)
+            proceedToDestination()
+        },
+        [
+            proceedToDestination,
+            setAmount,
+            setIsCloseAccount,
+            setIsMaxAmount,
+            setExactAmount,
+        ],
+    )
 
     // Resets the close flag too: coming back from a confirmed close and
     // picking the reserve path would otherwise still send a close-out.
-    const continuePastMax = useCallback(() => {
-        setIsCloseAccount(false)
-        setIsMaxAmount(false)
-        setAmount(maxAmount)
-        setExactAmount(maxAmount)
-        proceedToDestination()
-    }, [
-        maxAmount,
-        proceedToDestination,
-        setAmount,
-        setIsCloseAccount,
-        setIsMaxAmount,
-        setExactAmount,
-    ])
+    const continuePastMax = useCallback(
+        (maxAmount: Decimal) => {
+            setIsCloseAccount(false)
+            setIsMaxAmount(false)
+            setAmount(maxAmount)
+            setExactAmount(maxAmount)
+            proceedToDestination()
+        },
+        [
+            proceedToDestination,
+            setAmount,
+            setIsCloseAccount,
+            setIsMaxAmount,
+            setExactAmount,
+        ],
+    )
 
     const showExceedsBalance = useCallback(() => {
         haptics.error()
@@ -472,74 +450,68 @@ export const useInputScreen = () => {
             reportFeeFailure()
             return
         }
-        if (!canCheckAmount) return
+        if (!canCheckAmount || !asset || !spendable) return
 
-        const amountValue =
-            exactAmountRef.current ?? (value ? new Decimal(value) : null)
-        // Zero-amount ALGO payments are valid on-chain (used for notes and
-        // sync pings). Zero stays rejected for ASAs, where the destination
-        // router could misroute a 0 send into the Express/ARC-59 opt-in
-        // flows that cost the sender real ALGO.
-        const isZeroAllowed = isNativeAssetId(selectedAssetId)
-        if (
-            !amountValue ||
-            amountValue.lt(0) ||
-            (!isZeroAllowed && amountValue.isZero())
-        ) {
-            errorToast(
-                t('send_funds.input.error_title'),
-                t('send_funds.input.error_body', { min: 0 }),
-                {
-                    notifier: bottomSheetNotifier.current ?? undefined,
-                },
-            )
-            return
-        }
+        const check = checkSendAmount({
+            amount:
+                exactAmountRef.current ?? (value ? new Decimal(value) : null),
+            isNativeAsset: isNativeAssetId(selectedAssetId),
+            asset,
+            nativeAsset,
+            spendable,
+        })
 
-        if (amountValue.gt(totalBalance)) {
-            showExceedsBalance()
-            return
-        }
-
-        if (amountValue.gt(maxAmount)) {
-            if (emptyAccount) {
-                const choice = await requestCloseAccountChoice(
-                    emptyAccount.notice,
+        switch (check.kind) {
+            case 'invalid': {
+                errorToast(
+                    t('send_funds.input.error_title'),
+                    t('send_funds.input.error_body', { min: 0 }),
+                    {
+                        notifier: bottomSheetNotifier.current ?? undefined,
+                    },
                 )
-                if (choice === 'close') {
-                    confirmCloseAccount()
-                } else if (choice === 'keepOpen') {
-                    continuePastMax()
-                }
-            } else if (reserveNotice) {
-                const confirmed = await requestReserveConfirm(reserveNotice)
-                if (confirmed) {
-                    continuePastMax()
-                }
-            } else {
-                showExceedsBalance()
+                return
             }
-            return
+            case 'exceeds-balance': {
+                showExceedsBalance()
+                return
+            }
+            case 'close-account': {
+                const choice = await requestCloseAccountChoice(check.notice)
+                if (choice === 'close') {
+                    confirmCloseAccount(check.closeAmount)
+                } else if (choice === 'keepOpen') {
+                    continuePastMax(check.keepOpenAmount)
+                }
+                return
+            }
+            case 'above-reserve': {
+                const confirmed = await requestReserveConfirm(check.notice)
+                if (confirmed) {
+                    continuePastMax(check.maxAmount)
+                }
+                return
+            }
+            case 'valid': {
+                setIsCloseAccount(false)
+                setIsMaxAmount(isMaxApplied)
+                setAmount(check.amount)
+                proceedToDestination()
+            }
         }
-
-        setIsCloseAccount(false)
-        setIsMaxAmount(isMaxApplied)
-        setAmount(amountValue)
-        proceedToDestination()
     }, [
         isFeeFailed,
         reportFeeFailure,
         canCheckAmount,
+        asset,
+        spendable,
+        nativeAsset,
         isNativeAssetId,
         value,
         selectedAssetId,
-        maxAmount,
-        totalBalance,
         proceedToDestination,
         errorToast,
         t,
-        emptyAccount,
-        reserveNotice,
         isMaxApplied,
         setIsCloseAccount,
         setIsMaxAmount,
@@ -704,7 +676,5 @@ export const useInputScreen = () => {
         canAddNote,
         //exposed for testing only
         setCryptoValue: setValueAndRef,
-        totalBalance,
-        maxAmount,
     }
 }

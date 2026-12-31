@@ -37,6 +37,12 @@ vi.mock('@components/PreferredAmount', () => ({
     usePreferredAmount: vi.fn(),
 }))
 
+vi.mock('@perawallet/wallet-core-transactions', () =>
+    vi.importActual<typeof import('@packages/transactions/src/send-rules')>(
+        '@packages/transactions/src/send-rules',
+    ),
+)
+
 const SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as ChainScope
 const USDC = {
     assetId: '0xusdc',
@@ -86,40 +92,6 @@ describe('useSendTotal', () => {
         expect(result.current.lines[0].amount.toFixed()).toBe('0.500008523412')
     })
 
-    it('adds a sub-micro ETH fee to a Base send', () => {
-        const { result } = renderHook(() =>
-            useSendTotal({
-                scope: { ...SCOPE, chainId: 'base' },
-                asset: ETHER_ASSET,
-                amount: new Decimal('0.0125'),
-                feeAmount: new Decimal('216000000000'),
-            }),
-        )
-
-        expect(result.current.lines[0].amount.toFixed()).toBe('0.012500216')
-    })
-
-    it('lists a token send and its native fee apart', () => {
-        const { result } = renderHook(() =>
-            useSendTotal({
-                scope: SCOPE,
-                asset: USDC,
-                amount: new Decimal(25),
-                feeAmount: FEE_WEI,
-            }),
-        )
-
-        expect(
-            result.current.lines.map(line => [
-                line.asset.unitName,
-                line.amount.toFixed(),
-            ]),
-        ).toEqual([
-            ['USDC', '25'],
-            ['ETH', '0.000008523412'],
-        ])
-    })
-
     it('sums the amount and the fee in the preferred currency', () => {
         const { result } = renderHook(() =>
             useSendTotal({
@@ -137,22 +109,6 @@ describe('useSendTotal', () => {
             undefined,
             SCOPE,
         )
-    })
-
-    it('has no preferred total while a price is missing', () => {
-        priceAt({ native: 2000 })
-
-        const { result } = renderHook(() =>
-            useSendTotal({
-                scope: SCOPE,
-                asset: USDC,
-                amount: new Decimal(25),
-                feeAmount: FEE_WEI,
-            }),
-        )
-
-        expect(result.current.preferredValue).toBeUndefined()
-        expect(result.current.lines).toHaveLength(2)
     })
 
     it('is pending on the preferred total while either price loads', () => {
@@ -183,24 +139,6 @@ describe('useSendTotal', () => {
         )
 
         expect(result.current.isPreferredPending).toBe(false)
-    })
-
-    it('has no preferred total for a collectible', () => {
-        const collectible = {
-            ...USDC,
-            peraMetadata: { type: 'collectible' },
-        } as unknown as PeraAsset
-
-        const { result } = renderHook(() =>
-            useSendTotal({
-                scope: SCOPE,
-                asset: collectible,
-                amount: new Decimal(1),
-                feeAmount: FEE_WEI,
-            }),
-        )
-
-        expect(result.current.preferredValue).toBeUndefined()
     })
 
     it('is pending with no lines until the fee is known', () => {

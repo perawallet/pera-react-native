@@ -18,7 +18,7 @@ import {
     useState,
     type ComponentType,
 } from 'react'
-import { Decimal } from 'decimal.js'
+import type { Decimal } from 'decimal.js'
 import {
     chainAccountOf,
     useAccountAssetBalanceQuery,
@@ -55,6 +55,9 @@ import {
     getChainDescriptor,
 } from '@perawallet/wallet-core-chain-shared'
 import {
+    resizeMaxAmount,
+    sendFeeChecksFor,
+    sendFeeCoverageOf,
     sendFlowChainAdapters,
     useRecipientWarningQuery,
     useSendFeeQuery,
@@ -179,15 +182,12 @@ export const useTransactionConfirmationScreen =
         const isFocused = useIsFocused()
         const nativeAsset = useNativeAsset(scope)
         const isNativeAssetId = useIsNativeAssetId(scope)
-        // With a send-flow adapter the amount step already sizes a native send
-        // against its reserve, but holds nothing back for an asset send's fee.
-        const isFeeCoverageChecked =
-            !sendFlowChainAdapters.has(scope.chainId) ||
-            !isNativeAssetId(selectedAssetId)
-        const isMaxNativeSend =
-            isMaxAmount &&
-            isFeeCoverageChecked &&
-            isNativeAssetId(selectedAssetId)
+        const isNativeSend = isNativeAssetId(selectedAssetId)
+        const { isFeeCoverageChecked, isMaxResized } = sendFeeChecksFor({
+            hasSendFlow: sendFlowChainAdapters.has(scope.chainId),
+            isNativeAsset: isNativeSend,
+            isMaxAmount,
+        })
         const {
             feeAmount,
             maxFeeAmount,
@@ -234,23 +234,17 @@ export const useTransactionConfirmationScreen =
         // The amount step sized MAX at the stored preset; the review re-sizes it to the one picked
         // here, so switching never leaves a shortfall or extra unspent fee. The fee is priced at
         // the stored amount, which only changes on Confirm, so re-sizing never re-keys the quote.
-        const reviewedAmount = useMemo(() => {
-            if (
-                !isMaxNativeSend ||
-                !asset ||
-                !nativeSpendable ||
-                !maxFeeAmount
-            ) {
-                return amount
-            }
-            return toWholeUnits(
-                Decimal.max(
-                    nativeSpendable.max.minus(maxFeeAmount),
-                    ZERO_DECIMAL,
-                ),
-                asset,
-            )
-        }, [isMaxNativeSend, asset, nativeSpendable, maxFeeAmount, amount])
+        const reviewedAmount = useMemo(
+            () =>
+                resizeMaxAmount({
+                    amount,
+                    isMaxResized,
+                    asset,
+                    nativeMax: nativeSpendable?.max,
+                    maxFeeAmount,
+                }),
+            [amount, isMaxResized, asset, nativeSpendable, maxFeeAmount],
+        )
         const baseUnitAmount = useMemo(
             () =>
                 reviewedAmount && asset
@@ -335,30 +329,31 @@ export const useTransactionConfirmationScreen =
 
         const networkName = chainDisplayNameOf(scope.chainId) ?? scope.chainId
 
-        // A node refuses a send its native balance can't cover at the selected
-        // preset's worst-case fee, so check that before signing.
+        const feeCoverage = useMemo(
+            () =>
+                sendFeeCoverageOf({
+                    isFeeCoverageChecked,
+                    isMaxResized,
+                    isNativeAsset: isNativeSend,
+                    amountBaseUnits: baseUnitAmount,
+                    nativeMax: nativeSpendable?.max,
+                    maxFeeAmount,
+                }),
+            [
+                isFeeCoverageChecked,
+                isMaxResized,
+                isNativeSend,
+                baseUnitAmount,
+                nativeSpendable,
+                maxFeeAmount,
+            ],
+        )
+
         const feeShortfall = useMemo(() => {
-            if (
-                !isFeeCoverageChecked ||
-                !maxFeeAmount ||
-                !nativeSpendable ||
-                !baseUnitAmount ||
-                !selectedAssetId
-            ) {
-                return undefined
-            }
-            const isNativeSend = isNativeAssetId(selectedAssetId)
-            const nativeNeeded = isNativeSend
-                ? baseUnitAmount.plus(maxFeeAmount)
-                : maxFeeAmount
-            // A MAX that re-sizes to nothing leaves the whole balance for the fee, which
-            // `max < amount + fee` doesn't catch: sending zero would only burn the fee.
-            const isEmptyMax = isMaxNativeSend && baseUnitAmount.isZero()
-            if (!isEmptyMax && !nativeSpendable.max.lt(nativeNeeded)) {
-                return undefined
-            }
+            if (feeCoverage.kind !== 'shortfall') return undefined
+
             const unitName = nativeAsset.unitName ?? ''
-            const maxFee = toWholeUnits(maxFeeAmount, nativeAsset)
+            const maxFee = toWholeUnits(feeCoverage.maxFeeAmount, nativeAsset)
             const { precision, minPrecision } = resolvePrecision(
                 'significant',
                 nativeAsset.decimals,
@@ -398,23 +393,16 @@ export const useTransactionConfirmationScreen =
                       ),
             }
         }, [
-            isFeeCoverageChecked,
-            maxFeeAmount,
+            feeCoverage,
             canChooseFeePreset,
-            nativeSpendable,
-            baseUnitAmount,
-            isMaxNativeSend,
-            selectedAssetId,
-            isNativeAssetId,
+            isNativeSend,
             nativeAsset,
             networkName,
             t,
             currentLanguage,
         ])
 
-        const isFeeCoveragePending =
-            !maxFeeAmount ||
-            (isFeeCoverageChecked && (!nativeSpendable || !baseUnitAmount))
+        const isFeeCoveragePending = feeCoverage.kind === 'pending'
 
         const { hasInternet } = useNetworkStatus()
         // Offline the fee read pauses without an error; with no fee held it
@@ -515,7 +503,7 @@ export const useTransactionConfirmationScreen =
                 return
             }
 
-            if (isMaxNativeSend) setAmount(reviewedAmount)
+            if (isMaxResized) setAmount(reviewedAmount)
             setConfirmedMaxFee(maxFeeAmount)
             navigation.navigate('TransactionProcessing')
         }

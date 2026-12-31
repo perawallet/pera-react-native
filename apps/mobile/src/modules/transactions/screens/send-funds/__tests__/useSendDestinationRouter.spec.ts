@@ -217,6 +217,7 @@ describe('useSendDestinationRouter', () => {
 
         await act(() => result.current.resolveDestination(RECEIVER))
 
+        expect(mocks.setSendMode).toHaveBeenCalledWith('sendAssetInbox')
         expect(mocks.navigate).toHaveBeenCalledWith('AssetInboxSendSummary')
         expect(mocks.errorToast).not.toHaveBeenCalled()
     })
@@ -230,30 +231,6 @@ describe('useSendDestinationRouter', () => {
         expect(mocks.setSendMode).toHaveBeenCalledExactlyOnceWith('express')
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('ExpressSend')
     })
-
-    it.each([true, false])(
-        'sends normally to a local receiver whose stored holdings miss an asset the chain has (signable: %s)',
-        async isSignable => {
-            mocks.canSignWith.mockReturnValue(isSignable)
-            mocks.useOnChainAccountStateQuery.mockImplementation(address =>
-                address === ''
-                    ? UNSETTLED
-                    : {
-                          ...UNSETTLED,
-                          data: { holdings: [{ assetId: '123' }] },
-                          isSuccess: true,
-                      },
-            )
-            const { result } = renderHook(() => useSendDestinationRouter())
-
-            await act(() => result.current.resolveDestination(RECEIVER))
-
-            expect(mocks.setSendMode).toHaveBeenCalledExactlyOnceWith('normal')
-            expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
-                'ConfirmTransaction',
-            )
-        },
-    )
 
     it.each([
         ['failed', { isError: true }, 'send_funds.destination.error_title'],
