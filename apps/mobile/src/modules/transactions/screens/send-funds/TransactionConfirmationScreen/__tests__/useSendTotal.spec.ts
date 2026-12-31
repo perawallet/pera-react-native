@@ -37,6 +37,12 @@ vi.mock('@components/PreferredAmount', () => ({
     usePreferredAmount: vi.fn(),
 }))
 
+vi.mock('@perawallet/wallet-core-transactions', () =>
+    vi.importActual<typeof import('@packages/transactions/src/send-rules')>(
+        '@packages/transactions/src/send-rules',
+    ),
+)
+
 const SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as ChainScope
 const USDC = {
     assetId: '0xusdc',

@@ -266,6 +266,9 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
     const { useMinFeeForSender } =
         await import('@perawallet/wallet-core-signing')
     return {
+        ...(await vi.importActual<
+            typeof import('@packages/transactions/src/send-rules')
+        >('@packages/transactions/src/send-rules')),
         useRecipientWarningQuery: vi.fn(),
         sendFlowChainAdapters: { has: vi.fn(() => true) },
         useSpendableBalanceQuery: vi.fn(() => ({

@@ -22,6 +22,8 @@ import { Decimal } from 'decimal.js'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import {
+    assetInboxSendCost,
+    canCoverAssetInboxSend,
     useAssetInboxSendSummaryQuery,
     useSpendableBalanceQuery,
     type AssetInboxSendSummary,
@@ -185,16 +187,12 @@ export const useAssetInboxSendSummaryScreen =
         useEffect(() => {
             if (!summary || !spendable) return
 
-            // Gate on what the group actually pays, not any other fee the
-            // backend quotes.
-            const required = new Decimal(
-                (summary.fundingAmount + summary.networkFee).toString(),
-            )
-
-            if (spendable.max.lt(required)) {
+            if (
+                !canCoverAssetInboxSend({ summary, nativeMax: spendable.max })
+            ) {
                 navigation.replace('InsufficientBalance', {
                     requiredBalanceLabel: formatAssetAmount(
-                        required,
+                        assetInboxSendCost(summary),
                         nativeAsset,
                     ),
                 })
@@ -202,10 +200,7 @@ export const useAssetInboxSendSummaryScreen =
         }, [summary, spendable, navigation, nativeAsset])
 
         const fee = summary
-            ? toWholeUnits(
-                  summary.fundingAmount + summary.networkFee,
-                  nativeAsset,
-              )
+            ? toWholeUnits(assetInboxSendCost(summary), nativeAsset)
             : null
 
         const [isProcessing, setIsProcessing] = useState(false)
@@ -227,9 +222,7 @@ export const useAssetInboxSendSummaryScreen =
                 !spendable ||
                 !senderAddress ||
                 amountBaseUnits === undefined ||
-                spendable.max.lt(
-                    (summary.fundingAmount + summary.networkFee).toString(),
-                )
+                !canCoverAssetInboxSend({ summary, nativeMax: spendable.max })
             ) {
                 return
             }
