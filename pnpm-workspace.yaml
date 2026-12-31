@@ -250,6 +250,12 @@ minimumReleaseAgeExclude:
   # identical to the 1.5.0 tag. Pinned to the version so it stops applying once
   # 1.5.0 clears the gate on its own.
   - node-forge@1.5.0
+  # The minimatch 11 audit floor (see the overrides) and the matcher it needs.
+  # Same sole maintainer (isaacs) and SLSA provenance as 11.0.13 and 1.1.9, and
+  # only `prepare` scripts, which a registry install never runs. Pinned to the
+  # versions so they stop applying once both clear the gate on their own.
+  - minimatch@11.0.23
+  - '@isaacs/nonrecursive-glob-match@1.1.11'
 
 onlyBuiltDependencies:
   - '@firebase/util'
@@ -584,8 +590,10 @@ overrides:
   # root; @expo/fingerprint only builds Minimatch objects, and our fingerprint is
   # the same under 10 and 11. Drop each once its package moves on its own.
   babel-plugin-module-resolver>glob: 14.0.6
-  '@expo/fingerprint>minimatch': 11.0.13
-  glob@14>minimatch: 11.0.13
+  # 11.0.23 is the floor for GHSA-x3pc-7mcg-p4r2 and GHSA-69rp-mmxg-f33g (memory
+  # exhaustion through the pattern cache).
+  '@expo/fingerprint>minimatch': 11.0.23
+  glob@14>minimatch: 11.0.23
   happy-dom@>=19.0.0 <20.0.2: '>=20.0.2'
   # The 4.x consumers already resolve to 5.x through this open range; the floor
   # names the patched 5.x so a stale lock entry cannot hold them below it.
@@ -647,8 +655,11 @@ overrides:
   # faye-websocket client, which never uses the draft-75/76 paths 0.8.0 turns
   # off by default; pinned to the lowest version that clears all.
   websocket-driver@<0.8.3: 0.8.3
-  ws@>=7.0.0 <7.5.14: 7.5.14
-  ws@>=8.0.0 <8.23.0: '>=8.23.0'
+  # GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and
+  # GHSA-25qv-j4h4-x525 (DoS while parsing or decompressing frames), the last two
+  # patched in 7.5.16 and 8.23.4.
+  ws@>=7.0.0 <7.5.16: 7.5.16
+  ws@>=8.0.0 <8.23.4: '>=8.23.4'
   yaml@2: 2.8.3
   # GHSA-mrhx-c7xc-m3w5 floor for every 4.x copy, so that advisory's audit
   # ignore can only ever cover the unpatchable 3.x line.
