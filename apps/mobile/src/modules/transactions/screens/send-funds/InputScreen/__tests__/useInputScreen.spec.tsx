@@ -656,6 +656,24 @@ describe('useInputScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('SelectDestination')
     })
 
+    it('blocks a zero amount for ASA sends', async () => {
+        mockSendFundsState.selectedAssetId = '1'
+
+        const { result } = renderHook(() => useInputScreen())
+        act(() => {
+            result.current.setCryptoValue('0')
+        })
+        await act(async () => {
+            await result.current.handleNext()
+        })
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.any(String),
+            expect.anything(),
+        )
+        expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
     it('shows toast when value exceeds total balance', async () => {
         const { result } = renderHook(() => useInputScreen())
         act(() => {
