@@ -14,7 +14,6 @@ import { readFileSync } from 'fs'
 import { createRequire } from 'module'
 import path from 'path'
 import { describe, expect, it, vi } from 'vitest'
-import metroConfig from '../metro.config'
 import {
     asyncStorageUnavailable,
     createAsyncStorage,
@@ -28,6 +27,7 @@ const STUB_PATH = path.resolve(__dirname, '../metro-shims/async-storage.ts')
 type Resolution = { type: string; filePath: string }
 
 type ResolverContext = {
+    originModulePath?: string
     resolveRequest: (
         context: ResolverContext,
         moduleName: string,
@@ -40,6 +40,17 @@ type Resolver = (
     moduleName: string,
     platform: string | null,
 ) => Resolution
+
+// metro.config.js reads the baked chain list as it loads. It's pinned so a local
+// .env that lists EVM chains can't change which SDKs are left out.
+const buildGates = createRequire(import.meta.url)('../metro-build-gates') as {
+    readBakedChainIds: () => string[]
+}
+const bakedChainIds = vi
+    .spyOn(buildGates, 'readBakedChainIds')
+    .mockReturnValue(['algorand'])
+const { default: metroConfig } = await import('../metro.config')
+bakedChainIds.mockRestore()
 
 // metro.config.js is untyped JS; the resolver is reached the way Metro reaches
 // it, through the exported config.
@@ -254,6 +265,23 @@ describe('metro resolver: viem', () => {
 
         expect(resolveRequest(context, 'viem-extra', 'ios')).toBe(FELL_THROUGH)
     })
+})
+
+describe('metro resolver: SDKs of left-out chain families', () => {
+    it('fails the web bundle on an import of one', () => {
+        expect(() => resolveRequest(makeContext(), 'viem', 'web')).toThrow(
+            'CHAINS lists no chain of the family that owns viem',
+        )
+    })
+
+    it.each(['ios', 'android'])(
+        'resolves it on %s, where the stubs keep it out',
+        platform => {
+            expect(resolveRequest(makeContext(), 'viem', platform)).toBe(
+                FELL_THROUGH,
+            )
+        },
+    )
 })
 
 describe('AsyncStorage stub', () => {

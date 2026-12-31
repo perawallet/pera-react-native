@@ -12,19 +12,16 @@
 
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
+import { installPageProviders } from '../inject-main'
+import { pageProvider as pera } from '../providers/pera'
 
-// A build that serves no EVM chain, as scripts/build.mjs bakes it.
-vi.hoisted(() => {
-    ;(globalThis as { __PERA_SERVES_EVM__?: boolean }).__PERA_SERVES_EVM__ =
-        false
-})
-
-describe('inject-main in a build without EVM chains', () => {
-    it('offers EVM dApps nothing, and still installs window.pera', async () => {
+// What the generated entry passes in a build whose families declare only this one.
+describe('inject-main with one page provider', () => {
+    it('offers EVM dApps nothing, and still installs window.pera', () => {
         const announced = vi.fn()
         window.addEventListener('eip6963:announceProvider', announced)
 
-        await import('../inject-main')
+        installPageProviders({ pera })
         window.dispatchEvent(new Event('eip6963:requestProvider'))
 
         expect('ethereum' in window).toBe(false)

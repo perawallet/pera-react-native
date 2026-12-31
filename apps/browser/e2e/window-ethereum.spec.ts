@@ -46,7 +46,6 @@ import {
     serveFakeEvmNode,
     type FakeEvmNode,
 } from './fixtures/fake-evm-node.mjs'
-import { EVM_PROVIDER_MARKER } from '../scripts/bundle-content.mjs'
 import { skipPasskeyUnlockStep } from './passkey-unlock-step'
 
 const dist = path.resolve(
@@ -55,12 +54,6 @@ const dist = path.resolve(
 )
 
 const PAGE = '<!doctype html><html><body>dapp</body></html>'
-
-// The same test scripts/build.mjs asserts against CHAINS.
-const servesEvm = readFileSync(
-    path.join(dist, 'content-inject-main.js'),
-    'utf8',
-).includes(EVM_PROVIDER_MARKER)
 
 // Every EVM RPC URL the bundle baked, from the esbuild surfaces and the
 // exported UI chunks alike (the offscreen document runs the latter).
@@ -112,14 +105,6 @@ test.beforeAll(async () => {
                 'Rebuild with: pnpm --filter browser bundle:e2e',
         )
     }
-    if (!servesEvm) {
-        throw new Error(
-            'dist serves no EVM chain, so the window.ethereum specs cannot run. ' +
-                'Rebuild with: pnpm --filter browser bundle:e2e ' +
-                '(a CHAINS in the repo-root .env overrides the one it sets)',
-        )
-    }
-
     context = await chromium.launchPersistentContext('', {
         channel: 'chromium',
         args: [
@@ -127,6 +112,22 @@ test.beforeAll(async () => {
             `--load-extension=${dist}`,
         ],
     })
+
+    const probe = await context.newPage()
+    await probe.goto(dappOrigin)
+    await probe
+        .waitForFunction(() => 'ethereum' in window, undefined, {
+            timeout: 10_000,
+        })
+        .catch((cause: unknown) => {
+            throw new Error(
+                'dist serves no EVM chain, so the window.ethereum specs cannot run. ' +
+                    'Rebuild with: pnpm --filter browser bundle:e2e ' +
+                    '(a CHAINS in the repo-root .env overrides the one it sets)',
+                { cause },
+            )
+        })
+    await probe.close()
 })
 
 test.afterAll(async () => {

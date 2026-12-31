@@ -56,7 +56,7 @@ const ALLOWED: readonly Allowed[] = [
         reason: "Checks a site's stored chain against whichever chain the caller passes, never a named chain.",
     },
     {
-        file: 'apps/browser/src/content/eip1193-main.ts',
+        file: 'apps/browser/src/content/providers/eip1193.ts',
         text: 'method === EIP1193_METHOD.chainId',
         reason: 'Matches the eth_chainId method name, not a ChainId.',
     },

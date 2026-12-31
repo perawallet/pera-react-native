@@ -47,6 +47,7 @@ refuse the override. `window-ethereum.spec.ts` fails on a dist without an EVM
 chain: a plain `bundle`, or a `CHAINS` in the repo-root `.env`, which
 `generate-config.sh` lets override the one `bundle:e2e` sets.
 
-A build without EVM chains is checked by `scripts/build.mjs` instead: it
+A build without EVM chains is checked by `scripts/build.mjs` instead: it fails
+when a left-out family's SDK or page provider reaches a bundle, so such a build
 carries no viem and no `window.ethereum` provider in `content-inject-main.js`.
 CI builds one as the `no-evm` entry of the extension e2e job.

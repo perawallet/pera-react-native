@@ -23,7 +23,7 @@ const {
     DEVELOPER_GALLERY_MODULES,
     E2E_FIXTURE_MODULES,
     assertNotTestOnly,
-    isChainPackageIncluded,
+    assertSdkIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
     isUpgradeCheckBuild,
@@ -34,7 +34,7 @@ const {
     toStubMap,
 } = buildGates;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { CHAIN_PACKAGES } = require('../../tools/dev/chain-packages.cjs');
+const { CHAIN_PACKAGES, isChainPackageIncluded, leftOutSdks } = require('../../tools/dev/chain-packages.cjs');
 
 // Find the monorepo root (2 levels up from apps/mobile)
 const projectRoot = __dirname;
@@ -245,6 +245,8 @@ for (const chainPackage of CHAIN_PACKAGES.filter(p => p.isBuildGated)) {
         `[metro] ${chainPackage.package}: ${isChainPackageIncluded(chainPackage, bakedChainIds ?? []) ? 'included' : 'stubbed'} (chainIds=${bakedChainIds?.join(',') ?? 'unset'})`,
     );
 }
+
+const absentSdks = leftOutSdks(bakedChainIds ?? []);
 
 // Keyed on its own opt-in flag rather than the channel: staging builds go to
 // testers, and a deeplink that rewrites wallet state must not ride along.
@@ -615,6 +617,11 @@ const customResolveRequest = (context, moduleName, platform) => {
 // is a path the swap would otherwise miss, and several of them (the alias
 // branch in particular) re-enter Metro's own resolver, not this one.
 const resolveRequest = (context, moduleName, platform) => {
+    // Web only: the extension ships this bundle, and the stubs below keep a
+    // left-out family's library out of the native ones.
+    if (platform === 'web') {
+        assertSdkIncluded(moduleName, context.originModulePath, absentSdks);
+    }
     const resolved = customResolveRequest(context, moduleName, platform);
     if (resolved?.type !== 'sourceFile') return resolved;
     assertNotTestOnly(resolved.filePath);

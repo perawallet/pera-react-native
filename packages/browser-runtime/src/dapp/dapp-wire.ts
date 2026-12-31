@@ -42,9 +42,12 @@ export type DappPageRequestMessage = {
     /** `navigator.userActivation.isActive` as read by the ISOLATED relay; the page cannot forge that world's view. */
     hasUserActivation: boolean
 }
+const REFUSAL_REASONS = ['unauthorized', 'invalidParams'] as const
+/** Why the service worker refused a request; each page provider maps it to its own code. */
+export type DappRefusalReason = (typeof REFUSAL_REASONS)[number]
 export type DappPageRequestAck =
     | { ok: true }
-    | { ok: false; response: JsonRpcResponse }
+    | { ok: false; reason: DappRefusalReason; message: string }
 export type DappPageResponseMessage = {
     scope: typeof DAPP_PAGE_RESPONSE_SCOPE
     provider: DappProvider
@@ -92,7 +95,9 @@ export const isDappPageRequestAck = (
 ): value is DappPageRequestAck =>
     isRecord(value) &&
     (value.ok === true ||
-        (value.ok === false && isJsonRpcResponse(value.response)))
+        (value.ok === false &&
+            (REFUSAL_REASONS as readonly unknown[]).includes(value.reason) &&
+            typeof value.message === 'string'))
 
 /** Delivery receipt shared by every chrome.runtime hop in this transport. */
 export const isDappAck = (value: unknown): value is { ok: true } =>

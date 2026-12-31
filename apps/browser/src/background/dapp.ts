@@ -20,12 +20,11 @@ import {
     sendDappHostRequest,
     type DappPageRequestAck,
     type DappPageResponseMessage,
+    type DappRefusalReason,
 } from '@perawallet/wallet-core-browser-runtime'
 import {
-    EIP1193_ERROR_CODE,
     JsonRpcErrorCode,
     jsonRpcError,
-    type DappProvider,
 } from '@perawallet/wallet-core-dapp/wire'
 import { isWithinDappPayloadBounds } from '@perawallet/wallet-core-dapp/bounds'
 import { logger } from '@perawallet/wallet-core-shared'
@@ -52,23 +51,6 @@ const deliverToTab = (
         },
     )
 
-// Each page provider answers in its own error vocabulary.
-const ERROR_CODES: Record<
-    DappProvider,
-    { unauthorized: number; invalidParams: number; internal: number }
-> = {
-    pera: {
-        unauthorized: JsonRpcErrorCode.Unauthorized,
-        invalidParams: JsonRpcErrorCode.InvalidParams,
-        internal: JsonRpcErrorCode.InternalError,
-    },
-    eip1193: {
-        unauthorized: EIP1193_ERROR_CODE.unauthorized,
-        invalidParams: EIP1193_ERROR_CODE.invalidParams,
-        internal: EIP1193_ERROR_CODE.internal,
-    },
-}
-
 // No `tabs` permission, so URLs are stripped from query results.
 const broadcastToTabs = (
     chromeLike: typeof chrome,
@@ -87,58 +69,60 @@ const broadcastToTabs = (
         )
 
 /**
- * Trust boundary for window.pera. Origin is the browser-stamped `sender.origin`,
- * never a message field, and the request is bounded before it is forwarded or
- * parked anywhere. The ack is immediate; the answer arrives later on
- * DAPP_PAGE_RESPONSE_SCOPE, so an evicted worker never strands a held callback.
+ * Trust boundary for the page providers. Origin is the browser-stamped
+ * `sender.origin`, never a message field, and the request is bounded before it
+ * is forwarded or parked anywhere. The ack is immediate; the answer arrives later
+ * on DAPP_PAGE_RESPONSE_SCOPE, so an evicted worker never strands a held
+ * callback.
  */
 export const installDappPageRequestRoute = ({
+    providerIds,
     chromeLike = chrome,
     ensureOffscreenDocumentLike = ensureOffscreenDocument,
     isVaultUnlocked = isSessionUnlocked,
 }: {
+    providerIds: readonly string[]
     chromeLike?: typeof chrome
     ensureOffscreenDocumentLike?: () => Promise<void>
     isVaultUnlocked?: () => Promise<boolean>
-} = {}): void => {
+}): void => {
     chromeLike.runtime.onMessage.addListener(
         (message, sender, sendResponse: (ack: DappPageRequestAck) => void) => {
             if (!isDappPageRequestMessage(message)) return false
             const { provider, request, hasUserActivation } = message
-            const refuse = (code: number, text: string): boolean => {
+            // A page can reach the channel and tag a request anything, and the
+            // host would be retried for seconds over a tag nothing there takes.
+            if (!providerIds.includes(provider)) return false
+            const refuse = (
+                reason: DappRefusalReason,
+                text: string,
+            ): boolean => {
                 logger.debug('[pera] dapp request rejected', {
                     provider,
                     method: request.method,
-                    code,
+                    reason,
                     message: text,
                 })
-                sendResponse({
-                    ok: false,
-                    response: jsonRpcError(request.id, code, text),
-                })
+                sendResponse({ ok: false, reason, message: text })
                 return true
             }
 
             const origin = sender?.origin
             const tabId = sender?.tab?.id
-            const codes = ERROR_CODES[provider]
             if (sender?.id !== chromeLike.runtime.id || tabId === undefined) {
-                return refuse(codes.unauthorized, 'Untrusted sender')
+                return refuse('unauthorized', 'Untrusted sender')
             }
             // The content scripts run top-frame only; this holds however they
             // are registered, so a framed page can't ask under its own origin
             // from inside another site's tab.
             if (sender.frameId !== 0) {
-                return refuse(codes.unauthorized, 'Sub-frames get no provider')
+                return refuse('unauthorized', 'Sub-frames get no provider')
             }
             if (!isSecureDappOrigin(origin)) {
-                return refuse(codes.unauthorized, 'Insecure origin')
+                return refuse('unauthorized', 'Insecure origin')
             }
             if (!isWithinDappPayloadBounds(request)) {
-                return refuse(
-                    codes.invalidParams,
-                    'Request exceeds size limits',
-                )
+                return refuse('invalidParams', 'Request exceeds size limits')
             }
             sendResponse({ ok: true })
 
@@ -190,7 +174,7 @@ export const installDappPageRequestRoute = ({
                             origin,
                             payload: jsonRpcError(
                                 request.id,
-                                codes.internal,
+                                JsonRpcErrorCode.InternalError,
                                 'Wallet unavailable',
                             ),
                         },

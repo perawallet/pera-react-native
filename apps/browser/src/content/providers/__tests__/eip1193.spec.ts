@@ -15,13 +15,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     Eip1193ProviderError,
     createEip1193Provider,
+    pageProvider,
     type PeraEip1193Provider,
-} from '../eip1193-main'
+} from '../eip1193'
 import {
+    DAPP_PAGE_TIMEOUT_MS,
+    EIP1193_ERROR_CODE,
+    JsonRpcErrorCode,
     PERA_EIP6963_ICON,
     PERA_EIP6963_NAME,
     PERA_EIP6963_RDNS,
 } from '@perawallet/wallet-core-browser-runtime'
+import { DAPP_QUEUED_PAGE_TIMEOUT_MS } from '@perawallet/wallet-core-dapp/wire'
 
 type Announced = {
     info: { uuid: string; name: string; icon: string; rdns: string }
@@ -30,7 +35,7 @@ type Announced = {
 
 const loadInstaller = async () => {
     vi.resetModules()
-    return (await import('../eip1193-main')).installEip1193Provider
+    return (await import('../eip1193')).installEip1193Provider
 }
 
 // Earlier tests' installs stay subscribed to the request event, so only the
@@ -257,5 +262,56 @@ describe('createEip1193Provider', () => {
         expect(thrower).toHaveBeenCalledTimes(1)
         expect(removed).not.toHaveBeenCalled()
         expect(kept).toHaveBeenCalledWith(['0xcd'])
+    })
+})
+
+describe('eip1193 pageProvider', () => {
+    beforeEach(clearEthereum)
+    afterEach(clearEthereum)
+
+    it('answers bridge failures in EIP-1193 codes', () => {
+        expect(pageProvider.errorCodes).toEqual({
+            unauthorized: EIP1193_ERROR_CODE.unauthorized,
+            invalidParams: EIP1193_ERROR_CODE.invalidParams,
+            unreachable: EIP1193_ERROR_CODE.disconnected,
+            timedOut: EIP1193_ERROR_CODE.internal,
+        })
+        expect(pageProvider.errorCodes.invalidParams).toBe(
+            JsonRpcErrorCode.InvalidParams,
+        )
+    })
+
+    it('rejects with an Eip1193ProviderError carrying code, message and data', () => {
+        const error = pageProvider.toError(4100, 'Not connected', { a: 1 })
+
+        expect(error).toBeInstanceOf(Eip1193ProviderError)
+        expect(error).toMatchObject({
+            code: 4100,
+            message: 'Not connected',
+            data: { a: 1 },
+        })
+    })
+
+    it('waits longer only for a queued method', () => {
+        expect(pageProvider.timeoutMs('eth_sendTransaction')).toBe(
+            DAPP_QUEUED_PAGE_TIMEOUT_MS,
+        )
+        expect(pageProvider.timeoutMs('eth_chainId')).toBe(DAPP_PAGE_TIMEOUT_MS)
+    })
+
+    it('installs on the page, sends through the bridge and takes its notifications', async () => {
+        const send = vi.fn(async () => ['0xab'])
+        const listener = vi.fn()
+
+        const notify = pageProvider.install(send)
+        const ethereum = (
+            window as unknown as { ethereum: PeraEip1193Provider }
+        ).ethereum
+        ethereum.on('accountsChanged', listener)
+        await ethereum.request({ method: 'eth_accounts' })
+        notify({ jsonrpc: '2.0', method: 'accountsChanged', params: [] })
+
+        expect(send).toHaveBeenCalledWith('eth_accounts', undefined)
+        expect(listener.mock.calls).toEqual([[['0xab']], [[]]])
     })
 })

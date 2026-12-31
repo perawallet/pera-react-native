@@ -23,6 +23,13 @@ const handleEnrolDeadlineAlarmMock = vi.fn().mockResolvedValue(undefined)
 const isSessionUnlockedMock = vi.fn().mockResolvedValue(true)
 const onLockStateChangedMock = vi.fn()
 const installLockStateHostMock = vi.fn()
+// Stands in for the list scripts/build.mjs bakes into the worker.
+const installDappPageRequestRouteMock = vi.hoisted(() => {
+    ;(
+        globalThis as { __PERA_DAPP_PROVIDERS__?: readonly string[] }
+    ).__PERA_DAPP_PROVIDERS__ = ['pera', 'solana']
+    return vi.fn()
+})
 const loggerMock = vi.hoisted(() => ({
     debug: vi.fn(),
     info: vi.fn(),
@@ -93,7 +100,7 @@ vi.mock('../offscreen', () => ({
 }))
 
 vi.mock('../dapp', () => ({
-    installDappPageRequestRoute: vi.fn(),
+    installDappPageRequestRoute: installDappPageRequestRouteMock,
     installDappHostResponseRoute: vi.fn(),
 }))
 
@@ -162,6 +169,12 @@ describe('background/index onAlarm routing', () => {
         expect(installLockStateHostMock).toHaveBeenCalledWith({
             isUnlocked: isSessionUnlockedMock,
             onLockStateChanged: onLockStateChangedMock,
+        })
+    })
+
+    it('gives the page request route the providers the build ships', () => {
+        expect(installDappPageRequestRouteMock).toHaveBeenCalledWith({
+            providerIds: ['pera', 'solana'],
         })
     })
 

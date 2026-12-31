@@ -55,6 +55,9 @@ const isTimeout = value => Number.isInteger(value) && value > 0
 /** @type {Record<string, (value: any) => boolean>} */
 const FIELDS = {
     family: isText,
+    dappProvider: value =>
+        value === undefined ||
+        (typeof value === 'string' && /^[a-z][a-z0-9-]*$/.test(value)),
     chains: value => isRecord(value) && Object.keys(value).length > 0,
     modulesExport: value => value === undefined || isText(value),
     isBuildGated: value => typeof value === 'boolean',
@@ -193,6 +196,7 @@ const configFields = packages => {
  */
 export const validateDescriptors = packages => {
     const familyOwners = new Map()
+    const providerOwners = new Map()
     for (const chainPackage of packages) {
         const { dir, family } = chainPackage
         for (const [field, isValid] of Object.entries(FIELDS)) {
@@ -212,6 +216,21 @@ export const validateDescriptors = packages => {
             )
         }
         familyOwners.set(family, dir)
+        const { dappProvider } = chainPackage
+        if (dappProvider !== undefined) {
+            if (providerOwners.has(dappProvider)) {
+                throw new Error(
+                    `Provider "${dappProvider}" is declared by both ${providerOwners.get(dappProvider)} and ${dir}`,
+                )
+            }
+            providerOwners.set(dappProvider, dir)
+            const script = `apps/browser/src/content/providers/${dappProvider}.ts`
+            if (!existsSync(join(REPO_ROOT, script))) {
+                throw new Error(
+                    `${dir}: dappProvider "${dappProvider}" has no ${script}`,
+                )
+            }
+        }
         for (const [chainId, chain] of Object.entries(chainPackage.chains)) {
             if (!Number.isInteger(chain.position) || chain.position < 1) {
                 throw new Error(`${dir}: chain "${chainId}" has no position`)
