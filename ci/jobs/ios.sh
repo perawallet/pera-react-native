@@ -97,6 +97,7 @@ fi
 SHA=$(printf '%s' "$CI_SHA" | cut -c1-7)
 NAME="pera-ios-${ENVIRONMENT}-${CI_TAG}-${SHA}"
 cp "apps/mobile/build/ios/${IOS_SCHEME}.ipa" "$CI_ARTIFACT_DIR/${NAME}.ipa"
+echo "artifact=${NAME}.ipa" >>"$CI_OUTPUT"
 if [ "$FIREBASE_UPLOAD" = true ]; then
   cp "apps/mobile/build/ios/${IOS_SCHEME}-firebase.ipa" "$CI_ARTIFACT_DIR/${NAME}-firebase.ipa"
 fi
