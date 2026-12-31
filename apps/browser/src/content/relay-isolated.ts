@@ -12,8 +12,6 @@
 
 import {
     DAPP_PAGE_REQUEST_SCOPE,
-    EIP1193_ERROR_CODE,
-    JsonRpcErrorCode,
     WC_PAGE_PAIR_SCOPE,
     isDappPageRequestAck,
     isDappPageResponseMessage,
@@ -26,6 +24,7 @@ import {
     CHANNEL_RELAY_READY_EVENT,
     CONNECT_MODAL_PAIR_EVENT,
     type ConnectModalPairDetail,
+    type DappBridgeFailureEnvelope,
     type DappBridgeNotificationEnvelope,
     type DappBridgeRequestEnvelope,
     type DappBridgeResponseEnvelope,
@@ -68,40 +67,26 @@ const forwardSafely = (
         // lastError. Nothing can ever answer this request, so it is answered
         // here rather than left to MAIN's backstop, which a queued EIP-1193
         // method waits out for nearly twenty minutes.
-        answerUnreachable(id, request, provider)
+        dispatchFailure(id, provider, {
+            reason: 'unreachable',
+            message: 'The wallet extension was reloaded; reload the page',
+        })
     }
 }
 
-const UNREACHABLE_CODE: Record<DappProvider, number> = {
-    pera: JsonRpcErrorCode.RequestTimedOut,
-    eip1193: EIP1193_ERROR_CODE.disconnected,
-}
-
-const answerUnreachable = (
+const dispatchFailure = (
     id: string,
-    request: unknown,
     provider: DappProvider,
+    failure: DappBridgeFailureEnvelope['failure'],
 ): void => {
     if (!responseEventName) return
-    const rpcId =
-        typeof request === 'object' && request !== null && 'id' in request
-            ? (request as { id: unknown }).id
-            : id
     window.dispatchEvent(
         new CustomEvent(responseEventName, {
             detail: {
                 id,
                 provider,
-                response: {
-                    jsonrpc: '2.0',
-                    id: rpcId,
-                    error: {
-                        code: UNREACHABLE_CODE[provider],
-                        message:
-                            'The wallet extension was reloaded; reload the page',
-                    },
-                },
-            } satisfies DappBridgeResponseEnvelope,
+                failure,
+            } satisfies DappBridgeFailureEnvelope,
         }),
     )
 }
@@ -130,19 +115,13 @@ const forwardRequest = (
             // and bail — MAIN's own timeout delivers the terminal error.
             const lastError = chrome.runtime.lastError
             if (lastError || ack === undefined) return
-            if (!responseEventName) return
             // Accepted requests are answered later on DAPP_PAGE_RESPONSE_SCOPE;
-            // only a refusal carries its response in the ack.
+            // only a refusal is answered by the ack.
             if (!isDappPageRequestAck(ack) || ack.ok) return
-            window.dispatchEvent(
-                new CustomEvent(responseEventName, {
-                    detail: {
-                        id,
-                        provider,
-                        response: ack.response,
-                    } satisfies DappBridgeResponseEnvelope,
-                }),
-            )
+            dispatchFailure(id, provider, {
+                reason: ack.reason,
+                message: ack.message,
+            })
         },
     )
 }

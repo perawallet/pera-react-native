@@ -24,7 +24,7 @@ import {
 import { EIP1193_DELIVER_GLOBAL } from '../../utils/webViewDappTransport'
 import { webViewScript } from '../../utils/webViewScript'
 
-// ponytail: hand-written mirror of apps/browser/src/content/eip1193-main.ts,
+// ponytail: hand-written mirror of apps/browser/src/content/providers/eip1193.ts,
 // kept in step by hand (see docs/DAPP_BRIDGE.md). Installs only on https
 // pages, and answers reach it through window[EIP1193_DELIVER_GLOBAL], never a
 // `message` event the page's own listeners would see.

@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { DappProvider } from '@perawallet/wallet-core-browser-runtime'
+import type {
+    DappProvider,
+    DappRefusalReason,
+} from '@perawallet/wallet-core-browser-runtime'
 
 // Private page↔isolated bridge for window.pera. Event names are randomized per
 // document load so page code cannot forge relay traffic or responses. The MAIN
@@ -60,6 +63,14 @@ export type DappBridgeResponseEnvelope = BridgeResponseEnvelope & {
 }
 export type DappBridgeNotificationEnvelope = BridgeNotificationEnvelope & {
     provider: DappProvider
+}
+// Why a request got no answer from the wallet. The page provider turns it into
+// its own error code, so the relay and the worker name none.
+export type DappBridgeFailure = DappRefusalReason | 'unreachable' | 'timedOut'
+export type DappBridgeFailureEnvelope = {
+    id: string
+    provider: DappProvider
+    failure: { reason: DappBridgeFailure; message: string }
 }
 
 // Same per-load-randomized-channel scheme as the window.pera pair above, reused

@@ -46,7 +46,6 @@ import {
     serveFakeEvmNode,
     type FakeEvmNode,
 } from './fixtures/fake-evm-node.mjs'
-import { EVM_PROVIDER_MARKER } from '../scripts/bundle-content.mjs'
 import { skipPasskeyUnlockStep } from './passkey-unlock-step'
 
 const dist = path.resolve(
@@ -56,7 +55,9 @@ const dist = path.resolve(
 
 const PAGE = '<!doctype html><html><body>dapp</body></html>'
 
-// The same test scripts/build.mjs asserts against CHAINS.
+// Only the EVM page provider names this EIP-6963 event, and as a string literal
+// it survives bundling.
+const EVM_PROVIDER_MARKER = 'eip6963:announceProvider'
 const servesEvm = readFileSync(
     path.join(dist, 'content-inject-main.js'),
     'utf8',

@@ -62,9 +62,19 @@ describe('dapp wire guards', () => {
             }),
         ).toBe(false)
     })
-    it('page request ack: ok, or a refusal carrying a JSON-RPC response', () => {
+    it('page request ack: ok, or a refusal carrying its reason and message', () => {
         expect(isDappPageRequestAck({ ok: true })).toBe(true)
-        expect(isDappPageRequestAck({ ok: false, response })).toBe(true)
+        for (const reason of ['unauthorized', 'invalidParams']) {
+            expect(
+                isDappPageRequestAck({ ok: false, reason, message: 'm' }),
+            ).toBe(true)
+        }
+        expect(
+            isDappPageRequestAck({ ok: false, reason: 'other', message: 'm' }),
+        ).toBe(false)
+        expect(
+            isDappPageRequestAck({ ok: false, reason: 'unauthorized' }),
+        ).toBe(false)
         expect(isDappPageRequestAck({ ok: false })).toBe(false)
         expect(isDappPageRequestAck(undefined)).toBe(false)
     })
@@ -157,7 +167,7 @@ describe('dapp wire guards', () => {
             }),
         ).toBe(false)
     })
-    it('every hop requires a known provider tag', () => {
+    it('every hop requires a provider tag', () => {
         const messages = [
             [
                 isDappPageRequestMessage,
@@ -197,7 +207,8 @@ describe('dapp wire guards', () => {
         ] as const
         for (const [guard, message] of messages) {
             expect(guard({ ...message, provider: 'eip1193' })).toBe(true)
-            expect(guard({ ...message, provider: 'ethereum' })).toBe(false)
+            expect(guard({ ...message, provider: 'solana' })).toBe(true)
+            expect(guard({ ...message, provider: '' })).toBe(false)
             expect(guard(message)).toBe(false)
         }
     })

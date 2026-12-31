@@ -226,6 +226,15 @@ rejects "several chains without a modulesExport" "$(table unexported "
 rejects "a duplicate family" "$(table twice "
     return [table[0], toChainPackage('chain-ethereum', { ...ethereum, family: 'algorand' })]")" \
     chain-algorand chain-ethereum
+rejects "a repeated provider" "$(table sharedprovider "
+    return [table[0], toChainPackage('chain-ethereum', { ...ethereum, dappProvider: 'pera' })]")" \
+    pera chain-algorand chain-ethereum
+rejects "a badly formed provider" "$(table badprovider "
+    return [table[0], toChainPackage('chain-ethereum', { ...ethereum, dappProvider: '../pera' })]")" \
+    chain-ethereum dappProvider
+rejects "a provider with no script" "$(table scriptless "
+    return [table[0], toChainPackage('chain-ethereum', { ...ethereum, dappProvider: 'nobody' })]")" \
+    chain-ethereum apps/browser/src/content/providers/nobody.ts
 # Which unlisted folder gets named depends on the folder order.
 rejects "an unlisted package" "$(table unlisted "return [table[0]]")" \
     packages/chain- "/chain-package.cjs isn't listed in CHAIN_PACKAGE_DIRS"
