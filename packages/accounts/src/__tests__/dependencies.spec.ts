@@ -113,6 +113,45 @@ describe('accounts package dependencies', () => {
         expect(importers.map(([file]) => file)).toEqual([])
     })
 
+    // The store keeps state, reducers and persistence: anything that reaches
+    // the KMS or the network is a use-case.
+    it('keeps the KMS and the network out of the accounts store', () => {
+        const source = sources['../store/store.ts']
+        const forbidden = new Set([
+            '@perawallet/wallet-core-kms',
+            '@perawallet/wallet-core-chain-shared',
+            '../chain-adapter',
+            '../hd-walk',
+            '../key-claims',
+            './recordAuthority',
+        ])
+
+        expect(
+            [...source.matchAll(SPECIFIER)]
+                .map(match => match[1] ?? match[2] ?? match[3])
+                .filter(specifier => forbidden.has(specifier)),
+        ).toEqual([])
+        expect(source).not.toContain('.key.store')
+    })
+
+    // A use-case gets the store as `deps.store`, so it runs without the real one.
+    it('imports the accounts store from no use-case', () => {
+        const STORE_MODULE = /^\.\.\/store(\/(index|store|accountActions))?$/
+        const useCases = Object.entries(sources).filter(
+            ([file]) =>
+                file.startsWith('../use-cases/') && !file.includes('__tests__'),
+        )
+        const offending = useCases.flatMap(([file, source]) =>
+            [...source.matchAll(SPECIFIER)]
+                .map(match => match[1] ?? match[2] ?? match[3])
+                .filter(specifier => STORE_MODULE.test(specifier))
+                .map(specifier => `${file}: ${specifier}`),
+        )
+
+        expect(useCases.length).toBeGreaterThan(10)
+        expect(offending).toEqual([])
+    })
+
     // Case-sensitive on purpose: `useKeystoreKeys` contains "reKeys".
     it("names no chain's delegation feature outside tests", () => {
         const offending = Object.entries(sources)

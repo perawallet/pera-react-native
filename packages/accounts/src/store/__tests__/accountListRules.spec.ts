@@ -24,7 +24,7 @@ import {
     type TestCustody,
 } from '../../__tests__/accountFactory'
 import { accountsChainAdapters } from '../../chain-adapter'
-import { DuplicateAccountError } from '../../errors'
+import { AccountNotFoundError, DuplicateAccountError } from '../../errors'
 import type {
     AccountChains,
     HardwareWalletAccount,
@@ -36,11 +36,13 @@ import {
     blockingHolder,
     boundToDevice,
     chainAddressesOf,
+    findAccountById,
     hasHardwareDetails,
     holdsAddressOn,
     resolveDuplicateAccounts,
     throwIfAddressHeld,
     withAccountOverWatch,
+    withChainEntry,
 } from '../accountListRules'
 
 const account = (
@@ -578,6 +580,30 @@ describe('boundToDevice and hasHardwareDetails', () => {
 
         expect(hasHardwareDetails(holder, withoutName)).toBe(false)
         expect(hasHardwareDetails(unnamed, hardwareDetails)).toBe(false)
+    })
+})
+
+describe('findAccountById', () => {
+    test('throws for an id no account has', () => {
+        expect(() => findAccountById([account('watch', 'W')], 'gone')).toThrow(
+            AccountNotFoundError,
+        )
+    })
+})
+
+describe('withChainEntry', () => {
+    test('adds the entry to the named account alone', () => {
+        const accounts = [account('watch', 'A'), account('watch', 'B')]
+
+        const [first, second] = withChainEntry(accounts, 'A', {
+            ethereum: { address: '0xETH' },
+        })
+
+        expect(first.chains.ethereum).toEqual({ address: '0xETH' })
+        expect(first.chains[FAKE_CHAIN_ID]).toBe(
+            accounts[0].chains[FAKE_CHAIN_ID],
+        )
+        expect(second).toBe(accounts[1])
     })
 })
 
