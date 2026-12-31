@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import type { BackupSyncSources } from './types'
 
 /** Restored accounts not yet searched for activity on their other chains. A
  *  later import finds them already held, so nothing else would search them. */
@@ -23,13 +23,13 @@ export const oweChainDiscovery = (accountId: string): void => {
 /** A stop leaves the rest owed, and the search it landed in too: that one may
  *  have lost its network. */
 export const discoverOwedChains = async (
+    accounts: Pick<BackupSyncSources, 'listAccounts' | 'discoverChains'>,
     isStopped: () => boolean,
 ): Promise<void> => {
     for (const accountId of owed) {
         if (isStopped()) return
-        const { accounts, discoverChains } = useAccountsStore.getState()
-        if (accounts.some(({ id }) => id === accountId)) {
-            await discoverChains(accountId)
+        if (accounts.listAccounts().some(({ id }) => id === accountId)) {
+            await accounts.discoverChains(accountId)
             if (isStopped()) return
         }
         owed.delete(accountId)

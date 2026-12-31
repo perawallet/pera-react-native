@@ -860,7 +860,9 @@ export class BackupSyncManager {
     }): Promise<void> {
         const epoch = this.stopEpoch
         await this.pullAndPush(ctx)
-        await discoverOwedChains(() => this.wasInterrupted(epoch))
+        await discoverOwedChains(this.deps.sources, () =>
+            this.wasInterrupted(epoch),
+        )
     }
 
     private async pullAndPush(ctx: {

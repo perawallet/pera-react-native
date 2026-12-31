@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     accountListeners: [] as Listener<{ accounts: unknown[] }>[],
     contactListeners: [] as Listener<{ contacts?: unknown[] }>[],
     unsubscribe: vi.fn(),
+    discoverChains: vi.fn(async (_accountId: string) => []),
 }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
@@ -26,7 +27,10 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAccountsStore: {
-        getState: () => ({ accounts: [{ address: 'ADDR1' }] }),
+        getState: () => ({
+            accounts: [{ address: 'ADDR1' }],
+            discoverChains: mocks.discoverChains,
+        }),
         subscribe: (listener: Listener<{ accounts: unknown[] }>) => {
             mocks.accountListeners.push(listener)
             return mocks.unsubscribe
@@ -64,6 +68,14 @@ describe('createBackupSyncStoreSources', () => {
         expect(sources.getDeployment()).toBe('developer')
         expect(sources.listAccounts()).toEqual([{ address: 'ADDR1' }])
         expect(sources.listContacts()).toEqual([])
+    })
+
+    it("searches an account's chains through the accounts store", async () => {
+        const sources = createBackupSyncStoreSources('algorand')
+
+        await sources.discoverChains('account-id')
+
+        expect(mocks.discoverChains).toHaveBeenCalledWith('account-id')
     })
 
     it('hands subscribers the changed list and returns the store unsubscribe', () => {
