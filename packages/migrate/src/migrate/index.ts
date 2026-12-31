@@ -32,6 +32,7 @@ export type {
 export { LegacyKeyUnreadError, unreadLegacyKeyReason } from './legacyKeyUnread'
 export { addKeylessAccountToStore } from './accountStoreOps'
 export { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
+export { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 export {
     wipeMigratedLegacyData,
     type LegacyWipeOutcome,
