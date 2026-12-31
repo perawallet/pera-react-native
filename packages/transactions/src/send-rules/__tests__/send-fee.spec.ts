@@ -84,9 +84,9 @@ describe('resizeMaxAmount', () => {
         ['slower', 500, '0.9995'],
         ['faster', 3000, '0.997'],
     ])('re-sizes MAX to a %s fee', (_, maxFee, expected) => {
-        expect(
-            resize({ maxFeeAmount: new Decimal(maxFee) })?.toFixed(),
-        ).toBe(expected)
+        expect(resize({ maxFeeAmount: new Decimal(maxFee) })?.toFixed()).toBe(
+            expected,
+        )
     })
 
     it('never goes below zero', () => {

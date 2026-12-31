@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { Decimal } from 'decimal.js'
 import { act, renderHook } from '@test-utils/render'
 import {
     afterEach,

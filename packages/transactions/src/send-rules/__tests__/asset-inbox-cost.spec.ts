@@ -12,10 +12,7 @@
 
 import { Decimal } from 'decimal.js'
 import { describe, expect, it } from 'vitest'
-import {
-    assetInboxSendCost,
-    canCoverAssetInboxSend,
-} from '../asset-inbox-cost'
+import { assetInboxSendCost, canCoverAssetInboxSend } from '../asset-inbox-cost'
 
 // Base units of the native asset.
 const SUMMARY = { fundingAmount: 300_000n, networkFee: 5500n }
