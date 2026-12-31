@@ -600,7 +600,7 @@ const BUNDLE_LIMITS = [
 
 // Bundled code keeps no module paths, so the marker has to be a string the
 // handler graph leaves behind. 'react-native' survives as a literal in the
-// packages the handlers pull in; 'ConnectionHandler' is in every handler
+// packages the handlers pull in; 'ConnectionHandler' is in every dApp handler
 // factory's name, which survives because esbuild keeps top-level function names.
 const FORBIDDEN_SYMBOLS = ['react-native', 'ConnectionHandler']
 

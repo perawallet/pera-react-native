@@ -83,12 +83,13 @@ const path = require('path')
  * }} ChainPackageDescriptor
  *   What a package's chain-package.cjs exports. `dappProvider` tags the family's
  *   page messages and names its script, apps/browser/src/content/providers/<id>.ts.
- *   `position` is the chain's place in CHAIN_IDS, from 1. `isHome` marks the one chain a build can't leave out.
- *   `customNode` gives the chain a `custom` network holding a node the user
- *   saves, usable once it has every `requiredFields` name, each an
- *   `<endpoint>Url` or a param. `hasPartnerServices`
- *   says whether Bidali and Baanx serve its chains. `modulesExport` names the package export holding a
- *   chain id to module map; without it the package exports one `chainModule`.
+ *   `position` is the chain's place in CHAIN_IDS, from 1. `isHome` marks the
+ *   one chain a build can't leave out. `customNode` gives the chain a `custom`
+ *   network holding a node the user saves, usable once it has every
+ *   `requiredFields` name, each an `<endpoint>Url` or a param.
+ *   `hasPartnerServices` says whether Bidali and Baanx serve its chains.
+ *   `modulesExport` names the package export holding a chain id to module map;
+ *   without it the package exports one `chainModule`.
  *   Metro stubs a build-gated package out of a build whose CHAINS lists none of
  *   its chains. `uiModule` is a folder under apps/mobile/src/modules. Only the
  *   package may depend on its `sdks` at runtime. `lintTerms` maps a word to a

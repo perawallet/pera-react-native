@@ -65,8 +65,8 @@ const forwardSafely = (
         // Extension context invalidated: the page outlived an extension reload
         // or update, and sendMessage throws SYNCHRONOUSLY rather than through
         // lastError. Nothing can ever answer this request, so it is answered
-        // here rather than left to MAIN's backstop, which a queued EIP-1193
-        // method waits out for nearly twenty minutes.
+        // here rather than left to MAIN's backstop, which a queued method
+        // waits out for nearly twenty minutes.
         dispatchFailure(id, provider, {
             reason: 'unreachable',
             message: 'The wallet extension was reloaded; reload the page',

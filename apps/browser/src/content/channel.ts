@@ -53,8 +53,8 @@ export type BridgeNotificationEnvelope<TNotification = unknown> = {
     notification: TNotification
 }
 
-// The window.pera and EIP-1193 providers share the one channel, so every
-// dApp envelope names its provider; their notification names overlap.
+// Every page provider shares the one channel, so each dApp envelope names its
+// provider; their notification names overlap.
 export type DappBridgeRequestEnvelope = BridgeRequestEnvelope & {
     provider: DappProvider
 }
