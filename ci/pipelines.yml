@@ -353,7 +353,7 @@ pipelines:
       web-production:
         script: ci/jobs/web.sh
         needs: [release-branch-gate, test]
-        env:
+        env: &web_production_env
           VALIDATE_PROFILE: web
           ENVIRONMENT: production
           APP_ENV: production
@@ -582,3 +582,17 @@ pipelines:
         always_run: true
         env: { CARD_ROWS: staging }
         secrets: [SLACK_WEBHOOK_URL]
+
+  # Sends a stable extension to Chrome Web Store review. No tag matches the
+  # pattern, because a person starts it once mobile ships the version:
+  # pera-dashboard run submit-extension vX.Y.Z
+  submit-extension:
+    on_tag: '^$'
+    jobs:
+      release-branch-gate: { script: ci/jobs/release-branch-gate.sh, timeout_minutes: 5 }
+      submit-extension:
+        script: ci/jobs/submit-extension.sh
+        needs: [release-branch-gate]
+        env: *web_production_env
+        secrets: *web_production_secrets
+        timeout_minutes: 30

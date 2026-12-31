@@ -71,7 +71,7 @@ BITRISE_GATE="$WORK/bitrise-gate-test.sh"
 
 PIPELINE_LAYOUT=$(ruby -ryaml -e '
   pipelines = YAML.load_file(ARGV[0], aliases: true)["pipelines"]
-  %w[release nightly].each do |pipeline|
+  %w[release nightly submit-extension].each do |pipeline|
     jobs = pipelines.fetch(pipeline).fetch("jobs")
     gate = jobs[ARGV[1]]
     puts "#{pipeline} gate #{gate ? (gate["secrets"] ? "has-secrets" : "no-secrets") : "missing"}"
@@ -90,7 +90,7 @@ PIPELINE_LAYOUT=$(ruby -ryaml -e '
   end
 ' "$PIPELINES_YML" "$GATE_JOB")
 
-for pipeline in release nightly; do
+for pipeline in release nightly submit-extension; do
     check "$pipeline has the gate job, holding no secrets" "$pipeline gate no-secrets" \
         "$(grep "^$pipeline gate " <<<"$PIPELINE_LAYOUT")"
 done

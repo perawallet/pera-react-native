@@ -135,6 +135,8 @@ Once mobile ships `vX.Y.Z`, start the Bitrise pipeline `submit-extension` by han
 1. `check-store-submission` asks the store about that version. When it is already live, in review or approved and waiting for Publish, the pipeline ends green without building anything.
 2. `web-production` builds the tag as it builds an rc, signs the package, uploads it and submits it (`tools/release/submit-chrome-web-store.mjs`). The version goes live by itself once Google approves it.
 
+On pera-ci the same submission is `pera-dashboard run submit-extension vX.Y.Z` on the build host (`ci/jobs/submit-extension.sh`). It runs only once `submit-extension` is in the host's `PERA_DASHBOARD_UPLOADS` and `release_ci_uploads` is on, and only for a tag that has the script. Start it on one CI, not both.
+
 - It submits a package it has just built, never the draft it finds. The store's API reports the live revision and the submitted one but not the draft's version, and every rc replaces the draft, so the draft can be a version mobile has not shipped. After submitting, it compares the version the store took into review with the one it uploaded, and cancels the submission if they differ.
 - The package is a new build of the rc's commit, not the file QA installed, and carries a higher build number. It replaces the draft, including a later rc's.
 - Google asks for a version number larger than "the previous version" without saying whether an unsubmitted draft counts. If the store refuses `X.Y.Z` because a later rc's draft is higher, the job fails before submitting anything, and the extension ships with the next stable version.
